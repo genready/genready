@@ -6,6 +6,129 @@ import { CheckCircle, AlertTriangle, Brain, BookOpen, Table, ClipboardList } fro
 import type { AnalysisReport } from "@shared/schema";
 import { CrawlabilityAnalysis } from "./crawlability-analysis";
 
+// Helper functions for interpreting readability scores
+function getFleschReadingEaseInterpretation(score: number): { 
+  level: string; 
+  description: string; 
+  color: string;
+  audience: string;
+} {
+  if (score >= 90) {
+    return { 
+      level: "Very Easy", 
+      description: "Easily understood by an average 11-year-old student",
+      color: "text-emerald-600",
+      audience: "5th grade"
+    };
+  } else if (score >= 80) {
+    return { 
+      level: "Easy", 
+      description: "Easily understood by 13- to 15-year-old students",
+      color: "text-emerald-500",
+      audience: "6th grade"
+    };
+  } else if (score >= 70) {
+    return { 
+      level: "Fairly Easy", 
+      description: "Easily understood by 13- to 15-year-old students",
+      color: "text-blue-500",
+      audience: "7th grade"
+    };
+  } else if (score >= 60) {
+    return { 
+      level: "Standard", 
+      description: "Easily understood by 15- to 17-year-old students",
+      color: "text-blue-600",
+      audience: "8th-9th grade"
+    };
+  } else if (score >= 50) {
+    return { 
+      level: "Fairly Difficult", 
+      description: "Understood by 16- to 18-year-old students",
+      color: "text-amber-500",
+      audience: "10th-12th grade"
+    };
+  } else if (score >= 30) {
+    return { 
+      level: "Difficult", 
+      description: "Best understood by university graduates",
+      color: "text-orange-500",
+      audience: "College level"
+    };
+  } else {
+    return { 
+      level: "Very Difficult", 
+      description: "Best understood by university graduates",
+      color: "text-red-500",
+      audience: "Graduate level"
+    };
+  }
+}
+
+function getGradeLevelInterpretation(grade: number): {
+  description: string;
+  color: string;
+} {
+  if (grade <= 6) {
+    return { 
+      description: "Elementary school level - very accessible",
+      color: "text-emerald-600"
+    };
+  } else if (grade <= 8) {
+    return { 
+      description: "Middle school level - easy to read",
+      color: "text-blue-500"
+    };
+  } else if (grade <= 12) {
+    return { 
+      description: "High school level - moderately complex",
+      color: "text-amber-500"
+    };
+  } else if (grade <= 16) {
+    return { 
+      description: "College level - requires higher education",
+      color: "text-orange-500"
+    };
+  } else {
+    return { 
+      description: "Graduate level - very complex",
+      color: "text-red-500"
+    };
+  }
+}
+
+function getComplexityInterpretation(percentage: number): {
+  level: string;
+  description: string;
+  color: string;
+} {
+  if (percentage <= 10) {
+    return {
+      level: "Low",
+      description: "Simple vocabulary, easy to understand",
+      color: "text-emerald-600"
+    };
+  } else if (percentage <= 20) {
+    return {
+      level: "Moderate",
+      description: "Balanced vocabulary complexity",
+      color: "text-blue-500"
+    };
+  } else if (percentage <= 30) {
+    return {
+      level: "High",
+      description: "Many complex words, may be challenging",
+      color: "text-amber-500"
+    };
+  } else {
+    return {
+      level: "Very High",
+      description: "Predominantly complex vocabulary",
+      color: "text-red-500"
+    };
+  }
+}
+
 interface AnalysisResultsProps {
   report: AnalysisReport;
 }
@@ -163,41 +286,96 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               />
             </div>
             
-            <div className="grid grid-cols-2 gap-4 mb-6">
-              <div className="text-center p-4 bg-slate-50 rounded-lg">
-                <div className="text-xl font-bold text-primary mb-1">
-                  {(deterministicData?.readability_metrics?.flesch_reading_ease || 0).toFixed(1)}
-                </div>
-                <div className="text-xs text-slate-600">Flesch Reading Ease</div>
-              </div>
-              <div className="text-center p-4 bg-slate-50 rounded-lg">
-                <div className="text-xl font-bold text-primary mb-1">
-                  {(deterministicData?.readability_metrics?.flesch_kincaid_grade || 0).toFixed(1)}
-                </div>
-                <div className="text-xs text-slate-600">Grade Level</div>
-              </div>
-            </div>
+            {(() => {
+              const fleschScore = deterministicData?.readability_metrics?.flesch_reading_ease || 0;
+              const gradeLevel = deterministicData?.readability_metrics?.flesch_kincaid_grade || 0;
+              const complexWordsPercentage = deterministicData?.readability_metrics?.complex_words_percentage || 0;
+              
+              const fleschInterpretation = getFleschReadingEaseInterpretation(fleschScore);
+              const gradeInterpretation = getGradeLevelInterpretation(gradeLevel);
+              const complexityInterpretation = getComplexityInterpretation(complexWordsPercentage);
+              
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-4 mb-6">
+                    <div className="p-4 bg-slate-50 rounded-lg">
+                      <div className="text-center mb-3">
+                        <div className="text-xl font-bold text-primary mb-1">
+                          {fleschScore.toFixed(1)}
+                        </div>
+                        <div className="text-xs text-slate-600">Flesch Reading Ease</div>
+                      </div>
+                      <div className="text-center">
+                        <Badge variant="outline" className={`${fleschInterpretation.color} border-current`}>
+                          {fleschInterpretation.level}
+                        </Badge>
+                        <p className="text-xs text-slate-600 mt-2">{fleschInterpretation.description}</p>
+                        <p className="text-xs font-medium text-slate-700 mt-1">Target: {fleschInterpretation.audience}</p>
+                      </div>
+                    </div>
+                    
+                    <div className="p-4 bg-slate-50 rounded-lg">
+                      <div className="text-center mb-3">
+                        <div className="text-xl font-bold text-primary mb-1">
+                          {gradeLevel.toFixed(1)}
+                        </div>
+                        <div className="text-xs text-slate-600">Grade Level</div>
+                      </div>
+                      <div className="text-center">
+                        <p className={`text-xs font-medium ${gradeInterpretation.color}`}>
+                          {gradeInterpretation.description}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-700">Average Sentence Length</span>
-                <span className="text-sm font-medium">
-                  {(deterministicData?.readability_metrics?.avg_sentence_length || 0).toFixed(1)} words
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-700">Complex Words</span>
-                <span className="text-sm font-medium">
-                  {(deterministicData?.readability_metrics?.complex_words_percentage || 0).toFixed(1)}%
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-700">Passive Voice</span>
-                <span className="text-sm font-medium">
-                  {(deterministicData?.readability_metrics?.passive_voice_percentage || 0).toFixed(1)}%
-                </span>
-              </div>
-            </div>
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-700">Average Sentence Length</span>
+                      <div className="text-right">
+                        <span className="text-sm font-medium">
+                          {(deterministicData?.readability_metrics?.avg_sentence_length || 0).toFixed(1)} words
+                        </span>
+                        <p className="text-xs text-slate-500">
+                          {(deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 15 ? "Good - concise sentences" : 
+                           (deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 20 ? "Moderate length" : 
+                           "Long - consider shorter sentences"}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-700">Complex Words</span>
+                      <div className="text-right">
+                        <span className="text-sm font-medium">
+                          {complexWordsPercentage.toFixed(1)}%
+                        </span>
+                        <div className="mt-1">
+                          <Badge variant="outline" className={`${complexityInterpretation.color} border-current text-xs`}>
+                            {complexityInterpretation.level}
+                          </Badge>
+                          <p className="text-xs text-slate-500 mt-1">{complexityInterpretation.description}</p>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-700">Passive Voice</span>
+                      <div className="text-right">
+                        <span className="text-sm font-medium">
+                          {(deterministicData?.readability_metrics?.passive_voice_percentage || 0).toFixed(1)}%
+                        </span>
+                        <p className="text-xs text-slate-500">
+                          {(deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 10 ? "Excellent - mostly active voice" :
+                           (deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 20 ? "Good balance" :
+                           "High - consider more active voice"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </CardContent>
         </Card>
 
