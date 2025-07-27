@@ -1,6 +1,8 @@
 import * as cheerio from 'cheerio';
 import { analyzeSchemaMarkup } from './schemaService';
 import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis';
+import { Readability } from '@mozilla/readability';
+import { JSDOM } from 'jsdom';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -100,8 +102,8 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       title_tag_present: $('title').length > 0,
     };
     
-    // Readability metrics - extract main content text
-    const textContent = extractMainContent($);
+    // Readability metrics - extract main content text using Mozilla Readability
+    const textContent = await extractMainContentWithReadability(html, url);
     const readabilityMetrics = calculateReadabilityMetrics(textContent);
     
     // Structural analysis
@@ -229,105 +231,117 @@ async function analyzeSitemap(url: string) {
   }
 }
 
-function extractMainContent($: cheerio.CheerioAPI): string {
-  // First, for Wikipedia pages, target the main content area directly
-  const isWikipedia = $('.mw-content-text, #mw-content-text').length > 0;
-  
-  if (isWikipedia) {
-    // Remove all Wikipedia UI elements before extracting content
-    $('script, style, noscript').remove();
-    $('.mw-jump-link, .mw-editsection, .navbox, .infobox, .catlinks').remove();
-    $('.navigation-not-searchable, .vector-page-tools, .vector-menu').remove();
-    $('.printfooter, .mw-footer, .vector-footer, .mw-footer-container').remove();
-    $('#toc, .toc, .toccolours, .toclimit-2, .toclimit-3').remove();
-    $('.hatnote, .dablink, .rellink, .ambox').remove();
-    $('#p-lang, .vector-menu-content-list, .interlanguage-link').remove();
-    $('.mw-portlet, .mw-portlet-lang, #p-tb, .mw-portlet-body').remove();
-    $('.authority-control, .navbox-styles, #catlinks').remove();
-    $('[class*="navbox"], [id*="navbox"]').remove();
+/**
+ * Extract main readable content from HTML using Mozilla's Readability library
+ * This is the same technology that powers Firefox's Reader Mode and provides
+ * much better content extraction than manual DOM parsing
+ */
+async function extractMainContentWithReadability(html: string, url: string): Promise<string> {
+  try {
+    // Create a JSDOM document from the HTML
+    const dom = new JSDOM(html, { url });
+    const document = dom.window.document;
     
-    // Get the main Wikipedia content, focusing on the article body
-    const wikipediaContent = $('.mw-parser-output, .mw-content-text #mw-content-text');
-    if (wikipediaContent.length > 0) {
-      // Remove remaining UI elements within the content
-      wikipediaContent.find('.mw-editsection, .navbox, .infobox').remove();
-      wikipediaContent.find('#toc, .toc').remove();
-      wikipediaContent.find('.hatnote, .dablink').remove();
-      
-      const contentText = wikipediaContent.first().text().trim();
-      if (contentText.length > 300) {
-        return cleanText(contentText);
-      }
+    // Use Mozilla's Readability to extract the main article content
+    const reader = new Readability(document);
+    const article = reader.parse();
+    
+    if (article && article.textContent) {
+      // Clean and return the extracted text content
+      return cleanTextContent(article.textContent);
     }
+    
+    // Fallback to basic extraction if Readability fails
+    return extractBasicContent(html);
+    
+  } catch (error) {
+    console.warn('Readability extraction failed:', error);
+    // Fallback to basic extraction
+    return extractBasicContent(html);
   }
+}
+
+/**
+ * Fallback content extraction for cases where Readability fails
+ */
+function extractBasicContent(html: string): string {
+  const $ = cheerio.load(html);
   
-  // For non-Wikipedia sites or fallback, use general extraction
-  $('script, style, noscript').remove();
+  // Remove scripts, styles, and other non-content elements
+  $('script, style, noscript, nav, header, footer, aside').remove();
+  $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
+  $('.advertisement, .ads, .social-share, .comments').remove();
   
-  // Remove navigation elements
-  $('nav, .nav, .navbar, .navigation, .menu, .sidebar, header, .header').remove();
-  
-  // Remove footer elements
-  $('footer, .footer').remove();
-  
-  // Remove breadcrumb elements
-  $('nav[aria-label*="breadcrumb"], .breadcrumb, .breadcrumbs, [class*="breadcrumb"]').remove();
-  
-  // Remove common UI elements that aren't main content
-  $('.advertisement, .ads, .social-share, .share-buttons, .comments, .comment-section').remove();
-  $('.related-posts, .similar-articles, .sidebar-content, .widget').remove();
-  $('.skip-link, .screen-reader-text, .sr-only').remove();
-  
-  // First, try to get content from semantic HTML5 elements
+  // Try semantic HTML5 elements first
   let content = $('main').first();
   if (content.length > 0 && content.text().trim().length > 300) {
-    return cleanText(content.text());
+    return cleanTextContent(content.text());
   }
   
-  // Try article element
   content = $('article').first();
   if (content.length > 0 && content.text().trim().length > 300) {
-    return cleanText(content.text());
+    return cleanTextContent(content.text());
   }
   
-  // Try common content class names
-  const contentClasses = ['.content', '.main-content', '.post-content', '.entry-content', '#content'];
-  for (const className of contentClasses) {
-    const elem = $(className).first();
+  // Try common content selectors
+  const contentSelectors = ['.content', '.main-content', '.post-content', '.entry-content', '#content'];
+  for (const selector of contentSelectors) {
+    const elem = $(selector).first();
     if (elem.length > 0 && elem.text().trim().length > 300) {
-      return cleanText(elem.text());
+      return cleanTextContent(elem.text());
     }
   }
   
-  // Try to extract paragraphs from the remaining content
+  // Extract paragraphs as last resort
   const paragraphs = $('p').map((_, el) => $(el).text().trim()).get();
   const validParagraphs = paragraphs.filter(p => p.length > 30);
   
   if (validParagraphs.length > 0) {
-    const paragraphText = validParagraphs.join(' ');
-    return cleanText(paragraphText);
+    return cleanTextContent(validParagraphs.join(' '));
   }
   
-  // Last resort: get all text from body (after removing navigation/footer)
-  const allText = $('body').text().trim();
-  return cleanText(allText);
+  // Very last resort
+  return cleanTextContent($('body').text());
 }
 
 // Remove the Wikipedia-specific function since we want universal extraction
 
-function cleanText(text: string): string {
+/**
+ * Enhanced text cleaning specifically designed for readability analysis
+ * Removes technical artifacts while preserving all readable content
+ */
+function cleanTextContent(text: string): string {
+  if (!text) return '';
+  
   return text
-    // Remove HTML entities
+    // Decode HTML entities
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
     .replace(/&[a-zA-Z0-9#]+;/g, ' ')
     
-    // Remove URLs 
+    // Remove URLs (they add noise to readability metrics)
     .replace(/https?:\/\/[^\s]+/g, ' ')
+    .replace(/www\.[^\s]+/g, ' ')
     
-    // Remove obvious technical patterns but preserve readable content
+    // Remove technical artifacts but preserve readable punctuation
     .replace(/[{}[\]<>]/g, ' ')
+    .replace(/\|/g, ' ')
+    .replace(/_{2,}/g, ' ')
+    .replace(/-{3,}/g, ' ')
+    .replace(/={3,}/g, ' ')
     
-    // Clean up extra whitespace
-    .replace(/\s+/g, ' ')
+    // Remove excessive punctuation but preserve sentence structure
+    .replace(/\.{3,}/g, '...')
+    .replace(/!{2,}/g, '!')
+    .replace(/\?{2,}/g, '?')
+    
+    // Clean up whitespace while preserving paragraph breaks
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n/g, '\n\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 

@@ -1,11 +1,123 @@
 import { storage } from "../storage";
 import { performDeterministicAnalysis } from "../services/analysisService";
 import { getAiAnalysis } from "../services/llmService";
-import * as cheerio from 'cheerio';
+import { Readability } from '@mozilla/readability';
+import { JSDOM } from 'jsdom';
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
 const activeJobs = new Map<string, boolean>();
+
+/**
+ * Extract readable content using Mozilla Readability
+ * Same technology that powers Firefox Reader Mode
+ */
+async function extractReadableContent(html: string, url: string): Promise<string> {
+  try {
+    // Create a JSDOM document from the HTML
+    const dom = new JSDOM(html, { url });
+    const document = dom.window.document;
+    
+    // Use Mozilla's Readability to extract the main article content
+    const reader = new Readability(document);
+    const article = reader.parse();
+    
+    if (article && article.textContent) {
+      // Clean and return the extracted text content
+      return cleanTextContent(article.textContent);
+    }
+    
+    // Fallback to basic extraction if Readability fails
+    return extractBasicContent(html);
+    
+  } catch (error) {
+    console.warn('Readability extraction failed in worker:', error);
+    // Fallback to basic extraction
+    return extractBasicContent(html);
+  }
+}
+
+/**
+ * Fallback basic content extraction
+ */
+function extractBasicContent(html: string): string {
+  const cheerio = require('cheerio');
+  const $ = cheerio.load(html);
+  
+  // Remove scripts, styles, and other non-content elements
+  $('script, style, noscript, nav, header, footer, aside').remove();
+  $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
+  $('.advertisement, .ads, .social-share, .comments').remove();
+  
+  // Try semantic HTML5 elements first
+  let content = $('main').first();
+  if (content.length > 0 && content.text().trim().length > 300) {
+    return cleanTextContent(content.text());
+  }
+  
+  content = $('article').first();
+  if (content.length > 0 && content.text().trim().length > 300) {
+    return cleanTextContent(content.text());
+  }
+  
+  // Try common content selectors
+  const contentSelectors = ['.content', '.main-content', '.post-content', '.entry-content', '#content'];
+  for (const selector of contentSelectors) {
+    const elem = $(selector).first();
+    if (elem.length > 0 && elem.text().trim().length > 300) {
+      return cleanTextContent(elem.text());
+    }
+  }
+  
+  // Extract paragraphs as last resort
+  const paragraphs = $('p').map((_: any, el: any) => $(el).text().trim()).get();
+  const validParagraphs = paragraphs.filter((p: string) => p.length > 30);
+  
+  if (validParagraphs.length > 0) {
+    return cleanTextContent(validParagraphs.join(' '));
+  }
+  
+  // Very last resort
+  return cleanTextContent($('body').text());
+}
+
+/**
+ * Enhanced text cleaning for readability analysis
+ */
+function cleanTextContent(text: string): string {
+  if (!text) return '';
+  
+  return text
+    // Decode HTML entities
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&[a-zA-Z0-9#]+;/g, ' ')
+    
+    // Remove URLs (they add noise to readability metrics)
+    .replace(/https?:\/\/[^\s]+/g, ' ')
+    .replace(/www\.[^\s]+/g, ' ')
+    
+    // Remove technical artifacts but preserve readable punctuation
+    .replace(/[{}[\]<>]/g, ' ')
+    .replace(/\|/g, ' ')
+    .replace(/_{2,}/g, ' ')
+    .replace(/-{3,}/g, ' ')
+    .replace(/={3,}/g, ' ')
+    
+    // Remove excessive punctuation but preserve sentence structure
+    .replace(/\.{3,}/g, '...')
+    .replace(/!{2,}/g, '!')
+    .replace(/\?{2,}/g, '?')
+    
+    // Clean up whitespace while preserving paragraph breaks
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n/g, '\n\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 export function startAnalysisWorker(jobId: string) {
   if (activeJobs.has(jobId)) {
@@ -34,99 +146,10 @@ async function processAnalysisJob(jobId: string) {
     console.log(`Performing deterministic analysis for ${report.url}`);
     const deterministicData = await performDeterministicAnalysis(report.url);
     
-    // Get the extracted text from the readability analysis to store for user reference
+    // Extract readable text using Mozilla Readability (same technology as Firefox Reader Mode)
     const textResponse = await fetch(report.url);
     const pageHtml = await textResponse.text();
-    const $ = cheerio.load(pageHtml);
-    
-    // Use the same extraction method as in the readability analysis with UI element filtering
-    const isWikipedia = $('.mw-content-text, #mw-content-text').length > 0;
-    let extractedText = '';
-    
-    if (isWikipedia) {
-      // Remove all Wikipedia UI elements before extracting content
-      $('script, style, noscript').remove();
-      $('.mw-jump-link, .mw-editsection, .navbox, .infobox, .catlinks').remove();
-      $('.navigation-not-searchable, .vector-page-tools, .vector-menu').remove();
-      $('.printfooter, .mw-footer, .vector-footer, .mw-footer-container').remove();
-      $('#toc, .toc, .toccolours, .toclimit-2, .toclimit-3').remove();
-      $('.hatnote, .dablink, .rellink, .ambox').remove();
-      $('#p-lang, .vector-menu-content-list, .interlanguage-link').remove();
-      $('.mw-portlet, .mw-portlet-lang, #p-tb, .mw-portlet-body').remove();
-      $('.authority-control, .navbox-styles, #catlinks').remove();
-      $('[class*="navbox"], [id*="navbox"]').remove();
-      
-      // Get the main Wikipedia content, focusing on the article body
-      const wikipediaContent = $('.mw-parser-output, .mw-content-text #mw-content-text');
-      if (wikipediaContent.length > 0) {
-        // Remove remaining UI elements within the content
-        wikipediaContent.find('.mw-editsection, .navbox, .infobox').remove();
-        wikipediaContent.find('#toc, .toc').remove();
-        wikipediaContent.find('.hatnote, .dablink').remove();
-        
-        extractedText = wikipediaContent.first().text().trim();
-      }
-    }
-    
-    // For non-Wikipedia sites or if Wikipedia extraction failed
-    if (!extractedText) {
-      $('script, style, noscript').remove();
-      
-      // Remove navigation elements
-      $('nav, .nav, .navbar, .navigation, .menu, .sidebar, header, .header').remove();
-      
-      // Remove footer elements
-      $('footer, .footer').remove();
-      
-      // Remove breadcrumb elements
-      $('nav[aria-label*="breadcrumb"], .breadcrumb, .breadcrumbs, [class*="breadcrumb"]').remove();
-      
-      // Remove common UI elements that aren't main content
-      $('.advertisement, .ads, .social-share, .share-buttons, .comments, .comment-section').remove();
-      $('.related-posts, .similar-articles, .sidebar-content, .widget').remove();
-      $('.skip-link, .screen-reader-text, .sr-only').remove();
-      
-      // Try main element first
-      let content = $('main').first();
-      if (content.length > 0 && content.text().trim().length > 300) {
-        extractedText = content.text().trim();
-      } else {
-        // Try article element
-        content = $('article').first();
-        if (content.length > 0 && content.text().trim().length > 300) {
-          extractedText = content.text().trim();
-        } else {
-          // Try common content classes
-          const contentClasses = ['.content', '.main-content', '.post-content', '.entry-content', '#content'];
-          for (const className of contentClasses) {
-            const elem = $(className).first();
-            if (elem.length > 0 && elem.text().trim().length > 300) {
-              extractedText = elem.text().trim();
-              break;
-            }
-          }
-          
-          // Fallback to paragraphs (after removing UI elements)
-          if (!extractedText) {
-            const paragraphs = $('p').map((_: any, el: any) => $(el).text().trim()).get();
-            const validParagraphs = paragraphs.filter((p: string) => p.length > 30);
-            if (validParagraphs.length > 0) {
-              extractedText = validParagraphs.join(' ');
-            } else {
-              extractedText = $('body').text().trim();
-            }
-          }
-        }
-      }
-    }
-    
-    // Clean the text
-    extractedText = extractedText
-      .replace(/&[a-zA-Z0-9#]+;/g, ' ')
-      .replace(/https?:\/\/[^\s]+/g, ' ')
-      .replace(/[{}[\]<>]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const extractedText = await extractReadableContent(pageHtml, report.url);
     
     // Update status and save deterministic data with extracted text
     await storage.updateAnalysisReport(jobId, {
