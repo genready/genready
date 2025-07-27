@@ -169,32 +169,34 @@ export default function Report() {
               </div>
 
               {/* Circular Progress Indicators */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-                <CircularProgress
-                  value={((report.deterministicData as any)?.structural_analysis ? 
-                    calculateCrawlabilityScore(report.deterministicData) : 0) * 10}
-                  label="Crawlability"
-                  color="emerald"
-                  size="lg"
-                />
-                <CircularProgress
-                  value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
-                  label="Authority"
-                  color="emerald"
-                  size="lg"
-                />
-                <CircularProgress
-                  value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
-                  label="Readability"
-                  color="emerald"
-                  size="lg"
-                />
-                <CircularProgress
-                  value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
-                  label="Content"
-                  color="amber"
-                  size="lg"
-                />
+              <div className="flex justify-center">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-12 max-w-4xl mx-auto">
+                  <CircularProgress
+                    value={((report.deterministicData as any)?.structural_analysis ? 
+                      calculateCrawlabilityScore(report.deterministicData) : 0) * 100}
+                    label="Crawlability"
+                    color="emerald"
+                    size="lg"
+                  />
+                  <CircularProgress
+                    value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
+                    label="Authority"
+                    color="emerald"
+                    size="lg"
+                  />
+                  <CircularProgress
+                    value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
+                    label="Readability"
+                    color="emerald"
+                    size="lg"
+                  />
+                  <CircularProgress
+                    value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
+                    label="Content"
+                    color="amber"
+                    size="lg"
+                  />
+                </div>
               </div>
             </div>
 

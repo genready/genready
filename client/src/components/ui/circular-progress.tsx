@@ -11,7 +11,7 @@ interface CircularProgressProps {
 const sizeClasses = {
   sm: "w-16 h-16",
   md: "w-20 h-20",
-  lg: "w-24 h-24",
+  lg: "w-32 h-32",
 };
 
 const colorClasses = {
@@ -78,7 +78,11 @@ export function CircularProgress({
         </svg>
         {/* Score text */}
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className={cn("text-lg font-bold", colorClasses[color])}>
+          <span className={cn(
+            "font-bold", 
+            size === "lg" ? "text-2xl" : size === "md" ? "text-lg" : "text-base",
+            colorClasses[color]
+          )}>
             {Math.round(value)}
           </span>
         </div>
