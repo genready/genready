@@ -10,22 +10,22 @@ interface CircularProgressProps {
 
 const sizeClasses = {
   sm: "w-16 h-16",
-  md: "w-20 h-20",
+  md: "w-20 h-20", 
   lg: "w-40 h-40",
 };
 
 const colorClasses = {
   emerald: "text-emerald-600",
-  blue: "text-blue-600", 
+  blue: "text-blue-600",
   amber: "text-amber-600",
   violet: "text-violet-600",
 };
 
-const strokeColorClasses = {
-  emerald: "stroke-emerald-600",
-  blue: "stroke-blue-600",
-  amber: "stroke-amber-600", 
-  violet: "stroke-violet-600",
+const progressColorClasses = {
+  emerald: "border-emerald-600",
+  blue: "border-blue-600",
+  amber: "border-amber-600",
+  violet: "border-violet-600",
 };
 
 export function CircularProgress({ 
@@ -35,47 +35,30 @@ export function CircularProgress({
   size = "md",
   color = "emerald"
 }: CircularProgressProps) {
-  const radius = 40;
-  const strokeWidth = 6;
-  const normalizedRadius = radius - strokeWidth * 2;
-  const circumference = normalizedRadius * 2 * Math.PI;
-  const strokeDasharray = `${circumference} ${circumference}`;
-  const strokeDashoffset = circumference - (value / 100) * circumference;
+  const percentage = Math.min(100, Math.max(0, value));
+  const circumference = 2 * Math.PI * 45; // radius of 45
+  const strokeDashoffset = circumference - (percentage / 100) * circumference;
 
   return (
-    <div className={cn("flex flex-col items-center space-y-2", className)}>
+    <div className={cn("flex flex-col items-center space-y-3", className)}>
       <div className={cn("relative", sizeClasses[size])}>
-        <svg
-          className="w-full h-full transform -rotate-90"
-          width={radius * 2}
-          height={radius * 2}
-        >
-          {/* Background circle */}
-          <circle
-            stroke="currentColor"
-            fill="transparent"
-            strokeWidth={strokeWidth}
-            strokeDasharray={strokeDasharray}
-            style={{ strokeDashoffset: 0 }}
-            r={normalizedRadius}
-            cx={radius}
-            cy={radius}
-            className="text-slate-200"
-          />
-          {/* Progress circle */}
-          <circle
-            stroke="currentColor"
-            fill="transparent"
-            strokeWidth={strokeWidth}
-            strokeDasharray={strokeDasharray}
-            style={{ strokeDashoffset }}
-            r={normalizedRadius}
-            cx={radius}
-            cy={radius}
-            className={cn("transition-all duration-500 ease-in-out", strokeColorClasses[color])}
-            strokeLinecap="round"
-          />
-        </svg>
+        {/* Background circle */}
+        <div className="absolute inset-0 rounded-full border-8 border-slate-200"></div>
+        
+        {/* Progress circle using conic-gradient */}
+        <div 
+          className={cn("absolute inset-0 rounded-full", progressColorClasses[color])}
+          style={{
+            background: `conic-gradient(${
+              color === 'emerald' ? '#059669' :
+              color === 'blue' ? '#2563eb' :
+              color === 'amber' ? '#d97706' : '#7c3aed'
+            } ${percentage * 3.6}deg, #e2e8f0 0deg)`,
+            mask: 'radial-gradient(closest-side, transparent 79%, black 80%)',
+            WebkitMask: 'radial-gradient(closest-side, transparent 79%, black 80%)'
+          }}
+        ></div>
+        
         {/* Score text */}
         <div className="absolute inset-0 flex items-center justify-center">
           <span className={cn(
