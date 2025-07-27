@@ -101,14 +101,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
 
   return (
     <div className="space-y-8">
-      {/* Overall Score */}
-      <div className="bg-gradient-to-r from-primary to-violet-600 rounded-xl p-8 text-white">
-        <div className="text-center">
-          <div className="text-5xl font-bold mb-3">{finalScores?.overall_score || 0}</div>
-          <div className="text-xl text-primary-100">Overall Readiness Score</div>
-        </div>
-      </div>
-
       {/* Analysis Results Grid */}
       <div className="grid lg:grid-cols-2 gap-8">
         

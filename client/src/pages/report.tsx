@@ -1,14 +1,50 @@
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { getAnalysisReport } from "@/lib/api";
 import { ProgressTracker } from "@/components/progress-tracker";
 import { AnalysisResults } from "@/components/analysis-results";
 import { Button } from "@/components/ui/button";
-import { Download, Plus } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { CircularProgress } from "@/components/ui/circular-progress";
+import { Search } from "lucide-react";
+
+// Helper functions for calculating scores
+const calculateCrawlabilityScore = (data: any): number => {
+  if (!data) return 0;
+  let score = 0;
+  let maxScore = 0;
+  
+  // HTTPS (25 points)
+  maxScore += 25;
+  if (data.technical_trust_signals?.https_enabled) score += 25;
+  
+  // Robots.txt (25 points)
+  maxScore += 25;
+  if (data.robots_txt_analysis?.accessible) score += 25;
+  
+  // XML Sitemap (25 points)
+  maxScore += 25;
+  if (data.sitemap_analysis?.xml_sitemap_found) score += 25;
+  
+  // Proper heading structure (25 points)
+  maxScore += 25;
+  if (data.structural_analysis?.heading_structure?.proper_hierarchy) score += 25;
+  
+  return score / maxScore; // Scale to 0-1
+};
+
+const calculateAIContentScore = (llmData: any): number => {
+  if (!llmData) return 0;
+  const clarityScore = llmData.llm_clarity_assessment?.score || 0;
+  const eeatScore = llmData.llm_eeat_assessment?.overall_score || 0;
+  const helpfulScore = llmData.llm_helpful_content_assessment?.score || 0;
+  return (clarityScore + eeatScore + helpfulScore) / 3;
+};
 
 export default function Report() {
   const { jobId } = useParams();
+  const [urlInput, setUrlInput] = useState("");
   
   const { data: report, isLoading, refetch } = useQuery({
     queryKey: ["/api/report", jobId],
@@ -16,16 +52,16 @@ export default function Report() {
     enabled: !!jobId,
     refetchInterval: (data) => {
       // Poll every 3 seconds if still processing
-      return (data && (data.status === "complete" || data.status === "failed")) ? false : 3000;
+      return (data && ((data as any).status === "complete" || (data as any).status === "failed")) ? false : 3000;
     },
   });
 
   useEffect(() => {
-    if (report?.status === "complete") {
+    if ((report as any)?.status === "complete") {
       // Stop polling when complete
       refetch();
     }
-  }, [report?.status, refetch]);
+  }, [(report as any)?.status, refetch]);
 
   if (isLoading || !report) {
     return (
@@ -38,8 +74,8 @@ export default function Report() {
     );
   }
 
-  const isComplete = report.status === "complete";
-  const isFailed = report.status === "failed";
+  const isComplete = (report as any).status === "complete";
+  const isFailed = (report as any).status === "failed";
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -85,25 +121,76 @@ export default function Report() {
           </div>
         ) : isComplete ? (
           <>
-            {/* Results Header */}
-            <div className="flex items-center justify-between mb-8">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900">Analysis Complete: {report.url}</h2>
-                <p className="text-slate-600">
-                  Generated on {report.createdAt ? new Date(report.createdAt).toLocaleDateString() : 'Unknown'} at {report.createdAt ? new Date(report.createdAt).toLocaleTimeString() : 'Unknown'}
-                </p>
+            {/* New Header Design */}
+            <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
+              {/* Timestamp */}
+              <div className="mb-4">
+                <h3 className="text-sm font-medium text-slate-600">
+                  Report from {report.createdAt ? new Date(report.createdAt).toLocaleDateString('en-US', { 
+                    year: 'numeric', 
+                    month: 'short', 
+                    day: 'numeric' 
+                  }) : 'Unknown'}, {report.createdAt ? new Date(report.createdAt).toLocaleTimeString('en-US', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: true
+                  }) : 'Unknown'}
+                </h3>
               </div>
-              <div className="flex items-center space-x-3">
-                <Button variant="outline" className="flex items-center space-x-2">
-                  <Download className="w-4 h-4" />
-                  <span>Export Report</span>
+
+              {/* URL Input and Analyze Button */}
+              <div className="flex gap-3 mb-6">
+                <Input
+                  value={urlInput || report.url}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="Enter website URL..."
+                  className="flex-1"
+                />
+                <Button 
+                  onClick={() => window.location.href = `/?url=${encodeURIComponent(urlInput || report.url)}`}
+                  className="px-6"
+                >
+                  Analyze
                 </Button>
-                <Button asChild className="flex items-center space-x-2">
-                  <a href="/">
-                    <Plus className="w-4 h-4" />
-                    <span>New Analysis</span>
-                  </a>
-                </Button>
+              </div>
+
+              {/* AI Readiness Status */}
+              <div className="mb-6">
+                <span className="text-lg font-medium text-slate-900">
+                  AI readiness: <span className={`font-semibold ${
+                    (report.finalScores as any)?.overall_score >= 8 ? 'text-emerald-600' :
+                    (report.finalScores as any)?.overall_score >= 6 ? 'text-amber-600' : 'text-red-600'
+                  }`}>
+                    {(report.finalScores as any)?.overall_score >= 8 ? 'Ready' :
+                     (report.finalScores as any)?.overall_score >= 6 ? 'Needs improvement' : 'Failed'}
+                  </span>
+                </span>
+              </div>
+
+              {/* Circular Progress Indicators */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+                <CircularProgress
+                  value={((report.deterministicData as any)?.structural_analysis ? 
+                    calculateCrawlabilityScore(report.deterministicData) : 0) * 10}
+                  label="Crawlability"
+                  color="emerald"
+                />
+                <CircularProgress
+                  value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
+                  label="Authority"
+                  color="emerald" 
+                />
+                <CircularProgress
+                  value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
+                  label="Readability"
+                  color="emerald"
+                />
+                <CircularProgress
+                  value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
+                  label="Content"
+                  color="amber"
+                />
               </div>
             </div>
 
