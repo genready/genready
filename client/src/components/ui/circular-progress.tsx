@@ -11,7 +11,7 @@ interface CircularProgressProps {
 const sizeClasses = {
   sm: "w-16 h-16",
   md: "w-20 h-20",
-  lg: "w-32 h-32",
+  lg: "w-40 h-40",
 };
 
 const colorClasses = {
