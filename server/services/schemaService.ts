@@ -17,82 +17,78 @@ export interface SchemaMarkup {
 }
 
 export async function analyzeSchemaMarkup(url: string, html: string): Promise<SchemaAnalysisResult> {
-  const $ = cheerio.load(html);
-  const schemas: SchemaMarkup[] = [];
-  const allErrors: string[] = [];
-  const allTypes: string[] = [];
+  try {
+    const $ = cheerio.load(html);
+    const schemas: SchemaMarkup[] = [];
+    const allErrors: string[] = [];
+    const allTypes: string[] = [];
 
-  // Analyze JSON-LD schemas
-  const jsonLdSchemas = await analyzeJsonLdSchemas($);
-  schemas.push(...jsonLdSchemas);
+    // Analyze JSON-LD schemas
+    const jsonLdSchemas = analyzeJsonLdSchemas($);
+    schemas.push(...jsonLdSchemas);
 
-  // Analyze Microdata schemas
-  const microdataSchemas = analyzeMicrodataSchemas($);
-  schemas.push(...microdataSchemas);
+    // Analyze Microdata schemas
+    const microdataSchemas = analyzeMicrodataSchemas($);
+    schemas.push(...microdataSchemas);
 
-  // Analyze RDFa schemas
-  const rdfaSchemas = analyzeRdfaSchemas($);
-  schemas.push(...rdfaSchemas);
+    // Analyze RDFa schemas
+    const rdfaSchemas = analyzeRdfaSchemas($);
+    schemas.push(...rdfaSchemas);
 
-  // Collect all types and errors
-  schemas.forEach(schema => {
-    allTypes.push(schema.type);
-    allErrors.push(...schema.errors);
-  });
-
-  // Validate with Google's structured data testing if possible
-  const validationResults = await validateWithGoogleTool(url);
-  if (validationResults) {
-    // Merge validation results
-    validationResults.errors.forEach(error => {
-      if (!allErrors.includes(error)) {
-        allErrors.push(error);
-      }
+    // Collect all types and errors
+    schemas.forEach(schema => {
+      allTypes.push(schema.type);
+      allErrors.push(...schema.errors);
     });
-    
-    validationResults.schemas.forEach(validatedSchema => {
-      if (!allTypes.includes(validatedSchema)) {
-        allTypes.push(validatedSchema);
-      }
-    });
+
+    return {
+      schema_types_found: Array.from(new Set(allTypes)),
+      structured_data_present: schemas.length > 0,
+      schema_errors: allErrors,
+      detailed_schemas: schemas,
+      total_schemas_count: schemas.length,
+    };
+
+  } catch (error) {
+    console.error('Error in analyzeSchemaMarkup:', error);
+    return {
+      schema_types_found: [],
+      structured_data_present: false,
+      schema_errors: [`Analysis error: ${error instanceof Error ? error.message : 'Unknown error'}`],
+      detailed_schemas: [],
+      total_schemas_count: 0,
+    };
   }
-
-  return {
-    schema_types_found: Array.from(new Set(allTypes)),
-    structured_data_present: schemas.length > 0 || allTypes.length > 0,
-    schema_errors: allErrors,
-    detailed_schemas: schemas,
-    total_schemas_count: schemas.length,
-  };
 }
 
-async function analyzeJsonLdSchemas($: cheerio.CheerioAPI): Promise<SchemaMarkup[]> {
+function analyzeJsonLdSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
   const schemas: SchemaMarkup[] = [];
   const jsonLdScripts = $('script[type="application/ld+json"]');
 
   jsonLdScripts.each((_, script) => {
     try {
       const scriptContent = $(script).html() || '{}';
-      const schemaData = JSON.parse(scriptContent);
+      const parsedData = JSON.parse(scriptContent);
+
+      // Handle both single objects and arrays
+      const dataArray = Array.isArray(parsedData) ? parsedData : [parsedData];
       
-      // Handle both single schemas and arrays
-      const schemasArray = Array.isArray(schemaData) ? schemaData : [schemaData];
-      
-      schemasArray.forEach(schema => {
-        if (schema && typeof schema === 'object') {
-          const schemaMarkup = analyzeJsonLdSchema(schema);
-          if (schemaMarkup) {
-            schemas.push(schemaMarkup);
-          }
+      // Handle @graph structures
+      dataArray.forEach(data => {
+        if (data['@graph']) {
+          data['@graph'].forEach((item: any) => processJsonLdItem(item, schemas));
+        } else {
+          processJsonLdItem(data, schemas);
         }
       });
+
     } catch (error) {
       schemas.push({
         type: 'Unknown',
         format: 'json-ld',
         valid: false,
         properties: [],
-        errors: [`Invalid JSON-LD syntax: ${error instanceof Error ? error.message : 'Parse error'}`],
+        errors: [`JSON parsing error: ${error instanceof Error ? error.message : 'Unknown error'}`]
       });
     }
   });
@@ -100,73 +96,39 @@ async function analyzeJsonLdSchemas($: cheerio.CheerioAPI): Promise<SchemaMarkup
   return schemas;
 }
 
-function analyzeJsonLdSchema(schema: any): SchemaMarkup | null {
-  if (!schema['@type'] && !schema.type) {
-    return null;
+function processJsonLdItem(item: any, schemas: SchemaMarkup[]): void {
+  if (item['@type']) {
+    const type = Array.isArray(item['@type']) ? item['@type'][0] : item['@type'];
+    const properties = Object.keys(item).filter(key => !key.startsWith('@'));
+    
+    schemas.push({
+      type: type,
+      format: 'json-ld',
+      valid: true,
+      properties: properties,
+      errors: []
+    });
   }
-
-  const type = schema['@type'] || schema.type;
-  const typeString = Array.isArray(type) ? type.join(', ') : String(type);
-  
-  // Extract properties
-  const properties = Object.keys(schema).filter(key => 
-    !key.startsWith('@') && key !== 'type'
-  );
-
-  // Basic validation
-  const errors: string[] = [];
-  if (!schema['@context'] && !schema.context) {
-    errors.push('Missing @context property');
-  }
-  
-  // Check for required properties based on schema type
-  const requiredProps = getRequiredPropertiesForType(typeString);
-  requiredProps.forEach(prop => {
-    if (!schema[prop]) {
-      errors.push(`Missing required property: ${prop}`);
-    }
-  });
-
-  return {
-    type: typeString.replace('https://schema.org/', '').replace('http://schema.org/', ''),
-    format: 'json-ld',
-    valid: errors.length === 0,
-    properties,
-    errors,
-  };
 }
 
 function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
   const schemas: SchemaMarkup[] = [];
-  const microdataItems = $('[itemscope][itemtype]');
+  const itemscopeElements = $('[itemscope]');
 
-  microdataItems.each((_, item) => {
-    const itemtype = $(item).attr('itemtype');
+  itemscopeElements.each((_, element) => {
+    const $element = $(element);
+    const itemtype = $element.attr('itemtype');
+    
     if (itemtype) {
-      const properties: string[] = [];
-      const errors: string[] = [];
-
-      // Find all itemprops within this itemscope
-      $(item).find('[itemprop]').each((_, prop) => {
-        const propName = $(prop).attr('itemprop');
-        if (propName && !properties.includes(propName)) {
-          properties.push(propName);
-        }
-      });
-
-      const schemaType = itemtype.replace('https://schema.org/', '').replace('http://schema.org/', '');
+      const type = itemtype.split('/').pop() || itemtype;
+      const properties = $element.find('[itemprop]').map((_, prop) => $(prop).attr('itemprop')).get();
       
-      // Basic validation
-      if (properties.length === 0) {
-        errors.push('No itemprops found within itemscope');
-      }
-
       schemas.push({
-        type: schemaType,
+        type: type,
         format: 'microdata',
-        valid: errors.length === 0,
-        properties,
-        errors,
+        valid: true,
+        properties: Array.from(new Set(properties)),
+        errors: []
       });
     }
   });
@@ -176,117 +138,25 @@ function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
 
 function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
   const schemas: SchemaMarkup[] = [];
-  const rdfaItems = $('[typeof]');
+  const typeofElements = $('[typeof]');
 
-  rdfaItems.each((_, item) => {
-    const typeofValue = $(item).attr('typeof');
-    if (typeofValue && typeofValue.includes('schema.org')) {
-      const properties: string[] = [];
-      const errors: string[] = [];
-
-      // Find all properties within this RDFa item
-      $(item).find('[property]').each((_, prop) => {
-        const propName = $(prop).attr('property');
-        if (propName && !properties.includes(propName)) {
-          properties.push(propName);
-        }
-      });
-
-      const schemaType = typeofValue.replace('https://schema.org/', '').replace('http://schema.org/', '');
-
+  typeofElements.each((_, element) => {
+    const $element = $(element);
+    const typeofAttr = $element.attr('typeof');
+    
+    if (typeofAttr) {
+      const type = typeofAttr.split(':').pop() || typeofAttr;
+      const properties = $element.find('[property]').map((_, prop) => $(prop).attr('property')).get();
+      
       schemas.push({
-        type: schemaType,
+        type: type,
         format: 'rdfa',
-        valid: errors.length === 0,
-        properties,
-        errors,
+        valid: true,
+        properties: Array.from(new Set(properties)),
+        errors: []
       });
     }
   });
 
   return schemas;
-}
-
-async function validateWithGoogleTool(url: string): Promise<{schemas: string[], errors: string[]} | null> {
-  try {
-    // Note: Google's Rich Results Test API is not publicly available
-    // This would require using the Google Search Console API or similar
-    // For now, we'll implement a basic validation approach
-    
-    // In a real implementation, you would:
-    // 1. Use Google's Structured Data Testing Tool API (if available)
-    // 2. Or use schema.org validation libraries
-    // 3. Or implement more comprehensive validation rules
-    
-    return null;
-  } catch (error) {
-    console.error('Error validating with Google tool:', error);
-    return null;
-  }
-}
-
-function getRequiredPropertiesForType(schemaType: string): string[] {
-  const type = schemaType.toLowerCase();
-  
-  // Common required properties for different schema types
-  const requiredProps: { [key: string]: string[] } = {
-    'article': ['headline', 'author'],
-    'blogposting': ['headline', 'author'],
-    'newsarticle': ['headline', 'author', 'datePublished'],
-    'product': ['name'],
-    'recipe': ['name', 'recipeIngredient', 'recipeInstructions'],
-    'event': ['name', 'startDate'],
-    'organization': ['name'],
-    'person': ['name'],
-    'localbusiness': ['name', 'address'],
-    'breadcrumblist': ['itemListElement'],
-    'faqpage': ['mainEntity'],
-    'jobposting': ['title', 'description', 'hiringOrganization'],
-  };
-
-  return requiredProps[type] || [];
-}
-
-// Enhanced schema validation with common patterns
-export function validateSchemaStructure(schema: any, schemaType: string): string[] {
-  const errors: string[] = [];
-  const type = schemaType.toLowerCase();
-
-  // Common validation rules
-  if (type === 'article' || type === 'blogposting' || type === 'newsarticle') {
-    if (!schema.headline || typeof schema.headline !== 'string') {
-      errors.push('Article must have a valid headline');
-    }
-    if (!schema.author) {
-      errors.push('Article must have an author');
-    }
-    if (schema.datePublished && !isValidDate(schema.datePublished)) {
-      errors.push('Invalid datePublished format');
-    }
-  }
-
-  if (type === 'product') {
-    if (!schema.name) {
-      errors.push('Product must have a name');
-    }
-    if (schema.offers && !schema.offers.price && !schema.offers.priceRange) {
-      errors.push('Product offers should include price information');
-    }
-  }
-
-  if (type === 'organization' || type === 'localbusiness') {
-    if (!schema.name) {
-      errors.push('Organization must have a name');
-    }
-    if (type === 'localbusiness' && !schema.address) {
-      errors.push('Local business must have an address');
-    }
-  }
-
-  return errors;
-}
-
-function isValidDate(dateString: string): boolean {
-  const date = new Date(dateString);
-  return !isNaN(date.getTime());
 }

@@ -314,7 +314,7 @@ function calculateAltTextCoverage($: cheerio.CheerioAPI): number {
   const images = $('img');
   const imagesWithAlt = images.filter((_, img) => {
     const alt = $(img).attr('alt');
-    return alt && alt.trim().length > 0;
+    return !!(alt && alt.trim().length > 0);
   });
   return images.length > 0 ? (imagesWithAlt.length / images.length) * 100 : 0;
 }
