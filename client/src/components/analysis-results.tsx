@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { CircularProgress } from "@/components/ui/circular-progress";
-import { CheckCircle, AlertTriangle, Brain, BookOpen, Table, ClipboardList } from "lucide-react";
+import { CheckCircle, AlertTriangle, Brain, BookOpen, Table, ClipboardList, ExternalLink } from "lucide-react";
 import type { AnalysisReport } from "@shared/schema";
 import { CrawlabilityAnalysis } from "./crawlability-analysis";
 
@@ -372,6 +372,22 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                         </p>
                       </div>
                     </div>
+                  </div>
+                  
+                  {/* Link to view extracted text */}
+                  <div className="mt-6 pt-4 border-t border-slate-200">
+                    <a 
+                      href={`/api/report/${report.id}/extracted-text`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center space-x-2 text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>View extracted text used for analysis</span>
+                    </a>
+                    <p className="text-xs text-slate-500 mt-1">
+                      See exactly what content was analyzed for readability metrics
+                    </p>
                   </div>
                 </>
               );

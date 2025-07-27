@@ -49,6 +49,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get extracted text for readability analysis
+  app.get("/api/report/:jobId/extracted-text", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      const report = await storage.getAnalysisReport(jobId);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Analysis report not found" });
+      }
+      
+      if (!report.extractedText) {
+        return res.status(404).json({ message: "Extracted text not available" });
+      }
+      
+      // Return as plain text for easy viewing
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.send(report.extractedText);
+    } catch (error) {
+      console.error("Error fetching extracted text:", error);
+      res.status(500).json({ message: "Failed to fetch extracted text" });
+    }
+  });
+
   // Add robots.txt URL utility endpoint
   app.use("/api", robotsUrlRouter);
 

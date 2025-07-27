@@ -1,6 +1,7 @@
 import { storage } from "../storage";
 import { performDeterministicAnalysis } from "../services/analysisService";
 import { getAiAnalysis } from "../services/llmService";
+import * as cheerio from 'cheerio';
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -33,21 +34,72 @@ async function processAnalysisJob(jobId: string) {
     console.log(`Performing deterministic analysis for ${report.url}`);
     const deterministicData = await performDeterministicAnalysis(report.url);
     
-    // Update status and save deterministic data
+    // Get the extracted text from the readability analysis to store for user reference
+    const textResponse = await fetch(report.url);
+    const pageHtml = await textResponse.text();
+    const $ = cheerio.load(pageHtml);
+    
+    // Use the same extraction method as in the readability analysis
+    $('script, style, noscript').remove();
+    let extractedText = '';
+    
+    // Try main element first
+    let content = $('main').first();
+    if (content.length > 0 && content.text().trim().length > 300) {
+      extractedText = content.text().trim();
+    } else {
+      // Try article element
+      content = $('article').first();
+      if (content.length > 0 && content.text().trim().length > 300) {
+        extractedText = content.text().trim();
+      } else {
+        // Try common content classes
+        const contentClasses = ['.content', '.main-content', '.post-content', '.entry-content', '#content'];
+        for (const className of contentClasses) {
+          const elem = $(className).first();
+          if (elem.length > 0 && elem.text().trim().length > 300) {
+            extractedText = elem.text().trim();
+            break;
+          }
+        }
+        
+        // Fallback to paragraphs
+        if (!extractedText) {
+          const paragraphs = $('p').map((_: any, el: any) => $(el).text().trim()).get();
+          const validParagraphs = paragraphs.filter((p: string) => p.length > 30);
+          if (validParagraphs.length > 0) {
+            extractedText = validParagraphs.join(' ');
+          } else {
+            extractedText = $('body').text().trim();
+          }
+        }
+      }
+    }
+    
+    // Clean the text
+    extractedText = extractedText
+      .replace(/&[a-zA-Z0-9#]+;/g, ' ')
+      .replace(/https?:\/\/[^\s]+/g, ' ')
+      .replace(/[{}[\]<>]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    
+    // Update status and save deterministic data with extracted text
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
       deterministicData,
+      extractedText,
     });
     
     // Stage 2: AI Analysis
     console.log(`Performing AI analysis for ${report.url}`);
     
     // Extract text content for AI analysis
-    const response = await fetch(report.url);
-    const html = await response.text();
+    const aiResponse = await fetch(report.url);
+    const aiHtml = await aiResponse.text();
     
     // Simple text extraction - in production you'd use a more sophisticated method
-    const textContent = html.replace(/<[^>]*>/g, ' ')
+    const textContent = aiHtml.replace(/<[^>]*>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .substring(0, 10000); // Limit to first 10k chars for analysis
