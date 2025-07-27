@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { CircularProgress } from "@/components/ui/circular-progress";
-import { CheckCircle, AlertTriangle, Settings, Brain, BookOpen, Table, ClipboardList } from "lucide-react";
+import { CheckCircle, AlertTriangle, Brain, BookOpen, Table, ClipboardList } from "lucide-react";
 import type { AnalysisReport } from "@shared/schema";
 import { CrawlabilityAnalysis } from "./crawlability-analysis";
 
@@ -16,42 +16,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
   const llmData = report.llmData as any;
 
   // Calculate individual section scores
-  const calculateTechnicalScore = (data: any): number => {
-    if (!data) return 0;
-    let score = 0;
-    let maxScore = 0;
-    
-    // HTTPS (20 points)
-    maxScore += 20;
-    if (data.technical_trust_signals?.https_enabled) score += 20;
-    
-    // Meta tags (15 points)
-    maxScore += 15;
-    if (data.technical_trust_signals?.meta_description_present) score += 7.5;
-    if (data.technical_trust_signals?.title_tag_present) score += 7.5;
-    
-    // Schema markup (25 points)
-    maxScore += 25;
-    if (data.schema_analysis?.structured_data_present) {
-      score += Math.min(25, (data.schema_analysis?.schema_types_found?.length || 0) * 5);
-    }
-    
-    // Heading structure (20 points)
-    maxScore += 20;
-    if (data.structural_analysis?.heading_structure?.proper_hierarchy) score += 10;
-    if (data.structural_analysis?.heading_structure?.h1_count === 1) score += 10;
-    
-    // Alt text coverage (10 points)
-    maxScore += 10;
-    score += ((data.structural_analysis?.multimedia_analysis?.alt_text_coverage || 0) / 100) * 10;
-    
-    // Robots.txt and sitemap (10 points)
-    maxScore += 10;
-    if (data.robots_txt_analysis?.accessible) score += 5;
-    if (data.sitemap_analysis?.xml_sitemap_found) score += 5;
-    
-    return (score / maxScore) * 10; // Scale to 0-10
-  };
 
   const calculateAIContentScore = (llmData: any): number => {
     if (!llmData) return 0;
@@ -96,7 +60,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
     return (score / maxScore) * 10; // Scale to 0-10
   };
 
-  const technicalScore = calculateTechnicalScore(deterministicData);
   const aiContentScore = calculateAIContentScore(llmData);
   const readabilityScore = calculateReadabilityScore(deterministicData);
   const structuralScore = calculateStructuralScore(deterministicData);
@@ -105,208 +68,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
     <div className="space-y-8">
       {/* Analysis Results Grid */}
       <div className="space-y-8">
-        
-        {/* Technical Analysis */}
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
-                <Settings className="w-5 h-5 text-emerald-600" />
-                <span>Technical Analysis</span>
-              </h3>
-              <CircularProgress
-                value={technicalScore * 10}
-                label=""
-                color="emerald"
-                size="sm"
-              />
-            </div>
-            
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
-              {/* HTTPS Security Indicator */}
-              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-4 text-center">
-                <div className="text-lg font-bold text-emerald-600 mb-1">
-                  HTTPS
-                </div>
-                <div className="text-sm text-slate-600 dark:text-slate-300 mb-3">
-                  Security
-                </div>
-                <div className="w-full bg-emerald-200 dark:bg-emerald-900 rounded-full h-1.5">
-                  <div 
-                    className="bg-emerald-500 h-1.5 rounded-full transition-all duration-300" 
-                    style={{ width: deterministicData?.technical_trust_signals?.https_enabled ? "100%" : "0%" }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Robots.txt Indicator */}
-              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-4 text-center">
-                <div className="text-lg font-bold text-blue-600 mb-1">
-                  ROBOTS
-                </div>
-                <div className="text-sm text-slate-600 dark:text-slate-300 mb-3">
-                  Crawling
-                </div>
-                <div className="w-full bg-blue-200 dark:bg-blue-900 rounded-full h-1.5">
-                  <div 
-                    className="bg-blue-500 h-1.5 rounded-full transition-all duration-300" 
-                    style={{ width: deterministicData?.robots_txt_analysis?.accessible ? "95%" : "20%" }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Schema Markup Indicator */}
-              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-4 text-center">
-                <div className="text-lg font-bold text-purple-600 mb-1">
-                  SCHEMA
-                </div>
-                <div className="text-sm text-slate-600 dark:text-slate-300 mb-3">
-                  Markup
-                </div>
-                <div className="w-full bg-purple-200 dark:bg-purple-900 rounded-full h-1.5">
-                  <div 
-                    className="bg-purple-500 h-1.5 rounded-full transition-all duration-300" 
-                    style={{ 
-                      width: deterministicData?.schema_analysis?.structured_data_present 
-                        ? `${Math.min(100, (deterministicData?.schema_analysis?.schema_types_found?.length || 0) * 20)}%`
-                        : "0%" 
-                    }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* XML Sitemap Indicator */}
-              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-4 text-center">
-                <div className="text-lg font-bold text-orange-600 mb-1">
-                  SITEMAP
-                </div>
-                <div className="text-sm text-slate-600 dark:text-slate-300 mb-3">
-                  Structure
-                </div>
-                <div className="w-full bg-orange-200 dark:bg-orange-900 rounded-full h-1.5">
-                  <div 
-                    className="bg-orange-500 h-1.5 rounded-full transition-all duration-300" 
-                    style={{ width: deterministicData?.sitemap_analysis?.xml_sitemap_found ? "100%" : "30%" }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Alt Text Coverage Indicator */}
-              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-4 text-center">
-                <div className="text-lg font-bold text-teal-600 mb-1">
-                  ALT TEXT
-                </div>
-                <div className="text-sm text-slate-600 dark:text-slate-300 mb-3">
-                  Images
-                </div>
-                <div className="w-full bg-teal-200 dark:bg-teal-900 rounded-full h-1.5">
-                  <div 
-                    className="bg-teal-500 h-1.5 rounded-full transition-all duration-300" 
-                    style={{ width: `${deterministicData?.structural_analysis?.multimedia_analysis?.alt_text_coverage || 0}%` }}
-                  ></div>
-                </div>
-              </div>
-
-              {/* Heading Structure Indicator */}
-              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-4 text-center">
-                <div className="text-lg font-bold text-indigo-600 mb-1">
-                  H1-H6
-                </div>
-                <div className="text-sm text-slate-600 dark:text-slate-300 mb-3">
-                  Headings
-                </div>
-                <div className="w-full bg-indigo-200 dark:bg-indigo-900 rounded-full h-1.5">
-                  <div 
-                    className="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" 
-                    style={{ 
-                      width: `${((deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy ? 50 : 0) + 
-                        (deterministicData?.structural_analysis?.heading_structure?.h1_count === 1 ? 50 : 0))}%` 
-                    }}
-                  ></div>
-                </div>
-              </div>
-            </div>
-
-            {/* Detailed Analysis */}
-            <div className="space-y-4">
-              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">HTTPS Security</span>
-                  <Badge variant={deterministicData?.technical_trust_signals?.https_enabled ? "default" : "destructive"} className="text-xs">
-                    {deterministicData?.technical_trust_signals?.https_enabled ? (
-                      <>
-                        <CheckCircle className="w-3 h-3 mr-1" />
-                        Secure
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="w-3 h-3 mr-1" />
-                        Insecure
-                      </>
-                    )}
-                  </Badge>
-                </div>
-                <Progress value={deterministicData?.technical_trust_signals?.https_enabled ? 100 : 0} className="h-2" />
-              </div>
-
-              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Meta Tags</span>
-                  <Badge variant={(deterministicData?.technical_trust_signals?.meta_description_present && deterministicData?.technical_trust_signals?.title_tag_present) ? "default" : "secondary"} className="text-xs">
-                    {(deterministicData?.technical_trust_signals?.meta_description_present && deterministicData?.technical_trust_signals?.title_tag_present) ? "Complete" : "Incomplete"}
-                  </Badge>
-                </div>
-                <Progress value={
-                  ((deterministicData?.technical_trust_signals?.meta_description_present ? 50 : 0) + 
-                   (deterministicData?.technical_trust_signals?.title_tag_present ? 50 : 0))
-                } className="h-2" />
-              </div>
-
-              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Heading Structure</span>
-                  <Badge variant={(deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy && deterministicData?.structural_analysis?.heading_structure?.h1_count === 1) ? "default" : "secondary"} className="text-xs">
-                    {(deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy && deterministicData?.structural_analysis?.heading_structure?.h1_count === 1) ? "Proper" : "Needs Work"}
-                  </Badge>
-                </div>
-                <Progress value={
-                  ((deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy ? 50 : 0) + 
-                   (deterministicData?.structural_analysis?.heading_structure?.h1_count === 1 ? 50 : 0))
-                } className="h-2" />
-              </div>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-slate-200">
-              <h4 className="font-medium text-slate-900 mb-3">Technical Recommendations</h4>
-              <ul className="space-y-2 text-sm text-slate-600">
-                {deterministicData?.technical_trust_signals?.https_enabled ? (
-                  <li className="flex items-start space-x-2">
-                    <div className="w-2 h-2 bg-emerald-500 rounded-full mt-1.5"></div>
-                    <span>Excellent HTTPS implementation with proper redirects</span>
-                  </li>
-                ) : (
-                  <li className="flex items-start space-x-2">
-                    <div className="w-2 h-2 bg-red-500 rounded-full mt-1.5"></div>
-                    <span>Enable HTTPS for better security and SEO</span>
-                  </li>
-                )}
-                {!deterministicData?.sitemap_analysis?.xml_sitemap_found && (
-                  <li className="flex items-start space-x-2">
-                    <div className="w-2 h-2 bg-amber-500 rounded-full mt-1.5"></div>
-                    <span>Consider adding XML sitemap for better crawlability</span>
-                  </li>
-                )}
-                {deterministicData?.schema_analysis?.schema_types_found?.length < 3 && (
-                  <li className="flex items-start space-x-2">
-                    <div className="w-2 h-2 bg-primary rounded-full mt-1.5"></div>
-                    <span>Expand schema markup for enhanced rich snippets</span>
-                  </li>
-                )}
-              </ul>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* AI-Powered Content Analysis */}
         <Card>
           <CardContent className="p-6">

@@ -77,53 +77,18 @@ async function processAnalysisJob(jobId: string) {
 }
 
 function calculateFinalScores(deterministicData: any, llmData: any) {
-  // Calculate weighted scores based on deterministic and AI analysis
-  const technicalScore = calculateTechnicalScore(deterministicData);
+  // Calculate weighted scores based on AI analysis and crawlability
   const contentScore = llmData.llm_helpful_content_assessment.score;
   const eeatScore = llmData.llm_eeat_assessment.overall_score;
+  const crawlabilityScore = deterministicData.crawlability_analysis?.overallScore || 0;
   
-  const overallScore = (technicalScore * 0.4) + (contentScore * 0.3) + (eeatScore * 0.3);
+  // New weighting: Content 40%, E-A-T 30%, Crawlability 30%
+  const overallScore = (contentScore * 0.4) + (eeatScore * 0.3) + (crawlabilityScore * 0.3);
   
   return {
     overall_score: Math.round(overallScore * 10) / 10,
-    technical_score: Math.round(technicalScore * 10) / 10,
     content_score: Math.round(contentScore * 10) / 10,
     eeat_score: Math.round(eeatScore * 10) / 10,
+    crawlability_score: Math.round(crawlabilityScore * 10) / 10,
   };
-}
-
-function calculateTechnicalScore(data: any): number {
-  let score = 0;
-  let maxScore = 0;
-  
-  // HTTPS (20 points)
-  maxScore += 20;
-  if (data.technical_trust_signals.https_enabled) score += 20;
-  
-  // Meta tags (15 points)
-  maxScore += 15;
-  if (data.technical_trust_signals.meta_description_present) score += 7.5;
-  if (data.technical_trust_signals.title_tag_present) score += 7.5;
-  
-  // Schema markup (25 points)
-  maxScore += 25;
-  if (data.schema_analysis.structured_data_present) {
-    score += Math.min(25, data.schema_analysis.schema_types_found.length * 5);
-  }
-  
-  // Heading structure (20 points)
-  maxScore += 20;
-  if (data.structural_analysis.heading_structure.proper_hierarchy) score += 10;
-  if (data.structural_analysis.heading_structure.h1_count === 1) score += 10;
-  
-  // Alt text coverage (10 points)
-  maxScore += 10;
-  score += (data.structural_analysis.multimedia_analysis.alt_text_coverage / 100) * 10;
-  
-  // Robots.txt and sitemap (10 points)
-  maxScore += 10;
-  if (data.robots_txt_analysis.accessible) score += 5;
-  if (data.sitemap_analysis.xml_sitemap_found) score += 5;
-  
-  return (score / maxScore) * 10; // Scale to 0-10
 }
