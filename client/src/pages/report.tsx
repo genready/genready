@@ -10,29 +10,6 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { Search } from "lucide-react";
 
 // Helper functions for calculating scores
-const calculateCrawlabilityScore = (data: any): number => {
-  if (!data) return 0;
-  let score = 0;
-  let maxScore = 0;
-  
-  // HTTPS (25 points)
-  maxScore += 25;
-  if (data.technical_trust_signals?.https_enabled) score += 25;
-  
-  // Robots.txt (25 points)
-  maxScore += 25;
-  if (data.robots_txt_analysis?.accessible) score += 25;
-  
-  // XML Sitemap (25 points)
-  maxScore += 25;
-  if (data.sitemap_analysis?.xml_sitemap_found) score += 25;
-  
-  // Proper heading structure (25 points)
-  maxScore += 25;
-  if (data.structural_analysis?.heading_structure?.proper_hierarchy) score += 25;
-  
-  return score / maxScore; // Scale to 0-1
-};
 
 const calculateAIContentScore = (llmData: any): number => {
   if (!llmData) return 0;
@@ -172,8 +149,7 @@ export default function Report() {
               <div className="flex justify-center">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-12 max-w-4xl mx-auto">
                   <CircularProgress
-                    value={((report.deterministicData as any)?.structural_analysis ? 
-                      calculateCrawlabilityScore(report.deterministicData) : 0) * 100}
+                    value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
                     label="Crawlability"
                     color="emerald"
                     size="lg"
