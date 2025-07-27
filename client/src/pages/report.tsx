@@ -175,21 +175,25 @@ export default function Report() {
                     calculateCrawlabilityScore(report.deterministicData) : 0) * 10}
                   label="Crawlability"
                   color="emerald"
+                  size="lg"
                 />
                 <CircularProgress
                   value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
                   label="Authority"
-                  color="emerald" 
+                  color="emerald"
+                  size="lg"
                 />
                 <CircularProgress
                   value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
                   label="Readability"
                   color="emerald"
+                  size="lg"
                 />
                 <CircularProgress
                   value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
                   label="Content"
                   color="amber"
+                  size="lg"
                 />
               </div>
             </div>
