@@ -100,8 +100,8 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       title_tag_present: $('title').length > 0,
     };
     
-    // Readability metrics
-    const textContent = $('body').text();
+    // Readability metrics - extract main content text
+    const textContent = extractMainContent($);
     const readabilityMetrics = calculateReadabilityMetrics(textContent);
     
     // Structural analysis
@@ -229,47 +229,201 @@ async function analyzeSitemap(url: string) {
   }
 }
 
+function extractMainContent($: cheerio.CheerioAPI): string {
+  // Remove non-content elements
+  $('script, style, nav, header, footer, aside, .nav, .navigation, .menu, .sidebar, .ad, .ads, .advertisement').remove();
+  
+  // Try to find main content areas first
+  const contentSelectors = [
+    'main',
+    'article',
+    '.content',
+    '.main-content', 
+    '.post-content',
+    '.entry-content',
+    '.article-content',
+    '#content',
+    '#main',
+    '.container .content',
+    '[role="main"]'
+  ];
+  
+  for (const selector of contentSelectors) {
+    const content = $(selector).first();
+    if (content.length && content.text().trim().length > 100) {
+      return cleanText(content.text());
+    }
+  }
+  
+  // Fallback to body but remove common non-content elements
+  $('nav, header, footer, aside, .breadcrumb, .pagination, .tags, .share, .related, .comments').remove();
+  return cleanText($('body').text());
+}
+
+function cleanText(text: string): string {
+  return text
+    // Remove extra whitespace
+    .replace(/\s+/g, ' ')
+    // Remove HTML entities
+    .replace(/&[a-zA-Z]+;/g, ' ')
+    // Remove special characters that aren't punctuation
+    .replace(/[^\w\s.,!?;:'"()-]/g, ' ')
+    // Clean up multiple spaces again
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function calculateReadabilityMetrics(text: string) {
-  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
-  const words = text.split(/\s+/).filter(w => w.length > 0);
+  if (!text || text.trim().length === 0) {
+    return {
+      flesch_reading_ease: 0,
+      flesch_kincaid_grade: 0,
+      avg_sentence_length: 0,
+      complex_words_percentage: 0,
+      passive_voice_percentage: 0,
+    };
+  }
+
+  // Improved sentence splitting that handles abbreviations and decimals better
+  const sentences = text
+    .replace(/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|Inc|Corp|Ltd|etc|vs|ie|eg)\./gi, (match) => match.replace('.', '<!DOT!>'))
+    .replace(/\d+\.\d+/g, (match) => match.replace('.', '<!DOT!>'))
+    .split(/[.!?]+/)
+    .map(s => s.replace(/<!DOT!>/g, '.').trim())
+    .filter(s => s.length > 3);
+  
+  // Better word extraction - exclude numbers and single characters
+  const words = text
+    .toLowerCase()
+    .replace(/[^\w\s'-]/g, ' ')
+    .split(/\s+/)
+    .filter(word => word.length > 0 && /[a-z]/.test(word) && word.length > 1);
+  
+  if (sentences.length === 0 || words.length === 0) {
+    return {
+      flesch_reading_ease: 0,
+      flesch_kincaid_grade: 0,
+      avg_sentence_length: 0,
+      complex_words_percentage: 0,
+      passive_voice_percentage: 0,
+    };
+  }
+
   const syllables = words.reduce((count, word) => count + countSyllables(word), 0);
   
-  const avgSentenceLength = words.length / sentences.length || 0;
-  const avgSyllablesPerWord = syllables / words.length || 0;
+  const avgSentenceLength = words.length / sentences.length;
+  const avgSyllablesPerWord = syllables / words.length;
   
-  // Flesch Reading Ease
-  const fleschScore = 206.835 - (1.015 * avgSentenceLength) - (84.6 * avgSyllablesPerWord);
+  // Flesch Reading Ease - ensure reasonable bounds
+  let fleschScore = 206.835 - (1.015 * avgSentenceLength) - (84.6 * avgSyllablesPerWord);
   
   // Flesch-Kincaid Grade Level
-  const gradeLevel = (0.39 * avgSentenceLength) + (11.8 * avgSyllablesPerWord) - 15.59;
+  let gradeLevel = (0.39 * avgSentenceLength) + (11.8 * avgSyllablesPerWord) - 15.59;
   
-  // Complex words (3+ syllables)
-  const complexWords = words.filter(word => countSyllables(word) >= 3).length;
+  // Complex words (3+ syllables) - but exclude common exceptions
+  const complexWords = words.filter(word => {
+    const syllableCount = countSyllables(word);
+    // Don't count proper nouns, common long words, or contractions as complex
+    if (syllableCount < 3) return false;
+    if (word.includes("'")) return false; // contractions
+    if (/^[A-Z]/.test(word)) return false; // proper nouns
+    // Common long but simple words
+    const simpleComplexWords = ['beautiful', 'wonderful', 'different', 'important', 'interesting', 'together', 'another', 'computer', 'telephone'];
+    if (simpleComplexWords.includes(word.toLowerCase())) return false;
+    return true;
+  }).length;
+  
   const complexWordsPercentage = (complexWords / words.length) * 100;
   
   return {
     flesch_reading_ease: Math.max(0, Math.min(100, fleschScore)),
     flesch_kincaid_grade: Math.max(0, gradeLevel),
-    avg_sentence_length: avgSentenceLength,
-    complex_words_percentage: complexWordsPercentage,
+    avg_sentence_length: parseFloat(avgSentenceLength.toFixed(1)),
+    complex_words_percentage: parseFloat(complexWordsPercentage.toFixed(1)),
     passive_voice_percentage: estimatePassiveVoice(text),
   };
 }
 
 function countSyllables(word: string): number {
-  word = word.toLowerCase();
-  if (word.length <= 3) return 1;
-  word = word.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
-  word = word.replace(/^y/, '');
-  const matches = word.match(/[aeiouy]{1,2}/g);
-  return matches ? matches.length : 1;
+  if (!word || word.length === 0) return 0;
+  
+  word = word.toLowerCase().trim();
+  
+  // Handle single letter words
+  if (word.length === 1) return 1;
+  
+  // Special cases for very short words
+  if (word.length <= 3) {
+    const shortWordExceptions: Record<string, number> = {
+      'a': 1, 'i': 1, 'the': 1, 'to': 1, 'be': 1, 'do': 1, 'go': 1, 'me': 1, 'we': 1, 'he': 1, 'she': 1,
+      'you': 1, 'are': 1, 'was': 1, 'for': 1, 'and': 1, 'but': 1, 'can': 1, 'had': 1, 'his': 1,
+      'her': 1, 'how': 1, 'now': 1, 'our': 1, 'out': 1, 'day': 1, 'get': 1, 'has': 1, 'him': 1, 'old': 1,
+      'see': 1, 'two': 1, 'way': 1, 'who': 1, 'boy': 1, 'did': 1, 'its': 1, 'let': 1, 'put': 1, 'say': 1,
+      'too': 1, 'use': 1
+    };
+    return shortWordExceptions[word] || 1;
+  }
+  
+  // Remove common endings that don't add syllables
+  word = word.replace(/(?:[^laeiouy]|^)ed$/i, '');
+  word = word.replace(/(?:[^laeiouy]|^)es$/i, '');
+  word = word.replace(/(?:[^laeiouy]|^)e$/i, '');
+  
+  // Handle 'le' ending (like 'table', 'simple')
+  word = word.replace(/le$/i, '');
+  
+  // Count vowel groups
+  let syllableCount = 0;
+  let previousWasVowel = false;
+  
+  for (let i = 0; i < word.length; i++) {
+    const char = word[i];
+    const isVowel = /[aeiouy]/i.test(char);
+    
+    // Count syllables for vowel groups
+    if (isVowel && !previousWasVowel) {
+      syllableCount++;
+    }
+    
+    previousWasVowel = isVowel;
+  }
+  
+  // Handle special cases
+  if (word.match(/[^aeiouy]y$/i)) {
+    syllableCount++; // words ending in consonant + y (like 'happy')
+  }
+  
+  // Words with 'ion', 'ious', 'eous' endings
+  if (word.match(/(?:tion|sion|ious|eous)$/i)) {
+    syllableCount = Math.max(syllableCount, 2);
+  }
+  
+  // Minimum of 1 syllable per word
+  return Math.max(1, syllableCount);
 }
 
 function estimatePassiveVoice(text: string): number {
-  const passiveIndicators = /\b(is|are|was|were|being|been|be)\s+\w+ed\b/gi;
-  const matches = text.match(passiveIndicators) || [];
-  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
-  return (matches.length / sentences.length) * 100;
+  // More comprehensive passive voice detection
+  const passivePatterns = [
+    /\b(is|are|was|were|being|been|be)\s+\w*ed\b/gi,          // simple past participle
+    /\b(is|are|was|were|being|been|be)\s+\w*en\b/gi,          // irregular past participles
+    /\b(is|are|was|were|being|been|be)\s+(taken|given|written|spoken|broken|chosen|frozen|stolen)/gi,
+    /\b(has|have|had)\s+been\s+\w*ed\b/gi,                    // perfect passive
+    /\b(has|have|had)\s+been\s+\w*en\b/gi,                    // perfect passive irregular
+    /\b(will|would|can|could|may|might|must|should)\s+be\s+\w*ed\b/gi, // modal passive
+    /\b(will|would|can|could|may|might|must|should)\s+be\s+\w*en\b/gi  // modal passive irregular
+  ];
+  
+  let totalMatches = 0;
+  passivePatterns.forEach(pattern => {
+    const matches = text.match(pattern) || [];
+    totalMatches += matches.length;
+  });
+  
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 3);
+  if (sentences.length === 0) return 0;
+  
+  return Math.min(100, (totalMatches / sentences.length) * 100);
 }
 
 function checkHeadingHierarchy($: cheerio.CheerioAPI): boolean {
