@@ -230,107 +230,174 @@ async function analyzeSitemap(url: string) {
 }
 
 function extractMainContent($: cheerio.CheerioAPI): string {
-  // Remove non-content elements globally
-  $('script, style, nav, header, footer, aside, .nav, .navigation, .menu, .sidebar, .ad, .ads, .advertisement').remove();
+  // ULTRA-AGGRESSIVE removal of ALL non-content elements that users don't read
+  $('script, style, noscript, iframe, embed, object, applet, canvas, svg, audio, video').remove();
+  $('link, meta, title, head, base').remove(); // Remove HTML metadata completely
+  $('nav, header, footer, aside, form, input, button, select, textarea, label').remove();
   
-  // Wikipedia-specific content extraction
+  // Remove by class patterns - anything that sounds like UI, navigation, or metadata
+  $('[class*="nav"], [class*="menu"], [class*="sidebar"], [class*="header"], [class*="footer"]').remove();
+  $('[class*="ad"], [class*="advertisement"], [class*="sponsor"], [class*="promo"]').remove();
+  $('[class*="social"], [class*="share"], [class*="comment"], [class*="related"], [class*="recommendation"]').remove();
+  $('[class*="breadcrumb"], [class*="pagination"], [class*="tag"], [class*="category"], [class*="meta"]').remove();
+  $('[class*="author"], [class*="byline"], [class*="date"], [class*="time"], [class*="published"]').remove();
+  $('[class*="caption"], [class*="credit"], [class*="source"], [class*="copyright"]').remove();
+  $('[class*="widget"], [class*="toolbar"], [class*="controls"], [class*="overlay"]').remove();
+  
+  // Remove by role and attributes that indicate non-content
+  $('[role="navigation"], [role="banner"], [role="complementary"], [role="contentinfo"]').remove();
+  $('[role="toolbar"], [role="menubar"], [role="tablist"], [role="tab"]').remove();
+  $('[aria-hidden="true"], [hidden], [style*="display:none"], [style*="visibility:hidden"]').remove();
+  
+  // Wikipedia-specific ultra-aggressive cleaning
   if ($('#mw-content-text').length > 0) {
     return extractWikipediaContent($);
   }
   
-  // Try to find main content areas first
+  // For other sites: Remove more UI elements
+  $('.skip-link, .screen-reader-only, .visually-hidden, .sr-only').remove();
+  $('table, .table, .data-table, .price-table, form').remove(); // Remove structured data displays
+  
+  // Target main content but clean it aggressively
   const contentSelectors = [
-    'main',
-    'article',
-    '.content',
-    '.main-content', 
+    'main article',
+    '[role="main"] article', 
+    '.main-content article',
+    'main .content',
+    'article .content',
     '.post-content',
-    '.entry-content',
+    '.entry-content', 
     '.article-content',
-    '#content',
-    '#main',
-    '.container .content',
-    '[role="main"]'
+    '.story-body'
   ];
   
   for (const selector of contentSelectors) {
     const content = $(selector).first();
-    if (content.length && content.text().trim().length > 100) {
-      return cleanText(content.text());
+    if (content.length > 0) {
+      // Remove inline UI elements from the content area
+      content.find('time, .byline, .author, .date, .meta, .tags, .share, .social').remove();
+      content.find('small, .caption, .credit, .source, .disclaimer').remove();
+      content.find('figure, .figure, img, .image, .photo, .gallery').remove(); // Remove visual elements
+      
+      const text = content.text().trim();
+      if (text.length > 150) {
+        return cleanText(text);
+      }
     }
   }
   
-  // Fallback: Extract just the most readable content - focus on paragraphs only
-  const coreReadableContent = $('p')
-    .map((_, el) => $(el).text().trim())
+  // Ultra-conservative paragraph extraction - only the purest content
+  const pureParagraphs = $('p')
+    .map((_, el) => {
+      const $el = $(el);
+      
+      // Skip paragraphs that are likely UI elements based on parent context
+      const parent = $el.parent();
+      const parentClass = parent.attr('class') || '';
+      const parentId = parent.attr('id') || '';
+      
+      if (parentClass.match(/(nav|menu|header|footer|sidebar|ad|social|meta|byline|caption)/i) ||
+          parentId.match(/(nav|menu|header|footer|sidebar|ad|social|meta)/i)) {
+        return null;
+      }
+      
+      // Remove any inline non-content elements
+      $el.find('time, .time, .date, .author, .byline, .meta, .share, .social').remove();
+      $el.find('a[href*="javascript"], button, input, select, img, svg').remove();
+      $el.find('small, .small, .caption, .credit, sup, .reference').remove();
+      
+      const text = $el.text().trim();
+      
+      // Balanced filtering - preserve readable content while excluding UI elements
+      if (text.length < 40) return null; // More reasonable minimum length
+      
+      // Target only clear non-content patterns
+      const excludePatterns = [
+        /^(Copyright|©|Privacy Policy|Terms of Service|Cookie Policy)/i,
+        /^(Advertisement|Sponsored|Promoted Content)/i,
+        /^(Sign up|Subscribe|Follow us on|Connect with us)/i,
+        /^\d+\s+(comments?|replies|likes|shares)$/i // Only standalone social counters
+      ];
+      
+      if (excludePatterns.some(pattern => pattern.test(text))) {
+        return null;
+      }
+      
+      return text;
+    })
     .get()
-    .filter(text => text.length > 30 && !text.match(/^(Copyright|©|\d+\.\d+|Coordinates:|Category:|File:)/))
-    .slice(0, 20) // Limit to first 20 substantial paragraphs
-    .join(' ');
+    .filter(text => text !== null)
+    .slice(0, 12); // Allow more paragraphs for better content representation
   
-  if (coreReadableContent.length > 200) {
-    return cleanText(coreReadableContent);
-  }
-  
-  // Final fallback to body but remove common non-content elements
-  $('nav, header, footer, aside, .breadcrumb, .pagination, .tags, .share, .related, .comments').remove();
-  return cleanText($('body').text());
+  return cleanText(pureParagraphs.join(' '));
 }
 
 function extractWikipediaContent($: cheerio.CheerioAPI): string {
-  // Remove Wikipedia-specific non-content elements more aggressively
-  $('.mw-editsection, .navbox, .vertical-navbox, .reflist, .references, .refbegin, .refend').remove();
-  $('.infobox, .metadata, .hatnote, .dablink, .coordinates, .plainlinks').remove();
-  $('.thumb, .thumbinner, .thumbcaption, .gallery, .navbox-group').remove();
-  $('.mw-references-wrap, .citation, .web, .news, .book, .journal').remove();
-  $('.mbox, .ambox, .tmbox, .imbox, .ombox, .dmbox').remove();
-  $('table.wikitable, table, .toc, #toc, .catlinks, .printfooter').remove();
-  $('.vector-toc, .vector-sidebar, .authority-control, .taxonbar').remove();
-  $('sup.reference, .nowrap, .sortkey').remove();
+  // Simple approach: remove obvious non-content elements but preserve article text
+  $('.mw-editsection, .reflist, .references, .infobox, .navbox').remove();
+  $('.hatnote, .dablink, .thumb, .toc, #toc').remove();
+  $('sup.reference, .citation').remove();
   
-  // Focus on the main substantive paragraphs only
-  const mainParagraphs = $('#mw-content-text .mw-parser-output > p')
-    .not(':has(.coordinates)')
+  // Try to get content from the main article area
+  const mainContent = $('#mw-content-text .mw-parser-output');
+  if (mainContent.length === 0) {
+    // Fallback to body content if Wikipedia structure is different
+    return cleanText($('body').text());
+  }
+  
+  // Get all paragraphs and filter minimally
+  const paragraphs = mainContent.find('p')
     .map((_, el) => $(el).text().trim())
     .get()
     .filter(text => {
-      // Filter out non-substantive content
-      return text.length > 50 && 
-             !text.includes('Coordinates:') && 
-             !text.includes('disambiguation') &&
-             !text.includes('For other uses') &&
-             !text.includes('This article is about') &&
+      return text.length > 20 && 
+             !text.startsWith('Coordinates:') &&
              !text.includes('[edit]') &&
-             !text.match(/^\d+\.\d+/) && // Skip coordinate-like patterns
-             !text.startsWith('From Wikipedia') &&
-             !/^[A-Z][a-z]+:/.test(text); // Skip "Category:", "File:", etc.
-    });
+             !text.startsWith('See also') &&
+             !text.startsWith('References');
+    })
+    .slice(0, 25); // Take more paragraphs to ensure we have content
   
-  // Get key section paragraphs but be selective
-  const sectionParagraphs = $('#mw-content-text .mw-parser-output h2, #mw-content-text .mw-parser-output h3')
-    .nextUntil('h1, h2, h3')
-    .filter('p')
-    .map((_, el) => $(el).text().trim())
-    .get()
-    .filter(text => text.length > 50 && !text.includes('[edit]'));
+  if (paragraphs.length === 0) {
+    // Ultimate fallback - get any readable text from the main content
+    return cleanText(mainContent.text());
+  }
   
-  // Combine but prioritize main article paragraphs
-  const selectedContent = [...mainParagraphs.slice(0, 15), ...sectionParagraphs.slice(0, 10)]
-    .join(' ');
-  
-  return cleanText(selectedContent);
+  return cleanText(paragraphs.join(' '));
 }
 
 function cleanText(text: string): string {
   return text
-    // Remove extra whitespace
-    .replace(/\s+/g, ' ')
-    // Remove HTML entities
-    .replace(/&[a-zA-Z]+;/g, ' ')
-    // Remove special characters that aren't punctuation
+    // Remove HTML entities and character codes
+    .replace(/&[a-zA-Z0-9#]+;/g, ' ')
+    .replace(/&#\d+;/g, ' ')
+    
+    // Remove URLs and email addresses
+    .replace(/https?:\/\/[^\s]+/g, ' ')
+    .replace(/www\.[^\s]+/g, ' ')
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, ' ')
+    
+    // Remove common non-content patterns
+    .replace(/\b(JavaScript|CSS|HTML|PHP|SQL)\b/gi, ' ')
+    .replace(/\b(function|var|const|let|return|if|else|for|while)\b/g, ' ')
+    .replace(/[{}[\]<>]/g, ' ')
+    
+    // Remove only explicit UI call-to-action patterns, preserve content words
+    .replace(/\b(click here|read more|learn more|continue reading|get started)\b/gi, ' ')
+    .replace(/\b(subscribe now|follow us|sign up now)\b/gi, ' ')
+    
+    // Remove numbers that look like IDs, coordinates, or technical data
+    .replace(/\b\d{4,}\b/g, ' ') // Remove long numbers (likely IDs)
+    .replace(/\d+\.\d+\s*[°′″]/g, ' ') // Remove coordinates
+    .replace(/\b\d+px\b|\b\d+%\b/g, ' ') // Remove CSS-like measurements
+    
+    // Remove special characters but keep essential punctuation
     .replace(/[^\w\s.,!?;:'"()-]/g, ' ')
-    // Clean up multiple spaces again
+    
+    // Clean up whitespace
     .replace(/\s+/g, ' ')
+    .replace(/\s*[.,!?;:]\s*/g, (match) => match.trim() + ' ')
+    
     .trim();
 }
 
@@ -344,6 +411,8 @@ function calculateReadabilityMetrics(text: string) {
       passive_voice_percentage: 0,
     };
   }
+
+
 
   // Improved sentence splitting that handles abbreviations and decimals better
   const sentences = text
