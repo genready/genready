@@ -103,7 +103,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
   return (
     <div className="space-y-8">
       {/* Analysis Results Grid */}
-      <div className="grid lg:grid-cols-2 gap-8">
+      <div className="space-y-8">
         
         {/* Technical Analysis */}
         <Card>
