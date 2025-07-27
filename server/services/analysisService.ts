@@ -230,8 +230,53 @@ async function analyzeSitemap(url: string) {
 }
 
 function extractMainContent($: cheerio.CheerioAPI): string {
-  // Remove scripts and styles but preserve all content
+  // First, for Wikipedia pages, target the main content area directly
+  const isWikipedia = $('.mw-content-text, #mw-content-text').length > 0;
+  
+  if (isWikipedia) {
+    // Remove all Wikipedia UI elements before extracting content
+    $('script, style, noscript').remove();
+    $('.mw-jump-link, .mw-editsection, .navbox, .infobox, .catlinks').remove();
+    $('.navigation-not-searchable, .vector-page-tools, .vector-menu').remove();
+    $('.printfooter, .mw-footer, .vector-footer, .mw-footer-container').remove();
+    $('#toc, .toc, .toccolours, .toclimit-2, .toclimit-3').remove();
+    $('.hatnote, .dablink, .rellink, .ambox').remove();
+    $('#p-lang, .vector-menu-content-list, .interlanguage-link').remove();
+    $('.mw-portlet, .mw-portlet-lang, #p-tb, .mw-portlet-body').remove();
+    $('.authority-control, .navbox-styles, #catlinks').remove();
+    $('[class*="navbox"], [id*="navbox"]').remove();
+    
+    // Get the main Wikipedia content, focusing on the article body
+    const wikipediaContent = $('.mw-parser-output, .mw-content-text #mw-content-text');
+    if (wikipediaContent.length > 0) {
+      // Remove remaining UI elements within the content
+      wikipediaContent.find('.mw-editsection, .navbox, .infobox').remove();
+      wikipediaContent.find('#toc, .toc').remove();
+      wikipediaContent.find('.hatnote, .dablink').remove();
+      
+      const contentText = wikipediaContent.first().text().trim();
+      if (contentText.length > 300) {
+        return cleanText(contentText);
+      }
+    }
+  }
+  
+  // For non-Wikipedia sites or fallback, use general extraction
   $('script, style, noscript').remove();
+  
+  // Remove navigation elements
+  $('nav, .nav, .navbar, .navigation, .menu, .sidebar, header, .header').remove();
+  
+  // Remove footer elements
+  $('footer, .footer').remove();
+  
+  // Remove breadcrumb elements
+  $('nav[aria-label*="breadcrumb"], .breadcrumb, .breadcrumbs, [class*="breadcrumb"]').remove();
+  
+  // Remove common UI elements that aren't main content
+  $('.advertisement, .ads, .social-share, .share-buttons, .comments, .comment-section').remove();
+  $('.related-posts, .similar-articles, .sidebar-content, .widget').remove();
+  $('.skip-link, .screen-reader-text, .sr-only').remove();
   
   // First, try to get content from semantic HTML5 elements
   let content = $('main').first();
@@ -254,7 +299,7 @@ function extractMainContent($: cheerio.CheerioAPI): string {
     }
   }
   
-  // Try to extract paragraphs from the entire page
+  // Try to extract paragraphs from the remaining content
   const paragraphs = $('p').map((_, el) => $(el).text().trim()).get();
   const validParagraphs = paragraphs.filter(p => p.length > 30);
   
@@ -263,7 +308,7 @@ function extractMainContent($: cheerio.CheerioAPI): string {
     return cleanText(paragraphText);
   }
   
-  // Last resort: get all text from body
+  // Last resort: get all text from body (after removing navigation/footer)
   const allText = $('body').text().trim();
   return cleanText(allText);
 }
