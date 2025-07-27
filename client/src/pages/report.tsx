@@ -1,13 +1,14 @@
-import { useParams } from "wouter";
+import { useParams, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { getAnalysisReport } from "@/lib/api";
+import { getAnalysisReport, analyzeUrl } from "@/lib/api";
 import { ProgressTracker } from "@/components/progress-tracker";
 import { AnalysisResults } from "@/components/analysis-results";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Search } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 // Helper functions for calculating scores
 
@@ -22,6 +23,9 @@ const calculateAIContentScore = (llmData: any): number => {
 export default function Report() {
   const { jobId } = useParams();
   const [urlInput, setUrlInput] = useState("");
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
   
   const { data: report, isLoading, refetch } = useQuery({
     queryKey: ["/api/report", jobId],
@@ -32,6 +36,53 @@ export default function Report() {
       return (data && ((data as any).status === "complete" || (data as any).status === "failed")) ? false : 3000;
     },
   });
+
+  const handleAnalyze = async () => {
+    const url = urlInput || (report as any)?.url;
+    if (!url?.trim()) {
+      toast({
+        title: "Invalid URL",
+        description: "Please enter a valid URL to analyze.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    let processedUrl = url.trim();
+    if (!processedUrl.startsWith('http://') && !processedUrl.startsWith('https://')) {
+      processedUrl = 'https://' + processedUrl;
+    }
+
+    try {
+      new URL(processedUrl);
+    } catch {
+      toast({
+        title: "Invalid URL",
+        description: "Please enter a valid URL.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsAnalyzing(true);
+    
+    try {
+      const response = await analyzeUrl(processedUrl);
+      toast({
+        title: "Analysis Started",
+        description: `New analysis started for ${processedUrl}`,
+      });
+      setLocation(`/report/${response.jobId}`);
+    } catch (error) {
+      toast({
+        title: "Analysis Failed",
+        description: "Failed to start analysis. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
 
   useEffect(() => {
     if ((report as any)?.status === "complete") {
@@ -123,12 +174,24 @@ export default function Report() {
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="Enter website URL..."
                   className="flex-1"
+                  disabled={isAnalyzing}
                 />
                 <Button 
-                  onClick={() => window.location.href = `/?url=${encodeURIComponent(urlInput || report.url)}`}
+                  onClick={handleAnalyze}
                   className="px-6"
+                  disabled={isAnalyzing}
                 >
-                  Analyze
+                  {isAnalyzing ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      <span>Analyzing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search className="w-4 h-4 mr-2" />
+                      <span>Analyze</span>
+                    </>
+                  )}
                 </Button>
               </div>
 

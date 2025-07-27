@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,10 +8,17 @@ import { Search, Globe } from "lucide-react";
 interface UrlInputFormProps {
   onSubmit: (url: string) => void;
   isLoading?: boolean;
+  initialUrl?: string;
 }
 
-export function UrlInputForm({ onSubmit, isLoading }: UrlInputFormProps) {
-  const [url, setUrl] = useState("");
+export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormProps) {
+  const [url, setUrl] = useState(initialUrl || "");
+
+  useEffect(() => {
+    if (initialUrl) {
+      setUrl(initialUrl);
+    }
+  }, [initialUrl]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

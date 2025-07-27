@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { UrlInputForm } from "@/components/url-input-form";
 import { useToast } from "@/hooks/use-toast";
@@ -8,6 +8,16 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [initialUrl, setInitialUrl] = useState("");
+
+  // Check for URL parameter on component mount
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlParam = urlParams.get('url');
+    if (urlParam) {
+      setInitialUrl(decodeURIComponent(urlParam));
+    }
+  }, []);
 
   const handleAnalyze = async (url: string) => {
     setIsAnalyzing(true);
@@ -62,7 +72,7 @@ export default function Home() {
             <p className="text-lg text-slate-600 mb-8">Get comprehensive insights into your website's technical foundation, content quality, and AI optimization potential.</p>
           </div>
 
-          <UrlInputForm onSubmit={handleAnalyze} isLoading={isAnalyzing} />
+          <UrlInputForm onSubmit={handleAnalyze} isLoading={isAnalyzing} initialUrl={initialUrl} />
 
           {/* Feature Preview */}
           <div className="mt-12 grid md:grid-cols-3 gap-6">
