@@ -141,6 +141,103 @@ async function getRobotsContent(domainUrl: URL): Promise<string | null> {
   return null;
 }
 
+// Helper function to check if robots.txt blocks all agents universally
+function isUniversallyBlocked(robotsContent: string): boolean {
+  const lines = robotsContent.split('\n').map(line => line.trim());
+  let foundUserAgentWildcard = false;
+  
+  for (const line of lines) {
+    const lowerLine = line.toLowerCase();
+    
+    if (lowerLine === 'user-agent: *') {
+      foundUserAgentWildcard = true;
+      continue;
+    }
+    
+    if (foundUserAgentWildcard && lowerLine === 'disallow: /') {
+      return true;
+    }
+    
+    // Reset if we encounter a different user-agent or empty line
+    if (foundUserAgentWildcard && (lowerLine.startsWith('user-agent:') || lowerLine === '')) {
+      foundUserAgentWildcard = false;
+    }
+  }
+  
+  return false;
+}
+
+// Helper function to parse robots.txt for specific generative agents
+function parseRobotsForGenerativeAgents(robotsContent: string, generativeAgents: string[]): string[] {
+  const blockedAgents: string[] = [];
+  const lines = robotsContent.split('\n').map(line => line.trim());
+  
+  // Parse all user-agent blocks
+  const userAgentBlocks: { userAgent: string; disallowRules: string[] }[] = [];
+  let currentUserAgent = '';
+  let disallowRules: string[] = [];
+  
+  for (const line of lines) {
+    const lowerLine = line.toLowerCase();
+    
+    if (lowerLine.startsWith('user-agent:')) {
+      // Save previous block
+      if (currentUserAgent) {
+        userAgentBlocks.push({ userAgent: currentUserAgent, disallowRules });
+      }
+      
+      // Start new user-agent block
+      currentUserAgent = line.substring(11).trim();
+      disallowRules = [];
+    } else if (lowerLine.startsWith('disallow:') && currentUserAgent) {
+      const path = line.substring(9).trim();
+      if (path) {
+        disallowRules.push(path);
+      }
+    }
+  }
+  
+  // Save final block
+  if (currentUserAgent) {
+    userAgentBlocks.push({ userAgent: currentUserAgent, disallowRules });
+  }
+  
+  // Check each generative agent against the blocks
+  for (const agent of generativeAgents) {
+    if (isAgentBlocked(agent, userAgentBlocks)) {
+      blockedAgents.push(agent);
+    }
+  }
+  
+  return blockedAgents;
+}
+
+// Helper function to check if a specific agent is blocked
+function isAgentBlocked(agent: string, userAgentBlocks: { userAgent: string; disallowRules: string[] }[]): boolean {
+  const lowerAgent = agent.toLowerCase();
+  
+  // Check for specific user-agent block first
+  for (const block of userAgentBlocks) {
+    if (block.userAgent.toLowerCase() === lowerAgent) {
+      // Found specific block for this agent
+      return block.disallowRules.some(rule => rule === '/' || rule === '/*');
+    }
+  }
+  
+  // Check for wildcard user-agent block
+  for (const block of userAgentBlocks) {
+    if (block.userAgent === '*') {
+      // Found wildcard block - only blocked if root path is disallowed
+      return block.disallowRules.some(rule => rule === '/' || rule === '/*');
+    }
+  }
+  
+  // If no applicable blocks found, agent is not blocked
+  return false;
+}
+
+
+
 // B. Robots.txt / LLM.txt Analysis
 async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['robotsAnalysis']> {
   const generativeAgents = ['Google-Extended', 'PerplexityBot', 'anthropic-ai', 'ChatGPT-User', 'Claude-Web', 'OAI-Device'];
@@ -162,48 +259,24 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
     }
 
     const robotsContent = await response.text();
-    const robots = robotsParser(robotsUrl, robotsContent);
-
-    // Check for universal block: User-agent: * followed by Disallow: /
-    if (robotsContent.includes('User-agent: *') && robotsContent.includes('Disallow: /')) {
-      // Check if it's a complete block (not just partial paths)
-      const lines = robotsContent.split('\n').map(line => line.trim());
-      let foundUserAgentWildcard = false;
-      let foundCompleteDisallow = false;
-
-      for (const line of lines) {
-        if (line.toLowerCase() === 'user-agent: *') {
-          foundUserAgentWildcard = true;
-          continue;
-        }
-        if (foundUserAgentWildcard && line.toLowerCase() === 'disallow: /') {
-          foundCompleteDisallow = true;
-          break;
-        }
-        if (foundUserAgentWildcard && line.toLowerCase().startsWith('user-agent:')) {
-          foundUserAgentWildcard = false; // Reset if we hit a different user-agent
-        }
-      }
-
-      if (foundCompleteDisallow) {
-        return {
-          status: 'Fail',
-          message: 'All crawlers, including AI agents, are blocked by robots.txt.',
-          recommendation: 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
-          isAccessible: true,
-          blockedGenerativeAgents: generativeAgents,
-          robotsUrl,
-        };
-      }
-    }
-
-    // Check each generative agent
-    const blockedAgents: string[] = [];
     
-    for (const agent of generativeAgents) {
-      if (!robots.isAllowed('/', agent)) {
-        blockedAgents.push(agent);
-      }
+    // Parse robots.txt content manually for accurate analysis
+    const blockedAgents = parseRobotsForGenerativeAgents(robotsContent, generativeAgents);
+
+    // Debug logging
+    console.log('Robots.txt content for', domainUrl.host, ':', robotsContent.substring(0, 500));
+    console.log('Blocked agents found:', blockedAgents);
+
+    // Check for universal block first
+    if (isUniversallyBlocked(robotsContent)) {
+      return {
+        status: 'Fail',
+        message: 'All crawlers, including AI agents, are blocked by robots.txt.',
+        recommendation: 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
+        isAccessible: true,
+        blockedGenerativeAgents: generativeAgents,
+        robotsUrl,
+      };
     }
 
     if (blockedAgents.length > 0) {
