@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAnalysisReportSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
+import robotsUrlRouter from "./routes/robotsUrl";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Create analysis job endpoint
@@ -47,6 +48,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to fetch analysis report" });
     }
   });
+
+  // Add robots.txt URL utility endpoint
+  app.use("/api", robotsUrlRouter);
 
   const httpServer = createServer(app);
   return httpServer;

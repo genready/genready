@@ -14,6 +14,7 @@ interface CrawlabilityReport {
   robotsAnalysis: AnalysisResult & {
     isAccessible: boolean;
     blockedGenerativeAgents: string[];
+    robotsUrl: string;
   };
   sitemapAnalysis: AnalysisResult & {
     sitemapUrl: string | null;
@@ -114,6 +115,21 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
                 </Badge>
               </div>
               <p className="text-sm text-slate-600 mb-2">{data.robotsAnalysis.message}</p>
+              
+              {/* Direct robots.txt URL */}
+              <div className="mb-2">
+                <p className="text-xs text-slate-500 mb-1">Robots.txt URL:</p>
+                <code className="text-xs bg-slate-100 px-2 py-1 rounded font-mono">
+                  <a 
+                    href={data.robotsAnalysis.robotsUrl} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:text-blue-800 underline"
+                  >
+                    {data.robotsAnalysis.robotsUrl}
+                  </a>
+                </code>
+              </div>
               
               {data.robotsAnalysis.blockedGenerativeAgents.length > 0 && (
                 <div className="mb-2">

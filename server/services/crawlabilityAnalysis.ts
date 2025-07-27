@@ -14,6 +14,7 @@ export interface CrawlabilityReport {
   robotsAnalysis: AnalysisResult & {
     isAccessible: boolean;
     blockedGenerativeAgents: string[];
+    robotsUrl: string;
   };
   sitemapAnalysis: AnalysisResult & {
     sitemapUrl: string | null;
@@ -90,6 +91,7 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
         ...errorResult,
         isAccessible: false,
         blockedGenerativeAgents: [],
+        robotsUrl: `${targetUrl.split('/').slice(0, 3).join('/')}/robots.txt`,
       },
       sitemapAnalysis: {
         ...errorResult,
@@ -142,9 +144,9 @@ async function getRobotsContent(domainUrl: URL): Promise<string | null> {
 // B. Robots.txt / LLM.txt Analysis
 async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['robotsAnalysis']> {
   const generativeAgents = ['Google-Extended', 'PerplexityBot', 'anthropic-ai', 'ChatGPT-User', 'Claude-Web', 'OAI-Device'];
+  const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
   
   try {
-    const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
     const response = await fetch(robotsUrl);
     
     if (!response.ok) {
@@ -155,6 +157,7 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
         recommendation: null,
         isAccessible: false,
         blockedGenerativeAgents: [],
+        robotsUrl,
       };
     }
 
@@ -189,6 +192,7 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
           recommendation: 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
           isAccessible: true,
           blockedGenerativeAgents: generativeAgents,
+          robotsUrl,
         };
       }
     }
@@ -209,6 +213,7 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
         recommendation: `Your robots.txt file is blocking specific AI agents. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
         isAccessible: true,
         blockedGenerativeAgents: blockedAgents,
+        robotsUrl,
       };
     }
 
@@ -218,6 +223,7 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
       recommendation: null,
       isAccessible: true,
       blockedGenerativeAgents: [],
+      robotsUrl,
     };
   } catch (error) {
     console.error('Error analyzing robots.txt:', error);
@@ -227,6 +233,7 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
       recommendation: 'Please ensure your robots.txt file is accessible and properly formatted.',
       isAccessible: false,
       blockedGenerativeAgents: [],
+      robotsUrl,
     };
   }
 }
