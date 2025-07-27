@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { analyzeSchemaMarkup } from './schemaService';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -49,6 +50,8 @@ export interface DeterministicAnalysisResult {
     schema_types_found: string[];
     structured_data_present: boolean;
     schema_errors: string[];
+    detailed_schemas: any[];
+    total_schemas_count: number;
   };
   authoritativeness_signals: {
     author_bio_present: boolean;
@@ -122,8 +125,8 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       },
     };
     
-    // Schema analysis
-    const schemaAnalysis = analyzeSchemaMarkup($);
+    // Schema analysis (enhanced)
+    const schemaAnalysis = await analyzeSchemaMarkup(url, html);
     
     // Authoritativeness signals
     const authoritySignals = {
@@ -309,42 +312,14 @@ function countExternalLinks($: cheerio.CheerioAPI, baseUrl: string): number {
 
 function calculateAltTextCoverage($: cheerio.CheerioAPI): number {
   const images = $('img');
-  const imagesWithAlt = images.filter((_, img) => $(img).attr('alt') && $(img).attr('alt')!.trim().length > 0);
+  const imagesWithAlt = images.filter((_, img) => {
+    const alt = $(img).attr('alt');
+    return alt && alt.trim().length > 0;
+  });
   return images.length > 0 ? (imagesWithAlt.length / images.length) * 100 : 0;
 }
 
-function analyzeSchemaMarkup($: cheerio.CheerioAPI) {
-  const schemaScripts = $('script[type="application/ld+json"]');
-  const schemaTypes: string[] = [];
-  const errors: string[] = [];
-  
-  schemaScripts.each((_, script) => {
-    try {
-      const schemaData = JSON.parse($(script).html() || '{}');
-      if (schemaData['@type']) {
-        schemaTypes.push(schemaData['@type']);
-      }
-    } catch (error) {
-      errors.push('Invalid JSON-LD schema markup found');
-    }
-  });
-  
-  // Also check for microdata
-  const microdataItems = $('[itemtype]');
-  microdataItems.each((_, item) => {
-    const itemtype = $(item).attr('itemtype');
-    if (itemtype) {
-      const schemaType = itemtype.replace('https://schema.org/', '').replace('http://schema.org/', '');
-      schemaTypes.push(schemaType);
-    }
-  });
-  
-  return {
-    schema_types_found: [...new Set(schemaTypes)],
-    structured_data_present: schemaTypes.length > 0,
-    schema_errors: errors,
-  };
-}
+
 
 function countAuthorityLinks($: cheerio.CheerioAPI): number {
   const authorityDomains = [

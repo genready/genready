@@ -16,8 +16,8 @@ export interface IStorage {
 
 export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    const [user] = await db.select().from(analysisReports).where(eq(analysisReports.id, id));
-    return user || undefined;
+    // This method is not used in the current implementation
+    return undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {

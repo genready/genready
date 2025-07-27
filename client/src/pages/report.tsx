@@ -16,7 +16,7 @@ export default function Report() {
     enabled: !!jobId,
     refetchInterval: (data) => {
       // Poll every 3 seconds if still processing
-      return data?.status === "complete" || data?.status === "failed" ? false : 3000;
+      return (data && (data.status === "complete" || data.status === "failed")) ? false : 3000;
     },
   });
 
@@ -90,7 +90,7 @@ export default function Report() {
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">Analysis Complete: {report.url}</h2>
                 <p className="text-slate-600">
-                  Generated on {new Date(report.createdAt).toLocaleDateString()} at {new Date(report.createdAt).toLocaleTimeString()}
+                  Generated on {report.createdAt ? new Date(report.createdAt).toLocaleDateString() : 'Unknown'} at {report.createdAt ? new Date(report.createdAt).toLocaleTimeString() : 'Unknown'}
                 </p>
               </div>
               <div className="flex items-center space-x-3">
