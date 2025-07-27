@@ -13,23 +13,99 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
   const deterministicData = report.deterministicData as any;
   const llmData = report.llmData as any;
 
+  // Calculate individual section scores
+  const calculateTechnicalScore = (data: any): number => {
+    if (!data) return 0;
+    let score = 0;
+    let maxScore = 0;
+    
+    // HTTPS (20 points)
+    maxScore += 20;
+    if (data.technical_trust_signals?.https_enabled) score += 20;
+    
+    // Meta tags (15 points)
+    maxScore += 15;
+    if (data.technical_trust_signals?.meta_description_present) score += 7.5;
+    if (data.technical_trust_signals?.title_tag_present) score += 7.5;
+    
+    // Schema markup (25 points)
+    maxScore += 25;
+    if (data.schema_analysis?.structured_data_present) {
+      score += Math.min(25, (data.schema_analysis?.schema_types_found?.length || 0) * 5);
+    }
+    
+    // Heading structure (20 points)
+    maxScore += 20;
+    if (data.structural_analysis?.heading_structure?.proper_hierarchy) score += 10;
+    if (data.structural_analysis?.heading_structure?.h1_count === 1) score += 10;
+    
+    // Alt text coverage (10 points)
+    maxScore += 10;
+    score += ((data.structural_analysis?.multimedia_analysis?.alt_text_coverage || 0) / 100) * 10;
+    
+    // Robots.txt and sitemap (10 points)
+    maxScore += 10;
+    if (data.robots_txt_analysis?.accessible) score += 5;
+    if (data.sitemap_analysis?.xml_sitemap_found) score += 5;
+    
+    return (score / maxScore) * 10; // Scale to 0-10
+  };
+
+  const calculateAIContentScore = (llmData: any): number => {
+    if (!llmData) return 0;
+    const clarityScore = llmData.llm_clarity_assessment?.score || 0;
+    const eeatScore = llmData.llm_eeat_assessment?.overall_score || 0;
+    const helpfulScore = llmData.llm_helpful_content_assessment?.score || 0;
+    return (clarityScore + eeatScore + helpfulScore) / 3;
+  };
+
+  const calculateReadabilityScore = (data: any): number => {
+    if (!data?.readability_metrics) return 0;
+    const fleschScore = data.readability_metrics.flesch_reading_ease || 0;
+    // Convert Flesch score (0-100) to 0-10 scale, where 60+ is good
+    return Math.min(10, Math.max(0, (fleschScore / 60) * 10));
+  };
+
+  const calculateStructuralScore = (data: any): number => {
+    if (!data?.structural_analysis) return 0;
+    let score = 0;
+    let maxScore = 0;
+    
+    // Proper H1 usage (30 points)
+    maxScore += 30;
+    if (data.structural_analysis.heading_structure?.h1_count === 1) score += 30;
+    
+    // Heading hierarchy (25 points)
+    maxScore += 25;
+    if (data.structural_analysis.heading_structure?.proper_hierarchy) score += 25;
+    
+    // Alt text coverage (25 points)
+    maxScore += 25;
+    score += ((data.structural_analysis.multimedia_analysis?.alt_text_coverage || 0) / 100) * 25;
+    
+    // Has internal links (10 points)
+    maxScore += 10;
+    if ((data.structural_analysis.link_analysis?.internal_links || 0) > 0) score += 10;
+    
+    // Has external links (10 points)
+    maxScore += 10;
+    if ((data.structural_analysis.link_analysis?.external_links || 0) > 0) score += 10;
+    
+    return (score / maxScore) * 10; // Scale to 0-10
+  };
+
+  const technicalScore = calculateTechnicalScore(deterministicData);
+  const aiContentScore = calculateAIContentScore(llmData);
+  const readabilityScore = calculateReadabilityScore(deterministicData);
+  const structuralScore = calculateStructuralScore(deterministicData);
+
   return (
     <div className="space-y-8">
       {/* Overall Score */}
       <div className="bg-gradient-to-r from-primary to-violet-600 rounded-xl p-8 text-white">
-        <div className="grid md:grid-cols-3 gap-8">
-          <div className="text-center">
-            <div className="text-4xl font-bold mb-2">{finalScores?.overall_score || 0}</div>
-            <div className="text-primary-100">Overall Readiness Score</div>
-          </div>
-          <div className="text-center">
-            <div className="text-2xl font-semibold mb-2">{finalScores?.technical_score || 0}</div>
-            <div className="text-primary-100">Technical Foundation</div>
-          </div>
-          <div className="text-center">
-            <div className="text-2xl font-semibold mb-2">{finalScores?.content_score || 0}</div>
-            <div className="text-primary-100">Content Quality</div>
-          </div>
+        <div className="text-center">
+          <div className="text-5xl font-bold mb-3">{finalScores?.overall_score || 0}</div>
+          <div className="text-xl text-primary-100">Overall Readiness Score</div>
         </div>
       </div>
 
@@ -39,9 +115,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Technical Analysis */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center space-x-2">
-              <Settings className="w-5 h-5 text-emerald-600" />
-              <span>Technical Analysis</span>
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Settings className="w-5 h-5 text-emerald-600" />
+                <span>Technical Analysis</span>
+              </div>
+              <span className="text-xl font-bold text-emerald-600">{technicalScore.toFixed(1)}</span>
             </h3>
             
             <div className="space-y-6">
@@ -141,9 +220,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* AI-Powered Content Analysis */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center space-x-2">
-              <Brain className="w-5 h-5 text-violet-600" />
-              <span>AI Content Analysis</span>
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Brain className="w-5 h-5 text-violet-600" />
+                <span>AI Content Analysis</span>
+              </div>
+              <span className="text-xl font-bold text-violet-600">{aiContentScore.toFixed(1)}</span>
             </h3>
             
             <div className="space-y-6">
@@ -212,9 +294,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Readability Metrics */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center space-x-2">
-              <BookOpen className="w-5 h-5 text-primary" />
-              <span>Readability Metrics</span>
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <BookOpen className="w-5 h-5 text-primary" />
+                <span>Readability Metrics</span>
+              </div>
+              <span className="text-xl font-bold text-primary">{readabilityScore.toFixed(1)}</span>
             </h3>
             
             <div className="grid grid-cols-2 gap-4 mb-6">
@@ -258,9 +343,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Structural Analysis */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center space-x-2">
-              <Table className="w-5 h-5 text-emerald-600" />
-              <span>Structural Analysis</span>
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Table className="w-5 h-5 text-emerald-600" />
+                <span>Structural Analysis</span>
+              </div>
+              <span className="text-xl font-bold text-emerald-600">{structuralScore.toFixed(1)}</span>
             </h3>
             
             <div className="space-y-4">
