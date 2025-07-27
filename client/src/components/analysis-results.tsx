@@ -1,6 +1,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { CircularProgress } from "@/components/ui/circular-progress";
 import { CheckCircle, AlertTriangle, Settings, Brain, BookOpen, Table, ClipboardList } from "lucide-react";
 import type { AnalysisReport } from "@shared/schema";
 
@@ -107,13 +108,18 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Technical Analysis */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
                 <Settings className="w-5 h-5 text-emerald-600" />
                 <span>Technical Analysis</span>
-              </div>
-              <span className="text-xl font-bold text-emerald-600">{technicalScore.toFixed(1)}</span>
-            </h3>
+              </h3>
+              <CircularProgress
+                value={technicalScore * 10}
+                label=""
+                color="emerald"
+                size="sm"
+              />
+            </div>
             
             <div className="space-y-6">
               <div>
@@ -212,13 +218,18 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* AI-Powered Content Analysis */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
                 <Brain className="w-5 h-5 text-violet-600" />
                 <span>AI Content Analysis</span>
-              </div>
-              <span className="text-xl font-bold text-violet-600">{aiContentScore.toFixed(1)}</span>
-            </h3>
+              </h3>
+              <CircularProgress
+                value={aiContentScore * 10}
+                label=""
+                color="violet"
+                size="sm"
+              />
+            </div>
             
             <div className="space-y-6">
               <div>
@@ -286,13 +297,18 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Readability Metrics */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <BookOpen className="w-5 h-5 text-primary" />
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
+                <BookOpen className="w-5 h-5 text-blue-600" />
                 <span>Readability Metrics</span>
-              </div>
-              <span className="text-xl font-bold text-primary">{readabilityScore.toFixed(1)}</span>
-            </h3>
+              </h3>
+              <CircularProgress
+                value={readabilityScore * 10}
+                label=""
+                color="blue"
+                size="sm"
+              />
+            </div>
             
             <div className="grid grid-cols-2 gap-4 mb-6">
               <div className="text-center p-4 bg-slate-50 rounded-lg">
@@ -335,13 +351,18 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Structural Analysis */}
         <Card>
           <CardContent className="p-6">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Table className="w-5 h-5 text-emerald-600" />
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
+                <Table className="w-5 h-5 text-amber-600" />
                 <span>Structural Analysis</span>
-              </div>
-              <span className="text-xl font-bold text-emerald-600">{structuralScore.toFixed(1)}</span>
-            </h3>
+              </h3>
+              <CircularProgress
+                value={structuralScore * 10}
+                label=""
+                color="amber"
+                size="sm"
+              />
+            </div>
             
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-4">
