@@ -403,41 +403,76 @@ function analyzeSchema(htmlContent: string): CrawlabilityReport['schemaAnalysis'
   }
 
   const $ = cheerio.load(htmlContent);
-  const schemaScripts = $('script[type="application/ld+json"]');
-  
-  if (schemaScripts.length === 0) {
-    return {
-      status: 'Fail',
-      message: 'No structured data (JSON-LD Schema) was detected.',
-      recommendation: 'Implement Schema markup to describe your content to AI. For a general page, start with "WebPage" schema. For specific content, use "Article", "FAQPage", or "Product" schema.',
-      detectedSchemas: [],
-    };
-  }
-
   const detectedSchemas: { type: string; isValid: boolean }[] = [];
   let hasInvalidSchema = false;
 
-  schemaScripts.each((_, element) => {
+  // 1. JSON-LD Schema (most common and recommended)
+  const jsonLdScripts = $('script[type="application/ld+json"]');
+  jsonLdScripts.each((_, element) => {
     const scriptContent = $(element).html();
     if (!scriptContent) return;
 
     try {
       const schemaData = JSON.parse(scriptContent);
-      const schemaType = schemaData['@type'] || 'Unknown';
+      const schemaTypes = extractSchemaTypes(schemaData);
       
-      detectedSchemas.push({
-        type: schemaType,
-        isValid: true,
+      schemaTypes.forEach(type => {
+        detectedSchemas.push({
+          type: type,
+          isValid: true,
+        });
       });
     } catch (error) {
       detectedSchemas.push({
-        type: 'Unknown',
+        type: 'Invalid JSON-LD',
         isValid: false,
       });
       hasInvalidSchema = true;
     }
   });
 
+  // 2. Microdata Schema (itemtype attribute)
+  const microdataElements = $('[itemtype]');
+  microdataElements.each((_, element) => {
+    const itemtype = $(element).attr('itemtype');
+    if (itemtype) {
+      const schemaType = extractSchemaTypeFromUrl(itemtype);
+      if (schemaType && !detectedSchemas.some(s => s.type === schemaType)) {
+        detectedSchemas.push({
+          type: schemaType,
+          isValid: true,
+        });
+      }
+    }
+  });
+
+  // 3. RDFa Schema (typeof attribute)
+  const rdfaElements = $('[typeof]');
+  rdfaElements.each((_, element) => {
+    const typeofValue = $(element).attr('typeof');
+    if (typeofValue) {
+      // Handle both full URLs and short forms
+      const schemaType = typeofValue.includes('://') ? extractSchemaTypeFromUrl(typeofValue) : typeofValue;
+      if (schemaType && !detectedSchemas.some(s => s.type === schemaType)) {
+        detectedSchemas.push({
+          type: schemaType,
+          isValid: true,
+        });
+      }
+    }
+  });
+
+  // If no schemas found
+  if (detectedSchemas.length === 0) {
+    return {
+      status: 'Fail',
+      message: 'No structured data (Schema.org markup) was detected.',
+      recommendation: 'Implement Schema markup to describe your content to AI. For a general page, start with "WebPage" schema. For specific content, use "Article", "FAQPage", or "Product" schema.',
+      detectedSchemas: [],
+    };
+  }
+
+  // Check if there are invalid schemas
   if (hasInvalidSchema) {
     return {
       status: 'Warn',
@@ -447,12 +482,60 @@ function analyzeSchema(htmlContent: string): CrawlabilityReport['schemaAnalysis'
     };
   }
 
+  // Success case
+  const schemaTypesList = detectedSchemas.map(s => s.type).join(', ');
   return {
     status: 'Pass',
-    message: 'Valid structured data was detected.',
+    message: `Valid structured data detected: ${schemaTypesList}`,
     recommendation: null,
     detectedSchemas,
   };
+}
+
+// Helper function to extract schema types from JSON-LD data
+function extractSchemaTypes(schemaData: any): string[] {
+  const types: string[] = [];
+  
+  if (!schemaData) return types;
+
+  // Handle single object
+  if (schemaData['@type']) {
+    const typeValue = schemaData['@type'];
+    if (Array.isArray(typeValue)) {
+      types.push(...typeValue);
+    } else {
+      types.push(typeValue);
+    }
+  }
+
+  // Handle array of objects
+  if (Array.isArray(schemaData)) {
+    schemaData.forEach(item => {
+      types.push(...extractSchemaTypes(item));
+    });
+  }
+
+  // Handle @graph structure (used by some frameworks like Yoast)
+  if (schemaData['@graph'] && Array.isArray(schemaData['@graph'])) {
+    schemaData['@graph'].forEach((item: any) => {
+      types.push(...extractSchemaTypes(item));
+    });
+  }
+
+  // Recursively check nested objects for additional schema types
+  Object.values(schemaData).forEach(value => {
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      types.push(...extractSchemaTypes(value));
+    }
+  });
+
+  return Array.from(new Set(types)); // Remove duplicates
+}
+
+// Helper function to extract schema type from schema.org URLs
+function extractSchemaTypeFromUrl(url: string): string | null {
+  const match = url.match(/schema\.org\/(.+)$/);
+  return match ? match[1] : null;
 }
 
 // 4. Scoring Mechanism
