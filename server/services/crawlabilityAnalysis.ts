@@ -1,0 +1,431 @@
+import robotsParser from 'robots-parser';
+import { XMLParser } from 'fast-xml-parser';
+import * as cheerio from 'cheerio';
+
+// Data structure interfaces as specified
+interface AnalysisResult {
+  status: 'Pass' | 'Warn' | 'Fail';
+  message: string;
+  recommendation: string | null;
+}
+
+export interface CrawlabilityReport {
+  httpsAnalysis: AnalysisResult;
+  robotsAnalysis: AnalysisResult & {
+    isAccessible: boolean;
+    blockedGenerativeAgents: string[];
+  };
+  sitemapAnalysis: AnalysisResult & {
+    sitemapUrl: string | null;
+    isAccessibleAndValid: boolean;
+  };
+  schemaAnalysis: AnalysisResult & {
+    detectedSchemas: { type: string; isValid: boolean }[];
+  };
+  overallScore: number; // A score from 0 to 100
+  summary: string;
+}
+
+// Main orchestrator function
+export async function analyzeCrawlability(targetUrl: string): Promise<CrawlabilityReport> {
+  try {
+    const url = new URL(targetUrl);
+    
+    // 1. Fetch URL content (HTML) and headers. Handle errors gracefully.
+    let htmlContent = '';
+    try {
+      const response = await fetch(targetUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
+        }
+      });
+      
+      if (response.ok) {
+        htmlContent = await response.text();
+      }
+    } catch (error) {
+      console.warn('Failed to fetch HTML content:', error);
+    }
+
+    // 2. Call each sub-analysis function
+    const httpsAnalysis = checkHttps(url);
+    const robotsAnalysis = await analyzeRobotsTxt(url);
+    const robotsContent = robotsAnalysis.isAccessible ? await getRobotsContent(url) : undefined;
+    const sitemapAnalysis = await analyzeSitemap(url, robotsContent || undefined);
+    const schemaAnalysis = analyzeSchema(htmlContent);
+
+    // 3. Assemble report without scores first
+    const reportWithoutScores = {
+      httpsAnalysis,
+      robotsAnalysis,
+      sitemapAnalysis,
+      schemaAnalysis,
+    };
+
+    // 4. Call the scoring function
+    const overallScore = calculateCrawlabilityScore(reportWithoutScores);
+    
+    // 5. Generate summary based on score
+    const summary = generateSummary(overallScore);
+
+    // 6. Return the final CrawlabilityReport object
+    return {
+      ...reportWithoutScores,
+      overallScore,
+      summary,
+    };
+  } catch (error) {
+    console.error('Error in analyzeCrawlability:', error);
+    
+    // Return a basic error report
+    const errorResult: AnalysisResult = {
+      status: 'Fail',
+      message: 'Analysis failed due to an unexpected error.',
+      recommendation: 'Please try again or contact support if the issue persists.',
+    };
+
+    return {
+      httpsAnalysis: errorResult,
+      robotsAnalysis: {
+        ...errorResult,
+        isAccessible: false,
+        blockedGenerativeAgents: [],
+      },
+      sitemapAnalysis: {
+        ...errorResult,
+        sitemapUrl: null,
+        isAccessibleAndValid: false,
+      },
+      schemaAnalysis: {
+        ...errorResult,
+        detectedSchemas: [],
+      },
+      overallScore: 0,
+      summary: 'Analysis could not be completed due to technical errors.',
+    };
+  }
+}
+
+// A. HTTPS Analysis
+function checkHttps(url: URL): AnalysisResult {
+  if (url.protocol === 'https:') {
+    return {
+      status: 'Pass',
+      message: 'Site uses HTTPS.',
+      recommendation: null,
+    };
+  } else {
+    return {
+      status: 'Fail',
+      message: 'Site is not secure (does not use HTTPS).',
+      recommendation: 'Migrate to HTTPS by installing an SSL certificate on your server. This is a critical trust signal for both users and AI agents.',
+    };
+  }
+}
+
+// Helper function to get robots.txt content
+async function getRobotsContent(domainUrl: URL): Promise<string | null> {
+  try {
+    const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
+    const response = await fetch(robotsUrl);
+    
+    if (response.ok) {
+      return await response.text();
+    }
+  } catch (error) {
+    console.warn('Failed to fetch robots.txt:', error);
+  }
+  
+  return null;
+}
+
+// B. Robots.txt / LLM.txt Analysis
+async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['robotsAnalysis']> {
+  const generativeAgents = ['Google-Extended', 'PerplexityBot', 'anthropic-ai', 'ChatGPT-User', 'Claude-Web', 'OAI-Device'];
+  
+  try {
+    const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
+    const response = await fetch(robotsUrl);
+    
+    if (!response.ok) {
+      // robots.txt not found
+      return {
+        status: 'Pass',
+        message: 'robots.txt not found, which is acceptable. All agents are allowed by default.',
+        recommendation: null,
+        isAccessible: false,
+        blockedGenerativeAgents: [],
+      };
+    }
+
+    const robotsContent = await response.text();
+    const robots = robotsParser(robotsUrl, robotsContent);
+
+    // Check for universal block: User-agent: * followed by Disallow: /
+    if (robotsContent.includes('User-agent: *') && robotsContent.includes('Disallow: /')) {
+      // Check if it's a complete block (not just partial paths)
+      const lines = robotsContent.split('\n').map(line => line.trim());
+      let foundUserAgentWildcard = false;
+      let foundCompleteDisallow = false;
+
+      for (const line of lines) {
+        if (line.toLowerCase() === 'user-agent: *') {
+          foundUserAgentWildcard = true;
+          continue;
+        }
+        if (foundUserAgentWildcard && line.toLowerCase() === 'disallow: /') {
+          foundCompleteDisallow = true;
+          break;
+        }
+        if (foundUserAgentWildcard && line.toLowerCase().startsWith('user-agent:')) {
+          foundUserAgentWildcard = false; // Reset if we hit a different user-agent
+        }
+      }
+
+      if (foundCompleteDisallow) {
+        return {
+          status: 'Fail',
+          message: 'All crawlers, including AI agents, are blocked by robots.txt.',
+          recommendation: 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
+          isAccessible: true,
+          blockedGenerativeAgents: generativeAgents,
+        };
+      }
+    }
+
+    // Check each generative agent
+    const blockedAgents: string[] = [];
+    
+    for (const agent of generativeAgents) {
+      if (!robots.isAllowed('/', agent)) {
+        blockedAgents.push(agent);
+      }
+    }
+
+    if (blockedAgents.length > 0) {
+      return {
+        status: 'Warn',
+        message: 'Some generative AI agents are blocked.',
+        recommendation: `Your robots.txt file is blocking specific AI agents. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
+        isAccessible: true,
+        blockedGenerativeAgents: blockedAgents,
+      };
+    }
+
+    return {
+      status: 'Pass',
+      message: 'No blocks detected for major generative AI agents.',
+      recommendation: null,
+      isAccessible: true,
+      blockedGenerativeAgents: [],
+    };
+  } catch (error) {
+    console.error('Error analyzing robots.txt:', error);
+    return {
+      status: 'Fail',
+      message: 'Could not analyze robots.txt due to technical error.',
+      recommendation: 'Please ensure your robots.txt file is accessible and properly formatted.',
+      isAccessible: false,
+      blockedGenerativeAgents: [],
+    };
+  }
+}
+
+// C. Sitemap Availability Analysis
+async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<CrawlabilityReport['sitemapAnalysis']> {
+  let sitemapUrl: string | null = null;
+  
+  // First, check the robotsContent for a Sitemap: directive
+  if (robotsContent) {
+    const lines = robotsContent.split('\n');
+    for (const line of lines) {
+      const trimmedLine = line.trim();
+      if (trimmedLine.toLowerCase().startsWith('sitemap:')) {
+        sitemapUrl = trimmedLine.substring(8).trim();
+        break;
+      }
+    }
+  }
+  
+  // If not found in robots.txt, try the default location
+  if (!sitemapUrl) {
+    sitemapUrl = `${domainUrl.protocol}//${domainUrl.host}/sitemap.xml`;
+  }
+  
+  if (!sitemapUrl) {
+    return {
+      status: 'Fail',
+      message: 'No sitemap.xml found or declared.',
+      recommendation: 'Create and submit a sitemap.xml file. It provides a roadmap of your site, helping AI agents discover all your important content efficiently.',
+      sitemapUrl: null,
+      isAccessibleAndValid: false,
+    };
+  }
+
+  try {
+    // Attempt to fetch the sitemap content
+    const response = await fetch(sitemapUrl);
+    
+    if (!response.ok) {
+      return {
+        status: 'Fail',
+        message: 'Sitemap found but could not be accessed (404 or other error).',
+        recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
+        sitemapUrl,
+        isAccessibleAndValid: false,
+      };
+    }
+
+    const sitemapContent = await response.text();
+    
+    // Try to parse the content as XML
+    try {
+      const parser = new XMLParser();
+      parser.parse(sitemapContent);
+      
+      return {
+        status: 'Pass',
+        message: 'A valid sitemap was found and is accessible.',
+        recommendation: null,
+        sitemapUrl,
+        isAccessibleAndValid: true,
+      };
+    } catch (parseError) {
+      return {
+        status: 'Fail',
+        message: 'Sitemap found but it is malformed or not valid XML.',
+        recommendation: 'Validate your sitemap.xml file using an online tool. Common issues include unencoded characters or broken tags. Fixing this ensures crawlers can read it.',
+        sitemapUrl,
+        isAccessibleAndValid: false,
+      };
+    }
+  } catch (error) {
+    console.error('Error analyzing sitemap:', error);
+    return {
+      status: 'Fail',
+      message: 'Could not analyze sitemap due to technical error.',
+      recommendation: 'Please ensure your sitemap.xml file is accessible and properly formatted.',
+      sitemapUrl,
+      isAccessibleAndValid: false,
+    };
+  }
+}
+
+// D. Schema Markup Analysis
+function analyzeSchema(htmlContent: string): CrawlabilityReport['schemaAnalysis'] {
+  if (!htmlContent) {
+    return {
+      status: 'Fail',
+      message: 'No HTML content available for schema analysis.',
+      recommendation: 'Ensure the website is accessible for content analysis.',
+      detectedSchemas: [],
+    };
+  }
+
+  const $ = cheerio.load(htmlContent);
+  const schemaScripts = $('script[type="application/ld+json"]');
+  
+  if (schemaScripts.length === 0) {
+    return {
+      status: 'Fail',
+      message: 'No structured data (JSON-LD Schema) was detected.',
+      recommendation: 'Implement Schema markup to describe your content to AI. For a general page, start with "WebPage" schema. For specific content, use "Article", "FAQPage", or "Product" schema.',
+      detectedSchemas: [],
+    };
+  }
+
+  const detectedSchemas: { type: string; isValid: boolean }[] = [];
+  let hasInvalidSchema = false;
+
+  schemaScripts.each((_, element) => {
+    const scriptContent = $(element).html();
+    if (!scriptContent) return;
+
+    try {
+      const schemaData = JSON.parse(scriptContent);
+      const schemaType = schemaData['@type'] || 'Unknown';
+      
+      detectedSchemas.push({
+        type: schemaType,
+        isValid: true,
+      });
+    } catch (error) {
+      detectedSchemas.push({
+        type: 'Unknown',
+        isValid: false,
+      });
+      hasInvalidSchema = true;
+    }
+  });
+
+  if (hasInvalidSchema) {
+    return {
+      status: 'Warn',
+      message: 'Structured data is present but contains errors.',
+      recommendation: 'One or more of your schema blocks is not valid JSON. Use Google\'s Rich Results Test to debug the specific syntax errors.',
+      detectedSchemas,
+    };
+  }
+
+  return {
+    status: 'Pass',
+    message: 'Valid structured data was detected.',
+    recommendation: null,
+    detectedSchemas,
+  };
+}
+
+// 4. Scoring Mechanism
+function calculateCrawlabilityScore(report: Omit<CrawlabilityReport, 'overallScore' | 'summary'>): number {
+  let score = 0;
+
+  // HTTPS (Weight: 30%)
+  if (report.httpsAnalysis.status === 'Pass') {
+    score += 30;
+  }
+  // Fail: 0 points (already initialized to 0)
+
+  // Robots.txt (Weight: 30%)
+  switch (report.robotsAnalysis.status) {
+    case 'Pass':
+      score += 30;
+      break;
+    case 'Warn':
+      score += 10;
+      break;
+    // Fail: 0 points
+  }
+
+  // Sitemap (Weight: 20%)
+  if (report.sitemapAnalysis.status === 'Pass') {
+    score += 20;
+  } else if (report.sitemapAnalysis.sitemapUrl) {
+    // Give a few points just for trying if a URL was found but invalid
+    score += 5;
+  }
+  // Fail with no URL: 0 points
+
+  // Schema Markup (Weight: 20%)
+  switch (report.schemaAnalysis.status) {
+    case 'Pass':
+      score += 20;
+      break;
+    case 'Warn':
+      score += 10;
+      break;
+    // Fail: 0 points
+  }
+
+  return Math.min(100, Math.max(0, score));
+}
+
+// Generate summary based on score
+function generateSummary(score: number): string {
+  if (score >= 85) {
+    return 'Excellent crawlability! Your site is well-optimized for AI agents and search engines.';
+  } else if (score >= 60) {
+    return 'Good crawlability with room for improvement. Address the identified issues to enhance AI agent accessibility.';
+  } else {
+    return 'Needs improvement. Several critical issues are preventing optimal crawlability by AI agents and search engines.';
+  }
+}

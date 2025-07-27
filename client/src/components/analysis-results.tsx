@@ -4,6 +4,7 @@ import { Progress } from "@/components/ui/progress";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { CheckCircle, AlertTriangle, Settings, Brain, BookOpen, Table, ClipboardList } from "lucide-react";
 import type { AnalysisReport } from "@shared/schema";
+import { CrawlabilityAnalysis } from "./crawlability-analysis";
 
 interface AnalysisResultsProps {
   report: AnalysisReport;
@@ -607,6 +608,11 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
           </div>
         </CardContent>
       </Card>
+
+      {/* Crawlability Analysis */}
+      {deterministicData?.crawlability_analysis && (
+        <CrawlabilityAnalysis data={deterministicData.crawlability_analysis} />
+      )}
     </div>
   );
 }

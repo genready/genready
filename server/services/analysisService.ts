@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { analyzeSchemaMarkup } from './schemaService';
+import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -66,6 +67,7 @@ export interface DeterministicAnalysisResult {
     table_count: number;
     faq_sections: number;
   };
+  crawlability_analysis: CrawlabilityReport;
 }
 
 export async function performDeterministicAnalysis(url: string): Promise<DeterministicAnalysisResult> {
@@ -145,6 +147,9 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       faq_sections: $('.faq, [class*="faq"], [id*="faq"]').length,
     };
     
+    // Crawlability analysis (new module)
+    const crawlabilityAnalysis = await analyzeCrawlability(url);
+    
     return {
       robots_txt_analysis: robotsAnalysis,
       sitemap_analysis: sitemapAnalysis,
@@ -154,6 +159,7 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       schema_analysis: schemaAnalysis,
       authoritativeness_signals: authoritySignals,
       helpful_content_signals: contentSignals,
+      crawlability_analysis: crawlabilityAnalysis,
     };
     
   } catch (error) {
