@@ -230,8 +230,13 @@ async function analyzeSitemap(url: string) {
 }
 
 function extractMainContent($: cheerio.CheerioAPI): string {
-  // Remove non-content elements
+  // Remove non-content elements globally
   $('script, style, nav, header, footer, aside, .nav, .navigation, .menu, .sidebar, .ad, .ads, .advertisement').remove();
+  
+  // Wikipedia-specific content extraction
+  if ($('#mw-content-text').length > 0) {
+    return extractWikipediaContent($);
+  }
   
   // Try to find main content areas first
   const contentSelectors = [
@@ -255,9 +260,65 @@ function extractMainContent($: cheerio.CheerioAPI): string {
     }
   }
   
-  // Fallback to body but remove common non-content elements
+  // Fallback: Extract just the most readable content - focus on paragraphs only
+  const coreReadableContent = $('p')
+    .map((_, el) => $(el).text().trim())
+    .get()
+    .filter(text => text.length > 30 && !text.match(/^(Copyright|©|\d+\.\d+|Coordinates:|Category:|File:)/))
+    .slice(0, 20) // Limit to first 20 substantial paragraphs
+    .join(' ');
+  
+  if (coreReadableContent.length > 200) {
+    return cleanText(coreReadableContent);
+  }
+  
+  // Final fallback to body but remove common non-content elements
   $('nav, header, footer, aside, .breadcrumb, .pagination, .tags, .share, .related, .comments').remove();
   return cleanText($('body').text());
+}
+
+function extractWikipediaContent($: cheerio.CheerioAPI): string {
+  // Remove Wikipedia-specific non-content elements more aggressively
+  $('.mw-editsection, .navbox, .vertical-navbox, .reflist, .references, .refbegin, .refend').remove();
+  $('.infobox, .metadata, .hatnote, .dablink, .coordinates, .plainlinks').remove();
+  $('.thumb, .thumbinner, .thumbcaption, .gallery, .navbox-group').remove();
+  $('.mw-references-wrap, .citation, .web, .news, .book, .journal').remove();
+  $('.mbox, .ambox, .tmbox, .imbox, .ombox, .dmbox').remove();
+  $('table.wikitable, table, .toc, #toc, .catlinks, .printfooter').remove();
+  $('.vector-toc, .vector-sidebar, .authority-control, .taxonbar').remove();
+  $('sup.reference, .nowrap, .sortkey').remove();
+  
+  // Focus on the main substantive paragraphs only
+  const mainParagraphs = $('#mw-content-text .mw-parser-output > p')
+    .not(':has(.coordinates)')
+    .map((_, el) => $(el).text().trim())
+    .get()
+    .filter(text => {
+      // Filter out non-substantive content
+      return text.length > 50 && 
+             !text.includes('Coordinates:') && 
+             !text.includes('disambiguation') &&
+             !text.includes('For other uses') &&
+             !text.includes('This article is about') &&
+             !text.includes('[edit]') &&
+             !text.match(/^\d+\.\d+/) && // Skip coordinate-like patterns
+             !text.startsWith('From Wikipedia') &&
+             !/^[A-Z][a-z]+:/.test(text); // Skip "Category:", "File:", etc.
+    });
+  
+  // Get key section paragraphs but be selective
+  const sectionParagraphs = $('#mw-content-text .mw-parser-output h2, #mw-content-text .mw-parser-output h3')
+    .nextUntil('h1, h2, h3')
+    .filter('p')
+    .map((_, el) => $(el).text().trim())
+    .get()
+    .filter(text => text.length > 50 && !text.includes('[edit]'));
+  
+  // Combine but prioritize main article paragraphs
+  const selectedContent = [...mainParagraphs.slice(0, 15), ...sectionParagraphs.slice(0, 10)]
+    .join(' ');
+  
+  return cleanText(selectedContent);
 }
 
 function cleanText(text: string): string {
