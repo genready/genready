@@ -33,6 +33,38 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
       }
     });
 
+    // Custom rule to completely ignore nav, footer, aside elements
+    turndownService.addRule('ignoreNavigation', {
+      filter: ['nav', 'footer', 'aside'],
+      replacement: function () {
+        return '';
+      }
+    });
+
+    // Custom rule to ignore elements with navigation-related classes and roles
+    turndownService.addRule('ignoreNavigationClasses', {
+      filter: function (node) {
+        const element = node as HTMLElement;
+        if (!element.className && !element.getAttribute) return false;
+        
+        const className = element.className || '';
+        const role = element.getAttribute('role') || '';
+        
+        // Check for navigation-related classes
+        const navClasses = ['nav', 'navbar', 'navigation', 'menu', 'sidebar', 'footer', 'header', 'breadcrumb', 'pagination'];
+        const hasNavClass = navClasses.some(cls => className.toLowerCase().includes(cls));
+        
+        // Check for navigation-related roles
+        const navRoles = ['navigation', 'banner', 'contentinfo', 'complementary'];
+        const hasNavRole = navRoles.includes(role);
+        
+        return hasNavClass || hasNavRole;
+      },
+      replacement: function () {
+        return '';
+      }
+    });
+
     // Remove scripts, styles, and other non-content elements before conversion
     const cheerio = await import('cheerio');
     const $ = cheerio.load(html);
@@ -40,9 +72,11 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
     // Remove all script and style tags and their content
     $('script, style, noscript').remove();
     
-    // Remove navigation, header, footer, and sidebar elements
+    // Remove navigation, header, footer, and sidebar elements (comprehensive removal)
     $('nav, header, footer, aside').remove();
-    $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
+    $('.nav, .navbar, .navigation, .menu, .sidebar, .footer, .header, .site-header, .site-footer').remove();
+    $('[role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"]').remove();
+    $('#nav, #navbar, #navigation, #menu, #sidebar, #footer, #header').remove();
     
     // Remove advertising and social elements
     $('.advertisement, .ads, .social-share, .comments, .comment').remove();
@@ -57,6 +91,10 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
     
     // Remove meta and link tags that might have slipped through
     $('meta, link[rel="stylesheet"]').remove();
+    
+    // Remove breadcrumbs and pagination
+    $('.breadcrumb, .breadcrumbs, .pagination, .pager').remove();
+    $('nav[aria-label*="breadcrumb"], nav[aria-label*="Breadcrumb"]').remove();
 
     // Try to extract main content areas first
     let contentToConvert = '';
