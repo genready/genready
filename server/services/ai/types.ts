@@ -32,7 +32,7 @@ export interface AIProvider {
   analyzeContent(input: AIAnalysisInput): Promise<AIAnalysisResult>;
 }
 
-export type AIProviderType = 'openai' | 'anthropic' | 'gemini' | 'mock';
+export type AIProviderType = 'openai' | 'anthropic' | 'gemini' | 'groq' | 'mock';
 
 export interface AIProviderConfig {
   provider: AIProviderType;

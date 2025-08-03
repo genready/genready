@@ -29,7 +29,7 @@ interface AIProviderStatus {
 }
 
 interface AIProviderConfig {
-  provider: 'openai' | 'anthropic' | 'gemini' | 'mock';
+  provider: 'openai' | 'anthropic' | 'gemini' | 'groq' | 'mock';
   model?: string;
   temperature?: number;
   maxTokens?: number;
@@ -139,6 +139,16 @@ export default function Settings() {
         return ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-20250219', 'claude-3-5-sonnet-20241022'];
       case 'gemini':
         return ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-1.5-pro'];
+      case 'groq':
+        return [
+          'llama-3.1-70b-versatile',
+          'llama-3.1-8b-instant', 
+          'llama-3.2-90b-text-preview',
+          'llama-3.2-11b-text-preview',
+          'mixtral-8x7b-32768',
+          'gemma-7b-it',
+          'gemma2-9b-it'
+        ];
       default:
         return [];
     }
@@ -254,6 +264,7 @@ export default function Settings() {
                       <SelectItem value="openai">OpenAI GPT</SelectItem>
                       <SelectItem value="anthropic">Anthropic Claude</SelectItem>
                       <SelectItem value="gemini">Google Gemini</SelectItem>
+                      <SelectItem value="groq">Groq</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -361,6 +372,7 @@ export default function Settings() {
                 <p><strong>OpenAI:</strong> Requires OPENAI_API_KEY environment variable</p>
                 <p><strong>Anthropic:</strong> Requires ANTHROPIC_API_KEY environment variable</p>
                 <p><strong>Google Gemini:</strong> Requires GEMINI_API_KEY environment variable</p>
+                <p><strong>Groq:</strong> Requires GROQ_API_KEY environment variable</p>
                 <p><strong>Mock Provider:</strong> No setup required, provides simulated results for testing</p>
               </div>
             </CardContent>

@@ -98,7 +98,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Set AI provider configuration
   const providerConfigSchema = z.object({
-    provider: z.enum(['openai', 'anthropic', 'gemini', 'mock']),
+    provider: z.enum(['openai', 'anthropic', 'gemini', 'groq', 'mock']),
     model: z.string().optional(),
     temperature: z.number().min(0).max(2).optional(),
     maxTokens: z.number().min(1).max(4000).optional(),

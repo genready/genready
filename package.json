@@ -60,6 +60,7 @@
     "express-session": "^1.18.1",
     "fast-xml-parser": "^5.2.5",
     "framer-motion": "^11.13.1",
+    "groq-sdk": "^0.29.0",
     "input-otp": "^1.4.2",
     "jsdom": "^26.1.0",
     "lucide-react": "^0.453.0",

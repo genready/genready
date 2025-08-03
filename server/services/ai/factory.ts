@@ -3,6 +3,7 @@ import { MockAIProvider } from './providers/mock';
 import { OpenAIProvider } from './providers/openai';
 import { AnthropicProvider } from './providers/anthropic';
 import { GeminiProvider } from './providers/gemini';
+import { GroqProvider } from './providers/groq';
 
 export class AIProviderFactory {
   private static instance: AIProviderFactory;
@@ -28,6 +29,7 @@ export class AIProviderFactory {
     this.providers.set('openai', new OpenAIProvider());
     this.providers.set('anthropic', new AnthropicProvider());
     this.providers.set('gemini', new GeminiProvider());
+    this.providers.set('groq', new GroqProvider());
   }
 
   /**
@@ -76,6 +78,8 @@ export class AIProviderFactory {
       provider.updateConfig(config.model, config.maxTokens);
     } else if (config.provider === 'gemini' && provider instanceof GeminiProvider) {
       provider.updateConfig(config.model, config.temperature);
+    } else if (config.provider === 'groq' && provider instanceof GroqProvider) {
+      provider.updateConfig(config.model, config.temperature, config.maxTokens);
     }
 
     this.currentConfig = config;
@@ -92,8 +96,8 @@ export class AIProviderFactory {
    * Get the best available provider (first configured provider, fallback to mock)
    */
   getBestAvailableProvider(): AIProvider {
-    // Priority order: OpenAI, Anthropic, Gemini, Mock
-    const priorityOrder: AIProviderType[] = ['openai', 'anthropic', 'gemini', 'mock'];
+    // Priority order: OpenAI, Anthropic, Groq, Gemini, Mock
+    const priorityOrder: AIProviderType[] = ['openai', 'anthropic', 'groq', 'gemini', 'mock'];
     
     for (const providerType of priorityOrder) {
       const provider = this.providers.get(providerType);
