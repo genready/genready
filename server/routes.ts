@@ -4,6 +4,8 @@ import { storage } from "./storage";
 import { insertAnalysisReportSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
+import { aiService, AIProviderConfig } from "./services/ai";
+import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Create analysis job endpoint
@@ -70,6 +72,85 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching extracted text:", error);
       res.status(500).json({ message: "Failed to fetch extracted text" });
+    }
+  });
+
+  // AI Provider Management Routes
+  
+  // Get available AI providers and their status
+  app.get("/api/ai/providers", async (req, res) => {
+    try {
+      const providers = aiService.getAvailableProviders();
+      const currentConfig = aiService.getProviderConfig();
+      const currentProviderName = aiService.getCurrentProviderName();
+      
+      res.json({
+        available: providers,
+        current: currentConfig,
+        currentProviderName,
+        hasRealProvider: aiService.hasRealAIProvider()
+      });
+    } catch (error) {
+      console.error("Error fetching AI providers:", error);
+      res.status(500).json({ message: "Failed to fetch AI providers" });
+    }
+  });
+
+  // Set AI provider configuration
+  const providerConfigSchema = z.object({
+    provider: z.enum(['openai', 'anthropic', 'gemini', 'mock']),
+    model: z.string().optional(),
+    temperature: z.number().min(0).max(2).optional(),
+    maxTokens: z.number().min(1).max(4000).optional(),
+    customPrompt: z.string().optional()
+  });
+
+  app.post("/api/ai/providers/config", async (req, res) => {
+    try {
+      const config = providerConfigSchema.parse(req.body);
+      
+      aiService.setProviderConfig(config);
+      
+      res.json({ 
+        message: "AI provider configuration updated successfully",
+        config: aiService.getProviderConfig(),
+        providerName: aiService.getCurrentProviderName()
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Invalid configuration", 
+          errors: error.errors 
+        });
+      }
+      
+      console.error("Error updating AI provider config:", error);
+      res.status(500).json({ message: "Failed to update AI provider configuration" });
+    }
+  });
+
+  // Test AI provider endpoint (useful for debugging)
+  app.post("/api/ai/test", async (req, res) => {
+    try {
+      const { text } = req.body;
+      
+      if (!text || typeof text !== 'string') {
+        return res.status(400).json({ message: "Text content is required" });
+      }
+
+      const result = await aiService.analyzeContent(text.substring(0, 1000)); // Limit test text
+      
+      res.json({
+        provider: aiService.getCurrentProviderName(),
+        result
+      });
+    } catch (error) {
+      console.error("Error testing AI provider:", error);
+      res.status(500).json({ 
+        message: "AI provider test failed", 
+        error: error instanceof Error ? error.message : "Unknown error",
+        provider: aiService.getCurrentProviderName()
+      });
     }
   });
 

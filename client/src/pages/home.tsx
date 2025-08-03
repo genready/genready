@@ -57,6 +57,7 @@ export default function Home() {
             </div>
             <nav className="hidden md:flex items-center space-x-6">
               <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">Analyze</a>
+              <a href="/settings" className="text-slate-600 hover:text-slate-900 font-medium">AI Settings</a>
               <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">Documentation</a>
               <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">API</a>
             </nav>

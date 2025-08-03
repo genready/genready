@@ -300,7 +300,7 @@ async function processAnalysisJob(jobId: string) {
       .trim()
       .substring(0, 10000); // Limit to first 10k chars for analysis
     
-    const llmData = await getAiAnalysis(textContent);
+    const llmData = await getAiAnalysis(textContent, report.url);
     
     // Calculate final scores based on both analyses
     const finalScores = calculateFinalScores(deterministicData, llmData);
