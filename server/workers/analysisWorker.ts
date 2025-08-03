@@ -23,6 +23,16 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
       linkReferenceStyle: 'full'
     });
 
+    // Custom rule to replace images with just their alt text
+    turndownService.addRule('images', {
+      filter: 'img',
+      replacement: function (content, node) {
+        const element = node as HTMLElement;
+        const alt = element.getAttribute('alt') || '';
+        return alt ? `[Image: ${alt}]` : '';
+      }
+    });
+
     // Remove scripts, styles, and other non-content elements before conversion
     const cheerio = await import('cheerio');
     const $ = cheerio.load(html);
