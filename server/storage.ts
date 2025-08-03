@@ -1,4 +1,4 @@
-import { analysisReports, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser } from "@shared/schema";
+import { analysisReports, contentConfig, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type ContentConfig, type InsertContentConfig } from "@shared/schema";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -12,6 +12,11 @@ export interface IStorage {
   createAnalysisReport(report: InsertAnalysisReport): Promise<AnalysisReport>;
   getAnalysisReport(id: string): Promise<AnalysisReport | undefined>;
   updateAnalysisReport(id: string, updates: Partial<AnalysisReport>): Promise<AnalysisReport>;
+
+  // Content config methods
+  getContentConfig(pageName?: string): Promise<ContentConfig[]>;
+  upsertContentConfig(config: InsertContentConfig): Promise<ContentConfig>;
+  deleteContentConfig(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -53,6 +58,38 @@ export class DatabaseStorage implements IStorage {
       .where(eq(analysisReports.id, id))
       .returning();
     return updated;
+  }
+
+  async getContentConfig(pageName?: string): Promise<ContentConfig[]> {
+    if (pageName) {
+      return await db
+        .select()
+        .from(contentConfig)
+        .where(eq(contentConfig.pageName, pageName));
+    }
+    return await db.select().from(contentConfig);
+  }
+
+  async upsertContentConfig(config: InsertContentConfig): Promise<ContentConfig> {
+    const [upserted] = await db
+      .insert(contentConfig)
+      .values({ ...config, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: contentConfig.id,
+        set: {
+          content: config.content,
+          contentType: config.contentType,
+          updatedAt: new Date()
+        }
+      })
+      .returning();
+    return upserted;
+  }
+
+  async deleteContentConfig(id: string): Promise<void> {
+    await db
+      .delete(contentConfig)
+      .where(eq(contentConfig.id, id));
   }
 }
 

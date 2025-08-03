@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAnalysisReportSchema } from "@shared/schema";
+import { insertAnalysisReportSchema, insertContentConfigSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
 import { aiService, AIProviderConfig } from "./services/ai";
@@ -151,6 +151,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
         error: error instanceof Error ? error.message : "Unknown error",
         provider: aiService.getCurrentProviderName()
       });
+    }
+  });
+
+  // Content Management Routes for Admin Panel
+  
+  // Get all content config or filter by page
+  app.get("/api/admin/content", async (req, res) => {
+    try {
+      const { page } = req.query;
+      const pageFilter = typeof page === 'string' ? page : undefined;
+      
+      const contentConfigs = await storage.getContentConfig(pageFilter);
+      res.json(contentConfigs);
+    } catch (error) {
+      console.error("Error fetching content config:", error);
+      res.status(500).json({ message: "Failed to fetch content configuration" });
+    }
+  });
+
+  // Create or update content config
+  app.post("/api/admin/content", async (req, res) => {
+    try {
+      const config = insertContentConfigSchema.parse(req.body);
+      
+      const upsertedConfig = await storage.upsertContentConfig(config);
+      
+      res.json({
+        message: "Content configuration updated successfully",
+        config: upsertedConfig
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Invalid content configuration", 
+          errors: error.errors 
+        });
+      }
+      
+      console.error("Error updating content config:", error);
+      res.status(500).json({ message: "Failed to update content configuration" });
+    }
+  });
+
+  // Delete content config
+  app.delete("/api/admin/content/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      await storage.deleteContentConfig(id);
+      
+      res.json({ message: "Content configuration deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting content config:", error);
+      res.status(500).json({ message: "Failed to delete content configuration" });
     }
   });
 

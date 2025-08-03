@@ -37,3 +37,24 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Content management schema for admin panel
+export const contentConfig = pgTable("content_config", {
+  id: varchar("id").primaryKey(),
+  pageName: text("page_name").notNull(),
+  sectionKey: text("section_key").notNull(),
+  content: text("content").notNull(),
+  contentType: varchar("content_type", { length: 50 }).notNull().default("text"), // text, heading, subheading, description
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertContentConfigSchema = createInsertSchema(contentConfig).pick({
+  id: true,
+  pageName: true,
+  sectionKey: true,
+  content: true,
+  contentType: true,
+});
+
+export type InsertContentConfig = z.infer<typeof insertContentConfigSchema>;
+export type ContentConfig = typeof contentConfig.$inferSelect;
