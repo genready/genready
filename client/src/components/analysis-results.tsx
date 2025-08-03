@@ -283,10 +283,10 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                         <span>View Markdown</span>
                       </Button>
                     </DialogTrigger>
-                    <DialogContent className="max-w-4xl h-[80vh]">
+                    <DialogContent className="max-w-4xl h-[80vh]" aria-describedby="markdown-content-description">
                       <DialogHeader>
                         <DialogTitle>Page Content as Markdown</DialogTitle>
-                        <p className="text-sm text-muted-foreground">
+                        <p id="markdown-content-description" className="text-sm text-muted-foreground">
                           HTML content converted to markdown format for analysis
                         </p>
                       </DialogHeader>

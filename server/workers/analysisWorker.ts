@@ -12,7 +12,7 @@ const activeJobs = new Map<string, boolean>();
 /**
  * Convert HTML to markdown using Turndown
  */
-function convertHtmlToMarkdown(html: string): string {
+async function convertHtmlToMarkdown(html: string): Promise<string> {
   try {
     const turndownService = new TurndownService({
       headingStyle: 'atx',
@@ -24,12 +24,29 @@ function convertHtmlToMarkdown(html: string): string {
     });
 
     // Remove scripts, styles, and other non-content elements before conversion
-    const cheerio = require('cheerio');
+    const cheerio = await import('cheerio');
     const $ = cheerio.load(html);
     
-    $('script, style, noscript, nav, header, footer, aside').remove();
+    // Remove all script and style tags and their content
+    $('script, style, noscript').remove();
+    
+    // Remove navigation, header, footer, and sidebar elements
+    $('nav, header, footer, aside').remove();
     $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
-    $('.advertisement, .ads, .social-share, .comments').remove();
+    
+    // Remove advertising and social elements
+    $('.advertisement, .ads, .social-share, .comments, .comment').remove();
+    $('.ad, .banner, .popup, .modal, .overlay').remove();
+    
+    // Remove forms and input elements that don't contribute to content
+    $('form, input, select, textarea, button[type="submit"]').remove();
+    
+    // Remove hidden elements
+    $('[style*="display:none"], [style*="display: none"]').remove();
+    $('.hidden, .sr-only, .visually-hidden').remove();
+    
+    // Remove meta and link tags that might have slipped through
+    $('meta, link[rel="stylesheet"]').remove();
 
     // Try to extract main content areas first
     let contentToConvert = '';
@@ -41,12 +58,26 @@ function convertHtmlToMarkdown(html: string): string {
       if (articleContent.length > 0) {
         contentToConvert = articleContent.html() || '';
       } else {
-        // Fall back to body content
+        // Fall back to body content after cleaning
+        $('body script, body style').remove(); // Extra cleanup for body
         contentToConvert = $('body').html() || html;
       }
     }
 
-    return turndownService.turndown(contentToConvert);
+    // Convert to markdown
+    let markdown = turndownService.turndown(contentToConvert);
+    
+    // Post-process to remove any remaining CSS/JS artifacts
+    markdown = markdown
+      .replace(/```css[\s\S]*?```/g, '') // Remove CSS code blocks
+      .replace(/```javascript[\s\S]*?```/g, '') // Remove JavaScript code blocks
+      .replace(/```js[\s\S]*?```/g, '') // Remove JS code blocks
+      .replace(/```scss[\s\S]*?```/g, '') // Remove SCSS code blocks
+      .replace(/```less[\s\S]*?```/g, '') // Remove LESS code blocks
+      .replace(/\n\s*\n\s*\n/g, '\n\n') // Clean up excessive whitespace
+      .trim();
+
+    return markdown;
   } catch (error) {
     console.warn('HTML to markdown conversion failed:', error);
     // Return a simple text fallback
@@ -198,7 +229,7 @@ async function processAnalysisJob(jobId: string) {
     const extractedText = await extractReadableContent(pageHtml, report.url);
     
     // Convert HTML to markdown for content analysis
-    const markdownContent = convertHtmlToMarkdown(pageHtml);
+    const markdownContent = await convertHtmlToMarkdown(pageHtml);
     
     // Update status and save deterministic data with extracted text and markdown
     await storage.updateAnalysisReport(jobId, {
