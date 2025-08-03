@@ -11,6 +11,7 @@ export const analysisReports = pgTable("analysis_reports", {
   llmData: jsonb("llm_data"),
   finalScores: jsonb("final_scores"),
   extractedText: text("extracted_text"), // Store the extracted text for readability analysis
+  markdownContent: text("markdown_content"), // Store HTML converted to markdown
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });

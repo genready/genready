@@ -3,10 +3,56 @@ import { performDeterministicAnalysis } from "../services/analysisService";
 import { getAiAnalysis } from "../services/llmService";
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
+import TurndownService from 'turndown';
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
 const activeJobs = new Map<string, boolean>();
+
+/**
+ * Convert HTML to markdown using Turndown
+ */
+function convertHtmlToMarkdown(html: string): string {
+  try {
+    const turndownService = new TurndownService({
+      headingStyle: 'atx',
+      codeBlockStyle: 'fenced',
+      emDelimiter: '*',
+      strongDelimiter: '**',
+      linkStyle: 'inlined',
+      linkReferenceStyle: 'full'
+    });
+
+    // Remove scripts, styles, and other non-content elements before conversion
+    const cheerio = require('cheerio');
+    const $ = cheerio.load(html);
+    
+    $('script, style, noscript, nav, header, footer, aside').remove();
+    $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
+    $('.advertisement, .ads, .social-share, .comments').remove();
+
+    // Try to extract main content areas first
+    let contentToConvert = '';
+    const mainContent = $('main').first();
+    if (mainContent.length > 0) {
+      contentToConvert = mainContent.html() || '';
+    } else {
+      const articleContent = $('article').first();
+      if (articleContent.length > 0) {
+        contentToConvert = articleContent.html() || '';
+      } else {
+        // Fall back to body content
+        contentToConvert = $('body').html() || html;
+      }
+    }
+
+    return turndownService.turndown(contentToConvert);
+  } catch (error) {
+    console.warn('HTML to markdown conversion failed:', error);
+    // Return a simple text fallback
+    return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+}
 
 /**
  * Extract readable content using Mozilla Readability
@@ -151,11 +197,15 @@ async function processAnalysisJob(jobId: string) {
     const pageHtml = await textResponse.text();
     const extractedText = await extractReadableContent(pageHtml, report.url);
     
-    // Update status and save deterministic data with extracted text
+    // Convert HTML to markdown for content analysis
+    const markdownContent = convertHtmlToMarkdown(pageHtml);
+    
+    // Update status and save deterministic data with extracted text and markdown
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
       deterministicData,
       extractedText,
+      markdownContent,
     });
     
     // Stage 2: AI Analysis
