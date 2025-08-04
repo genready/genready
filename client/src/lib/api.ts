@@ -6,11 +6,11 @@ export interface AnalyzeResponse {
 }
 
 export async function analyzeUrl(url: string): Promise<AnalyzeResponse> {
-  const response = await apiRequest("POST", "/api/analyze", { url });
+  const response = await apiRequest("/api/analyze", "POST", { url });
   return response.json();
 }
 
 export async function getAnalysisReport(jobId: string): Promise<AnalysisReport> {
-  const response = await apiRequest("GET", `/api/report/${jobId}`);
+  const response = await apiRequest(`/api/report/${jobId}`, "GET");
   return response.json();
 }
