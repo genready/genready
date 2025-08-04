@@ -45,7 +45,10 @@ export default function AuthPage() {
 
   // Registration mutation
   const registerMutation = useMutation({
-    mutationFn: (data: RegisterData) => apiRequest('/api/auth/register', 'POST', data),
+    mutationFn: async (data: RegisterData) => {
+      const response = await apiRequest('/api/auth/register', 'POST', data);
+      return await response.json();
+    },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
       toast({ 
@@ -71,7 +74,10 @@ export default function AuthPage() {
 
   // Login mutation
   const loginMutation = useMutation({
-    mutationFn: (data: LoginData) => apiRequest('/api/auth/login', 'POST', data),
+    mutationFn: async (data: LoginData) => {
+      const response = await apiRequest('/api/auth/login', 'POST', data);
+      return await response.json();
+    },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
       toast({ 
