@@ -26,19 +26,22 @@ interface ContentConfig {
 }
 
 interface AIProvider {
-  id: string;
+  type: string;
   name: string;
   available: boolean;
   models: string[];
-  currentModel?: string;
-  temperature?: number;
-  maxTokens?: number;
 }
 
 interface AIProvidersResponse {
-  providers: AIProvider[];
-  currentProvider: string;
-  hasRealAI: boolean;
+  available: AIProvider[];
+  current: {
+    provider: string;
+    model?: string;
+    temperature?: number;
+    maxTokens?: number;
+  };
+  currentProviderName: string;
+  hasRealProvider: boolean;
 }
 
 export default function AdminPage() {
@@ -212,7 +215,7 @@ function AdminContent() {
                     <div className="space-y-2">
                       <Label>Current Provider</Label>
                       <Select
-                        value={aiData?.currentProvider}
+                        value={aiData?.currentProviderName}
                         onValueChange={(value) => handleAIConfigChange('provider', value)}
                         disabled={updateAIConfigMutation.isPending}
                       >
@@ -220,8 +223,8 @@ function AdminContent() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {aiData?.providers.map((provider) => (
-                            <SelectItem key={provider.id} value={provider.id}>
+                          {aiData?.available?.map((provider) => (
+                            <SelectItem key={provider.type} value={provider.type}>
                               <div className="flex items-center space-x-2">
                                 <span>{provider.name}</span>
                                 {provider.available ? (
@@ -237,8 +240,8 @@ function AdminContent() {
                     </div>
 
                     {/* Current Provider Details */}
-                    {aiData?.currentProvider && (() => {
-                      const currentProvider = aiData.providers.find(p => p.id === aiData.currentProvider);
+                    {aiData?.currentProviderName && (() => {
+                      const currentProvider = aiData.available?.find(p => p.type === aiData.currentProviderName);
                       if (!currentProvider) return null;
 
                       return (
