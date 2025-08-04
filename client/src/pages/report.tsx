@@ -195,7 +195,12 @@ export default function Report() {
                   )}
                 </Button>
               </div>
+            </div>
 
+            {/* AI View - Side-by-side screenshot and markdown */}
+            <AIView report={report} />
+
+            <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
               {/* AI Readiness Status */}
               <div className="mb-6">
                 <span className="text-lg font-medium text-slate-900">
@@ -239,9 +244,6 @@ export default function Report() {
                 </div>
               </div>
             </div>
-
-            {/* AI View - Side-by-side screenshot and markdown */}
-            <AIView report={report} />
 
             <AnalysisResults report={report} />
           </>
