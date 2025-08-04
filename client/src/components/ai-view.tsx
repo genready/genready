@@ -71,7 +71,7 @@ export function AIView({ report }: AIViewProps) {
                 Live Screenshot
               </Badge>
             </div>
-            <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 flex-1">
+            <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50" style={{ height: '320px' }}>
               {hasScreenshot ? (
                 <div className="h-full flex items-center justify-center p-4">
                   <img
@@ -105,7 +105,7 @@ export function AIView({ report }: AIViewProps) {
                 AI Processed
               </Badge>
             </div>
-            <div className="border border-slate-200 rounded-lg overflow-hidden bg-white flex-1">
+            <div className="border border-slate-200 rounded-lg overflow-hidden bg-white" style={{ height: '320px' }}>
               {hasMarkdown ? (
                 <div className="h-full overflow-y-auto p-4">
                   <div className="prose prose-sm max-w-none">
