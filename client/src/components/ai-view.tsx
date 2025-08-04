@@ -21,8 +21,8 @@ export function AIView({ report }: AIViewProps) {
   }
 
   return (
-    <Card className="w-full">
-      <CardHeader>
+    <Card className="w-full mb-8">
+      <CardHeader className="pb-4">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center space-x-2">
             <Eye className="w-5 h-5 text-primary" />
@@ -57,11 +57,11 @@ export function AIView({ report }: AIViewProps) {
           Side-by-side view of the webpage and its markdown conversion
         </p>
       </CardHeader>
-      <CardContent>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[600px]">
+      <CardContent className="pt-0">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ height: '500px' }}>
           {/* Left Pane - Screenshot */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="flex flex-col h-full">
+            <div className="flex items-center justify-between mb-3">
               <h4 className="font-medium text-slate-900 flex items-center space-x-2">
                 <Image className="w-4 h-4" />
                 <span>Visual Representation</span>
@@ -70,14 +70,13 @@ export function AIView({ report }: AIViewProps) {
                 Live Screenshot
               </Badge>
             </div>
-            <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 h-full">
+            <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 flex-1">
               {hasScreenshot ? (
                 <div className="h-full flex items-center justify-center p-4">
                   <img
                     src={report.screenshotData || ''}
                     alt={`Screenshot of ${report.url}`}
                     className="max-w-full max-h-full object-contain rounded border border-slate-200 shadow-sm"
-                    style={{ maxHeight: 'calc(100% - 2rem)' }}
                   />
                 </div>
               ) : (
@@ -95,8 +94,8 @@ export function AIView({ report }: AIViewProps) {
           </div>
 
           {/* Right Pane - Markdown Content */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          <div className="flex flex-col h-full">
+            <div className="flex items-center justify-between mb-3">
               <h4 className="font-medium text-slate-900 flex items-center space-x-2">
                 <FileText className="w-4 h-4" />
                 <span>Markdown Content</span>
@@ -105,7 +104,7 @@ export function AIView({ report }: AIViewProps) {
                 AI Processed
               </Badge>
             </div>
-            <div className="border border-slate-200 rounded-lg overflow-hidden bg-white h-full">
+            <div className="border border-slate-200 rounded-lg overflow-hidden bg-white flex-1">
               {hasMarkdown ? (
                 <div className="h-full overflow-y-auto p-4">
                   <div className="prose prose-sm max-w-none">
@@ -130,11 +129,11 @@ export function AIView({ report }: AIViewProps) {
         </div>
 
         {/* Quick Info */}
-        <div className="mt-6 p-4 bg-slate-50 rounded-lg">
-          <h5 className="font-medium text-slate-900 mb-2">AI View Information</h5>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-600">
+        <div className="mt-4 p-3 bg-slate-50 rounded-lg">
+          <h5 className="font-medium text-slate-900 mb-2 text-sm">AI View Information</h5>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-600">
             <div>
-              <span className="font-medium">Screenshot Status:</span>{' '}
+              <span className="font-medium">Screenshot:</span>{' '}
               {hasScreenshot ? (
                 <span className="text-emerald-600">Available</span>
               ) : (
@@ -142,20 +141,16 @@ export function AIView({ report }: AIViewProps) {
               )}
             </div>
             <div>
-              <span className="font-medium">Markdown Content:</span>{' '}
+              <span className="font-medium">Markdown:</span>{' '}
               {hasMarkdown ? (
                 <span className="text-emerald-600">
-                  {(report.markdownContent || '').length.toLocaleString()} characters
+                  {(report.markdownContent || '').length.toLocaleString()} chars
                 </span>
               ) : (
                 <span className="text-red-600">Not available</span>
               )}
             </div>
           </div>
-          <p className="text-xs text-slate-500 mt-3">
-            This AI View shows how the webpage appears visually alongside its structured markdown representation, 
-            helping you understand both the visual presentation and the underlying content structure that AI systems process.
-          </p>
         </div>
       </CardContent>
     </Card>
