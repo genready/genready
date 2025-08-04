@@ -121,24 +121,24 @@ function AdminContent() {
   };
 
   const handleAIConfigChange = (field: string, value: string | number) => {
-    const currentProvider = aiData?.providers.find(p => p.id === aiData.currentProvider);
+    const currentProvider = aiData?.available?.find(p => p.type === aiData.currentProviderName);
     if (!currentProvider) return;
 
-    const config: any = { provider: currentProvider.id };
+    const config: any = { provider: currentProvider.type };
     
     if (field === 'provider') {
       config.provider = value;
     } else if (field === 'model') {
       config.model = value;
-      config.temperature = currentProvider.temperature;
-      config.maxTokens = currentProvider.maxTokens;
+      config.temperature = aiData?.current?.temperature;
+      config.maxTokens = aiData?.current?.maxTokens;
     } else if (field === 'temperature') {
-      config.model = currentProvider.currentModel;
+      config.model = aiData?.current?.model;
       config.temperature = Number(value);
-      config.maxTokens = currentProvider.maxTokens;
+      config.maxTokens = aiData?.current?.maxTokens;
     } else if (field === 'maxTokens') {
-      config.model = currentProvider.currentModel;
-      config.temperature = currentProvider.temperature;
+      config.model = aiData?.current?.model;
+      config.temperature = aiData?.current?.temperature;
       config.maxTokens = Number(value);
     }
 
@@ -259,7 +259,7 @@ function AdminContent() {
                               <div className="space-y-2">
                                 <Label>Model</Label>
                                 <Select
-                                  value={currentProvider.currentModel || ''}
+                                  value={aiData?.current?.model || ''}
                                   onValueChange={(value) => handleAIConfigChange('model', value)}
                                   disabled={updateAIConfigMutation.isPending}
                                 >
@@ -284,7 +284,7 @@ function AdminContent() {
                                   min="0"
                                   max="2"
                                   step="0.1"
-                                  value={currentProvider.temperature || 0.7}
+                                  value={aiData?.current?.temperature || 0.7}
                                   onChange={(e) => handleAIConfigChange('temperature', e.target.value)}
                                   disabled={updateAIConfigMutation.isPending}
                                 />
@@ -297,7 +297,7 @@ function AdminContent() {
                                   type="number"
                                   min="1"
                                   max="4000"
-                                  value={currentProvider.maxTokens || 2000}
+                                  value={aiData?.current?.maxTokens || 2000}
                                   onChange={(e) => handleAIConfigChange('maxTokens', e.target.value)}
                                   disabled={updateAIConfigMutation.isPending}
                                 />
@@ -313,11 +313,11 @@ function AdminContent() {
                       <div className="flex items-center space-x-2">
                         <Bot className="w-5 h-5 text-blue-600" />
                         <span className="font-medium text-blue-900">
-                          Real AI Available: {aiData?.hasRealAI ? 'Yes' : 'No'}
+                          Real AI Available: {aiData?.hasRealProvider ? 'Yes' : 'No'}
                         </span>
                       </div>
                       <p className="text-sm text-blue-700 mt-1">
-                        {aiData?.hasRealAI 
+                        {aiData?.hasRealProvider 
                           ? 'You have real AI providers configured and available.'
                           : 'No real AI providers are available. Using mock provider for testing.'}
                       </p>
