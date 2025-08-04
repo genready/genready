@@ -217,44 +217,41 @@ async function captureScreenshot(url: string): Promise<string | null> {
       return null;
     }
 
-    // Make request to site-shot.com API
-    const response = await fetch('https://api.site-shot.com/', {
-      method: 'POST',
+    // Make request to site-shot.com API - API key goes in URL
+    const urlParams = new URLSearchParams({
+      url: url,
+      userkey: apiKey,
+      width: '1200',
+      height: '800',
+      format: 'png',
+      response_type: 'json',
+      delay_time: '3000',
+      timeout: '60000'
+    });
+
+    const response = await fetch(`https://api.site-shot.com/?${urlParams.toString()}`, {
+      method: 'GET',
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        url: url,
-        width: 1200,
-        height: 800,
-        format: 'png',
-        full_page: false,
-        wait_time: 3000, // Wait 3 seconds for dynamic content
-        timeout: 30000
-      })
+        'Accept': 'application/json'
+      }
     });
 
     if (!response.ok) {
-      throw new Error(`Site-shot API error: ${response.status} ${response.statusText}`);
+      const errorText = await response.text();
+      throw new Error(`Site-shot API error: ${response.status} ${response.statusText} - ${errorText}`);
     }
 
     const result = await response.json();
     
-    // Check if the API returned a screenshot URL or base64 data
-    if (result.screenshot_url) {
-      // Download the screenshot and convert to base64
-      const imageResponse = await fetch(result.screenshot_url);
-      if (!imageResponse.ok) {
-        throw new Error('Failed to download screenshot from URL');
-      }
-      
-      const imageBuffer = await imageResponse.arrayBuffer();
-      const base64 = Buffer.from(imageBuffer).toString('base64');
-      return `data:image/png;base64,${base64}`;
-    } else if (result.screenshot_base64) {
-      // Use direct base64 data if provided
-      return `data:image/png;base64,${result.screenshot_base64}`;
+    // Check if there's an error in the response
+    if (result.error) {
+      throw new Error(`Site-shot API error: ${result.error}`);
+    }
+    
+    // Extract base64 image data from the response
+    if (result.image) {
+      // The image field contains data URL format like "data:image/png;base64,..."
+      return result.image;
     } else {
       throw new Error('No screenshot data returned from API');
     }
