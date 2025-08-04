@@ -198,8 +198,11 @@ export default function Report() {
             </div>
 
             {/* AI View - Side-by-side screenshot and markdown */}
-            <AIView report={report} />
+            <div className="mb-8">
+              <AIView report={report} />
+            </div>
 
+            {/* AI Readiness Status and Progress Indicators */}
             <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
               {/* AI Readiness Status */}
               <div className="mb-6">

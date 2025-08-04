@@ -21,44 +21,45 @@ export function AIView({ report }: AIViewProps) {
   }
 
   return (
-    <Card className="w-full mb-8">
-      <CardHeader className="pb-4">
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center space-x-2">
-            <Eye className="w-5 h-5 text-primary" />
-            <span>AI View</span>
-          </CardTitle>
-          <div className="flex space-x-2">
-            {hasScreenshot && (
-              <Button
-                variant={activeView === 'screenshot' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setActiveView('screenshot')}
-                className="flex items-center space-x-1"
-              >
-                <Image className="w-4 h-4" />
-                <span>Screenshot</span>
-              </Button>
-            )}
-            {hasMarkdown && (
-              <Button
-                variant={activeView === 'markdown' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setActiveView('markdown')}
-                className="flex items-center space-x-1"
-              >
-                <FileText className="w-4 h-4" />
-                <span>Markdown</span>
-              </Button>
-            )}
+    <div className="w-full mb-6 relative z-10">
+      <Card className="w-full">
+        <CardHeader className="pb-4">
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center space-x-2">
+              <Eye className="w-5 h-5 text-primary" />
+              <span>AI View</span>
+            </CardTitle>
+            <div className="flex space-x-2">
+              {hasScreenshot && (
+                <Button
+                  variant={activeView === 'screenshot' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setActiveView('screenshot')}
+                  className="flex items-center space-x-1"
+                >
+                  <Image className="w-4 h-4" />
+                  <span>Screenshot</span>
+                </Button>
+              )}
+              {hasMarkdown && (
+                <Button
+                  variant={activeView === 'markdown' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setActiveView('markdown')}
+                  className="flex items-center space-x-1"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>Markdown</span>
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-        <p className="text-sm text-slate-600">
-          Side-by-side view of the webpage and its markdown conversion
-        </p>
-      </CardHeader>
-      <CardContent className="pt-0">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ height: '500px' }}>
+          <p className="text-sm text-slate-600">
+            Side-by-side view of the webpage and its markdown conversion
+          </p>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ height: '400px' }}>
           {/* Left Pane - Screenshot */}
           <div className="flex flex-col h-full">
             <div className="flex items-center justify-between mb-3">
@@ -154,5 +155,6 @@ export function AIView({ report }: AIViewProps) {
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }
