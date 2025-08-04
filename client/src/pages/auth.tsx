@@ -294,9 +294,7 @@ export default function AuthPage() {
                   Continue with Google
                 </Button>
 
-                <div className="text-xs text-center text-slate-500 mt-4 p-3 bg-blue-50 rounded-lg">
-                  💡 The first user to register will automatically become an admin.
-                </div>
+
 
                 <div className="text-center text-sm text-slate-600 mt-6">
                   Already have an account?{' '}
