@@ -22,7 +22,6 @@ export class AIService {
       console.warn(`Provider ${provider.name} is not configured, checking for alternatives...`);
       const bestProvider = this.factory.getBestAvailableProvider();
       if (bestProvider !== provider) {
-        console.log(`Switching to ${bestProvider.name} for this analysis`);
         const providerType = this.getProviderTypeFromInstance(bestProvider);
         this.factory.setConfig({ provider: providerType });
       }
@@ -35,16 +34,13 @@ export class AIService {
     };
 
     try {
-      console.log(`Starting AI analysis with ${provider.name}...`);
       const result = await provider.analyzeContent(input);
-      console.log(`AI analysis completed successfully with ${provider.name}`);
       return result;
     } catch (error) {
       console.error(`AI analysis failed with ${provider.name}:`, error);
       
       // If the current provider fails and it's not the mock provider, fallback to mock
       if (this.factory.getConfig().provider !== 'mock') {
-        console.log('Falling back to mock provider...');
         this.factory.setConfig({ provider: 'mock' });
         return this.factory.getCurrentProvider().analyzeContent(input);
       }
@@ -65,7 +61,6 @@ export class AIService {
    */
   setProviderConfig(config: AIProviderConfig): void {
     this.factory.setConfig(config);
-    console.log(`AI provider configuration updated: ${config.provider}`);
   }
 
   /**

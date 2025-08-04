@@ -263,10 +263,6 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
     // Parse robots.txt content manually for accurate analysis
     const blockedAgents = parseRobotsForGenerativeAgents(robotsContent, generativeAgents);
 
-    // Debug logging
-    console.log('Robots.txt content for', domainUrl.host, ':', robotsContent.substring(0, 500));
-    console.log('Blocked agents found:', blockedAgents);
-
     // Check for universal block first
     if (isUniversallyBlocked(robotsContent)) {
       return {

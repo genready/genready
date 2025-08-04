@@ -302,7 +302,6 @@ function cleanTextContent(text: string): string {
 
 export function startAnalysisWorker(jobId: string) {
   if (activeJobs.has(jobId)) {
-    console.log(`Job ${jobId} is already being processed`);
     return;
   }
   
@@ -314,8 +313,6 @@ export function startAnalysisWorker(jobId: string) {
 
 async function processAnalysisJob(jobId: string) {
   try {
-    console.log(`Starting analysis job ${jobId}`);
-    
     // Get the analysis report
     const report = await storage.getAnalysisReport(jobId);
     if (!report) {
@@ -324,7 +321,6 @@ async function processAnalysisJob(jobId: string) {
     }
     
     // Stage 1: Deterministic Analysis
-    console.log(`Performing deterministic analysis for ${report.url}`);
     const deterministicData = await performDeterministicAnalysis(report.url);
     
     // Extract readable text using Mozilla Readability (same technology as Firefox Reader Mode)
@@ -336,7 +332,6 @@ async function processAnalysisJob(jobId: string) {
     const markdownContent = await convertHtmlToMarkdown(pageHtml);
     
     // Capture screenshot for AI View feature
-    console.log(`Capturing screenshot for ${report.url}`);
     const screenshotData = await captureScreenshot(report.url);
     
     // Update status and save deterministic data with extracted text, markdown, and screenshot
@@ -349,7 +344,6 @@ async function processAnalysisJob(jobId: string) {
     });
     
     // Stage 2: AI Analysis
-    console.log(`Performing AI analysis for ${report.url}`);
     
     // Extract text content for AI analysis
     const aiResponse = await fetch(report.url);
