@@ -109,7 +109,7 @@ export function AIView({ report }: AIViewProps) {
               {hasMarkdown ? (
                 <div className="h-full overflow-y-auto p-4">
                   <div className="prose prose-sm max-w-none">
-                    <pre className="whitespace-pre-wrap text-sm text-slate-700 leading-relaxed font-mono">
+                    <pre className="whitespace-pre-wrap text-sm leading-relaxed font-mono text-[#ffffffed]">
                       {report.markdownContent || ''}
                     </pre>
                   </div>
