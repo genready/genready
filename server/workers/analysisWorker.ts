@@ -4,7 +4,6 @@ import { getAiAnalysis } from "../services/llmService";
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
 import TurndownService from 'turndown';
-import puppeteer from 'puppeteer';
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -208,50 +207,61 @@ function extractBasicContent(html: string): string {
 }
 
 /**
- * Capture screenshot of a webpage
+ * Capture screenshot of a webpage using site-shot.com API
  */
 async function captureScreenshot(url: string): Promise<string | null> {
-  let browser;
   try {
-    browser = await puppeteer.launch({
-      headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-web-security',
-        '--disable-features=VizDisplayCompositor'
-      ]
+    const apiKey = process.env.SITESHOT_API_KEY;
+    if (!apiKey) {
+      console.warn('SITESHOT_API_KEY not found, screenshot capture disabled');
+      return null;
+    }
+
+    // Make request to site-shot.com API
+    const response = await fetch('https://api.site-shot.com/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        url: url,
+        width: 1200,
+        height: 800,
+        format: 'png',
+        full_page: false,
+        wait_time: 3000, // Wait 3 seconds for dynamic content
+        timeout: 30000
+      })
     });
+
+    if (!response.ok) {
+      throw new Error(`Site-shot API error: ${response.status} ${response.statusText}`);
+    }
+
+    const result = await response.json();
     
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1200, height: 800 });
-    
-    // Set a reasonable timeout and handle potential loading issues
-    await page.goto(url, { 
-      waitUntil: 'networkidle2', 
-      timeout: 30000 
-    });
-    
-    // Wait a bit more for any dynamic content
-    await page.waitForTimeout(2000);
-    
-    // Take screenshot and convert to base64 data URL
-    const screenshot = await page.screenshot({ 
-      type: 'png',
-      fullPage: false // Only capture viewport, not full page
-    });
-    
-    const base64 = screenshot.toString('base64');
-    return `data:image/png;base64,${base64}`;
+    // Check if the API returned a screenshot URL or base64 data
+    if (result.screenshot_url) {
+      // Download the screenshot and convert to base64
+      const imageResponse = await fetch(result.screenshot_url);
+      if (!imageResponse.ok) {
+        throw new Error('Failed to download screenshot from URL');
+      }
+      
+      const imageBuffer = await imageResponse.arrayBuffer();
+      const base64 = Buffer.from(imageBuffer).toString('base64');
+      return `data:image/png;base64,${base64}`;
+    } else if (result.screenshot_base64) {
+      // Use direct base64 data if provided
+      return `data:image/png;base64,${result.screenshot_base64}`;
+    } else {
+      throw new Error('No screenshot data returned from API');
+    }
     
   } catch (error) {
-    console.warn('Screenshot capture failed:', error);
+    console.warn('Screenshot capture failed with site-shot.com:', error);
     return null;
-  } finally {
-    if (browser) {
-      await browser.close();
-    }
   }
 }
 
