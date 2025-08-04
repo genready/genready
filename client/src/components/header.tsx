@@ -45,11 +45,6 @@ export function Header() {
               }`}>
                 Analyze
               </Link>
-              <Link href="/settings" className={`font-medium transition-colors ${
-                location === '/settings' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-              }`}>
-                AI Settings
-              </Link>
               {isAdmin && (
                 <Link href="/admin" className={`font-medium transition-colors flex items-center space-x-1 ${
                   location === '/admin' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
@@ -86,10 +81,6 @@ export function Header() {
                     </div>
                   </div>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => window.location.href = '/settings'}>
-                    <Settings className="mr-2 h-4 w-4" />
-                    <span>Settings</span>
-                  </DropdownMenuItem>
                   {isAdmin && (
                     <DropdownMenuItem onClick={() => window.location.href = '/admin'}>
                       <Shield className="mr-2 h-4 w-4" />
