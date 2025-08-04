@@ -35,7 +35,17 @@ interface AIProviderConfig {
   maxTokens?: number;
 }
 
+import { AuthGuard } from "@/components/auth-guard";
+
 export default function Settings() {
+  return (
+    <AuthGuard requireAdmin>
+      <SettingsContent />
+    </AuthGuard>
+  );
+}
+
+function SettingsContent() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
