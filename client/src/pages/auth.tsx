@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { useLocation, useRoute } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { LogIn, UserPlus, Brain } from "lucide-react";
+import { Link } from "wouter";
 
 interface RegisterData {
   username: string;
@@ -25,8 +25,13 @@ interface LoginData {
 
 export default function AuthPage() {
   const [, setLocation] = useLocation();
+  const [isLoginPage] = useRoute("/auth/login");
+  const [isRegisterPage] = useRoute("/auth/register");
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  
+  // Default to login if no specific route
+  const showLogin = isLoginPage || (!isLoginPage && !isRegisterPage);
   
   const [registerData, setRegisterData] = useState<RegisterData>({
     username: '',
@@ -43,7 +48,7 @@ export default function AuthPage() {
   // Registration mutation
   const registerMutation = useMutation({
     mutationFn: (data: RegisterData) => apiRequest('/api/auth/register', 'POST', data),
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
       toast({ 
         title: "Registration successful!", 
@@ -69,7 +74,7 @@ export default function AuthPage() {
   // Login mutation
   const loginMutation = useMutation({
     mutationFn: (data: LoginData) => apiRequest('/api/auth/login', 'POST', data),
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
       toast({ 
         title: "Login successful!", 
@@ -134,26 +139,21 @@ export default function AuthPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-center">Welcome</CardTitle>
+            <CardTitle className="text-center flex items-center justify-center space-x-2">
+              {showLogin ? <LogIn className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
+              <span>{showLogin ? 'Sign In' : 'Create Account'}</span>
+            </CardTitle>
             <CardDescription className="text-center">
-              Sign in to your account or create a new one
+              {showLogin 
+                ? 'Welcome back! Please sign in to your account.' 
+                : 'Join us and start analyzing your website\'s AI readiness.'
+              }
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs defaultValue="login" className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="login" className="flex items-center space-x-2">
-                  <LogIn className="w-4 h-4" />
-                  <span>Sign In</span>
-                </TabsTrigger>
-                <TabsTrigger value="register" className="flex items-center space-x-2">
-                  <UserPlus className="w-4 h-4" />
-                  <span>Sign Up</span>
-                </TabsTrigger>
-              </TabsList>
-
-              {/* Login Tab */}
-              <TabsContent value="login" className="space-y-4">
+            {showLogin ? (
+              // Login Form
+              <div className="space-y-4">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="login-username">Username</Label>
@@ -210,10 +210,17 @@ export default function AuthPage() {
                   </svg>
                   Continue with Google
                 </Button>
-              </TabsContent>
 
-              {/* Register Tab */}
-              <TabsContent value="register" className="space-y-4">
+                <div className="text-center text-sm text-slate-600 mt-6">
+                  Don't have an account?{' '}
+                  <Link href="/auth/register" className="text-blue-600 hover:text-blue-800 font-medium">
+                    Create one here
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              // Registration Form
+              <div className="space-y-4">
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="register-name">Full Name</Label>
@@ -295,11 +302,18 @@ export default function AuthPage() {
                   Continue with Google
                 </Button>
 
-                <div className="text-xs text-center text-slate-500 mt-4">
-                  The first user to register will automatically become an admin.
+                <div className="text-xs text-center text-slate-500 mt-4 p-3 bg-blue-50 rounded-lg">
+                  💡 The first user to register will automatically become an admin.
                 </div>
-              </TabsContent>
-            </Tabs>
+
+                <div className="text-center text-sm text-slate-600 mt-6">
+                  Already have an account?{' '}
+                  <Link href="/auth/login" className="text-blue-600 hover:text-blue-800 font-medium">
+                    Sign in here
+                  </Link>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 

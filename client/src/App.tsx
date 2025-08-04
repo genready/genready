@@ -15,6 +15,8 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/auth" component={Auth} />
+      <Route path="/auth/login" component={Auth} />
+      <Route path="/auth/register" component={Auth} />
       <Route path="/report/:jobId" component={Report} />
       <Route path="/settings" component={Settings} />
       <Route path="/admin" component={Admin} />
