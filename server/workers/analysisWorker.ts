@@ -4,6 +4,7 @@ import { getAiAnalysis } from "../services/llmService";
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
 import TurndownService from 'turndown';
+import puppeteer from 'puppeteer';
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -207,6 +208,54 @@ function extractBasicContent(html: string): string {
 }
 
 /**
+ * Capture screenshot of a webpage
+ */
+async function captureScreenshot(url: string): Promise<string | null> {
+  let browser;
+  try {
+    browser = await puppeteer.launch({
+      headless: true,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-web-security',
+        '--disable-features=VizDisplayCompositor'
+      ]
+    });
+    
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1200, height: 800 });
+    
+    // Set a reasonable timeout and handle potential loading issues
+    await page.goto(url, { 
+      waitUntil: 'networkidle2', 
+      timeout: 30000 
+    });
+    
+    // Wait a bit more for any dynamic content
+    await page.waitForTimeout(2000);
+    
+    // Take screenshot and convert to base64 data URL
+    const screenshot = await page.screenshot({ 
+      type: 'png',
+      fullPage: false // Only capture viewport, not full page
+    });
+    
+    const base64 = screenshot.toString('base64');
+    return `data:image/png;base64,${base64}`;
+    
+  } catch (error) {
+    console.warn('Screenshot capture failed:', error);
+    return null;
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
+  }
+}
+
+/**
  * Enhanced text cleaning for readability analysis
  */
 function cleanTextContent(text: string): string {
@@ -279,12 +328,17 @@ async function processAnalysisJob(jobId: string) {
     // Convert HTML to markdown for content analysis
     const markdownContent = await convertHtmlToMarkdown(pageHtml);
     
-    // Update status and save deterministic data with extracted text and markdown
+    // Capture screenshot for AI View feature
+    console.log(`Capturing screenshot for ${report.url}`);
+    const screenshotData = await captureScreenshot(report.url);
+    
+    // Update status and save deterministic data with extracted text, markdown, and screenshot
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
       deterministicData,
       extractedText,
       markdownContent,
+      screenshotData,
     });
     
     // Stage 2: AI Analysis

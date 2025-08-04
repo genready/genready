@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getAnalysisReport, analyzeUrl } from "@/lib/api";
 import { ProgressTracker } from "@/components/progress-tracker";
 import { AnalysisResults } from "@/components/analysis-results";
+import { AIView } from "@/components/ai-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
@@ -238,6 +239,9 @@ export default function Report() {
                 </div>
               </div>
             </div>
+
+            {/* AI View - Side-by-side screenshot and markdown */}
+            <AIView report={report} />
 
             <AnalysisResults report={report} />
           </>
