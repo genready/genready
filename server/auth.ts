@@ -174,12 +174,12 @@ export function setupAuth(app: Express) {
       
       const role = isFirstUser ? 'admin' : 'user';
 
-      // Create user
+      // Create user with username as display name
       const user = await storage.createUserWithPassword({
         username: userData.username,
         password: hashedPassword,
         email: userData.email,
-        name: userData.name,
+        name: userData.username, // Use username as display name
         role
       });
 
@@ -276,7 +276,7 @@ export function setupAuth(app: Express) {
   });
 
   // Get current user route
-  app.get('/api/auth/user', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  app.get('/api/auth/user', authenticateToken, async (req: any, res: Response) => {
     res.json(req.user);
   });
 }

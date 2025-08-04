@@ -15,7 +15,6 @@ interface RegisterData {
   username: string;
   password: string;
   email: string;
-  name: string;
 }
 
 interface LoginData {
@@ -36,8 +35,7 @@ export default function AuthPage() {
   const [registerData, setRegisterData] = useState<RegisterData>({
     username: '',
     password: '',
-    email: '',
-    name: ''
+    email: ''
   });
   
   const [loginData, setLoginData] = useState<LoginData>({
@@ -100,7 +98,7 @@ export default function AuthPage() {
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!registerData.username || !registerData.password || !registerData.email || !registerData.name) {
+    if (!registerData.username || !registerData.password || !registerData.email) {
       toast({ 
         title: "Please fill in all fields", 
         variant: "destructive" 
@@ -222,18 +220,6 @@ export default function AuthPage() {
               // Registration Form
               <div className="space-y-4">
                 <form onSubmit={handleRegister} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="register-name">Full Name</Label>
-                    <Input
-                      id="register-name"
-                      type="text"
-                      placeholder="Enter your full name"
-                      value={registerData.name}
-                      onChange={(e) => setRegisterData({ ...registerData, name: e.target.value })}
-                      disabled={registerMutation.isPending}
-                    />
-                  </div>
-                  
                   <div className="space-y-2">
                     <Label htmlFor="register-username">Username</Label>
                     <Input

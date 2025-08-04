@@ -72,7 +72,7 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async createUserWithPassword(userData: RegisterUser): Promise<User> {
+  async createUserWithPassword(userData: RegisterUser & { name: string }): Promise<User> {
     const [user] = await db
       .insert(users)
       .values({
