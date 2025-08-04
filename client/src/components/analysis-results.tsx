@@ -292,7 +292,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       </DialogHeader>
                       <div className="flex-1 overflow-hidden">
                         <ScrollArea className="h-full pr-4">
-                          <pre className="text-sm whitespace-pre-wrap font-mono bg-muted p-4 rounded-lg">
+                          <pre className="text-sm whitespace-pre-wrap font-mono bg-slate-50 dark:bg-slate-800 p-4 rounded-lg text-slate-900 dark:text-slate-100">
                             {report.markdownContent}
                           </pre>
                         </ScrollArea>
