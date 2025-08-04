@@ -305,7 +305,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     Content converted to markdown format for AI analysis
                   </p>
                   <p className="text-xs text-slate-500">
-                    {report.markdownContent.length.toLocaleString()} characters • Click "View Markdown" to see full content
+                    {report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Click "View Markdown" to see full content
                   </p>
                 </div>
               </div>
