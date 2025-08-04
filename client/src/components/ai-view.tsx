@@ -145,7 +145,7 @@ export function AIView({ report }: AIViewProps) {
               <span className="font-medium">Markdown:</span>{' '}
               {hasMarkdown ? (
                 <span className="text-emerald-600">
-                  {(report.markdownContent || '').length.toLocaleString()} chars
+                  {(report.markdownContent || '').trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words
                 </span>
               ) : (
                 <span className="text-red-600">Not available</span>
