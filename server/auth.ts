@@ -1,0 +1,347 @@
+import passport from "passport";
+import { Strategy as GoogleStrategy } from "passport-google-oauth20";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
+import cookieParser from "cookie-parser";
+import type { Express, Request, Response, NextFunction } from "express";
+import { storage } from "./storage";
+import type { User, RegisterUser, LoginUser } from "@shared/schema";
+import { registerUserSchema, loginUserSchema } from "@shared/schema";
+
+// Extend Request interface for TypeScript
+interface AuthenticatedRequest extends Request {
+  user?: User;
+}
+
+// JWT secret - in production this should be a strong secret
+const JWT_SECRET = process.env.JWT_SECRET || "your-strong-jwt-secret-change-in-production";
+
+// Google OAuth configuration
+if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+  console.warn("⚠️  Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.");
+}
+
+export function setupAuth(app: Express) {
+  // Add cookie parser middleware
+  app.use(cookieParser());
+
+  // Initialize Passport
+  app.use(passport.initialize());
+
+  // Configure Google OAuth strategy
+  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    passport.use(new GoogleStrategy({
+      clientID: process.env.GOOGLE_CLIENT_ID,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+      callbackURL: "/auth/google/callback"
+    },
+    async (accessToken, refreshToken, profile, done) => {
+      try {
+        const googleId = profile.id;
+        const email = profile.emails?.[0]?.value;
+        const name = profile.displayName;
+        const avatar = profile.photos?.[0]?.value;
+
+        if (!email) {
+          return done(new Error("No email found in Google profile"));
+        }
+
+        // Check if user already exists
+        let user = await storage.getUserByGoogleId(googleId);
+        
+        if (!user) {
+          // Check if user exists with same email (migration case)
+          user = await storage.getUserByEmail(email);
+          
+          if (user) {
+            // Update existing user with Google ID
+            user = await storage.updateUser(user.id, { googleId });
+          } else {
+            // Create new user - first user becomes admin
+            // For now, make first Google user admin. In production you'd want better logic
+            const role = 'admin'; // TODO: Implement proper admin assignment logic
+            
+            user = await storage.createUser({
+              googleId,
+              email,
+              name,
+              avatar,
+              role
+            });
+          }
+        }
+
+        return done(null, user);
+      } catch (error) {
+        return done(error);
+      }
+    }));
+  }
+
+  // Auth routes
+  app.get('/auth/google',
+    passport.authenticate('google', { scope: ['profile', 'email'] })
+  );
+
+  app.get('/auth/google/callback',
+    passport.authenticate('google', { session: false }),
+    async (req: Request, res: Response) => {
+      try {
+        const user = req.user as User;
+        
+        // Create JWT token
+        const token = jwt.sign(
+          { userId: user.id, email: user.email, role: user.role },
+          JWT_SECRET,
+          { expiresIn: '7d' }
+        );
+
+        // Create session in database
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
+        
+        await storage.createSession({
+          userId: user.id,
+          token,
+          expiresAt
+        });
+
+        // Set cookie
+        res.cookie('auth-token', token, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+        });
+
+        // Redirect to admin if admin, otherwise to home
+        const redirectUrl = user.role === 'admin' ? '/admin' : '/';
+        res.redirect(redirectUrl);
+      } catch (error) {
+        console.error('Authentication error:', error);
+        res.redirect('/?error=auth_failed');
+      }
+    }
+  );
+
+  // Logout route
+  app.post('/auth/logout', async (req: Request, res: Response) => {
+    try {
+      const token = req.cookies['auth-token'];
+      
+      if (token) {
+        // Remove session from database
+        await storage.deleteSession(token);
+        
+        // Clear cookie
+        res.clearCookie('auth-token');
+      }
+      
+      res.json({ message: 'Logged out successfully' });
+    } catch (error) {
+      console.error('Logout error:', error);
+      res.status(500).json({ message: 'Logout failed' });
+    }
+  });
+
+  // Username/password registration
+  app.post('/api/auth/register', async (req: Request, res: Response) => {
+    try {
+      const userData = registerUserSchema.parse(req.body);
+      
+      // Check if username or email already exists
+      const existingUser = await storage.getUserByUsername(userData.username) || 
+                           await storage.getUserByEmail(userData.email);
+      
+      if (existingUser) {
+        return res.status(400).json({ 
+          message: 'Username or email already exists' 
+        });
+      }
+
+      // Hash password
+      const hashedPassword = await bcrypt.hash(userData.password, 10);
+      
+      // Check if this is the first user (auto-admin)
+      // Count existing users by trying to get any user
+      let isFirstUser = true;
+      try {
+        const existingUser = await storage.getUserByUsername('admin') || await storage.getUserByEmail('admin@example.com');
+        if (existingUser) isFirstUser = false;
+      } catch (error) {
+        // If there's an error, assume this might be the first user
+      }
+      
+      const role = isFirstUser ? 'admin' : 'user';
+
+      // Create user
+      const user = await storage.createUserWithPassword({
+        username: userData.username,
+        password: hashedPassword,
+        email: userData.email,
+        name: userData.name,
+        role
+      });
+
+      // Create JWT token
+      const token = jwt.sign(
+        { userId: user.id, email: user.email, role: user.role },
+        JWT_SECRET,
+        { expiresIn: '7d' }
+      );
+
+      // Create session
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+      
+      await storage.createSession({
+        userId: user.id,
+        token,
+        expiresAt
+      });
+
+      // Set cookie
+      res.cookie('auth-token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000
+      });
+
+      // Return user without password
+      const { password, ...userResponse } = user;
+      res.json({ user: userResponse, message: 'Registration successful' });
+
+    } catch (error) {
+      console.error('Registration error:', error);
+      if (error instanceof Error && error.message.includes('validation')) {
+        return res.status(400).json({ message: error.message });
+      }
+      res.status(500).json({ message: 'Registration failed' });
+    }
+  });
+
+  // Username/password login
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    try {
+      const loginData = loginUserSchema.parse(req.body);
+      
+      // Find user
+      const user = await storage.getUserByUsername(loginData.username);
+      
+      if (!user || !user.password) {
+        return res.status(401).json({ message: 'Invalid username or password' });
+      }
+
+      // Verify password
+      const isValidPassword = await bcrypt.compare(loginData.password, user.password);
+      
+      if (!isValidPassword) {
+        return res.status(401).json({ message: 'Invalid username or password' });
+      }
+
+      // Create JWT token
+      const token = jwt.sign(
+        { userId: user.id, email: user.email, role: user.role },
+        JWT_SECRET,
+        { expiresIn: '7d' }
+      );
+
+      // Create session
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+      
+      await storage.createSession({
+        userId: user.id,
+        token,
+        expiresAt
+      });
+
+      // Set cookie
+      res.cookie('auth-token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000
+      });
+
+      // Return user without password
+      const { password, ...userResponse } = user;
+      res.json({ user: userResponse, message: 'Login successful' });
+
+    } catch (error) {
+      console.error('Login error:', error);
+      res.status(500).json({ message: 'Login failed' });
+    }
+  });
+
+  // Get current user route
+  app.get('/api/auth/user', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+    res.json(req.user);
+  });
+}
+
+// Middleware to authenticate JWT token
+export async function authenticateToken(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const token = req.cookies['auth-token'];
+    
+    if (!token) {
+      return res.status(401).json({ message: 'No authentication token provided' });
+    }
+
+    // Verify JWT
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; email: string; role: string };
+    
+    // Check if session exists and is valid
+    const session = await storage.getSession(token);
+    if (!session) {
+      res.clearCookie('auth-token');
+      return res.status(401).json({ message: 'Invalid session' });
+    }
+
+    // Check if session is expired
+    if (new Date() > session.expiresAt) {
+      await storage.deleteSession(token);
+      res.clearCookie('auth-token');
+      return res.status(401).json({ message: 'Session expired' });
+    }
+
+    // Get user data
+    const user = await storage.getUser(decoded.userId);
+    if (!user) {
+      await storage.deleteSession(token);
+      res.clearCookie('auth-token');
+      return res.status(401).json({ message: 'User not found' });
+    }
+
+    req.user = user;
+    next();
+  } catch (error) {
+    console.error('Token authentication error:', error);
+    res.clearCookie('auth-token');
+    return res.status(401).json({ message: 'Invalid authentication token' });
+  }
+}
+
+// Middleware to check if user is admin
+export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ message: 'Authentication required' });
+  }
+  
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ message: 'Admin access required' });
+  }
+  
+  next();
+}
+
+// Clean up expired sessions periodically
+setInterval(async () => {
+  try {
+    await storage.deleteExpiredSessions();
+  } catch (error) {
+    console.error('Error cleaning up expired sessions:', error);
+  }
+}, 60 * 60 * 1000); // Run every hour

@@ -8,11 +8,13 @@ import Home from "@/pages/home";
 import Report from "@/pages/report";
 import Settings from "@/pages/settings";
 import Admin from "@/pages/admin";
+import Auth from "@/pages/auth";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/auth" component={Auth} />
       <Route path="/report/:jobId" component={Report} />
       <Route path="/settings" component={Settings} />
       <Route path="/admin" component={Admin} />

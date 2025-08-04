@@ -5,9 +5,12 @@ import { insertAnalysisReportSchema, insertContentConfigSchema } from "@shared/s
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
 import { aiService, AIProviderConfig } from "./services/ai";
+import { setupAuth, authenticateToken, requireAdmin } from "./auth";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Setup authentication
+  setupAuth(app);
   // Create analysis job endpoint
   app.post("/api/analyze", async (req, res) => {
     try {
@@ -96,7 +99,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Set AI provider configuration
+  // Set AI provider configuration (admin only)
   const providerConfigSchema = z.object({
     provider: z.enum(['openai', 'anthropic', 'gemini', 'groq', 'mock']),
     model: z.string().optional(),
@@ -105,7 +108,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     customPrompt: z.string().optional()
   });
 
-  app.post("/api/ai/providers/config", async (req, res) => {
+  app.post("/api/ai/providers/config", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const config = providerConfigSchema.parse(req.body);
       
@@ -156,8 +159,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Content Management Routes for Admin Panel
   
-  // Get all content config or filter by page
-  app.get("/api/admin/content", async (req, res) => {
+  // Get all content config or filter by page (admin only)
+  app.get("/api/admin/content", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const { page } = req.query;
       const pageFilter = typeof page === 'string' ? page : undefined;
@@ -170,8 +173,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create or update content config
-  app.post("/api/admin/content", async (req, res) => {
+  // Create or update content config (admin only)
+  app.post("/api/admin/content", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const config = insertContentConfigSchema.parse(req.body);
       
@@ -194,8 +197,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Delete content config
-  app.delete("/api/admin/content/:id", async (req, res) => {
+  // Delete content config (admin only)
+  app.delete("/api/admin/content/:id", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       

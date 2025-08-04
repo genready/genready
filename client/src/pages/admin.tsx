@@ -1,228 +1,196 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { AuthGuard } from "@/components/auth-guard";
+import { useAuth, useLogout } from "@/hooks/use-auth";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Trash2, Save, Plus, Settings, FileText } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle } from "lucide-react";
 
 interface ContentConfig {
   id: string;
   pageName: string;
-  sectionKey: string;
+  elementKey: string;
   content: string;
-  contentType: string;
+  contentType: 'text' | 'html';
+  createdAt: string;
   updatedAt: string;
 }
 
-interface AIProviderConfig {
-  provider: string;
-  model?: string;
+interface AIProvider {
+  id: string;
+  name: string;
+  available: boolean;
+  models: string[];
+  currentModel?: string;
   temperature?: number;
   maxTokens?: number;
 }
 
-interface AIProviderStatus {
-  available: Array<{
-    type: string;
-    name: string;
-    available: boolean;
-    models?: string[];
-  }>;
-  current: AIProviderConfig;
-  currentProviderName: string;
-  hasRealProvider: boolean;
+interface AIProvidersResponse {
+  providers: AIProvider[];
+  currentProvider: string;
+  hasRealAI: boolean;
 }
 
-export default function Admin() {
+export default function AdminPage() {
+  return (
+    <AuthGuard requireAdmin>
+      <AdminContent />
+    </AuthGuard>
+  );
+}
+
+function AdminContent() {
+  const { user } = useAuth();
+  const logout = useLogout();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
-  // Content Management State
-  const [selectedPage, setSelectedPage] = useState<string>("");
   const [newContent, setNewContent] = useState({
-    id: "",
-    pageName: "",
-    sectionKey: "",
-    content: "",
-    contentType: "text"
-  });
-
-  // AI Configuration State
-  const [aiConfig, setAiConfig] = useState<AIProviderConfig>({
-    provider: 'mock',
-    model: '',
-    temperature: 0.3,
-    maxTokens: 2000
+    pageName: '',
+    elementKey: '',
+    content: '',
+    contentType: 'text' as 'text' | 'html'
   });
 
   // Fetch content configurations
-  const { data: contentConfigs, isLoading: isLoadingContent } = useQuery<ContentConfig[]>({
+  const { data: contentConfigs = [], isLoading: contentLoading } = useQuery<ContentConfig[]>({
     queryKey: ['/api/admin/content'],
   });
 
-  // Fetch AI provider status
-  const { data: providerStatus, isLoading: isLoadingProviders } = useQuery<AIProviderStatus>({
+  // Fetch AI providers
+  const { data: aiData, isLoading: aiLoading } = useQuery<AIProvidersResponse>({
     queryKey: ['/api/ai/providers'],
-    refetchInterval: 30000, // Refresh every 30 seconds
   });
 
-  // Update AI config when provider status changes
-  useEffect(() => {
-    if (providerStatus?.current) {
-      setAiConfig({
-        provider: providerStatus.current.provider,
-        model: providerStatus.current.model || '',
-        temperature: providerStatus.current.temperature || 0.3,
-        maxTokens: providerStatus.current.maxTokens || 2000
-      });
-    }
-  }, [providerStatus]);
-
-  // Mutations
-  const saveContentMutation = useMutation({
-    mutationFn: (content: typeof newContent) => 
-      apiRequest('/api/admin/content', 'POST', content),
+  // Content mutations
+  const createContentMutation = useMutation({
+    mutationFn: (data: typeof newContent) => apiRequest('/api/admin/content', 'POST', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/content'] });
-      toast({
-        title: "Content Updated",
-        description: "Content configuration saved successfully."
-      });
-      setNewContent({
-        id: "",
-        pageName: "",
-        sectionKey: "",
-        content: "",
-        contentType: "text"
-      });
+      setNewContent({ pageName: '', elementKey: '', content: '', contentType: 'text' });
+      toast({ title: "Content created successfully" });
     },
-    onError: () => {
-      toast({
-        title: "Save Failed",
-        description: "Failed to save content configuration.",
-        variant: "destructive"
-      });
+    onError: (error: Error) => {
+      toast({ title: "Failed to create content", description: error.message, variant: "destructive" });
     }
   });
 
   const deleteContentMutation = useMutation({
-    mutationFn: (id: string) => 
-      apiRequest(`/api/admin/content/${id}`, 'DELETE'),
+    mutationFn: (id: string) => apiRequest(`/api/admin/content/${id}`, 'DELETE'),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/content'] });
-      toast({
-        title: "Content Deleted",
-        description: "Content configuration deleted successfully."
-      });
+      toast({ title: "Content deleted successfully" });
     },
-    onError: () => {
-      toast({
-        title: "Delete Failed",
-        description: "Failed to delete content configuration.",
-        variant: "destructive"
-      });
+    onError: (error: Error) => {
+      toast({ title: "Failed to delete content", description: error.message, variant: "destructive" });
     }
   });
 
-  const updateAiConfigMutation = useMutation({
-    mutationFn: (config: AIProviderConfig) => 
+  // AI configuration mutation
+  const updateAIConfigMutation = useMutation({
+    mutationFn: (config: { provider: string; model?: string; temperature?: number; maxTokens?: number }) => 
       apiRequest('/api/ai/providers/config', 'POST', config),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/ai/providers'] });
-      toast({
-        title: "AI Configuration Updated",
-        description: "AI provider configuration updated successfully."
-      });
+      toast({ title: "AI configuration updated successfully" });
     },
-    onError: () => {
-      toast({
-        title: "Update Failed",
-        description: "Failed to update AI configuration.",
-        variant: "destructive"
-      });
+    onError: (error: Error) => {
+      toast({ title: "Failed to update AI configuration", description: error.message, variant: "destructive" });
     }
   });
 
-  // Helper functions
-  const getModelOptions = (provider: string): string[] => {
-    const providerData = providerStatus?.available.find(p => p.type === provider);
-    return providerData?.models || [];
-  };
-
-  const handleSaveContent = () => {
-    if (!newContent.id || !newContent.pageName || !newContent.sectionKey || !newContent.content) {
-      toast({
-        title: "Validation Error",
-        description: "Please fill in all required fields.",
-        variant: "destructive"
-      });
+  const handleCreateContent = () => {
+    if (!newContent.pageName || !newContent.elementKey || !newContent.content) {
+      toast({ title: "Please fill in all fields", variant: "destructive" });
       return;
     }
-    saveContentMutation.mutate(newContent);
+    createContentMutation.mutate(newContent);
   };
 
-  const handleUpdateAiConfig = () => {
-    updateAiConfigMutation.mutate(aiConfig);
+  const handleAIConfigChange = (field: string, value: string | number) => {
+    const currentProvider = aiData?.providers.find(p => p.id === aiData.currentProvider);
+    if (!currentProvider) return;
+
+    const config: any = { provider: currentProvider.id };
+    
+    if (field === 'provider') {
+      config.provider = value;
+    } else if (field === 'model') {
+      config.model = value;
+      config.temperature = currentProvider.temperature;
+      config.maxTokens = currentProvider.maxTokens;
+    } else if (field === 'temperature') {
+      config.model = currentProvider.currentModel;
+      config.temperature = Number(value);
+      config.maxTokens = currentProvider.maxTokens;
+    } else if (field === 'maxTokens') {
+      config.model = currentProvider.currentModel;
+      config.temperature = currentProvider.temperature;
+      config.maxTokens = Number(value);
+    }
+
+    updateAIConfigMutation.mutate(config);
   };
-
-  const editContent = (content: ContentConfig) => {
-    setNewContent({
-      id: content.id,
-      pageName: content.pageName,
-      sectionKey: content.sectionKey,
-      content: content.content,
-      contentType: content.contentType
-    });
-  };
-
-  const filteredContent = selectedPage 
-    ? contentConfigs?.filter(c => c.pageName === selectedPage) 
-    : contentConfigs;
-
-  const uniquePages = Array.from(new Set(contentConfigs?.map(c => c.pageName) || []));
 
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
-      <header className="bg-white shadow-sm border-b border-slate-200">
+      <div className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 bg-gradient-to-br from-violet-600 to-purple-600 rounded-lg flex items-center justify-center">
-                <Settings className="text-white w-4 h-4" />
+            <div className="flex items-center space-x-4">
+              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+                <Settings className="w-5 h-5 text-white" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-slate-900">Admin Panel</h1>
-                <p className="text-xs text-slate-500">Manage AI Settings & Content</p>
+                <h1 className="text-xl font-semibold text-slate-900">Admin Panel</h1>
+                <p className="text-sm text-slate-500">Generative Readiness Management</p>
               </div>
             </div>
-            <nav className="flex items-center space-x-6">
-              <a href="/" className="text-slate-600 hover:text-slate-900 font-medium">← Back to App</a>
-            </nav>
+            
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2">
+                <User className="w-4 h-4 text-slate-400" />
+                <span className="text-sm text-slate-600">{user?.name}</span>
+                <Badge variant="outline" className="text-xs">
+                  {user?.role}
+                </Badge>
+              </div>
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => logout.mutate()}
+                disabled={logout.isPending}
+              >
+                <LogOut className="w-4 h-4 mr-2" />
+                Sign Out
+              </Button>
+            </div>
           </div>
         </div>
-      </header>
+      </div>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Tabs defaultValue="ai-settings" className="space-y-6">
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="ai-settings" className="flex items-center gap-2">
-              <Settings className="w-4 h-4" />
-              AI Settings
+            <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
+              <Bot className="w-4 h-4" />
+              <span>AI Settings</span>
             </TabsTrigger>
-            <TabsTrigger value="content-management" className="flex items-center gap-2">
+            <TabsTrigger value="content-management" className="flex items-center space-x-2">
               <FileText className="w-4 h-4" />
-              Content Management
+              <span>Content Management</span>
             </TabsTrigger>
           </TabsList>
 
@@ -232,115 +200,126 @@ export default function Admin() {
               <CardHeader>
                 <CardTitle>AI Provider Configuration</CardTitle>
                 <CardDescription>
-                  Configure AI models and parameters for website analysis
+                  Manage AI provider settings for content analysis
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                {isLoadingProviders ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="text-slate-500">Loading AI providers...</div>
-                  </div>
+                {aiLoading ? (
+                  <div className="text-center py-8 text-slate-500">Loading AI providers...</div>
                 ) : (
-                  <>
-                    {/* Provider Status */}
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-base font-medium">Current Provider</Label>
-                        <Badge variant={providerStatus?.hasRealProvider ? "default" : "secondary"}>
-                          {providerStatus?.currentProviderName || 'Not configured'}
-                        </Badge>
-                      </div>
-                      
-                      {!providerStatus?.hasRealProvider && (
-                        <Alert>
-                          <AlertDescription>
-                            Currently using mock AI provider. Configure a real AI provider for production use.
-                          </AlertDescription>
-                        </Alert>
-                      )}
-                    </div>
-
-                    <Separator />
-
+                  <div className="space-y-6">
                     {/* Provider Selection */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-4">
-                        <div>
-                          <Label htmlFor="provider">AI Provider</Label>
-                          <Select 
-                            value={aiConfig.provider} 
-                            onValueChange={(value) => setAiConfig({...aiConfig, provider: value})}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select AI provider" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="mock">Mock Provider (For Testing)</SelectItem>
-                              <SelectItem value="openai">OpenAI GPT</SelectItem>
-                              <SelectItem value="anthropic">Anthropic Claude</SelectItem>
-                              <SelectItem value="gemini">Google Gemini</SelectItem>
-                              <SelectItem value="groq">Groq</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        {aiConfig.provider !== 'mock' && (
-                          <div>
-                            <Label htmlFor="model">Model</Label>
-                            <Select 
-                              value={aiConfig.model || ''} 
-                              onValueChange={(value) => setAiConfig({...aiConfig, model: value})}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select model" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {getModelOptions(aiConfig.provider).map((model) => (
-                                  <SelectItem key={model} value={model}>{model}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        )}
-                      </div>
-
-                      {aiConfig.provider !== 'mock' && (
-                        <div className="space-y-4">
-                          <div>
-                            <Label htmlFor="temperature">Temperature</Label>
-                            <Input
-                              id="temperature"
-                              type="number"
-                              min="0"
-                              max="2"
-                              step="0.1"
-                              value={aiConfig.temperature}
-                              onChange={(e) => setAiConfig({...aiConfig, temperature: parseFloat(e.target.value)})}
-                            />
-                          </div>
-                          <div>
-                            <Label htmlFor="maxTokens">Max Tokens</Label>
-                            <Input
-                              id="maxTokens"
-                              type="number"
-                              min="100"
-                              max="4000"
-                              value={aiConfig.maxTokens}
-                              onChange={(e) => setAiConfig({...aiConfig, maxTokens: parseInt(e.target.value)})}
-                            />
-                          </div>
-                        </div>
-                      )}
+                    <div className="space-y-2">
+                      <Label>Current Provider</Label>
+                      <Select
+                        value={aiData?.currentProvider}
+                        onValueChange={(value) => handleAIConfigChange('provider', value)}
+                        disabled={updateAIConfigMutation.isPending}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {aiData?.providers.map((provider) => (
+                            <SelectItem key={provider.id} value={provider.id}>
+                              <div className="flex items-center space-x-2">
+                                <span>{provider.name}</span>
+                                {provider.available ? (
+                                  <CheckCircle className="w-4 h-4 text-green-500" />
+                                ) : (
+                                  <XCircle className="w-4 h-4 text-red-500" />
+                                )}
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
 
-                    <Button 
-                      onClick={handleUpdateAiConfig}
-                      disabled={updateAiConfigMutation.isPending}
-                      className="w-full md:w-auto"
-                    >
-                      {updateAiConfigMutation.isPending ? 'Updating...' : 'Update AI Configuration'}
-                    </Button>
-                  </>
+                    {/* Current Provider Details */}
+                    {aiData?.currentProvider && (() => {
+                      const currentProvider = aiData.providers.find(p => p.id === aiData.currentProvider);
+                      if (!currentProvider) return null;
+
+                      return (
+                        <div className="space-y-4 p-4 bg-slate-50 rounded-lg">
+                          <div className="flex items-center justify-between">
+                            <h3 className="font-medium text-slate-900">{currentProvider.name} Settings</h3>
+                            <Badge variant={currentProvider.available ? "default" : "destructive"}>
+                              {currentProvider.available ? "Available" : "Unavailable"}
+                            </Badge>
+                          </div>
+
+                          {currentProvider.available && (
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                              {/* Model Selection */}
+                              <div className="space-y-2">
+                                <Label>Model</Label>
+                                <Select
+                                  value={currentProvider.currentModel || ''}
+                                  onValueChange={(value) => handleAIConfigChange('model', value)}
+                                  disabled={updateAIConfigMutation.isPending}
+                                >
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Select model" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {currentProvider.models.map((model) => (
+                                      <SelectItem key={model} value={model}>
+                                        {model}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+
+                              {/* Temperature */}
+                              <div className="space-y-2">
+                                <Label>Temperature</Label>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  max="2"
+                                  step="0.1"
+                                  value={currentProvider.temperature || 0.7}
+                                  onChange={(e) => handleAIConfigChange('temperature', e.target.value)}
+                                  disabled={updateAIConfigMutation.isPending}
+                                />
+                              </div>
+
+                              {/* Max Tokens */}
+                              <div className="space-y-2">
+                                <Label>Max Tokens</Label>
+                                <Input
+                                  type="number"
+                                  min="1"
+                                  max="4000"
+                                  value={currentProvider.maxTokens || 2000}
+                                  onChange={(e) => handleAIConfigChange('maxTokens', e.target.value)}
+                                  disabled={updateAIConfigMutation.isPending}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Status Information */}
+                    <div className="p-4 bg-blue-50 rounded-lg">
+                      <div className="flex items-center space-x-2">
+                        <Bot className="w-5 h-5 text-blue-600" />
+                        <span className="font-medium text-blue-900">
+                          Real AI Available: {aiData?.hasRealAI ? 'Yes' : 'No'}
+                        </span>
+                      </div>
+                      <p className="text-sm text-blue-700 mt-1">
+                        {aiData?.hasRealAI 
+                          ? 'You have real AI providers configured and available.'
+                          : 'No real AI providers are available. Using mock provider for testing.'}
+                      </p>
+                    </div>
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -348,172 +327,142 @@ export default function Admin() {
 
           {/* Content Management Tab */}
           <TabsContent value="content-management" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Content Editor */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Edit Content</CardTitle>
-                  <CardDescription>
-                    Add or edit page content and headings
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="contentId">Content ID *</Label>
-                      <Input
-                        id="contentId"
-                        placeholder="e.g., home.main.title"
-                        value={newContent.id}
-                        onChange={(e) => setNewContent({...newContent, id: e.target.value})}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="pageName">Page Name *</Label>
-                      <Input
-                        id="pageName"
-                        placeholder="e.g., home, settings"
-                        value={newContent.pageName}
-                        onChange={(e) => setNewContent({...newContent, pageName: e.target.value})}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="sectionKey">Section Key *</Label>
-                      <Input
-                        id="sectionKey"
-                        placeholder="e.g., main.title, hero.subtitle"
-                        value={newContent.sectionKey}
-                        onChange={(e) => setNewContent({...newContent, sectionKey: e.target.value})}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="contentType">Content Type</Label>
-                      <Select 
-                        value={newContent.contentType} 
-                        onValueChange={(value) => setNewContent({...newContent, contentType: value})}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="text">Text</SelectItem>
-                          <SelectItem value="heading">Heading</SelectItem>
-                          <SelectItem value="subheading">Subheading</SelectItem>
-                          <SelectItem value="description">Description</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="content">Content *</Label>
-                    <Textarea
-                      id="content"
-                      placeholder="Enter the content text..."
-                      rows={4}
-                      value={newContent.content}
-                      onChange={(e) => setNewContent({...newContent, content: e.target.value})}
+            {/* Add New Content */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Add New Content</CardTitle>
+                <CardDescription>
+                  Create editable content for different pages
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Page Name</Label>
+                    <Input
+                      placeholder="e.g., home, about, landing"
+                      value={newContent.pageName}
+                      onChange={(e) => setNewContent({ ...newContent, pageName: e.target.value })}
                     />
                   </div>
-
-                  <Button 
-                    onClick={handleSaveContent}
-                    disabled={saveContentMutation.isPending}
-                    className="w-full"
+                  <div className="space-y-2">
+                    <Label>Element Key</Label>
+                    <Input
+                      placeholder="e.g., hero-title, description, cta-text"
+                      value={newContent.elementKey}
+                      onChange={(e) => setNewContent({ ...newContent, elementKey: e.target.value })}
+                    />
+                  </div>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label>Content Type</Label>
+                  <Select
+                    value={newContent.contentType}
+                    onValueChange={(value: 'text' | 'html') => setNewContent({ ...newContent, contentType: value })}
                   >
-                    <Save className="w-4 h-4 mr-2" />
-                    {saveContentMutation.isPending ? 'Saving...' : 'Save Content'}
-                  </Button>
-                </CardContent>
-              </Card>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="text">Plain Text</SelectItem>
+                      <SelectItem value="html">HTML</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              {/* Content List */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Existing Content</CardTitle>
-                  <CardDescription>
-                    View and manage existing content configurations
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {isLoadingContent ? (
-                    <div className="flex items-center justify-center py-8">
-                      <div className="text-slate-500">Loading content...</div>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Page Filter */}
-                      <div>
-                        <Label htmlFor="pageFilter">Filter by Page</Label>
-                        <Select 
-                          value={selectedPage} 
-                          onValueChange={setSelectedPage}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="All pages" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="">All pages</SelectItem>
-                            {uniquePages.map((page) => (
-                              <SelectItem key={page} value={page}>{page}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
+                <div className="space-y-2">
+                  <Label>Content</Label>
+                  <Textarea
+                    placeholder="Enter your content here..."
+                    value={newContent.content}
+                    onChange={(e) => setNewContent({ ...newContent, content: e.target.value })}
+                    rows={4}
+                  />
+                </div>
 
-                      {/* Content Items */}
-                      <div className="space-y-3 max-h-96 overflow-y-auto">
-                        {filteredContent?.length === 0 ? (
-                          <div className="text-center py-8 text-slate-500">
-                            No content configurations found
-                          </div>
-                        ) : (
-                          filteredContent?.map((content) => (
-                            <div key={content.id} className="border rounded-lg p-3 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <div className="font-medium text-sm">{content.id}</div>
-                                <div className="flex items-center gap-2">
-                                  <Badge variant="outline" className="text-xs">
-                                    {content.contentType}
-                                  </Badge>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => editContent(content)}
-                                  >
-                                    Edit
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => deleteContentMutation.mutate(content.id)}
-                                    disabled={deleteContentMutation.isPending}
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </Button>
-                                </div>
-                              </div>
-                              <div className="text-xs text-slate-600">
-                                {content.pageName} → {content.sectionKey}
-                              </div>
-                              <div className="text-sm text-slate-800 truncate">
-                                {content.content}
-                              </div>
+                <Button 
+                  onClick={handleCreateContent}
+                  disabled={createContentMutation.isPending}
+                  className="w-full"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Content
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Existing Content */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Existing Content</CardTitle>
+                <CardDescription>
+                  Manage and edit existing content configurations
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {contentLoading ? (
+                  <div className="text-center py-8 text-slate-500">Loading content...</div>
+                ) : contentConfigs.length === 0 ? (
+                  <div className="text-center py-8 text-slate-500">
+                    No content configurations found. Create your first one above.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {contentConfigs.map((config) => (
+                      <div key={config.id} className="p-4 border border-slate-200 rounded-lg">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center space-x-2 mb-2">
+                              <Badge variant="outline">{config.pageName}</Badge>
+                              <Badge variant="secondary">{config.elementKey}</Badge>
+                              <Badge variant={config.contentType === 'html' ? 'default' : 'outline'}>
+                                {config.contentType}
+                              </Badge>
                             </div>
-                          ))
-                        )}
+                            <p className="text-sm text-slate-600 mb-2">{config.content}</p>
+                            <p className="text-xs text-slate-400">
+                              Updated: {new Date(config.updatedAt).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button 
+                                variant="outline" 
+                                size="sm"
+                                className="text-red-600 hover:text-red-700"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Delete Content</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Are you sure you want to delete this content configuration? This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => deleteContentMutation.mutate(config.id)}
+                                  className="bg-red-600 hover:bg-red-700"
+                                >
+                                  Delete
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
                       </div>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
-      </main>
+      </div>
     </div>
   );
 }

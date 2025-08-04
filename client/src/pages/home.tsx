@@ -1,16 +1,17 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { UrlInputForm } from "@/components/url-input-form";
+import { Header } from "@/components/header";
 import { useToast } from "@/hooks/use-toast";
 import { analyzeUrl } from "@/lib/api";
-import { usePageContent } from "@/hooks/use-content";
+import { useContent } from "@/hooks/use-content";
 
 export default function Home() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [initialUrl, setInitialUrl] = useState("");
-  const { get: getContent } = usePageContent("home");
+  const { getContent } = useContent("home");
 
   // Check for URL parameter on component mount
   useEffect(() => {
@@ -44,33 +45,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 bg-gradient-to-br from-primary to-violet-600 rounded-lg flex items-center justify-center">
-                <i className="fas fa-brain text-white text-sm"></i>
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-slate-900">
-                  {getContent("header.title", "Generative Readiness")}
-                </h1>
-                <p className="text-xs text-slate-500">
-                  {getContent("header.subtitle", "AI Website Analysis Tool")}
-                </p>
-              </div>
-            </div>
-            <nav className="hidden md:flex items-center space-x-6">
-              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">Analyze</a>
-              <a href="/settings" className="text-slate-600 hover:text-slate-900 font-medium">AI Settings</a>
-              <a href="/admin" className="text-slate-600 hover:text-slate-900 font-medium">Admin</a>
-              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">Documentation</a>
-              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">API</a>
-            </nav>
-          </div>
-        </div>
-      </header>
+      <Header />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
