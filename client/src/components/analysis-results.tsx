@@ -293,37 +293,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               
               return (
                 <>
-                  <div className="grid grid-cols-2 gap-4 mb-6">
-                    <div className="p-4 bg-slate-50 rounded-lg">
-                      <div className="text-center mb-3">
-                        <div className="text-xl font-bold text-primary mb-1">
-                          {fleschScore.toFixed(1)}
-                        </div>
-                        <div className="text-xs text-slate-600">Flesch Reading Ease</div>
-                      </div>
-                      <div className="text-center">
-                        <Badge variant="outline" className={`${fleschInterpretation.color} border-current`}>
-                          {fleschInterpretation.level}
-                        </Badge>
-                        <p className="text-xs text-slate-600 mt-2">{fleschInterpretation.description}</p>
-                        <p className="text-xs font-medium text-slate-700 mt-1">Target: {fleschInterpretation.audience}</p>
-                      </div>
-                    </div>
-                    
-                    <div className="p-4 bg-slate-50 rounded-lg">
-                      <div className="text-center mb-3">
-                        <div className="text-xl font-bold text-primary mb-1">
-                          {gradeLevel.toFixed(1)}
-                        </div>
-                        <div className="text-xs text-slate-600">Grade Level</div>
-                      </div>
-                      <div className="text-center">
-                        <p className={`text-xs font-medium ${gradeInterpretation.color}`}>
-                          {gradeInterpretation.description}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+
 
                   {/* Detailed Overview */}
                   <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
