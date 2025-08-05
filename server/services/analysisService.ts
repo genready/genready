@@ -388,17 +388,6 @@ function calculateReadabilityMetrics(text: string) {
   const avgSentenceLength = words.length / sentences.length;
   const avgSyllablesPerWord = syllables / words.length;
   
-  // Debug logging to understand the calculations
-  console.log('Readability Debug:', {
-    textLength: text.length,
-    sentenceCount: sentences.length,
-    wordCount: words.length,
-    totalSyllables: syllables,
-    avgSentenceLength: avgSentenceLength.toFixed(2),
-    avgSyllablesPerWord: avgSyllablesPerWord.toFixed(3),
-    sampleWords: words.slice(0, 10).map(w => ({ word: w, syllables: countSyllables(w) }))
-  });
-  
   // Flesch Reading Ease - ensure reasonable bounds
   let fleschScore = 206.835 - (1.015 * avgSentenceLength) - (84.6 * avgSyllablesPerWord);
   
@@ -437,60 +426,54 @@ function countSyllables(word: string): number {
   // Handle single letter words
   if (word.length === 1) return 1;
   
-  // Remove non-letters
-  word = word.replace(/[^a-z]/g, '');
-  
-  // Special cases - common words with known syllable counts
-  const exceptions: Record<string, number> = {
-    // Single syllable words that might be miscounted
-    'the': 1, 'be': 1, 'to': 1, 'of': 1, 'and': 1, 'a': 1, 'in': 1, 'that': 1,
-    'have': 1, 'i': 1, 'it': 1, 'for': 1, 'not': 1, 'on': 1, 'with': 1, 'he': 1,
-    'as': 1, 'you': 1, 'do': 1, 'at': 1, 'this': 1, 'but': 1, 'his': 1, 'by': 1,
-    'from': 1, 'they': 1, 'we': 1, 'say': 1, 'her': 1, 'she': 1, 'or': 1, 'will': 1,
-    'my': 1, 'one': 1, 'all': 1, 'would': 1, 'there': 1, 'their': 1, 'what': 1,
-    'so': 1, 'up': 1, 'out': 1, 'if': 1, 'who': 1, 'get': 1, 'which': 1, 'go': 1,
-    'me': 1, 'when': 1, 'make': 1, 'can': 1, 'like': 1, 'no': 1, 'just': 1,
-    'him': 1, 'know': 1, 'take': 1, 'could': 1, 'them': 1, 'see': 1, 'time': 1,
-    'than': 1, 'now': 1, 'been': 1, 'has': 1, 'had': 1, 'were': 1, 'was': 1,
-    'are': 1, 'our': 1, 'new': 1, 'some': 1, 'way': 1, 'may': 1, 'part': 1,
-    // Two syllable words
-    'people': 2, 'into': 2, 'year': 2, 'your': 2, 'very': 2, 'after': 2,
-    'only': 2, 'over': 2, 'also': 2, 'other': 2, 'being': 2, 'because': 2,
-    'before': 2, 'between': 2, 'under': 2, 'never': 2, 'number': 2,
-    'against': 2, 'without': 2, 'during': 2, 'again': 2,
-    // Three syllable words
-    'however': 3, 'another': 3, 'following': 3, 'together': 3, 'important': 3,
-    'different': 3, 'several': 3, 'national': 3, 'possible': 3, 'general': 3
-  };
-  
-  if (exceptions.hasOwnProperty(word)) {
-    return exceptions[word];
+  // Special cases for very short words
+  if (word.length <= 3) {
+    const shortWordExceptions: Record<string, number> = {
+      'a': 1, 'i': 1, 'the': 1, 'to': 1, 'be': 1, 'do': 1, 'go': 1, 'me': 1, 'we': 1, 'he': 1, 'she': 1,
+      'you': 1, 'are': 1, 'was': 1, 'for': 1, 'and': 1, 'but': 1, 'can': 1, 'had': 1, 'his': 1,
+      'her': 1, 'how': 1, 'now': 1, 'our': 1, 'out': 1, 'day': 1, 'get': 1, 'has': 1, 'him': 1, 'old': 1,
+      'see': 1, 'two': 1, 'way': 1, 'who': 1, 'boy': 1, 'did': 1, 'its': 1, 'let': 1, 'put': 1, 'say': 1,
+      'too': 1, 'use': 1
+    };
+    return shortWordExceptions[word] || 1;
   }
   
-  // Count vowel groups using a simple algorithm
-  let count = 0;
+  // Remove common endings that don't add syllables
+  word = word.replace(/(?:[^laeiouy]|^)ed$/i, '');
+  word = word.replace(/(?:[^laeiouy]|^)es$/i, '');
+  word = word.replace(/(?:[^laeiouy]|^)e$/i, '');
+  
+  // Handle 'le' ending (like 'table', 'simple')
+  word = word.replace(/le$/i, '');
+  
+  // Count vowel groups
+  let syllableCount = 0;
   let previousWasVowel = false;
   
   for (let i = 0; i < word.length; i++) {
-    const isVowel = /[aeiouy]/.test(word[i]);
+    const char = word[i];
+    const isVowel = /[aeiouy]/i.test(char);
+    
+    // Count syllables for vowel groups
     if (isVowel && !previousWasVowel) {
-      count++;
+      syllableCount++;
     }
+    
     previousWasVowel = isVowel;
   }
   
-  // Adjust for silent e
-  if (word.length > 2 && word.endsWith('e')) {
-    count--;
+  // Handle special cases
+  if (word.match(/[^aeiouy]y$/i)) {
+    syllableCount++; // words ending in consonant + y (like 'happy')
   }
   
-  // Adjust for certain word endings
-  if (word.endsWith('le') && word.length > 2 && !/[aeiou]le$/.test(word)) {
-    count++;
+  // Words with 'ion', 'ious', 'eous' endings
+  if (word.match(/(?:tion|sion|ious|eous)$/i)) {
+    syllableCount = Math.max(syllableCount, 2);
   }
   
-  // Ensure at least 1 syllable
-  return Math.max(1, count);
+  // Minimum of 1 syllable per word
+  return Math.max(1, syllableCount);
 }
 
 function estimatePassiveVoice(text: string): number {
