@@ -148,7 +148,6 @@ export default function Report() {
           </div>
         </div>
       </header>
-
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {isFailed ? (
           <div className="max-w-2xl mx-auto text-center">
@@ -238,9 +237,7 @@ export default function Report() {
                       <div className={`text-2xl font-semibold ${getReadinessDescription(calculateTotalAIReadinessScore(report)).color}`}>
                         {getReadinessDescription(calculateTotalAIReadinessScore(report)).text}
                       </div>
-                      <p className="text-sm text-slate-600 mt-4">
-                        Based on Crawlability, Authority, Readability, and Content scores
-                      </p>
+                      <p className="text-sm text-slate-600 mt-4">0-49 - Fail, 50-89 Fair, 90-100 Pass</p>
                     </div>
                   </div>
 
