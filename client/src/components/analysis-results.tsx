@@ -15,55 +15,87 @@ function getFleschReadingEaseInterpretation(score: number): {
   description: string; 
   color: string;
   audience: string;
+  detailedOverview: string;
 } {
   if (score >= 90) {
     return { 
       level: "Very Easy", 
       description: "Easily understood by an average 11-year-old student",
       color: "text-emerald-600",
-      audience: "5th grade"
+      audience: "5th grade",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be easily understood by 10 to 11 year olds. The content is extremely simple with very short sentences and basic vocabulary suitable for elementary school children.`
     };
   } else if (score >= 80) {
     return { 
       level: "Easy", 
-      description: "Easily understood by 13- to 15-year-old students",
+      description: "Easily understood by 12- to 13-year-old students",
       color: "text-emerald-500",
-      audience: "6th grade"
+      audience: "6th grade",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be easily understood by 12 to 13 year olds. The text uses simple language and short sentences, making it accessible to middle school students.`
     };
   } else if (score >= 70) {
     return { 
       level: "Fairly Easy", 
-      description: "Easily understood by 13- to 15-year-old students",
+      description: "Easily understood by 13- to 14-year-old students",
       color: "text-blue-500",
-      audience: "7th grade"
+      audience: "7th grade",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be easily understood by 13 to 14 year olds. The content is straightforward with clear sentence structure suitable for junior high school students.`
     };
   } else if (score >= 60) {
     return { 
       level: "Standard", 
-      description: "Easily understood by 15- to 17-year-old students",
+      description: "Easily understood by 15- to 16-year-old students",
       color: "text-blue-600",
-      audience: "8th-9th grade"
+      audience: "8th-9th grade",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be easily understood by 15 to 16 year olds. This is considered plain English, suitable for general audiences and high school students.`
     };
   } else if (score >= 50) {
     return { 
       level: "Fairly Difficult", 
-      description: "Understood by 16- to 18-year-old students",
+      description: "Understood by 17- to 18-year-old students",
       color: "text-amber-500",
-      audience: "10th-12th grade"
+      audience: "10th-12th grade",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be understood by 17 to 18 year olds. The content requires a high school education level with some complex sentences and vocabulary.`
+    };
+  } else if (score >= 40) {
+    return { 
+      level: "Difficult", 
+      description: "Best understood by college students",
+      color: "text-orange-500",
+      audience: "College level",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be understood by 18 to 20 year olds. The text is fairly complex, requiring college-level reading comprehension with longer sentences and advanced vocabulary.`
     };
   } else if (score >= 30) {
     return { 
       level: "Difficult", 
-      description: "Best understood by university graduates",
-      color: "text-orange-500",
-      audience: "College level"
+      description: "Best understood by college graduates",
+      color: "text-orange-600",
+      audience: "College graduate",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be understood by 20 to 22 year olds. The content is complex with sophisticated language typical of academic or professional writing.`
     };
-  } else {
+  } else if (score >= 20) {
     return { 
       level: "Very Difficult", 
       description: "Best understood by university graduates",
       color: "text-red-500",
-      audience: "Graduate level"
+      audience: "Graduate level",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It should be understood by 22 to 24 year olds. The text is highly complex with technical terminology and intricate sentence structures requiring advanced education.`
+    };
+  } else if (score >= 10) {
+    return { 
+      level: "Very Difficult", 
+      description: "Requires postgraduate education",
+      color: "text-red-600",
+      audience: "Post-graduate",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It requires readers aged 24+ with postgraduate education. The content is extremely complex with highly technical or specialized language.`
+    };
+  } else {
+    return { 
+      level: "Extremely Difficult", 
+      description: "Requires advanced postgraduate education",
+      color: "text-red-700",
+      audience: "Professional/Academic",
+      detailedOverview: `Your web page has an average reading ease of ${score.toFixed(1)} out of 100. It requires professional or academic expertise to understand. The text is nearly incomprehensible to general audiences with extremely complex language and structure.`
     };
   }
 }
@@ -252,6 +284,13 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                         </p>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Detailed Overview */}
+                  <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                    <p className="text-sm text-slate-700 leading-relaxed">
+                      {fleschInterpretation.detailedOverview}
+                    </p>
                   </div>
 
                   <div className="space-y-4">
