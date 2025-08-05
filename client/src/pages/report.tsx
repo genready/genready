@@ -230,9 +230,8 @@ export default function Report() {
                           value={calculateTotalAIReadinessScore(report)}
                           label={calculateTotalAIReadinessScore(report).toString()}
                           color={
-                            calculateTotalAIReadinessScore(report) >= 80 ? "emerald" :
-                            calculateTotalAIReadinessScore(report) >= 60 ? "amber" :
-                            calculateTotalAIReadinessScore(report) >= 40 ? "orange" :
+                            calculateTotalAIReadinessScore(report) >= 90 ? "emerald" :
+                            calculateTotalAIReadinessScore(report) >= 50 ? "amber" :
                             "red"
                           }
                           size="xl"
@@ -244,19 +243,15 @@ export default function Report() {
                         <div className="flex items-center space-x-6 text-xs">
                           <div className="flex items-center space-x-1">
                             <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-                            <span className="text-slate-600">0-39</span>
-                          </div>
-                          <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 bg-orange-500 rounded-full"></div>
-                            <span className="text-slate-600">40-59</span>
+                            <span className="text-slate-600">0-49</span>
                           </div>
                           <div className="flex items-center space-x-1">
                             <div className="w-3 h-3 bg-amber-500 rounded-full"></div>
-                            <span className="text-slate-600">60-79</span>
+                            <span className="text-slate-600">50-89</span>
                           </div>
                           <div className="flex items-center space-x-1">
                             <div className="w-3 h-3 bg-emerald-500 rounded-full"></div>
-                            <span className="text-slate-600">80-100</span>
+                            <span className="text-slate-600">90-100</span>
                           </div>
                         </div>
                       </div>
@@ -268,9 +263,8 @@ export default function Report() {
                             value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
                             label="Crawlability"
                             color={
-                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 80 ? "emerald" :
-                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 60 ? "amber" :
-                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 40 ? "orange" :
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 90 ? "emerald" :
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
@@ -283,9 +277,8 @@ export default function Report() {
                             value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
                             label="Authority"
                             color={
-                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 80 ? "emerald" :
-                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 60 ? "amber" :
-                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 40 ? "orange" :
+                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 90 ? "emerald" :
+                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
@@ -298,9 +291,8 @@ export default function Report() {
                             value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
                             label="Readability"
                             color={
-                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 80 ? "emerald" :
-                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 60 ? "amber" :
-                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 40 ? "orange" :
+                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 90 ? "emerald" :
+                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
@@ -313,9 +305,8 @@ export default function Report() {
                             value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
                             label="Content"
                             color={
-                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 80 ? "emerald" :
-                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 60 ? "amber" :
-                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 40 ? "orange" :
+                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 90 ? "emerald" :
+                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
