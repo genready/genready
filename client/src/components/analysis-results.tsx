@@ -293,8 +293,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               
               return (
                 <>
-
-
                   {/* Overview and Metrics Row */}
                   <div className="mb-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* Detailed Overview - Left Side */}
@@ -314,7 +312,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                             fleschScore >= 30 ? 'bg-amber-500' : 'bg-red-500'
                           }`}></div>
                           <div className="flex-1 flex items-center justify-between">
-                            <span className="text-xs text-slate-700">Flesch Reading Ease</span>
+                            <span className="text-xs text-slate-700">Reading Ease</span>
                             <span className="text-xs font-medium text-slate-900">{fleschScore.toFixed(1)}</span>
                           </div>
                         </div>
@@ -380,7 +378,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       </div>
                     </div>
                   </div>
-
                   {/* Readability Suggestions */}
                   <div className="mb-6 p-4 bg-amber-50 rounded-lg border border-amber-200">
                     <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center space-x-2">
@@ -446,7 +443,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       })()}
                     </div>
                   </div>
-                  
                   {/* Link to view extracted text */}
                   <div className="mt-6 pt-4 border-t border-slate-200">
                     <a 
@@ -568,7 +564,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
           </CardContent>
         </Card>
       </div>
-
       {/* Action Items */}
       <Card>
         <CardContent className="p-6">
@@ -636,7 +631,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
           </div>
         </CardContent>
       </Card>
-
       {/* Crawlability Analysis */}
       {deterministicData?.crawlability_analysis && (
         <CrawlabilityAnalysis data={deterministicData.crawlability_analysis} />
