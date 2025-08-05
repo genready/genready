@@ -239,9 +239,27 @@ export default function Report() {
                           showLabel={false}
                         />
                       </div>
-                      <p className="text-sm text-slate-600 mt-4 mb-6">
-                        Based on Crawlability, Authority, Readability, and Content scores
-                      </p>
+                      {/* Score Legend */}
+                      <div className="flex justify-center mt-4 mb-6">
+                        <div className="flex items-center space-x-6 text-xs">
+                          <div className="flex items-center space-x-1">
+                            <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                            <span className="text-slate-600">0-39</span>
+                          </div>
+                          <div className="flex items-center space-x-1">
+                            <div className="w-3 h-3 bg-orange-500 rounded-full"></div>
+                            <span className="text-slate-600">40-59</span>
+                          </div>
+                          <div className="flex items-center space-x-1">
+                            <div className="w-3 h-3 bg-amber-500 rounded-full"></div>
+                            <span className="text-slate-600">60-79</span>
+                          </div>
+                          <div className="flex items-center space-x-1">
+                            <div className="w-3 h-3 bg-emerald-500 rounded-full"></div>
+                            <span className="text-slate-600">80-100</span>
+                          </div>
+                        </div>
+                      </div>
                       
                       {/* 4 AI readiness indicators */}
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
