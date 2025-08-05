@@ -219,7 +219,11 @@ export default function Report() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Left side - AI Readiness Score */}
                   <div className="flex flex-col justify-center">
-                    <h3 className="text-lg font-semibold text-slate-900 mb-4">AI Readiness Score</h3>
+                    <h3 className="text-lg font-semibold text-slate-900 mb-4">
+                      AI Readiness Score: <span className={getReadinessDescription(calculateTotalAIReadinessScore(report)).color}>
+                        {getReadinessDescription(calculateTotalAIReadinessScore(report)).text}
+                      </span>
+                    </h3>
                     <div className="text-center">
                       <div className="flex justify-center mb-4">
                         <CircularProgress
@@ -234,10 +238,9 @@ export default function Report() {
                           size="xl"
                         />
                       </div>
-                      <div className={`text-2xl font-semibold ${getReadinessDescription(calculateTotalAIReadinessScore(report)).color}`}>
-                        {getReadinessDescription(calculateTotalAIReadinessScore(report)).text}
-                      </div>
-                      <p className="text-sm text-slate-600 mt-4">0-49 - Fail, 50-89 Fair, 90-100 Pass</p>
+                      <p className="text-sm text-slate-600 mt-4">
+                        Based on Crawlability, Authority, Readability, and Content scores
+                      </p>
                     </div>
                   </div>
 
