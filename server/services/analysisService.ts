@@ -426,35 +426,35 @@ function countSyllables(word: string): number {
   // Handle single letter words
   if (word.length === 1) return 1;
   
-  // Special cases for very short words
-  if (word.length <= 3) {
-    const shortWordExceptions: Record<string, number> = {
-      'a': 1, 'i': 1, 'the': 1, 'to': 1, 'be': 1, 'do': 1, 'go': 1, 'me': 1, 'we': 1, 'he': 1, 'she': 1,
-      'you': 1, 'are': 1, 'was': 1, 'for': 1, 'and': 1, 'but': 1, 'can': 1, 'had': 1, 'his': 1,
-      'her': 1, 'how': 1, 'now': 1, 'our': 1, 'out': 1, 'day': 1, 'get': 1, 'has': 1, 'him': 1, 'old': 1,
-      'see': 1, 'two': 1, 'way': 1, 'who': 1, 'boy': 1, 'did': 1, 'its': 1, 'let': 1, 'put': 1, 'say': 1,
-      'too': 1, 'use': 1
-    };
-    return shortWordExceptions[word] || 1;
+  // Special cases for very short words with known syllable counts
+  const shortWordExceptions: Record<string, number> = {
+    // One syllable
+    'a': 1, 'i': 1, 'the': 1, 'to': 1, 'be': 1, 'do': 1, 'go': 1, 'me': 1, 'we': 1, 'he': 1, 'she': 1,
+    'was': 1, 'for': 1, 'and': 1, 'but': 1, 'can': 1, 'had': 1, 'his': 1,
+    'her': 1, 'how': 1, 'now': 1, 'our': 1, 'out': 1, 'day': 1, 'get': 1, 'has': 1, 'him': 1, 'old': 1,
+    'see': 1, 'two': 1, 'way': 1, 'who': 1, 'boy': 1, 'did': 1, 'its': 1, 'let': 1, 'put': 1, 'say': 1,
+    'too': 1, 'use': 1, 'may': 1, 'new': 1, 'own': 1, 'one': 1, 'all': 1, 'man': 1, 'not': 1,
+    // Two syllables
+    'you': 1, 'are': 2, 'any': 2, 'many': 2, 'very': 2, 'over': 2, 'only': 2, 'being': 2,
+    'after': 2, 'other': 2, 'little': 2, 'under': 2, 'never': 2, 'also': 2, 'into': 2
+  };
+  
+  if (shortWordExceptions.hasOwnProperty(word)) {
+    return shortWordExceptions[word];
   }
   
-  // Remove common endings that don't add syllables
-  word = word.replace(/(?:[^laeiouy]|^)ed$/i, '');
-  word = word.replace(/(?:[^laeiouy]|^)es$/i, '');
-  word = word.replace(/(?:[^laeiouy]|^)e$/i, '');
+  // Clone the original word for suffix checking
+  const originalWord = word;
   
-  // Handle 'le' ending (like 'table', 'simple')
-  word = word.replace(/le$/i, '');
-  
-  // Count vowel groups
+  // Count vowel groups before any modifications
   let syllableCount = 0;
   let previousWasVowel = false;
   
+  // First pass: count basic vowel groups
   for (let i = 0; i < word.length; i++) {
     const char = word[i];
     const isVowel = /[aeiouy]/i.test(char);
     
-    // Count syllables for vowel groups
     if (isVowel && !previousWasVowel) {
       syllableCount++;
     }
@@ -462,18 +462,83 @@ function countSyllables(word: string): number {
     previousWasVowel = isVowel;
   }
   
-  // Handle special cases
-  if (word.match(/[^aeiouy]y$/i)) {
-    syllableCount++; // words ending in consonant + y (like 'happy')
+  // Adjust for silent e at the end (but not in words like "the", "be")
+  if (word.length > 3 && word.endsWith('e') && !word.endsWith('le')) {
+    // Check if the e is likely silent
+    if (word.match(/[^aeiou]e$/i) && !word.match(/[aeiou]{2,}e$/i)) {
+      syllableCount--;
+    }
   }
   
-  // Words with 'ion', 'ious', 'eous' endings
-  if (word.match(/(?:tion|sion|ious|eous)$/i)) {
-    syllableCount = Math.max(syllableCount, 2);
+  // Add syllables for specific suffixes that create syllables
+  // -ed only adds a syllable after d or t
+  if (originalWord.match(/[dt]ed$/i)) {
+    syllableCount++;
+  }
+  
+  // -es adds a syllable after s, x, z, ch, sh
+  if (originalWord.match(/(?:[sxz]|[cs]h)es$/i)) {
+    syllableCount++;
+  }
+  
+  // -le at end of word usually forms a syllable (table, simple, little)
+  if (originalWord.endsWith('le') && word.length > 2) {
+    // If we haven't already counted this as a vowel group
+    if (!originalWord.match(/[aeiou]le$/i)) {
+      syllableCount++;
+    }
+  }
+  
+  // -y at end acts as a vowel if preceded by consonant
+  if (originalWord.match(/[^aeiou]y$/i)) {
+    // Only add if we haven't already counted it
+    const beforeY = originalWord.slice(0, -1);
+    const yGroupCounted = beforeY.match(/[aeiou]$/i);
+    if (!yGroupCounted) {
+      syllableCount++;
+    }
+  }
+  
+  // Special patterns that often indicate extra syllables
+  // -tion, -sion always form syllables
+  if (originalWord.match(/t(ion|ious)$/i) || originalWord.match(/s(ion|ious)$/i)) {
+    // These usually result in 2 syllables for the suffix
+    const baseCount = countVowelGroups(originalWord.replace(/[ts](ion|ious)$/i, ''));
+    syllableCount = Math.max(syllableCount, baseCount + 2);
+  }
+  
+  // -eous, -ious are usually 2 syllables
+  if (originalWord.match(/[^ts](eous|ious)$/i)) {
+    const baseCount = countVowelGroups(originalWord.replace(/(eous|ious)$/i, ''));
+    syllableCount = Math.max(syllableCount, baseCount + 2);
+  }
+  
+  // -ia, -io at end usually count as 2 syllables
+  if (originalWord.match(/[^aeiou](ia|io)$/i)) {
+    syllableCount++;
   }
   
   // Minimum of 1 syllable per word
   return Math.max(1, syllableCount);
+}
+
+// Helper function to count vowel groups
+function countVowelGroups(word: string): number {
+  let count = 0;
+  let previousWasVowel = false;
+  
+  for (let i = 0; i < word.length; i++) {
+    const char = word[i];
+    const isVowel = /[aeiouy]/i.test(char);
+    
+    if (isVowel && !previousWasVowel) {
+      count++;
+    }
+    
+    previousWasVowel = isVowel;
+  }
+  
+  return count;
 }
 
 function estimatePassiveVoice(text: string): number {
