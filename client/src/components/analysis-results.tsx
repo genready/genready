@@ -313,7 +313,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                           }`}></div>
                           <div className="flex-1 flex items-center justify-between">
                             <span className="text-xs text-slate-700">Reading Ease</span>
-                            <span className="text-xs font-medium text-slate-900">{fleschScore.toFixed(1)}</span>
+                            <span className="text-xs font-medium text-slate-900">{fleschScore.toFixed(1)}/100</span>
                           </div>
                         </div>
                         
