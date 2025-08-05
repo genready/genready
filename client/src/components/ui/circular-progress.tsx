@@ -18,12 +18,12 @@ const sizeClasses = {
 };
 
 const colorClasses = {
-  emerald: "text-emerald-600",
+  emerald: "text-emerald-500",
   blue: "text-blue-600",
-  amber: "text-amber-600",
+  amber: "text-amber-500",
   violet: "text-violet-600",
   orange: "text-orange-600",
-  red: "text-red-600",
+  red: "text-red-500",
 };
 
 const progressColorClasses = {
@@ -58,12 +58,12 @@ export function CircularProgress({
           className={cn("absolute inset-0 rounded-full", progressColorClasses[color])}
           style={{
             background: `conic-gradient(${
-              color === 'emerald' ? '#059669' :
+              color === 'emerald' ? '#10b981' :
               color === 'blue' ? '#2563eb' :
-              color === 'amber' ? '#d97706' :
+              color === 'amber' ? '#f59e0b' :
               color === 'violet' ? '#7c3aed' :
               color === 'orange' ? '#ea580c' :
-              '#dc2626'
+              '#ef4444'
             } ${percentage * 3.6}deg, #e2e8f0 0deg)`,
             mask: 'radial-gradient(closest-side, transparent 79%, black 80%)',
             WebkitMask: 'radial-gradient(closest-side, transparent 79%, black 80%)'
