@@ -221,7 +221,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
     
     // Complex Words Percentage (20% weight) - lower is better
     const complexWords = metrics.complex_words_percentage || 0;
-    const complexWordsScore = Math.max(0, 10 - (complexWords / 20) * 10); // 0% = 10, 20% = 0
+    const complexWordsScore = Math.max(0, 10 - (complexWords / 30) * 10); // 0% = 10, 30% = 0
     totalScore += complexWordsScore * 0.2;
     weightSum += 0.2;
     
@@ -383,9 +383,9 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       <div className="flex items-center justify-between">
                         <span className="text-xs text-slate-700">Simple Vocabulary (20%)</span>
                         <div className="flex items-center space-x-2">
-                          <Progress value={Math.max(0, 100 - (complexWordsPercentage * 5))} className="w-24 h-2" />
+                          <Progress value={Math.max(0, 100 - (complexWordsPercentage * 3.33))} className="w-24 h-2" />
                           <span className="text-xs font-medium text-slate-700 w-12 text-right">
-                            {(Math.max(0, 10 - (complexWordsPercentage / 20) * 10) * 0.2).toFixed(1)}
+                            {(Math.max(0, 10 - (complexWordsPercentage / 30) * 10) * 0.2).toFixed(1)}
                           </span>
                         </div>
                       </div>

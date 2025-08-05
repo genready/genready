@@ -60,7 +60,7 @@ const calculateReadabilityScore = (data: any): number => {
   
   // Complex Words Percentage (20% weight) - lower is better
   const complexWords = metrics.complex_words_percentage || 0;
-  const complexWordsScore = Math.max(0, 10 - (complexWords / 20) * 10); // 0% = 10, 20% = 0
+  const complexWordsScore = Math.max(0, 10 - (complexWords / 30) * 10); // 0% = 10, 30% = 0
   totalScore += complexWordsScore * 0.2;
   weightSum += 0.2;
   
