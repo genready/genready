@@ -287,7 +287,7 @@ export default function Report() {
                       </div>
                       {/* Score Legend */}
                       <div className="flex justify-center mt-4 mb-6">
-                        <div className="flex items-center space-x-6 text-xs mt-[10px] mb-[10px]">
+                        <div className="flex items-center space-x-6 text-xs mt-[20px] mb-[20px]">
                           <div className="flex items-center space-x-1">
                             <div className="w-3 h-3 bg-red-500 rounded-full"></div>
                             <span className="text-slate-600">0-49</span>
