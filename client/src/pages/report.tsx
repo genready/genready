@@ -22,10 +22,56 @@ const calculateAIContentScore = (llmData: any): number => {
   return (clarityScore + eeatScore + helpfulScore) / 3;
 };
 
+const calculateReadabilityScore = (data: any): number => {
+  if (!data?.readability_metrics) return 0;
+  
+  const metrics = data.readability_metrics;
+  let totalScore = 0;
+  let weightSum = 0;
+  
+  // Flesch Reading Ease (40% weight)
+  const fleschScore = metrics.flesch_reading_ease || 0;
+  const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 60) * 10));
+  totalScore += fleschNormalized * 0.4;
+  weightSum += 0.4;
+  
+  // Passive Voice (20% weight) - lower is better
+  const passiveVoice = metrics.passive_voice_percentage || 0;
+  const passiveScore = Math.max(0, 10 - (passiveVoice / 10) * 10); // 0% = 10, 10% = 0
+  totalScore += passiveScore * 0.2;
+  weightSum += 0.2;
+  
+  // Average Sentence Length (20% weight) - optimal is 15-20 words
+  const avgSentenceLength = metrics.avg_sentence_length || 0;
+  let sentenceLengthScore = 10;
+  if (avgSentenceLength <= 15) {
+    sentenceLengthScore = 10;
+  } else if (avgSentenceLength <= 20) {
+    sentenceLengthScore = 9;
+  } else if (avgSentenceLength <= 25) {
+    sentenceLengthScore = 7;
+  } else if (avgSentenceLength <= 30) {
+    sentenceLengthScore = 5;
+  } else {
+    sentenceLengthScore = Math.max(0, 3 - (avgSentenceLength - 30) / 10);
+  }
+  totalScore += sentenceLengthScore * 0.2;
+  weightSum += 0.2;
+  
+  // Complex Words Percentage (20% weight) - lower is better
+  const complexWords = metrics.complex_words_percentage || 0;
+  const complexWordsScore = Math.max(0, 10 - (complexWords / 20) * 10); // 0% = 10, 20% = 0
+  totalScore += complexWordsScore * 0.2;
+  weightSum += 0.2;
+  
+  // Return weighted average
+  return weightSum > 0 ? totalScore / weightSum : 0;
+};
+
 const calculateTotalAIReadinessScore = (report: any): number => {
   const crawlability = (report.deterministicData as any)?.crawlability_analysis?.overallScore || 0;
   const authority = ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10;
-  const readability = (report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0;
+  const readability = calculateReadabilityScore(report.deterministicData) * 10; // Scale to 0-100
   const content = ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10;
   
   return Math.round((crawlability + authority + readability + content) / 4);
@@ -288,11 +334,11 @@ export default function Report() {
                         </div>
                         <div className="flex flex-col items-center space-y-2">
                           <CircularProgress
-                            value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
+                            value={calculateReadabilityScore(report.deterministicData) * 10}
                             label="Readability"
                             color={
-                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 90 ? "emerald" :
-                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 50 ? "amber" :
+                              calculateReadabilityScore(report.deterministicData) * 10 >= 90 ? "emerald" :
+                              calculateReadabilityScore(report.deterministicData) * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"

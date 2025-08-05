@@ -185,9 +185,48 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
 
   const calculateReadabilityScore = (data: any): number => {
     if (!data?.readability_metrics) return 0;
-    const fleschScore = data.readability_metrics.flesch_reading_ease || 0;
-    // Convert Flesch score (0-100) to 0-10 scale, where 60+ is good
-    return Math.min(10, Math.max(0, (fleschScore / 60) * 10));
+    
+    const metrics = data.readability_metrics;
+    let totalScore = 0;
+    let weightSum = 0;
+    
+    // Flesch Reading Ease (40% weight)
+    const fleschScore = metrics.flesch_reading_ease || 0;
+    const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 60) * 10));
+    totalScore += fleschNormalized * 0.4;
+    weightSum += 0.4;
+    
+    // Passive Voice (20% weight) - lower is better
+    const passiveVoice = metrics.passive_voice_percentage || 0;
+    const passiveScore = Math.max(0, 10 - (passiveVoice / 10) * 10); // 0% = 10, 10% = 0
+    totalScore += passiveScore * 0.2;
+    weightSum += 0.2;
+    
+    // Average Sentence Length (20% weight) - optimal is 15-20 words
+    const avgSentenceLength = metrics.avg_sentence_length || 0;
+    let sentenceLengthScore = 10;
+    if (avgSentenceLength <= 15) {
+      sentenceLengthScore = 10;
+    } else if (avgSentenceLength <= 20) {
+      sentenceLengthScore = 9;
+    } else if (avgSentenceLength <= 25) {
+      sentenceLengthScore = 7;
+    } else if (avgSentenceLength <= 30) {
+      sentenceLengthScore = 5;
+    } else {
+      sentenceLengthScore = Math.max(0, 3 - (avgSentenceLength - 30) / 10);
+    }
+    totalScore += sentenceLengthScore * 0.2;
+    weightSum += 0.2;
+    
+    // Complex Words Percentage (20% weight) - lower is better
+    const complexWords = metrics.complex_words_percentage || 0;
+    const complexWordsScore = Math.max(0, 10 - (complexWords / 20) * 10); // 0% = 10, 20% = 0
+    totalScore += complexWordsScore * 0.2;
+    weightSum += 0.2;
+    
+    // Return weighted average
+    return weightSum > 0 ? totalScore / weightSum : 0;
   };
 
   const calculateStructuralScore = (data: any): number => {
@@ -291,6 +330,70 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     <p className="text-sm text-slate-700 leading-relaxed">
                       {fleschInterpretation.detailedOverview}
                     </p>
+                  </div>
+
+                  {/* Score Breakdown */}
+                  <div className="mb-6 p-4 bg-slate-50 rounded-lg">
+                    <h4 className="text-sm font-semibold text-slate-900 mb-3">Total Readability Score Breakdown</h4>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-700">Flesch Reading Ease (40%)</span>
+                        <div className="flex items-center space-x-2">
+                          <Progress value={Math.min(100, Math.max(0, (fleschScore / 60) * 100))} className="w-24 h-2" />
+                          <span className="text-xs font-medium text-slate-700 w-12 text-right">
+                            {(Math.min(10, Math.max(0, (fleschScore / 60) * 10)) * 0.4).toFixed(1)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-700">Low Passive Voice (20%)</span>
+                        <div className="flex items-center space-x-2">
+                          <Progress value={Math.max(0, 100 - (deterministicData?.readability_metrics?.passive_voice_percentage || 0) * 10)} className="w-24 h-2" />
+                          <span className="text-xs font-medium text-slate-700 w-12 text-right">
+                            {(Math.max(0, 10 - ((deterministicData?.readability_metrics?.passive_voice_percentage || 0) / 10) * 10) * 0.2).toFixed(1)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-700">Sentence Length (20%)</span>
+                        <div className="flex items-center space-x-2">
+                          <Progress 
+                            value={(() => {
+                              const len = deterministicData?.readability_metrics?.avg_sentence_length || 0;
+                              if (len <= 15) return 100;
+                              if (len <= 20) return 90;
+                              if (len <= 25) return 70;
+                              if (len <= 30) return 50;
+                              return Math.max(0, 30 - (len - 30));
+                            })()} 
+                            className="w-24 h-2" 
+                          />
+                          <span className="text-xs font-medium text-slate-700 w-12 text-right">
+                            {((() => {
+                              const len = deterministicData?.readability_metrics?.avg_sentence_length || 0;
+                              if (len <= 15) return 10;
+                              if (len <= 20) return 9;
+                              if (len <= 25) return 7;
+                              if (len <= 30) return 5;
+                              return Math.max(0, 3 - (len - 30) / 10);
+                            })() * 0.2).toFixed(1)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-700">Simple Vocabulary (20%)</span>
+                        <div className="flex items-center space-x-2">
+                          <Progress value={Math.max(0, 100 - (complexWordsPercentage * 5))} className="w-24 h-2" />
+                          <span className="text-xs font-medium text-slate-700 w-12 text-right">
+                            {(Math.max(0, 10 - (complexWordsPercentage / 20) * 10) * 0.2).toFixed(1)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="border-t pt-2 flex items-center justify-between">
+                        <span className="text-sm font-semibold text-slate-900">Total Score</span>
+                        <span className="text-sm font-bold text-primary">{(readabilityScore * 10).toFixed(1)}/100</span>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="space-y-4">
