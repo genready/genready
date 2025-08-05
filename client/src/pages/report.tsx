@@ -408,7 +408,7 @@ export default function Report() {
                     </pre>
                     
                     {/* Centered overlay button */}
-                    <div className="absolute inset-0 bg-slate-50/80 flex items-center justify-center">
+                    <div className="absolute inset-0 flex items-center justify-center bg-[#f8fafc2e]">
                       <Dialog>
                         <DialogTrigger asChild>
                           <Button variant="outline" className="flex items-center gap-2 bg-white shadow-md hover:shadow-lg">
