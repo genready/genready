@@ -272,23 +272,6 @@ export default function Report() {
               </CardContent>
             </Card>
 
-            {/* Markdown Content - Full Width */}
-            {report.markdownContent && (
-              <Card className="mb-8">
-                <CardContent className="p-6">
-                  <h3 className="text-lg font-semibold text-slate-900 mb-4">Page Content (Markdown)</h3>
-                  <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-y-auto">
-                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
-                      {report.markdownContent}
-                    </pre>
-                  </div>
-                  <p className="text-sm text-slate-600 mt-3">
-                    {report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content converted to markdown format for AI analysis
-                  </p>
-                </CardContent>
-              </Card>
-            )}
-
             {/* AI Readiness Status and Progress Indicators */}
             <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
               {/* AI Readiness Status */}
@@ -354,6 +337,23 @@ export default function Report() {
                 </div>
               </div>
             </div>
+
+            {/* How AI sees your site */}
+            {report.markdownContent && (
+              <Card className="mb-8">
+                <CardContent className="p-6">
+                  <h3 className="text-lg font-semibold text-slate-900 mb-4">How AI sees your site</h3>
+                  <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
+                      {report.markdownContent}
+                    </pre>
+                  </div>
+                  <p className="text-sm text-slate-600 mt-3">
+                    {report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content converted to markdown format for AI analysis
+                  </p>
+                </CardContent>
+              </Card>
+            )}
 
             <AnalysisResults report={report} />
           </>
