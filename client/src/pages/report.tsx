@@ -8,6 +8,7 @@ import { AIView } from "@/components/ai-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
+import { Card, CardContent } from "@/components/ui/card";
 import { Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -19,6 +20,22 @@ const calculateAIContentScore = (llmData: any): number => {
   const eeatScore = llmData.llm_eeat_assessment?.overall_score || 0;
   const helpfulScore = llmData.llm_helpful_content_assessment?.score || 0;
   return (clarityScore + eeatScore + helpfulScore) / 3;
+};
+
+const calculateTotalAIReadinessScore = (report: any): number => {
+  const crawlability = (report.deterministicData as any)?.crawlability_analysis?.overallScore || 0;
+  const authority = ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10;
+  const readability = (report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0;
+  const content = ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10;
+  
+  return Math.round((crawlability + authority + readability + content) / 4);
+};
+
+const getReadinessDescription = (score: number): { text: string; color: string } => {
+  if (score >= 80) return { text: "Pass", color: "text-emerald-600" };
+  if (score >= 60) return { text: "Fair", color: "text-amber-600" };
+  if (score >= 40) return { text: "Poor", color: "text-orange-600" };
+  return { text: "Fail", color: "text-red-600" };
 };
 
 export default function Report() {
@@ -197,10 +214,70 @@ export default function Report() {
               </div>
             </div>
 
-            {/* AI View - Side-by-side screenshot and markdown */}
-            <div className="mb-8">
-              <AIView report={report} />
-            </div>
+            {/* AI Readiness Score and Screenshot Card */}
+            <Card className="mb-8">
+              <CardContent className="p-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Left side - AI Readiness Score */}
+                  <div className="flex flex-col justify-center">
+                    <h3 className="text-lg font-semibold text-slate-900 mb-4">AI Readiness Score</h3>
+                    <div className="text-center">
+                      <div className="text-6xl font-bold mb-2">
+                        {calculateTotalAIReadinessScore(report)}
+                      </div>
+                      <div className={`text-2xl font-semibold ${getReadinessDescription(calculateTotalAIReadinessScore(report)).color}`}>
+                        {getReadinessDescription(calculateTotalAIReadinessScore(report)).text}
+                      </div>
+                      <p className="text-sm text-slate-600 mt-4">
+                        Based on Crawlability, Authority, Readability, and Content scores
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Right side - Screenshot */}
+                  <div className="flex flex-col">
+                    <h3 className="text-lg font-semibold text-slate-900 mb-4">Website Screenshot</h3>
+                    <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50" style={{ height: '300px' }}>
+                      {report.screenshotData ? (
+                        <div className="h-full flex items-center justify-center p-4">
+                          <img
+                            src={report.screenshotData}
+                            alt={`Screenshot of ${report.url}`}
+                            className="max-w-full max-h-full object-contain rounded border border-slate-200 shadow-sm"
+                          />
+                        </div>
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-slate-500">
+                          <div className="text-center">
+                            <p className="text-sm">Screenshot not available</p>
+                            <p className="text-xs text-slate-400 mt-1">
+                              Screenshot capture may have failed during analysis
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Markdown Content - Full Width */}
+            {report.markdownContent && (
+              <Card className="mb-8">
+                <CardContent className="p-6">
+                  <h3 className="text-lg font-semibold text-slate-900 mb-4">Page Content (Markdown)</h3>
+                  <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
+                      {report.markdownContent}
+                    </pre>
+                  </div>
+                  <p className="text-sm text-slate-600 mt-3">
+                    {report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content converted to markdown format for AI analysis
+                  </p>
+                </CardContent>
+              </Card>
+            )}
 
             {/* AI Readiness Status and Progress Indicators */}
             <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">

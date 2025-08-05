@@ -270,46 +270,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                 )}
               </div>
             </div>
-
-            {/* Markdown Content Section */}
-            {report.markdownContent && (
-              <div className="mt-6 pt-4 border-t border-slate-200">
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-medium text-slate-900">Page Content (Markdown)</h4>
-                  <Dialog>
-                    <DialogTrigger asChild>
-                      <Button variant="outline" size="sm" className="flex items-center space-x-2">
-                        <FileText className="w-4 h-4" />
-                        <span>View Markdown</span>
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-w-4xl h-[80vh]" aria-describedby="markdown-content-description">
-                      <DialogHeader>
-                        <DialogTitle>Page Content as Markdown</DialogTitle>
-                        <p id="markdown-content-description" className="text-sm text-muted-foreground">
-                          HTML content converted to markdown format for analysis
-                        </p>
-                      </DialogHeader>
-                      <div className="flex-1 overflow-hidden">
-                        <ScrollArea className="h-full pr-4">
-                          <pre className="text-sm whitespace-pre-wrap font-mono bg-slate-50 dark:bg-slate-800 p-4 rounded-lg" style={{ color: '#fff' }}>
-                            {report.markdownContent}
-                          </pre>
-                        </ScrollArea>
-                      </div>
-                    </DialogContent>
-                  </Dialog>
-                </div>
-                <div className="p-3 bg-slate-50 rounded-lg">
-                  <p className="text-xs text-slate-600 mb-2">
-                    Content converted to markdown format for AI analysis
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Click "View Markdown" to see full content
-                  </p>
-                </div>
-              </div>
-            )}
           </CardContent>
         </Card>
 
