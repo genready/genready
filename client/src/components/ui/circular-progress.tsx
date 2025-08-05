@@ -78,7 +78,6 @@ export function CircularProgress({
           </span>
         </div>
       </div>
-      <span className="text-sm font-medium text-slate-700 text-center">{label}</span>
     </div>
   );
 }
