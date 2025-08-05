@@ -6,6 +6,7 @@ interface CircularProgressProps {
   className?: string;
   size?: "sm" | "md" | "lg" | "xl";
   color?: "emerald" | "blue" | "amber" | "violet" | "orange" | "red";
+  showLabel?: boolean;
 }
 
 const sizeClasses = {
@@ -38,7 +39,8 @@ export function CircularProgress({
   label, 
   className, 
   size = "md",
-  color = "emerald"
+  color = "emerald",
+  showLabel = true
 }: CircularProgressProps) {
   const percentage = Math.min(100, Math.max(0, value));
   const circumference = 2 * Math.PI * 45; // radius of 45
@@ -78,6 +80,9 @@ export function CircularProgress({
           </span>
         </div>
       </div>
+      {showLabel && (
+        <span className="text-sm font-medium text-slate-700 text-center">{label}</span>
+      )}
     </div>
   );
 }
