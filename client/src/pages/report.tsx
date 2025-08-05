@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
-import { Search } from "lucide-react";
+import { Search, ChevronDown, ChevronUp } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 // Helper functions for calculating scores
@@ -88,6 +88,7 @@ export default function Report() {
   const { jobId } = useParams();
   const [urlInput, setUrlInput] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isMarkdownExpanded, setIsMarkdownExpanded] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   
@@ -398,14 +399,41 @@ export default function Report() {
             {report.markdownContent && (
               <Card className="mb-8">
                 <CardContent className="p-6">
-                  <h3 className="text-lg font-semibold text-slate-900 mb-4">How AI sees your site</h3>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-semibold text-slate-900">How AI sees your site</h3>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsMarkdownExpanded(!isMarkdownExpanded)}
+                      className="flex items-center gap-2"
+                    >
+                      {isMarkdownExpanded ? (
+                        <>
+                          <ChevronUp className="h-4 w-4" />
+                          Hide Details
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-4 w-4" />
+                          Show Details
+                        </>
+                      )}
+                    </Button>
+                  </div>
                   <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-y-auto">
                     <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
-                      {report.markdownContent}
+                      {isMarkdownExpanded 
+                        ? report.markdownContent 
+                        : report.markdownContent.split('\n').slice(0, 10).join('\n') + 
+                          (report.markdownContent.split('\n').length > 10 ? '\n...' : '')
+                      }
                     </pre>
                   </div>
                   <p className="text-sm text-slate-600 mt-3">
-                    {report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content converted to markdown format for AI analysis
+                    {isMarkdownExpanded 
+                      ? `${report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content converted to markdown format for AI analysis`
+                      : `Showing ${Math.min(10, report.markdownContent.split('\n').length)} of ${report.markdownContent.split('\n').length} lines • ${report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words total`
+                    }
                   </p>
                 </CardContent>
               </Card>
