@@ -388,6 +388,17 @@ function calculateReadabilityMetrics(text: string) {
   const avgSentenceLength = words.length / sentences.length;
   const avgSyllablesPerWord = syllables / words.length;
   
+  // Debug logging to understand the calculations
+  console.log('Readability Debug:', {
+    textLength: text.length,
+    sentenceCount: sentences.length,
+    wordCount: words.length,
+    totalSyllables: syllables,
+    avgSentenceLength: avgSentenceLength.toFixed(2),
+    avgSyllablesPerWord: avgSyllablesPerWord.toFixed(3),
+    sampleWords: words.slice(0, 10).map(w => ({ word: w, syllables: countSyllables(w) }))
+  });
+  
   // Flesch Reading Ease - ensure reasonable bounds
   let fleschScore = 206.835 - (1.015 * avgSentenceLength) - (84.6 * avgSyllablesPerWord);
   
@@ -426,119 +437,60 @@ function countSyllables(word: string): number {
   // Handle single letter words
   if (word.length === 1) return 1;
   
-  // Special cases for very short words with known syllable counts
-  const shortWordExceptions: Record<string, number> = {
-    // One syllable
-    'a': 1, 'i': 1, 'the': 1, 'to': 1, 'be': 1, 'do': 1, 'go': 1, 'me': 1, 'we': 1, 'he': 1, 'she': 1,
-    'was': 1, 'for': 1, 'and': 1, 'but': 1, 'can': 1, 'had': 1, 'his': 1,
-    'her': 1, 'how': 1, 'now': 1, 'our': 1, 'out': 1, 'day': 1, 'get': 1, 'has': 1, 'him': 1, 'old': 1,
-    'see': 1, 'two': 1, 'way': 1, 'who': 1, 'boy': 1, 'did': 1, 'its': 1, 'let': 1, 'put': 1, 'say': 1,
-    'too': 1, 'use': 1, 'may': 1, 'new': 1, 'own': 1, 'one': 1, 'all': 1, 'man': 1, 'not': 1,
-    // Two syllables
-    'you': 1, 'are': 2, 'any': 2, 'many': 2, 'very': 2, 'over': 2, 'only': 2, 'being': 2,
-    'after': 2, 'other': 2, 'little': 2, 'under': 2, 'never': 2, 'also': 2, 'into': 2
+  // Remove non-letters
+  word = word.replace(/[^a-z]/g, '');
+  
+  // Special cases - common words with known syllable counts
+  const exceptions: Record<string, number> = {
+    // Single syllable words that might be miscounted
+    'the': 1, 'be': 1, 'to': 1, 'of': 1, 'and': 1, 'a': 1, 'in': 1, 'that': 1,
+    'have': 1, 'i': 1, 'it': 1, 'for': 1, 'not': 1, 'on': 1, 'with': 1, 'he': 1,
+    'as': 1, 'you': 1, 'do': 1, 'at': 1, 'this': 1, 'but': 1, 'his': 1, 'by': 1,
+    'from': 1, 'they': 1, 'we': 1, 'say': 1, 'her': 1, 'she': 1, 'or': 1, 'will': 1,
+    'my': 1, 'one': 1, 'all': 1, 'would': 1, 'there': 1, 'their': 1, 'what': 1,
+    'so': 1, 'up': 1, 'out': 1, 'if': 1, 'who': 1, 'get': 1, 'which': 1, 'go': 1,
+    'me': 1, 'when': 1, 'make': 1, 'can': 1, 'like': 1, 'no': 1, 'just': 1,
+    'him': 1, 'know': 1, 'take': 1, 'could': 1, 'them': 1, 'see': 1, 'time': 1,
+    'than': 1, 'now': 1, 'been': 1, 'has': 1, 'had': 1, 'were': 1, 'was': 1,
+    'are': 1, 'our': 1, 'new': 1, 'some': 1, 'way': 1, 'may': 1, 'part': 1,
+    // Two syllable words
+    'people': 2, 'into': 2, 'year': 2, 'your': 2, 'very': 2, 'after': 2,
+    'only': 2, 'over': 2, 'also': 2, 'other': 2, 'being': 2, 'because': 2,
+    'before': 2, 'between': 2, 'under': 2, 'never': 2, 'number': 2,
+    'against': 2, 'without': 2, 'during': 2, 'again': 2,
+    // Three syllable words
+    'however': 3, 'another': 3, 'following': 3, 'together': 3, 'important': 3,
+    'different': 3, 'several': 3, 'national': 3, 'possible': 3, 'general': 3
   };
   
-  if (shortWordExceptions.hasOwnProperty(word)) {
-    return shortWordExceptions[word];
+  if (exceptions.hasOwnProperty(word)) {
+    return exceptions[word];
   }
   
-  // Clone the original word for suffix checking
-  const originalWord = word;
-  
-  // Count vowel groups before any modifications
-  let syllableCount = 0;
-  let previousWasVowel = false;
-  
-  // First pass: count basic vowel groups
-  for (let i = 0; i < word.length; i++) {
-    const char = word[i];
-    const isVowel = /[aeiouy]/i.test(char);
-    
-    if (isVowel && !previousWasVowel) {
-      syllableCount++;
-    }
-    
-    previousWasVowel = isVowel;
-  }
-  
-  // Adjust for silent e at the end (but not in words like "the", "be")
-  if (word.length > 3 && word.endsWith('e') && !word.endsWith('le')) {
-    // Check if the e is likely silent
-    if (word.match(/[^aeiou]e$/i) && !word.match(/[aeiou]{2,}e$/i)) {
-      syllableCount--;
-    }
-  }
-  
-  // Add syllables for specific suffixes that create syllables
-  // -ed only adds a syllable after d or t
-  if (originalWord.match(/[dt]ed$/i)) {
-    syllableCount++;
-  }
-  
-  // -es adds a syllable after s, x, z, ch, sh
-  if (originalWord.match(/(?:[sxz]|[cs]h)es$/i)) {
-    syllableCount++;
-  }
-  
-  // -le at end of word usually forms a syllable (table, simple, little)
-  if (originalWord.endsWith('le') && word.length > 2) {
-    // If we haven't already counted this as a vowel group
-    if (!originalWord.match(/[aeiou]le$/i)) {
-      syllableCount++;
-    }
-  }
-  
-  // -y at end acts as a vowel if preceded by consonant
-  if (originalWord.match(/[^aeiou]y$/i)) {
-    // Only add if we haven't already counted it
-    const beforeY = originalWord.slice(0, -1);
-    const yGroupCounted = beforeY.match(/[aeiou]$/i);
-    if (!yGroupCounted) {
-      syllableCount++;
-    }
-  }
-  
-  // Special patterns that often indicate extra syllables
-  // -tion, -sion always form syllables
-  if (originalWord.match(/t(ion|ious)$/i) || originalWord.match(/s(ion|ious)$/i)) {
-    // These usually result in 2 syllables for the suffix
-    const baseCount = countVowelGroups(originalWord.replace(/[ts](ion|ious)$/i, ''));
-    syllableCount = Math.max(syllableCount, baseCount + 2);
-  }
-  
-  // -eous, -ious are usually 2 syllables
-  if (originalWord.match(/[^ts](eous|ious)$/i)) {
-    const baseCount = countVowelGroups(originalWord.replace(/(eous|ious)$/i, ''));
-    syllableCount = Math.max(syllableCount, baseCount + 2);
-  }
-  
-  // -ia, -io at end usually count as 2 syllables
-  if (originalWord.match(/[^aeiou](ia|io)$/i)) {
-    syllableCount++;
-  }
-  
-  // Minimum of 1 syllable per word
-  return Math.max(1, syllableCount);
-}
-
-// Helper function to count vowel groups
-function countVowelGroups(word: string): number {
+  // Count vowel groups using a simple algorithm
   let count = 0;
   let previousWasVowel = false;
   
   for (let i = 0; i < word.length; i++) {
-    const char = word[i];
-    const isVowel = /[aeiouy]/i.test(char);
-    
+    const isVowel = /[aeiouy]/.test(word[i]);
     if (isVowel && !previousWasVowel) {
       count++;
     }
-    
     previousWasVowel = isVowel;
   }
   
-  return count;
+  // Adjust for silent e
+  if (word.length > 2 && word.endsWith('e')) {
+    count--;
+  }
+  
+  // Adjust for certain word endings
+  if (word.endsWith('le') && word.length > 2 && !/[aeiou]le$/.test(word)) {
+    count++;
+  }
+  
+  // Ensure at least 1 syllable
+  return Math.max(1, count);
 }
 
 function estimatePassiveVoice(text: string): number {
