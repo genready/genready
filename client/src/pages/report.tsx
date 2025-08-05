@@ -236,6 +236,7 @@ export default function Report() {
                             "red"
                           }
                           size="xl"
+                          showLabel={false}
                         />
                       </div>
                       <p className="text-sm text-slate-600 mt-4 mb-6">
