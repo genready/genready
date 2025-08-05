@@ -393,96 +393,52 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                         
                         // Flesch Reading Ease suggestions
                         if (fleschScore < 30) {
-                          suggestions.push({
-                            priority: 'high',
-                            text: 'Content is very difficult to read. Break down complex sentences and use simpler words.',
-                            icon: '🔴'
-                          });
+                          suggestions.push('Content is very difficult to read. Break down complex sentences and use simpler words.');
                         } else if (fleschScore < 60) {
-                          suggestions.push({
-                            priority: 'medium',
-                            text: 'Simplify sentence structure and reduce technical jargon to improve readability.',
-                            icon: '🟡'
-                          });
+                          suggestions.push('Simplify sentence structure and reduce technical jargon to improve readability.');
                         }
                         
                         // Passive voice suggestions
                         const passiveVoice = deterministicData?.readability_metrics?.passive_voice_percentage || 0;
                         if (passiveVoice > 20) {
-                          suggestions.push({
-                            priority: 'high',
-                            text: `Reduce passive voice (currently ${passiveVoice.toFixed(1)}%). Use active voice: "We recommend" instead of "It is recommended".`,
-                            icon: '🔴'
-                          });
+                          suggestions.push(`Reduce passive voice (currently ${passiveVoice.toFixed(1)}%). Use active voice: "We recommend" instead of "It is recommended".`);
                         } else if (passiveVoice > 10) {
-                          suggestions.push({
-                            priority: 'medium',
-                            text: `Consider reducing passive voice usage (currently ${passiveVoice.toFixed(1)}%) for clearer communication.`,
-                            icon: '🟡'
-                          });
+                          suggestions.push(`Consider reducing passive voice usage (currently ${passiveVoice.toFixed(1)}%) for clearer communication.`);
                         }
                         
                         // Sentence length suggestions
                         const avgSentenceLength = deterministicData?.readability_metrics?.avg_sentence_length || 0;
                         if (avgSentenceLength > 30) {
-                          suggestions.push({
-                            priority: 'high',
-                            text: `Break up long sentences (currently ${avgSentenceLength.toFixed(1)} words average). Aim for 15-20 words per sentence.`,
-                            icon: '🔴'
-                          });
+                          suggestions.push(`Break up long sentences (currently ${avgSentenceLength.toFixed(1)} words average). Aim for 15-20 words per sentence.`);
                         } else if (avgSentenceLength > 20) {
-                          suggestions.push({
-                            priority: 'medium',
-                            text: `Shorten some sentences (currently ${avgSentenceLength.toFixed(1)} words average) for better flow.`,
-                            icon: '🟡'
-                          });
+                          suggestions.push(`Shorten some sentences (currently ${avgSentenceLength.toFixed(1)} words average) for better flow.`);
                         }
                         
                         // Complex words suggestions
                         if (complexWordsPercentage > 25) {
-                          suggestions.push({
-                            priority: 'high',
-                            text: `Reduce complex vocabulary (currently ${complexWordsPercentage.toFixed(1)}%). Replace technical terms with simpler alternatives.`,
-                            icon: '🔴'
-                          });
+                          suggestions.push(`Reduce complex vocabulary (currently ${complexWordsPercentage.toFixed(1)}%). Replace technical terms with simpler alternatives.`);
                         } else if (complexWordsPercentage > 15) {
-                          suggestions.push({
-                            priority: 'medium',
-                            text: `Consider simplifying some vocabulary (currently ${complexWordsPercentage.toFixed(1)}% complex words).`,
-                            icon: '🟡'
-                          });
+                          suggestions.push(`Consider simplifying some vocabulary (currently ${complexWordsPercentage.toFixed(1)}% complex words).`);
                         }
                         
                         // Grade level suggestions
                         if (gradeLevel > 12) {
-                          suggestions.push({
-                            priority: 'high',
-                            text: `Content requires college-level reading (Grade ${gradeLevel.toFixed(1)}). Simplify for broader audience appeal.`,
-                            icon: '🔴'
-                          });
+                          suggestions.push(`Content requires college-level reading (Grade ${gradeLevel.toFixed(1)}). Simplify for broader audience appeal.`);
                         } else if (gradeLevel > 8) {
-                          suggestions.push({
-                            priority: 'medium',
-                            text: `Consider lowering reading level (currently Grade ${gradeLevel.toFixed(1)}) for wider accessibility.`,
-                            icon: '🟡'
-                          });
+                          suggestions.push(`Consider lowering reading level (currently Grade ${gradeLevel.toFixed(1)}) for wider accessibility.`);
                         }
                         
                         // If no major issues, provide general improvements
                         if (suggestions.length === 0) {
-                          suggestions.push({
-                            priority: 'low',
-                            text: 'Good readability overall! Consider adding more headings and bullet points to break up text visually.',
-                            icon: '🟢'
-                          });
+                          suggestions.push('Good readability overall! Consider adding more headings and bullet points to break up text visually.');
                         }
                         
                         return suggestions.slice(0, 4).map((suggestion, index) => (
                           <div key={index} className="flex items-start space-x-3">
-                            <span className="text-sm">{suggestion.icon}</span>
+                            <div className="w-2 h-2 bg-slate-400 rounded-full mt-2"></div>
                             <div className="flex-1">
                               <p className="text-sm text-slate-700 leading-relaxed">
-                                {suggestion.text}
+                                {suggestion}
                               </p>
                             </div>
                           </div>
