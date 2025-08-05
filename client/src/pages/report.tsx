@@ -238,9 +238,73 @@ export default function Report() {
                           size="xl"
                         />
                       </div>
-                      <p className="text-sm text-slate-600 mt-4">
+                      <p className="text-sm text-slate-600 mt-4 mb-6">
                         Based on Crawlability, Authority, Readability, and Content scores
                       </p>
+                      
+                      {/* 4 AI readiness indicators */}
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div className="flex flex-col items-center space-y-2">
+                          <CircularProgress
+                            value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
+                            label="Crawlability"
+                            color={
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 80 ? "emerald" :
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 60 ? "amber" :
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 40 ? "orange" :
+                              "red"
+                            }
+                            size="xs"
+                            showLabel={false}
+                          />
+                          <span className="text-xs font-medium text-slate-700 text-center">Crawlability</span>
+                        </div>
+                        <div className="flex flex-col items-center space-y-2">
+                          <CircularProgress
+                            value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
+                            label="Authority"
+                            color={
+                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 80 ? "emerald" :
+                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 60 ? "amber" :
+                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 40 ? "orange" :
+                              "red"
+                            }
+                            size="xs"
+                            showLabel={false}
+                          />
+                          <span className="text-xs font-medium text-slate-700 text-center">Authority</span>
+                        </div>
+                        <div className="flex flex-col items-center space-y-2">
+                          <CircularProgress
+                            value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
+                            label="Readability"
+                            color={
+                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 80 ? "emerald" :
+                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 60 ? "amber" :
+                              ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 40 ? "orange" :
+                              "red"
+                            }
+                            size="xs"
+                            showLabel={false}
+                          />
+                          <span className="text-xs font-medium text-slate-700 text-center">Readability</span>
+                        </div>
+                        <div className="flex flex-col items-center space-y-2">
+                          <CircularProgress
+                            value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
+                            label="Content"
+                            color={
+                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 80 ? "emerald" :
+                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 60 ? "amber" :
+                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 40 ? "orange" :
+                              "red"
+                            }
+                            size="xs"
+                            showLabel={false}
+                          />
+                          <span className="text-xs font-medium text-slate-700 text-center">Content</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
@@ -272,87 +336,7 @@ export default function Report() {
               </CardContent>
             </Card>
 
-            {/* AI Readiness Status and Progress Indicators */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
-              {/* AI Readiness Status */}
-              <div className="mb-6">
-                <span className="text-lg font-medium text-slate-900">
-                  AI readiness: <span className={`font-semibold ${
-                    (report.finalScores as any)?.overall_score >= 8 ? 'text-emerald-600' :
-                    (report.finalScores as any)?.overall_score >= 6 ? 'text-amber-600' : 'text-red-600'
-                  }`}>
-                    {(report.finalScores as any)?.overall_score >= 8 ? 'Ready' :
-                     (report.finalScores as any)?.overall_score >= 6 ? 'Needs improvement' : 'Failed'}
-                  </span>
-                </span>
-              </div>
 
-              {/* Circular Progress Indicators */}
-              <div className="flex justify-center">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-8 max-w-3xl mx-auto">
-                  <div className="flex flex-col items-center space-y-2">
-                    <CircularProgress
-                      value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
-                      label="Crawlability"
-                      color={
-                        ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 80 ? "emerald" :
-                        ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 60 ? "amber" :
-                        ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 40 ? "orange" :
-                        "red"
-                      }
-                      size="md"
-                      showLabel={false}
-                    />
-                    <span className="text-sm font-medium text-slate-700 text-center">Crawlability</span>
-                  </div>
-                  <div className="flex flex-col items-center space-y-2">
-                    <CircularProgress
-                      value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
-                      label="Authority"
-                      color={
-                        ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 80 ? "emerald" :
-                        ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 60 ? "amber" :
-                        ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 40 ? "orange" :
-                        "red"
-                      }
-                      size="md"
-                      showLabel={false}
-                    />
-                    <span className="text-sm font-medium text-slate-700 text-center">Authority</span>
-                  </div>
-                  <div className="flex flex-col items-center space-y-2">
-                    <CircularProgress
-                      value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
-                      label="Readability"
-                      color={
-                        ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 80 ? "emerald" :
-                        ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 60 ? "amber" :
-                        ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 40 ? "orange" :
-                        "red"
-                      }
-                      size="md"
-                      showLabel={false}
-                    />
-                    <span className="text-sm font-medium text-slate-700 text-center">Readability</span>
-                  </div>
-                  <div className="flex flex-col items-center space-y-2">
-                    <CircularProgress
-                      value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
-                      label="Content"
-                      color={
-                        ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 80 ? "emerald" :
-                        ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 60 ? "amber" :
-                        ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 40 ? "orange" :
-                        "red"
-                      }
-                      size="md"
-                      showLabel={false}
-                    />
-                    <span className="text-sm font-medium text-slate-700 text-center">Content</span>
-                  </div>
-                </div>
-              </div>
-            </div>
 
             {/* How AI sees your site */}
             {report.markdownContent && (

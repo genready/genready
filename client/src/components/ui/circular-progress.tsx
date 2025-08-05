@@ -4,12 +4,13 @@ interface CircularProgressProps {
   value: number;
   label: string;
   className?: string;
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
   color?: "emerald" | "blue" | "amber" | "violet" | "orange" | "red";
   showLabel?: boolean;
 }
 
 const sizeClasses = {
+  xs: "w-12 h-12",
   sm: "w-16 h-16",
   md: "w-20 h-20", 
   lg: "w-40 h-40",
@@ -73,7 +74,11 @@ export function CircularProgress({
         <div className="absolute inset-0 flex items-center justify-center">
           <span className={cn(
             "font-bold", 
-            size === "xl" ? "text-3xl" : size === "lg" ? "text-2xl" : size === "md" ? "text-lg" : "text-base",
+            size === "xl" ? "text-3xl" : 
+            size === "lg" ? "text-2xl" : 
+            size === "md" ? "text-lg" : 
+            size === "sm" ? "text-base" : 
+            "text-sm",
             colorClasses[color]
           )}>
             {Math.round(value)}
