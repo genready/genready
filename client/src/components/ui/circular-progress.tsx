@@ -4,14 +4,15 @@ interface CircularProgressProps {
   value: number;
   label: string;
   className?: string;
-  size?: "sm" | "md" | "lg";
-  color?: "emerald" | "blue" | "amber" | "violet";
+  size?: "sm" | "md" | "lg" | "xl";
+  color?: "emerald" | "blue" | "amber" | "violet" | "orange" | "red";
 }
 
 const sizeClasses = {
   sm: "w-16 h-16",
   md: "w-20 h-20", 
   lg: "w-40 h-40",
+  xl: "w-48 h-48",
 };
 
 const colorClasses = {
@@ -19,6 +20,8 @@ const colorClasses = {
   blue: "text-blue-600",
   amber: "text-amber-600",
   violet: "text-violet-600",
+  orange: "text-orange-600",
+  red: "text-red-600",
 };
 
 const progressColorClasses = {
@@ -26,6 +29,8 @@ const progressColorClasses = {
   blue: "border-blue-600",
   amber: "border-amber-600",
   violet: "border-violet-600",
+  orange: "border-orange-600",
+  red: "border-red-600",
 };
 
 export function CircularProgress({ 
@@ -52,7 +57,10 @@ export function CircularProgress({
             background: `conic-gradient(${
               color === 'emerald' ? '#059669' :
               color === 'blue' ? '#2563eb' :
-              color === 'amber' ? '#d97706' : '#7c3aed'
+              color === 'amber' ? '#d97706' :
+              color === 'violet' ? '#7c3aed' :
+              color === 'orange' ? '#ea580c' :
+              '#dc2626'
             } ${percentage * 3.6}deg, #e2e8f0 0deg)`,
             mask: 'radial-gradient(closest-side, transparent 79%, black 80%)',
             WebkitMask: 'radial-gradient(closest-side, transparent 79%, black 80%)'
@@ -63,7 +71,7 @@ export function CircularProgress({
         <div className="absolute inset-0 flex items-center justify-center">
           <span className={cn(
             "font-bold", 
-            size === "lg" ? "text-2xl" : size === "md" ? "text-lg" : "text-base",
+            size === "xl" ? "text-3xl" : size === "lg" ? "text-2xl" : size === "md" ? "text-lg" : "text-base",
             colorClasses[color]
           )}>
             {Math.round(value)}

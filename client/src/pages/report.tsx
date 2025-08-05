@@ -222,8 +222,18 @@ export default function Report() {
                   <div className="flex flex-col justify-center">
                     <h3 className="text-lg font-semibold text-slate-900 mb-4">AI Readiness Score</h3>
                     <div className="text-center">
-                      <div className="text-6xl font-bold mb-2">
-                        {calculateTotalAIReadinessScore(report)}
+                      <div className="flex justify-center mb-4">
+                        <CircularProgress
+                          value={calculateTotalAIReadinessScore(report)}
+                          label={calculateTotalAIReadinessScore(report).toString()}
+                          color={
+                            calculateTotalAIReadinessScore(report) >= 80 ? "emerald" :
+                            calculateTotalAIReadinessScore(report) >= 60 ? "amber" :
+                            calculateTotalAIReadinessScore(report) >= 40 ? "orange" :
+                            "red"
+                          }
+                          size="xl"
+                        />
                       </div>
                       <div className={`text-2xl font-semibold ${getReadinessDescription(calculateTotalAIReadinessScore(report)).color}`}>
                         {getReadinessDescription(calculateTotalAIReadinessScore(report)).text}
@@ -300,25 +310,45 @@ export default function Report() {
                   <CircularProgress
                     value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
                     label="Crawlability"
-                    color="emerald"
+                    color={
+                      ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 80 ? "emerald" :
+                      ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 60 ? "amber" :
+                      ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 40 ? "orange" :
+                      "red"
+                    }
                     size="lg"
                   />
                   <CircularProgress
                     value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
                     label="Authority"
-                    color="emerald"
+                    color={
+                      ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 80 ? "emerald" :
+                      ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 60 ? "amber" :
+                      ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 40 ? "orange" :
+                      "red"
+                    }
                     size="lg"
                   />
                   <CircularProgress
                     value={((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0)}
                     label="Readability"
-                    color="emerald"
+                    color={
+                      ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 80 ? "emerald" :
+                      ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 60 ? "amber" :
+                      ((report.deterministicData as any)?.readability_metrics?.flesch_reading_ease || 0) >= 40 ? "orange" :
+                      "red"
+                    }
                     size="lg"
                   />
                   <CircularProgress
                     value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
                     label="Content"
-                    color="amber"
+                    color={
+                      ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 80 ? "emerald" :
+                      ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 60 ? "amber" :
+                      ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 40 ? "orange" :
+                      "red"
+                    }
                     size="lg"
                   />
                 </div>
