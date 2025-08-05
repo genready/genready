@@ -408,50 +408,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     </div>
                   </div>
 
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-700">Average Sentence Length</span>
-                      <div className="text-right">
-                        <span className="text-sm font-medium">
-                          {(deterministicData?.readability_metrics?.avg_sentence_length || 0).toFixed(1)} words
-                        </span>
-                        <p className="text-xs text-slate-500">
-                          {(deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 15 ? "Good - concise sentences" : 
-                           (deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 20 ? "Moderate length" : 
-                           "Long - consider shorter sentences"}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-700">Complex Words</span>
-                      <div className="text-right">
-                        <span className="text-sm font-medium">
-                          {complexWordsPercentage.toFixed(1)}%
-                        </span>
-                        <div className="mt-1">
-                          <Badge variant="outline" className={`${complexityInterpretation.color} border-current text-xs`}>
-                            {complexityInterpretation.level}
-                          </Badge>
-                          <p className="text-xs text-slate-500 mt-1">{complexityInterpretation.description}</p>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-700">Passive Voice</span>
-                      <div className="text-right">
-                        <span className="text-sm font-medium">
-                          {(deterministicData?.readability_metrics?.passive_voice_percentage || 0).toFixed(1)}%
-                        </span>
-                        <p className="text-xs text-slate-500">
-                          {(deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 10 ? "Excellent - mostly active voice" :
-                           (deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 20 ? "Good balance" :
-                           "High - consider more active voice"}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+
                   
                   {/* Link to view extracted text */}
                   <div className="mt-6 pt-4 border-t border-slate-200">
