@@ -265,7 +265,7 @@ export default function Report() {
               <CardContent className="p-6">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Left side - AI Readiness Score */}
-                  <div className="flex flex-col justify-center">
+                  <div className="flex flex-col">
                     <h3 className="text-lg font-semibold text-slate-900 mb-4">
                       AI Readiness Score: <span className={getReadinessDescription(calculateTotalAIReadinessScore(report)).color}>
                         {getReadinessDescription(calculateTotalAIReadinessScore(report)).text}
