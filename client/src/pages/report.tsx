@@ -368,7 +368,7 @@ export default function Report() {
                   {/* Right side - Screenshot */}
                   <div className="flex flex-col">
                     <h3 className="text-lg font-semibold text-slate-900 mb-4">Website Screenshot</h3>
-                    <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50" style={{ height: '300px' }}>
+                    <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50" style={{ height: '400px' }}>
                       {report.screenshotData ? (
                         <div className="h-full flex items-center justify-center p-4">
                           <img
