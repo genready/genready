@@ -366,12 +366,12 @@ function calculateReadabilityMetrics(text: string) {
     .map(s => s.replace(/<!DOT!>/g, '.').trim())
     .filter(s => s.length > 3);
   
-  // Better word extraction - exclude numbers and single characters
+  // Better word extraction - include all valid words
   const words = text
     .toLowerCase()
     .replace(/[^\w\s'-]/g, ' ')
     .split(/\s+/)
-    .filter(word => word.length > 0 && /[a-z]/.test(word) && word.length > 1);
+    .filter(word => word.length > 0 && /[a-z]/i.test(word));
   
   if (sentences.length === 0 || words.length === 0) {
     return {
@@ -423,53 +423,107 @@ function countSyllables(word: string): number {
   
   word = word.toLowerCase().trim();
   
-  // Handle single letter words
-  if (word.length === 1) return 1;
+  // Remove apostrophes but keep the word intact (e.g., "don't" -> "dont")
+  word = word.replace(/'/g, '');
   
-  // Special cases for very short words
-  if (word.length <= 3) {
-    const shortWordExceptions: Record<string, number> = {
-      'a': 1, 'i': 1, 'the': 1, 'to': 1, 'be': 1, 'do': 1, 'go': 1, 'me': 1, 'we': 1, 'he': 1, 'she': 1,
-      'you': 1, 'are': 1, 'was': 1, 'for': 1, 'and': 1, 'but': 1, 'can': 1, 'had': 1, 'his': 1,
-      'her': 1, 'how': 1, 'now': 1, 'our': 1, 'out': 1, 'day': 1, 'get': 1, 'has': 1, 'him': 1, 'old': 1,
-      'see': 1, 'two': 1, 'way': 1, 'who': 1, 'boy': 1, 'did': 1, 'its': 1, 'let': 1, 'put': 1, 'say': 1,
-      'too': 1, 'use': 1
-    };
-    return shortWordExceptions[word] || 1;
+  // Handle single letter words
+  if (word.length === 1) {
+    // Single vowels are syllables, consonants are not (but we'll return 1 as minimum)
+    return 1;
   }
   
-  // Remove common endings that don't add syllables
-  word = word.replace(/(?:[^laeiouy]|^)ed$/i, '');
-  word = word.replace(/(?:[^laeiouy]|^)es$/i, '');
-  word = word.replace(/(?:[^laeiouy]|^)e$/i, '');
+  // Special known words with irregular syllable counts
+  const specialCases: Record<string, number> = {
+    // Common one-syllable words that might be miscounted
+    'the': 1, 'be': 1, 'to': 1, 'of': 1, 'and': 1, 'in': 1, 'that': 1, 'have': 1,
+    'for': 1, 'with': 1, 'as': 1, 'you': 1, 'do': 1, 'at': 1, 'this': 1, 'but': 1,
+    'from': 1, 'they': 1, 'we': 1, 'say': 1, 'her': 1, 'she': 1, 'or': 1, 'an': 1,
+    'will': 1, 'my': 1, 'one': 1, 'all': 1, 'would': 1, 'there': 1, 'their': 1,
+    'are': 1, 'been': 1, 'has': 1, 'had': 1, 'were': 1, 'said': 1, 'each': 1,
+    'which': 1, 'them': 1, 'than': 1, 'some': 1, 'time': 1, 'these': 1,
+    // Two-syllable words
+    'being': 2, 'only': 2, 'very': 2, 'over': 2, 'about': 2, 'after': 2, 'many': 2,
+    'before': 2, 'any': 2, 'under': 2, 'never': 2, 'every': 2, 'even': 2,
+    'also': 2, 'people': 2, 'into': 2, 'year': 2, 'between': 2, 'because': 2,
+    'without': 2, 'against': 2, 'during': 2, 'always': 2, 'several': 2,
+    // Three-syllable words
+    'different': 3, 'another': 3, 'together': 3, 'important': 3, 'wonderful': 3,
+    'however': 3, 'created': 3, 'following': 3, 'company': 3, 'possible': 3,
+    'everything': 3, 'anything': 3, 'everyone': 3, 'becoming': 3,
+    // Four or more syllable words
+    'beautiful': 4, 'information': 4, 'technology': 4, 'algorithm': 4,
+    'America': 4, 'community': 4, 'especially': 4, 'immediate': 4,
+    'education': 4, 'necessary': 4, 'situation': 4, 'operation': 4,
+    'experience': 4, 'development': 4, 'environment': 4,
+    'understanding': 4, 'administration': 5, 'organization': 5,
+    'communication': 5, 'implementation': 5, 'documentation': 5,
+    'optimization': 5, 'recommendation': 5, 'responsibility': 6,
+  };
   
-  // Handle 'le' ending (like 'table', 'simple')
-  word = word.replace(/le$/i, '');
+  if (specialCases[word]) {
+    return specialCases[word];
+  }
   
-  // Count vowel groups
+  // Count vowel runs (consecutive vowels count as one syllable)
   let syllableCount = 0;
   let previousWasVowel = false;
   
+  // First pass: count vowel groups
   for (let i = 0; i < word.length; i++) {
     const char = word[i];
     const isVowel = /[aeiouy]/i.test(char);
     
-    // Count syllables for vowel groups
-    if (isVowel && !previousWasVowel) {
-      syllableCount++;
+    if (isVowel) {
+      // Start of a new vowel group
+      if (!previousWasVowel) {
+        syllableCount++;
+      }
+      previousWasVowel = true;
+    } else {
+      previousWasVowel = false;
     }
-    
-    previousWasVowel = isVowel;
   }
   
-  // Handle special cases
-  if (word.match(/[^aeiouy]y$/i)) {
-    syllableCount++; // words ending in consonant + y (like 'happy')
+  // Adjustments for silent endings and special patterns
+  
+  // Silent 'e' at the end (but not in words like "cafe" or "recipe")
+  if (word.match(/[^aeiou]e$/i) && syllableCount > 1) {
+    // Check if the 'e' is preceded by 'l' (like "table", "simple")
+    if (word.match(/[^aeiou]le$/i)) {
+      // Don't subtract for -le endings (they typically form a syllable)
+    } else {
+      syllableCount--;
+    }
   }
   
-  // Words with 'ion', 'ious', 'eous' endings
-  if (word.match(/(?:tion|sion|ious|eous)$/i)) {
+  // 'ed' endings after consonants typically don't add a syllable
+  // unless preceded by 't' or 'd' (like "created", "waited")
+  if (word.match(/[^td]ed$/i) && syllableCount > 1) {
+    syllableCount--;
+  }
+  
+  // 'es' endings after consonants (like "fixes", "matches") 
+  // only subtract if preceded by certain consonants
+  if (word.match(/[^aeiouysxz]es$/i) && syllableCount > 1) {
+    syllableCount--;
+  }
+  
+  // Words ending in '-tion', '-sion', '-ious', '-eous' are usually pronounced
+  // with specific syllable counts
+  if (word.match(/tion$/i) || word.match(/sion$/i)) {
+    // These endings are typically pronounced as one syllable, but we've already counted them
+    // Ensure we have at least 2 syllables for these words
     syllableCount = Math.max(syllableCount, 2);
+  }
+  
+  // 'ia', 'io' at the end typically counts as two syllables
+  if (word.match(/[^aeiou][io]a$/i)) {
+    syllableCount++;
+  }
+  
+  // 'ium', 'ius' endings typically add syllables
+  if (word.match(/i[ou][ms]$/i)) {
+    syllableCount++;
   }
   
   // Minimum of 1 syllable per word
