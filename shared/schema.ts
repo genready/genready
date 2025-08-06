@@ -132,28 +132,41 @@ export type AIPrompt = typeof aiPrompts.$inferSelect;
 // Layout configuration for report sections positioning
 export const layoutConfig = pgTable("layout_config", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 255 }).notNull().default("Default Layout"),
   sections: jsonb("sections").notNull().$type<Array<{
     id: string;
     name: string;
-    type: 'fixed' | 'prompt-group' | 'single-prompt';
+    type: 'fixed' | 'prompt';
+    icon: string;
     description: string;
-    promptIds?: string[];
+    prompts: Array<{
+      id: string;
+      name: string;
+      description: string;
+      isActive: string;
+    }>;
     position: number;
   }>>(),
-  promptPositions: jsonb("prompt_positions").notNull().$type<Record<string, string[]>>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });
 
 export const insertLayoutConfigSchema = z.object({
+  name: z.string().optional(),
   sections: z.array(z.object({
     id: z.string(),
     name: z.string(),
-    type: z.enum(['fixed', 'prompt-group', 'single-prompt']),
+    type: z.enum(['fixed', 'prompt']),
+    icon: z.string(),
     description: z.string(),
-    promptIds: z.array(z.string()).optional(),
+    prompts: z.array(z.object({
+      id: z.string(),
+      name: z.string(),
+      description: z.string(),
+      isActive: z.string(),
+    })),
     position: z.number(),
   })),
-  promptPositions: z.record(z.array(z.string())),
 });
 
 export type InsertLayoutConfig = z.infer<typeof insertLayoutConfigSchema>;

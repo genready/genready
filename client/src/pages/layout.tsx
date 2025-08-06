@@ -1,17 +1,12 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { 
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { 
   DragDropContext, 
   Droppable, 
@@ -25,27 +20,21 @@ import {
   Trash2, 
   Save,
   Eye,
-  Settings,
+  ArrowLeft,
   Sparkles,
   BarChart3,
   Camera,
   FileText,
-  Target
+  Target,
+  Wand2,
+  X,
+  GripVertical,
+  AlertCircle
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Link } from "wouter";
-
-interface LayoutSection {
-  id: string;
-  name: string;
-  type: 'fixed' | 'prompt-group' | 'single-prompt';
-  icon: React.ReactNode;
-  description: string;
-  promptIds?: string[];
-  position: number;
-}
 
 interface AIPrompt {
   id: string;
@@ -54,402 +43,575 @@ interface AIPrompt {
   isActive: string;
 }
 
-const defaultSections: LayoutSection[] = [
+interface ReportSection {
+  id: string;
+  name: string;
+  type: 'fixed' | 'prompt';
+  icon: string;
+  description: string;
+  prompts: AIPrompt[];
+  position: number;
+}
+
+const fixedSections = [
   {
     id: 'header',
     name: 'Report Header',
-    type: 'fixed',
-    icon: <FileText className="w-4 h-4" />,
+    type: 'fixed' as const,
+    icon: 'FileText',
     description: 'URL input and analysis timestamp',
+    prompts: [],
     position: 0
   },
   {
     id: 'scores',
     name: 'AI Readiness Scores',
-    type: 'fixed',
-    icon: <BarChart3 className="w-4 h-4" />,
+    type: 'fixed' as const,
+    icon: 'BarChart3',
     description: 'Overall score and metric breakdown',
+    prompts: [],
     position: 1
   },
   {
     id: 'screenshot',
     name: 'Website Screenshot',
-    type: 'fixed',
-    icon: <Camera className="w-4 h-4" />,
+    type: 'fixed' as const,
+    icon: 'Camera',
     description: 'Visual preview of the analyzed page',
+    prompts: [],
     position: 2
   },
   {
     id: 'ai-view',
     name: 'AI Content View',
-    type: 'fixed',
-    icon: <Eye className="w-4 h-4" />,
+    type: 'fixed' as const,
+    icon: 'Eye',
     description: 'Markdown content extraction',
+    prompts: [],
     position: 3
   },
   {
     id: 'analysis',
     name: 'Detailed Analysis',
-    type: 'fixed',
-    icon: <Target className="w-4 h-4" />,
+    type: 'fixed' as const,
+    icon: 'Target',
     description: 'Technical metrics and recommendations',
+    prompts: [],
     position: 4
   }
 ];
 
+const getIcon = (iconName: string) => {
+  switch (iconName) {
+    case 'FileText': return <FileText className="w-4 h-4" />;
+    case 'BarChart3': return <BarChart3 className="w-4 h-4" />;
+    case 'Camera': return <Camera className="w-4 h-4" />;
+    case 'Eye': return <Eye className="w-4 h-4" />;
+    case 'Target': return <Target className="w-4 h-4" />;
+    case 'Sparkles': return <Sparkles className="w-4 h-4" />;
+    default: return <Wand2 className="w-4 h-4" />;
+  }
+};
+
 export default function LayoutManager() {
-  const [sections, setSections] = useState<LayoutSection[]>(defaultSections);
-  const [selectedPrompts, setSelectedPrompts] = useState<Record<string, string[]>>({});
+  const [availablePrompts, setAvailablePrompts] = useState<AIPrompt[]>([]);
+  const [sections, setSections] = useState<ReportSection[]>(fixedSections);
+  const [newSectionName, setNewSectionName] = useState("");
+  const [newSectionDescription, setNewSectionDescription] = useState("");
   const { toast } = useToast();
   const { isAdmin } = useAuth();
 
   // Fetch available AI prompts
-  const { data: prompts = [] } = useQuery({
+  const { data: allPrompts = [], isLoading: promptsLoading } = useQuery({
     queryKey: ["/api/admin/prompts"],
-    queryFn: () => apiRequest("/api/admin/prompts", "GET") as Promise<AIPrompt[]>,
+    queryFn: async () => {
+      const response = await apiRequest("/api/admin/prompts", "GET");
+      return (response as unknown) as AIPrompt[];
+    },
     enabled: isAdmin,
   });
 
   // Fetch current layout configuration
-  const { data: layoutConfig } = useQuery({
+  const { data: layoutConfig, isLoading: configLoading } = useQuery({
     queryKey: ["/api/admin/layout"],
-    queryFn: () => apiRequest("/api/admin/layout", "GET"),
+    queryFn: async () => {
+      const response = await apiRequest("/api/admin/layout", "GET");
+      return response as { sections?: ReportSection[] };
+    },
     enabled: isAdmin,
   });
 
-  // Load layout configuration when available
+  // Initialize available prompts
   useEffect(() => {
-    if (layoutConfig) {
-      if (layoutConfig.sections) {
-        setSections(layoutConfig.sections);
-      }
-      if (layoutConfig.promptPositions) {
-        setSelectedPrompts(layoutConfig.promptPositions);
-      }
+    if (allPrompts.length > 0) {
+      // Filter out prompts that are already assigned to sections
+      const assignedPromptIds = new Set(
+        sections.flatMap(section => section.prompts.map(p => p.id))
+      );
+      const unassignedPrompts = allPrompts.filter(
+        prompt => !assignedPromptIds.has(prompt.id) && prompt.isActive === "true"
+      );
+      setAvailablePrompts(unassignedPrompts);
+    }
+  }, [allPrompts, sections]);
+
+  // Load saved configuration
+  useEffect(() => {
+    if (layoutConfig?.sections) {
+      setSections(layoutConfig.sections);
     }
   }, [layoutConfig]);
 
-  // Save layout configuration
-  const saveLayout = useMutation({
+  // Save layout mutation
+  const saveLayoutMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("/api/admin/layout", "POST", {
-        sections,
-        promptPositions: selectedPrompts
-      });
+      const layoutData = {
+        sections: sections.map((section, index) => ({
+          ...section,
+          position: index,
+          prompts: section.prompts || []
+        }))
+      };
+      return apiRequest("/api/admin/layout", "POST", layoutData);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/layout"] });
       toast({
-        title: "Layout Saved",
-        description: "Report layout configuration has been saved successfully.",
+        title: "Success",
+        description: "Layout configuration saved successfully",
       });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/layout"] });
     },
     onError: () => {
       toast({
-        title: "Save Failed",
-        description: "Failed to save layout configuration.",
+        title: "Error",
+        description: "Failed to save layout configuration",
         variant: "destructive",
       });
     },
   });
 
+  const handleDragEnd = (result: DropResult) => {
+    const { source, destination } = result;
+
+    if (!destination) return;
+
+    // Dragging between available prompts and sections
+    if (source.droppableId === 'available-prompts') {
+      if (destination.droppableId === 'available-prompts') {
+        // Reordering available prompts
+        const newAvailable = Array.from(availablePrompts);
+        const [removed] = newAvailable.splice(source.index, 1);
+        newAvailable.splice(destination.index, 0, removed);
+        setAvailablePrompts(newAvailable);
+      } else {
+        // Moving prompt from available to a section
+        const sectionId = destination.droppableId.replace('section-', '');
+        const prompt = availablePrompts[source.index];
+        
+        setAvailablePrompts(prev => prev.filter(p => p.id !== prompt.id));
+        setSections(prev => prev.map(section => {
+          if (section.id === sectionId) {
+            const newPrompts = [...section.prompts];
+            newPrompts.splice(destination.index, 0, prompt);
+            return { ...section, prompts: newPrompts };
+          }
+          return section;
+        }));
+      }
+    } else if (source.droppableId.startsWith('section-')) {
+      const sourceSectionId = source.droppableId.replace('section-', '');
+      
+      if (destination.droppableId === 'available-prompts') {
+        // Moving prompt from section back to available
+        const sourceSection = sections.find(s => s.id === sourceSectionId);
+        if (sourceSection) {
+          const prompt = sourceSection.prompts[source.index];
+          
+          setSections(prev => prev.map(section => {
+            if (section.id === sourceSectionId) {
+              const newPrompts = [...section.prompts];
+              newPrompts.splice(source.index, 1);
+              return { ...section, prompts: newPrompts };
+            }
+            return section;
+          }));
+          
+          const newAvailable = [...availablePrompts];
+          newAvailable.splice(destination.index, 0, prompt);
+          setAvailablePrompts(newAvailable);
+        }
+      } else if (destination.droppableId.startsWith('section-')) {
+        // Moving prompt between sections
+        const destSectionId = destination.droppableId.replace('section-', '');
+        const sourceSection = sections.find(s => s.id === sourceSectionId);
+        
+        if (sourceSection) {
+          const prompt = sourceSection.prompts[source.index];
+          
+          setSections(prev => prev.map(section => {
+            if (section.id === sourceSectionId) {
+              const newPrompts = [...section.prompts];
+              newPrompts.splice(source.index, 1);
+              return { ...section, prompts: newPrompts };
+            } else if (section.id === destSectionId) {
+              const newPrompts = [...section.prompts];
+              newPrompts.splice(destination.index, 0, prompt);
+              return { ...section, prompts: newPrompts };
+            }
+            return section;
+          }));
+        }
+      }
+    } else if (source.droppableId === 'report-sections' && destination.droppableId === 'report-sections') {
+      // Reordering sections
+      const newSections = Array.from(sections);
+      const [removed] = newSections.splice(source.index, 1);
+      newSections.splice(destination.index, 0, removed);
+      setSections(newSections);
+    }
+  };
+
+  const addCustomSection = () => {
+    if (!newSectionName.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a section name",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const newSection: ReportSection = {
+      id: `custom-${Date.now()}`,
+      name: newSectionName,
+      type: 'prompt',
+      icon: 'Sparkles',
+      description: newSectionDescription || 'Custom prompt section',
+      prompts: [],
+      position: sections.length
+    };
+
+    setSections([...sections, newSection]);
+    setNewSectionName("");
+    setNewSectionDescription("");
+    
+    toast({
+      title: "Success",
+      description: "Custom section added successfully",
+    });
+  };
+
+  const removeSection = (sectionId: string) => {
+    const section = sections.find(s => s.id === sectionId);
+    if (section) {
+      // Return prompts to available list
+      if (section.prompts.length > 0) {
+        setAvailablePrompts(prev => [...prev, ...section.prompts]);
+      }
+      setSections(prev => prev.filter(s => s.id !== sectionId));
+    }
+  };
+
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-6 text-center">
-            <Settings className="w-12 h-12 text-slate-400 mx-auto mb-4" />
-            <h2 className="text-lg font-semibold text-slate-900 mb-2">Access Denied</h2>
-            <p className="text-slate-600 mb-4">Only administrators can access the layout manager.</p>
-            <Button asChild>
-              <Link href="/">Go Home</Link>
-            </Button>
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <Card className="max-w-md">
+          <CardContent className="p-6">
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                You don't have permission to access this page.
+              </AlertDescription>
+            </Alert>
           </CardContent>
         </Card>
       </div>
     );
   }
 
-  const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return;
-
-    const newSections = Array.from(sections);
-    const [reorderedSection] = newSections.splice(result.source.index, 1);
-    newSections.splice(result.destination.index, 0, reorderedSection);
-
-    // Update positions
-    const updatedSections = newSections.map((section, index) => ({
-      ...section,
-      position: index
-    }));
-
-    setSections(updatedSections);
-  };
-
-  const addPromptSection = () => {
-    const newSection: LayoutSection = {
-      id: `prompt-section-${Date.now()}`,
-      name: 'AI Prompt Results',
-      type: 'prompt-group',
-      icon: <Sparkles className="w-4 h-4" />,
-      description: 'Custom AI analysis results',
-      promptIds: [],
-      position: sections.length
-    };
-    setSections([...sections, newSection]);
-  };
-
-  const removeSection = (sectionId: string) => {
-    setSections(sections.filter(s => s.id !== sectionId));
-    const { [sectionId]: removed, ...rest } = selectedPrompts;
-    setSelectedPrompts(rest);
-  };
-
-  const updateSectionPrompts = (sectionId: string, promptIds: string[]) => {
-    setSelectedPrompts({
-      ...selectedPrompts,
-      [sectionId]: promptIds
-    });
-  };
-
-  const getSectionIcon = (section: LayoutSection) => {
-    if (section.type === 'prompt-group' || section.type === 'single-prompt') {
-      return <Sparkles className="w-4 h-4" />;
-    }
-    return section.icon;
-  };
+  if (promptsLoading || configLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
+        <Card className="max-w-md">
+          <CardContent className="p-6">
+            <p className="text-center text-slate-600">Loading layout configuration...</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
       {/* Header */}
-      <header className="bg-white shadow-sm border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center space-x-3">
-              <LayoutIcon className="w-6 h-6 text-primary" />
+      <div className="bg-white shadow-sm border-b">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <Link href="/admin">
+                <Button variant="ghost" size="sm">
+                  <ArrowLeft className="w-4 h-4 mr-2" />
+                  Back to Admin
+                </Button>
+              </Link>
               <div>
-                <h1 className="text-xl font-bold text-slate-900">Layout Manager</h1>
-                <p className="text-xs text-slate-500">Configure report section positioning</p>
+                <h1 className="text-2xl font-bold text-slate-900">Layout Manager</h1>
+                <p className="text-sm text-slate-600">Drag and drop prompts to customize report sections</p>
               </div>
             </div>
-            <div className="flex items-center space-x-4">
-              <Button
-                onClick={() => saveLayout.mutate()}
-                disabled={saveLayout.isPending}
-                className="flex items-center space-x-2"
-              >
-                <Save className="w-4 h-4" />
-                <span>{saveLayout.isPending ? 'Saving...' : 'Save Layout'}</span>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link href="/admin">Back to Admin</Link>
-              </Button>
-            </div>
+            <Button
+              onClick={() => saveLayoutMutation.mutate()}
+              disabled={saveLayoutMutation.isPending}
+              className="flex items-center space-x-2"
+            >
+              <Save className="w-4 h-4" />
+              <span>Save Layout</span>
+            </Button>
           </div>
         </div>
-      </header>
+      </div>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Section Order */}
-          <div className="lg:col-span-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <span>Report Section Order</span>
-                  <Button
-                    onClick={addPromptSection}
-                    size="sm"
-                    className="flex items-center space-x-1"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add Prompt Section</span>
-                  </Button>
-                </CardTitle>
-                <p className="text-sm text-slate-600">
-                  Drag and drop to reorder sections in the analysis report
-                </p>
-              </CardHeader>
-              <CardContent>
-                <DragDropContext onDragEnd={handleDragEnd}>
-                  <Droppable droppableId="sections">
-                    {(provided) => (
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <DragDropContext onDragEnd={handleDragEnd}>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Available Prompts - Left Column */}
+            <div className="lg:col-span-1">
+              <Card className="sticky top-4">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Wand2 className="w-5 h-5" />
+                    <span>Available AI Prompts</span>
+                  </CardTitle>
+                  <CardDescription>
+                    Drag prompts to report sections
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Droppable droppableId="available-prompts">
+                    {(provided, snapshot) => (
                       <div
-                        {...provided.droppableProps}
                         ref={provided.innerRef}
-                        className="space-y-3"
+                        {...provided.droppableProps}
+                        className={`min-h-[200px] p-2 rounded-lg transition-colors ${
+                          snapshot.isDraggingOver ? 'bg-blue-50' : 'bg-slate-50'
+                        }`}
                       >
-                        {sections
-                          .sort((a, b) => a.position - b.position)
-                          .map((section, index) => (
+                        {availablePrompts.length === 0 ? (
+                          <p className="text-center text-slate-500 py-8">
+                            {allPrompts.length === 0 
+                              ? "No prompts created yet" 
+                              : "All prompts are assigned"}
+                          </p>
+                        ) : (
+                          availablePrompts.map((prompt, index) => (
                             <Draggable
-                              key={section.id}
-                              draggableId={section.id}
+                              key={prompt.id}
+                              draggableId={`prompt-${prompt.id}`}
                               index={index}
                             >
                               {(provided, snapshot) => (
                                 <div
                                   ref={provided.innerRef}
                                   {...provided.draggableProps}
-                                  className={`bg-white border border-slate-200 rounded-lg p-4 ${
-                                    snapshot.isDragging ? 'shadow-lg' : ''
+                                  {...provided.dragHandleProps}
+                                  className={`mb-2 p-3 bg-white rounded-lg border transition-all ${
+                                    snapshot.isDragging
+                                      ? 'shadow-lg border-blue-400'
+                                      : 'border-slate-200 hover:border-slate-300'
                                   }`}
                                 >
-                                  <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3">
-                                      <div
-                                        {...provided.dragHandleProps}
-                                        className="text-slate-400 hover:text-slate-600 cursor-grab"
-                                      >
-                                        <Move className="w-4 h-4" />
-                                      </div>
-                                      {getSectionIcon(section)}
-                                      <div>
-                                        <h4 className="font-medium text-slate-900">
-                                          {section.name}
-                                        </h4>
-                                        <p className="text-sm text-slate-600">
-                                          {section.description}
-                                        </p>
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center space-x-2">
-                                      <Badge variant="outline">
-                                        Position {index + 1}
-                                      </Badge>
-                                      {section.type !== 'fixed' && (
-                                        <Button
-                                          variant="ghost"
-                                          size="sm"
-                                          onClick={() => removeSection(section.id)}
-                                          className="text-red-600 hover:text-red-700"
-                                        >
-                                          <Trash2 className="w-4 h-4" />
-                                        </Button>
-                                      )}
+                                  <div className="flex items-center space-x-2">
+                                    <GripVertical className="w-4 h-4 text-slate-400" />
+                                    <div className="flex-1">
+                                      <p className="font-medium text-sm text-slate-900">
+                                        {prompt.name}
+                                      </p>
+                                      <p className="text-xs text-slate-600 mt-1">
+                                        {prompt.description}
+                                      </p>
                                     </div>
                                   </div>
-
-                                  {/* Prompt Selection for Prompt Sections */}
-                                  {(section.type === 'prompt-group' || section.type === 'single-prompt') && (
-                                    <div className="mt-4 pt-4 border-t border-slate-200">
-                                      <Label className="text-sm font-medium text-slate-700 mb-2 block">
-                                        Select AI Prompts for this section:
-                                      </Label>
-                                      <div className="space-y-2">
-                                        {prompts.filter(p => p.isActive === 'true').map(prompt => (
-                                          <label key={prompt.id} className="flex items-center space-x-2">
-                                            <input
-                                              type="checkbox"
-                                              checked={(selectedPrompts[section.id] || []).includes(prompt.id)}
-                                              onChange={(e) => {
-                                                const currentPrompts = selectedPrompts[section.id] || [];
-                                                if (e.target.checked) {
-                                                  updateSectionPrompts(section.id, [...currentPrompts, prompt.id]);
-                                                } else {
-                                                  updateSectionPrompts(section.id, currentPrompts.filter(id => id !== prompt.id));
-                                                }
-                                              }}
-                                              className="rounded border-slate-300 text-primary focus:ring-primary"
-                                            />
-                                            <div>
-                                              <span className="text-sm font-medium text-slate-900">{prompt.name}</span>
-                                              <p className="text-xs text-slate-600">{prompt.description}</p>
-                                            </div>
-                                          </label>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  )}
                                 </div>
                               )}
                             </Draggable>
-                          ))}
+                          ))
+                        )}
                         {provided.placeholder}
                       </div>
                     )}
                   </Droppable>
-                </DragDropContext>
-              </CardContent>
-            </Card>
-          </div>
+                </CardContent>
+              </Card>
+            </div>
 
-          {/* Layout Preview */}
-          <div>
-            <Card>
-              <CardHeader>
-                <CardTitle>Layout Preview</CardTitle>
-                <p className="text-sm text-slate-600">
-                  How the report will appear to users
-                </p>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {sections
-                    .sort((a, b) => a.position - b.position)
-                    .map((section, index) => (
+            {/* Report Sections - Right Column */}
+            <div className="lg:col-span-2 space-y-4">
+              {/* Add Custom Section */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Add Custom Section</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <Input
+                      placeholder="Section name"
+                      value={newSectionName}
+                      onChange={(e) => setNewSectionName(e.target.value)}
+                    />
+                    <Input
+                      placeholder="Description (optional)"
+                      value={newSectionDescription}
+                      onChange={(e) => setNewSectionDescription(e.target.value)}
+                    />
+                    <Button onClick={addCustomSection}>
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add Section
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Report Sections List */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <LayoutIcon className="w-5 h-5" />
+                    <span>Report Sections</span>
+                  </CardTitle>
+                  <CardDescription>
+                    Organize sections and assign prompts
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Droppable droppableId="report-sections">
+                    {(provided) => (
                       <div
-                        key={section.id}
-                        className="bg-slate-50 border border-slate-200 rounded p-3"
+                        ref={provided.innerRef}
+                        {...provided.droppableProps}
+                        className="space-y-4"
                       >
-                        <div className="flex items-center space-x-2 mb-1">
-                          {getSectionIcon(section)}
-                          <span className="text-sm font-medium text-slate-900">
-                            {section.name}
-                          </span>
-                          <Badge variant="secondary" className="text-xs">
-                            {index + 1}
-                          </Badge>
-                        </div>
-                        {(section.type === 'prompt-group' || section.type === 'single-prompt') && 
-                         selectedPrompts[section.id]?.length > 0 && (
-                          <div className="mt-2 space-y-1">
-                            {selectedPrompts[section.id].map(promptId => {
-                              const prompt = prompts.find(p => p.id === promptId);
-                              return prompt ? (
-                                <div key={promptId} className="text-xs text-slate-600 flex items-center space-x-1">
-                                  <Sparkles className="w-3 h-3" />
-                                  <span>{prompt.name}</span>
+                        {sections.map((section, index) => (
+                          <Draggable
+                            key={section.id}
+                            draggableId={`section-${section.id}`}
+                            index={index}
+                            isDragDisabled={section.type === 'fixed'}
+                          >
+                            {(provided, snapshot) => (
+                              <div
+                                ref={provided.innerRef}
+                                {...provided.draggableProps}
+                                className={`bg-white rounded-lg border p-4 ${
+                                  snapshot.isDragging
+                                    ? 'shadow-lg border-blue-400'
+                                    : 'border-slate-200'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between mb-3">
+                                  <div className="flex items-center space-x-3">
+                                    {section.type !== 'fixed' && (
+                                      <div {...provided.dragHandleProps}>
+                                        <GripVertical className="w-5 h-5 text-slate-400 cursor-move" />
+                                      </div>
+                                    )}
+                                    {getIcon(section.icon)}
+                                    <div>
+                                      <h3 className="font-semibold text-slate-900">
+                                        {section.name}
+                                      </h3>
+                                      <p className="text-sm text-slate-600">
+                                        {section.description}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center space-x-2">
+                                    {section.type === 'fixed' ? (
+                                      <Badge variant="secondary">Fixed</Badge>
+                                    ) : (
+                                      <>
+                                        <Badge variant="outline">Custom</Badge>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => removeSection(section.id)}
+                                        >
+                                          <X className="w-4 h-4" />
+                                        </Button>
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                              ) : null;
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                </div>
-              </CardContent>
-            </Card>
 
-            {/* Quick Stats */}
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle>Layout Statistics</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <div className="flex justify-between">
-                    <span className="text-sm text-slate-600">Total Sections:</span>
-                    <Badge variant="outline">{sections.length}</Badge>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-sm text-slate-600">Prompt Sections:</span>
-                    <Badge variant="outline">
-                      {sections.filter(s => s.type === 'prompt-group' || s.type === 'single-prompt').length}
-                    </Badge>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-sm text-slate-600">Active Prompts:</span>
-                    <Badge variant="outline">
-                      {Object.values(selectedPrompts).flat().length}
-                    </Badge>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                                {/* Prompts Drop Zone */}
+                                <Droppable droppableId={`section-${section.id}`}>
+                                  {(provided, snapshot) => (
+                                    <div
+                                      ref={provided.innerRef}
+                                      {...provided.droppableProps}
+                                      className={`min-h-[60px] p-2 rounded-lg transition-colors ${
+                                        snapshot.isDraggingOver
+                                          ? 'bg-blue-50 border-2 border-dashed border-blue-300'
+                                          : 'bg-slate-50 border-2 border-dashed border-slate-200'
+                                      }`}
+                                    >
+                                      {section.prompts.length === 0 ? (
+                                        <p className="text-center text-sm text-slate-500 py-4">
+                                          Drop prompts here
+                                        </p>
+                                      ) : (
+                                        <div className="space-y-2">
+                                          {section.prompts.map((prompt, promptIndex) => (
+                                            <Draggable
+                                              key={`${section.id}-${prompt.id}`}
+                                              draggableId={`${section.id}-prompt-${prompt.id}`}
+                                              index={promptIndex}
+                                            >
+                                              {(provided, snapshot) => (
+                                                <div
+                                                  ref={provided.innerRef}
+                                                  {...provided.draggableProps}
+                                                  {...provided.dragHandleProps}
+                                                  className={`p-2 bg-white rounded border flex items-center space-x-2 ${
+                                                    snapshot.isDragging
+                                                      ? 'shadow-md border-blue-400'
+                                                      : 'border-slate-200'
+                                                  }`}
+                                                >
+                                                  <GripVertical className="w-3 h-3 text-slate-400" />
+                                                  <Sparkles className="w-3 h-3 text-yellow-500" />
+                                                  <div className="flex-1">
+                                                    <p className="text-sm font-medium text-slate-800">
+                                                      {prompt.name}
+                                                    </p>
+                                                    <p className="text-xs text-slate-500">
+                                                      {prompt.description}
+                                                    </p>
+                                                  </div>
+                                                </div>
+                                              )}
+                                            </Draggable>
+                                          ))}
+                                        </div>
+                                      )}
+                                      {provided.placeholder}
+                                    </div>
+                                  )}
+                                </Droppable>
+                              </div>
+                            )}
+                          </Draggable>
+                        ))}
+                        {provided.placeholder}
+                      </div>
+                    )}
+                  </Droppable>
+                </CardContent>
+              </Card>
+            </div>
           </div>
-        </div>
-      </main>
+        </DragDropContext>
+      </div>
     </div>
   );
 }
