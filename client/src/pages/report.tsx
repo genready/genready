@@ -1,4 +1,4 @@
-import { useParams, useLocation } from "wouter";
+import { useParams, useLocation, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { getAnalysisReport, analyzeUrl } from "@/lib/api";
@@ -10,8 +10,9 @@ import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Search, Eye } from "lucide-react";
+import { Search, Eye, User, Shield } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 
 // Helper functions for calculating scores
 
@@ -92,6 +93,7 @@ export default function Report() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { isAuthenticated, isAdmin } = useAuth();
   
   const { data: report, isLoading, refetch } = useQuery({
     queryKey: ["/api/report", jobId],
@@ -189,7 +191,19 @@ export default function Report() {
               </div>
             </div>
             <nav className="hidden md:flex items-center space-x-6">
-              <a href="/" className="text-slate-600 hover:text-slate-900 font-medium">New Analysis</a>
+              <Link href="/" className="text-slate-600 hover:text-slate-900 font-medium">New Analysis</Link>
+              {isAuthenticated && (
+                <Link href="/settings" className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1">
+                  <User className="w-4 h-4" />
+                  <span>Profile</span>
+                </Link>
+              )}
+              {isAdmin && (
+                <Link href="/admin" className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1">
+                  <Shield className="w-4 h-4" />
+                  <span>Admin</span>
+                </Link>
+              )}
               <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">Documentation</a>
               <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">API</a>
             </nav>
