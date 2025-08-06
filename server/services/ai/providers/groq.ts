@@ -78,16 +78,23 @@ export class GroqProvider extends BaseAIProvider {
     if (maxTokens !== undefined) this.maxTokens = maxTokens;
   }
 
-  // Get available Groq models (updated list with currently supported models)
+  // Get available Groq models (updated with current production models - January 2025)
   static getAvailableModels() {
     return [
-      'llama-3.1-8b-instant',     // Fast and reliable (default)
-      'mixtral-8x7b-32768',       // Good for longer contexts
-      'gemma2-9b-it',             // Alternative option
-      'gemma-7b-it',              // Alternative option
-      'llama-3.2-11b-text-preview', // May be available
-      'llama-3.2-3b-preview',     // Lighter model
-      'llama-3.2-1b-preview'      // Ultra-fast
+      // Production Models (Recommended)
+      'llama-3.3-70b-versatile',   // Latest flagship model (128K context)
+      'llama-3.1-8b-instant',      // Fast and reliable (128K context) - DEFAULT
+      'gemma2-9b-it',              // Google's Gemma 2 (8K context)
+      'llama-guard-3-8b',          // Content moderation
+      
+      // Preview/Experimental Models
+      'meta-llama/llama-4-scout-17b-16e-instruct',    // Vision, tool use, JSON mode
+      'meta-llama/llama-4-maverick-17b-128e-instruct', // Vision, tool use, JSON mode
+      'qwen/qwen3-32b',            // Latest Qwen model
+      
+      // Legacy Models (Being deprecated)
+      'llama3-70b-8192',           // Legacy (8K context) - use llama-3.3-70b-versatile instead
+      'llama3-8b-8192',            // Legacy (8K context) - use llama-3.1-8b-instant instead
     ];
   }
 }
