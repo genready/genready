@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAnalysisReportSchema, insertContentConfigSchema } from "@shared/schema";
+import { insertAnalysisReportSchema, insertContentConfigSchema, insertLayoutConfigSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
 import { aiService, AIProviderConfig } from "./services/ai";
@@ -288,7 +288,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AI Prompts Management Routes (admin only)
   
   // Get all AI prompts
-  app.get("/api/admin/prompts", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.get("/api/admin/prompts", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const prompts = await aiService.getAIPrompts();
       res.json(prompts);
@@ -299,7 +299,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create a new AI prompt
-  app.post("/api/admin/prompts", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post("/api/admin/prompts", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const { name, description, prompt, isActive } = req.body;
       
@@ -327,7 +327,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update an AI prompt
-  app.put("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.put("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       const updates = req.body;
@@ -345,7 +345,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete an AI prompt
-  app.delete("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.delete("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       
@@ -358,8 +358,91 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Layout Configuration Management Routes (admin only)
+  
+  // Get current layout configuration
+  app.get("/api/admin/layout", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const layoutConfig = await storage.getLayoutConfig();
+      
+      if (!layoutConfig) {
+        // Return default layout if no configuration exists
+        const defaultLayout = {
+          sections: [
+            {
+              id: 'header',
+              name: 'Report Header',
+              type: 'fixed' as const,
+              description: 'URL input and analysis timestamp',
+              position: 0
+            },
+            {
+              id: 'scores',
+              name: 'AI Readiness Scores',
+              type: 'fixed' as const,
+              description: 'Overall score and metric breakdown',
+              position: 1
+            },
+            {
+              id: 'screenshot',
+              name: 'Website Screenshot',
+              type: 'fixed' as const,
+              description: 'Visual preview of the analyzed page',
+              position: 2
+            },
+            {
+              id: 'ai-view',
+              name: 'AI Content View',
+              type: 'fixed' as const,
+              description: 'Markdown content extraction',
+              position: 3
+            },
+            {
+              id: 'analysis',
+              name: 'Detailed Analysis',
+              type: 'fixed' as const,
+              description: 'Technical metrics and recommendations',
+              position: 4
+            }
+          ],
+          promptPositions: {}
+        };
+        return res.json(defaultLayout);
+      }
+      
+      res.json(layoutConfig);
+    } catch (error) {
+      console.error("Error fetching layout configuration:", error);
+      res.status(500).json({ message: "Failed to fetch layout configuration" });
+    }
+  });
+
+  // Save layout configuration
+  app.post("/api/admin/layout", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const config = insertLayoutConfigSchema.parse(req.body);
+      
+      const savedConfig = await storage.saveLayoutConfig(config);
+      
+      res.json({
+        message: "Layout configuration saved successfully",
+        config: savedConfig
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Invalid layout configuration", 
+          errors: error.errors 
+        });
+      }
+      
+      console.error("Error saving layout configuration:", error);
+      res.status(500).json({ message: "Failed to save layout configuration" });
+    }
+  });
+
   // Get recent analysis reports for admin use
-  app.get("/api/admin/recent-analyses", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.get("/api/admin/recent-analyses", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const reports = await storage.getRecentAnalysisReports(20); // Get last 20 reports
       
@@ -371,7 +454,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           url: report.url,
           createdAt: report.createdAt,
           status: report.status,
-          title: report.title || 'Untitled'
+          title: 'Analysis Report'
         }));
       
       res.json(recentReports);

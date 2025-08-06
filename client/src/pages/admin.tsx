@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle } from "lucide-react";
+import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, Layout } from "lucide-react";
+import { Link } from "wouter";
 
 interface ContentConfig {
   id: string;
@@ -394,6 +395,28 @@ function AdminContent() {
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Quick Actions */}
+        <div className="mb-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Quick Actions</CardTitle>
+              <CardDescription>
+                Access advanced admin tools and configurations
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-4">
+                <Button asChild variant="outline" className="flex items-center space-x-2">
+                  <Link href="/admin/layout">
+                    <Layout className="w-4 h-4" />
+                    <span>Layout Manager</span>
+                  </Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
         <Tabs defaultValue="ai-settings" className="space-y-6">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="ai-settings" className="flex items-center space-x-2">

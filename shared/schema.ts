@@ -128,3 +128,33 @@ export const insertAIPromptSchema = createInsertSchema(aiPrompts).pick({
 
 export type InsertAIPrompt = z.infer<typeof insertAIPromptSchema>;
 export type AIPrompt = typeof aiPrompts.$inferSelect;
+
+// Layout configuration for report sections positioning
+export const layoutConfig = pgTable("layout_config", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sections: jsonb("sections").notNull().$type<Array<{
+    id: string;
+    name: string;
+    type: 'fixed' | 'prompt-group' | 'single-prompt';
+    description: string;
+    promptIds?: string[];
+    position: number;
+  }>>(),
+  promptPositions: jsonb("prompt_positions").notNull().$type<Record<string, string[]>>(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertLayoutConfigSchema = z.object({
+  sections: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    type: z.enum(['fixed', 'prompt-group', 'single-prompt']),
+    description: z.string(),
+    promptIds: z.array(z.string()).optional(),
+    position: z.number(),
+  })),
+  promptPositions: z.record(z.array(z.string())),
+});
+
+export type InsertLayoutConfig = z.infer<typeof insertLayoutConfigSchema>;
+export type LayoutConfig = typeof layoutConfig.$inferSelect;
