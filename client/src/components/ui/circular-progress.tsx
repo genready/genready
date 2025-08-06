@@ -12,7 +12,7 @@ interface CircularProgressProps {
 const sizeClasses = {
   xs: "w-12 h-12",
   sm: "w-16 h-16",
-  md: "w-20 h-20", 
+  md: "w-20 h-20",
   lg: "w-40 h-40",
   xl: "w-48 h-48",
 };
@@ -37,13 +37,13 @@ const progressColorClasses = {
   yellow: "border-yellow-500",
 };
 
-export function CircularProgress({ 
-  value, 
-  label, 
-  className, 
+export function CircularProgress({
+  value,
+  label,
+  className,
   size = "md",
   color = "emerald",
-  showLabel = true
+  showLabel = true,
 }: CircularProgressProps) {
   const percentage = Math.min(100, Math.max(0, value));
   const circumference = 2 * Math.PI * 45; // radius of 45
@@ -51,10 +51,9 @@ export function CircularProgress({
 
   // Determine grade-based color
   const getGradeColor = (score: number) => {
-    if (score >= 90) return { bg: '#10b981', text: 'text-emerald-500' }; // Excellent - Green
-    if (score >= 80) return { bg: '#eab308', text: 'text-yellow-500' }; // Good - Yellow
-    if (score >= 50) return { bg: '#ea580c', text: 'text-orange-600' }; // Fair - Orange  
-    return { bg: '#ef4444', text: 'text-red-500' }; // Poor - Red
+    if (score >= 90) return { bg: "#0cce6a", text: "text-emerald-500" }; // Excellent - Green
+    if (score >= 50) return { bg: "#ffa400", text: "text-amber-500" }; // Fair - Amber
+    return { bg: "#ff4e43", text: "text-red-500" }; // Poor - Red
   };
 
   const gradeColor = getGradeColor(percentage);
@@ -64,34 +63,43 @@ export function CircularProgress({
       <div className={cn("relative", sizeClasses[size])}>
         {/* Background circle */}
         <div className="absolute inset-0 rounded-full border-8 border-slate-200"></div>
-        
+
         {/* Progress circle using conic-gradient */}
-        <div 
+        <div
           className="absolute inset-0 rounded-full"
           style={{
             background: `conic-gradient(${gradeColor.bg} ${percentage * 3.6}deg, #e2e8f0 0deg)`,
-            mask: 'radial-gradient(closest-side, transparent 79%, black 80%)',
-            WebkitMask: 'radial-gradient(closest-side, transparent 79%, black 80%)'
+            mask: "radial-gradient(closest-side, transparent 79%, black 80%)",
+            WebkitMask:
+              "radial-gradient(closest-side, transparent 79%, black 80%)",
           }}
         ></div>
-        
+
         {/* Score text */}
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className={cn(
-            "font-bold", 
-            size === "xl" ? "text-3xl" : 
-            size === "lg" ? "text-2xl" : 
-            size === "md" ? "text-lg" : 
-            size === "sm" ? "text-base" : 
-            "text-sm",
-            gradeColor.text
-          )}>
+          <span
+            className={cn(
+              "font-bold",
+              size === "xl"
+                ? "text-3xl"
+                : size === "lg"
+                  ? "text-2xl"
+                  : size === "md"
+                    ? "text-lg"
+                    : size === "sm"
+                      ? "text-base"
+                      : "text-sm",
+              gradeColor.text,
+            )}
+          >
             {Math.round(value)}
           </span>
         </div>
       </div>
       {showLabel && (
-        <span className="text-sm font-medium text-slate-700 text-center">{label}</span>
+        <span className="text-sm font-medium text-slate-700 text-center">
+          {label}
+        </span>
       )}
     </div>
   );

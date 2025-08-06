@@ -279,8 +279,7 @@ export default function Report() {
                           label={calculateTotalAIReadinessScore(report).toString()}
                           color={
                             calculateTotalAIReadinessScore(report) >= 90 ? "emerald" :
-                            calculateTotalAIReadinessScore(report) >= 80 ? "yellow" :
-                            calculateTotalAIReadinessScore(report) >= 50 ? "orange" :
+                            calculateTotalAIReadinessScore(report) >= 50 ? "amber" :
                             "red"
                           }
                           size="xl"
@@ -289,21 +288,17 @@ export default function Report() {
                       </div>
                       {/* Score Legend */}
                       <div className="flex justify-center mt-[30px] mb-[30px]">
-                        <div className="flex items-center space-x-4 text-xs mt-[0px] mb-[0px]">
+                        <div className="flex items-center space-x-6 text-xs mt-[0px] mb-[0px]">
                           <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                            <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#ff4e43'}}></div>
                             <span className="text-slate-600">0-49</span>
                           </div>
                           <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 bg-orange-600 rounded-full"></div>
-                            <span className="text-slate-600">50-79</span>
+                            <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#ffa400'}}></div>
+                            <span className="text-slate-600">50-89</span>
                           </div>
                           <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
-                            <span className="text-slate-600">80-89</span>
-                          </div>
-                          <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 bg-emerald-500 rounded-full"></div>
+                            <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#0cce6a'}}></div>
                             <span className="text-slate-600">90-100</span>
                           </div>
                         </div>
@@ -317,8 +312,7 @@ export default function Report() {
                             label="Crawlability"
                             color={
                               ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 90 ? "emerald" :
-                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 80 ? "yellow" :
-                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 50 ? "orange" :
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
@@ -332,8 +326,7 @@ export default function Report() {
                             label="Authority"
                             color={
                               ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 90 ? "emerald" :
-                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 80 ? "yellow" :
-                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 50 ? "orange" :
+                              ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
@@ -347,8 +340,7 @@ export default function Report() {
                             label="Readability"
                             color={
                               calculateReadabilityScore(report.deterministicData) * 10 >= 90 ? "emerald" :
-                              calculateReadabilityScore(report.deterministicData) * 10 >= 80 ? "yellow" :
-                              calculateReadabilityScore(report.deterministicData) * 10 >= 50 ? "orange" :
+                              calculateReadabilityScore(report.deterministicData) * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
@@ -362,8 +354,7 @@ export default function Report() {
                             label="Content"
                             color={
                               ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 90 ? "emerald" :
-                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 80 ? "yellow" :
-                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 50 ? "orange" :
+                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
