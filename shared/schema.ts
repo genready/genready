@@ -13,6 +13,8 @@ export const analysisReports = pgTable("analysis_reports", {
   extractedText: text("extracted_text"), // Store the extracted text for readability analysis
   markdownContent: text("markdown_content"), // Store HTML converted to markdown
   screenshotData: text("screenshot_data"), // Store screenshot as base64 data URL
+  aiPromptResults: jsonb("ai_prompt_results"), // Store results from AI prompts
+  aiPromptPositions: jsonb("ai_prompt_positions"), // Store display positions for AI prompt results
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });

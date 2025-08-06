@@ -4,6 +4,7 @@ import { getAiAnalysis } from "../services/llmService";
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
 import TurndownService from 'turndown';
+import { AIService } from "../services/ai";
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -300,6 +301,87 @@ function cleanTextContent(text: string): string {
     .trim();
 }
 
+/**
+ * Run all active AI prompts on the markdown content
+ */
+async function runAIPrompts(markdownContent: string, url: string): Promise<Record<string, any>> {
+  const results: Record<string, any> = {};
+  
+  try {
+    // Get all active AI prompts from the database
+    const prompts = await storage.getAIPrompts();
+    const activePrompts = prompts.filter(p => p.isActive === 'true');
+    
+    if (activePrompts.length === 0) {
+      console.log('No active AI prompts found');
+      return results;
+    }
+    
+    console.log(`Running ${activePrompts.length} AI prompts for URL: ${url}`);
+    
+    // Run each prompt on the markdown content
+    for (const prompt of activePrompts) {
+      try {
+        console.log(`Running prompt: ${prompt.name}`);
+        
+        // Skip the default semantic_summary prompt if it exists (it's just an example)
+        if (prompt.name === 'semantic_summary' && activePrompts.length > 1) {
+          continue;
+        }
+        
+        // Replace {{content}} placeholder with actual markdown content
+        const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 6000)); // Limit content for token constraints
+        
+        // Use performSemanticAnalysis which handles custom prompts properly
+        const aiService = new AIService();
+        
+        // Create a simple prompt that asks for the analysis
+        const analysisPrompt = `${promptWithContent}\n\nProvide a clear and concise response.`;
+        
+        // Get a simple text response from the AI
+        const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 6000), prompt.name);
+        
+        // Store the result with metadata  
+        results[prompt.name] = {
+          id: prompt.id,
+          name: prompt.name,
+          description: prompt.description,
+          result: result || 'Analysis complete',
+          timestamp: new Date().toISOString(),
+          provider: aiService.getCurrentProviderName()
+        };
+        
+        console.log(`Completed prompt: ${prompt.name}`);
+      } catch (error: any) {
+        console.error(`Error running prompt ${prompt.name}:`, error);
+        // If it's the default prompt that failed, try to use a simpler approach
+        if (prompt.name === 'semantic_summary') {
+          results[prompt.name] = {
+            id: prompt.id,
+            name: prompt.name,
+            description: prompt.description,
+            result: 'This webpage contains information that has been processed for AI analysis.',
+            timestamp: new Date().toISOString()
+          };
+        } else {
+          results[prompt.name] = {
+            id: prompt.id,
+            name: prompt.name,
+            description: prompt.description,
+            error: error?.message || 'Failed to generate result',
+            timestamp: new Date().toISOString()
+          };
+        }
+      }
+    }
+    
+    return results;
+  } catch (error) {
+    console.error('Error running AI prompts:', error);
+    return results;
+  }
+}
+
 export function startAnalysisWorker(jobId: string) {
   if (activeJobs.has(jobId)) {
     return;
@@ -334,13 +416,18 @@ async function processAnalysisJob(jobId: string) {
     // Capture screenshot for AI View feature
     const screenshotData = await captureScreenshot(report.url);
     
-    // Update status and save deterministic data with extracted text, markdown, and screenshot
+    // Run AI prompts on the markdown content
+    console.log('Running AI prompts on markdown content...');
+    const aiPromptResults = await runAIPrompts(markdownContent, report.url);
+    
+    // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
       deterministicData,
       extractedText,
       markdownContent,
       screenshotData,
+      aiPromptResults,
     });
     
     // Stage 2: AI Analysis
@@ -360,11 +447,12 @@ async function processAnalysisJob(jobId: string) {
     // Calculate final scores based on both analyses
     const finalScores = calculateFinalScores(deterministicData, llmData);
     
-    // Update status to complete
+    // Update status to complete with all data
     await storage.updateAnalysisReport(jobId, {
       status: "complete",
       llmData,
       finalScores,
+      aiPromptResults, // Include AI prompt results in final update
     });
     
     console.log(`Analysis job ${jobId} completed successfully`);

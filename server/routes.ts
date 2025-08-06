@@ -78,6 +78,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update AI prompt positions for a report
+  app.patch("/api/report/:jobId/positions", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const positions = req.body;
+      
+      const report = await storage.getAnalysisReport(jobId);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Analysis report not found" });
+      }
+      
+      // Update the positions in the report
+      await storage.updateAnalysisReport(jobId, {
+        aiPromptPositions: positions
+      });
+      
+      res.json({ message: "Positions updated successfully" });
+    } catch (error) {
+      console.error("Error updating AI prompt positions:", error);
+      res.status(500).json({ message: "Failed to update positions" });
+    }
+  });
+
   // AI Provider Management Routes
   
   // Get available AI providers and their status

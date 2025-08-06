@@ -1,10 +1,11 @@
 import { useParams, useLocation, Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { getAnalysisReport, analyzeUrl } from "@/lib/api";
 import { ProgressTracker } from "@/components/progress-tracker";
 import { AnalysisResults } from "@/components/analysis-results";
 import { AIView } from "@/components/ai-view";
+import { AIPromptResults } from "@/components/ai-prompt-results";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
@@ -13,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Search, Eye, User, Shield } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 // Helper functions for calculating scores
 
@@ -91,6 +93,7 @@ export default function Report() {
   const { jobId } = useParams();
   const [urlInput, setUrlInput] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [aiPromptPositions, setAiPromptPositions] = useState<Record<string, string>>({});
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin } = useAuth();
@@ -104,6 +107,40 @@ export default function Report() {
       return (data && ((data as any).status === "complete" || (data as any).status === "failed")) ? false : 3000;
     },
   });
+
+  // Initialize AI prompt positions from the report
+  useEffect(() => {
+    if (report?.aiPromptPositions) {
+      setAiPromptPositions(report.aiPromptPositions as Record<string, string>);
+    }
+  }, [report?.aiPromptPositions]);
+
+  // Mutation to save AI prompt positions
+  const updatePositions = useMutation({
+    mutationFn: async (positions: Record<string, string>) => {
+      return apiRequest(`/api/report/${jobId}/positions`, 'PATCH', positions);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/report", jobId] });
+      toast({
+        title: "Positions Updated",
+        description: "AI prompt positions have been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Update Failed",
+        description: "Failed to save positions. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handlePositionChange = (promptName: string, position: string) => {
+    const newPositions = { ...aiPromptPositions, [promptName]: position };
+    setAiPromptPositions(newPositions);
+    updatePositions.mutate(newPositions);
+  };
 
   const handleAnalyze = async () => {
     const url = urlInput || (report as any)?.url;
@@ -173,6 +210,30 @@ export default function Report() {
   const isComplete = (report as any).status === "complete";
   const isFailed = (report as any).status === "failed";
 
+  // Helper function to render AI prompt results for specific positions
+  const renderAIPromptResults = (position: string) => {
+    if (!report?.aiPromptResults) return null;
+    
+    // Filter prompts that should be shown at this position
+    const promptsForPosition = Object.entries(report.aiPromptResults as Record<string, any>)
+      .filter(([name]) => (aiPromptPositions[name] || 'after-scores') === position);
+    
+    if (promptsForPosition.length === 0) return null;
+    
+    const filteredResults = Object.fromEntries(promptsForPosition);
+    
+    return (
+      <div className="mb-8">
+        <AIPromptResults 
+          results={filteredResults}
+          positions={aiPromptPositions}
+          onPositionChange={isAdmin ? handlePositionChange : undefined}
+          isAdmin={isAdmin}
+        />
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
@@ -228,6 +289,9 @@ export default function Report() {
           </div>
         ) : isComplete ? (
           <>
+            {/* Render AI prompts at top position */}
+            {renderAIPromptResults('top')}
+            
             {/* New Header Design */}
             <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
               {/* Timestamp */}
@@ -408,7 +472,8 @@ export default function Report() {
               </CardContent>
             </Card>
 
-
+            {/* Render AI prompts after scores position */}
+            {renderAIPromptResults('after-scores')}
 
             {/* How AI sees your site */}
             {report.markdownContent && (
@@ -451,7 +516,19 @@ export default function Report() {
               </Card>
             )}
 
+            {/* Render AI prompts after AI view position */}
+            {renderAIPromptResults('after-ai-view')}
+
+            {/* Render AI prompts before analysis position */}
+            {renderAIPromptResults('before-analysis')}
+
             <AnalysisResults report={report} />
+
+            {/* Render AI prompts after analysis position */}
+            {renderAIPromptResults('after-analysis')}
+
+            {/* Render AI prompts at bottom position */}
+            {renderAIPromptResults('bottom')}
           </>
         ) : (
           <>
