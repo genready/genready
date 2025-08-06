@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AuthGuard } from "@/components/auth-guard";
 import { useAuth, useLogout } from "@/hooks/use-auth";
@@ -28,8 +28,7 @@ interface ContentConfig {
 interface AIProvider {
   type: string;
   name: string;
-  available: boolean;
-  models: string[];
+  configured: boolean;
 }
 
 interface AIProvidersResponse {
@@ -42,6 +41,11 @@ interface AIProvidersResponse {
   };
   currentProviderName: string;
   hasRealProvider: boolean;
+}
+
+interface AIProviderModels {
+  provider: string;
+  models: string[];
 }
 
 export default function AdminPage() {
@@ -65,6 +69,16 @@ function AdminContent() {
     contentType: 'text' as 'text' | 'html'
   });
 
+  const [currentConfig, setCurrentConfig] = useState({
+    provider: 'mock' as string,
+    model: '',
+    temperature: 0.3,
+    maxTokens: 2000
+  });
+
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [testText, setTestText] = useState("This is a sample website about professional services and consulting.");
+
   // Fetch content configurations
   const { data: contentConfigs = [], isLoading: contentLoading } = useQuery<ContentConfig[]>({
     queryKey: ['/api/admin/content'],
@@ -74,6 +88,39 @@ function AdminContent() {
   const { data: aiData, isLoading: aiLoading } = useQuery<AIProvidersResponse>({
     queryKey: ['/api/ai/providers'],
   });
+
+  // Fetch models for current provider
+  const { data: modelsData, isLoading: modelsLoading } = useQuery<AIProviderModels>({
+    queryKey: ['/api/ai/models', currentConfig.provider],
+    queryFn: async () => {
+      if (currentConfig.provider === 'mock') return { provider: 'mock', models: [] };
+      const response = await fetch(`/api/ai/models/${currentConfig.provider}`);
+      if (!response.ok) throw new Error('Failed to fetch models');
+      return response.json();
+    },
+    enabled: currentConfig.provider !== 'mock',
+  });
+
+  // Initialize config from fetched data
+  React.useEffect(() => {
+    if (aiData?.current) {
+      setCurrentConfig({
+        provider: aiData.current.provider || 'mock',
+        model: aiData.current.model || '',
+        temperature: aiData.current.temperature || 0.3,
+        maxTokens: aiData.current.maxTokens || 2000
+      });
+    }
+  }, [aiData]);
+
+  // Update available models when provider changes or models are fetched
+  React.useEffect(() => {
+    if (modelsData?.models) {
+      setAvailableModels(modelsData.models);
+    } else {
+      setAvailableModels([]);
+    }
+  }, [modelsData]);
 
   // Content mutations
   const createContentMutation = useMutation({
@@ -99,7 +146,7 @@ function AdminContent() {
     }
   });
 
-  // AI configuration mutation
+  // AI configuration mutations
   const updateAIConfigMutation = useMutation({
     mutationFn: (config: { provider: string; model?: string; temperature?: number; maxTokens?: number }) => 
       apiRequest('/api/ai/providers/config', 'POST', config),
@@ -112,6 +159,31 @@ function AdminContent() {
     }
   });
 
+  const testAIMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/ai/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: testText })
+      });
+      if (!response.ok) throw new Error('Test failed');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({ 
+        title: "AI Test Successful", 
+        description: `Analysis completed using ${data.provider}` 
+      });
+    },
+    onError: (error: Error) => {
+      toast({ 
+        title: "AI Test Failed", 
+        description: error.message, 
+        variant: "destructive" 
+      });
+    }
+  });
+
   const handleCreateContent = () => {
     if (!newContent.pageName || !newContent.elementKey || !newContent.content) {
       toast({ title: "Please fill in all fields", variant: "destructive" });
@@ -120,29 +192,33 @@ function AdminContent() {
     createContentMutation.mutate(newContent);
   };
 
-  const handleAIConfigChange = (field: string, value: string | number) => {
-    const currentProvider = aiData?.available?.find(p => p.type === aiData.currentProviderName);
-    if (!currentProvider) return;
+  const handleConfigChange = (field: string, value: string | number) => {
+    setCurrentConfig(prev => ({
+      ...prev,
+      [field]: value
+    }));
 
-    const config: any = { provider: currentProvider.type };
-    
+    // Update models query when provider changes
     if (field === 'provider') {
-      config.provider = value;
-    } else if (field === 'model') {
-      config.model = value;
-      config.temperature = aiData?.current?.temperature;
-      config.maxTokens = aiData?.current?.maxTokens;
-    } else if (field === 'temperature') {
-      config.model = aiData?.current?.model;
-      config.temperature = Number(value);
-      config.maxTokens = aiData?.current?.maxTokens;
-    } else if (field === 'maxTokens') {
-      config.model = aiData?.current?.model;
-      config.temperature = aiData?.current?.temperature;
-      config.maxTokens = Number(value);
+      queryClient.invalidateQueries({ queryKey: ['/api/ai/models', value] });
     }
+  };
 
-    updateAIConfigMutation.mutate(config);
+  const handleUpdateConfig = () => {
+    updateAIConfigMutation.mutate({
+      provider: currentConfig.provider,
+      model: currentConfig.model || undefined,
+      temperature: currentConfig.temperature,
+      maxTokens: currentConfig.maxTokens
+    });
+  };
+
+  const handleTestProvider = () => {
+    if (!testText.trim()) {
+      toast({ title: "Please enter test text", variant: "destructive" });
+      return;
+    }
+    testAIMutation.mutate();
   };
 
   return (
@@ -213,10 +289,10 @@ function AdminContent() {
                   <div className="space-y-6">
                     {/* Provider Selection */}
                     <div className="space-y-2">
-                      <Label>Current Provider</Label>
+                      <Label>AI Provider</Label>
                       <Select
-                        value={aiData?.currentProviderName}
-                        onValueChange={(value) => handleAIConfigChange('provider', value)}
+                        value={currentConfig.provider}
+                        onValueChange={(value) => handleConfigChange('provider', value)}
                         disabled={updateAIConfigMutation.isPending}
                       >
                         <SelectTrigger>
@@ -227,7 +303,7 @@ function AdminContent() {
                             <SelectItem key={provider.type} value={provider.type}>
                               <div className="flex items-center space-x-2">
                                 <span>{provider.name}</span>
-                                {provider.available ? (
+                                {provider.configured ? (
                                   <CheckCircle className="w-4 h-4 text-green-500" />
                                 ) : (
                                   <XCircle className="w-4 h-4 text-red-500" />
@@ -239,87 +315,114 @@ function AdminContent() {
                       </Select>
                     </div>
 
-                    {/* Current Provider Details */}
-                    {aiData?.currentProviderName && (() => {
-                      const currentProvider = aiData.available?.find(p => p.type === aiData.currentProviderName);
-                      if (!currentProvider) return null;
+                    {/* Provider Configuration */}
+                    {currentConfig.provider !== 'mock' && (
+                      <div className="space-y-4 p-4 bg-slate-50 rounded-lg">
+                        <div className="flex items-center justify-between">
+                          <h3 className="font-medium text-slate-900">
+                            {aiData?.available?.find(p => p.type === currentConfig.provider)?.name} Settings
+                          </h3>
+                          <Badge variant={aiData?.available?.find(p => p.type === currentConfig.provider)?.configured ? "default" : "destructive"}>
+                            {aiData?.available?.find(p => p.type === currentConfig.provider)?.configured ? "Configured" : "Not Configured"}
+                          </Badge>
+                        </div>
 
-                      return (
-                        <div className="space-y-4 p-4 bg-slate-50 rounded-lg">
-                          <div className="flex items-center justify-between">
-                            <h3 className="font-medium text-slate-900">{currentProvider.name} Settings</h3>
-                            <Badge variant={currentProvider.available ? "default" : "destructive"}>
-                              {currentProvider.available ? "Available" : "Unavailable"}
-                            </Badge>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          {/* Model Selection */}
+                          <div className="space-y-2">
+                            <Label>Model</Label>
+                            <Select
+                              value={currentConfig.model}
+                              onValueChange={(value) => handleConfigChange('model', value)}
+                              disabled={modelsLoading || updateAIConfigMutation.isPending}
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder={modelsLoading ? "Loading models..." : "Select model"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {availableModels.map((model) => (
+                                  <SelectItem key={model} value={model}>
+                                    {model}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                           </div>
 
-                          {currentProvider.available && (
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                              {/* Model Selection */}
-                              <div className="space-y-2">
-                                <Label>Model</Label>
-                                <Select
-                                  value={aiData?.current?.model || ''}
-                                  onValueChange={(value) => handleAIConfigChange('model', value)}
-                                  disabled={updateAIConfigMutation.isPending}
-                                >
-                                  <SelectTrigger>
-                                    <SelectValue placeholder="Select model" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {currentProvider.models.map((model) => (
-                                      <SelectItem key={model} value={model}>
-                                        {model}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </div>
+                          {/* Temperature */}
+                          <div className="space-y-2">
+                            <Label>Temperature</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              max="2"
+                              step="0.1"
+                              value={currentConfig.temperature}
+                              onChange={(e) => handleConfigChange('temperature', parseFloat(e.target.value))}
+                              disabled={updateAIConfigMutation.isPending}
+                            />
+                          </div>
 
-                              {/* Temperature */}
-                              <div className="space-y-2">
-                                <Label>Temperature</Label>
-                                <Input
-                                  type="number"
-                                  min="0"
-                                  max="2"
-                                  step="0.1"
-                                  value={aiData?.current?.temperature || 0.7}
-                                  onChange={(e) => handleAIConfigChange('temperature', e.target.value)}
-                                  disabled={updateAIConfigMutation.isPending}
-                                />
-                              </div>
-
-                              {/* Max Tokens */}
-                              <div className="space-y-2">
-                                <Label>Max Tokens</Label>
-                                <Input
-                                  type="number"
-                                  min="1"
-                                  max="4000"
-                                  value={aiData?.current?.maxTokens || 2000}
-                                  onChange={(e) => handleAIConfigChange('maxTokens', e.target.value)}
-                                  disabled={updateAIConfigMutation.isPending}
-                                />
-                              </div>
-                            </div>
-                          )}
+                          {/* Max Tokens */}
+                          <div className="space-y-2">
+                            <Label>Max Tokens</Label>
+                            <Input
+                              type="number"
+                              min="1"
+                              max="4000"
+                              value={currentConfig.maxTokens}
+                              onChange={(e) => handleConfigChange('maxTokens', parseInt(e.target.value))}
+                              disabled={updateAIConfigMutation.isPending}
+                            />
+                          </div>
                         </div>
-                      );
-                    })()}
+                      </div>
+                    )}
+
+                    {/* Action Buttons */}
+                    <div className="flex items-center space-x-4">
+                      <Button 
+                        onClick={handleUpdateConfig}
+                        disabled={updateAIConfigMutation.isPending}
+                        className="flex-1"
+                      >
+                        {updateAIConfigMutation.isPending ? "Updating..." : "Update Configuration"}
+                      </Button>
+                      <Button 
+                        variant="outline"
+                        onClick={handleTestProvider}
+                        disabled={testAIMutation.isPending}
+                        className="flex-1"
+                      >
+                        {testAIMutation.isPending ? "Testing..." : "Test Provider"}
+                      </Button>
+                    </div>
+
+                    {/* Test Text Area */}
+                    <div className="space-y-2">
+                      <Label>Test Text</Label>
+                      <Textarea
+                        value={testText}
+                        onChange={(e) => setTestText(e.target.value)}
+                        placeholder="Enter text to test AI analysis..."
+                        rows={3}
+                        disabled={testAIMutation.isPending}
+                      />
+                    </div>
 
                     {/* Status Information */}
                     <div className="p-4 bg-blue-50 rounded-lg">
                       <div className="flex items-center space-x-2">
                         <Bot className="w-5 h-5 text-blue-600" />
                         <span className="font-medium text-blue-900">
-                          Real AI Available: {aiData?.hasRealProvider ? 'Yes' : 'No'}
+                          Status: {aiData?.hasRealProvider ? 'Real AI Available' : 'Mock Provider Only'}
                         </span>
                       </div>
                       <p className="text-sm text-blue-700 mt-1">
+                        Current Provider: {aiData?.currentProviderName || 'None'} 
                         {aiData?.hasRealProvider 
-                          ? 'You have real AI providers configured and available.'
-                          : 'No real AI providers are available. Using mock provider for testing.'}
+                          ? ' - Ready for content analysis'
+                          : ' - Configure API keys for real AI analysis'}
                       </p>
                     </div>
                   </div>
