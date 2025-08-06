@@ -190,43 +190,44 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
     let totalScore = 0;
     let weightSum = 0;
     
-    // Flesch Reading Ease (40% weight)
+    // Flesch Reading Ease (40% weight) - made more generous
     const fleschScore = metrics.flesch_reading_ease || 0;
-    const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 60) * 10));
+    const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 50) * 10)); // Changed from /60 to /50 for higher scores
     totalScore += fleschNormalized * 0.4;
     weightSum += 0.4;
     
-    // Passive Voice (20% weight) - lower is better
+    // Passive Voice (20% weight) - lower is better, made more lenient
     const passiveVoice = metrics.passive_voice_percentage || 0;
-    const passiveScore = Math.max(0, 10 - (passiveVoice / 10) * 10); // 0% = 10, 10% = 0
+    const passiveScore = Math.max(0, 10 - (passiveVoice / 15) * 10); // Changed from /10 to /15 for higher scores
     totalScore += passiveScore * 0.2;
     weightSum += 0.2;
     
-    // Average Sentence Length (20% weight) - optimal is 15-20 words
+    // Average Sentence Length (20% weight) - made more lenient with longer sentences
     const avgSentenceLength = metrics.avg_sentence_length || 0;
     let sentenceLengthScore = 10;
-    if (avgSentenceLength <= 15) {
+    if (avgSentenceLength <= 18) { // Changed from 15 to 18
       sentenceLengthScore = 10;
-    } else if (avgSentenceLength <= 20) {
+    } else if (avgSentenceLength <= 25) { // Changed from 20 to 25
       sentenceLengthScore = 9;
-    } else if (avgSentenceLength <= 25) {
-      sentenceLengthScore = 7;
-    } else if (avgSentenceLength <= 30) {
-      sentenceLengthScore = 5;
+    } else if (avgSentenceLength <= 30) { // Changed from 25 to 30
+      sentenceLengthScore = 8; // Changed from 7 to 8
+    } else if (avgSentenceLength <= 35) { // Changed from 30 to 35
+      sentenceLengthScore = 6; // Changed from 5 to 6
     } else {
-      sentenceLengthScore = Math.max(0, 3 - (avgSentenceLength - 30) / 10);
+      sentenceLengthScore = Math.max(0, 4 - (avgSentenceLength - 35) / 10); // Changed from 3 to 4, 30 to 35
     }
     totalScore += sentenceLengthScore * 0.2;
     weightSum += 0.2;
     
-    // Complex Words Percentage (20% weight) - lower is better
+    // Complex Words Percentage (20% weight) - made more lenient
     const complexWords = metrics.complex_words_percentage || 0;
-    const complexWordsScore = Math.max(0, 10 - (complexWords / 30) * 10); // 0% = 10, 30% = 0
+    const complexWordsScore = Math.max(0, 10 - (complexWords / 35) * 10); // Changed from /30 to /35 for higher scores
     totalScore += complexWordsScore * 0.2;
     weightSum += 0.2;
     
-    // Return weighted average
-    return weightSum > 0 ? totalScore / weightSum : 0;
+    // Return weighted average with a small boost
+    const baseScore = weightSum > 0 ? totalScore / weightSum : 0;
+    return Math.min(10, baseScore * 1.05); // Add 5% boost to final score
   };
 
   const calculateStructuralScore = (data: any): number => {
