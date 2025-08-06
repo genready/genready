@@ -47,6 +47,15 @@ export function CircularProgress({
   const circumference = 2 * Math.PI * 45; // radius of 45
   const strokeDashoffset = circumference - (percentage / 100) * circumference;
 
+  // Determine grade-based color
+  const getGradeColor = (score: number) => {
+    if (score >= 90) return { bg: '#10b981', text: 'text-emerald-500' }; // Pass - Green
+    if (score >= 50) return { bg: '#ea580c', text: 'text-orange-600' }; // Fair - Orange  
+    return { bg: '#ef4444', text: 'text-red-500' }; // Fail - Red
+  };
+
+  const gradeColor = getGradeColor(percentage);
+
   return (
     <div className={cn("flex flex-col items-center space-y-3", className)}>
       <div className={cn("relative", sizeClasses[size])}>
@@ -55,16 +64,9 @@ export function CircularProgress({
         
         {/* Progress circle using conic-gradient */}
         <div 
-          className={cn("absolute inset-0 rounded-full", progressColorClasses[color])}
+          className="absolute inset-0 rounded-full"
           style={{
-            background: `conic-gradient(${
-              color === 'emerald' ? '#10b981' :
-              color === 'blue' ? '#2563eb' :
-              color === 'amber' ? '#f59e0b' :
-              color === 'violet' ? '#7c3aed' :
-              color === 'orange' ? '#ea580c' :
-              '#ef4444'
-            } ${percentage * 3.6}deg, #e2e8f0 0deg)`,
+            background: `conic-gradient(${gradeColor.bg} ${percentage * 3.6}deg, #e2e8f0 0deg)`,
             mask: 'radial-gradient(closest-side, transparent 79%, black 80%)',
             WebkitMask: 'radial-gradient(closest-side, transparent 79%, black 80%)'
           }}
@@ -79,7 +81,7 @@ export function CircularProgress({
             size === "md" ? "text-lg" : 
             size === "sm" ? "text-base" : 
             "text-sm",
-            colorClasses[color]
+            gradeColor.text
           )}>
             {Math.round(value)}
           </span>
