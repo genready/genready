@@ -96,8 +96,8 @@ export class AIProviderFactory {
    * Get the best available provider (first configured provider, fallback to mock)
    */
   getBestAvailableProvider(): AIProvider {
-    // Priority order: OpenAI, Anthropic, Groq, Gemini, Mock
-    const priorityOrder: AIProviderType[] = ['openai', 'anthropic', 'groq', 'gemini', 'mock'];
+    // Priority order: Groq, OpenAI, Anthropic, Gemini, Mock
+    const priorityOrder: AIProviderType[] = ['groq', 'openai', 'anthropic', 'gemini', 'mock'];
     
     for (const providerType of priorityOrder) {
       const provider = this.providers.get(providerType);

@@ -12,7 +12,7 @@ export class GroqProvider extends BaseAIProvider {
 
   constructor(
     apiKey?: string,
-    model = 'llama-3.1-70b-versatile', // Good balance of speed and quality
+    model = 'llama-3.1-8b-instant', // Fast and reliable
     temperature = 0.3,
     maxTokens = 2000
   ) {
@@ -78,18 +78,16 @@ export class GroqProvider extends BaseAIProvider {
     if (maxTokens !== undefined) this.maxTokens = maxTokens;
   }
 
-  // Get available Groq models
+  // Get available Groq models (updated list with currently supported models)
   static getAvailableModels() {
     return [
-      'llama-3.1-70b-versatile',  // Recommended for general use
-      'llama-3.1-8b-instant',     // Fastest
-      'llama-3.2-90b-text-preview', // Most capable
-      'llama-3.2-11b-text-preview',
-      'llama-3.2-3b-preview',
-      'llama-3.2-1b-preview',
+      'llama-3.1-8b-instant',     // Fast and reliable (default)
       'mixtral-8x7b-32768',       // Good for longer contexts
+      'gemma2-9b-it',             // Alternative option
       'gemma-7b-it',              // Alternative option
-      'gemma2-9b-it'              // Updated Gemma model
+      'llama-3.2-11b-text-preview', // May be available
+      'llama-3.2-3b-preview',     // Lighter model
+      'llama-3.2-1b-preview'      // Ultra-fast
     ];
   }
 }

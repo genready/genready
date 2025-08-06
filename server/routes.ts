@@ -99,6 +99,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get available models for a specific AI provider
+  app.get("/api/ai/models/:provider", async (req, res) => {
+    try {
+      const { provider } = req.params;
+      
+      let models: string[] = [];
+      
+      switch (provider) {
+        case 'groq':
+          // Import GroqProvider to access static method
+          const { GroqProvider } = await import('./services/ai/providers/groq');
+          models = GroqProvider.getAvailableModels();
+          break;
+        case 'openai':
+          models = [
+            'gpt-4o',
+            'gpt-4o-mini',
+            'gpt-4-turbo',
+            'gpt-4',
+            'gpt-3.5-turbo'
+          ];
+          break;
+        case 'anthropic':
+          models = [
+            'claude-3-5-sonnet-20241022',
+            'claude-3-5-haiku-20241022',
+            'claude-3-opus-20240229',
+            'claude-3-sonnet-20240229',
+            'claude-3-haiku-20240307'
+          ];
+          break;
+        case 'gemini':
+          models = [
+            'gemini-2.0-flash-exp',
+            'gemini-1.5-pro',
+            'gemini-1.5-flash',
+            'gemini-1.0-pro'
+          ];
+          break;
+        default:
+          return res.status(400).json({ message: "Unknown provider" });
+      }
+      
+      res.json({ provider, models });
+    } catch (error) {
+      console.error(`Error fetching models for ${req.params.provider}:`, error);
+      res.status(500).json({ message: "Failed to fetch models" });
+    }
+  });
+
   // Set AI provider configuration (admin only)
   const providerConfigSchema = z.object({
     provider: z.enum(['openai', 'anthropic', 'gemini', 'groq', 'mock']),
