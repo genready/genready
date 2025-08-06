@@ -90,6 +90,9 @@ function AdminContent() {
   const [editedPrompts, setEditedPrompts] = useState<Record<string, any>>({});
   const [testSemanticText, setTestSemanticText] = useState("");
   const [testSemanticResult, setTestSemanticResult] = useState("");
+  const [testMode, setTestMode] = useState<"raw" | "analyzed">("raw");
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState("");
+  const [selectedPromptName, setSelectedPromptName] = useState("semantic_summary");
 
   // Fetch content configurations
   const { data: contentConfigs = [], isLoading: contentLoading } = useQuery<ContentConfig[]>({
@@ -104,6 +107,11 @@ function AdminContent() {
   // Fetch AI prompts
   const { data: promptsData, isLoading: promptsLoading } = useQuery<any[]>({
     queryKey: ['/api/admin/prompts'],
+  });
+
+  // Fetch recent analyses for testing
+  const { data: recentAnalysesData, isLoading: recentAnalysesLoading } = useQuery<any[]>({
+    queryKey: ['/api/admin/recent-analyses'],
   });
 
   // Fetch models for current provider
@@ -241,17 +249,27 @@ function AdminContent() {
 
   const testSemanticMutation = useMutation({
     mutationFn: async () => {
+      const requestBody = testMode === "raw" 
+        ? { content: testSemanticText, promptName: selectedPromptName }
+        : { jobId: selectedAnalysisId, promptName: selectedPromptName };
+
       const response = await fetch('/api/analyze/semantic', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: testSemanticText })
+        body: JSON.stringify(requestBody)
       });
-      if (!response.ok) throw new Error('Semantic analysis failed');
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Semantic analysis failed');
+      }
       return response.json();
     },
     onSuccess: (data) => {
-      setTestSemanticResult(data.summary || data.analysis || "No result");
-      toast({ title: "Semantic analysis completed" });
+      setTestSemanticResult(data.analysis || "No result");
+      toast({ 
+        title: "Semantic analysis completed",
+        description: `Using ${data.promptUsed} prompt on ${data.sourceType === "analyzed_url" ? "analyzed URL" : "raw content"}`
+      });
     },
     onError: (error: Error) => {
       toast({ 
@@ -321,8 +339,16 @@ function AdminContent() {
   };
 
   const handleTestSemanticAnalysis = () => {
-    if (!testSemanticText.trim()) {
+    if (testMode === "raw" && !testSemanticText.trim()) {
       toast({ title: "Please enter content to test", variant: "destructive" });
+      return;
+    }
+    if (testMode === "analyzed" && !selectedAnalysisId) {
+      toast({ title: "Please select an analyzed URL", variant: "destructive" });
+      return;
+    }
+    if (!selectedPromptName) {
+      toast({ title: "Please select a prompt", variant: "destructive" });
       return;
     }
     testSemanticMutation.mutate();
@@ -726,27 +752,103 @@ function AdminContent() {
 
                 {/* Test Semantic Analysis */}
                 <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
-                  <h3 className="font-medium text-blue-900">Test Semantic Analysis</h3>
+                  <h3 className="font-medium text-blue-900">Test AI Prompts with Content</h3>
+                  
+                  {/* Mode Selection */}
                   <div className="space-y-2">
-                    <Label>Test Content</Label>
-                    <Textarea
-                      value={testSemanticText}
-                      onChange={(e) => setTestSemanticText(e.target.value)}
-                      placeholder="Enter content to test semantic analysis..."
-                      rows={4}
-                    />
+                    <Label>Content Source</Label>
+                    <Select
+                      value={testMode}
+                      onValueChange={(value: "raw" | "analyzed") => setTestMode(value)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="raw">Raw Content</SelectItem>
+                        <SelectItem value="analyzed">Analyzed URL</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
+
+                  {/* Prompt Selection */}
+                  <div className="space-y-2">
+                    <Label>AI Prompt</Label>
+                    <Select
+                      value={selectedPromptName}
+                      onValueChange={setSelectedPromptName}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {promptsData?.filter(p => p.isActive === "true").map((prompt) => (
+                          <SelectItem key={prompt.name} value={prompt.name}>
+                            {prompt.name} - {prompt.description}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Content Input - Raw Text */}
+                  {testMode === "raw" && (
+                    <div className="space-y-2">
+                      <Label>Test Content</Label>
+                      <Textarea
+                        value={testSemanticText}
+                        onChange={(e) => setTestSemanticText(e.target.value)}
+                        placeholder="Enter content to test AI prompt..."
+                        rows={4}
+                      />
+                    </div>
+                  )}
+
+                  {/* Content Input - Analyzed URL Selection */}
+                  {testMode === "analyzed" && (
+                    <div className="space-y-2">
+                      <Label>Select Analyzed URL</Label>
+                      {recentAnalysesLoading ? (
+                        <div className="text-sm text-slate-500">Loading recent analyses...</div>
+                      ) : recentAnalysesData?.length === 0 ? (
+                        <div className="text-sm text-slate-500">No analyzed URLs available. Analyze some URLs first.</div>
+                      ) : (
+                        <Select
+                          value={selectedAnalysisId}
+                          onValueChange={setSelectedAnalysisId}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select an analyzed URL..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {recentAnalysesData?.map((analysis) => (
+                              <SelectItem key={analysis.id} value={analysis.id}>
+                                <div className="flex flex-col">
+                                  <span className="font-medium">{analysis.url}</span>
+                                  <span className="text-xs text-slate-500">
+                                    {new Date(analysis.createdAt).toLocaleDateString()}
+                                  </span>
+                                </div>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                  )}
+
                   <Button 
                     onClick={handleTestSemanticAnalysis}
-                    disabled={testSemanticMutation.isPending}
+                    disabled={testSemanticMutation.isPending || (testMode === "raw" && !testSemanticText.trim()) || (testMode === "analyzed" && !selectedAnalysisId)}
                     className="w-full"
                   >
-                    {testSemanticMutation.isPending ? "Testing..." : "Test Semantic Analysis"}
+                    {testSemanticMutation.isPending ? "Testing..." : "Test AI Prompt"}
                   </Button>
+                  
                   {testSemanticResult && (
                     <div className="p-3 bg-white rounded-md">
                       <p className="text-sm font-medium text-slate-700">Result:</p>
-                      <p className="text-sm text-slate-600 mt-1">{testSemanticResult}</p>
+                      <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">{testSemanticResult}</p>
                     </div>
                   )}
                 </div>

@@ -334,22 +334,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get recent analysis reports for admin use
+  app.get("/api/admin/recent-analyses", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const reports = await storage.getRecentAnalysisReports(20); // Get last 20 reports
+      
+      // Return minimal info needed for selection
+      const recentReports = reports
+        .filter(report => report.extractedText) // Only reports with extracted content
+        .map(report => ({
+          id: report.id,
+          url: report.url,
+          createdAt: report.createdAt,
+          status: report.status,
+          title: report.title || 'Untitled'
+        }));
+      
+      res.json(recentReports);
+    } catch (error) {
+      console.error("Error fetching recent analyses:", error);
+      res.status(500).json({ message: "Failed to fetch recent analyses" });
+    }
+  });
+
   // Perform semantic analysis on content
   app.post("/api/analyze/semantic", async (req, res) => {
     try {
-      const { content, promptName = "semantic_summary" } = req.body;
+      const { content, jobId, promptName = "semantic_summary" } = req.body;
       
-      if (!content) {
+      let analysisContent = content;
+      
+      // If jobId is provided, fetch content from existing analysis
+      if (jobId) {
+        const report = await storage.getAnalysisReport(jobId);
+        if (!report) {
+          return res.status(404).json({ message: "Analysis report not found" });
+        }
+        if (!report.extractedText) {
+          return res.status(400).json({ message: "No extracted content available for this analysis" });
+        }
+        analysisContent = report.extractedText;
+      } else if (!content) {
         return res.status(400).json({ 
-          message: "Content is required for semantic analysis" 
+          message: "Either content or jobId is required for semantic analysis" 
         });
       }
 
-      const result = await aiService.performSemanticAnalysis(content, promptName);
+      const result = await aiService.performSemanticAnalysis(analysisContent, promptName);
       
       res.json({
         analysis: result,
-        promptUsed: promptName
+        promptUsed: promptName,
+        sourceType: jobId ? "analyzed_url" : "raw_content",
+        jobId: jobId || null
       });
     } catch (error) {
       console.error("Error performing semantic analysis:", error);

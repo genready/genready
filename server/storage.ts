@@ -1,6 +1,6 @@
 import { analysisReports, contentConfig, users, sessions, aiPrompts, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt } from "@shared/schema";
 import { db } from "./db";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 export interface IStorage {
@@ -155,6 +155,14 @@ export class DatabaseStorage implements IStorage {
       .where(eq(analysisReports.id, id))
       .returning();
     return updated;
+  }
+
+  async getRecentAnalysisReports(limit = 20): Promise<AnalysisReport[]> {
+    return await db
+      .select()
+      .from(analysisReports)
+      .orderBy(desc(analysisReports.createdAt))
+      .limit(limit);
   }
 
   async getContentConfig(pageName?: string): Promise<ContentConfig[]> {
