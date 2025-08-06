@@ -105,3 +105,24 @@ export const insertContentConfigSchema = createInsertSchema(contentConfig).pick(
 
 export type InsertContentConfig = z.infer<typeof insertContentConfigSchema>;
 export type ContentConfig = typeof contentConfig.$inferSelect;
+
+// AI Analysis Prompts schema for different types of AI analysis
+export const aiPrompts = pgTable("ai_prompts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull().unique(), // e.g., "semantic_summary", "technical_analysis", etc.
+  description: text("description").notNull(), // Description of what this prompt does
+  prompt: text("prompt").notNull(), // The actual prompt template
+  isActive: varchar("is_active", { length: 10 }).notNull().default("true"), // active/inactive
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertAIPromptSchema = createInsertSchema(aiPrompts).pick({
+  name: true,
+  description: true,
+  prompt: true,
+  isActive: true,
+});
+
+export type InsertAIPrompt = z.infer<typeof insertAIPromptSchema>;
+export type AIPrompt = typeof aiPrompts.$inferSelect;

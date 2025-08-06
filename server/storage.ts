@@ -1,4 +1,4 @@
-import { analysisReports, contentConfig, users, sessions, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession } from "@shared/schema";
+import { analysisReports, contentConfig, users, sessions, aiPrompts, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt } from "@shared/schema";
 import { db } from "./db";
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -28,6 +28,13 @@ export interface IStorage {
   getContentConfig(pageName?: string): Promise<ContentConfig[]>;
   upsertContentConfig(config: InsertContentConfig): Promise<ContentConfig>;
   deleteContentConfig(id: string): Promise<void>;
+  
+  // AI Prompts methods
+  getAIPrompts(): Promise<AIPrompt[]>;
+  getAIPrompt(name: string): Promise<AIPrompt | undefined>;
+  createAIPrompt(prompt: InsertAIPrompt): Promise<AIPrompt>;
+  updateAIPrompt(id: string, updates: Partial<AIPrompt>): Promise<AIPrompt>;
+  deleteAIPrompt(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -180,6 +187,42 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(contentConfig)
       .where(eq(contentConfig.id, id));
+  }
+  
+  // AI Prompts methods
+  async getAIPrompts(): Promise<AIPrompt[]> {
+    return await db.select().from(aiPrompts);
+  }
+  
+  async getAIPrompt(name: string): Promise<AIPrompt | undefined> {
+    const [prompt] = await db
+      .select()
+      .from(aiPrompts)
+      .where(eq(aiPrompts.name, name));
+    return prompt || undefined;
+  }
+  
+  async createAIPrompt(prompt: InsertAIPrompt): Promise<AIPrompt> {
+    const [created] = await db
+      .insert(aiPrompts)
+      .values(prompt)
+      .returning();
+    return created;
+  }
+  
+  async updateAIPrompt(id: string, updates: Partial<AIPrompt>): Promise<AIPrompt> {
+    const [updated] = await db
+      .update(aiPrompts)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(aiPrompts.id, id))
+      .returning();
+    return updated;
+  }
+  
+  async deleteAIPrompt(id: string): Promise<void> {
+    await db
+      .delete(aiPrompts)
+      .where(eq(aiPrompts.id, id));
   }
 }
 

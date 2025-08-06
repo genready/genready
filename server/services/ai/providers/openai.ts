@@ -76,4 +76,43 @@ export class OpenAIProvider extends BaseAIProvider {
     if (temperature !== undefined) this.temperature = temperature;
     if (maxTokens !== undefined) this.maxTokens = maxTokens;
   }
+
+  async generateCustomAnalysis(textContent: string, prompt: string): Promise<string> {
+    if (!this.isConfigured()) {
+      throw new Error('OpenAI API key not configured');
+    }
+
+    try {
+      // Replace placeholders in the prompt with actual content
+      const finalPrompt = prompt.replace('{{content}}', textContent);
+
+      const response = await this.client.chat.completions.create({
+        model: this.model,
+        messages: [
+          {
+            role: "system",
+            content: "You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested."
+          },
+          {
+            role: "user",
+            content: finalPrompt
+          }
+        ],
+        temperature: this.temperature,
+        max_tokens: 500 // Use less tokens for simple summaries
+      });
+
+      const content = response.choices[0]?.message?.content;
+      if (!content) {
+        throw new Error('No response received from OpenAI');
+      }
+
+      return content;
+    } catch (error) {
+      if (error instanceof Error) {
+        throw new Error(`OpenAI custom analysis failed: ${error.message}`);
+      }
+      throw new Error('OpenAI custom analysis failed with unknown error');
+    }
+  }
 }

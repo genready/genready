@@ -9,7 +9,7 @@ import type { User, RegisterUser, LoginUser } from "@shared/schema";
 import { registerUserSchema, loginUserSchema } from "@shared/schema";
 
 // Extend Request interface for TypeScript
-interface AuthenticatedRequest extends Request {
+export interface AuthenticatedRequest extends Request {
   user?: User;
 }
 

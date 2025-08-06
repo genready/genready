@@ -75,4 +75,10 @@ Focus on:
 - Technical content quality
 - Opportunities for improvement`;
   }
+
+  /**
+   * Generate a custom analysis using a user-provided prompt
+   * Subclasses must implement this to handle custom prompts
+   */
+  abstract generateCustomAnalysis(textContent: string, prompt: string): Promise<string>;
 }

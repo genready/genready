@@ -1,5 +1,6 @@
 import { AIProviderFactory } from './factory';
 import { AIAnalysisInput, AIAnalysisResult, AIProviderConfig, AIProviderType } from './types';
+import { storage } from '../../storage';
 
 export class AIService {
   private factory: AIProviderFactory;
@@ -91,6 +92,65 @@ export class AIService {
       this.factory.getProvider(p.type) === provider
     );
     return found?.type || 'mock';
+  }
+
+  /**
+   * Perform semantic analysis on content using a custom prompt
+   */
+  async performSemanticAnalysis(textContent: string, promptName: string = 'semantic_summary'): Promise<string> {
+    // Get the prompt from database
+    const promptData = await storage.getAIPrompt(promptName);
+    if (!promptData || promptData.isActive !== 'true') {
+      throw new Error(`Prompt ${promptName} not found or inactive`);
+    }
+
+    const provider = this.factory.getCurrentProvider();
+    
+    if (!provider.isConfigured()) {
+      console.warn(`Provider ${provider.name} is not configured, checking for alternatives...`);
+      const bestProvider = this.factory.getBestAvailableProvider();
+      if (bestProvider !== provider) {
+        const providerType = this.getProviderTypeFromInstance(bestProvider);
+        this.factory.setConfig({ provider: providerType });
+      }
+    }
+
+    try {
+      // Call the provider with the custom prompt
+      const result = await provider.generateCustomAnalysis(textContent, promptData.prompt);
+      return result;
+    } catch (error) {
+      console.error(`Semantic analysis failed with ${provider.name}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get all available AI prompts
+   */
+  async getAIPrompts() {
+    return await storage.getAIPrompts();
+  }
+
+  /**
+   * Update an AI prompt
+   */
+  async updateAIPrompt(id: string, updates: any) {
+    return await storage.updateAIPrompt(id, updates);
+  }
+
+  /**
+   * Create a new AI prompt
+   */
+  async createAIPrompt(prompt: any) {
+    return await storage.createAIPrompt(prompt);
+  }
+
+  /**
+   * Delete an AI prompt
+   */
+  async deleteAIPrompt(id: string) {
+    return await storage.deleteAIPrompt(id);
   }
 }
 

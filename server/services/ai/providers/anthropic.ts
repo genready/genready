@@ -79,4 +79,39 @@ export class AnthropicProvider extends BaseAIProvider {
     if (model) this.model = model;
     if (maxTokens !== undefined) this.maxTokens = maxTokens;
   }
+
+  async generateCustomAnalysis(textContent: string, prompt: string): Promise<string> {
+    if (!this.isConfigured()) {
+      throw new Error('Anthropic API key not configured');
+    }
+
+    try {
+      // Replace placeholders in the prompt with actual content
+      const finalPrompt = prompt.replace('{{content}}', textContent);
+
+      const response = await this.client.messages.create({
+        model: this.model,
+        max_tokens: 500, // Use less tokens for simple summaries
+        system: "You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested.",
+        messages: [
+          {
+            role: 'user',
+            content: finalPrompt
+          }
+        ]
+      });
+
+      const content = response.content[0];
+      if (content.type !== 'text') {
+        throw new Error('Unexpected response type from Anthropic');
+      }
+
+      return content.text;
+    } catch (error) {
+      if (error instanceof Error) {
+        throw new Error(`Anthropic custom analysis failed: ${error.message}`);
+      }
+      throw new Error('Anthropic custom analysis failed with unknown error');
+    }
+  }
 }

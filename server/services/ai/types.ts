@@ -30,6 +30,7 @@ export interface AIProvider {
   name: string;
   isConfigured(): boolean;
   analyzeContent(input: AIAnalysisInput): Promise<AIAnalysisResult>;
+  generateCustomAnalysis(textContent: string, prompt: string): Promise<string>;
 }
 
 export type AIProviderType = 'openai' | 'anthropic' | 'gemini' | 'groq' | 'mock';

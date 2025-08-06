@@ -5,7 +5,7 @@ import { insertAnalysisReportSchema, insertContentConfigSchema } from "@shared/s
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
 import { aiService, AIProviderConfig } from "./services/ai";
-import { setupAuth, authenticateToken, requireAdmin } from "./auth";
+import { setupAuth, authenticateToken, requireAdmin, type AuthenticatedRequest } from "./auth";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -258,6 +258,104 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting content config:", error);
       res.status(500).json({ message: "Failed to delete content configuration" });
+    }
+  });
+
+  // AI Prompts Management Routes (admin only)
+  
+  // Get all AI prompts
+  app.get("/api/admin/prompts", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const prompts = await aiService.getAIPrompts();
+      res.json(prompts);
+    } catch (error) {
+      console.error("Error fetching AI prompts:", error);
+      res.status(500).json({ message: "Failed to fetch AI prompts" });
+    }
+  });
+
+  // Create a new AI prompt
+  app.post("/api/admin/prompts", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { name, description, prompt, isActive } = req.body;
+      
+      if (!name || !description || !prompt) {
+        return res.status(400).json({ 
+          message: "Name, description, and prompt are required" 
+        });
+      }
+
+      const newPrompt = await aiService.createAIPrompt({
+        name,
+        description,
+        prompt,
+        isActive: isActive !== undefined ? isActive : "true"
+      });
+
+      res.json({
+        message: "AI prompt created successfully",
+        prompt: newPrompt
+      });
+    } catch (error) {
+      console.error("Error creating AI prompt:", error);
+      res.status(500).json({ message: "Failed to create AI prompt" });
+    }
+  });
+
+  // Update an AI prompt
+  app.put("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      
+      const updatedPrompt = await aiService.updateAIPrompt(id, updates);
+      
+      res.json({
+        message: "AI prompt updated successfully",
+        prompt: updatedPrompt
+      });
+    } catch (error) {
+      console.error("Error updating AI prompt:", error);
+      res.status(500).json({ message: "Failed to update AI prompt" });
+    }
+  });
+
+  // Delete an AI prompt
+  app.delete("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { id } = req.params;
+      
+      await aiService.deleteAIPrompt(id);
+      
+      res.json({ message: "AI prompt deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting AI prompt:", error);
+      res.status(500).json({ message: "Failed to delete AI prompt" });
+    }
+  });
+
+  // Perform semantic analysis on content
+  app.post("/api/analyze/semantic", async (req, res) => {
+    try {
+      const { content, promptName = "semantic_summary" } = req.body;
+      
+      if (!content) {
+        return res.status(400).json({ 
+          message: "Content is required for semantic analysis" 
+        });
+      }
+
+      const result = await aiService.performSemanticAnalysis(content, promptName);
+      
+      res.json({
+        analysis: result,
+        promptUsed: promptName
+      });
+    } catch (error) {
+      console.error("Error performing semantic analysis:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to perform semantic analysis" 
+      });
     }
   });
 

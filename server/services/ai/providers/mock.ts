@@ -105,4 +105,30 @@ export class MockAIProvider extends BaseAIProvider {
 
     return suggestions.slice(0, 5); // Limit to 5 suggestions
   }
+
+  async generateCustomAnalysis(textContent: string, prompt: string): Promise<string> {
+    // Simulate processing time
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    
+    // Replace placeholders in the prompt with actual content
+    const finalPrompt = prompt.replace('{{content}}', textContent);
+    
+    // Generate a mock response based on the prompt
+    if (finalPrompt.toLowerCase().includes('summarize') || finalPrompt.toLowerCase().includes('summary')) {
+      // Mock summary response
+      const wordCount = textContent.split(/\s+/).length;
+      const sentences = textContent.split(/[.!?]+/).filter(s => s.trim()).slice(0, 3);
+      const topics = ['business', 'technology', 'services', 'professional', 'digital'];
+      const randomTopic = topics[Math.floor(Math.random() * topics.length)];
+      
+      return `This ${randomTopic} content discusses key aspects of the subject matter, covering approximately ${wordCount} words of detailed information and insights.`;
+    } else if (finalPrompt.toLowerCase().includes('analyze')) {
+      return "Analysis: The content demonstrates comprehensive coverage of the topic with clear structure and engaging presentation. Key strengths include detailed explanations and practical examples.";
+    } else if (finalPrompt.toLowerCase().includes('evaluate')) {
+      return "Evaluation: The content meets professional standards with well-organized information and effective communication of core concepts. Improvements could include additional visual elements.";
+    } else {
+      // Default response for other prompts
+      return "Content processed successfully. The material presents relevant information in a structured format suitable for the intended audience.";
+    }
+  }
 }

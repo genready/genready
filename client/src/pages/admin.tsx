@@ -79,6 +79,18 @@ function AdminContent() {
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [testText, setTestText] = useState("This is a sample website about professional services and consulting.");
 
+  // AI Prompts state
+  const [newPrompt, setNewPrompt] = useState({
+    name: "",
+    description: "",
+    prompt: "",
+    isActive: "true"
+  });
+  const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
+  const [editedPrompts, setEditedPrompts] = useState<Record<string, any>>({});
+  const [testSemanticText, setTestSemanticText] = useState("");
+  const [testSemanticResult, setTestSemanticResult] = useState("");
+
   // Fetch content configurations
   const { data: contentConfigs = [], isLoading: contentLoading } = useQuery<ContentConfig[]>({
     queryKey: ['/api/admin/content'],
@@ -87,6 +99,11 @@ function AdminContent() {
   // Fetch AI providers
   const { data: aiData, isLoading: aiLoading } = useQuery<AIProvidersResponse>({
     queryKey: ['/api/ai/providers'],
+  });
+
+  // Fetch AI prompts
+  const { data: promptsData, isLoading: promptsLoading } = useQuery<any[]>({
+    queryKey: ['/api/admin/prompts'],
   });
 
   // Fetch models for current provider
@@ -184,6 +201,67 @@ function AdminContent() {
     }
   });
 
+  // AI Prompts mutations
+  const createPromptMutation = useMutation({
+    mutationFn: (data: typeof newPrompt) => apiRequest('/api/admin/prompts', 'POST', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/prompts'] });
+      setNewPrompt({ name: "", description: "", prompt: "", isActive: "true" });
+      toast({ title: "Prompt created successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to create prompt", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const updatePromptMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => 
+      apiRequest(`/api/admin/prompts/${id}`, 'PUT', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/prompts'] });
+      setEditingPrompt(null);
+      setEditedPrompts({});
+      toast({ title: "Prompt updated successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to update prompt", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const deletePromptMutation = useMutation({
+    mutationFn: (id: string) => apiRequest(`/api/admin/prompts/${id}`, 'DELETE'),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/prompts'] });
+      toast({ title: "Prompt deleted successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to delete prompt", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const testSemanticMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/analyze/semantic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: testSemanticText })
+      });
+      if (!response.ok) throw new Error('Semantic analysis failed');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setTestSemanticResult(data.summary || data.analysis || "No result");
+      toast({ title: "Semantic analysis completed" });
+    },
+    onError: (error: Error) => {
+      toast({ 
+        title: "Semantic analysis failed", 
+        description: error.message, 
+        variant: "destructive" 
+      });
+    }
+  });
+
   const handleCreateContent = () => {
     if (!newContent.pageName || !newContent.elementKey || !newContent.content) {
       toast({ title: "Please fill in all fields", variant: "destructive" });
@@ -219,6 +297,35 @@ function AdminContent() {
       return;
     }
     testAIMutation.mutate();
+  };
+
+  // AI Prompts handlers
+  const handleCreatePrompt = () => {
+    if (!newPrompt.name || !newPrompt.description || !newPrompt.prompt) {
+      toast({ title: "Please fill in all fields", variant: "destructive" });
+      return;
+    }
+    createPromptMutation.mutate(newPrompt);
+  };
+
+  const handleUpdatePrompt = (id: string) => {
+    const data = editedPrompts[id];
+    if (!data) return;
+    updatePromptMutation.mutate({ id, data });
+  };
+
+  const handleDeletePrompt = (id: string) => {
+    if (confirm("Are you sure you want to delete this prompt?")) {
+      deletePromptMutation.mutate(id);
+    }
+  };
+
+  const handleTestSemanticAnalysis = () => {
+    if (!testSemanticText.trim()) {
+      toast({ title: "Please enter content to test", variant: "destructive" });
+      return;
+    }
+    testSemanticMutation.mutate();
   };
 
   return (
@@ -262,10 +369,14 @@ function AdminContent() {
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Tabs defaultValue="ai-settings" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
               <Bot className="w-4 h-4" />
               <span>AI Settings</span>
+            </TabsTrigger>
+            <TabsTrigger value="ai-prompts" className="flex items-center space-x-2">
+              <Bot className="w-4 h-4" />
+              <span>AI Prompts</span>
             </TabsTrigger>
             <TabsTrigger value="content-management" className="flex items-center space-x-2">
               <FileText className="w-4 h-4" />
@@ -427,6 +538,218 @@ function AdminContent() {
                     </div>
                   </div>
                 )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* AI Prompts Tab */}
+          <TabsContent value="ai-prompts" className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>AI Prompts Management</CardTitle>
+                <CardDescription>
+                  Manage custom AI prompts for semantic analysis and other AI-powered features
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                {/* Add New Prompt */}
+                <div className="space-y-4 p-4 border border-slate-200 rounded-lg">
+                  <h3 className="font-medium text-slate-900">Create New Prompt</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Prompt Name (ID)</Label>
+                      <Input
+                        placeholder="e.g., semantic_summary"
+                        value={newPrompt.name}
+                        onChange={(e) => setNewPrompt({ ...newPrompt, name: e.target.value })}
+                      />
+                      <p className="text-xs text-slate-500">Use lowercase with underscores</p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Description</Label>
+                      <Input
+                        placeholder="e.g., Summarizes content in one sentence"
+                        value={newPrompt.description}
+                        onChange={(e) => setNewPrompt({ ...newPrompt, description: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Prompt Template</Label>
+                    <Textarea
+                      placeholder="Enter your prompt template. Use {{content}} as a placeholder for the input content."
+                      value={newPrompt.prompt}
+                      onChange={(e) => setNewPrompt({ ...newPrompt, prompt: e.target.value })}
+                      rows={4}
+                      className="font-mono text-sm"
+                    />
+                    <p className="text-xs text-slate-500">Use {"{{content}}"} where the webpage content should be inserted</p>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2">
+                      <input
+                        type="checkbox"
+                        id="prompt-active"
+                        checked={newPrompt.isActive === "true"}
+                        onChange={(e) => setNewPrompt({ ...newPrompt, isActive: e.target.checked ? "true" : "false" })}
+                        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <Label htmlFor="prompt-active">Active</Label>
+                    </div>
+                    <Button 
+                      onClick={handleCreatePrompt}
+                      disabled={createPromptMutation.isPending}
+                    >
+                      {createPromptMutation.isPending ? "Creating..." : "Create Prompt"}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Existing Prompts List */}
+                <div className="space-y-4">
+                  <h3 className="font-medium text-slate-900">Existing Prompts</h3>
+                  {promptsLoading ? (
+                    <div className="text-center py-8 text-slate-500">Loading prompts...</div>
+                  ) : promptsData?.length === 0 ? (
+                    <div className="text-center py-8 text-slate-500">No prompts found. Create your first prompt above.</div>
+                  ) : (
+                    <div className="space-y-4">
+                      {promptsData?.map((prompt) => (
+                        <div key={prompt.id} className="p-4 border border-slate-200 rounded-lg space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <h4 className="font-medium text-slate-900">{prompt.name}</h4>
+                              <p className="text-sm text-slate-600">{prompt.description}</p>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <Badge variant={prompt.isActive === "true" ? "default" : "secondary"}>
+                                {prompt.isActive === "true" ? "Active" : "Inactive"}
+                              </Badge>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  if (editingPrompt === prompt.id) {
+                                    handleUpdatePrompt(prompt.id);
+                                  } else {
+                                    setEditingPrompt(prompt.id);
+                                    setEditedPrompts({
+                                      ...editedPrompts,
+                                      [prompt.id]: { ...prompt }
+                                    });
+                                  }
+                                }}
+                                disabled={updatePromptMutation.isPending}
+                              >
+                                {editingPrompt === prompt.id ? "Save" : "Edit"}
+                              </Button>
+                              {editingPrompt === prompt.id && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingPrompt(null);
+                                    const { [prompt.id]: _, ...rest } = editedPrompts;
+                                    setEditedPrompts(rest);
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              )}
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                onClick={() => handleDeletePrompt(prompt.id)}
+                                disabled={deletePromptMutation.isPending}
+                              >
+                                Delete
+                              </Button>
+                            </div>
+                          </div>
+                          {editingPrompt === prompt.id ? (
+                            <div className="space-y-3">
+                              <div className="space-y-2">
+                                <Label>Description</Label>
+                                <Input
+                                  value={editedPrompts[prompt.id]?.description || ""}
+                                  onChange={(e) => setEditedPrompts({
+                                    ...editedPrompts,
+                                    [prompt.id]: {
+                                      ...editedPrompts[prompt.id],
+                                      description: e.target.value
+                                    }
+                                  })}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <Label>Prompt Template</Label>
+                                <Textarea
+                                  value={editedPrompts[prompt.id]?.prompt || ""}
+                                  onChange={(e) => setEditedPrompts({
+                                    ...editedPrompts,
+                                    [prompt.id]: {
+                                      ...editedPrompts[prompt.id],
+                                      prompt: e.target.value
+                                    }
+                                  })}
+                                  rows={6}
+                                  className="font-mono text-sm"
+                                />
+                              </div>
+                              <div className="flex items-center space-x-2">
+                                <input
+                                  type="checkbox"
+                                  id={`prompt-active-${prompt.id}`}
+                                  checked={editedPrompts[prompt.id]?.isActive === "true"}
+                                  onChange={(e) => setEditedPrompts({
+                                    ...editedPrompts,
+                                    [prompt.id]: {
+                                      ...editedPrompts[prompt.id],
+                                      isActive: e.target.checked ? "true" : "false"
+                                    }
+                                  })}
+                                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                />
+                                <Label htmlFor={`prompt-active-${prompt.id}`}>Active</Label>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="bg-slate-50 p-3 rounded-md">
+                              <pre className="text-sm text-slate-700 whitespace-pre-wrap font-mono">{prompt.prompt}</pre>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Test Semantic Analysis */}
+                <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
+                  <h3 className="font-medium text-blue-900">Test Semantic Analysis</h3>
+                  <div className="space-y-2">
+                    <Label>Test Content</Label>
+                    <Textarea
+                      value={testSemanticText}
+                      onChange={(e) => setTestSemanticText(e.target.value)}
+                      placeholder="Enter content to test semantic analysis..."
+                      rows={4}
+                    />
+                  </div>
+                  <Button 
+                    onClick={handleTestSemanticAnalysis}
+                    disabled={testSemanticMutation.isPending}
+                    className="w-full"
+                  >
+                    {testSemanticMutation.isPending ? "Testing..." : "Test Semantic Analysis"}
+                  </Button>
+                  {testSemanticResult && (
+                    <div className="p-3 bg-white rounded-md">
+                      <p className="text-sm font-medium text-slate-700">Result:</p>
+                      <p className="text-sm text-slate-600 mt-1">{testSemanticResult}</p>
+                    </div>
+                  )}
+                </div>
               </CardContent>
             </Card>
           </TabsContent>

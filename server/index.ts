@@ -54,6 +54,23 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Initialize default AI prompts
+  const { storage } = await import("./storage");
+  try {
+    const semanticPrompt = await storage.getAIPrompt("semantic_summary");
+    if (!semanticPrompt) {
+      await storage.createAIPrompt({
+        name: "semantic_summary",
+        description: "Summarizes webpage content in one short, simple sentence",
+        prompt: "Analyze the following webpage content and provide a single, short, simple sentence that summarizes what this content is about. Be concise and clear.\n\nContent:\n{{content}}\n\nSummary:",
+        isActive: "true"
+      });
+      console.log("Created default semantic_summary prompt");
+    }
+  } catch (error) {
+    console.error("Error initializing default prompts:", error);
+  }
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
