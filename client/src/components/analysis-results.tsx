@@ -269,12 +269,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
 
         {/* Readability Metrics */}
         <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
-                <BookOpen className="w-5 h-5 text-blue-600" />
-                <span>Readability Metrics</span>
-              </h3>
+          <CardContent className="p-6 relative">
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center space-x-2">
+              <BookOpen className="w-5 h-5 text-blue-600" />
+              <span>Readability Metrics</span>
+            </h3>
+            <div className="absolute top-6 right-6">
               <CircularProgress
                 value={readabilityScore * 10}
                 label=""
@@ -467,12 +467,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
 
         {/* Structural Analysis */}
         <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
-                <Table className="w-5 h-5 text-amber-600" />
-                <span>Structural Analysis</span>
-              </h3>
+          <CardContent className="p-6 relative">
+            <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center space-x-2">
+              <Table className="w-5 h-5 text-amber-600" />
+              <span>Structural Analysis</span>
+            </h3>
+            <div className="absolute top-6 right-6">
               <CircularProgress
                 value={structuralScore * 10}
                 label=""
