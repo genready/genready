@@ -5,7 +5,7 @@ interface CircularProgressProps {
   label: string;
   className?: string;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
-  color?: "emerald" | "blue" | "amber" | "violet" | "orange" | "red";
+  color?: "emerald" | "blue" | "amber" | "violet" | "orange" | "red" | "yellow";
   showLabel?: boolean;
 }
 
@@ -24,6 +24,7 @@ const colorClasses = {
   violet: "text-violet-600",
   orange: "text-orange-600",
   red: "text-red-500",
+  yellow: "text-yellow-500",
 };
 
 const progressColorClasses = {
@@ -33,6 +34,7 @@ const progressColorClasses = {
   violet: "border-violet-600",
   orange: "border-orange-600",
   red: "border-red-600",
+  yellow: "border-yellow-500",
 };
 
 export function CircularProgress({ 
@@ -49,9 +51,10 @@ export function CircularProgress({
 
   // Determine grade-based color
   const getGradeColor = (score: number) => {
-    if (score >= 90) return { bg: '#10b981', text: 'text-emerald-500' }; // Pass - Green
+    if (score >= 90) return { bg: '#10b981', text: 'text-emerald-500' }; // Excellent - Green
+    if (score >= 80) return { bg: '#eab308', text: 'text-yellow-500' }; // Good - Yellow
     if (score >= 50) return { bg: '#ea580c', text: 'text-orange-600' }; // Fair - Orange  
-    return { bg: '#ef4444', text: 'text-red-500' }; // Fail - Red
+    return { bg: '#ef4444', text: 'text-red-500' }; // Poor - Red
   };
 
   const gradeColor = getGradeColor(percentage);
