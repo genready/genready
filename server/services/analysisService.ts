@@ -358,20 +358,22 @@ function calculateReadabilityMetrics(text: string) {
 
 
 
-  // Improved sentence splitting that handles abbreviations and decimals better
+  // Improved sentence splitting that handles abbreviations, decimals, and line breaks
   const sentences = text
     .replace(/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|Inc|Corp|Ltd|etc|vs|ie|eg)\./gi, (match) => match.replace('.', '<!DOT!>'))
     .replace(/\d+\.\d+/g, (match) => match.replace('.', '<!DOT!>'))
-    .split(/[.!?]+/)
+    // Split on periods, exclamation marks, question marks, AND line breaks
+    .split(/[.!?\n]+/)
     .map(s => s.replace(/<!DOT!>/g, '.').trim())
-    .filter(s => s.length > 3);
+    .filter(s => s.length > 0 && /\w/.test(s)); // Accept any sentence with at least one word character
   
-  // Better word extraction - include all valid words
-  const words = text
-    .toLowerCase()
+  // Better word extraction - keep track of original case for proper noun detection
+  const wordsWithCase = text
     .replace(/[^\w\s'-]/g, ' ')
     .split(/\s+/)
     .filter(word => word.length > 0 && /[a-z]/i.test(word));
+  
+  const words = wordsWithCase.map(w => w.toLowerCase());
   
   if (sentences.length === 0 || words.length === 0) {
     return {
@@ -395,15 +397,34 @@ function calculateReadabilityMetrics(text: string) {
   let gradeLevel = (0.39 * avgSentenceLength) + (11.8 * avgSyllablesPerWord) - 15.59;
   
   // Complex words (3+ syllables) - but exclude common exceptions
-  const complexWords = words.filter(word => {
+  const complexWords = words.filter((word, index) => {
     const syllableCount = countSyllables(word);
-    // Don't count proper nouns, common long words, or contractions as complex
+    // Don't count words with fewer than 3 syllables
     if (syllableCount < 3) return false;
-    if (word.includes("'")) return false; // contractions
-    if (/^[A-Z]/.test(word)) return false; // proper nouns
-    // Common long but simple words
-    const simpleComplexWords = ['beautiful', 'wonderful', 'different', 'important', 'interesting', 'together', 'another', 'computer', 'telephone'];
-    if (simpleComplexWords.includes(word.toLowerCase())) return false;
+    
+    // Check if it's a proper noun (using original case)
+    const originalWord = wordsWithCase[index];
+    if (/^[A-Z]/.test(originalWord)) return false;
+    
+    // Don't count contractions
+    if (word.includes("'")) return false;
+    
+    // Expanded list of common long but simple words
+    const simpleComplexWords = [
+      'beautiful', 'wonderful', 'different', 'important', 'interesting', 
+      'together', 'another', 'computer', 'telephone', 'remember', 
+      'understand', 'yesterday', 'tomorrow', 'everyone', 'everything',
+      'anything', 'anyone', 'somebody', 'everybody', 'nobody',
+      'however', 'whenever', 'wherever', 'whatever', 'whichever',
+      'afterwards', 'already', 'although', 'altogether', 'anywhere',
+      'because', 'before', 'behind', 'between', 'consider',
+      'continue', 'december', 'deliver', 'develop', 'eleven',
+      'imagine', 'improve', 'include', 'november', 'october',
+      'september', 'several', 'somebody', 'something', 'together',
+      'understand', 'underneath', 'vacation', 'whatever', 'whenever'
+    ];
+    if (simpleComplexWords.includes(word)) return false;
+    
     return true;
   }).length;
   
