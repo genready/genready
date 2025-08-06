@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "@/components/ui/separator";
-import { Settings as SettingsIcon, Brain, TestTube, CheckCircle, XCircle } from "lucide-react";
+import { Settings as SettingsIcon, Brain, TestTube, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
+import { Link } from "wouter";
 
 interface AIProvider {
   type: string;
@@ -182,6 +183,12 @@ function SettingsContent() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center space-x-3">
+              <Link href="/admin">
+                <Button variant="ghost" size="sm">
+                  <ArrowLeft className="w-4 h-4 mr-2" />
+                  Back to Admin
+                </Button>
+              </Link>
               <div className="w-8 h-8 bg-gradient-to-br from-primary to-violet-600 rounded-lg flex items-center justify-center">
                 <Brain className="text-white w-4 h-4" />
               </div>
