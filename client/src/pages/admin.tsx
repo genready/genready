@@ -401,23 +401,7 @@ function AdminContent() {
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Quick Actions */}
-        <div className="mb-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Quick Actions</CardTitle>
-              <CardDescription>
-                Access advanced admin tools and configurations
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-4">
-                {/* Quick actions will be added here in the future */}
-                <p className="text-slate-500 text-sm">Quick actions and tools will be available here.</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        
 
         <Tabs defaultValue="ai-settings" className="space-y-6">
           <TabsList className="grid w-full grid-cols-3">
