@@ -9,7 +9,6 @@ import Report from "@/pages/report";
 import Settings from "@/pages/settings";
 import Admin from "@/pages/admin";
 import Auth from "@/pages/auth";
-import LayoutManager from "@/pages/layout";
 
 function Router() {
   return (
@@ -21,7 +20,6 @@ function Router() {
       <Route path="/report/:jobId" component={Report} />
       <Route path="/settings" component={Settings} />
       <Route path="/admin" component={Admin} />
-      <Route path="/admin/layout" component={LayoutManager} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -1,4 +1,4 @@
-import { analysisReports, contentConfig, users, sessions, aiPrompts, layoutConfig, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type LayoutConfig, type InsertLayoutConfig } from "@shared/schema";
+import { analysisReports, contentConfig, users, sessions, aiPrompts, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt } from "@shared/schema";
 import { db } from "./db";
 import { eq, sql, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -36,9 +36,6 @@ export interface IStorage {
   updateAIPrompt(id: string, updates: Partial<AIPrompt>): Promise<AIPrompt>;
   deleteAIPrompt(id: string): Promise<void>;
   
-  // Layout configuration methods
-  getLayoutConfig(): Promise<LayoutConfig | undefined>;
-  saveLayoutConfig(config: InsertLayoutConfig): Promise<LayoutConfig>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -238,25 +235,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Layout configuration methods
-  async getLayoutConfig(): Promise<LayoutConfig | undefined> {
-    const [config] = await db
-      .select()
-      .from(layoutConfig)
-      .orderBy(desc(layoutConfig.updatedAt))
-      .limit(1);
-    return config || undefined;
-  }
-
-  async saveLayoutConfig(config: InsertLayoutConfig): Promise<LayoutConfig> {
-    // Delete existing configurations first to maintain single config
-    await db.delete(layoutConfig);
-    
-    const [saved] = await db
-      .insert(layoutConfig)
-      .values(config)
-      .returning();
-    return saved;
-  }
 }
 
 export const storage = new DatabaseStorage();

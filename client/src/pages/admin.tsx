@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, Layout, ArrowLeft } from "lucide-react";
+import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
 
 interface ContentConfig {
@@ -412,12 +412,8 @@ function AdminContent() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-4">
-                <Button asChild variant="outline" className="flex items-center space-x-2">
-                  <Link href="/admin/layout">
-                    <Layout className="w-4 h-4" />
-                    <span>Layout Manager</span>
-                  </Link>
-                </Button>
+                {/* Quick actions will be added here in the future */}
+                <p className="text-slate-500 text-sm">Quick actions and tools will be available here.</p>
               </div>
             </CardContent>
           </Card>
