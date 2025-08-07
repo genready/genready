@@ -226,9 +226,6 @@ export default function Report() {
       <div className="mb-8">
         <AIPromptResults 
           results={filteredResults}
-          positions={aiPromptPositions}
-          onPositionChange={isAdmin ? handlePositionChange : undefined}
-          isAdmin={isAdmin}
         />
       </div>
     );
@@ -480,6 +477,23 @@ export default function Report() {
               <Card className="mb-8">
                 <CardContent className="p-6">
                   <h3 className="text-lg font-semibold text-slate-900 mb-4">How AI sees your site</h3>
+                  
+                  {/* Semantic Summary */}
+                  {report.aiPromptResults && 
+                   (report.aiPromptResults as any).semantic_summary?.result && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                      <div className="flex items-start space-x-2">
+                        <div className="flex-shrink-0 w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
+                        <div>
+                          <p className="text-sm font-medium text-blue-900 mb-1">AI Summary</p>
+                          <p className="text-blue-800 text-base leading-relaxed">
+                            {(report.aiPromptResults as any).semantic_summary.result}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
                   <div className="relative bg-slate-50 rounded-lg p-4 max-h-96 overflow-hidden">
                     {/* Preview content with overlay */}
                     <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
