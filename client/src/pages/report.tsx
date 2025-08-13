@@ -231,6 +231,76 @@ export default function Report() {
     );
   };
 
+  // Helper function to render Content section with specific AI insights
+  const renderContentSection = () => {
+    if (!report?.aiPromptResults) return null;
+
+    const contentPrompts = ['semantic_summary', 'tone', 'quotes', 'target_audience', 'stats'];
+    const aiResults = report.aiPromptResults as Record<string, any>;
+    
+    // Filter to only show content-related prompts that have results
+    const availableContentPrompts = contentPrompts.filter(promptName => 
+      aiResults[promptName]?.result || aiResults[promptName]?.error
+    );
+
+    if (availableContentPrompts.length === 0) return null;
+
+    return (
+      <Card className="mb-8">
+        <CardContent className="p-6">
+          <h3 className="text-lg font-semibold text-slate-900 mb-2">Content Analysis</h3>
+          <p className="text-sm text-slate-600 mb-6">
+            How AI search engines understand your web page content
+          </p>
+          
+          <div className="space-y-6">
+            {availableContentPrompts.map((promptName) => {
+              const result = aiResults[promptName];
+              const promptLabels: Record<string, { title: string; icon: string }> = {
+                semantic_summary: { title: 'Content Summary', icon: '📄' },
+                tone: { title: 'Writing Tone', icon: '🎵' },
+                quotes: { title: 'Key Quotes', icon: '💬' },
+                target_audience: { title: 'Target Audience', icon: '👥' },
+                stats: { title: 'Content Statistics', icon: '📊' }
+              };
+
+              const config = promptLabels[promptName] || { title: promptName, icon: '🔍' };
+
+              return (
+                <div key={promptName} className="border-l-4 border-blue-500 pl-4">
+                  <div className="flex items-start space-x-3">
+                    <span className="text-xl">{config.icon}</span>
+                    <div className="flex-1">
+                      <h4 className="font-medium text-slate-900 mb-2">{config.title}</h4>
+                      {result?.error ? (
+                        <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                          <p className="text-red-800 text-sm">
+                            Error: {result.error}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                          <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
+                            {result?.result || 'Analysis pending...'}
+                          </p>
+                        </div>
+                      )}
+                      {result?.provider && (
+                        <p className="text-xs text-slate-500 mt-2">
+                          Analyzed by {result.provider}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
@@ -532,6 +602,9 @@ export default function Report() {
 
             {/* Render AI prompts after AI view position */}
             {renderAIPromptResults('after-ai-view')}
+
+            {/* Content Analysis Section - How AI Search Engines Understand the Page */}
+            {renderContentSection()}
 
             {/* Render AI prompts before analysis position */}
             {renderAIPromptResults('before-analysis')}
