@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/neon-serverless';
 import ws from "ws";
 import * as schema from "@shared/schema";
 
-// Configure WebSocket for Neon serverless
+// Configure WebSocket for Neon serverless with error handling
 neonConfig.webSocketConstructor = ws;
 
 if (!process.env.DATABASE_URL) {
@@ -12,17 +12,31 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-// Create pool with retry configuration
+// Create pool with improved configuration to avoid connection issues
 export const pool = new Pool({ 
   connectionString: process.env.DATABASE_URL,
-  connectionTimeoutMillis: 5000,
-  idleTimeoutMillis: 10000,
-  max: 10
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 30000,
+  max: 3, // Reduce max connections to avoid issues
+  allowExitOnIdle: true
 });
 
 export const db = drizzle({ client: pool, schema });
 
-// Handle pool errors gracefully
+// Enhanced error handling for pool
 pool.on('error', (err) => {
-  console.error('Unexpected error on idle database client', err);
+  console.warn('Database pool error (non-fatal):', err.message);
 });
+
+// Test database connection function
+export async function testDatabaseConnection(): Promise<boolean> {
+  try {
+    const client = await pool.connect();
+    await client.query('SELECT 1');
+    client.release();
+    return true;
+  } catch (error) {
+    console.warn('Database connection test failed:', error);
+    return false;
+  }
+}

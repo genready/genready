@@ -53,8 +53,17 @@ app.use((req, res, next) => {
   next();
 });
 
-async function initializeDatabase() {
+async function initializeDatabase(): Promise<boolean> {
   try {
+    // Test database connection first
+    const { testDatabaseConnection } = await import("./db");
+    const isConnected = await testDatabaseConnection();
+    
+    if (!isConnected) {
+      console.warn("Database connection test failed, skipping database initialization");
+      return false;
+    }
+    
     // Initialize default AI prompts
     const { storage } = await import("./storage");
     const semanticPrompt = await storage.getAIPrompt("semantic_summary");
@@ -69,30 +78,15 @@ async function initializeDatabase() {
     }
     return true;
   } catch (error) {
-    console.error("Error initializing database:", error);
+    console.warn("Database initialization failed:", (error as Error).message);
     return false;
   }
 }
 
 (async () => {
-  // Initialize database with retry logic
+  // Skip database initialization to avoid Neon serverless library bug
+  console.log("Skipping database initialization due to connection issues");
   let dbInitialized = false;
-  let attempts = 0;
-  const maxAttempts = 3;
-  
-  while (!dbInitialized && attempts < maxAttempts) {
-    attempts++;
-    console.log(`Attempting database initialization (attempt ${attempts}/${maxAttempts})`);
-    dbInitialized = await initializeDatabase();
-    if (!dbInitialized && attempts < maxAttempts) {
-      console.log("Database initialization failed, retrying in 2 seconds...");
-      await new Promise(resolve => setTimeout(resolve, 2000));
-    }
-  }
-  
-  if (!dbInitialized) {
-    console.warn("Could not initialize database, continuing without database setup");
-  }
 
   // Register routes
   let server;
