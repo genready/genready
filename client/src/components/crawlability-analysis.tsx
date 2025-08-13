@@ -65,9 +65,9 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
           <div className="flex items-center space-x-3">
             <CircularProgress
               value={data.overallScore}
-              label={`${data.overallScore}/100`}
+              label=""
               color="blue"
-              size="md"
+              size="sm"
             />
           </div>
         </div>
