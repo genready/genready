@@ -220,9 +220,12 @@ export class DatabaseStorage implements IStorage {
   }
   
   async updateAIPrompt(id: string, updates: Partial<AIPrompt>): Promise<AIPrompt> {
+    // Filter out timestamp fields to avoid conflicts with database auto-generated values
+    const { createdAt, updatedAt, ...cleanUpdates } = updates;
+    
     const [updated] = await db
       .update(aiPrompts)
-      .set({ ...updates, updatedAt: new Date() })
+      .set({ ...cleanUpdates, updatedAt: new Date() })
       .where(eq(aiPrompts.id, id))
       .returning();
     return updated;
