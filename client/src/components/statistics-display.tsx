@@ -224,15 +224,21 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Statistics count header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center space-x-2">
-          <BarChart3 className="w-4 h-4 text-blue-600" />
-          <span className="text-sm font-medium text-slate-700">
-            {statistics.length} {statistics.length === 1 ? 'statistic' : 'statistics'} found
-          </span>
+    <div className="space-y-4">
+      {/* Compact header */}
+      <div className="flex items-center justify-between p-3 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-blue-100">
+        <div className="flex items-center space-x-3">
+          <div className="p-2 bg-white rounded-lg shadow-sm">
+            <BarChart3 className="w-5 h-5 text-blue-600" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-800">
+              {statistics.length} {statistics.length === 1 ? 'Statistic' : 'Statistics'} Found
+            </p>
+            <p className="text-xs text-slate-500">Key metrics from the content</p>
+          </div>
         </div>
+        <Activity className="w-4 h-4 text-indigo-400" />
       </div>
       
       {Object.entries(groupedStats).map(([category, stats]) => (
@@ -241,101 +247,77 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
             <h4 className="text-sm font-semibold text-slate-700 mb-3">{category}</h4>
           )}
           
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
             {stats.map((stat, index) => {
-              const statName = stat.name || stat.label || stat.title || stat.metric || 'Statistic';
               const progressValue = getProgressValue(stat);
               
               return (
-                <Card key={`${category}-${index}`} className="hover:shadow-md transition-shadow">
+                <Card key={`${category}-${index}`} className="hover:shadow-md transition-all duration-200 border-0 bg-gradient-to-br from-white to-slate-50 overflow-hidden group">
                   <CardContent className="p-4">
-                    <div className="flex items-start justify-between mb-2">
-                      <div className="flex items-center space-x-2 text-slate-600">
+                    {/* Header with icon */}
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="p-1.5 bg-blue-100 rounded-lg">
                         {getIcon(stat)}
-                        <span className="text-sm font-medium">{statName}</span>
                       </div>
-                      {stat.trend && getTrendIcon(stat.trend)}
+                      {stat.trend && (
+                        <div className="flex items-center text-xs">
+                          {getTrendIcon(stat.trend)}
+                        </div>
+                      )}
                     </div>
                     
-                    {/* Main Value */}
-                    <div className="mb-3">
-                      <div className="text-2xl font-bold text-slate-900">
+                    {/* Main Value - Most Prominent */}
+                    <div className="mb-2">
+                      <div className="text-2xl font-bold text-slate-900 leading-tight">
                         {formatValue(stat)}
                       </div>
-                      
-                      {/* Change Indicator */}
                       {stat.change !== undefined && (
-                        <div className={`text-sm mt-1 ${
+                        <div className={`text-xs font-medium ${
                           typeof stat.change === 'number' && stat.change > 0 ? 'text-green-600' :
                           typeof stat.change === 'number' && stat.change < 0 ? 'text-red-600' :
                           'text-slate-600'
                         }`}>
                           {typeof stat.change === 'number' && stat.change > 0 && '+'}
                           {stat.change}{stat.unit || ''}
-                          {stat.comparison && ` ${stat.comparison}`}
                         </div>
                       )}
                     </div>
                     
-                    {/* Progress Bar */}
+                    {/* Context Description - Compact */}
+                    {(stat.description || stat.context) && (
+                      <p className="text-xs text-slate-600 leading-relaxed mb-3 overflow-hidden" 
+                         style={{ 
+                           display: '-webkit-box',
+                           WebkitLineClamp: 2,
+                           WebkitBoxOrient: 'vertical'
+                         }}>
+                        {stat.description || stat.context}
+                      </p>
+                    )}
+                    
+                    {/* Progress Bar - Minimal */}
                     {progressValue !== null && (
-                      <div className="mb-3">
-                        <Progress value={progressValue} className="h-2" />
+                      <div className="mb-2">
+                        <Progress value={progressValue} className="h-1.5" />
                         <div className="flex justify-between items-center mt-1">
                           <span className="text-xs text-slate-500">{progressValue.toFixed(0)}%</span>
-                          {stat.target !== undefined && (
-                            <span className="text-xs text-slate-500">Target: {stat.target}</span>
-                          )}
                         </div>
                       </div>
                     )}
                     
-                    {/* Additional Info */}
-                    <div className="space-y-2">
+                    {/* Compact Additional Info */}
+                    <div className="flex flex-wrap gap-1 text-xs">
                       {stat.benchmark !== undefined && (
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-500">Benchmark:</span>
-                          <span className="font-medium">{stat.benchmark}</span>
-                        </div>
+                        <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                          Benchmark: {stat.benchmark}
+                        </span>
                       )}
-                      
-                      {stat.average !== undefined && (
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-500">Average:</span>
-                          <span className="font-medium">{stat.average}</span>
-                        </div>
-                      )}
-                      
-                      {(stat.min !== undefined || stat.max !== undefined) && (
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-500">Range:</span>
-                          <span className="font-medium">
-                            {stat.min !== undefined ? stat.min : '?'} - {stat.max !== undefined ? stat.max : '?'}
-                          </span>
-                        </div>
-                      )}
-                      
                       {stat.source && (
-                        <div className="text-xs text-slate-500">
-                          Source: {stat.source}
-                        </div>
-                      )}
-                      
-                      {stat.date && (
-                        <div className="text-xs text-slate-500">
-                          Date: {stat.date}
-                        </div>
+                        <span className="bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">
+                          {stat.source}
+                        </span>
                       )}
                     </div>
-                    
-                    {/* Description */}
-                    {(stat.description || stat.context) && (
-                      <div className="mt-3 pt-3 border-t border-slate-100">
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          {stat.description || stat.context}
-                        </p>
-                      </div>
-                    )}
                   </CardContent>
                 </Card>
               );
