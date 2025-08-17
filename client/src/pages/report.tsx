@@ -235,7 +235,7 @@ export default function Report() {
   const renderContentSection = () => {
     if (!report?.aiPromptResults) return null;
 
-    const contentPrompts = ['semantic_summary', 'tone', 'quotes', 'target_audience', 'stats'];
+    const contentPrompts = ['semantic_summary', 'quotes', 'tone_analysis', 'stats'];
     const aiResults = report.aiPromptResults as Record<string, any>;
     
     // Filter to only show content-related prompts that have results
@@ -258,9 +258,8 @@ export default function Report() {
               const result = aiResults[promptName];
               const promptLabels: Record<string, { title: string; icon: string }> = {
                 semantic_summary: { title: 'Content Summary', icon: '📄' },
-                tone: { title: 'Writing Tone', icon: '🎵' },
                 quotes: { title: 'Key Quotes', icon: '💬' },
-                target_audience: { title: 'Target Audience', icon: '👥' },
+                tone_analysis: { title: 'Tone Analysis', icon: '🎭' },
                 stats: { title: 'Content Statistics', icon: '📊' }
               };
 
