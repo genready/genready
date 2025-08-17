@@ -29,83 +29,31 @@ export interface CrawlabilityReport {
 
 // Main orchestrator function
 export async function analyzeCrawlability(targetUrl: string): Promise<CrawlabilityReport> {
-  const perfStart = Date.now();
-  
   try {
     const url = new URL(targetUrl);
     
-    // 1. Fetch URL content (HTML) and headers with timeout
+    // 1. Fetch URL content (HTML) and headers. Handle errors gracefully.
     let htmlContent = '';
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
-      
       const response = await fetch(targetUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
-        },
-        signal: controller.signal
+        }
       });
-      
-      clearTimeout(timeoutId);
       
       if (response.ok) {
         htmlContent = await response.text();
       }
-    } catch (error: any) {
-      if (error.name === 'AbortError') {
-        console.warn('HTML fetch timeout after 10 seconds');
-      } else {
-        console.warn('Failed to fetch HTML content:', error);
-      }
+    } catch (error) {
+      console.warn('Failed to fetch HTML content:', error);
     }
 
-    // 2. Run analyses in parallel for better performance
-    const parallelStart = Date.now();
-    
-    // HTTPS check is synchronous, so we can do it immediately
+    // 2. Call each sub-analysis function
     const httpsAnalysis = checkHttps(url);
-    
-    // Run async operations in parallel
-    const [robotsResult, robotsContentResult] = await Promise.allSettled([
-      analyzeRobotsTxtWithTimeout(url, 5000),
-      getRobotsContentWithTimeout(url, 5000)
-    ]);
-    
-    const robotsAnalysis = robotsResult.status === 'fulfilled' 
-      ? robotsResult.value 
-      : {
-          status: 'Fail' as const,
-          message: 'Failed to analyze robots.txt',
-          recommendation: 'Please check if robots.txt is accessible',
-          isAccessible: false,
-          blockedGenerativeAgents: [],
-          robotsUrl: `${targetUrl.split('/').slice(0, 3).join('/')}/robots.txt`,
-        };
-    
-    const robotsContent = robotsContentResult.status === 'fulfilled' 
-      ? robotsContentResult.value 
-      : undefined;
-    
-    // Analyze sitemap and schema in parallel
-    const [sitemapResult] = await Promise.allSettled([
-      analyzeSitemapWithTimeout(url, robotsContent, 5000)
-    ]);
-    
-    const sitemapAnalysis = sitemapResult.status === 'fulfilled'
-      ? sitemapResult.value
-      : {
-          status: 'Fail' as const,
-          message: 'Failed to analyze sitemap',
-          recommendation: 'Please check if sitemap.xml is accessible',
-          sitemapUrl: null,
-          isAccessibleAndValid: false,
-        };
-    
-    // Schema analysis is synchronous on the HTML we already have
+    const robotsAnalysis = await analyzeRobotsTxt(url);
+    const robotsContent = robotsAnalysis.isAccessible ? await getRobotsContent(url) : undefined;
+    const sitemapAnalysis = await analyzeSitemap(url, robotsContent || undefined);
     const schemaAnalysis = analyzeSchema(htmlContent);
-    
-    console.log(`[PERF] Crawlability parallel analyses completed in ${Date.now() - parallelStart}ms`);
 
     // 3. Assemble report without scores first
     const reportWithoutScores = {
@@ -120,8 +68,6 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
     
     // 5. Generate summary based on score
     const summary = generateSummary(overallScore);
-
-    console.log(`[PERF] Total crawlability analysis time: ${Date.now() - perfStart}ms`);
 
     // 6. Return the final CrawlabilityReport object
     return {
@@ -193,61 +139,6 @@ async function getRobotsContent(domainUrl: URL): Promise<string | null> {
   }
   
   return null;
-}
-
-// Timeout wrapper functions for better performance
-async function analyzeRobotsTxtWithTimeout(url: URL, timeoutMs: number): Promise<CrawlabilityReport['robotsAnalysis']> {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error(`Robots.txt analysis timeout after ${timeoutMs}ms`));
-    }, timeoutMs);
-    
-    analyzeRobotsTxt(url)
-      .then(result => {
-        clearTimeout(timeout);
-        resolve(result);
-      })
-      .catch(error => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-  });
-}
-
-async function getRobotsContentWithTimeout(url: URL, timeoutMs: number): Promise<string | undefined> {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      resolve(undefined); // Return undefined on timeout for optional content
-    }, timeoutMs);
-    
-    getRobotsContent(url)
-      .then(result => {
-        clearTimeout(timeout);
-        resolve(result || undefined);
-      })
-      .catch(() => {
-        clearTimeout(timeout);
-        resolve(undefined);
-      });
-  });
-}
-
-async function analyzeSitemapWithTimeout(url: URL, robotsContent: string | undefined, timeoutMs: number): Promise<CrawlabilityReport['sitemapAnalysis']> {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error(`Sitemap analysis timeout after ${timeoutMs}ms`));
-    }, timeoutMs);
-    
-    analyzeSitemap(url, robotsContent)
-      .then(result => {
-        clearTimeout(timeout);
-        resolve(result);
-      })
-      .catch(error => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-  });
 }
 
 // Helper function to check if robots.txt blocks all agents universally

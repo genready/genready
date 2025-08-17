@@ -1,5 +1,5 @@
 import { storage } from "../storage";
-import { performDeterministicAnalysis, performDeterministicAnalysisOptimized } from "../services/analysisService";
+import { performDeterministicAnalysis } from "../services/analysisService";
 import { getAiAnalysis } from "../services/llmService";
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
@@ -393,34 +393,7 @@ export function startAnalysisWorker(jobId: string) {
   });
 }
 
-/**
- * Helper function to fetch with timeout
- */
-async function fetchWithTimeout(url: string, timeoutMs: number = 10000): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  
-  try {
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
-      }
-    });
-    clearTimeout(timeoutId);
-    return response;
-  } catch (error: any) {
-    clearTimeout(timeoutId);
-    if (error.name === 'AbortError') {
-      throw new Error(`Request timeout after ${timeoutMs}ms`);
-    }
-    throw error;
-  }
-}
-
 async function processAnalysisJob(jobId: string) {
-  const startTime = Date.now();
-  
   try {
     // Get the analysis report
     const report = await storage.getAnalysisReport(jobId);
@@ -429,125 +402,60 @@ async function processAnalysisJob(jobId: string) {
       return;
     }
     
-    console.log(`[PERF] Starting analysis for ${report.url}`);
+    // Stage 1: Deterministic Analysis
+    const deterministicData = await performDeterministicAnalysis(report.url);
     
-    // Fetch the webpage HTML ONCE and reuse it
-    const fetchStart = Date.now();
-    const response = await fetchWithTimeout(report.url, 15000); // 15 second timeout
-    const pageHtml = await response.text();
-    console.log(`[PERF] Page fetched in ${Date.now() - fetchStart}ms`);
+    // Extract readable text using Mozilla Readability (same technology as Firefox Reader Mode)
+    const textResponse = await fetch(report.url);
+    const pageHtml = await textResponse.text();
+    const extractedText = await extractReadableContent(pageHtml, report.url);
     
-    // Update status to indicate processing has started
+    // Convert HTML to markdown for content analysis
+    const markdownContent = await convertHtmlToMarkdown(pageHtml);
+    
+    // Capture screenshot for AI View feature
+    const screenshotData = await captureScreenshot(report.url);
+    
+    // Run AI prompts on the markdown content
+    console.log('Running AI prompts on markdown content...');
+    const aiPromptResults = await runAIPrompts(markdownContent, report.url);
+    
+    // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
     await storage.updateAnalysisReport(jobId, {
-      status: "analyzing",
-    });
-    
-    // Run parallel operations for better performance
-    const parallelStart = Date.now();
-    const [
+      status: "analyzing_ai",
       deterministicData,
       extractedText,
       markdownContent,
-      screenshotData
-    ] = await Promise.allSettled([
-      // Deterministic analysis with cached HTML
-      performDeterministicAnalysisWithHtml(report.url, pageHtml),
-      // Extract readable text
-      extractReadableContent(pageHtml, report.url),
-      // Convert to markdown
-      convertHtmlToMarkdown(pageHtml),
-      // Capture screenshot (independent operation)
-      captureScreenshotWithTimeout(report.url, 20000)
-    ]);
-    
-    console.log(`[PERF] Parallel operations completed in ${Date.now() - parallelStart}ms`);
-    
-    // Process results from parallel operations
-    const deterministicResult = deterministicData.status === 'fulfilled' 
-      ? deterministicData.value 
-      : null;
-    
-    const extractedTextResult = extractedText.status === 'fulfilled'
-      ? extractedText.value
-      : '';
-    
-    const markdownResult = markdownContent.status === 'fulfilled'
-      ? markdownContent.value
-      : '';
-    
-    const screenshotResult = screenshotData.status === 'fulfilled'
-      ? screenshotData.value
-      : null;
-    
-    // Log any failures for debugging
-    if (deterministicData.status === 'rejected') {
-      console.error('Deterministic analysis failed:', deterministicData.reason);
-    }
-    if (extractedText.status === 'rejected') {
-      console.error('Text extraction failed:', extractedText.reason);
-    }
-    if (markdownContent.status === 'rejected') {
-      console.error('Markdown conversion failed:', markdownContent.reason);
-    }
-    if (screenshotData.status === 'rejected') {
-      console.error('Screenshot capture failed:', screenshotData.reason);
-    }
-    
-    // Update with initial results
-    await storage.updateAnalysisReport(jobId, {
-      status: "analyzing_ai",
-      deterministicData: deterministicResult,
-      extractedText: extractedTextResult,
-      markdownContent: markdownResult,
-      screenshotData: screenshotResult,
+      screenshotData,
+      aiPromptResults,
     });
     
-    // Run AI operations in parallel
-    const aiStart = Date.now();
+    // Stage 2: AI Analysis
     
-    // Prepare text for AI analysis (use extracted text if available, otherwise use simplified HTML)
-    const aiTextContent = extractedTextResult || 
-      pageHtml.replace(/<[^>]*>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .substring(0, 10000);
+    // Extract text content for AI analysis
+    const aiResponse = await fetch(report.url);
+    const aiHtml = await aiResponse.text();
     
-    // Run AI prompts and AI analysis in parallel
-    const [aiPromptResults, llmData] = await Promise.allSettled([
-      runAIPromptsOptimized(markdownResult || aiTextContent, report.url),
-      getAiAnalysis(aiTextContent, report.url)
-    ]);
+    // Simple text extraction - in production you'd use a more sophisticated method
+    const textContent = aiHtml.replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .substring(0, 10000); // Limit to first 10k chars for analysis
     
-    console.log(`[PERF] AI operations completed in ${Date.now() - aiStart}ms`);
+    const llmData = await getAiAnalysis(textContent, report.url);
     
-    const aiPromptResult = aiPromptResults.status === 'fulfilled'
-      ? aiPromptResults.value
-      : {};
-    
-    const llmResult = llmData.status === 'fulfilled'
-      ? llmData.value
-      : null;
-    
-    if (aiPromptResults.status === 'rejected') {
-      console.error('AI prompts failed:', aiPromptResults.reason);
-    }
-    if (llmData.status === 'rejected') {
-      console.error('LLM analysis failed:', llmData.reason);
-    }
-    
-    // Calculate final scores
-    const finalScores = calculateFinalScores(deterministicResult, llmResult);
+    // Calculate final scores based on both analyses
+    const finalScores = calculateFinalScores(deterministicData, llmData);
     
     // Update status to complete with all data
     await storage.updateAnalysisReport(jobId, {
       status: "complete",
-      llmData: llmResult,
+      llmData,
       finalScores,
-      aiPromptResults: aiPromptResult,
+      aiPromptResults, // Include AI prompt results in final update
     });
     
-    const totalTime = Date.now() - startTime;
-    console.log(`[PERF] Analysis job ${jobId} completed in ${totalTime}ms (${(totalTime/1000).toFixed(2)}s)`);
+    console.log(`Analysis job ${jobId} completed successfully`);
     
   } catch (error) {
     console.error(`Error processing analysis job ${jobId}:`, error);
@@ -556,104 +464,6 @@ async function processAnalysisJob(jobId: string) {
     await storage.updateAnalysisReport(jobId, {
       status: "failed",
     });
-  }
-}
-
-/**
- * Wrapper function that calls the optimized version with HTML
- */
-async function performDeterministicAnalysisWithHtml(url: string, html: string) {
-  // Use the optimized version from analysisService
-  return performDeterministicAnalysisOptimized(url, html);
-}
-
-/**
- * Screenshot capture with timeout
- */
-async function captureScreenshotWithTimeout(url: string, timeoutMs: number = 20000) {
-  return new Promise<any>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error(`Screenshot capture timeout after ${timeoutMs}ms`));
-    }, timeoutMs);
-    
-    captureScreenshot(url)
-      .then(result => {
-        clearTimeout(timeout);
-        resolve(result);
-      })
-      .catch(error => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-  });
-}
-
-/**
- * Optimized AI prompts execution with better error handling
- */
-async function runAIPromptsOptimized(content: string, url: string) {
-  try {
-    // Get prompts in parallel
-    const prompts = await storage.getAIPrompts();
-    if (!prompts || prompts.length === 0) {
-      return {};
-    }
-    
-    const aiService = new AIService();
-    const results: Record<string, any> = {};
-    
-    // Run prompts in parallel batches to avoid overwhelming the AI service
-    const BATCH_SIZE = 3;
-    for (let i = 0; i < prompts.length; i += BATCH_SIZE) {
-      const batch = prompts.slice(i, i + BATCH_SIZE);
-      const batchPromises = batch.map(async (prompt: any) => {
-        try {
-          const result = await aiService.analyzeContent(
-            `${prompt.prompt}\n\nContent:\n${content}`,
-            url,
-            { promptName: prompt.name }
-          );
-          return { name: prompt.name, result, prompt };
-        } catch (error) {
-          console.error(`AI prompt '${prompt.name}' failed:`, error);
-          return { 
-            name: prompt.name, 
-            error: error instanceof Error ? error.message : 'Failed to generate result',
-            prompt 
-          };
-        }
-      });
-      
-      const batchResults = await Promise.allSettled(batchPromises);
-      
-      for (const settledResult of batchResults) {
-        if (settledResult.status === 'fulfilled') {
-          const { name, result, error, prompt } = settledResult.value;
-          if (result) {
-            results[name] = {
-              id: prompt.id,
-              name: prompt.name,
-              description: prompt.description,
-              result,
-              timestamp: new Date().toISOString()
-            };
-          } else {
-            results[name] = {
-              id: prompt.id,
-              name: prompt.name,
-              description: prompt.description,
-              error: error || 'Unknown error',
-              timestamp: new Date().toISOString()
-            };
-          }
-        }
-      }
-    }
-    
-    return results;
-  } catch (error) {
-    console.error('Error in optimized AI prompts:', error);
-    return {};
   }
 }
 

@@ -307,11 +307,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       ) : (
                         <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                           <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                            {typeof toneAnalysis?.result === 'string' 
-                              ? toneAnalysis.result 
-                              : toneAnalysis?.result && typeof toneAnalysis.result === 'object'
-                              ? JSON.stringify(toneAnalysis.result, null, 2)
-                              : 'Analysis pending...'}
+                            {toneAnalysis?.result || 'Analysis pending...'}
                           </p>
                         </div>
                       )}
