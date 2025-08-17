@@ -461,6 +461,43 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       See exactly what content was analyzed for readability metrics
                     </p>
                   </div>
+                  
+                  {/* Tone Analysis from AI Prompt */}
+                  {(() => {
+                    const aiResults = report.aiPromptResults as Record<string, any>;
+                    const toneAnalysis = aiResults?.tone_analysis;
+                    
+                    if (!toneAnalysis?.result && !toneAnalysis?.error) return null;
+                    
+                    return (
+                      <div className="mt-6 pt-4 border-t border-slate-200">
+                        <div className="flex items-start space-x-3 mb-4">
+                          <span className="text-xl">🎭</span>
+                          <div className="flex-1">
+                            <h4 className="font-medium text-slate-900 mb-2">Tone Analysis</h4>
+                            {toneAnalysis?.error ? (
+                              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                                <p className="text-red-800 text-sm">
+                                  Error: {toneAnalysis.error}
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
+                                  {toneAnalysis?.result || 'Analysis pending...'}
+                                </p>
+                              </div>
+                            )}
+                            {toneAnalysis?.provider && (
+                              <p className="text-xs text-slate-500 mt-2">
+                                Analyzed by {toneAnalysis.provider}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </>
               );
             })()}

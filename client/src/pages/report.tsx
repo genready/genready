@@ -235,7 +235,7 @@ export default function Report() {
   const renderContentSection = () => {
     if (!report?.aiPromptResults) return null;
 
-    const contentPrompts = ['semantic_summary', 'quotes', 'tone_analysis', 'stats'];
+    const contentPrompts = ['semantic_summary', 'quotes', 'stats'];
     const aiResults = report.aiPromptResults as Record<string, any>;
     
     // Filter to only show content-related prompts that have results
