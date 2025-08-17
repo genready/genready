@@ -72,29 +72,71 @@ export interface DeterministicAnalysisResult {
   crawlability_analysis: CrawlabilityReport;
 }
 
+// Keep original function for backward compatibility
 export async function performDeterministicAnalysis(url: string): Promise<DeterministicAnalysisResult> {
+  return performDeterministicAnalysisOptimized(url);
+}
+
+/**
+ * Optimized version with pre-fetched HTML support
+ */
+export async function performDeterministicAnalysisOptimized(url: string, preloadedHtml?: string): Promise<DeterministicAnalysisResult> {
+  const perfStart = Date.now();
+  
   try {
-    // Fetch the HTML content
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
+    // Use preloaded HTML if available, otherwise fetch
+    let html: string;
+    if (preloadedHtml) {
+      html = preloadedHtml;
+      console.log(`[PERF] Using preloaded HTML for ${url}`);
+    } else {
+      const fetchStart = Date.now();
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
+        },
+        signal: AbortSignal.timeout(10000) // 10 second timeout
+      });
+      
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
-    });
-    
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      
+      html = await response.text();
+      console.log(`[PERF] HTML fetched in ${Date.now() - fetchStart}ms`);
     }
     
-    const html = await response.text();
     const $ = cheerio.load(html);
     
-    // Analyze robots.txt
-    const robotsAnalysis = await analyzeRobotsTxt(url);
+    // Run parallel analyses for better performance
+    const parallelAnalysisStart = Date.now();
+    const [
+      robotsResult,
+      sitemapResult,
+      textContent,
+      schemaResult,
+      crawlabilityResult
+    ] = await Promise.allSettled([
+      analyzeRobotsTxt(url),
+      analyzeSitemap(url),
+      extractMainContentWithReadability(html, url),
+      analyzeSchemaMarkup(url, html),
+      analyzeCrawlability(url)
+    ]);
     
-    // Analyze sitemap
-    const sitemapAnalysis = await analyzeSitemap(url);
+    console.log(`[PERF] Parallel analyses completed in ${Date.now() - parallelAnalysisStart}ms`);
     
-    // Technical trust signals
+    // Process text content and calculate readability (if extraction succeeded)
+    const extractedText = textContent.status === 'fulfilled' ? textContent.value : '';
+    const readabilityMetrics = extractedText ? calculateReadabilityMetrics(extractedText) : {
+      flesch_reading_ease: 0,
+      flesch_kincaid_grade: 0,
+      avg_sentence_length: 0,
+      complex_words_percentage: 0,
+      passive_voice_percentage: 0,
+    };
+    
+    // Technical trust signals (fast, synchronous)
     const technicalSignals = {
       https_enabled: url.startsWith('https://'),
       canonical_tag_present: $('link[rel="canonical"]').length > 0,
@@ -102,11 +144,7 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       title_tag_present: $('title').length > 0,
     };
     
-    // Readability metrics - extract main content text using Mozilla Readability
-    const textContent = await extractMainContentWithReadability(html, url);
-    const readabilityMetrics = calculateReadabilityMetrics(textContent);
-    
-    // Structural analysis
+    // Structural analysis (fast, synchronous)
     const structuralAnalysis = {
       heading_structure: {
         h1_count: $('h1').length,
@@ -120,7 +158,7 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       link_analysis: {
         internal_links: countInternalLinks($, url),
         external_links: countExternalLinks($, url),
-        broken_links: 0, // Would need to check each link
+        broken_links: 0,
       },
       multimedia_analysis: {
         image_count: $('img').length,
@@ -129,10 +167,7 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       },
     };
     
-    // Schema analysis (enhanced)
-    const schemaAnalysis = await analyzeSchemaMarkup(url, html);
-    
-    // Authoritativeness signals
+    // Authoritativeness signals (fast, synchronous)
     const authoritySignals = {
       author_bio_present: $('.author, .bio, [class*="author"], [id*="author"]').length > 0,
       contact_info_present: $('a[href^="mailto:"], a[href^="tel:"], .contact').length > 0,
@@ -142,15 +177,62 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
     
     // Helpful content signals
     const contentSignals = {
-      word_count: textContent.split(/\s+/).length,
+      word_count: extractedText.split(/\s+/).length,
       paragraphs_count: $('p').length,
       lists_count: $('ul, ol').length,
       table_count: $('table').length,
       faq_sections: $('.faq, [class*="faq"], [id*="faq"]').length,
     };
     
-    // Crawlability analysis (new module)
-    const crawlabilityAnalysis = await analyzeCrawlability(url);
+    // Process results from parallel operations with fallbacks
+    const robotsAnalysis = robotsResult.status === 'fulfilled' 
+      ? robotsResult.value 
+      : { accessible: false, allows_crawling: false, sitemap_references: [] };
+      
+    const sitemapAnalysis = sitemapResult.status === 'fulfilled'
+      ? sitemapResult.value
+      : { xml_sitemap_found: false, sitemap_urls: [], sitemap_errors: [] };
+      
+    const schemaAnalysis = schemaResult.status === 'fulfilled'
+      ? schemaResult.value
+      : { 
+          schema_types_found: [], 
+          structured_data_present: false, 
+          schema_errors: [],
+          detailed_schemas: [],
+          total_schemas_count: 0
+        };
+      
+    const crawlabilityAnalysis = crawlabilityResult.status === 'fulfilled'
+      ? crawlabilityResult.value
+      : {
+          httpsAnalysis: { status: 'Fail', message: 'Analysis failed', recommendation: 'Please retry' },
+          robotsAnalysis: { 
+            status: 'Fail', 
+            message: 'Analysis failed', 
+            recommendation: 'Please retry',
+            isAccessible: false,
+            blockedGenerativeAgents: [],
+            robotsUrl: `${url}/robots.txt`
+          },
+          sitemapAnalysis: { 
+            status: 'Fail', 
+            message: 'Analysis failed', 
+            recommendation: 'Please retry',
+            sitemapUrl: null,
+            isAccessibleAndValid: false
+          },
+          schemaAnalysis: { 
+            status: 'Fail', 
+            message: 'Analysis failed', 
+            recommendation: 'Please retry',
+            detectedSchemas: []
+          },
+          overallScore: 0,
+          summary: 'Analysis could not be completed'
+        } as CrawlabilityReport;
+    
+    console.log(`[PERF] Total deterministic analysis time: ${Date.now() - perfStart}ms`);
     
     return {
       robots_txt_analysis: robotsAnalysis,

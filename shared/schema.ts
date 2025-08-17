@@ -6,7 +6,7 @@ import { z } from "zod";
 export const analysisReports = pgTable("analysis_reports", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   url: text("url").notNull(),
-  status: varchar("status", { length: 20 }).notNull().default("processing"),
+  status: varchar("status", { length: 50 }).notNull().default("processing"),
   deterministicData: jsonb("deterministic_data"),
   llmData: jsonb("llm_data"),
   finalScores: jsonb("final_scores"),
