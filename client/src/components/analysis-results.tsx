@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { CheckCircle, AlertTriangle, Brain, BookOpen, Table, ClipboardList, ExternalLink, FileText } from "lucide-react";
 import type { AnalysisReport } from "@shared/schema";
 import { CrawlabilityAnalysis } from "./crawlability-analysis";
+import { CompactToneAnalysis } from "./compact-tone-analysis";
 
 // Helper functions for interpreting readability scores
 function getFleschReadingEaseInterpretation(score: number): { 
@@ -305,11 +306,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                           </p>
                         </div>
                       ) : (
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                          <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                            {toneAnalysis?.result || 'Analysis pending...'}
-                          </p>
-                        </div>
+                        <CompactToneAnalysis data={toneAnalysis.result} />
                       )}
                       {toneAnalysis?.provider && (
                         <p className="text-xs text-slate-500 mt-2">
