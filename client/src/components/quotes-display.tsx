@@ -54,6 +54,16 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
 
   return (
     <div className="space-y-4">
+      {/* Quote count header */}
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center space-x-2">
+          <Quote className="w-4 h-4 text-blue-600" />
+          <span className="text-sm font-medium text-slate-700">
+            {quotes.length} {quotes.length === 1 ? 'quote' : 'quotes'} found
+          </span>
+        </div>
+      </div>
+      
       {quotes.map((quote, index) => {
         // Get the actual quote text (different APIs might use different field names)
         const quoteText = quote.text || quote.quote || quote.content || '';

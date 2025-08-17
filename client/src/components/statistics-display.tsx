@@ -144,6 +144,16 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
 
   return (
     <div className="space-y-6">
+      {/* Statistics count header */}
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center space-x-2">
+          <BarChart3 className="w-4 h-4 text-blue-600" />
+          <span className="text-sm font-medium text-slate-700">
+            {statistics.length} {statistics.length === 1 ? 'statistic' : 'statistics'} found
+          </span>
+        </div>
+      </div>
+      
       {Object.entries(groupedStats).map(([category, stats]) => (
         <div key={category}>
           {Object.keys(groupedStats).length > 1 && (
