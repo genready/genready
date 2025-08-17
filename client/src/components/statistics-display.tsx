@@ -243,7 +243,7 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {stats.map((stat, index) => {
-              const statName = stat.name || stat.label || stat.title || stat.metric || stat.context || 'Statistic';
+              const statName = stat.name || stat.label || stat.title || stat.metric || 'Statistic';
               const progressValue = getProgressValue(stat);
               
               return (
