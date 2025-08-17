@@ -1,11 +1,13 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { Quote, User, Calendar, Tag } from "lucide-react";
+import { Quote, User, Calendar, Tag, MessageCircle, Sparkles } from "lucide-react";
 
 interface QuoteItem {
   text?: string;
   quote?: string;
+  quote_text?: string; // Added for compatibility
   content?: string;
   author?: string;
+  attributed_to?: string | null; // Added for compatibility
   source?: string;
   context?: string;
   relevance?: string;
@@ -22,115 +24,239 @@ interface QuotesDisplayProps {
 }
 
 export function QuotesDisplay({ data }: QuotesDisplayProps) {
-  // Parse the data if it's a string
+  // Parse the data - handle multiple possible formats
   let quotes: QuoteItem[] = [];
+  let rawData = data;
+  
+  // Add logging to debug the data
+  console.log('QuotesDisplay received data:', data);
   
   try {
+    // If data is a string, try to parse it
     if (typeof data === 'string') {
-      const parsed = JSON.parse(data);
-      quotes = parsed.quotes || [];
-    } else if (data?.quotes) {
-      quotes = data.quotes;
-    } else if (Array.isArray(data)) {
-      quotes = data;
+      // Clean the string and remove escape characters
+      const cleanedData = data.trim();
+      
+      // First, try to parse as JSON
+      try {
+        const parsed = JSON.parse(cleanedData);
+        console.log('Parsed JSON:', parsed);
+        
+        if (parsed.quotes && Array.isArray(parsed.quotes)) {
+          quotes = parsed.quotes;
+        } else if (Array.isArray(parsed)) {
+          quotes = parsed;
+        } else if (typeof parsed === 'object') {
+          // If it's a single object with quote-like properties
+          if (parsed.text || parsed.quote || parsed.content || parsed.quote_text) {
+            quotes = [parsed];
+          }
+        }
+      } catch (jsonError) {
+        console.log('JSON parsing failed, trying text extraction:', jsonError);
+        
+        // If JSON parsing fails, check if it's a formatted string with quotes
+        // Look for patterns like "1. " or "- " that indicate a list
+        const lines = cleanedData.split('\n').filter(line => line.trim());
+        const quotePatternsFound = lines.filter(line => 
+          line.includes('"') || line.includes('"') || line.includes('"') || 
+          line.match(/^\d+\./) || line.match(/^[-•*]/) || 
+          line.toLowerCase().includes('quote')
+        );
+        
+        if (quotePatternsFound.length > 0) {
+          quotes = quotePatternsFound.map(line => {
+            // Clean up the line and extract the quote
+            let cleanedLine = line
+              .replace(/^\d+\.\s*/, '') // Remove numbering
+              .replace(/^[-•*]\s*/, '') // Remove bullet points
+              .trim();
+            
+            // Try to extract quote and author if present
+            const quoteMatch = cleanedLine.match(/[""]([^""]+)[""]/);
+            const authorMatch = cleanedLine.match(/[-–—]\s*(.+)$/);
+            
+            return {
+              text: quoteMatch ? quoteMatch[1] : cleanedLine,
+              author: authorMatch ? authorMatch[1] : undefined
+            };
+          });
+        } else if (cleanedData.includes('{') || cleanedData.includes('[')) {
+          // Try to extract JSON from within the string
+          const jsonMatch = cleanedData.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+          if (jsonMatch) {
+            try {
+              const extracted = JSON.parse(jsonMatch[1]);
+              if (extracted.quotes) {
+                quotes = extracted.quotes;
+              } else if (Array.isArray(extracted)) {
+                quotes = extracted;
+              }
+            } catch (e) {
+              console.log('Failed to extract JSON from string:', e);
+            }
+          }
+        }
+      }
+    } else if (data && typeof data === 'object') {
+      // Handle object data
+      if (data.quotes && Array.isArray(data.quotes)) {
+        quotes = data.quotes;
+      } else if (Array.isArray(data)) {
+        quotes = data;
+      } else if (data.text || data.quote || data.content) {
+        // Single quote object
+        quotes = [data];
+      }
     }
+    
+    // Filter out empty quotes
+    quotes = quotes.filter(q => {
+      if (typeof q === 'string') return q.trim().length > 0;
+      return q && (q.text || q.quote || q.content || q.quote_text);
+    });
+    
+    console.log('Processed quotes:', quotes);
+    
   } catch (error) {
-    // If parsing fails, try to extract quotes from text
-    console.error('Failed to parse quotes data:', error);
-    return (
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-        <p className="text-amber-800 text-sm">Unable to parse quotes data</p>
-      </div>
-    );
+    console.error('Error processing quotes data:', error, 'Raw data:', data);
   }
 
+  // If still no quotes found, show a helpful empty state
   if (!quotes || quotes.length === 0) {
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-        <p className="text-slate-600 text-sm">No quotes found</p>
+      <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6">
+        <div className="flex flex-col items-center text-center space-y-3">
+          <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+            <MessageCircle className="w-6 h-6 text-blue-600" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-slate-700 mb-1">No quotes extracted</p>
+            <p className="text-xs text-slate-500">The AI couldn't identify any notable quotes from this content</p>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {/* Quote count header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center space-x-2">
-          <Quote className="w-4 h-4 text-blue-600" />
-          <span className="text-sm font-medium text-slate-700">
-            {quotes.length} {quotes.length === 1 ? 'quote' : 'quotes'} found
-          </span>
+      {/* Enhanced quote count header with better UX */}
+      <div className="flex items-center justify-between p-3 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-blue-100">
+        <div className="flex items-center space-x-3">
+          <div className="p-2 bg-white rounded-lg shadow-sm">
+            <MessageCircle className="w-5 h-5 text-blue-600" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-800">
+              {quotes.length} {quotes.length === 1 ? 'Quote' : 'Quotes'} Extracted
+            </p>
+            <p className="text-xs text-slate-500">Key insights from the content</p>
+          </div>
         </div>
+        <Sparkles className="w-4 h-4 text-indigo-400" />
       </div>
       
-      {quotes.map((quote, index) => {
-        // Get the actual quote text (different APIs might use different field names)
-        const quoteText = quote.text || quote.quote || quote.content || '';
-        const author = quote.author || quote.source || '';
-        const context = quote.context || quote.relevance || '';
-        const category = quote.category || quote.type || '';
-        const location = quote.location || quote.page || quote.section || '';
-        
-        if (!quoteText) return null;
-        
-        return (
-          <Card key={index} className="border-l-4 border-blue-500 hover:shadow-md transition-shadow">
-            <CardContent className="p-5">
-              <div className="flex items-start space-x-3">
-                <Quote className="w-5 h-5 text-blue-500 mt-1 flex-shrink-0" />
-                <div className="flex-1">
-                  {/* Quote Text */}
-                  <blockquote className="text-slate-700 italic text-base leading-relaxed mb-3">
-                    "{quoteText}"
-                  </blockquote>
-                  
-                  {/* Metadata */}
-                  <div className="flex flex-wrap gap-3 text-sm">
-                    {author && (
-                      <div className="flex items-center space-x-1 text-slate-600">
-                        <User className="w-3 h-3" />
-                        <span>{author}</span>
-                      </div>
-                    )}
-                    
-                    {category && (
-                      <div className="flex items-center space-x-1 text-slate-600">
-                        <Tag className="w-3 h-3" />
-                        <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs">
-                          {category}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {quote.date && (
-                      <div className="flex items-center space-x-1 text-slate-600">
-                        <Calendar className="w-3 h-3" />
-                        <span>{quote.date}</span>
-                      </div>
-                    )}
-                    
-                    {location && (
-                      <div className="text-slate-500 text-xs">
-                        Location: {location}
-                      </div>
-                    )}
+      {/* Quotes Grid */}
+      <div className="grid gap-4">
+        {quotes.map((quote, index) => {
+          // Handle different possible data structures
+          let quoteText = '';
+          let author = '';
+          let context = '';
+          let category = '';
+          let location = '';
+          
+          // If quote is just a string, use it as the text
+          if (typeof quote === 'string') {
+            quoteText = quote;
+          } else {
+            // Extract quote text (try multiple possible field names)
+            quoteText = quote.text || quote.quote || quote.content || quote.quote_text || '';
+            author = quote.author || quote.source || quote.attributed_to || '';
+            context = quote.context || quote.relevance || '';
+            category = quote.category || quote.type || '';
+            location = quote.location || quote.page || quote.section || '';
+          }
+          
+          if (!quoteText || !quoteText.trim()) return null;
+          
+          return (
+            <Card 
+              key={index} 
+              className="group hover:shadow-lg transition-all duration-300 border-0 bg-white overflow-hidden"
+            >
+              {/* Decorative gradient bar */}
+              <div className="h-1 bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400" />
+              
+              <CardContent className="p-6">
+                <div className="space-y-4">
+                  {/* Quote Icon and Text */}
+                  <div className="relative">
+                    <Quote className="absolute -top-2 -left-2 w-8 h-8 text-blue-200 opacity-50" />
+                    <blockquote className="pl-6 text-slate-700 text-base lg:text-lg leading-relaxed font-medium">
+                      {quoteText}
+                    </blockquote>
+                    <Quote className="absolute -bottom-2 -right-2 w-8 h-8 text-blue-200 opacity-50 rotate-180" />
                   </div>
                   
-                  {/* Context or Relevance */}
+                  {/* Author and Metadata */}
+                  {(author || category || location) && (
+                    <div className="pt-4 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-3">
+                        {author && (
+                          <div className="flex items-center space-x-2 text-sm">
+                            <User className="w-4 h-4 text-slate-400" />
+                            <span className="font-medium text-slate-700">{author}</span>
+                          </div>
+                        )}
+                        
+                        {category && (
+                          <span className="px-3 py-1 bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 rounded-full text-xs font-medium border border-blue-100">
+                            {category}
+                          </span>
+                        )}
+                        
+                        {typeof quote !== 'string' && quote.date && (
+                          <div className="flex items-center space-x-1 text-sm text-slate-500">
+                            <Calendar className="w-3 h-3" />
+                            <span>{quote.date}</span>
+                          </div>
+                        )}
+                        
+                        {location && (
+                          <span className="text-xs text-slate-400 italic">
+                            {location}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Context Section - Enhanced Design */}
                   {context && (
-                    <div className="mt-3 p-3 bg-slate-50 rounded-lg">
-                      <p className="text-sm text-slate-600">
-                        <span className="font-medium">Context:</span> {context}
-                      </p>
+                    <div className="mt-4 p-4 bg-gradient-to-br from-slate-50 to-blue-50 rounded-lg border border-slate-200">
+                      <div className="flex items-start space-x-2">
+                        <div className="mt-0.5">
+                          <div className="w-2 h-2 bg-blue-400 rounded-full" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                            Context
+                          </p>
+                          <p className="text-sm text-slate-700 leading-relaxed">
+                            {context}
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
     </div>
   );
 }

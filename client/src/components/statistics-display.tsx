@@ -8,6 +8,7 @@ interface StatisticItem {
   label?: string;
   title?: string;
   metric?: string;
+  statistic?: string; // Added for compatibility
   value?: number | string;
   unit?: string;
   percentage?: number;
@@ -17,7 +18,7 @@ interface StatisticItem {
   context?: string;
   category?: string;
   type?: string;
-  source?: string;
+  source?: string | null;
   date?: string;
   comparison?: string;
   benchmark?: number | string;
@@ -35,28 +36,108 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
   // Parse the data if it's a string
   let statistics: StatisticItem[] = [];
   
+  // Add logging to debug the data
+  console.log('StatisticsDisplay received data:', data);
+  
   try {
     if (typeof data === 'string') {
-      const parsed = JSON.parse(data);
-      statistics = parsed.statistics || [];
-    } else if (data?.statistics) {
-      statistics = data.statistics;
-    } else if (Array.isArray(data)) {
-      statistics = data;
+      const cleanedData = data.trim();
+      
+      try {
+        const parsed = JSON.parse(cleanedData);
+        console.log('Parsed statistics JSON:', parsed);
+        
+        if (parsed.statistics && Array.isArray(parsed.statistics)) {
+          statistics = parsed.statistics;
+        } else if (parsed.stats && Array.isArray(parsed.stats)) {
+          statistics = parsed.stats;
+        } else if (Array.isArray(parsed)) {
+          statistics = parsed;
+        } else if (typeof parsed === 'object' && (parsed.value || parsed.name || parsed.label || parsed.statistic)) {
+          // Single statistic object
+          statistics = [parsed];
+        }
+      } catch (jsonError) {
+        console.log('JSON parsing failed for statistics:', jsonError);
+        
+        // Try to extract statistics from text format
+        const lines = cleanedData.split('\n').filter(line => line.trim());
+        const statPatterns = lines.filter(line => 
+          line.match(/\d+/) || // Has numbers
+          line.includes('%') || // Has percentages
+          line.includes(':') || // Has key-value pairs
+          line.match(/^\d+\./) || // Numbered list
+          line.match(/^[-•*]/) // Bullet points
+        );
+        
+        if (statPatterns.length > 0) {
+          statistics = statPatterns.map(line => {
+            const cleanedLine = line
+              .replace(/^\d+\.\s*/, '')
+              .replace(/^[-•*]\s*/, '')
+              .trim();
+            
+            // Try to extract name and value
+            const colonSplit = cleanedLine.split(':');
+            if (colonSplit.length === 2) {
+              return {
+                name: colonSplit[0].trim(),
+                value: colonSplit[1].trim()
+              };
+            }
+            
+            return { name: cleanedLine, value: '' };
+          });
+        }
+      }
+    } else if (data && typeof data === 'object') {
+      if (data.statistics && Array.isArray(data.statistics)) {
+        statistics = data.statistics;
+      } else if (data.stats && Array.isArray(data.stats)) {
+        statistics = data.stats;
+      } else if (Array.isArray(data)) {
+        statistics = data;
+      } else if (data.value || data.name || data.label) {
+        statistics = [data];
+      }
     }
+    
+    // Filter out empty statistics
+    statistics = statistics.filter(s => 
+      s && (s.name || s.label || s.title || s.metric || s.value !== undefined || s.statistic)
+    );
+    
+    console.log('Processed statistics:', statistics);
+    
   } catch (error) {
-    console.error('Failed to parse statistics data:', error);
+    console.error('Failed to parse statistics data:', error, 'Raw data:', data);
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-        <p className="text-amber-800 text-sm">Unable to parse statistics data</p>
+      <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-6">
+        <div className="flex flex-col items-center text-center space-y-3">
+          <div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center">
+            <Info className="w-6 h-6 text-amber-600" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-amber-800 mb-1">Unable to parse statistics</p>
+            <p className="text-xs text-amber-600">The data format could not be recognized</p>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (!statistics || statistics.length === 0) {
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-        <p className="text-slate-600 text-sm">No statistics found</p>
+      <div className="bg-gradient-to-br from-slate-50 to-gray-50 border border-slate-200 rounded-xl p-6">
+        <div className="flex flex-col items-center text-center space-y-3">
+          <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center">
+            <BarChart3 className="w-6 h-6 text-slate-600" />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-slate-700 mb-1">No statistics extracted</p>
+            <p className="text-xs text-slate-500">The AI couldn't identify any statistics from this content</p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -109,7 +190,7 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
   };
 
   const formatValue = (stat: StatisticItem) => {
-    const value = stat.value !== undefined ? stat.value : '';
+    const value = stat.value !== undefined ? stat.value : (stat.statistic || '');
     const unit = stat.unit || '';
     
     if (typeof value === 'number') {
@@ -162,7 +243,7 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {stats.map((stat, index) => {
-              const statName = stat.name || stat.label || stat.title || stat.metric || 'Statistic';
+              const statName = stat.name || stat.label || stat.title || stat.metric || stat.context || 'Statistic';
               const progressValue = getProgressValue(stat);
               
               return (
