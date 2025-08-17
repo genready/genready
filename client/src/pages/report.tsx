@@ -6,6 +6,8 @@ import { ProgressTracker } from "@/components/progress-tracker";
 import { AnalysisResults } from "@/components/analysis-results";
 import { AIView } from "@/components/ai-view";
 import { AIPromptResults } from "@/components/ai-prompt-results";
+import { QuotesDisplay } from "@/components/quotes-display";
+import { StatisticsDisplay } from "@/components/statistics-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
@@ -278,11 +280,21 @@ export default function Report() {
                           </p>
                         </div>
                       ) : (
-                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                          <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                            {result?.result || 'Analysis pending...'}
-                          </p>
-                        </div>
+                        <>
+                          {/* Render custom components for quotes and stats */}
+                          {promptName === 'quotes' && result?.result ? (
+                            <QuotesDisplay data={result.result} />
+                          ) : promptName === 'stats' && result?.result ? (
+                            <StatisticsDisplay data={result.result} />
+                          ) : (
+                            // Default rendering for other prompts
+                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                              <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
+                                {result?.result || 'Analysis pending...'}
+                              </p>
+                            </div>
+                          )}
+                        </>
                       )}
                       {result?.provider && (
                         <p className="text-xs text-slate-500 mt-2">
