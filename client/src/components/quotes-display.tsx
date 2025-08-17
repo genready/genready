@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
-import { Quote, User, Calendar, Tag, MessageCircle, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Quote, User, Calendar, Tag, MessageCircle, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
 
 interface QuoteItem {
   text?: string;
@@ -24,6 +26,8 @@ interface QuotesDisplayProps {
 }
 
 export function QuotesDisplay({ data }: QuotesDisplayProps) {
+  const [expandedQuotes, setExpandedQuotes] = useState<Set<number>>(new Set());
+  
   // Parse the data - handle multiple possible formats
   let quotes: QuoteItem[] = [];
   let rawData = data;
@@ -139,6 +143,23 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
     );
   }
 
+  const toggleExpanded = (index: number) => {
+    setExpandedQuotes(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(index)) {
+        newSet.delete(index);
+      } else {
+        newSet.add(index);
+      }
+      return newSet;
+    });
+  };
+  
+  const truncateText = (text: string, maxLength: number = 150) => {
+    if (text.length <= maxLength) return { text, isTruncated: false };
+    return { text: text.substring(0, maxLength) + '...', isTruncated: true };
+  };
+
   return (
     <div className="space-y-4">
       {/* Enhanced quote count header with better UX */}
@@ -157,8 +178,8 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
         <Sparkles className="w-4 h-4 text-indigo-400" />
       </div>
       
-      {/* Quotes Grid */}
-      <div className="grid gap-4">
+      {/* Quotes Grid - 3 columns */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {quotes.map((quote, index) => {
           // Handle different possible data structures
           let quoteText = '';
@@ -181,60 +202,52 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
           
           if (!quoteText || !quoteText.trim()) return null;
           
+          const isExpanded = expandedQuotes.has(index);
+          const { text: displayText, isTruncated } = isExpanded 
+            ? { text: quoteText, isTruncated: false }
+            : truncateText(quoteText);
+          
           return (
             <Card 
               key={index} 
-              className="group hover:shadow-lg transition-all duration-300 border-0 bg-white overflow-hidden"
+              className="group hover:shadow-lg transition-all duration-300 border-0 bg-white overflow-hidden h-full flex flex-col"
             >
               {/* Decorative gradient bar */}
               <div className="h-1 bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400" />
               
-              <CardContent className="p-6">
-                <div className="space-y-4">
+              <CardContent className="p-6 flex-1 flex flex-col">
+                <div className="flex-1 space-y-4">
                   {/* Quote Icon and Text */}
                   <div className="relative">
                     <Quote className="absolute -top-2 -left-2 w-8 h-8 text-blue-200 opacity-50" />
-                    <blockquote className="pl-6 text-slate-700 text-base lg:text-lg leading-relaxed font-medium">
-                      {quoteText}
+                    <blockquote className="pl-6 text-slate-700 text-sm lg:text-base leading-relaxed font-medium">
+                      {displayText}
                     </blockquote>
-                    <Quote className="absolute -bottom-2 -right-2 w-8 h-8 text-blue-200 opacity-50 rotate-180" />
+                    {!isTruncated && !isExpanded && (
+                      <Quote className="absolute -bottom-2 -right-2 w-8 h-8 text-blue-200 opacity-50 rotate-180" />
+                    )}
                   </div>
                   
-                  {/* Author and Metadata */}
-                  {(author || category || location) && (
-                    <div className="pt-4 border-t border-slate-100">
-                      <div className="flex flex-wrap items-center gap-3">
-                        {author && (
-                          <div className="flex items-center space-x-2 text-sm">
-                            <User className="w-4 h-4 text-slate-400" />
-                            <span className="font-medium text-slate-700">{author}</span>
-                          </div>
+                  {/* Show more/less button */}
+                  {(isTruncated || (isExpanded && quoteText.length > 150)) && (
+                    <div className="pl-6">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggleExpanded(index)}
+                        className="text-blue-600 hover:text-blue-700 p-0 h-auto font-normal text-xs"
+                      >
+                        {isExpanded ? (
+                          <>Show less <ChevronUp className="w-3 h-3 ml-1" /></>
+                        ) : (
+                          <>Show more <ChevronDown className="w-3 h-3 ml-1" /></>
                         )}
-                        
-                        {category && (
-                          <span className="px-3 py-1 bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 rounded-full text-xs font-medium border border-blue-100">
-                            {category}
-                          </span>
-                        )}
-                        
-                        {typeof quote !== 'string' && quote.date && (
-                          <div className="flex items-center space-x-1 text-sm text-slate-500">
-                            <Calendar className="w-3 h-3" />
-                            <span>{quote.date}</span>
-                          </div>
-                        )}
-                        
-                        {location && (
-                          <span className="text-xs text-slate-400 italic">
-                            {location}
-                          </span>
-                        )}
-                      </div>
+                      </Button>
                     </div>
                   )}
                   
-                  {/* Context Section - Enhanced Design */}
-                  {context && (
+                  {/* Context Section - Show when expanded */}
+                  {context && isExpanded && (
                     <div className="mt-4 p-4 bg-gradient-to-br from-slate-50 to-blue-50 rounded-lg border border-slate-200">
                       <div className="flex items-start space-x-2">
                         <div className="mt-0.5">
@@ -252,6 +265,39 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
                     </div>
                   )}
                 </div>
+                
+                {/* Author and Metadata - Always at bottom */}
+                {(author || category || location) && (
+                  <div className="pt-4 mt-4 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-3">
+                      {author && (
+                        <div className="flex items-center space-x-2 text-sm">
+                          <User className="w-4 h-4 text-slate-400" />
+                          <span className="font-medium text-slate-700">— {author}</span>
+                        </div>
+                      )}
+                      
+                      {category && (
+                        <span className="px-3 py-1 bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 rounded-full text-xs font-medium border border-blue-100">
+                          {category}
+                        </span>
+                      )}
+                      
+                      {typeof quote !== 'string' && quote.date && (
+                        <div className="flex items-center space-x-1 text-sm text-slate-500">
+                          <Calendar className="w-3 h-3" />
+                          <span>{quote.date}</span>
+                        </div>
+                      )}
+                      
+                      {location && (
+                        <span className="text-xs text-slate-400 italic">
+                          {location}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           );
