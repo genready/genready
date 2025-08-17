@@ -290,7 +290,11 @@ export default function Report() {
                             // Default rendering for other prompts
                             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
                               <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                                {result?.result || 'Analysis pending...'}
+                                {typeof result?.result === 'string' 
+                                  ? result.result 
+                                  : result?.result && typeof result.result === 'object'
+                                  ? JSON.stringify(result.result, null, 2)
+                                  : 'Analysis pending...'}
                               </p>
                             </div>
                           )}
@@ -568,7 +572,11 @@ export default function Report() {
                         <div>
                           <p className="text-sm font-medium text-blue-900 mb-1">AI Summary</p>
                           <p className="text-blue-800 text-base leading-relaxed">
-                            {(report.aiPromptResults as any).semantic_summary.result}
+                            {typeof (report.aiPromptResults as any).semantic_summary.result === 'string' 
+                              ? (report.aiPromptResults as any).semantic_summary.result 
+                              : (report.aiPromptResults as any).semantic_summary.result && typeof (report.aiPromptResults as any).semantic_summary.result === 'object'
+                              ? JSON.stringify((report.aiPromptResults as any).semantic_summary.result, null, 2)
+                              : 'Analysis pending...'}
                           </p>
                         </div>
                       </div>
