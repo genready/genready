@@ -8,6 +8,7 @@ import { AIView } from "@/components/ai-view";
 import { AIPromptResults } from "@/components/ai-prompt-results";
 import { QuotesDisplay } from "@/components/quotes-display";
 import { StatisticsDisplay } from "@/components/statistics-display";
+import { ToneAnalysisDisplay } from "@/components/tone-analysis-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
@@ -237,7 +238,7 @@ export default function Report() {
   const renderContentSection = () => {
     if (!report?.aiPromptResults) return null;
 
-    const contentPrompts = ['semantic_summary', 'quotes', 'stats'];
+    const contentPrompts = ['semantic_summary', 'quotes', 'stats', 'tone_analysis'];
     const aiResults = report.aiPromptResults as Record<string, any>;
     
     // Filter to only show content-related prompts that have results
@@ -281,11 +282,13 @@ export default function Report() {
                         </div>
                       ) : (
                         <>
-                          {/* Render custom components for quotes and stats */}
+                          {/* Render custom components for quotes, stats, and tone analysis */}
                           {promptName === 'quotes' && result?.result ? (
                             <QuotesDisplay data={result.result} />
                           ) : promptName === 'stats' && result?.result ? (
                             <StatisticsDisplay data={result.result} />
+                          ) : promptName === 'tone_analysis' && result?.result ? (
+                            <ToneAnalysisDisplay data={result.result} />
                           ) : (
                             // Default rendering for other prompts
                             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
