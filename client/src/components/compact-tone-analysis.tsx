@@ -110,19 +110,10 @@ export function CompactToneAnalysis({ data }: CompactToneAnalysisProps) {
         </div>
       )}
 
-      {/* Justification - Compact */}
+      {/* Justification - Full Text */}
       {justification && (
         <div className="text-xs text-slate-600 leading-relaxed bg-slate-50 px-3 py-2 rounded-lg">
-          {justification.length > 200 ? (
-            <>
-              {justification.substring(0, 200)}...
-              <button className="text-blue-600 hover:text-blue-800 ml-1 font-medium">
-                read more
-              </button>
-            </>
-          ) : (
-            justification
-          )}
+          {justification}
         </div>
       )}
     </div>
