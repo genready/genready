@@ -247,81 +247,47 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
             <h4 className="text-sm font-semibold text-slate-700 mb-3">{category}</h4>
           )}
           
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {stats.map((stat, index) => {
-              const progressValue = getProgressValue(stat);
-              
-              return (
-                <Card key={`${category}-${index}`} className="hover:shadow-md transition-all duration-200 border-0 bg-gradient-to-br from-white to-slate-50 overflow-hidden group">
-                  <CardContent className="p-4">
-                    {/* Header with icon */}
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="p-1.5 bg-blue-100 rounded-lg">
-                        {getIcon(stat)}
+          <div className="bg-white rounded-lg border border-slate-200 p-4">
+            <ol className="space-y-2">
+              {stats.map((stat, index) => {
+                const value = formatValue(stat);
+                const context = stat.description || stat.context;
+                
+                return (
+                  <li key={`${category}-${index}`} className="flex items-start gap-3 text-sm">
+                    <span className="text-slate-400 font-medium min-w-[24px]">{index + 1}.</span>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-900">{value}</span>
+                        {stat.trend && getTrendIcon(stat.trend)}
+                        {stat.change !== undefined && (
+                          <span className={`text-xs font-medium ${
+                            typeof stat.change === 'number' && stat.change > 0 ? 'text-green-600' :
+                            typeof stat.change === 'number' && stat.change < 0 ? 'text-red-600' :
+                            'text-slate-600'
+                          }`}>
+                            ({typeof stat.change === 'number' && stat.change > 0 && '+'}{stat.change}{stat.unit || ''})
+                          </span>
+                        )}
                       </div>
-                      {stat.trend && (
-                        <div className="flex items-center text-xs">
-                          {getTrendIcon(stat.trend)}
+                      {context && (
+                        <span className="text-slate-600 block mt-1">{context}</span>
+                      )}
+                      {(stat.benchmark !== undefined || stat.source) && (
+                        <div className="flex gap-2 mt-1 text-xs">
+                          {stat.benchmark !== undefined && (
+                            <span className="text-slate-500">Benchmark: {stat.benchmark}</span>
+                          )}
+                          {stat.source && (
+                            <span className="text-blue-600">Source: {stat.source}</span>
+                          )}
                         </div>
                       )}
                     </div>
-                    
-                    {/* Main Value - Most Prominent */}
-                    <div className="mb-2">
-                      <div className="text-2xl font-bold text-slate-900 leading-tight">
-                        {formatValue(stat)}
-                      </div>
-                      {stat.change !== undefined && (
-                        <div className={`text-xs font-medium ${
-                          typeof stat.change === 'number' && stat.change > 0 ? 'text-green-600' :
-                          typeof stat.change === 'number' && stat.change < 0 ? 'text-red-600' :
-                          'text-slate-600'
-                        }`}>
-                          {typeof stat.change === 'number' && stat.change > 0 && '+'}
-                          {stat.change}{stat.unit || ''}
-                        </div>
-                      )}
-                    </div>
-                    
-                    {/* Context Description - Compact */}
-                    {(stat.description || stat.context) && (
-                      <p className="text-xs text-slate-600 leading-relaxed mb-3 overflow-hidden" 
-                         style={{ 
-                           display: '-webkit-box',
-                           WebkitLineClamp: 2,
-                           WebkitBoxOrient: 'vertical'
-                         }}>
-                        {stat.description || stat.context}
-                      </p>
-                    )}
-                    
-                    {/* Progress Bar - Minimal */}
-                    {progressValue !== null && (
-                      <div className="mb-2">
-                        <Progress value={progressValue} className="h-1.5" />
-                        <div className="flex justify-between items-center mt-1">
-                          <span className="text-xs text-slate-500">{progressValue.toFixed(0)}%</span>
-                        </div>
-                      </div>
-                    )}
-                    
-                    {/* Compact Additional Info */}
-                    <div className="flex flex-wrap gap-1 text-xs">
-                      {stat.benchmark !== undefined && (
-                        <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
-                          Benchmark: {stat.benchmark}
-                        </span>
-                      )}
-                      {stat.source && (
-                        <span className="bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full">
-                          {stat.source}
-                        </span>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+                  </li>
+                );
+              })}
+            </ol>
           </div>
         </div>
       ))}
