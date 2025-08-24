@@ -308,146 +308,18 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Readability Metrics */}
         <Card>
           <CardContent className="p-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Left side - Readability Score */}
-              <div className="flex flex-col">
-                <h3 className="text-lg font-semibold text-slate-900 mb-4 flex items-center space-x-2">
-                  <BookOpen className="w-5 h-5 text-blue-600" />
-                  <span>Readability Score: </span>
-                  <span className={
-                    (readabilityScore * 10) >= 70 ? 'text-emerald-600' : 
-                    (readabilityScore * 10) >= 50 ? 'text-amber-600' : 'text-red-600'
-                  }>
-                    {(readabilityScore * 10) >= 70 ? 'Good' : 
-                     (readabilityScore * 10) >= 50 ? 'Fair' : 'Needs Improvement'}
-                  </span>
-                </h3>
-                <div className="text-center">
-                  <div className="flex justify-center mb-4">
-                    <CircularProgress
-                      value={readabilityScore * 10}
-                      label={Math.round(readabilityScore * 10).toString()}
-                      color={
-                        (readabilityScore * 10) >= 70 ? "emerald" :
-                        (readabilityScore * 10) >= 50 ? "amber" :
-                        "red"
-                      }
-                      size="xl"
-                      showLabel={false}
-                    />
-                  </div>
-                  {/* Score Legend */}
-                  <div className="flex justify-center mt-[30px] mb-[30px]">
-                    <div className="flex items-center space-x-6 text-xs">
-                      <div className="flex items-center space-x-1">
-                        <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#ff4e43'}}></div>
-                        <span className="text-slate-600">0-49</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#ffa400'}}></div>
-                        <span className="text-slate-600">50-69</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#0cce6a'}}></div>
-                        <span className="text-slate-600">70-100</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              {/* Right side - Score Breakdown */}
-              <div className="p-3 bg-slate-50 rounded-lg">
-                <h4 className="text-sm font-semibold text-slate-900 mb-3">Score Components</h4>
-                <div className="space-y-2">
-                  <div className="flex items-center space-x-2">
-                    <div className={`w-2 h-2 rounded-full ${
-                      (deterministicData?.readability_metrics?.flesch_reading_ease || 0) >= 60 ? 'bg-emerald-500' : 
-                      (deterministicData?.readability_metrics?.flesch_reading_ease || 0) >= 30 ? 'bg-amber-500' : 'bg-red-500'
-                    }`}></div>
-                    <div className="flex-1 flex items-center justify-between">
-                      <span className="text-xs text-slate-700">Reading Ease</span>
-                      <span className="text-xs font-medium text-slate-900">
-                        {(deterministicData?.readability_metrics?.flesch_reading_ease || 0).toFixed(1)}/100
-                      </span>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2">
-                    <div className={`w-2 h-2 rounded-full ${
-                      (deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 10 ? 'bg-emerald-500' : 
-                      (deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 20 ? 'bg-amber-500' : 'bg-red-500'
-                    }`}></div>
-                    <div className="flex-1 flex items-center justify-between">
-                      <span className="text-xs text-slate-700">Passive Voice</span>
-                      <span className="text-xs font-medium text-slate-900">
-                        {(deterministicData?.readability_metrics?.passive_voice_percentage || 0).toFixed(1)}%
-                      </span>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2">
-                    <div className={`w-2 h-2 rounded-full ${
-                      (deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 20 ? 'bg-emerald-500' : 
-                      (deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 30 ? 'bg-amber-500' : 'bg-red-500'
-                    }`}></div>
-                    <div className="flex-1 flex items-center justify-between">
-                      <span className="text-xs text-slate-700">Sentence Length</span>
-                      <span className="text-xs font-medium text-slate-900">
-                        {(deterministicData?.readability_metrics?.avg_sentence_length || 0).toFixed(1)} words
-                      </span>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2">
-                    <div className={`w-2 h-2 rounded-full ${
-                      (deterministicData?.readability_metrics?.complex_words_percentage || 0) <= 15 ? 'bg-emerald-500' : 
-                      (deterministicData?.readability_metrics?.complex_words_percentage || 0) <= 25 ? 'bg-amber-500' : 'bg-red-500'
-                    }`}></div>
-                    <div className="flex-1 flex items-center justify-between">
-                      <span className="text-xs text-slate-700">Complex Words</span>
-                      <span className="text-xs font-medium text-slate-900">
-                        {(deterministicData?.readability_metrics?.complex_words_percentage || 0).toFixed(1)}%
-                      </span>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center space-x-2">
-                    <div className={`w-2 h-2 rounded-full ${
-                      (deterministicData?.readability_metrics?.flesch_kincaid_grade || 0) <= 8 ? 'bg-emerald-500' : 
-                      (deterministicData?.readability_metrics?.flesch_kincaid_grade || 0) <= 12 ? 'bg-amber-500' : 'bg-red-500'
-                    }`}></div>
-                    <div className="flex-1 flex items-center justify-between">
-                      <span className="text-xs text-slate-700">Grade Level</span>
-                      <span className="text-xs font-medium text-slate-900">
-                        {(deterministicData?.readability_metrics?.flesch_kincaid_grade || 0).toFixed(1)}
-                      </span>
-                    </div>
-                  </div>
-                  
-                  {/* Tone Alignment Indicator */}
-                  {(() => {
-                    const toneMultiplier = calculateToneAudienceAlignment(report);
-                    if (toneMultiplier !== 1.0) {
-                      return (
-                        <div className="border-t pt-2 flex items-center space-x-2">
-                          <div className={`w-2 h-2 rounded-full ${
-                            toneMultiplier > 1.0 ? 'bg-emerald-500' : 'bg-amber-500'
-                          }`}></div>
-                          <div className="flex-1 flex items-center justify-between">
-                            <span className="text-xs text-slate-700">Tone Alignment</span>
-                            <span className="text-xs font-medium text-slate-900">
-                              {toneMultiplier > 1.1 ? 'Excellent' : 
-                               toneMultiplier > 1.0 ? 'Good' : 
-                               toneMultiplier < 0.9 ? 'Poor' : 'Fair'}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
-                </div>
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
+                <BookOpen className="w-5 h-5 text-blue-600" />
+                <span>Readability Metrics</span>
+              </h3>
+              <div className="flex items-center space-x-3">
+                <CircularProgress
+                  value={readabilityScore * 10}
+                  label=""
+                  color="blue"
+                  size="sm"
+                />
               </div>
             </div>
             
@@ -495,12 +367,89 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               
               return (
                 <>
-                  {/* Detailed Overview */}
-                  <div className="mb-6">
+                  {/* Overview and Metrics Row */}
+                  <div className="mb-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Detailed Overview - Left Side */}
                     <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
                       <p className="text-sm text-slate-700 leading-relaxed">
                         {fleschInterpretation.detailedOverview}
                       </p>
+                    </div>
+
+                    {/* Score Breakdown - Right Side */}
+                    <div className="p-3 bg-slate-50 rounded-lg">
+                      <h4 className="text-xs font-semibold text-slate-900 mb-2">Readability Metrics</h4>
+                      <div className="space-y-2">
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-2 h-2 rounded-full ${
+                            fleschScore >= 60 ? 'bg-emerald-500' : 
+                            fleschScore >= 30 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}></div>
+                          <div className="flex-1 flex items-center justify-between">
+                            <span className="text-xs text-slate-700">Reading Ease</span>
+                            <span className="text-xs font-medium text-slate-900">{fleschScore.toFixed(1)}/100</span>
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-2 h-2 rounded-full ${
+                            (deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 10 ? 'bg-emerald-500' : 
+                            (deterministicData?.readability_metrics?.passive_voice_percentage || 0) <= 20 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}></div>
+                          <div className="flex-1 flex items-center justify-between">
+                            <span className="text-xs text-slate-700">Passive Voice</span>
+                            <span className="text-xs font-medium text-slate-900">
+                              {(deterministicData?.readability_metrics?.passive_voice_percentage || 0).toFixed(1)}%
+                            </span>
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-2 h-2 rounded-full ${
+                            (deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 20 ? 'bg-emerald-500' : 
+                            (deterministicData?.readability_metrics?.avg_sentence_length || 0) <= 30 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}></div>
+                          <div className="flex-1 flex items-center justify-between">
+                            <span className="text-xs text-slate-700">Avg Sentence Length</span>
+                            <span className="text-xs font-medium text-slate-900">
+                              {(deterministicData?.readability_metrics?.avg_sentence_length || 0).toFixed(1)} words
+                            </span>
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-2 h-2 rounded-full ${
+                            complexWordsPercentage <= 15 ? 'bg-emerald-500' : 
+                            complexWordsPercentage <= 25 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}></div>
+                          <div className="flex-1 flex items-center justify-between">
+                            <span className="text-xs text-slate-700">Complex Words</span>
+                            <span className="text-xs font-medium text-slate-900">{complexWordsPercentage.toFixed(1)}%</span>
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-2 h-2 rounded-full ${
+                            gradeLevel <= 8 ? 'bg-emerald-500' : 
+                            gradeLevel <= 12 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}></div>
+                          <div className="flex-1 flex items-center justify-between">
+                            <span className="text-xs text-slate-700">Grade Level</span>
+                            <span className="text-xs font-medium text-slate-900">{gradeLevel.toFixed(1)}</span>
+                          </div>
+                        </div>
+                        
+                        <div className="border-t pt-2 flex items-center space-x-2">
+                          <div className={`w-3 h-3 rounded-full ${
+                            (readabilityScore * 10) >= 70 ? 'bg-emerald-500' : 
+                            (readabilityScore * 10) >= 50 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}></div>
+                          <div className="flex-1 flex items-center justify-between">
+                            <span className="text-xs font-semibold text-slate-900">Total Score</span>
+                            <span className="text-xs font-bold text-primary">{(readabilityScore * 10).toFixed(1)}/100</span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   {/* Readability Suggestions */}
