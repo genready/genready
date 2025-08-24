@@ -253,44 +253,45 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
     let totalScore = 0;
     let weightSum = 0;
 
-    // Flesch Reading Ease (40% weight) - made more generous
+    // Flesch Reading Ease (30% weight) - reduced from 40% to make room for structural
     const fleschScore = metrics.flesch_reading_ease || 0;
-    const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 50) * 10)); // Changed from /60 to /50 for higher scores
-    totalScore += fleschNormalized * 0.4;
-    weightSum += 0.4;
+    const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 50) * 10));
+    totalScore += fleschNormalized * 0.3;
+    weightSum += 0.3;
 
-    // Passive Voice (20% weight) - lower is better, made more lenient
+    // Passive Voice (15% weight) - reduced from 20%
     const passiveVoice = metrics.passive_voice_percentage || 0;
-    const passiveScore = Math.max(0, 10 - (passiveVoice / 15) * 10); // Changed from /10 to /15 for higher scores
-    totalScore += passiveScore * 0.2;
-    weightSum += 0.2;
+    const passiveScore = Math.max(0, 10 - (passiveVoice / 15) * 10);
+    totalScore += passiveScore * 0.15;
+    weightSum += 0.15;
 
-    // Average Sentence Length (20% weight) - made more lenient with longer sentences
+    // Average Sentence Length (15% weight) - reduced from 20%
     const avgSentenceLength = metrics.avg_sentence_length || 0;
     let sentenceLengthScore = 10;
     if (avgSentenceLength <= 18) {
-      // Changed from 15 to 18
       sentenceLengthScore = 10;
     } else if (avgSentenceLength <= 25) {
-      // Changed from 20 to 25
       sentenceLengthScore = 9;
     } else if (avgSentenceLength <= 30) {
-      // Changed from 25 to 30
-      sentenceLengthScore = 8; // Changed from 7 to 8
+      sentenceLengthScore = 8;
     } else if (avgSentenceLength <= 35) {
-      // Changed from 30 to 35
-      sentenceLengthScore = 6; // Changed from 5 to 6
+      sentenceLengthScore = 6;
     } else {
-      sentenceLengthScore = Math.max(0, 4 - (avgSentenceLength - 35) / 10); // Changed from 3 to 4, 30 to 35
+      sentenceLengthScore = Math.max(0, 4 - (avgSentenceLength - 35) / 10);
     }
-    totalScore += sentenceLengthScore * 0.2;
-    weightSum += 0.2;
+    totalScore += sentenceLengthScore * 0.15;
+    weightSum += 0.15;
 
-    // Complex Words Percentage (20% weight) - made more lenient
+    // Complex Words Percentage (15% weight) - reduced from 20%
     const complexWords = metrics.complex_words_percentage || 0;
-    const complexWordsScore = Math.max(0, 10 - (complexWords / 35) * 10); // Changed from /30 to /35 for higher scores
-    totalScore += complexWordsScore * 0.2;
-    weightSum += 0.2;
+    const complexWordsScore = Math.max(0, 10 - (complexWords / 35) * 10);
+    totalScore += complexWordsScore * 0.15;
+    weightSum += 0.15;
+
+    // Structural Analysis (25% weight) - NEW: integrate structural analysis
+    const structuralScore = calculateStructuralScore(data);
+    totalScore += structuralScore * 0.25;
+    weightSum += 0.25;
 
     // Calculate base readability score
     const baseScore = weightSum > 0 ? totalScore / weightSum : 0;
@@ -351,7 +352,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
                 <BookOpen className="w-5 h-5 text-blue-600" />
-                <span>Readability Metrics</span>
+                <span>Readability & Structure Analysis</span>
               </h3>
               <div className="flex items-center space-x-3">
                 <CircularProgress
@@ -703,6 +704,97 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       })()}
                     </div>
                   </div>
+                  {/* Structural Analysis Integration */}
+                  <div className="mt-6 pt-6 border-t border-slate-200">
+                    <h4 className="font-medium text-slate-900 mb-4 flex items-center space-x-2">
+                      <Table className="w-4 h-4 text-amber-600" />
+                      <span>Structural Elements</span>
+                    </h4>
+                    
+                    <div className="space-y-4">
+                      {/* Heading structure overview */}
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="text-center p-3 bg-slate-50 rounded-lg">
+                          <div className="text-lg font-bold text-slate-900">
+                            {deterministicData?.structural_analysis?.heading_structure?.h1_count || 0}
+                          </div>
+                          <div className="text-xs text-slate-600">H1 Tags</div>
+                        </div>
+                        <div className="text-center p-3 bg-slate-50 rounded-lg">
+                          <div className="text-lg font-bold text-slate-900">
+                            {deterministicData?.structural_analysis?.heading_structure?.h2_count || 0}
+                          </div>
+                          <div className="text-xs text-slate-600">H2 Tags</div>
+                        </div>
+                        <div className="text-center p-3 bg-slate-50 rounded-lg">
+                          <div className="text-lg font-bold text-slate-900">
+                            {deterministicData?.structural_analysis?.heading_structure?.h3_count || 0}
+                          </div>
+                          <div className="text-xs text-slate-600">H3 Tags</div>
+                        </div>
+                      </div>
+
+                      {/* Structural metrics */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">Internal Links</span>
+                          <span className="text-sm font-medium">
+                            {deterministicData?.structural_analysis?.link_analysis?.internal_links || 0}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">External Links</span>
+                          <span className="text-sm font-medium">
+                            {deterministicData?.structural_analysis?.link_analysis?.external_links || 0}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">Images</span>
+                          <span className="text-sm font-medium">
+                            {deterministicData?.structural_analysis?.multimedia_analysis?.image_count || 0}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">Alt Text Coverage</span>
+                          <span className="text-sm font-medium text-emerald-600">
+                            {(deterministicData?.structural_analysis?.multimedia_analysis?.alt_text_coverage || 0).toFixed(0)}%
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Heading hierarchy status */}
+                      <div className="pt-4 border-t border-slate-200">
+                        <h5 className="font-medium text-slate-900 mb-2">Heading Hierarchy</h5>
+                        <div className="space-y-1 text-sm">
+                          <div className="flex items-center space-x-2">
+                            <div className={`w-2 h-2 rounded-full ${
+                              deterministicData?.structural_analysis?.heading_structure?.h1_count === 1
+                                ? "bg-emerald-500"
+                                : "bg-amber-500"
+                            }`}></div>
+                            <span className="text-slate-600">
+                              {deterministicData?.structural_analysis?.heading_structure?.h1_count === 1
+                                ? "Proper H1 usage"
+                                : "Multiple or missing H1 tags"}
+                            </span>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <div className={`w-2 h-2 rounded-full ${
+                              deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy
+                                ? "bg-emerald-500"
+                                : "bg-amber-500"
+                            }`}></div>
+                            <span className="text-slate-600">
+                              {deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy
+                                ? "Logical heading structure"
+                                : "Some heading levels skipped"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Link to view extracted text */}
                   <div className="mt-6 pt-4 border-t border-slate-200">
                     <a
@@ -715,8 +807,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       <span>View extracted text used for analysis</span>
                     </a>
                     <p className="text-xs text-slate-500 mt-1">
-                      See exactly what content was analyzed for readability
-                      metrics
+                      See exactly what content was analyzed for readability metrics
                     </p>
                   </div>
                 </>
@@ -725,127 +816,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
           </CardContent>
         </Card>
 
-        {/* Structural Analysis */}
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
-                <Table className="w-5 h-5 text-amber-600" />
-                <span>Structural Analysis</span>
-              </h3>
-              <div className="flex items-center space-x-3">
-                <CircularProgress
-                  value={structuralScore * 10}
-                  label=""
-                  color="amber"
-                  size="sm"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="text-center p-3 bg-slate-50 rounded-lg">
-                  <div className="text-lg font-bold text-slate-900">
-                    {deterministicData?.structural_analysis?.heading_structure
-                      ?.h1_count || 0}
-                  </div>
-                  <div className="text-xs text-slate-600">H1 Tags</div>
-                </div>
-                <div className="text-center p-3 bg-slate-50 rounded-lg">
-                  <div className="text-lg font-bold text-slate-900">
-                    {deterministicData?.structural_analysis?.heading_structure
-                      ?.h2_count || 0}
-                  </div>
-                  <div className="text-xs text-slate-600">H2 Tags</div>
-                </div>
-                <div className="text-center p-3 bg-slate-50 rounded-lg">
-                  <div className="text-lg font-bold text-slate-900">
-                    {deterministicData?.structural_analysis?.heading_structure
-                      ?.h3_count || 0}
-                  </div>
-                  <div className="text-xs text-slate-600">H3 Tags</div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">Internal Links</span>
-                  <span className="text-sm font-medium">
-                    {deterministicData?.structural_analysis?.link_analysis
-                      ?.internal_links || 0}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">External Links</span>
-                  <span className="text-sm font-medium">
-                    {deterministicData?.structural_analysis?.link_analysis
-                      ?.external_links || 0}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">Images</span>
-                  <span className="text-sm font-medium">
-                    {deterministicData?.structural_analysis?.multimedia_analysis
-                      ?.image_count || 0}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">
-                    Alt Text Coverage
-                  </span>
-                  <span className="text-sm font-medium text-emerald-600">
-                    {(
-                      deterministicData?.structural_analysis
-                        ?.multimedia_analysis?.alt_text_coverage || 0
-                    ).toFixed(0)}
-                    %
-                  </span>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-200">
-                <h4 className="font-medium text-slate-900 mb-2">
-                  Heading Hierarchy
-                </h4>
-                <div className="space-y-1 text-sm">
-                  <div className="flex items-center space-x-2">
-                    <div
-                      className={`w-2 h-2 rounded-full ${
-                        deterministicData?.structural_analysis
-                          ?.heading_structure?.h1_count === 1
-                          ? "bg-emerald-500"
-                          : "bg-amber-500"
-                      }`}
-                    ></div>
-                    <span className="text-slate-600">
-                      {deterministicData?.structural_analysis?.heading_structure
-                        ?.h1_count === 1
-                        ? "Proper H1 usage"
-                        : "Multiple or missing H1 tags"}
-                    </span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <div
-                      className={`w-2 h-2 rounded-full ${
-                        deterministicData?.structural_analysis
-                          ?.heading_structure?.proper_hierarchy
-                          ? "bg-emerald-500"
-                          : "bg-amber-500"
-                      }`}
-                    ></div>
-                    <span className="text-slate-600">
-                      {deterministicData?.structural_analysis?.heading_structure
-                        ?.proper_hierarchy
-                        ? "Logical heading structure"
-                        : "Some heading levels skipped"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
       {/* Action Items */}
       <Card>
