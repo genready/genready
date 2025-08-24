@@ -23,6 +23,7 @@ import {
 import type { AnalysisReport } from "@shared/schema";
 import { CrawlabilityAnalysis } from "./crawlability-analysis";
 import { CompactToneAnalysis } from "./compact-tone-analysis";
+import { calculateReadabilityScore, calculateToneAudienceAlignment } from "../pages/report";
 
 // Helper functions for interpreting readability scores
 function getFleschReadingEaseInterpretation(score: number): {
@@ -198,148 +199,9 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
     return (clarityScore + eeatScore + helpfulScore) / 3;
   };
 
-  const calculateToneAudienceAlignment = (report: AnalysisReport): number => {
-    const aiResults = report.aiPromptResults as Record<string, any>;
-    const toneAnalysis = aiResults?.tone_analysis;
-
-    if (!toneAnalysis?.result) return 1.0; // Neutral multiplier if no tone analysis
-
-    try {
-      const parsedToneData =
-        typeof toneAnalysis.result === "string"
-          ? JSON.parse(toneAnalysis.result)
-          : toneAnalysis.result;
-
-      const toneData = parsedToneData.audience_tone_analysis || parsedToneData;
-      const suitability = toneData?.suitability_assessment?.toLowerCase() || "";
-
-      // Apply tone-audience alignment multiplier based on suitability assessment
-      if (
-        suitability.includes("excellent") ||
-        suitability.includes("perfect")
-      ) {
-        return 1.2; // 20% boost for excellent tone-audience match
-      } else if (
-        suitability.includes("good") ||
-        suitability.includes("suitable")
-      ) {
-        return 1.1; // 10% boost for good match
-      } else if (
-        suitability.includes("fair") ||
-        suitability.includes("moderate")
-      ) {
-        return 1.0; // Neutral for fair match
-      } else if (
-        suitability.includes("poor") ||
-        suitability.includes("mismatch")
-      ) {
-        return 0.85; // 15% penalty for poor tone-audience match
-      }
-
-      return 1.0; // Default neutral multiplier
-    } catch (error) {
-      return 1.0; // Fallback to neutral if parsing fails
-    }
-  };
-
-  const calculateReadabilityScore = (
-    data: any,
-    report: AnalysisReport,
-  ): number => {
-    if (!data?.readability_metrics) return 0;
-
-    const metrics = data.readability_metrics;
-    let totalScore = 0;
-    let weightSum = 0;
-
-    // Flesch Reading Ease (30% weight) - reduced from 40% to make room for structural
-    const fleschScore = metrics.flesch_reading_ease || 0;
-    const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 50) * 10));
-    totalScore += fleschNormalized * 0.3;
-    weightSum += 0.3;
-
-    // Passive Voice (15% weight) - reduced from 20%
-    const passiveVoice = metrics.passive_voice_percentage || 0;
-    const passiveScore = Math.max(0, 10 - (passiveVoice / 15) * 10);
-    totalScore += passiveScore * 0.15;
-    weightSum += 0.15;
-
-    // Average Sentence Length (15% weight) - reduced from 20%
-    const avgSentenceLength = metrics.avg_sentence_length || 0;
-    let sentenceLengthScore = 10;
-    if (avgSentenceLength <= 18) {
-      sentenceLengthScore = 10;
-    } else if (avgSentenceLength <= 25) {
-      sentenceLengthScore = 9;
-    } else if (avgSentenceLength <= 30) {
-      sentenceLengthScore = 8;
-    } else if (avgSentenceLength <= 35) {
-      sentenceLengthScore = 6;
-    } else {
-      sentenceLengthScore = Math.max(0, 4 - (avgSentenceLength - 35) / 10);
-    }
-    totalScore += sentenceLengthScore * 0.15;
-    weightSum += 0.15;
-
-    // Complex Words Percentage (15% weight) - reduced from 20%
-    const complexWords = metrics.complex_words_percentage || 0;
-    const complexWordsScore = Math.max(0, 10 - (complexWords / 35) * 10);
-    totalScore += complexWordsScore * 0.15;
-    weightSum += 0.15;
-
-    // Structural Analysis (25% weight) - NEW: integrate structural analysis
-    const structuralScore = calculateStructuralScore(data);
-    totalScore += structuralScore * 0.25;
-    weightSum += 0.25;
-
-    // Calculate base readability score
-    const baseScore = weightSum > 0 ? totalScore / weightSum : 0;
-
-    // Apply tone-audience alignment weighting
-    const toneAlignmentMultiplier = calculateToneAudienceAlignment(report);
-    const adjustedScore = baseScore * toneAlignmentMultiplier;
-
-    // Return final score with a small base boost, capped at 10
-    return Math.min(10, adjustedScore);
-  };
-
-  const calculateStructuralScore = (data: any): number => {
-    if (!data?.structural_analysis) return 0;
-    let score = 0;
-    let maxScore = 0;
-
-    // Proper H1 usage (30 points)
-    maxScore += 30;
-    if (data.structural_analysis.heading_structure?.h1_count === 1) score += 30;
-
-    // Heading hierarchy (25 points)
-    maxScore += 25;
-    if (data.structural_analysis.heading_structure?.proper_hierarchy)
-      score += 25;
-
-    // Alt text coverage (25 points)
-    maxScore += 25;
-    score +=
-      ((data.structural_analysis.multimedia_analysis?.alt_text_coverage || 0) /
-        100) *
-      25;
-
-    // Has internal links (10 points)
-    maxScore += 10;
-    if ((data.structural_analysis.link_analysis?.internal_links || 0) > 0)
-      score += 10;
-
-    // Has external links (10 points)
-    maxScore += 10;
-    if ((data.structural_analysis.link_analysis?.external_links || 0) > 0)
-      score += 10;
-
-    return (score / maxScore) * 10; // Scale to 0-10
-  };
 
   const aiContentScore = calculateAIContentScore(llmData);
   const readabilityScore = calculateReadabilityScore(deterministicData, report);
-  const structuralScore = calculateStructuralScore(deterministicData);
 
   return (
     <div className="space-y-8">

@@ -180,7 +180,7 @@ const calculateAIContentScore = (llmData: any): number => {
   return (clarityScore + eeatScore + helpfulScore) / 3;
 };
 
-const calculateToneAudienceAlignment = (report: any): number => {
+export const calculateToneAudienceAlignment = (report: any): number => {
   const aiResults = report.aiPromptResults as Record<string, any>;
   const toneAnalysis = aiResults?.tone_analysis;
   
@@ -211,47 +211,86 @@ const calculateToneAudienceAlignment = (report: any): number => {
   }
 };
 
-const calculateReadabilityScore = (data: any, report: any): number => {
+const calculateStructuralScore = (data: any): number => {
+  if (!data?.structural_analysis) return 0;
+  let score = 0;
+  let maxScore = 0;
+
+  // Proper H1 usage (30 points)
+  maxScore += 30;
+  if (data.structural_analysis.heading_structure?.h1_count === 1) score += 30;
+
+  // Heading hierarchy (25 points)
+  maxScore += 25;
+  if (data.structural_analysis.heading_structure?.proper_hierarchy)
+    score += 25;
+
+  // Alt text coverage (25 points)
+  maxScore += 25;
+  score +=
+    ((data.structural_analysis.multimedia_analysis?.alt_text_coverage || 0) /
+      100) *
+    25;
+
+  // Has internal links (10 points)
+  maxScore += 10;
+  if ((data.structural_analysis.link_analysis?.internal_links || 0) > 0)
+    score += 10;
+
+  // Has external links (10 points)
+  maxScore += 10;
+  if ((data.structural_analysis.link_analysis?.external_links || 0) > 0)
+    score += 10;
+
+  return (score / maxScore) * 10; // Scale to 0-10
+};
+
+export const calculateReadabilityScore = (data: any, report: any): number => {
   if (!data?.readability_metrics) return 0;
   
   const metrics = data.readability_metrics;
   let totalScore = 0;
   let weightSum = 0;
   
-  // Flesch Reading Ease (40% weight) - made more generous
+  // Flesch Reading Ease (30% weight) - reduced from 40% to make room for structural
   const fleschScore = metrics.flesch_reading_ease || 0;
-  const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 50) * 10)); // Changed from /60 to /50 for higher scores
-  totalScore += fleschNormalized * 0.4;
-  weightSum += 0.4;
+  const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 50) * 10));
+  totalScore += fleschNormalized * 0.3;
+  weightSum += 0.3;
   
-  // Passive Voice (20% weight) - lower is better, made more lenient
+  // Passive Voice (15% weight) - reduced from 20%
   const passiveVoice = metrics.passive_voice_percentage || 0;
-  const passiveScore = Math.max(0, 10 - (passiveVoice / 15) * 10); // Changed from /10 to /15 for higher scores
-  totalScore += passiveScore * 0.2;
-  weightSum += 0.2;
+  const passiveScore = Math.max(0, 10 - (passiveVoice / 15) * 10);
+  totalScore += passiveScore * 0.15;
+  weightSum += 0.15;
   
-  // Average Sentence Length (20% weight) - made more lenient with longer sentences
+  // Average Sentence Length (15% weight) - reduced from 20%
   const avgSentenceLength = metrics.avg_sentence_length || 0;
   let sentenceLengthScore = 10;
-  if (avgSentenceLength <= 18) { // Changed from 15 to 18
+  if (avgSentenceLength <= 18) {
     sentenceLengthScore = 10;
-  } else if (avgSentenceLength <= 25) { // Changed from 20 to 25
+  } else if (avgSentenceLength <= 25) {
     sentenceLengthScore = 9;
-  } else if (avgSentenceLength <= 30) { // Changed from 25 to 30
-    sentenceLengthScore = 8; // Changed from 7 to 8
-  } else if (avgSentenceLength <= 35) { // Changed from 30 to 35
-    sentenceLengthScore = 6; // Changed from 5 to 6
+  } else if (avgSentenceLength <= 30) {
+    sentenceLengthScore = 8;
+  } else if (avgSentenceLength <= 35) {
+    sentenceLengthScore = 6;
   } else {
-    sentenceLengthScore = Math.max(0, 4 - (avgSentenceLength - 35) / 10); // Changed from 3 to 4, 30 to 35
+    sentenceLengthScore = Math.max(0, 4 - (avgSentenceLength - 35) / 10);
   }
-  totalScore += sentenceLengthScore * 0.2;
-  weightSum += 0.2;
+  totalScore += sentenceLengthScore * 0.15;
+  weightSum += 0.15;
   
-  // Complex Words Percentage (20% weight) - made more lenient
+  // Complex Words Percentage (15% weight) - reduced from 20%
   const complexWords = metrics.complex_words_percentage || 0;
-  const complexWordsScore = Math.max(0, 10 - (complexWords / 35) * 10); // Changed from /30 to /35 for higher scores
-  totalScore += complexWordsScore * 0.2;
-  weightSum += 0.2;
+  const complexWordsScore = Math.max(0, 10 - (complexWords / 35) * 10);
+  totalScore += complexWordsScore * 0.15;
+  weightSum += 0.15;
+  
+  // Structural Analysis (25% weight) - NEW: integrate structural analysis
+  const structuralScore = calculateStructuralScore(data);
+  totalScore += structuralScore * 0.25;
+  weightSum += 0.25;
   
   // Calculate base readability score
   const baseScore = weightSum > 0 ? totalScore / weightSum : 0;
@@ -260,8 +299,8 @@ const calculateReadabilityScore = (data: any, report: any): number => {
   const toneAlignmentMultiplier = calculateToneAudienceAlignment(report);
   const adjustedScore = baseScore * toneAlignmentMultiplier;
   
-  // Return final score with a small base boost, capped at 10
-  return Math.min(10, adjustedScore * 1.05); // Add 5% boost to final score
+  // Return final score, capped at 10
+  return Math.min(10, adjustedScore);
 };
 
 const calculateTotalAIReadinessScore = (report: any): number => {
