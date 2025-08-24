@@ -21,7 +21,158 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 
 // Helper functions for calculating scores
 
+// Content scoring metrics configuration - easily extensible
+interface ContentMetric {
+  name: string;
+  description: string;
+  weight: number; // Weight in the overall score (should sum to 1.0)
+  calculate: (report: any) => number; // Returns a score between 0 and 10
+}
+
+const contentMetrics: ContentMetric[] = [
+  {
+    name: "Statistics",
+    description: "Quantity and quality of data points and statistics",
+    weight: 0.15,
+    calculate: (report) => {
+      try {
+        const statsData = report.aiPromptResults?.stats?.result;
+        if (!statsData) return 0;
+        
+        const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
+        const statistics = parsed.statistics || [];
+        const count = statistics.length;
+        
+        // Score based on count: 0=0, 5=5, 10=7.5, 15+=10
+        if (count === 0) return 0;
+        if (count <= 5) return count;
+        if (count <= 10) return 5 + (count - 5) * 0.5;
+        return Math.min(10, 7.5 + (count - 10) * 0.25);
+      } catch {
+        return 0;
+      }
+    }
+  },
+  {
+    name: "Quotes",
+    description: "Relevant quotes and citations from the content",
+    weight: 0.15,
+    calculate: (report) => {
+      try {
+        const quotesData = report.aiPromptResults?.quotes?.result;
+        if (!quotesData) return 0;
+        
+        const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
+        const quotes = parsed.quotes || [];
+        const count = quotes.length;
+        
+        // Score based on count: 0=0, 3=6, 5=8, 7+=10
+        if (count === 0) return 0;
+        if (count <= 3) return count * 2;
+        if (count <= 5) return 6 + (count - 3);
+        return Math.min(10, 8 + (count - 5) * 0.5);
+      } catch {
+        return 0;
+      }
+    }
+  },
+  {
+    name: "References",
+    description: "Internal and external links, especially to authoritative sources",
+    weight: 0.15,
+    calculate: (report) => {
+      const internalLinks = report.deterministicData?.structural_analysis?.link_analysis?.internal_links || 0;
+      const externalLinks = report.deterministicData?.structural_analysis?.link_analysis?.external_links || 0;
+      const authorityLinks = report.deterministicData?.authoritativeness_signals?.external_authority_links || 0;
+      
+      // Score based on link quality and quantity
+      let score = 0;
+      
+      // Internal links (max 3 points): good for navigation
+      if (internalLinks >= 10) score += 3;
+      else if (internalLinks >= 5) score += 2;
+      else if (internalLinks >= 2) score += 1;
+      
+      // External links (max 3 points): shows research
+      if (externalLinks >= 5) score += 3;
+      else if (externalLinks >= 3) score += 2;
+      else if (externalLinks >= 1) score += 1;
+      
+      // Authority links (max 4 points): high-quality references
+      if (authorityLinks >= 3) score += 4;
+      else if (authorityLinks >= 2) score += 3;
+      else if (authorityLinks >= 1) score += 2;
+      
+      return Math.min(10, score);
+    }
+  },
+  {
+    name: "Author",
+    description: "Author information and credibility signals",
+    weight: 0.10,
+    calculate: (report) => {
+      const authorBio = report.deterministicData?.authoritativeness_signals?.author_bio_present || false;
+      const contactInfo = report.deterministicData?.authoritativeness_signals?.contact_info_present || false;
+      const socialLinks = report.deterministicData?.authoritativeness_signals?.social_media_links || 0;
+      
+      let score = 0;
+      if (authorBio) score += 5; // Author bio is most important
+      if (contactInfo) score += 3; // Contact info adds credibility
+      if (socialLinks > 0) score += 2; // Social media presence
+      
+      return Math.min(10, score);
+    }
+  },
+  {
+    name: "Clarity",
+    description: "Content clarity and comprehension",
+    weight: 0.15,
+    calculate: (report) => {
+      const clarityScore = report.llmData?.llm_clarity_assessment?.score || 0;
+      return clarityScore;
+    }
+  },
+  {
+    name: "E-E-A-T",
+    description: "Experience, Expertise, Authoritativeness, and Trustworthiness",
+    weight: 0.15,
+    calculate: (report) => {
+      const eeatScore = report.llmData?.llm_eeat_assessment?.overall_score || 0;
+      return eeatScore;
+    }
+  },
+  {
+    name: "Helpfulness",
+    description: "How helpful and actionable the content is",
+    weight: 0.15,
+    calculate: (report) => {
+      const helpfulScore = report.llmData?.llm_helpful_content_assessment?.score || 0;
+      return helpfulScore;
+    }
+  }
+  // Future metrics can be added here:
+  // { name: "Answerable Questions", weight: 0.10, calculate: (report) => {...} }
+];
+
+const calculateDetailedContentScore = (report: any): { overall: number; breakdown: Record<string, number> } => {
+  const breakdown: Record<string, number> = {};
+  let weightedSum = 0;
+  let totalWeight = 0;
+  
+  contentMetrics.forEach(metric => {
+    const score = metric.calculate(report);
+    breakdown[metric.name] = score;
+    weightedSum += score * metric.weight;
+    totalWeight += metric.weight;
+  });
+  
+  const overall = totalWeight > 0 ? weightedSum / totalWeight : 0;
+  
+  return { overall, breakdown };
+};
+
 const calculateAIContentScore = (llmData: any): number => {
+  // Legacy function for backward compatibility
   if (!llmData) return 0;
   const clarityScore = llmData.llm_clarity_assessment?.score || 0;
   const eeatScore = llmData.llm_eeat_assessment?.overall_score || 0;
@@ -117,9 +268,11 @@ const calculateTotalAIReadinessScore = (report: any): number => {
   const crawlability = (report.deterministicData as any)?.crawlability_analysis?.overallScore || 0;
   const authority = ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10;
   const readability = calculateReadabilityScore(report.deterministicData, report) * 10; // Scale to 0-100
-  const content = ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10;
   
-  return Math.round((crawlability + authority + readability + content) / 4);
+  // Use the new detailed content scoring
+  const contentScore = calculateDetailedContentScore(report).overall * 10;
+  
+  return Math.round((crawlability + authority + readability + contentScore) / 4);
 };
 
 const getReadinessDescription = (score: number): { text: string; color: string } => {
@@ -273,80 +426,152 @@ export default function Report() {
 
   // Helper function to render Content section with specific AI insights
   const renderContentSection = () => {
-    if (!report?.aiPromptResults) return null;
-
+    const contentScoreData = calculateDetailedContentScore(report);
     const contentPrompts = ['semantic_summary', 'quotes', 'stats'];
-    const aiResults = report.aiPromptResults as Record<string, any>;
+    const aiResults = report?.aiPromptResults as Record<string, any> || {};
     
     // Filter to only show content-related prompts that have results
     const availableContentPrompts = contentPrompts.filter(promptName => 
       aiResults[promptName]?.result || aiResults[promptName]?.error
     );
 
-    if (availableContentPrompts.length === 0) return null;
-
     return (
       <Card className="mb-8">
         <CardContent className="p-6">
-          <h3 className="text-lg font-semibold text-slate-900 mb-2">Content Analysis</h3>
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-lg font-semibold text-slate-900">Content Analysis</h3>
+            <div className="flex items-center space-x-3">
+              <span className="text-sm text-slate-600">Overall Score:</span>
+              <CircularProgress
+                value={contentScoreData.overall * 10}
+                label=""
+                color={
+                  contentScoreData.overall * 10 >= 90 ? "emerald" :
+                  contentScoreData.overall * 10 >= 50 ? "amber" :
+                  "red"
+                }
+                size="sm"
+              />
+            </div>
+          </div>
           <p className="text-sm text-slate-600 mb-6">
             How AI search engines understand your web page content
           </p>
           
-          <div className="space-y-6">
-            {availableContentPrompts.map((promptName) => {
-              const result = aiResults[promptName];
-              const promptLabels: Record<string, { title: string; icon: string }> = {
-                semantic_summary: { title: 'Content Summary', icon: '📄' },
-                quotes: { title: 'Key Quotes', icon: '💬' },
-                tone_analysis: { title: 'Tone Analysis', icon: '🎭' },
-                stats: { title: 'Content Statistics', icon: '📊' }
-              };
+          {/* Content Scoring Breakdown */}
+          <div className="bg-slate-50 rounded-lg p-4 mb-6">
+            <h4 className="font-medium text-slate-900 mb-3 text-sm">Content Quality Metrics</h4>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {contentMetrics.map((metric) => {
+                const score = contentScoreData.breakdown[metric.name] || 0;
+                const percentage = score * 10;
+                
+                return (
+                  <div key={metric.name} className="bg-white rounded-lg p-3 border border-slate-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-medium text-slate-700">{metric.name}</span>
+                      <span className="text-xs font-bold text-slate-900">{score.toFixed(1)}/10</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2">
+                      <div 
+                        className={`h-2 rounded-full transition-all duration-300 ${
+                          percentage >= 80 ? 'bg-emerald-500' :
+                          percentage >= 60 ? 'bg-amber-500' :
+                          percentage >= 40 ? 'bg-orange-500' :
+                          'bg-red-500'
+                        }`}
+                        style={{ width: `${percentage}%` }}
+                      />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-2" title={metric.description}>
+                      {metric.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+            
+            {/* Metrics Legend */}
+            <div className="mt-4 pt-3 border-t border-slate-200">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
+                  <span className="text-slate-600">Excellent (8-10)</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 rounded-full bg-amber-500"></div>
+                  <span className="text-slate-600">Good (6-8)</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 rounded-full bg-orange-500"></div>
+                  <span className="text-slate-600">Fair (4-6)</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <div className="w-3 h-3 rounded-full bg-red-500"></div>
+                  <span className="text-slate-600">Poor (0-4)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          {/* Content Insights */}
+          {availableContentPrompts.length > 0 && (
+            <div className="space-y-6">
+              <h4 className="font-medium text-slate-900 text-sm">Content Insights</h4>
+              {availableContentPrompts.map((promptName) => {
+                const result = aiResults[promptName];
+                const promptLabels: Record<string, { title: string; icon: string }> = {
+                  semantic_summary: { title: 'Content Summary', icon: '📄' },
+                  quotes: { title: 'Key Quotes', icon: '💬' },
+                  tone_analysis: { title: 'Tone Analysis', icon: '🎭' },
+                  stats: { title: 'Content Statistics', icon: '📊' }
+                };
 
-              const config = promptLabels[promptName] || { title: promptName, icon: '🔍' };
+                const config = promptLabels[promptName] || { title: promptName, icon: '🔍' };
 
-              return (
-                <div key={promptName} className="border-l-4 border-blue-500 pl-4">
-                  <div className="flex items-start space-x-3">
-                    <span className="text-xl">{config.icon}</span>
-                    <div className="flex-1">
-                      <h4 className="font-medium text-slate-900 mb-2">{config.title}</h4>
-                      {result?.error ? (
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                          <p className="text-red-800 text-sm">
-                            Error: {result.error}
+                return (
+                  <div key={promptName} className="border-l-4 border-blue-500 pl-4">
+                    <div className="flex items-start space-x-3">
+                      <span className="text-xl">{config.icon}</span>
+                      <div className="flex-1">
+                        <h4 className="font-medium text-slate-900 mb-2">{config.title}</h4>
+                        {result?.error ? (
+                          <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                            <p className="text-red-800 text-sm">
+                              Error: {result.error}
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {/* Render custom components for quotes, stats, and tone analysis */}
+                            {promptName === 'quotes' && result?.result ? (
+                              <QuotesDisplay data={result.result} />
+                            ) : promptName === 'stats' && result?.result ? (
+                              <StatisticsDisplay data={result.result} />
+                            ) : promptName === 'tone_analysis' && result?.result ? (
+                              <ToneAnalysisDisplay data={result.result} />
+                            ) : (
+                              // Default rendering for other prompts
+                              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                                <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
+                                  {result?.result || 'Analysis pending...'}
+                                </p>
+                              </div>
+                            )}
+                          </>
+                        )}
+                        {result?.provider && (
+                          <p className="text-xs text-slate-500 mt-2">
+                            Analyzed by {result.provider}
                           </p>
-                        </div>
-                      ) : (
-                        <>
-                          {/* Render custom components for quotes, stats, and tone analysis */}
-                          {promptName === 'quotes' && result?.result ? (
-                            <QuotesDisplay data={result.result} />
-                          ) : promptName === 'stats' && result?.result ? (
-                            <StatisticsDisplay data={result.result} />
-                          ) : promptName === 'tone_analysis' && result?.result ? (
-                            <ToneAnalysisDisplay data={result.result} />
-                          ) : (
-                            // Default rendering for other prompts
-                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                              <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                                {result?.result || 'Analysis pending...'}
-                              </p>
-                            </div>
-                          )}
-                        </>
-                      )}
-                      {result?.provider && (
-                        <p className="text-xs text-slate-500 mt-2">
-                          Analyzed by {result.provider}
-                        </p>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
     );
@@ -546,11 +771,11 @@ export default function Report() {
                         </div>
                         <div className="flex flex-col items-center space-y-2">
                           <CircularProgress
-                            value={((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10}
+                            value={calculateDetailedContentScore(report).overall * 10}
                             label="Content"
                             color={
-                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 90 ? "emerald" :
-                              ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10 >= 50 ? "amber" :
+                              calculateDetailedContentScore(report).overall * 10 >= 90 ? "emerald" :
+                              calculateDetailedContentScore(report).overall * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
