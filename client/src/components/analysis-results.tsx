@@ -17,7 +17,6 @@ import {
   Brain,
   BookOpen,
   Table,
-  ClipboardList,
   ExternalLink,
   FileText,
 } from "lucide-react";
@@ -817,97 +816,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         </Card>
 
       </div>
-      {/* Action Items */}
-      <Card>
-        <CardContent className="p-6">
-          <h3 className="text-lg font-semibold text-slate-900 mb-6 flex items-center space-x-2">
-            <ClipboardList className="w-5 h-5 text-primary" />
-            <span>Recommended Action Items</span>
-          </h3>
-
-          <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <h4 className="font-medium text-emerald-700 mb-3">
-                High Priority
-              </h4>
-              <ul className="space-y-2">
-                {!deterministicData?.sitemap_analysis?.xml_sitemap_found && (
-                  <li className="flex items-start space-x-3">
-                    <div className="w-2 h-2 bg-emerald-500 rounded-full mt-2"></div>
-                    <span className="text-sm text-slate-700">
-                      Add comprehensive XML sitemap
-                    </span>
-                  </li>
-                )}
-                {!deterministicData?.schema_analysis
-                  ?.structured_data_present && (
-                  <li className="flex items-start space-x-3">
-                    <div className="w-2 h-2 bg-emerald-500 rounded-full mt-2"></div>
-                    <span className="text-sm text-slate-700">
-                      Implement structured data/schema markup
-                    </span>
-                  </li>
-                )}
-                {!deterministicData?.structural_analysis?.heading_structure
-                  ?.proper_hierarchy && (
-                  <li className="flex items-start space-x-3">
-                    <div className="w-2 h-2 bg-emerald-500 rounded-full mt-2"></div>
-                    <span className="text-sm text-slate-700">
-                      Fix heading hierarchy gaps
-                    </span>
-                  </li>
-                )}
-                {!deterministicData?.technical_trust_signals?.https_enabled && (
-                  <li className="flex items-start space-x-3">
-                    <div className="w-2 h-2 bg-emerald-500 rounded-full mt-2"></div>
-                    <span className="text-sm text-slate-700">
-                      Enable HTTPS security
-                    </span>
-                  </li>
-                )}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-medium text-amber-700 mb-3">
-                Medium Priority
-              </h4>
-              <ul className="space-y-2">
-                {llmData?.content_optimization_suggestions
-                  ?.slice(0, 3)
-                  .map((suggestion: string, index: number) => (
-                    <li key={index} className="flex items-start space-x-3">
-                      <div className="w-2 h-2 bg-amber-500 rounded-full mt-2"></div>
-                      <span className="text-sm text-slate-700">
-                        {suggestion}
-                      </span>
-                    </li>
-                  )) || (
-                  <>
-                    <li className="flex items-start space-x-3">
-                      <div className="w-2 h-2 bg-amber-500 rounded-full mt-2"></div>
-                      <span className="text-sm text-slate-700">
-                        Add more multimedia content
-                      </span>
-                    </li>
-                    <li className="flex items-start space-x-3">
-                      <div className="w-2 h-2 bg-amber-500 rounded-full mt-2"></div>
-                      <span className="text-sm text-slate-700">
-                        Improve internal linking structure
-                      </span>
-                    </li>
-                    <li className="flex items-start space-x-3">
-                      <div className="w-2 h-2 bg-amber-500 rounded-full mt-2"></div>
-                      <span className="text-sm text-slate-700">
-                        Enhance author bio sections
-                      </span>
-                    </li>
-                  </>
-                )}
-              </ul>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
       {/* Crawlability Analysis */}
       {deterministicData?.crawlability_analysis && (
         <CrawlabilityAnalysis data={deterministicData.crawlability_analysis} />
