@@ -568,130 +568,135 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       </div>
                     </div>
                   </div>
-                  {/* Readability Suggestions */}
-                  <div className="mb-6 p-4 bg-amber-50 rounded-lg border border-amber-200">
-                    <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center space-x-2">
-                      <span>💡</span>
-                      <span>Readability Improvement Suggestions</span>
-                    </h4>
-                    <div className="space-y-3">
-                      {(() => {
-                        const suggestions = [];
-
-                        // Flesch Reading Ease suggestions
-                        if (fleschScore < 30) {
-                          suggestions.push(
-                            "Content is very difficult to read. Break down complex sentences and use simpler words.",
-                          );
-                        } else if (fleschScore < 60) {
-                          suggestions.push(
-                            "Simplify sentence structure and reduce technical jargon to improve readability.",
-                          );
-                        }
-
-                        // Passive voice suggestions
-                        const passiveVoice =
-                          deterministicData?.readability_metrics
-                            ?.passive_voice_percentage || 0;
-                        if (passiveVoice > 20) {
-                          suggestions.push(
-                            `Reduce passive voice (currently ${passiveVoice.toFixed(1)}%). Use active voice: "We recommend" instead of "It is recommended".`,
-                          );
-                        } else if (passiveVoice > 10) {
-                          suggestions.push(
-                            `Consider reducing passive voice usage (currently ${passiveVoice.toFixed(1)}%) for clearer communication.`,
-                          );
-                        }
-
-                        // Sentence length suggestions
-                        const avgSentenceLength =
-                          deterministicData?.readability_metrics
-                            ?.avg_sentence_length || 0;
-                        if (avgSentenceLength > 30) {
-                          suggestions.push(
-                            `Break up long sentences (currently ${avgSentenceLength.toFixed(1)} words average). Aim for 15-20 words per sentence.`,
-                          );
-                        } else if (avgSentenceLength > 20) {
-                          suggestions.push(
-                            `Shorten some sentences (currently ${avgSentenceLength.toFixed(1)} words average) for better flow.`,
-                          );
-                        }
-
-                        // Complex words suggestions
-                        if (complexWordsPercentage > 25) {
-                          suggestions.push(
-                            `Reduce complex vocabulary (currently ${complexWordsPercentage.toFixed(1)}%). Replace technical terms with simpler alternatives.`,
-                          );
-                        } else if (complexWordsPercentage > 15) {
-                          suggestions.push(
-                            `Consider simplifying some vocabulary (currently ${complexWordsPercentage.toFixed(1)}% complex words).`,
-                          );
-                        }
-
-                        // Grade level suggestions
-                        if (gradeLevel > 12) {
-                          suggestions.push(
-                            `Content requires college-level reading (Grade ${gradeLevel.toFixed(1)}). Simplify for broader audience appeal.`,
-                          );
-                        } else if (gradeLevel > 8) {
-                          suggestions.push(
-                            `Consider lowering reading level (currently Grade ${gradeLevel.toFixed(1)}) for wider accessibility.`,
-                          );
-                        }
-
-                        // Add tone-audience alignment suggestions
-                        const toneAlignmentMultiplier =
-                          calculateToneAudienceAlignment(report);
-                        if (toneAlignmentMultiplier < 1.0) {
-                          const aiResults = report.aiPromptResults as Record<
-                            string,
-                            any
-                          >;
-                          const toneAnalysis = aiResults?.tone_analysis;
-                          if (toneAnalysis?.result) {
-                            try {
-                              const parsedToneData =
-                                typeof toneAnalysis.result === "string"
-                                  ? JSON.parse(toneAnalysis.result)
-                                  : toneAnalysis.result;
-                              const toneData =
-                                parsedToneData.audience_tone_analysis ||
-                                parsedToneData;
-                              const targetAudience = toneData?.target_audience;
-
-                              if (targetAudience) {
-                                suggestions.push(
-                                  `Tone mismatch detected: Adjust your writing tone to better match your target audience (${targetAudience.segment}). This impacts your overall readability score.`,
-                                );
-                              } else {
-                                suggestions.push(
-                                  "Your writing tone may not match your target audience well, which affects readability. Consider adjusting your tone of voice.",
-                                );
-                              }
-                            } catch (error) {
-                              // Silent failure for parsing issues
-                            }
+                  {/* Readability Suggestions - Only show if improvements are needed */}
+                  {(() => {
+                    const suggestions = [];
+                    
+                    // Parse tone analysis data first
+                    const aiResults = report.aiPromptResults as Record<string, any>;
+                    const toneAnalysis = aiResults?.tone_analysis;
+                    let toneData = null;
+                    let targetAudience = null;
+                    
+                    if (toneAnalysis?.result) {
+                      try {
+                        const parsedToneData = typeof toneAnalysis.result === "string"
+                          ? JSON.parse(toneAnalysis.result)
+                          : toneAnalysis.result;
+                        toneData = parsedToneData.audience_tone_analysis || parsedToneData;
+                        targetAudience = toneData?.target_audience;
+                      } catch (error) {
+                        // Silent failure for parsing issues
+                      }
+                    }
+                    
+                    const toneAlignmentMultiplier = calculateToneAudienceAlignment(report);
+                    const passiveVoice = deterministicData?.readability_metrics?.passive_voice_percentage || 0;
+                    const avgSentenceLength = deterministicData?.readability_metrics?.avg_sentence_length || 0;
+                    
+                    // Analyze tone-audience mismatch FIRST
+                    if (toneAlignmentMultiplier < 0.95) {
+                      if (targetAudience) {
+                        const audienceSegment = targetAudience.segment || "your target audience";
+                        const currentTone = toneData?.current_tone?.tone || "current";
+                        
+                        // Provide specific tone adjustment suggestions based on audience
+                        if (audienceSegment.toLowerCase().includes("professional") || audienceSegment.toLowerCase().includes("business")) {
+                          if (fleschScore > 70) {
+                            suggestions.push(
+                              `Your content may be too casual for ${audienceSegment}. Consider using more sophisticated vocabulary and longer sentences to match professional expectations.`
+                            );
                           }
-                        } else if (toneAlignmentMultiplier > 1.1) {
+                        } else if (audienceSegment.toLowerCase().includes("general") || audienceSegment.toLowerCase().includes("consumer")) {
+                          if (fleschScore < 50) {
+                            suggestions.push(
+                              `Your content is too complex for ${audienceSegment}. Simplify your language and sentence structure to be more accessible.`
+                            );
+                          }
+                        }
+                        
+                        if (currentTone !== (targetAudience.expected_tone || "").toLowerCase()) {
                           suggestions.push(
-                            "Excellent tone-audience alignment! Your writing style matches your target audience well, boosting your readability score.",
+                            `Adjust tone from "${currentTone}" to better match ${audienceSegment} expectations. This misalignment is affecting your readability score.`
                           );
                         }
-
-                        // If no major issues, provide general improvements
-                        if (suggestions.length === 0) {
-                          suggestions.push(
-                            "Good readability overall! Consider adding more headings and bullet points to break up text visually.",
-                          );
-                        }
-
-                        return suggestions
-                          .slice(0, 5)
-                          .map((suggestion, index) => (
-                            <div
-                              key={index}
-                              className="flex items-start space-x-3"
-                            >
+                      }
+                    }
+                    
+                    // Only add readability suggestions if they align with tone requirements
+                    const needsSimplification = fleschScore < 50 && (!targetAudience || !targetAudience.segment?.toLowerCase().includes("professional"));
+                    const needsComplexity = fleschScore > 80 && targetAudience?.segment?.toLowerCase().includes("professional");
+                    
+                    if (needsSimplification) {
+                      if (fleschScore < 30) {
+                        suggestions.push(
+                          "Content is very difficult to read. Break down complex sentences and use simpler words."
+                        );
+                      } else {
+                        suggestions.push(
+                          "Simplify sentence structure and reduce technical jargon to improve accessibility."
+                        );
+                      }
+                    } else if (needsComplexity) {
+                      suggestions.push(
+                        "Consider using more sophisticated language to match your professional audience expectations."
+                      );
+                    }
+                    
+                    // Passive voice - only suggest if it's really high
+                    if (passiveVoice > 25) {
+                      suggestions.push(
+                        `High passive voice usage (${passiveVoice.toFixed(1)}%). Convert to active voice for clearer, more engaging content.`
+                      );
+                    } else if (passiveVoice > 15 && toneAlignmentMultiplier < 1.0) {
+                      suggestions.push(
+                        `Consider reducing passive voice (${passiveVoice.toFixed(1)}%) to improve tone and engagement.`
+                      );
+                    }
+                    
+                    // Sentence length - consider audience
+                    if (avgSentenceLength > 35) {
+                      suggestions.push(
+                        `Very long sentences (${avgSentenceLength.toFixed(1)} words average) make content hard to follow. Break them up.`
+                      );
+                    } else if (avgSentenceLength > 25 && (!targetAudience || !targetAudience.segment?.toLowerCase().includes("academic"))) {
+                      suggestions.push(
+                        `Consider shorter sentences (currently ${avgSentenceLength.toFixed(1)} words) for better readability.`
+                      );
+                    }
+                    
+                    // Complex words - only if really problematic
+                    if (complexWordsPercentage > 30) {
+                      suggestions.push(
+                        `High complex vocabulary (${complexWordsPercentage.toFixed(1)}%). Use simpler alternatives where possible.`
+                      );
+                    } else if (complexWordsPercentage > 20 && fleschScore < 50) {
+                      suggestions.push(
+                        `Reduce complex words (${complexWordsPercentage.toFixed(1)}%) to improve overall readability.`
+                      );
+                    }
+                    
+                    // Grade level - consider target audience
+                    if (gradeLevel > 14 && (!targetAudience || !targetAudience.segment?.toLowerCase().includes("academic"))) {
+                      suggestions.push(
+                        `Content requires advanced education (Grade ${gradeLevel.toFixed(1)}). Consider your audience's reading level.`
+                      );
+                    }
+                    
+                    // Only show the suggestions section if there are actual improvements needed
+                    if (suggestions.length === 0) {
+                      return null;
+                    }
+                    
+                    return (
+                      <div className="mb-6 p-4 bg-amber-50 rounded-lg border border-amber-200">
+                        <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center space-x-2">
+                          <span>💡</span>
+                          <span>Readability Improvement Suggestions</span>
+                        </h4>
+                        <div className="space-y-3">
+                          {suggestions.slice(0, 4).map((suggestion, index) => (
+                            <div key={index} className="flex items-start space-x-3">
                               <div className="w-2 h-2 bg-slate-400 rounded-full mt-2"></div>
                               <div className="flex-1">
                                 <p className="text-sm text-slate-700 leading-relaxed">
@@ -699,10 +704,11 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                                 </p>
                               </div>
                             </div>
-                          ));
-                      })()}
-                    </div>
-                  </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {/* Structural Analysis Integration */}
                   <div className="mt-6 pt-6 border-t border-slate-200">
                     <h4 className="font-medium text-slate-900 mb-4 flex items-center space-x-2">
