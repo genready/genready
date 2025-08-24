@@ -257,7 +257,7 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
                   <li key={`${category}-${index}`} className="flex items-start gap-3 text-sm">
                     <span className="text-slate-400 font-medium min-w-[24px]">{index + 1}.</span>
                     <div className="flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-slate-900">{value}</span>
                         {stat.trend && getTrendIcon(stat.trend)}
                         {stat.change !== undefined && (
@@ -269,20 +269,16 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
                             ({typeof stat.change === 'number' && stat.change > 0 && '+'}{stat.change}{stat.unit || ''})
                           </span>
                         )}
+                        {context && (
+                          <span className="text-slate-600">- {context}</span>
+                        )}
+                        {stat.benchmark !== undefined && (
+                          <span className="text-slate-500 text-xs">Benchmark: {stat.benchmark}</span>
+                        )}
+                        {stat.source && (
+                          <span className="text-blue-600 text-xs">Source: {stat.source}</span>
+                        )}
                       </div>
-                      {context && (
-                        <span className="text-slate-600 block mt-1">{context}</span>
-                      )}
-                      {(stat.benchmark !== undefined || stat.source) && (
-                        <div className="flex gap-2 mt-1 text-xs">
-                          {stat.benchmark !== undefined && (
-                            <span className="text-slate-500">Benchmark: {stat.benchmark}</span>
-                          )}
-                          {stat.source && (
-                            <span className="text-blue-600">Source: {stat.source}</span>
-                          )}
-                        </div>
-                      )}
                     </div>
                   </li>
                 );
