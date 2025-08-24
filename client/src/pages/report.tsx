@@ -29,7 +29,38 @@ const calculateAIContentScore = (llmData: any): number => {
   return (clarityScore + eeatScore + helpfulScore) / 3;
 };
 
-const calculateReadabilityScore = (data: any): number => {
+const calculateToneAudienceAlignment = (report: any): number => {
+  const aiResults = report.aiPromptResults as Record<string, any>;
+  const toneAnalysis = aiResults?.tone_analysis;
+  
+  if (!toneAnalysis?.result) return 1.0; // Neutral multiplier if no tone analysis
+  
+  try {
+    const parsedToneData = typeof toneAnalysis.result === 'string' 
+      ? JSON.parse(toneAnalysis.result) 
+      : toneAnalysis.result;
+    
+    const toneData = parsedToneData.audience_tone_analysis || parsedToneData;
+    const suitability = toneData?.suitability_assessment?.toLowerCase() || '';
+    
+    // Apply tone-audience alignment multiplier based on suitability assessment
+    if (suitability.includes('excellent') || suitability.includes('perfect')) {
+      return 1.2; // 20% boost for excellent tone-audience match
+    } else if (suitability.includes('good') || suitability.includes('suitable')) {
+      return 1.1; // 10% boost for good match
+    } else if (suitability.includes('fair') || suitability.includes('moderate')) {
+      return 1.0; // Neutral for fair match
+    } else if (suitability.includes('poor') || suitability.includes('mismatch')) {
+      return 0.85; // 15% penalty for poor tone-audience match
+    }
+    
+    return 1.0; // Default neutral multiplier
+  } catch (error) {
+    return 1.0; // Fallback to neutral if parsing fails
+  }
+};
+
+const calculateReadabilityScore = (data: any, report: any): number => {
   if (!data?.readability_metrics) return 0;
   
   const metrics = data.readability_metrics;
@@ -71,15 +102,21 @@ const calculateReadabilityScore = (data: any): number => {
   totalScore += complexWordsScore * 0.2;
   weightSum += 0.2;
   
-  // Return weighted average with a small boost
+  // Calculate base readability score
   const baseScore = weightSum > 0 ? totalScore / weightSum : 0;
-  return Math.min(10, baseScore * 1.05); // Add 5% boost to final score
+  
+  // Apply tone-audience alignment weighting
+  const toneAlignmentMultiplier = calculateToneAudienceAlignment(report);
+  const adjustedScore = baseScore * toneAlignmentMultiplier;
+  
+  // Return final score with a small base boost, capped at 10
+  return Math.min(10, adjustedScore * 1.05); // Add 5% boost to final score
 };
 
 const calculateTotalAIReadinessScore = (report: any): number => {
   const crawlability = (report.deterministicData as any)?.crawlability_analysis?.overallScore || 0;
   const authority = ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10;
-  const readability = calculateReadabilityScore(report.deterministicData) * 10; // Scale to 0-100
+  const readability = calculateReadabilityScore(report.deterministicData, report) * 10; // Scale to 0-100
   const content = ((report.llmData as any) ? calculateAIContentScore(report.llmData) : 0) * 10;
   
   return Math.round((crawlability + authority + readability + content) / 4);
@@ -495,11 +532,11 @@ export default function Report() {
                         </div>
                         <div className="flex flex-col items-center space-y-2">
                           <CircularProgress
-                            value={calculateReadabilityScore(report.deterministicData) * 10}
+                            value={calculateReadabilityScore(report.deterministicData, report) * 10}
                             label="Readability"
                             color={
-                              calculateReadabilityScore(report.deterministicData) * 10 >= 90 ? "emerald" :
-                              calculateReadabilityScore(report.deterministicData) * 10 >= 50 ? "amber" :
+                              calculateReadabilityScore(report.deterministicData, report) * 10 >= 90 ? "emerald" :
+                              calculateReadabilityScore(report.deterministicData, report) * 10 >= 50 ? "amber" :
                               "red"
                             }
                             size="xs"
