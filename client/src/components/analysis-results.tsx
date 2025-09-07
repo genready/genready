@@ -622,6 +622,30 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">Domain Authority</span>
+                          <span className={`text-sm font-medium ${
+                            (deterministicData?.authority_scores?.domain_authority || 0) >= 50 
+                              ? 'text-emerald-600' 
+                              : (deterministicData?.authority_scores?.domain_authority || 0) >= 30 
+                                ? 'text-amber-600' 
+                                : 'text-red-600'
+                          }`}>
+                            {deterministicData?.authority_scores?.domain_authority || 0}/100
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">Page Authority</span>
+                          <span className={`text-sm font-medium ${
+                            (deterministicData?.authority_scores?.page_authority || 0) >= 50 
+                              ? 'text-emerald-600' 
+                              : (deterministicData?.authority_scores?.page_authority || 0) >= 30 
+                                ? 'text-amber-600' 
+                                : 'text-red-600'
+                          }`}>
+                            {deterministicData?.authority_scores?.page_authority || 0}/100
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
                           <span className="text-sm text-slate-700">Images</span>
                           <span className="text-sm font-medium">
                             {deterministicData?.structural_analysis?.multimedia_analysis?.image_count || 0}
