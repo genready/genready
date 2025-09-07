@@ -788,8 +788,8 @@ export default function Report() {
                         </div>
                       </div>
                       
-                      {/* 4 AI readiness indicators */}
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                      {/* AI readiness indicators */}
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                         <div className="flex flex-col items-center space-y-2">
                           <CircularProgress
                             value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
@@ -807,7 +807,7 @@ export default function Report() {
                         <div className="flex flex-col items-center space-y-2">
                           <CircularProgress
                             value={((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10}
-                            label="Authority"
+                            label="E-E-A-T"
                             color={
                               ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 90 ? "emerald" :
                               ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10 >= 50 ? "amber" :
@@ -816,7 +816,7 @@ export default function Report() {
                             size="xs"
                             showLabel={false}
                           />
-                          <span className="text-xs font-medium text-slate-700 text-center">Authority</span>
+                          <span className="text-xs font-medium text-slate-700 text-center">E-E-A-T</span>
                         </div>
                         <div className="flex flex-col items-center space-y-2">
                           <CircularProgress
@@ -845,6 +845,34 @@ export default function Report() {
                             showLabel={false}
                           />
                           <span className="text-xs font-medium text-slate-700 text-center">Content</span>
+                        </div>
+                        <div className="flex flex-col items-center space-y-2">
+                          <CircularProgress
+                            value={(report.deterministicData as any)?.authority_scores?.domain_authority || 0}
+                            label="Domain Auth"
+                            color={
+                              ((report.deterministicData as any)?.authority_scores?.domain_authority || 0) >= 90 ? "emerald" :
+                              ((report.deterministicData as any)?.authority_scores?.domain_authority || 0) >= 50 ? "amber" :
+                              "red"
+                            }
+                            size="xs"
+                            showLabel={false}
+                          />
+                          <span className="text-xs font-medium text-slate-700 text-center">Domain Auth</span>
+                        </div>
+                        <div className="flex flex-col items-center space-y-2">
+                          <CircularProgress
+                            value={(report.deterministicData as any)?.authority_scores?.page_authority || 0}
+                            label="Page Auth"
+                            color={
+                              ((report.deterministicData as any)?.authority_scores?.page_authority || 0) >= 90 ? "emerald" :
+                              ((report.deterministicData as any)?.authority_scores?.page_authority || 0) >= 50 ? "amber" :
+                              "red"
+                            }
+                            size="xs"
+                            showLabel={false}
+                          />
+                          <span className="text-xs font-medium text-slate-700 text-center">Page Auth</span>
                         </div>
                       </div>
                     </div>
