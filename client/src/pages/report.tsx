@@ -515,7 +515,15 @@ export default function Report() {
           
           {/* Content Scoring Breakdown */}
           <div className="bg-slate-50 rounded-lg p-4 mb-6">
-            <h4 className="font-medium text-slate-900 mb-3 text-sm">Content Quality Metrics</h4>
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="font-medium text-slate-900 text-sm">Content Quality Metrics</h4>
+              <div className="flex items-center space-x-2 text-sm">
+                <span className="text-slate-600">Word Count:</span>
+                <span className="font-medium text-blue-600">
+                  {(report.deterministicData?.helpful_content_signals?.word_count || 0).toLocaleString()}
+                </span>
+              </div>
+            </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {contentMetrics.map((metric) => {
                 const score = contentScoreData.breakdown[metric.name] || 0;
