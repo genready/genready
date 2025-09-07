@@ -580,7 +580,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     
                     <div className="space-y-4">
                       {/* Heading structure overview */}
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-4 gap-4">
                         <div className="text-center p-3 bg-slate-50 rounded-lg">
                           <div className="text-lg font-bold text-slate-900">
                             {deterministicData?.structural_analysis?.heading_structure?.h1_count || 0}
@@ -598,6 +598,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                             {deterministicData?.structural_analysis?.heading_structure?.h3_count || 0}
                           </div>
                           <div className="text-xs text-slate-600">H3 Tags</div>
+                        </div>
+                        <div className="text-center p-3 bg-blue-50 rounded-lg">
+                          <div className="text-lg font-bold text-blue-900">
+                            {(deterministicData?.helpful_content_signals?.word_count || 0).toLocaleString()}
+                          </div>
+                          <div className="text-xs text-blue-600">Words</div>
                         </div>
                       </div>
 
@@ -625,6 +631,12 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                           <span className="text-sm text-slate-700">Alt Text Coverage</span>
                           <span className="text-sm font-medium text-emerald-600">
                             {(deterministicData?.structural_analysis?.multimedia_analysis?.alt_text_coverage || 0).toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-slate-700">Word Count</span>
+                          <span className="text-sm font-medium text-blue-600">
+                            {(deterministicData?.helpful_content_signals?.word_count || 0).toLocaleString()}
                           </span>
                         </div>
                       </div>
