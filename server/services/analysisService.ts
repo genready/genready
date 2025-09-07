@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import { analyzeSchemaMarkup } from './schemaService';
 import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis';
+import { fetchAuthorityScoresWithFallback, AuthorityScores } from './authorityService';
 import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
 
@@ -70,6 +71,7 @@ export interface DeterministicAnalysisResult {
     faq_sections: number;
   };
   crawlability_analysis: CrawlabilityReport;
+  authority_scores: AuthorityScores;
 }
 
 export async function performDeterministicAnalysis(url: string): Promise<DeterministicAnalysisResult> {
@@ -152,6 +154,9 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
     // Crawlability analysis (new module)
     const crawlabilityAnalysis = await analyzeCrawlability(url);
     
+    // Fetch domain and page authority scores
+    const authorityScores = await fetchAuthorityScoresWithFallback(url);
+    
     return {
       robots_txt_analysis: robotsAnalysis,
       sitemap_analysis: sitemapAnalysis,
@@ -162,6 +167,7 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       authoritativeness_signals: authoritySignals,
       helpful_content_signals: contentSignals,
       crawlability_analysis: crawlabilityAnalysis,
+      authority_scores: authorityScores,
     };
     
   } catch (error) {
