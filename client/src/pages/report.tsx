@@ -31,9 +31,25 @@ interface ContentMetric {
 
 const contentMetrics: ContentMetric[] = [
   {
+    name: "Word Count",
+    description: "Optimal content length for comprehensive coverage",
+    weight: 0.10,
+    calculate: (report) => {
+      const wordCount = report.deterministicData?.helpful_content_signals?.word_count || 0;
+      
+      // Score based on word count ranges optimized for AI readiness
+      if (wordCount === 0) return 0;
+      if (wordCount < 300) return Math.min(3, wordCount / 100); // Very short content
+      if (wordCount < 600) return 3 + (wordCount - 300) / 100; // Short content
+      if (wordCount < 1500) return 6 + (wordCount - 600) / 300; // Ideal range
+      if (wordCount < 3000) return 9 + (wordCount - 1500) / 1500; // Long content
+      return Math.max(8, 10 - (wordCount - 3000) / 2000); // Very long content (diminishing returns)
+    }
+  },
+  {
     name: "Statistics",
     description: "Quantity and quality of data points and statistics",
-    weight: 0.15,
+    weight: 0.12,
     calculate: (report) => {
       try {
         const statsData = report.aiPromptResults?.stats?.result;
@@ -56,7 +72,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Quotes",
     description: "Relevant quotes and citations from the content",
-    weight: 0.15,
+    weight: 0.12,
     calculate: (report) => {
       try {
         const quotesData = report.aiPromptResults?.quotes?.result;
@@ -79,7 +95,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "References",
     description: "Internal and external links, especially to authoritative sources",
-    weight: 0.15,
+    weight: 0.13,
     calculate: (report) => {
       const internalLinks = report.deterministicData?.structural_analysis?.link_analysis?.internal_links || 0;
       const externalLinks = report.deterministicData?.structural_analysis?.link_analysis?.external_links || 0;
@@ -109,7 +125,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Author",
     description: "Author information and credibility signals",
-    weight: 0.10,
+    weight: 0.08,
     calculate: (report) => {
       const authorBio = report.deterministicData?.authoritativeness_signals?.author_bio_present || false;
       const contactInfo = report.deterministicData?.authoritativeness_signals?.contact_info_present || false;
