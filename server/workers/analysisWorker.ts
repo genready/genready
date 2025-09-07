@@ -97,20 +97,71 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
     $('.breadcrumb, .breadcrumbs, .pagination, .pager').remove();
     $('nav[aria-label*="breadcrumb"], nav[aria-label*="Breadcrumb"]').remove();
 
-    // Try to extract main content areas first
+    // Try to extract main content areas - collect ALL main content, not just first
     let contentToConvert = '';
-    const mainContent = $('main').first();
-    if (mainContent.length > 0) {
-      contentToConvert = mainContent.html() || '';
-    } else {
-      const articleContent = $('article').first();
-      if (articleContent.length > 0) {
-        contentToConvert = articleContent.html() || '';
-      } else {
-        // Fall back to body content after cleaning
-        $('body script, body style').remove(); // Extra cleanup for body
-        contentToConvert = $('body').html() || html;
+    const contentParts: string[] = [];
+    
+    // First, try to get ALL main elements (not just the first)
+    const mainElements = $('main');
+    if (mainElements.length > 0) {
+      mainElements.each((_, elem) => {
+        const html = $(elem).html();
+        if (html) contentParts.push(html);
+      });
+    }
+    
+    // Also get ALL article elements
+    const articleElements = $('article');
+    if (articleElements.length > 0) {
+      articleElements.each((_, elem) => {
+        const html = $(elem).html();
+        if (html) contentParts.push(html);
+      });
+    }
+    
+    // Look for common content containers if we don't have enough content yet
+    if (contentParts.length === 0 || contentParts.join('').length < 500) {
+      // Try various content selectors
+      const contentSelectors = [
+        '.content',
+        '.main-content',
+        '.post-content',
+        '.entry-content',
+        '.page-content',
+        '.article-content',
+        '.story-content',
+        '.blog-content',
+        '#content',
+        '#main',
+        '[role="main"]',
+        '.container main',
+        '.wrapper main',
+        'section.content',
+        'div.content-wrapper'
+      ];
+      
+      for (const selector of contentSelectors) {
+        const elements = $(selector);
+        if (elements.length > 0) {
+          elements.each((_, elem) => {
+            const html = $(elem).html();
+            if (html && html.length > 100) { // Only include substantial content
+              contentParts.push(html);
+            }
+          });
+        }
       }
+    }
+    
+    // If we have collected content, use it
+    if (contentParts.length > 0) {
+      // Remove duplicates (in case of nested elements)
+      const uniqueParts = Array.from(new Set(contentParts));
+      contentToConvert = uniqueParts.join('\n\n');
+    } else {
+      // Fall back to body content after cleaning
+      $('body script, body style').remove(); // Extra cleanup for body
+      contentToConvert = $('body').html() || html;
     }
 
     // Convert to markdown
@@ -175,24 +226,48 @@ function extractBasicContent(html: string): string {
   $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
   $('.advertisement, .ads, .social-share, .comments').remove();
   
-  // Try semantic HTML5 elements first
-  let content = $('main').first();
-  if (content.length > 0 && content.text().trim().length > 300) {
-    return cleanTextContent(content.text());
-  }
+  // Collect all content from semantic HTML5 elements
+  const contentParts: string[] = [];
   
-  content = $('article').first();
-  if (content.length > 0 && content.text().trim().length > 300) {
-    return cleanTextContent(content.text());
-  }
-  
-  // Try common content selectors
-  const contentSelectors = ['.content', '.main-content', '.post-content', '.entry-content', '#content'];
-  for (const selector of contentSelectors) {
-    const elem = $(selector).first();
-    if (elem.length > 0 && elem.text().trim().length > 300) {
-      return cleanTextContent(elem.text());
+  // Get ALL main elements
+  $('main').each((_: number, elem: any) => {
+    const text = $(elem).text().trim();
+    if (text.length > 100) {
+      contentParts.push(text);
     }
+  });
+  
+  // Get ALL article elements
+  $('article').each((_: number, elem: any) => {
+    const text = $(elem).text().trim();
+    if (text.length > 100) {
+      contentParts.push(text);
+    }
+  });
+  
+  // If we don't have enough content, try common content selectors
+  if (contentParts.join(' ').length < 500) {
+    const contentSelectors = [
+      '.content', '.main-content', '.post-content', '.entry-content',
+      '.page-content', '.article-content', '.story-content', '.blog-content',
+      '#content', '#main', '[role="main"]', 'section.content'
+    ];
+    
+    for (const selector of contentSelectors) {
+      $(selector).each((_: number, elem: any) => {
+        const text = $(elem).text().trim();
+        if (text.length > 100) {
+          contentParts.push(text);
+        }
+      });
+    }
+  }
+  
+  // If we have collected content, combine and return it
+  if (contentParts.length > 0) {
+    // Remove duplicates and combine
+    const uniqueContent = Array.from(new Set(contentParts));
+    return cleanTextContent(uniqueContent.join(' '));
   }
   
   // Extract paragraphs as last resort
@@ -330,7 +405,7 @@ async function runAIPrompts(markdownContent: string, url: string): Promise<Recor
         }
         
         // Replace {{content}} placeholder with actual markdown content
-        const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 6000)); // Limit content for token constraints
+        const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 50000)); // Increased limit for better content coverage
         
         // Use performSemanticAnalysis which handles custom prompts properly
         const aiService = new AIService();
@@ -339,7 +414,7 @@ async function runAIPrompts(markdownContent: string, url: string): Promise<Recor
         const analysisPrompt = `${promptWithContent}\n\nProvide a clear and concise response.`;
         
         // Get a simple text response from the AI
-        const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 6000), prompt.name);
+        const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 50000), prompt.name);
         
         // Store the result with metadata  
         results[prompt.name] = {
@@ -440,7 +515,7 @@ async function processAnalysisJob(jobId: string) {
     const textContent = aiHtml.replace(/<[^>]*>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .substring(0, 10000); // Limit to first 10k chars for analysis
+      .substring(0, 50000); // Increased limit for better analysis
     
     const llmData = await getAiAnalysis(textContent, report.url);
     
