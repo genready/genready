@@ -432,6 +432,55 @@ async function captureScreenshot(url: string): Promise<string | null> {
 }
 
 /**
+ * Remove all CSS classes, IDs, and style attributes from HTML
+ * This provides a clean HTML structure without any styling information
+ */
+function removeCSSFromHTML(html: string): string {
+  if (!html) return '';
+  
+  try {
+    const cheerio = require('cheerio');
+    const $ = cheerio.load(html, {
+      decodeEntities: false // Preserve HTML entities
+    });
+    
+    // Remove all class attributes
+    $('[class]').removeAttr('class');
+    
+    // Remove all id attributes (often used for styling)
+    $('[id]').removeAttr('id');
+    
+    // Remove all style attributes
+    $('[style]').removeAttr('style');
+    
+    // Remove all data attributes (often used by JavaScript/CSS frameworks)
+    $('*').each((_: number, elem: any) => {
+      const attributes = elem.attribs;
+      if (attributes) {
+        Object.keys(attributes).forEach(attr => {
+          if (attr.startsWith('data-')) {
+            $(elem).removeAttr(attr);
+          }
+        });
+      }
+    });
+    
+    // Remove <style> tags completely
+    $('style').remove();
+    
+    // Remove <link> tags that reference stylesheets
+    $('link[rel="stylesheet"]').remove();
+    
+    // Get the cleaned HTML
+    return $.html();
+  } catch (error) {
+    console.warn('Error removing CSS from HTML:', error);
+    // Return original HTML if processing fails
+    return html;
+  }
+}
+
+/**
  * Enhanced text cleaning for readability analysis
  */
 function cleanTextContent(text: string): string {
@@ -578,9 +627,15 @@ async function processAnalysisJob(jobId: string) {
     const pageHtml = await textResponse.text();
     const extractedContent = await extractReadableContent(pageHtml, report.url);
     const extractedText = extractedContent.text;
-    const cleanedHtml = extractedContent.cleanedHtml;
+    let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
     const contentPublishedDate = extractedContent.publishedDate;
+    
+    // Remove all CSS classes from the cleaned HTML
+    if (cleanedHtml) {
+      cleanedHtml = removeCSSFromHTML(cleanedHtml);
+      console.log('Cleaned HTML with CSS classes removed');
+    }
     
     // Convert cleaned HTML from Readability to markdown if available
     let readabilityMarkdown: string | null = null;
