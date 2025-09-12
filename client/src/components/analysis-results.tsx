@@ -698,20 +698,76 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     </div>
                   </div>
 
-                  {/* Link to view extracted text */}
+                  {/* Links to view extracted content in different formats */}
                   <div className="mt-6 pt-4 border-t border-slate-200">
-                    <a
-                      href={`/api/report/${report.id}/extracted-text`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center space-x-2 text-sm text-blue-600 hover:text-blue-800 hover:underline"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      <span>View extracted text used for analysis</span>
-                    </a>
-                    <p className="text-xs text-slate-500 mt-1">
-                      See exactly what content was analyzed for readability metrics
-                    </p>
+                    <h5 className="font-medium text-slate-900 mb-3">Content Extraction Formats</h5>
+                    <div className="space-y-3">
+                      <div>
+                        <a
+                          href={`/api/report/${report.id}/extracted-text`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center space-x-2 text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                          <span>Plain Text (for readability scoring)</span>
+                        </a>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Raw text used for readability metrics
+                        </p>
+                      </div>
+                      
+                      {report.cleanedHtml && (
+                        <div>
+                          <a
+                            href={`/api/report/${report.id}/cleaned-html`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center space-x-2 text-sm text-purple-600 hover:text-purple-800 hover:underline"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                            <span>Cleaned HTML (Mozilla Readability)</span>
+                          </a>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Main content extracted by Readability algorithm
+                          </p>
+                        </div>
+                      )}
+                      
+                      {report.readabilityMarkdown && (
+                        <div>
+                          <a
+                            href={`/api/report/${report.id}/readability-markdown`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center space-x-2 text-sm text-green-600 hover:text-green-800 hover:underline"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                            <span>Markdown (from cleaned HTML)</span>
+                          </a>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Cleaned content converted to Markdown format
+                          </p>
+                        </div>
+                      )}
+                      
+                      {report.markdownContent && (
+                        <div>
+                          <a
+                            href={`/api/report/${report.id}/markdown`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center space-x-2 text-sm text-indigo-600 hover:text-indigo-800 hover:underline"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                            <span>Full Page Markdown (original extraction)</span>
+                          </a>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Markdown extracted from full page HTML
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </>
               );

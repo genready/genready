@@ -15,6 +15,8 @@ export const analysisReports = pgTable("analysis_reports", {
   screenshotData: text("screenshot_data"), // Store screenshot as base64 data URL
   aiPromptResults: jsonb("ai_prompt_results"), // Store results from AI prompts
   aiPromptPositions: jsonb("ai_prompt_positions"), // Store display positions for AI prompt results
+  cleanedHtml: text("cleaned_html"), // Store cleaned HTML from Readability
+  readabilityMarkdown: text("readability_markdown"), // Store markdown converted from Readability's cleaned HTML
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });

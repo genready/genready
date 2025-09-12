@@ -205,8 +205,9 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
 /**
  * Extract readable content using Mozilla Readability
  * Same technology that powers Firefox Reader Mode
+ * Returns both text and HTML content
  */
-async function extractReadableContent(html: string, url: string): Promise<string> {
+async function extractReadableContent(html: string, url: string): Promise<{ text: string; cleanedHtml: string | null }> {
   try {
     // Create a JSDOM document from the HTML
     const dom = new JSDOM(html, { url });
@@ -217,17 +218,26 @@ async function extractReadableContent(html: string, url: string): Promise<string
     const article = reader.parse();
     
     if (article && article.textContent) {
-      // Clean and return the extracted text content
-      return cleanTextContent(article.textContent);
+      // Return both text and cleaned HTML content
+      return {
+        text: cleanTextContent(article.textContent),
+        cleanedHtml: article.content || null
+      };
     }
     
     // Fallback to basic extraction if Readability fails
-    return extractBasicContent(html);
+    return {
+      text: extractBasicContent(html),
+      cleanedHtml: null
+    };
     
   } catch (error) {
     console.warn('Readability extraction failed in worker:', error);
     // Fallback to basic extraction
-    return extractBasicContent(html);
+    return {
+      text: extractBasicContent(html),
+      cleanedHtml: null
+    };
   }
 }
 
@@ -500,10 +510,18 @@ async function processAnalysisJob(jobId: string) {
     // Extract readable text using Mozilla Readability (same technology as Firefox Reader Mode)
     const textResponse = await fetch(report.url);
     const pageHtml = await textResponse.text();
-    const extractedText = await extractReadableContent(pageHtml, report.url);
+    const extractedContent = await extractReadableContent(pageHtml, report.url);
+    const extractedText = extractedContent.text;
+    const cleanedHtml = extractedContent.cleanedHtml;
     
     // Convert HTML to markdown for content analysis
     const markdownContent = await convertHtmlToMarkdown(pageHtml);
+    
+    // Also convert cleaned HTML from Readability to markdown if available
+    let readabilityMarkdown: string | null = null;
+    if (cleanedHtml) {
+      readabilityMarkdown = await convertHtmlToMarkdown(cleanedHtml);
+    }
     
     // Capture screenshot for AI View feature
     const screenshotData = await captureScreenshot(report.url);
@@ -520,6 +538,8 @@ async function processAnalysisJob(jobId: string) {
       markdownContent,
       screenshotData,
       aiPromptResults,
+      cleanedHtml,
+      readabilityMarkdown,
     });
     
     // Stage 2: AI Analysis
