@@ -17,6 +17,8 @@ export const analysisReports = pgTable("analysis_reports", {
   aiPromptPositions: jsonb("ai_prompt_positions"), // Store display positions for AI prompt results
   cleanedHtml: text("cleaned_html"), // Store cleaned HTML from Readability
   readabilityMarkdown: text("readability_markdown"), // Store markdown converted from Readability's cleaned HTML
+  contentAuthor: text("content_author"), // Store article author extracted by Readability
+  contentPublishedDate: text("content_published_date"), // Store article publish date
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });

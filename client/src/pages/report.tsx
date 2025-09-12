@@ -33,7 +33,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Word Count",
     description: "Optimal content length for comprehensive coverage",
-    weight: 0.10,
+    weight: 0.09,
     calculate: (report) => {
       const wordCount = report.deterministicData?.helpful_content_signals?.word_count || 0;
       
@@ -49,7 +49,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Statistics",
     description: "Quantity and quality of data points and statistics",
-    weight: 0.12,
+    weight: 0.11,
     calculate: (report) => {
       try {
         const statsData = report.aiPromptResults?.stats?.result;
@@ -72,7 +72,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Quotes",
     description: "Relevant quotes and citations from the content",
-    weight: 0.12,
+    weight: 0.11,
     calculate: (report) => {
       try {
         const quotesData = report.aiPromptResults?.quotes?.result;
@@ -95,7 +95,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "References",
     description: "Internal and external links, especially to authoritative sources",
-    weight: 0.13,
+    weight: 0.12,
     calculate: (report) => {
       const internalLinks = report.deterministicData?.structural_analysis?.link_analysis?.internal_links || 0;
       const externalLinks = report.deterministicData?.structural_analysis?.link_analysis?.external_links || 0;
@@ -127,22 +127,50 @@ const contentMetrics: ContentMetric[] = [
     description: "Author information and credibility signals",
     weight: 0.08,
     calculate: (report) => {
+      const hasAuthor = report.contentAuthor && report.contentAuthor.trim().length > 0;
       const authorBio = report.deterministicData?.authoritativeness_signals?.author_bio_present || false;
       const contactInfo = report.deterministicData?.authoritativeness_signals?.contact_info_present || false;
       const socialLinks = report.deterministicData?.authoritativeness_signals?.social_media_links || 0;
       
       let score = 0;
-      if (authorBio) score += 5; // Author bio is most important
-      if (contactInfo) score += 3; // Contact info adds credibility
-      if (socialLinks > 0) score += 2; // Social media presence
+      if (hasAuthor) score += 4; // Having an author name is important
+      if (authorBio) score += 3; // Author bio adds credibility
+      if (contactInfo) score += 2; // Contact info adds trust
+      if (socialLinks > 0) score += 1; // Social media presence
       
       return Math.min(10, score);
     }
   },
   {
+    name: "Freshness",
+    description: "Content recency and timeliness",
+    weight: 0.07,
+    calculate: (report) => {
+      const publishedDate = report.contentPublishedDate;
+      if (!publishedDate) return 0;
+      
+      try {
+        const published = new Date(publishedDate);
+        const now = new Date();
+        const daysDiff = Math.floor((now.getTime() - published.getTime()) / (1000 * 60 * 60 * 24));
+        
+        // Score based on age of content
+        if (daysDiff < 0) return 0; // Future date, likely an error
+        if (daysDiff <= 30) return 10; // Less than a month old - very fresh
+        if (daysDiff <= 90) return 8; // 1-3 months old - fresh
+        if (daysDiff <= 180) return 6; // 3-6 months old - recent
+        if (daysDiff <= 365) return 4; // 6-12 months old - relatively recent
+        if (daysDiff <= 730) return 2; // 1-2 years old - dated
+        return 1; // More than 2 years old - outdated
+      } catch {
+        return 0; // Invalid date format
+      }
+    }
+  },
+  {
     name: "Clarity",
     description: "Content clarity and comprehension",
-    weight: 0.15,
+    weight: 0.14,
     calculate: (report) => {
       const clarityScore = report.llmData?.llm_clarity_assessment?.score || 0;
       return clarityScore;
@@ -151,7 +179,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "E-E-A-T",
     description: "Experience, Expertise, Authoritativeness, and Trustworthiness",
-    weight: 0.15,
+    weight: 0.14,
     calculate: (report) => {
       const eeatScore = report.llmData?.llm_eeat_assessment?.overall_score || 0;
       return eeatScore;
@@ -160,7 +188,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Helpfulness",
     description: "How helpful and actionable the content is",
-    weight: 0.15,
+    weight: 0.14,
     calculate: (report) => {
       const helpfulScore = report.llmData?.llm_helpful_content_assessment?.score || 0;
       return helpfulScore;

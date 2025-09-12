@@ -207,7 +207,12 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
  * Same technology that powers Firefox Reader Mode
  * Returns both text and HTML content
  */
-async function extractReadableContent(html: string, url: string): Promise<{ text: string; cleanedHtml: string | null }> {
+async function extractReadableContent(html: string, url: string): Promise<{ 
+  text: string; 
+  cleanedHtml: string | null;
+  author: string | null;
+  publishedDate: string | null;
+}> {
   try {
     // Create a JSDOM document from the HTML
     const dom = new JSDOM(html, { url });
@@ -218,6 +223,33 @@ async function extractReadableContent(html: string, url: string): Promise<{ text
     const article = reader.parse();
     
     if (article && article.textContent) {
+      // Extract author (byline contains author information)
+      const author = article.byline || null;
+      
+      // Extract publication date from the article object or document metadata
+      let publishedDate = article.publishedTime || null;
+      
+      // If not found, try to extract from meta tags
+      if (!publishedDate) {
+        const dateSelectors = [
+          'meta[property="article:published_time"]',
+          'meta[name="publish_date"]',
+          'meta[name="publication_date"]',
+          'meta[property="article:published"]',
+          'time[datetime]',
+          'meta[name="date"]',
+          'meta[itemprop="datePublished"]'
+        ];
+        
+        for (const selector of dateSelectors) {
+          const element = document.querySelector(selector);
+          if (element) {
+            publishedDate = element.getAttribute('content') || element.getAttribute('datetime') || null;
+            if (publishedDate) break;
+          }
+        }
+      }
+      
       // Build text content with title and author
       let textWithMetadata = '';
       if (article.title) {
@@ -225,6 +257,9 @@ async function extractReadableContent(html: string, url: string): Promise<{ text
       }
       if (article.byline) {
         textWithMetadata += `By: ${article.byline}\n\n`;
+      }
+      if (publishedDate) {
+        textWithMetadata += `Published: ${publishedDate}\n\n`;
       }
       textWithMetadata += article.textContent;
       
@@ -237,20 +272,27 @@ async function extractReadableContent(html: string, url: string): Promise<{ text
         if (article.byline) {
           htmlWithMetadata += `<p class="byline">By: ${article.byline}</p>\n`;
         }
+        if (publishedDate) {
+          htmlWithMetadata += `<p class="published-date">Published: ${publishedDate}</p>\n`;
+        }
         htmlWithMetadata += article.content;
       }
       
       // Return both text and cleaned HTML content with metadata
       return {
         text: cleanTextContent(textWithMetadata),
-        cleanedHtml: htmlWithMetadata || null
+        cleanedHtml: htmlWithMetadata || null,
+        author,
+        publishedDate
       };
     }
     
     // Fallback to basic extraction if Readability fails
     return {
       text: extractBasicContent(html),
-      cleanedHtml: null
+      cleanedHtml: null,
+      author: null,
+      publishedDate: null
     };
     
   } catch (error) {
@@ -258,7 +300,9 @@ async function extractReadableContent(html: string, url: string): Promise<{ text
     // Fallback to basic extraction
     return {
       text: extractBasicContent(html),
-      cleanedHtml: null
+      cleanedHtml: null,
+      author: null,
+      publishedDate: null
     };
   }
 }
@@ -535,6 +579,8 @@ async function processAnalysisJob(jobId: string) {
     const extractedContent = await extractReadableContent(pageHtml, report.url);
     const extractedText = extractedContent.text;
     const cleanedHtml = extractedContent.cleanedHtml;
+    const contentAuthor = extractedContent.author;
+    const contentPublishedDate = extractedContent.publishedDate;
     
     // Convert cleaned HTML from Readability to markdown if available
     let readabilityMarkdown: string | null = null;
@@ -558,6 +604,8 @@ async function processAnalysisJob(jobId: string) {
       aiPromptResults,
       cleanedHtml,
       readabilityMarkdown,
+      contentAuthor,
+      contentPublishedDate,
     });
     
     // Stage 2: AI Analysis
