@@ -760,6 +760,23 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                           </p>
                         </div>
                       )}
+                      
+                      {report.cleanedHtml && (
+                        <div>
+                          <a
+                            href={`/api/report/${report.id}/cleaned-html`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center space-x-2 text-sm text-purple-600 hover:text-purple-800 hover:underline"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                            <span>Cleaned HTML (no CSS classes)</span>
+                          </a>
+                          <p className="text-xs text-slate-500 mt-1">
+                            HTML cleaned by Mozilla Readability with all CSS classes removed
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </>

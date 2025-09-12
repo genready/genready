@@ -103,6 +103,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get cleaned HTML from Readability with all CSS classes removed
+  app.get("/api/report/:jobId/cleaned-html", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      
+      const report = await storage.getAnalysisReport(jobId);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Analysis report not found" });
+      }
+      
+      if (!report.cleanedHtml) {
+        return res.status(404).json({ message: "Cleaned HTML not available" });
+      }
+      
+      // Return as HTML for easy viewing
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.send(report.cleanedHtml);
+    } catch (error) {
+      console.error("Error fetching cleaned HTML:", error);
+      res.status(500).json({ message: "Failed to fetch cleaned HTML" });
+    }
+  });
+
 
   // Update AI prompt positions for a report
   app.patch("/api/report/:jobId/positions", async (req, res) => {
