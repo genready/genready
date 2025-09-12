@@ -713,26 +713,9 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                           <span>Plain Text (for readability scoring)</span>
                         </a>
                         <p className="text-xs text-slate-500 mt-1">
-                          Raw text used for readability metrics
+                          Raw text extracted by Mozilla Readability
                         </p>
                       </div>
-                      
-                      {report.cleanedHtml && (
-                        <div>
-                          <a
-                            href={`/api/report/${report.id}/cleaned-html`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center space-x-2 text-sm text-purple-600 hover:text-purple-800 hover:underline"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                            <span>Cleaned HTML (Mozilla Readability)</span>
-                          </a>
-                          <p className="text-xs text-slate-500 mt-1">
-                            Main content extracted by Readability algorithm
-                          </p>
-                        </div>
-                      )}
                       
                       {report.readabilityMarkdown && (
                         <div>
@@ -743,27 +726,10 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                             className="inline-flex items-center space-x-2 text-sm text-green-600 hover:text-green-800 hover:underline"
                           >
                             <ExternalLink className="w-4 h-4" />
-                            <span>Markdown (from cleaned HTML)</span>
+                            <span>Markdown (from Mozilla Readability)</span>
                           </a>
                           <p className="text-xs text-slate-500 mt-1">
-                            Cleaned content converted to Markdown format
-                          </p>
-                        </div>
-                      )}
-                      
-                      {report.markdownContent && (
-                        <div>
-                          <a
-                            href={`/api/report/${report.id}/markdown`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center space-x-2 text-sm text-indigo-600 hover:text-indigo-800 hover:underline"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                            <span>Full Page Markdown (original extraction)</span>
-                          </a>
-                          <p className="text-xs text-slate-500 mt-1">
-                            Markdown extracted from full page HTML
+                            Content extracted and converted to Markdown format
                           </p>
                         </div>
                       )}

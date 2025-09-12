@@ -536,10 +536,7 @@ async function processAnalysisJob(jobId: string) {
     const extractedText = extractedContent.text;
     const cleanedHtml = extractedContent.cleanedHtml;
     
-    // Convert HTML to markdown for content analysis
-    const markdownContent = await convertHtmlToMarkdown(pageHtml);
-    
-    // Also convert cleaned HTML from Readability to markdown if available
+    // Convert cleaned HTML from Readability to markdown if available
     let readabilityMarkdown: string | null = null;
     if (cleanedHtml) {
       readabilityMarkdown = await convertHtmlToMarkdown(cleanedHtml);
@@ -548,16 +545,15 @@ async function processAnalysisJob(jobId: string) {
     // Capture screenshot for AI View feature
     const screenshotData = await captureScreenshot(report.url);
     
-    // Run AI prompts on the markdown content
+    // Run AI prompts on the readability markdown content
     console.log('Running AI prompts on markdown content...');
-    const aiPromptResults = await runAIPrompts(markdownContent, report.url);
+    const aiPromptResults = await runAIPrompts(readabilityMarkdown || '', report.url);
     
     // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
       deterministicData,
       extractedText,
-      markdownContent,
       screenshotData,
       aiPromptResults,
       cleanedHtml,

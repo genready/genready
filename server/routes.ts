@@ -78,29 +78,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get cleaned HTML from Readability
-  app.get("/api/report/:jobId/cleaned-html", async (req, res) => {
-    try {
-      const { jobId } = req.params;
-      
-      const report = await storage.getAnalysisReport(jobId);
-      
-      if (!report) {
-        return res.status(404).json({ message: "Analysis report not found" });
-      }
-      
-      if (!report.cleanedHtml) {
-        return res.status(404).json({ message: "Cleaned HTML not available" });
-      }
-      
-      // Return as HTML for viewing
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.send(report.cleanedHtml);
-    } catch (error) {
-      console.error("Error fetching cleaned HTML:", error);
-      res.status(500).json({ message: "Failed to fetch cleaned HTML" });
-    }
-  });
 
   // Get markdown converted from Readability's cleaned HTML
   app.get("/api/report/:jobId/readability-markdown", async (req, res) => {
@@ -126,29 +103,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get full page markdown (original extraction)
-  app.get("/api/report/:jobId/markdown", async (req, res) => {
-    try {
-      const { jobId } = req.params;
-      
-      const report = await storage.getAnalysisReport(jobId);
-      
-      if (!report) {
-        return res.status(404).json({ message: "Analysis report not found" });
-      }
-      
-      if (!report.markdownContent) {
-        return res.status(404).json({ message: "Markdown content not available" });
-      }
-      
-      // Return as plain text for easy viewing
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.send(report.markdownContent);
-    } catch (error) {
-      console.error("Error fetching markdown content:", error);
-      res.status(500).json({ message: "Failed to fetch markdown content" });
-    }
-  });
 
   // Update AI prompt positions for a report
   app.patch("/api/report/:jobId/positions", async (req, res) => {

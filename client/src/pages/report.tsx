@@ -910,7 +910,7 @@ export default function Report() {
             {renderAIPromptResults('after-scores')}
 
             {/* How AI sees your site */}
-            {report.markdownContent && (
+            {report.readabilityMarkdown && (
               <Card className="mb-8">
                 <CardContent className="p-6">
                   <h3 className="text-lg font-semibold text-slate-900 mb-4">How AI sees your site</h3>
@@ -934,8 +934,8 @@ export default function Report() {
                   <div className="relative bg-slate-50 rounded-lg p-4 max-h-96 overflow-hidden">
                     {/* Preview content with overlay */}
                     <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
-                      {report.markdownContent.split('\n').slice(0, 10).join('\n')}
-                      {report.markdownContent.split('\n').length > 10 && '\n...'}
+                      {report.readabilityMarkdown.split('\n').slice(0, 10).join('\n')}
+                      {report.readabilityMarkdown.split('\n').length > 10 && '\n...'}
                     </pre>
                     
                     {/* Centered overlay button */}
@@ -953,7 +953,7 @@ export default function Report() {
                           </DialogHeader>
                           <div className="flex-1 overflow-y-auto bg-slate-50 rounded-lg p-4 mt-4">
                             <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
-                              {report.markdownContent}
+                              {report.readabilityMarkdown}
                             </pre>
                           </div>
                         </DialogContent>
@@ -961,7 +961,7 @@ export default function Report() {
                     </div>
                   </div>
                   <p className="text-sm text-slate-600 mt-3">
-                    {report.markdownContent.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content converted to markdown format for AI analysis
+                    {report.readabilityMarkdown.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content extracted by Mozilla Readability
                   </p>
                 </CardContent>
               </Card>
