@@ -51,9 +51,23 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
         const className = element.className || '';
         const role = element.getAttribute('role') || '';
         
-        // Check for navigation-related classes
+        // Check for navigation-related classes (more specific matching)
         const navClasses = ['nav', 'navbar', 'navigation', 'menu', 'sidebar', 'footer', 'header', 'breadcrumb', 'pagination'];
-        const hasNavClass = navClasses.some(cls => className.toLowerCase().includes(cls));
+        const lowerClassName = className.toLowerCase();
+        
+        // Only match if the class is exactly one of these terms or starts/ends with them
+        // but exclude content-related classes like "article-*", "content-*", "main-*"
+        const isContentClass = /^(article|content|main|post|entry|story|blog)-/.test(lowerClassName) || 
+                              /-(article|content|main|post|entry|story|blog)$/.test(lowerClassName) ||
+                              /-(article|content|main|post|entry|story|blog)-/.test(lowerClassName);
+        
+        const hasNavClass = !isContentClass && navClasses.some(cls => {
+          // Match exact class names or classes that start/end with nav terms
+          return lowerClassName === cls || 
+                 lowerClassName.startsWith(cls + '-') || 
+                 lowerClassName.endsWith('-' + cls) ||
+                 (cls === 'sidebar' && (lowerClassName === 'sidebar' || lowerClassName.startsWith('sidebar-') || lowerClassName.endsWith('-sidebar')));
+        });
         
         // Check for navigation-related roles
         const navRoles = ['navigation', 'banner', 'contentinfo', 'complementary'];
@@ -75,7 +89,10 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
     
     // Remove navigation, header, footer, and sidebar elements (comprehensive removal)
     $('nav, header, footer, aside').remove();
-    $('.nav, .navbar, .navigation, .menu, .sidebar, .footer, .header, .site-header, .site-footer').remove();
+    $('.nav, .navbar, .navigation, .menu, .footer, .header, .site-header, .site-footer').remove();
+    
+    // Remove sidebar elements but preserve content-related ones
+    $('.sidebar').not('[class*="article"], [class*="content"], [class*="main"], [class*="post"], [class*="entry"], [class*="story"], [class*="blog"]').remove();
     $('[role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"]').remove();
     $('#nav, #navbar, #navigation, #menu, #sidebar, #footer, #header').remove();
     
