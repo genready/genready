@@ -53,7 +53,7 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
     const robotsAnalysis = await analyzeRobotsTxt(url);
     const robotsContent = robotsAnalysis.isAccessible ? await getRobotsContent(url) : undefined;
     const sitemapAnalysis = await analyzeSitemap(url, robotsContent || undefined);
-    const schemaAnalysis = analyzeSchema(htmlContent);
+    const schemaAnalysis = await analyzeSchema(htmlContent, targetUrl);
 
     // 3. Assemble report without scores first
     const reportWithoutScores = {
@@ -387,8 +387,8 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
   }
 }
 
-// D. Schema Markup Analysis
-function analyzeSchema(htmlContent: string): CrawlabilityReport['schemaAnalysis'] {
+// D. Schema Markup Analysis  
+async function analyzeSchema(htmlContent: string, url: string = ''): Promise<CrawlabilityReport['schemaAnalysis']> {
   if (!htmlContent) {
     return {
       status: 'Fail',
@@ -398,6 +398,61 @@ function analyzeSchema(htmlContent: string): CrawlabilityReport['schemaAnalysis'
     };
   }
 
+  try {
+    // Use the enhanced schema service for comprehensive validation
+    const { analyzeSchemaMarkup } = await import('./schemaService');
+    const schemaAnalysis = await analyzeSchemaMarkup(url, htmlContent);
+    
+    const detectedSchemas = schemaAnalysis.detailed_schemas.map(schema => ({
+      type: schema.type,
+      isValid: schema.valid
+    }));
+    
+    const hasErrors = schemaAnalysis.schema_errors.length > 0;
+    const hasWarnings = schemaAnalysis.schema_warnings.length > 0;
+    
+    if (schemaAnalysis.total_schemas_count === 0) {
+      return {
+        status: 'Fail',
+        message: 'No structured data (Schema.org markup) was detected.',
+        recommendation: 'Implement Schema markup to describe your content to AI. For a general page, start with "WebPage" schema. For specific content, use "Article", "FAQPage", or "Product" schema.',
+        detectedSchemas: [],
+      };
+    }
+    
+    if (hasErrors) {
+      return {
+        status: 'Fail',
+        message: `Schema markup contains validation errors. ${schemaAnalysis.validation_summary}`,
+        recommendation: 'Fix the validation errors in your schema markup. Use Google\'s Rich Results Test or Schema.org validator to identify and resolve issues.',
+        detectedSchemas,
+      };
+    }
+    
+    if (hasWarnings || schemaAnalysis.average_validation_score < 80) {
+      return {
+        status: 'Warn',
+        message: `Schema markup present but could be improved. ${schemaAnalysis.validation_summary}`,
+        recommendation: 'Consider adding missing recommended properties and improving schema completeness for better AI understanding.',
+        detectedSchemas,
+      };
+    }
+    
+    return {
+      status: 'Pass',
+      message: `Excellent schema implementation. ${schemaAnalysis.validation_summary}`,
+      recommendation: null,
+      detectedSchemas,
+    };
+    
+  } catch (error) {
+    console.error('Enhanced schema analysis failed, falling back to basic analysis:', error);
+    // Fallback to original basic analysis
+    return analyzeSchemaBasic(htmlContent);
+  }
+}
+
+function analyzeSchemaBasic(htmlContent: string): CrawlabilityReport['schemaAnalysis'] {
   const $ = cheerio.load(htmlContent);
   const detectedSchemas: { type: string; isValid: boolean }[] = [];
   let hasInvalidSchema = false;
