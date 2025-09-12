@@ -218,10 +218,32 @@ async function extractReadableContent(html: string, url: string): Promise<{ text
     const article = reader.parse();
     
     if (article && article.textContent) {
-      // Return both text and cleaned HTML content
+      // Build text content with title and author
+      let textWithMetadata = '';
+      if (article.title) {
+        textWithMetadata += `# ${article.title}\n\n`;
+      }
+      if (article.byline) {
+        textWithMetadata += `By: ${article.byline}\n\n`;
+      }
+      textWithMetadata += article.textContent;
+      
+      // Build HTML content with title and author
+      let htmlWithMetadata = '';
+      if (article.content) {
+        if (article.title) {
+          htmlWithMetadata += `<h1>${article.title}</h1>\n`;
+        }
+        if (article.byline) {
+          htmlWithMetadata += `<p class="byline">By: ${article.byline}</p>\n`;
+        }
+        htmlWithMetadata += article.content;
+      }
+      
+      // Return both text and cleaned HTML content with metadata
       return {
-        text: cleanTextContent(article.textContent),
-        cleanedHtml: article.content || null
+        text: cleanTextContent(textWithMetadata),
+        cleanedHtml: htmlWithMetadata || null
       };
     }
     

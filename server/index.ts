@@ -84,9 +84,11 @@ async function initializeDatabase(): Promise<boolean> {
 }
 
 (async () => {
-  // Skip database initialization to avoid Neon serverless library bug
-  console.log("Skipping database initialization due to connection issues");
-  let dbInitialized = false;
+  // Initialize database
+  const dbInitialized = await initializeDatabase();
+  if (!dbInitialized) {
+    console.warn("Database initialization incomplete, but continuing...");
+  }
 
   // Register routes
   let server;
