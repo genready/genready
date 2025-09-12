@@ -339,7 +339,7 @@ const getReadinessDescription = (score: number): { text: string; color: string }
 
 export default function Report() {
   const { jobId } = useParams();
-  const [urlInput, setUrlInput] = useState("");
+  const [urlInput, setUrlInput] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiPromptPositions, setAiPromptPositions] = useState<Record<string, string>>({});
   const [, setLocation] = useLocation();
@@ -719,7 +719,7 @@ export default function Report() {
               {/* URL Input and Analyze Button */}
               <div className="flex gap-3 mb-6">
                 <Input
-                  value={urlInput || report.url}
+                  value={urlInput !== null ? urlInput : report.url}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="Enter website URL..."
                   className="flex-1"
