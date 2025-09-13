@@ -16,6 +16,11 @@ export interface CrawlabilityReport {
     blockedGenerativeAgents: string[];
     robotsUrl: string;
   };
+  llmTxtAnalysis: AnalysisResult & {
+    isPresent: boolean;
+    blocksLLMs: boolean;
+    llmTxtUrl: string;
+  };
   sitemapAnalysis: AnalysisResult & {
     sitemapUrl: string | null;
     isAccessibleAndValid: boolean;
@@ -52,6 +57,8 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
     const httpsAnalysis = checkHttps(url);
     const robotsAnalysis = await analyzeRobotsTxt(url);
     const robotsContent = robotsAnalysis.isAccessible ? await getRobotsContent(url) : undefined;
+    const llmTxtResult = await analyzeLlmTxt(url);
+    const llmTxtAnalysis = createLlmTxtAnalysisResult(llmTxtResult);
     const sitemapAnalysis = await analyzeSitemap(url, robotsContent || undefined);
     const schemaAnalysis = await analyzeSchema(htmlContent, targetUrl);
 
@@ -59,6 +66,7 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
     const reportWithoutScores = {
       httpsAnalysis,
       robotsAnalysis,
+      llmTxtAnalysis,
       sitemapAnalysis,
       schemaAnalysis,
     };
@@ -92,6 +100,12 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
         isAccessible: false,
         blockedGenerativeAgents: [],
         robotsUrl: `${targetUrl.split('/').slice(0, 3).join('/')}/robots.txt`,
+      },
+      llmTxtAnalysis: {
+        ...errorResult,
+        isPresent: false,
+        blocksLLMs: false,
+        llmTxtUrl: `${targetUrl.split('/').slice(0, 3).join('/')}/llm.txt`,
       },
       sitemapAnalysis: {
         ...errorResult,
@@ -236,7 +250,96 @@ function isAgentBlocked(agent: string, userAgentBlocks: { userAgent: string; dis
   return false;
 }
 
+// Helper function to create llm.txt analysis result
+function createLlmTxtAnalysisResult(llmTxtResult: {
+  isPresent: boolean;
+  blocksLLMs: boolean;
+  llmTxtUrl: string;
+}): CrawlabilityReport['llmTxtAnalysis'] {
+  if (!llmTxtResult.isPresent) {
+    return {
+      status: 'Pass',
+      message: 'No llm.txt file found, which is acceptable. LLMs can access content by default.',
+      recommendation: null,
+      isPresent: false,
+      blocksLLMs: false,
+      llmTxtUrl: llmTxtResult.llmTxtUrl,
+    };
+  }
+  
+  if (llmTxtResult.blocksLLMs) {
+    return {
+      status: 'Fail',
+      message: 'llm.txt file is present and blocks LLM crawlers.',
+      recommendation: 'Review your llm.txt file. If you want LLMs to access your content for training or answering questions, consider removing blocking directives.',
+      isPresent: true,
+      blocksLLMs: true,
+      llmTxtUrl: llmTxtResult.llmTxtUrl,
+    };
+  }
+  
+  return {
+    status: 'Pass',
+    message: 'llm.txt file is present but does not block LLM crawlers.',
+    recommendation: null,
+    isPresent: true,
+    blocksLLMs: false,
+    llmTxtUrl: llmTxtResult.llmTxtUrl,
+  };
+}
 
+
+
+// Helper function to check llm.txt file
+async function analyzeLlmTxt(domainUrl: URL): Promise<{
+  isPresent: boolean;
+  blocksLLMs: boolean;
+  llmTxtUrl: string;
+}> {
+  const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llm.txt`;
+  
+  try {
+    const response = await fetch(llmTxtUrl);
+    
+    if (!response.ok) {
+      return {
+        isPresent: false,
+        blocksLLMs: false,
+        llmTxtUrl,
+      };
+    }
+
+    const llmTxtContent = await response.text().then(text => text.toLowerCase());
+    
+    // Check for common blocking indicators in llm.txt
+    const blockingIndicators = [
+      'disallow',
+      'block',
+      'no crawl',
+      'no index',
+      'forbidden',
+      'restricted',
+      'opt-out'
+    ];
+    
+    const blocksLLMs = blockingIndicators.some(indicator => 
+      llmTxtContent.includes(indicator)
+    );
+
+    return {
+      isPresent: true,
+      blocksLLMs,
+      llmTxtUrl,
+    };
+  } catch (error) {
+    console.warn('Error checking llm.txt:', error);
+    return {
+      isPresent: false,
+      blocksLLMs: false,
+      llmTxtUrl,
+    };
+  }
+}
 
 // B. Robots.txt / LLM.txt Analysis
 async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['robotsAnalysis']> {
@@ -593,33 +696,44 @@ function extractSchemaTypeFromUrl(url: string): string | null {
 function calculateCrawlabilityScore(report: Omit<CrawlabilityReport, 'overallScore' | 'summary'>): number {
   let score = 0;
 
-  // HTTPS (Weight: 30%)
+  // HTTPS (Weight: 28% - reduced to make room for llm.txt)
   if (report.httpsAnalysis.status === 'Pass') {
-    score += 30;
+    score += 28;
   }
   // Fail: 0 points (already initialized to 0)
 
-  // Robots.txt (Weight: 30%)
+  // Robots.txt (Weight: 28% - reduced to make room for llm.txt)
   switch (report.robotsAnalysis.status) {
     case 'Pass':
-      score += 30;
+      score += 28;
       break;
     case 'Warn':
-      score += 10;
+      score += 9;
       break;
     // Fail: 0 points
   }
 
-  // Sitemap (Weight: 20%)
+  // LLM.txt Analysis (Weight: 5% - NEW)
+  switch (report.llmTxtAnalysis.status) {
+    case 'Pass':
+      score += 5;
+      break;
+    case 'Warn':
+      score += 2;
+      break;
+    // Fail: 0 points
+  }
+
+  // Sitemap (Weight: 19% - slightly reduced)
   if (report.sitemapAnalysis.status === 'Pass') {
-    score += 20;
+    score += 19;
   } else if (report.sitemapAnalysis.sitemapUrl) {
     // Give a few points just for trying if a URL was found but invalid
     score += 5;
   }
   // Fail with no URL: 0 points
 
-  // Schema Markup (Weight: 20%)
+  // Schema Markup (Weight: 20% - unchanged)
   switch (report.schemaAnalysis.status) {
     case 'Pass':
       score += 20;
