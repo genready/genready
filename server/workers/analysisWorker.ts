@@ -229,9 +229,12 @@ async function extractReadableContent(html: string, url: string): Promise<{
       // Extract publication date from the article object or document metadata
       let publishedDate = article.publishedTime || null;
       
+      // Extract last updated/modified date
+      let lastUpdatedDate = null;
+      
       // If not found, try to extract from meta tags
       if (!publishedDate) {
-        const dateSelectors = [
+        const publishedDateSelectors = [
           'meta[property="article:published_time"]',
           'meta[name="publish_date"]',
           'meta[name="publication_date"]',
@@ -241,12 +244,33 @@ async function extractReadableContent(html: string, url: string): Promise<{
           'meta[itemprop="datePublished"]'
         ];
         
-        for (const selector of dateSelectors) {
+        for (const selector of publishedDateSelectors) {
           const element = document.querySelector(selector);
           if (element) {
             publishedDate = element.getAttribute('content') || element.getAttribute('datetime') || null;
             if (publishedDate) break;
           }
+        }
+      }
+      
+      // Extract last updated date from various meta tags
+      const lastUpdatedSelectors = [
+        'meta[property="article:modified_time"]',
+        'meta[name="last-modified"]',
+        'meta[name="updated"]',
+        'meta[name="dateModified"]',
+        'meta[itemprop="dateModified"]',
+        'meta[property="og:updated_time"]',
+        'meta[name="article:modified"]',
+        'time[datetime][class*="updated"]',
+        'time[datetime][class*="modified"]'
+      ];
+      
+      for (const selector of lastUpdatedSelectors) {
+        const element = document.querySelector(selector);
+        if (element) {
+          lastUpdatedDate = element.getAttribute('content') || element.getAttribute('datetime') || null;
+          if (lastUpdatedDate) break;
         }
       }
       
@@ -283,7 +307,8 @@ async function extractReadableContent(html: string, url: string): Promise<{
         text: cleanTextContent(textWithMetadata),
         cleanedHtml: htmlWithMetadata || null,
         author,
-        publishedDate
+        publishedDate,
+        lastUpdatedDate
       };
     }
     
@@ -292,7 +317,8 @@ async function extractReadableContent(html: string, url: string): Promise<{
       text: extractBasicContent(html),
       cleanedHtml: null,
       author: null,
-      publishedDate: null
+      publishedDate: null,
+      lastUpdatedDate: null
     };
     
   } catch (error) {
@@ -630,6 +656,7 @@ async function processAnalysisJob(jobId: string) {
     let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
     const contentPublishedDate = extractedContent.publishedDate;
+    const contentLastUpdatedDate = extractedContent.lastUpdatedDate;
     
     // Remove all CSS classes from the cleaned HTML
     if (cleanedHtml) {
@@ -661,6 +688,7 @@ async function processAnalysisJob(jobId: string) {
       readabilityMarkdown,
       contentAuthor,
       contentPublishedDate,
+      contentLastUpdatedDate,
     });
     
     // Stage 2: AI Analysis

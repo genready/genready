@@ -12,13 +12,13 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   createUserWithPassword(user: RegisterUser): Promise<User>;
   updateUser(id: string, updates: Partial<User>): Promise<User>;
-  
+
   // Session methods
   createSession(session: InsertSession): Promise<Session>;
   getSession(token: string): Promise<Session | undefined>;
   deleteSession(token: string): Promise<void>;
   deleteExpiredSessions(): Promise<void>;
-  
+
   // Analysis report methods
   createAnalysisReport(report: InsertAnalysisReport): Promise<AnalysisReport>;
   getAnalysisReport(id: string): Promise<AnalysisReport | undefined>;
@@ -28,14 +28,14 @@ export interface IStorage {
   getContentConfig(pageName?: string): Promise<ContentConfig[]>;
   upsertContentConfig(config: InsertContentConfig): Promise<ContentConfig>;
   deleteContentConfig(id: string): Promise<void>;
-  
+
   // AI Prompts methods
   getAIPrompts(): Promise<AIPrompt[]>;
   getAIPrompt(name: string): Promise<AIPrompt | undefined>;
   createAIPrompt(prompt: InsertAIPrompt): Promise<AIPrompt>;
   updateAIPrompt(id: string, updates: Partial<AIPrompt>): Promise<AIPrompt>;
   deleteAIPrompt(id: string): Promise<void>;
-  
+
 }
 
 export class DatabaseStorage implements IStorage {
@@ -197,12 +197,12 @@ export class DatabaseStorage implements IStorage {
       .delete(contentConfig)
       .where(eq(contentConfig.id, id));
   }
-  
+
   // AI Prompts methods
   async getAIPrompts(): Promise<AIPrompt[]> {
     return await db.select().from(aiPrompts);
   }
-  
+
   async getAIPrompt(name: string): Promise<AIPrompt | undefined> {
     const [prompt] = await db
       .select()
@@ -210,7 +210,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(aiPrompts.name, name));
     return prompt || undefined;
   }
-  
+
   async createAIPrompt(prompt: InsertAIPrompt): Promise<AIPrompt> {
     const [created] = await db
       .insert(aiPrompts)
@@ -218,11 +218,11 @@ export class DatabaseStorage implements IStorage {
       .returning();
     return created;
   }
-  
+
   async updateAIPrompt(id: string, updates: Partial<AIPrompt>): Promise<AIPrompt> {
     // Filter out timestamp fields to avoid conflicts with database auto-generated values
     const { createdAt, updatedAt, ...cleanUpdates } = updates;
-    
+
     const [updated] = await db
       .update(aiPrompts)
       .set({ ...cleanUpdates, updatedAt: new Date() })
@@ -230,7 +230,7 @@ export class DatabaseStorage implements IStorage {
       .returning();
     return updated;
   }
-  
+
   async deleteAIPrompt(id: string): Promise<void> {
     await db
       .delete(aiPrompts)
