@@ -703,7 +703,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     <h5 className="font-medium text-slate-900 mb-3">Content Extraction & Metadata</h5>
                     
                     {/* Display extracted metadata */}
-                    {(report.contentAuthor || report.contentPublishedDate) && (
+                    {(report.contentAuthor || report.contentPublishedDate || report.contentLastUpdatedDate) && (
                       <div className="mb-4 p-3 bg-slate-50 rounded-lg">
                         <div className="space-y-2">
                           {report.contentAuthor && (
@@ -717,6 +717,18 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                               <span className="text-sm font-medium text-slate-600 mr-2">Published:</span>
                               <span className="text-sm text-slate-800">
                                 {new Date(report.contentPublishedDate).toLocaleDateString('en-US', {
+                                  year: 'numeric',
+                                  month: 'long',
+                                  day: 'numeric'
+                                })}
+                              </span>
+                            </div>
+                          )}
+                          {report.contentLastUpdatedDate && (
+                            <div className="flex items-start">
+                              <span className="text-sm font-medium text-slate-600 mr-2">Last Updated:</span>
+                              <span className="text-sm text-slate-800">
+                                {new Date(report.contentLastUpdatedDate).toLocaleDateString('en-US', {
                                   year: 'numeric',
                                   month: 'long',
                                   day: 'numeric'

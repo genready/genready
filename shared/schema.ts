@@ -19,6 +19,7 @@ export const analysisReports = pgTable("analysis_reports", {
   readabilityMarkdown: text("readability_markdown"), // Store markdown converted from Readability's cleaned HTML
   contentAuthor: text("content_author"), // Store article author extracted by Readability
   contentPublishedDate: text("content_published_date"), // Store article publish date
+  contentLastUpdatedDate: text("content_last_updated_date"), // Store article last updated date
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });
