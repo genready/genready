@@ -15,7 +15,6 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Search, Eye, User, Shield } from "lucide-react";
-import { TopicsAnalysis } from "@/components/topics-analysis";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -856,80 +855,6 @@ export default function Report() {
 
             {/* Content Analysis Section - How AI Search Engines Understand the Page */}
             {renderContentSection()}
-
-            {/* Topics Analysis Section */}
-            {report?.aiPromptResults?.topics && (() => {
-              console.log('=== Topics Analysis Debug ===');
-              console.log('Full aiPromptResults:', report.aiPromptResults);
-              
-              try {
-                const topicsResult = (report.aiPromptResults as Record<string, any>).topics;
-                console.log('Topics result object:', topicsResult);
-                
-                if (topicsResult?.result) {
-                  let resultStr = typeof topicsResult.result === 'string' 
-                    ? topicsResult.result 
-                    : JSON.stringify(topicsResult.result);
-                  
-                  console.log('Raw result string (first 500 chars):', resultStr.substring(0, 500));
-                  console.log('Raw result string (last 500 chars):', resultStr.substring(Math.max(0, resultStr.length - 500)));
-                  console.log('Result string length:', resultStr.length);
-                  
-                  // Extract JSON from markdown code blocks if present (for backward compatibility)
-                  const jsonMatch = resultStr.match(/```json\s*([\s\S]*?)```/);
-                  if (jsonMatch) {
-                    console.log('Found JSON in markdown code block');
-                    resultStr = jsonMatch[1].trim();
-                  } else {
-                    console.log('No markdown code block found, looking for raw JSON');
-                    // If no code blocks, try to find JSON object in the string
-                    const jsonObjMatch = resultStr.match(/\{[\s\S]*\}/);
-                    if (jsonObjMatch) {
-                      console.log('Found raw JSON object');
-                      resultStr = jsonObjMatch[0];
-                    } else {
-                      console.log('No JSON object found in result');
-                    }
-                  }
-                  
-                  console.log('String to parse (first 500 chars):', resultStr.substring(0, 500));
-                  console.log('String to parse (last 500 chars):', resultStr.substring(Math.max(0, resultStr.length - 500)));
-                  
-                  const parsed = JSON.parse(resultStr);
-                  console.log('Successfully parsed JSON:', parsed);
-                  
-                  if (parsed?.topics && Array.isArray(parsed.topics)) {
-                    console.log('Topics array found with', parsed.topics.length, 'topics');
-                    console.log('First topic:', parsed.topics[0]);
-                    return (
-                      <div className="mb-8">
-                        <TopicsAnalysis 
-                          topics={parsed.topics} 
-                          error={parsed.error}
-                        />
-                      </div>
-                    );
-                  } else {
-                    console.log('No topics array in parsed data:', parsed);
-                  }
-                } else {
-                  console.log('No result in topicsResult:', topicsResult);
-                }
-              } catch (error) {
-                console.error('Error parsing topics data:', error instanceof Error ? error.message : error);
-                if (error instanceof Error) {
-                  console.error('Stack trace:', error.stack);
-                }
-                const topicsResult = (report.aiPromptResults as Record<string, any>).topics;
-                if (topicsResult?.result) {
-                  const resultStr = typeof topicsResult.result === 'string' 
-                    ? topicsResult.result 
-                    : JSON.stringify(topicsResult.result);
-                  console.error('Failed to parse result (showing around error position):', resultStr.substring(1800, 1900));
-                }
-              }
-              return null;
-            })()}
 
             {/* Render AI prompts before analysis position */}
             {renderAIPromptResults('before-analysis')}

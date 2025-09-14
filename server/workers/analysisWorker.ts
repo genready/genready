@@ -461,12 +461,12 @@ async function captureScreenshot(url: string): Promise<string | null> {
  * Remove all CSS classes, IDs, and style attributes from HTML
  * This provides a clean HTML structure without any styling information
  */
-async function removeCSSFromHTML(html: string): Promise<string> {
+function removeCSSFromHTML(html: string): string {
   if (!html) return '';
   
   try {
-    const { load } = await import('cheerio');
-    const $ = load(html, {
+    const cheerio = require('cheerio');
+    const $ = cheerio.load(html, {
       decodeEntities: false // Preserve HTML entities
     });
     
@@ -547,7 +547,7 @@ function cleanTextContent(text: string): string {
 /**
  * Run all active AI prompts on the markdown content
  */
-async function runAIPrompts(markdownContent: string, url: string, cleanedHtml?: string | null): Promise<Record<string, any>> {
+async function runAIPrompts(markdownContent: string, url: string): Promise<Record<string, any>> {
   const results: Record<string, any> = {};
   
   try {
@@ -572,19 +572,17 @@ async function runAIPrompts(markdownContent: string, url: string, cleanedHtml?: 
           continue;
         }
         
-        // For the topics prompt, use cleaned HTML instead of markdown
-        let contentToAnalyze = markdownContent;
-        if (prompt.name === 'topics' && cleanedHtml) {
-          contentToAnalyze = cleanedHtml;
-          console.log('Using cleaned HTML for topics prompt');
-          console.log('Cleaned HTML length:', cleanedHtml.length);
-        }
+        // Replace {{content}} placeholder with actual markdown content
+        const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 50000)); // Increased limit for better content coverage
         
         // Use performSemanticAnalysis which handles custom prompts properly
         const aiService = new AIService();
         
-        // Pass the content directly - performSemanticAnalysis will fetch the prompt and replace {{content}}
-        const result = await aiService.performSemanticAnalysis(contentToAnalyze.substring(0, 50000), prompt.name);
+        // Create a simple prompt that asks for the analysis
+        const analysisPrompt = `${promptWithContent}\n\nProvide a clear and concise response.`;
+        
+        // Get a simple text response from the AI
+        const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 50000), prompt.name);
         
         // Store the result with metadata  
         results[prompt.name] = {
@@ -662,7 +660,7 @@ async function processAnalysisJob(jobId: string) {
     
     // Remove all CSS classes from the cleaned HTML
     if (cleanedHtml) {
-      cleanedHtml = await removeCSSFromHTML(cleanedHtml);
+      cleanedHtml = removeCSSFromHTML(cleanedHtml);
       console.log('Cleaned HTML with CSS classes removed');
     }
     
@@ -675,9 +673,9 @@ async function processAnalysisJob(jobId: string) {
     // Capture screenshot for AI View feature
     const screenshotData = await captureScreenshot(report.url);
     
-    // Run AI prompts on the readability markdown content (or cleaned HTML for specific prompts)
+    // Run AI prompts on the readability markdown content
     console.log('Running AI prompts on markdown content...');
-    const aiPromptResults = await runAIPrompts(readabilityMarkdown || '', report.url, cleanedHtml);
+    const aiPromptResults = await runAIPrompts(readabilityMarkdown || '', report.url);
     
     // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
     await storage.updateAnalysisReport(jobId, {
