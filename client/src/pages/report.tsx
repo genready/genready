@@ -33,7 +33,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Word Count",
     description: "Optimal content length for comprehensive coverage",
-    weight: 0.09,
+    weight: 0.20,
     calculate: (report) => {
       const wordCount = report.deterministicData?.helpful_content_signals?.word_count || 0;
       
@@ -49,7 +49,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Statistics",
     description: "Quantity and quality of data points and statistics",
-    weight: 0.11,
+    weight: 0.25,
     calculate: (report) => {
       try {
         const statsData = report.aiPromptResults?.stats?.result;
@@ -72,7 +72,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Quotes",
     description: "Relevant quotes and citations from the content",
-    weight: 0.11,
+    weight: 0.25,
     calculate: (report) => {
       try {
         const quotesData = report.aiPromptResults?.quotes?.result;
@@ -93,39 +93,9 @@ const contentMetrics: ContentMetric[] = [
     }
   },
   {
-    name: "References",
-    description: "Internal and external links, especially to authoritative sources",
-    weight: 0.12,
-    calculate: (report) => {
-      const internalLinks = report.deterministicData?.structural_analysis?.link_analysis?.internal_links || 0;
-      const externalLinks = report.deterministicData?.structural_analysis?.link_analysis?.external_links || 0;
-      const authorityLinks = report.deterministicData?.authoritativeness_signals?.external_authority_links || 0;
-      
-      // Score based on link quality and quantity
-      let score = 0;
-      
-      // Internal links (max 3 points): good for navigation
-      if (internalLinks >= 10) score += 3;
-      else if (internalLinks >= 5) score += 2;
-      else if (internalLinks >= 2) score += 1;
-      
-      // External links (max 3 points): shows research
-      if (externalLinks >= 5) score += 3;
-      else if (externalLinks >= 3) score += 2;
-      else if (externalLinks >= 1) score += 1;
-      
-      // Authority links (max 4 points): high-quality references
-      if (authorityLinks >= 3) score += 4;
-      else if (authorityLinks >= 2) score += 3;
-      else if (authorityLinks >= 1) score += 2;
-      
-      return Math.min(10, score);
-    }
-  },
-  {
     name: "Author",
     description: "Author information and credibility signals",
-    weight: 0.08,
+    weight: 0.15,
     calculate: (report) => {
       const hasAuthor = report.contentAuthor && report.contentAuthor.trim().length > 0;
       const authorBio = report.deterministicData?.authoritativeness_signals?.author_bio_present || false;
@@ -144,7 +114,7 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Freshness",
     description: "Content recency and timeliness",
-    weight: 0.07,
+    weight: 0.15,
     calculate: (report) => {
       const publishedDate = report.contentPublishedDate;
       if (!publishedDate) return 0;
@@ -165,33 +135,6 @@ const contentMetrics: ContentMetric[] = [
       } catch {
         return 0; // Invalid date format
       }
-    }
-  },
-  {
-    name: "Clarity",
-    description: "Content clarity and comprehension",
-    weight: 0.14,
-    calculate: (report) => {
-      const clarityScore = report.llmData?.llm_clarity_assessment?.score || 0;
-      return clarityScore;
-    }
-  },
-  {
-    name: "E-E-A-T",
-    description: "Experience, Expertise, Authoritativeness, and Trustworthiness",
-    weight: 0.14,
-    calculate: (report) => {
-      const eeatScore = report.llmData?.llm_eeat_assessment?.overall_score || 0;
-      return eeatScore;
-    }
-  },
-  {
-    name: "Helpfulness",
-    description: "How helpful and actionable the content is",
-    weight: 0.14,
-    calculate: (report) => {
-      const helpfulScore = report.llmData?.llm_helpful_content_assessment?.score || 0;
-      return helpfulScore;
     }
   }
   // Future metrics can be added here:
