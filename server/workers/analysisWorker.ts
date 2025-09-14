@@ -577,18 +577,13 @@ async function runAIPrompts(markdownContent: string, url: string, cleanedHtml?: 
         if (prompt.name === 'topics' && cleanedHtml) {
           contentToAnalyze = cleanedHtml;
           console.log('Using cleaned HTML for topics prompt');
+          console.log('Cleaned HTML length:', cleanedHtml.length);
         }
-        
-        // Replace {{content}} placeholder with actual content
-        const promptWithContent = prompt.prompt.replace('{{content}}', contentToAnalyze.substring(0, 50000)); // Increased limit for better content coverage
         
         // Use performSemanticAnalysis which handles custom prompts properly
         const aiService = new AIService();
         
-        // Create a simple prompt that asks for the analysis
-        const analysisPrompt = `${promptWithContent}\n\nProvide a clear and concise response.`;
-        
-        // Get a simple text response from the AI
+        // Pass the content directly - performSemanticAnalysis will fetch the prompt and replace {{content}}
         const result = await aiService.performSemanticAnalysis(contentToAnalyze.substring(0, 50000), prompt.name);
         
         // Store the result with metadata  
