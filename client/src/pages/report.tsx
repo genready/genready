@@ -862,9 +862,23 @@ export default function Report() {
               try {
                 const topicsResult = (report.aiPromptResults as Record<string, any>).topics;
                 if (topicsResult?.result) {
-                  const parsed = typeof topicsResult.result === 'string' 
-                    ? JSON.parse(topicsResult.result) 
-                    : topicsResult.result;
+                  let resultStr = typeof topicsResult.result === 'string' 
+                    ? topicsResult.result 
+                    : JSON.stringify(topicsResult.result);
+                  
+                  // Extract JSON from markdown code blocks if present
+                  const jsonMatch = resultStr.match(/```json\s*([\s\S]*?)```/);
+                  if (jsonMatch) {
+                    resultStr = jsonMatch[1].trim();
+                  } else {
+                    // If no code blocks, try to find JSON object in the string
+                    const jsonObjMatch = resultStr.match(/\{[\s\S]*\}/);
+                    if (jsonObjMatch) {
+                      resultStr = jsonObjMatch[0];
+                    }
+                  }
+                  
+                  const parsed = JSON.parse(resultStr);
                   if (parsed?.topics && Array.isArray(parsed.topics)) {
                     return (
                       <div className="mb-8">
@@ -878,6 +892,7 @@ export default function Report() {
                 }
               } catch (error) {
                 console.error('Error parsing topics data:', error);
+                console.error('Topics result:', (report.aiPromptResults as Record<string, any>).topics?.result);
               }
               return null;
             })()}

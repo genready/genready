@@ -465,7 +465,7 @@ function removeCSSFromHTML(html: string): string {
   if (!html) return '';
   
   try {
-    const cheerio = require('cheerio');
+    const cheerio = (require as any)('cheerio');
     const $ = cheerio.load(html, {
       decodeEntities: false // Preserve HTML entities
     });
