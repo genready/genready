@@ -15,6 +15,7 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Search, Eye, User, Shield } from "lucide-react";
+import { TopicsAnalysis } from "@/components/topics-analysis";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -855,6 +856,31 @@ export default function Report() {
 
             {/* Content Analysis Section - How AI Search Engines Understand the Page */}
             {renderContentSection()}
+
+            {/* Topics Analysis Section */}
+            {report?.aiPromptResults?.topics && (() => {
+              try {
+                const topicsResult = (report.aiPromptResults as Record<string, any>).topics;
+                if (topicsResult?.result) {
+                  const parsed = typeof topicsResult.result === 'string' 
+                    ? JSON.parse(topicsResult.result) 
+                    : topicsResult.result;
+                  if (parsed?.topics && Array.isArray(parsed.topics)) {
+                    return (
+                      <div className="mb-8">
+                        <TopicsAnalysis 
+                          topics={parsed.topics} 
+                          error={parsed.error}
+                        />
+                      </div>
+                    );
+                  }
+                }
+              } catch (error) {
+                console.error('Error parsing topics data:', error);
+              }
+              return null;
+            })()}
 
             {/* Render AI prompts before analysis position */}
             {renderAIPromptResults('before-analysis')}

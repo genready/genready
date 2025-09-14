@@ -547,7 +547,7 @@ function cleanTextContent(text: string): string {
 /**
  * Run all active AI prompts on the markdown content
  */
-async function runAIPrompts(markdownContent: string, url: string): Promise<Record<string, any>> {
+async function runAIPrompts(markdownContent: string, url: string, cleanedHtml?: string | null): Promise<Record<string, any>> {
   const results: Record<string, any> = {};
   
   try {
@@ -572,8 +572,15 @@ async function runAIPrompts(markdownContent: string, url: string): Promise<Recor
           continue;
         }
         
-        // Replace {{content}} placeholder with actual markdown content
-        const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 50000)); // Increased limit for better content coverage
+        // For the topics prompt, use cleaned HTML instead of markdown
+        let contentToAnalyze = markdownContent;
+        if (prompt.name === 'topics' && cleanedHtml) {
+          contentToAnalyze = cleanedHtml;
+          console.log('Using cleaned HTML for topics prompt');
+        }
+        
+        // Replace {{content}} placeholder with actual content
+        const promptWithContent = prompt.prompt.replace('{{content}}', contentToAnalyze.substring(0, 50000)); // Increased limit for better content coverage
         
         // Use performSemanticAnalysis which handles custom prompts properly
         const aiService = new AIService();
@@ -582,7 +589,7 @@ async function runAIPrompts(markdownContent: string, url: string): Promise<Recor
         const analysisPrompt = `${promptWithContent}\n\nProvide a clear and concise response.`;
         
         // Get a simple text response from the AI
-        const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 50000), prompt.name);
+        const result = await aiService.performSemanticAnalysis(contentToAnalyze.substring(0, 50000), prompt.name);
         
         // Store the result with metadata  
         results[prompt.name] = {
@@ -673,9 +680,9 @@ async function processAnalysisJob(jobId: string) {
     // Capture screenshot for AI View feature
     const screenshotData = await captureScreenshot(report.url);
     
-    // Run AI prompts on the readability markdown content
+    // Run AI prompts on the readability markdown content (or cleaned HTML for specific prompts)
     console.log('Running AI prompts on markdown content...');
-    const aiPromptResults = await runAIPrompts(readabilityMarkdown || '', report.url);
+    const aiPromptResults = await runAIPrompts(readabilityMarkdown || '', report.url, cleanedHtml);
     
     // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
     await storage.updateAnalysisReport(jobId, {
