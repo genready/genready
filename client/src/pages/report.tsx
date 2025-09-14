@@ -861,25 +861,35 @@ export default function Report() {
             {report?.aiPromptResults?.topics && (() => {
               try {
                 const topicsResult = (report.aiPromptResults as Record<string, any>).topics;
+                console.log('Topics result object:', topicsResult);
+                
                 if (topicsResult?.result) {
                   let resultStr = typeof topicsResult.result === 'string' 
                     ? topicsResult.result 
                     : JSON.stringify(topicsResult.result);
                   
+                  console.log('Original result string:', resultStr.substring(0, 200));
+                  
                   // Extract JSON from markdown code blocks if present
                   const jsonMatch = resultStr.match(/```json\s*([\s\S]*?)```/);
                   if (jsonMatch) {
+                    console.log('Found JSON in code block');
                     resultStr = jsonMatch[1].trim();
                   } else {
                     // If no code blocks, try to find JSON object in the string
                     const jsonObjMatch = resultStr.match(/\{[\s\S]*\}/);
                     if (jsonObjMatch) {
+                      console.log('Found JSON object without code block');
                       resultStr = jsonObjMatch[0];
                     }
                   }
                   
+                  console.log('Attempting to parse:', resultStr.substring(0, 200));
                   const parsed = JSON.parse(resultStr);
+                  console.log('Successfully parsed topics:', parsed);
+                  
                   if (parsed?.topics && Array.isArray(parsed.topics)) {
+                    console.log('Rendering TopicsAnalysis with', parsed.topics.length, 'topics');
                     return (
                       <div className="mb-8">
                         <TopicsAnalysis 
@@ -888,11 +898,21 @@ export default function Report() {
                         />
                       </div>
                     );
+                  } else {
+                    console.error('Parsed data does not have topics array:', parsed);
                   }
+                } else {
+                  console.log('No result in topics data:', topicsResult);
                 }
               } catch (error) {
-                console.error('Error parsing topics data:', error);
-                console.error('Topics result:', (report.aiPromptResults as Record<string, any>).topics?.result);
+                console.error('Error parsing topics data:', error instanceof Error ? error.message : error);
+                console.error('Stack:', error instanceof Error ? error.stack : '');
+                if (report?.aiPromptResults) {
+                  const topicsResult = (report.aiPromptResults as Record<string, any>).topics;
+                  if (topicsResult?.result) {
+                    console.error('Failed to parse topics result:', topicsResult.result.substring(0, 500));
+                  }
+                }
               }
               return null;
             })()}

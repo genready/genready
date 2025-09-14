@@ -461,12 +461,12 @@ async function captureScreenshot(url: string): Promise<string | null> {
  * Remove all CSS classes, IDs, and style attributes from HTML
  * This provides a clean HTML structure without any styling information
  */
-function removeCSSFromHTML(html: string): string {
+async function removeCSSFromHTML(html: string): Promise<string> {
   if (!html) return '';
   
   try {
-    const cheerio = (require as any)('cheerio');
-    const $ = cheerio.load(html, {
+    const { load } = await import('cheerio');
+    const $ = load(html, {
       decodeEntities: false // Preserve HTML entities
     });
     
@@ -667,7 +667,7 @@ async function processAnalysisJob(jobId: string) {
     
     // Remove all CSS classes from the cleaned HTML
     if (cleanedHtml) {
-      cleanedHtml = removeCSSFromHTML(cleanedHtml);
+      cleanedHtml = await removeCSSFromHTML(cleanedHtml);
       console.log('Cleaned HTML with CSS classes removed');
     }
     
