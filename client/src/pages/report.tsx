@@ -60,17 +60,19 @@ const contentMetrics: ContentMetric[] = [
         const statistics = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
         const count = statistics.length;
         
-        // Enhanced scoring: More statistics = higher score
-        // 0 stats = 0 points (low score for no data)
-        // 1-5 stats = 1-5 points (linear growth)
-        // 6-15 stats = 5-8 points (good amount)
-        // 16-30 stats = 8-9.5 points (excellent)
-        // 30+ stats = 9.5-10 points (outstanding)
+        // Enhanced scoring with higher value for fewer statistics
+        // 0 stats = 0 points (no data)
+        // 1 stat = 5 points (significant value for having any data)
+        // 2 stats = 6.5 points
+        // 3 stats = 8 points
+        // More stats = diminishing returns up to 10 points
         if (count === 0) return 0;
-        if (count <= 5) return count;
-        if (count <= 15) return 5 + (count - 5) * 0.3;
-        if (count <= 30) return 8 + (count - 15) * 0.1;
-        return Math.min(10, 9.5 + (count - 30) * 0.02);
+        if (count === 1) return 5;
+        if (count === 2) return 6.5;
+        if (count === 3) return 8;
+        if (count <= 10) return 8 + (count - 3) * 0.2; // 8 to 9.4
+        if (count <= 20) return 9.4 + (count - 10) * 0.04; // 9.4 to 9.8
+        return Math.min(10, 9.8 + (count - 20) * 0.01); // 9.8 to 10
       } catch (e) {
         console.error('Error calculating statistics score:', e);
         return 0;
@@ -91,17 +93,19 @@ const contentMetrics: ContentMetric[] = [
         const quotes = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
         const count = quotes.length;
         
-        // Enhanced scoring: More quotes = higher score
-        // 0 quotes = 0 points (low score for no quotes)
-        // 1-3 quotes = 2-6 points (some credibility)
-        // 4-7 quotes = 6-8 points (good amount)
-        // 8-15 quotes = 8-9.5 points (excellent)
-        // 15+ quotes = 9.5-10 points (outstanding)
+        // Enhanced scoring with higher value for fewer quotes
+        // 0 quotes = 0 points (no quotes)
+        // 1 quote = 5 points (significant value for having any quote)
+        // 2 quotes = 6.5 points
+        // 3 quotes = 8 points
+        // More quotes = diminishing returns up to 10 points
         if (count === 0) return 0;
-        if (count <= 3) return count * 2;
-        if (count <= 7) return 6 + (count - 3) * 0.5;
-        if (count <= 15) return 8 + (count - 7) * 0.2;
-        return Math.min(10, 9.5 + (count - 15) * 0.05);
+        if (count === 1) return 5;
+        if (count === 2) return 6.5;
+        if (count === 3) return 8;
+        if (count <= 8) return 8 + (count - 3) * 0.25; // 8 to 9.25
+        if (count <= 15) return 9.25 + (count - 8) * 0.08; // 9.25 to 9.81
+        return Math.min(10, 9.81 + (count - 15) * 0.02); // 9.81 to 10
       } catch (e) {
         console.error('Error calculating quotes score:', e);
         return 0;
