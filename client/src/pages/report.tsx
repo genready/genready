@@ -350,16 +350,16 @@ const calculateTotalAIReadinessScore = (report: any): number => {
   // Use the new detailed content scoring
   const contentScore = calculateDetailedContentScore(report).overall * 10;
   
-  // Check if HTTPS is implemented
-  const httpsEnabled = crawlabilityAnalysis?.httpsAnalysis?.status === 'Pass';
+  // Check if HTTPS is NOT implemented (only penalize if explicitly failed)
+  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === 'Fail';
   
-  // Check if LLM bots are blocked in robots.txt or llm.txt
-  const robotsBlocked = crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length > 0 || 
-                        crawlabilityAnalysis?.robotsAnalysis?.status === 'Fail';
+  // Check if LLM bots are explicitly blocked in robots.txt or llm.txt
+  // Only check blockedGenerativeAgents array, not the overall robots status
+  const robotsBlocked = (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length || 0) > 0;
   const llmTxtBlocked = crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
   
-  // If HTTPS is not implemented OR LLMs are blocked, significantly reduce the score
-  if (!httpsEnabled || robotsBlocked || llmTxtBlocked) {
+  // If HTTPS is explicitly not implemented OR LLMs are explicitly blocked, significantly reduce the score
+  if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
     // Apply heavy penalty - reduce total score by 70%
     const baseScore = (contentScore * 0.75) + (readability * 0.15) + (crawlability * 0.10);
     return Math.round(baseScore * 0.3); // Apply 70% penalty

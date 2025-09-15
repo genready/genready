@@ -1457,34 +1457,41 @@ async function processAnalysisJob(jobId: string) {
 
 function calculateFinalScores(deterministicData: any, llmData: any) {
   // Calculate weighted scores based on AI analysis and crawlability
-  const contentScore = llmData.llm_helpful_content_assessment.score;
+  // Content score from LLM is on a 0-10 scale, convert to 0-100
+  const contentScore = (llmData.llm_helpful_content_assessment.score || 0) * 10;
   const eeatScore = llmData.llm_eeat_assessment.overall_score;
+  
+  // Crawlability score is already 0-100
   const crawlabilityScore = deterministicData.crawlability_analysis?.overallScore || 0;
   
-  // Calculate readability score from metrics (similar to client-side logic)
+  // Calculate readability score from metrics (normalized to 0-100)
   const readabilityMetrics = deterministicData.readability_metrics || {};
   const fleschScore = readabilityMetrics.flesch_reading_ease || 0;
-  const readabilityScore = Math.min(100, Math.max(0, fleschScore)); // Normalize to 0-100
+  // Flesch score can go from 0-100+ (higher is better/easier to read)
+  const readabilityScore = Math.min(100, Math.max(0, fleschScore));
   
   // Check crawlability conditions for LLM access
   const crawlabilityAnalysis = deterministicData.crawlability_analysis;
-  const httpsEnabled = crawlabilityAnalysis?.httpsAnalysis?.status === 'Pass';
-  const robotsBlocked = crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length > 0 || 
-                        crawlabilityAnalysis?.robotsAnalysis?.status === 'Fail';
+  
+  // Only penalize if HTTPS is explicitly failed (not if unknown/missing)
+  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === 'Fail';
+  
+  // Only check if generative agents are explicitly blocked (not overall robots status)
+  const robotsBlocked = (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length || 0) > 0;
   const llmTxtBlocked = crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
   
   let overallScore;
   
-  // If HTTPS is not implemented OR LLMs are blocked, significantly reduce the score
-  if (!httpsEnabled || robotsBlocked || llmTxtBlocked) {
+  // If HTTPS is explicitly not implemented OR LLMs are explicitly blocked, significantly reduce the score
+  if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
     // Apply heavy penalty - reduce total score by 70%
-    const baseScore = (contentScore * 0.75) + (readabilityScore * 0.0015) + (crawlabilityScore * 0.001);
-    overallScore = baseScore * 0.3; // Apply 70% penalty
+    const baseScore = (contentScore * 0.75) + (readabilityScore * 0.15) + (crawlabilityScore * 0.10);
+    overallScore = Math.round(baseScore * 0.3); // Apply 70% penalty, result is 0-100
   } else {
     // If LLMs can access and crawl the page, use the optimized weights
     // Content Analysis 75%, Readability 15%, Crawlability 10%
-    // Note: scores are on different scales, so we normalize them
-    overallScore = (contentScore * 0.75) + (readabilityScore * 0.0015) + (crawlabilityScore * 0.001);
+    // All scores are now normalized to 0-100 scale
+    overallScore = Math.round((contentScore * 0.75) + (readabilityScore * 0.15) + (crawlabilityScore * 0.10));
   }
   
   return {
