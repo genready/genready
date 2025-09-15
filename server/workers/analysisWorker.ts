@@ -1461,13 +1461,37 @@ function calculateFinalScores(deterministicData: any, llmData: any) {
   const eeatScore = llmData.llm_eeat_assessment.overall_score;
   const crawlabilityScore = deterministicData.crawlability_analysis?.overallScore || 0;
   
-  // New weighting: Content 40%, E-A-T 30%, Crawlability 30%
-  const overallScore = (contentScore * 0.4) + (eeatScore * 0.3) + (crawlabilityScore * 0.3);
+  // Calculate readability score from metrics (similar to client-side logic)
+  const readabilityMetrics = deterministicData.readability_metrics || {};
+  const fleschScore = readabilityMetrics.flesch_reading_ease || 0;
+  const readabilityScore = Math.min(100, Math.max(0, fleschScore)); // Normalize to 0-100
+  
+  // Check crawlability conditions for LLM access
+  const crawlabilityAnalysis = deterministicData.crawlability_analysis;
+  const httpsEnabled = crawlabilityAnalysis?.httpsAnalysis?.status === 'Pass';
+  const robotsBlocked = crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length > 0 || 
+                        crawlabilityAnalysis?.robotsAnalysis?.status === 'Fail';
+  const llmTxtBlocked = crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
+  
+  let overallScore;
+  
+  // If HTTPS is not implemented OR LLMs are blocked, significantly reduce the score
+  if (!httpsEnabled || robotsBlocked || llmTxtBlocked) {
+    // Apply heavy penalty - reduce total score by 70%
+    const baseScore = (contentScore * 0.75) + (readabilityScore * 0.0015) + (crawlabilityScore * 0.001);
+    overallScore = baseScore * 0.3; // Apply 70% penalty
+  } else {
+    // If LLMs can access and crawl the page, use the optimized weights
+    // Content Analysis 75%, Readability 15%, Crawlability 10%
+    // Note: scores are on different scales, so we normalize them
+    overallScore = (contentScore * 0.75) + (readabilityScore * 0.0015) + (crawlabilityScore * 0.001);
+  }
   
   return {
     overall_score: Math.round(overallScore * 10) / 10,
     content_score: Math.round(contentScore * 10) / 10,
     eeat_score: Math.round(eeatScore * 10) / 10,
     crawlability_score: Math.round(crawlabilityScore * 10) / 10,
+    readability_score: Math.round(readabilityScore * 10) / 10,
   };
 }

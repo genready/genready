@@ -343,14 +343,31 @@ export const calculateReadabilityScore = (data: any, report: any): number => {
 };
 
 const calculateTotalAIReadinessScore = (report: any): number => {
-  const crawlability = (report.deterministicData as any)?.crawlability_analysis?.overallScore || 0;
+  const crawlabilityAnalysis = (report.deterministicData as any)?.crawlability_analysis;
+  const crawlability = crawlabilityAnalysis?.overallScore || 0;
   const readability = calculateReadabilityScore(report.deterministicData, report) * 10; // Scale to 0-100
   
   // Use the new detailed content scoring
   const contentScore = calculateDetailedContentScore(report).overall * 10;
   
-  // New weighted scoring: Content Analysis 40%, Crawlability 40%, Readability 20%
-  return Math.round((contentScore * 0.4) + (crawlability * 0.4) + (readability * 0.2));
+  // Check if HTTPS is implemented
+  const httpsEnabled = crawlabilityAnalysis?.httpsAnalysis?.status === 'Pass';
+  
+  // Check if LLM bots are blocked in robots.txt or llm.txt
+  const robotsBlocked = crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length > 0 || 
+                        crawlabilityAnalysis?.robotsAnalysis?.status === 'Fail';
+  const llmTxtBlocked = crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
+  
+  // If HTTPS is not implemented OR LLMs are blocked, significantly reduce the score
+  if (!httpsEnabled || robotsBlocked || llmTxtBlocked) {
+    // Apply heavy penalty - reduce total score by 70%
+    const baseScore = (contentScore * 0.75) + (readability * 0.15) + (crawlability * 0.10);
+    return Math.round(baseScore * 0.3); // Apply 70% penalty
+  }
+  
+  // If LLMs can access and crawl the page, use the optimized weights
+  // Content Analysis 75%, Readability 15%, Crawlability 10%
+  return Math.round((contentScore * 0.75) + (readability * 0.15) + (crawlability * 0.10));
 };
 
 const getReadinessDescription = (score: number): { text: string; color: string } => {
