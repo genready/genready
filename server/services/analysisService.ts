@@ -74,20 +74,28 @@ export interface DeterministicAnalysisResult {
   authority_scores: AuthorityScores;
 }
 
-export async function performDeterministicAnalysis(url: string): Promise<DeterministicAnalysisResult> {
+export async function performDeterministicAnalysis(url: string, preloadedHtml?: string, preExtractedText?: string): Promise<DeterministicAnalysisResult> {
   try {
-    // Fetch the HTML content
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
+    // Use pre-fetched HTML if provided, otherwise fetch it
+    let html: string;
+    if (preloadedHtml) {
+      html = preloadedHtml;
+      console.log('Using pre-fetched HTML for deterministic analysis');
+    } else {
+      // Fallback to fetching if not provided (for backward compatibility)
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
+        }
+      });
+      
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
-    });
-    
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      
+      html = await response.text();
     }
     
-    const html = await response.text();
     const $ = cheerio.load(html);
     
     // Analyze robots.txt
@@ -104,8 +112,15 @@ export async function performDeterministicAnalysis(url: string): Promise<Determi
       title_tag_present: $('title').length > 0,
     };
     
-    // Readability metrics - extract main content text using Mozilla Readability
-    const textContent = await extractMainContentWithReadability(html, url);
+    // Use pre-extracted text if provided, otherwise extract it
+    let textContent: string;
+    if (preExtractedText) {
+      textContent = preExtractedText;
+      console.log('Using pre-extracted text for readability metrics');
+    } else {
+      // Fallback to extracting if not provided
+      textContent = await extractMainContentWithReadability(html, url);
+    }
     const readabilityMetrics = calculateReadabilityMetrics(textContent);
     
     // Structural analysis
@@ -241,6 +256,9 @@ async function analyzeSitemap(url: string) {
  * Extract main readable content from HTML using Mozilla's Readability library
  * This is the same technology that powers Firefox's Reader Mode and provides
  * much better content extraction than manual DOM parsing
+ * 
+ * NOTE: This function is now only used as a fallback in performDeterministicAnalysis.
+ * The main extraction happens in analysisWorker.ts using extractReadableContent.
  */
 async function extractMainContentWithReadability(html: string, url: string): Promise<string> {
   try {

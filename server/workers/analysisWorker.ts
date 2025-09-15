@@ -1327,18 +1327,27 @@ async function processAnalysisJob(jobId: string) {
       return;
     }
     
-    // Stage 1: Deterministic Analysis
-    const deterministicData = await performDeterministicAnalysis(report.url);
+    // Fetch HTML once and reuse it throughout the process
+    console.log('Fetching HTML content once for all processing...');
+    const response = await fetch(report.url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
+      }
+    });
+    const pageHtml = await response.text();
     
-    // Extract readable text using Mozilla Readability (same technology as Firefox Reader Mode)
-    const textResponse = await fetch(report.url);
-    const pageHtml = await textResponse.text();
+    // Extract readable content using Mozilla Readability (same technology as Firefox Reader Mode)
+    console.log('Extracting content with Mozilla Readability...');
     const extractedContent = await extractReadableContent(pageHtml, report.url);
     const extractedText = extractedContent.text;
     let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
     const contentPublishedDate = extractedContent.publishedDate;
     const contentLastUpdatedDate = extractedContent.lastUpdatedDate;
+    
+    // Stage 1: Deterministic Analysis (pass the already fetched HTML and extracted text)
+    console.log('Performing deterministic analysis with cached HTML...');
+    const deterministicData = await performDeterministicAnalysis(report.url, pageHtml, extractedText);
     
     // Remove all CSS classes from the cleaned HTML
     if (cleanedHtml) {
@@ -1416,17 +1425,12 @@ async function processAnalysisJob(jobId: string) {
     
     // Stage 2: AI Analysis
     
-    // Extract text content for AI analysis
-    const aiResponse = await fetch(report.url);
-    const aiHtml = await aiResponse.text();
+    // Use the already extracted text from Readability for AI analysis
+    // No need to fetch HTML again or do regex-based extraction
+    console.log('Using Readability-extracted text for AI analysis...');
+    const textContentForAI = extractedText.substring(0, 50000); // Apply the same limit for consistency
     
-    // Simple text extraction - in production you'd use a more sophisticated method
-    const textContent = aiHtml.replace(/<[^>]*>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .substring(0, 50000); // Increased limit for better analysis
-    
-    const llmData = await getAiAnalysis(textContent, report.url);
+    const llmData = await getAiAnalysis(textContentForAI, report.url);
     
     // Calculate final scores based on both analyses
     const finalScores = calculateFinalScores(deterministicData, llmData);
