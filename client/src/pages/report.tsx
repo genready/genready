@@ -970,21 +970,15 @@ export default function Report() {
                     <TabsContent value="plain-text" className="mt-4">
                       {report.extractedText ? (
                         <div className="relative">
-                          <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-auto">
-                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700" data-testid="content-plain-text">
-                              {report.extractedText}
+                          <div className="relative bg-slate-50 rounded-lg p-4 h-96 overflow-hidden">
+                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-plain-text">
+                              {report.extractedText.substring(0, 500)}...
                             </pre>
-                          </div>
-                          <div className="flex items-center justify-between mt-3">
-                            <p className="text-sm text-slate-600">
-                              {report.extractedText.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Plain text extraction
-                            </p>
-                            <div className="flex gap-2">
-                              {/* View in Modal Button */}
+                            <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
-                                  <Button variant="outline" size="sm" className="flex items-center gap-1" data-testid="button-modal-plain-text">
-                                    <Maximize2 className="h-4 w-4" />
+                                  <Button variant="default" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-plain-text">
+                                    <Maximize2 className="h-5 w-5" />
                                     View Full
                                   </Button>
                                 </DialogTrigger>
@@ -999,6 +993,13 @@ export default function Report() {
                                   </div>
                                 </DialogContent>
                               </Dialog>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between mt-3">
+                            <p className="text-sm text-slate-600">
+                              {report.extractedText.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Plain text extraction
+                            </p>
+                            <div className="flex gap-2">
                               {/* Open in New Window Link */}
                               <Button 
                                 variant="outline" 
@@ -1024,21 +1025,15 @@ export default function Report() {
                     <TabsContent value="markdown" className="mt-4">
                       {report.readabilityMarkdown ? (
                         <div className="relative">
-                          <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-auto">
-                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700" data-testid="content-markdown">
-                              {report.readabilityMarkdown}
+                          <div className="relative bg-slate-50 rounded-lg p-4 h-96 overflow-hidden">
+                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-markdown">
+                              {report.readabilityMarkdown.substring(0, 500)}...
                             </pre>
-                          </div>
-                          <div className="flex items-center justify-between mt-3">
-                            <p className="text-sm text-slate-600">
-                              {report.readabilityMarkdown.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Markdown format
-                            </p>
-                            <div className="flex gap-2">
-                              {/* View in Modal Button */}
+                            <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
-                                  <Button variant="outline" size="sm" className="flex items-center gap-1" data-testid="button-modal-markdown">
-                                    <Maximize2 className="h-4 w-4" />
+                                  <Button variant="default" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-markdown">
+                                    <Maximize2 className="h-5 w-5" />
                                     View Full
                                   </Button>
                                 </DialogTrigger>
@@ -1053,6 +1048,13 @@ export default function Report() {
                                   </div>
                                 </DialogContent>
                               </Dialog>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between mt-3">
+                            <p className="text-sm text-slate-600">
+                              {report.readabilityMarkdown.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Markdown format
+                            </p>
+                            <div className="flex gap-2">
                               {/* Open in New Window Link */}
                               <Button 
                                 variant="outline" 
@@ -1078,21 +1080,15 @@ export default function Report() {
                     <TabsContent value="cleaned-html" className="mt-4">
                       {report.cleanedHtml ? (
                         <div className="relative">
-                          <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-auto">
-                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700" data-testid="content-cleaned-html">
-                              {report.cleanedHtml}
+                          <div className="relative bg-slate-50 rounded-lg p-4 h-96 overflow-hidden">
+                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-cleaned-html">
+                              {report.cleanedHtml.substring(0, 500)}...
                             </pre>
-                          </div>
-                          <div className="flex items-center justify-between mt-3">
-                            <p className="text-sm text-slate-600">
-                              Cleaned HTML without CSS classes • Mozilla Readability
-                            </p>
-                            <div className="flex gap-2">
-                              {/* View in Modal Button */}
+                            <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
-                                  <Button variant="outline" size="sm" className="flex items-center gap-1" data-testid="button-modal-cleaned-html">
-                                    <Maximize2 className="h-4 w-4" />
+                                  <Button variant="default" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-cleaned-html">
+                                    <Maximize2 className="h-5 w-5" />
                                     View Full
                                   </Button>
                                 </DialogTrigger>
@@ -1107,6 +1103,13 @@ export default function Report() {
                                   </div>
                                 </DialogContent>
                               </Dialog>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between mt-3">
+                            <p className="text-sm text-slate-600">
+                              Cleaned HTML without CSS classes • Mozilla Readability
+                            </p>
+                            <div className="flex gap-2">
                               {/* Open in New Window Link */}
                               <Button 
                                 variant="outline" 
