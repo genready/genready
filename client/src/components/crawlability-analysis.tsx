@@ -2,6 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Badge } from "@/components/ui/badge";
 import { Shield, FileText, Map, Code2, CheckCircle, AlertTriangle, XCircle, Brain } from "lucide-react";
+import { SchemaRecommendationDisplay } from "./schema-recommendation-display";
 
 interface AnalysisResult {
   status: 'Pass' | 'Warn' | 'Fail';
@@ -250,9 +251,7 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
               )}
 
               {report.schemaAnalysis.recommendation && (
-                <p className="text-xs text-slate-500 bg-slate-100 p-2 rounded">
-                  <strong>Recommendation:</strong> {report.schemaAnalysis.recommendation}
-                </p>
+                <SchemaRecommendationDisplay recommendation={report.schemaAnalysis.recommendation} />
               )}
             </div>
           </div>
