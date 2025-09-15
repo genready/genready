@@ -15,7 +15,7 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Search, Eye, User, Shield } from "lucide-react";
+import { Search, Eye, User, Shield, ExternalLink, Maximize2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -975,9 +975,43 @@ export default function Report() {
                               {report.extractedText}
                             </pre>
                           </div>
-                          <p className="text-sm text-slate-600 mt-3">
-                            {report.extractedText.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Plain text extraction
-                          </p>
+                          <div className="flex items-center justify-between mt-3">
+                            <p className="text-sm text-slate-600">
+                              {report.extractedText.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Plain text extraction
+                            </p>
+                            <div className="flex gap-2">
+                              {/* View in Modal Button */}
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button variant="outline" size="sm" className="flex items-center gap-1" data-testid="button-modal-plain-text">
+                                    <Maximize2 className="h-4 w-4" />
+                                    View Full
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
+                                  <DialogHeader>
+                                    <DialogTitle>Plain Text Content - Full View</DialogTitle>
+                                  </DialogHeader>
+                                  <div className="flex-1 overflow-y-auto bg-slate-50 rounded-lg p-4 mt-4">
+                                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
+                                      {report.extractedText}
+                                    </pre>
+                                  </div>
+                                </DialogContent>
+                              </Dialog>
+                              {/* Open in New Window Link */}
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="flex items-center gap-1"
+                                onClick={() => window.open(`/api/report/${jobId}/extracted-text`, '_blank')}
+                                data-testid="button-raw-plain-text"
+                              >
+                                <ExternalLink className="h-4 w-4" />
+                                View Raw
+                              </Button>
+                            </div>
+                          </div>
                         </div>
                       ) : (
                         <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
@@ -995,9 +1029,43 @@ export default function Report() {
                               {report.readabilityMarkdown}
                             </pre>
                           </div>
-                          <p className="text-sm text-slate-600 mt-3">
-                            {report.readabilityMarkdown.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Markdown format
-                          </p>
+                          <div className="flex items-center justify-between mt-3">
+                            <p className="text-sm text-slate-600">
+                              {report.readabilityMarkdown.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Markdown format
+                            </p>
+                            <div className="flex gap-2">
+                              {/* View in Modal Button */}
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button variant="outline" size="sm" className="flex items-center gap-1" data-testid="button-modal-markdown">
+                                    <Maximize2 className="h-4 w-4" />
+                                    View Full
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
+                                  <DialogHeader>
+                                    <DialogTitle>Markdown Content - Full View</DialogTitle>
+                                  </DialogHeader>
+                                  <div className="flex-1 overflow-y-auto bg-slate-50 rounded-lg p-4 mt-4">
+                                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
+                                      {report.readabilityMarkdown}
+                                    </pre>
+                                  </div>
+                                </DialogContent>
+                              </Dialog>
+                              {/* Open in New Window Link */}
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="flex items-center gap-1"
+                                onClick={() => window.open(`/api/report/${jobId}/readability-markdown`, '_blank')}
+                                data-testid="button-raw-markdown"
+                              >
+                                <ExternalLink className="h-4 w-4" />
+                                View Raw
+                              </Button>
+                            </div>
+                          </div>
                         </div>
                       ) : (
                         <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
@@ -1015,9 +1083,43 @@ export default function Report() {
                               {report.cleanedHtml}
                             </pre>
                           </div>
-                          <p className="text-sm text-slate-600 mt-3">
-                            Cleaned HTML without CSS classes • Mozilla Readability
-                          </p>
+                          <div className="flex items-center justify-between mt-3">
+                            <p className="text-sm text-slate-600">
+                              Cleaned HTML without CSS classes • Mozilla Readability
+                            </p>
+                            <div className="flex gap-2">
+                              {/* View in Modal Button */}
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button variant="outline" size="sm" className="flex items-center gap-1" data-testid="button-modal-cleaned-html">
+                                    <Maximize2 className="h-4 w-4" />
+                                    View Full
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
+                                  <DialogHeader>
+                                    <DialogTitle>Cleaned HTML - Full View</DialogTitle>
+                                  </DialogHeader>
+                                  <div className="flex-1 overflow-y-auto bg-slate-50 rounded-lg p-4 mt-4">
+                                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
+                                      {report.cleanedHtml}
+                                    </pre>
+                                  </div>
+                                </DialogContent>
+                              </Dialog>
+                              {/* Open in New Window Link */}
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                className="flex items-center gap-1"
+                                onClick={() => window.open(`/api/report/${jobId}/cleaned-html`, '_blank')}
+                                data-testid="button-raw-cleaned-html"
+                              >
+                                <ExternalLink className="h-4 w-4" />
+                                View Raw
+                              </Button>
+                            </div>
+                          </div>
                         </div>
                       ) : (
                         <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
