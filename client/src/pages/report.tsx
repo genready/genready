@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Search, Eye, User, Shield } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -936,7 +937,7 @@ export default function Report() {
             {renderAIPromptResults('after-scores')}
 
             {/* How AI sees your site */}
-            {report.readabilityMarkdown && (
+            {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
               <Card className="mb-8">
                 <CardContent className="p-6">
                   <h3 className="text-lg font-semibold text-slate-900 mb-4">How AI sees your site</h3>
@@ -957,38 +958,74 @@ export default function Report() {
                     </div>
                   )}
                   
-                  <div className="relative bg-slate-50 rounded-lg p-4 max-h-96 overflow-hidden">
-                    {/* Preview content with overlay */}
-                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
-                      {report.readabilityMarkdown.split('\n').slice(0, 10).join('\n')}
-                      {report.readabilityMarkdown.split('\n').length > 10 && '\n...'}
-                    </pre>
+                  {/* Tabs for different content views */}
+                  <Tabs defaultValue="plain-text" className="w-full">
+                    <TabsList className="grid w-full grid-cols-3">
+                      <TabsTrigger value="plain-text" data-testid="tab-plain-text">Plain Text</TabsTrigger>
+                      <TabsTrigger value="markdown" data-testid="tab-markdown">Markdown</TabsTrigger>
+                      <TabsTrigger value="cleaned-html" data-testid="tab-cleaned-html">Cleaned HTML</TabsTrigger>
+                    </TabsList>
                     
-                    {/* Centered overlay button */}
-                    <div className="absolute inset-0 flex items-center justify-center bg-[#f8fafc2e]">
-                      <Dialog>
-                        <DialogTrigger asChild>
-                          <Button variant="outline" className="flex items-center gap-2 bg-white shadow-md hover:shadow-lg">
-                            <Eye className="h-4 w-4" />
-                            View full content
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
-                          <DialogHeader>
-                            <DialogTitle>How AI sees your site - Full Content</DialogTitle>
-                          </DialogHeader>
-                          <div className="flex-1 overflow-y-auto bg-slate-50 rounded-lg p-4 mt-4">
-                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
+                    {/* Plain Text Tab */}
+                    <TabsContent value="plain-text" className="mt-4">
+                      {report.extractedText ? (
+                        <div className="relative">
+                          <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-auto">
+                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700" data-testid="content-plain-text">
+                              {report.extractedText}
+                            </pre>
+                          </div>
+                          <p className="text-sm text-slate-600 mt-3">
+                            {report.extractedText.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Plain text extraction
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
+                          Plain text content not available
+                        </div>
+                      )}
+                    </TabsContent>
+                    
+                    {/* Markdown Tab */}
+                    <TabsContent value="markdown" className="mt-4">
+                      {report.readabilityMarkdown ? (
+                        <div className="relative">
+                          <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-auto">
+                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700" data-testid="content-markdown">
                               {report.readabilityMarkdown}
                             </pre>
                           </div>
-                        </DialogContent>
-                      </Dialog>
-                    </div>
-                  </div>
-                  <p className="text-sm text-slate-600 mt-3">
-                    {report.readabilityMarkdown.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Content extracted by Mozilla Readability
-                  </p>
+                          <p className="text-sm text-slate-600 mt-3">
+                            {report.readabilityMarkdown.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Markdown format
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
+                          Markdown content not available
+                        </div>
+                      )}
+                    </TabsContent>
+                    
+                    {/* Cleaned HTML Tab */}
+                    <TabsContent value="cleaned-html" className="mt-4">
+                      {report.cleanedHtml ? (
+                        <div className="relative">
+                          <div className="bg-slate-50 rounded-lg p-4 max-h-96 overflow-auto">
+                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700" data-testid="content-cleaned-html">
+                              {report.cleanedHtml}
+                            </pre>
+                          </div>
+                          <p className="text-sm text-slate-600 mt-3">
+                            Cleaned HTML without CSS classes • Mozilla Readability
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
+                          Cleaned HTML content not available
+                        </div>
+                      )}
+                    </TabsContent>
+                  </Tabs>
                 </CardContent>
               </Card>
             )}
