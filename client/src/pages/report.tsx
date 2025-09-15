@@ -133,21 +133,52 @@ const contentMetrics: ContentMetric[] = [
     weight: 0.15,
     calculate: (report) => {
       const publishedDate = report.contentPublishedDate;
-      if (!publishedDate) return 0;
+      const lastUpdatedDate = report.contentLastUpdatedDate;
+      
+      // Use the most recent date between published and last updated
+      let mostRecentDate = null;
+      
+      if (lastUpdatedDate) {
+        try {
+          const updated = new Date(lastUpdatedDate);
+          if (!isNaN(updated.getTime())) {
+            mostRecentDate = updated;
+          }
+        } catch {}
+      }
+      
+      if (publishedDate && !mostRecentDate) {
+        try {
+          const published = new Date(publishedDate);
+          if (!isNaN(published.getTime())) {
+            mostRecentDate = published;
+          }
+        } catch {}
+      } else if (publishedDate && mostRecentDate) {
+        // Compare and use the more recent one
+        try {
+          const published = new Date(publishedDate);
+          if (!isNaN(published.getTime()) && published > mostRecentDate) {
+            mostRecentDate = published;
+          }
+        } catch {}
+      }
+      
+      if (!mostRecentDate) return 0; // No valid date found
       
       try {
-        const published = new Date(publishedDate);
         const now = new Date();
-        const daysDiff = Math.floor((now.getTime() - published.getTime()) / (1000 * 60 * 60 * 24));
+        const daysDiff = Math.floor((now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24));
         
-        // Score based on age of content
+        // Enhanced scoring based on user requirements
         if (daysDiff < 0) return 0; // Future date, likely an error
-        if (daysDiff <= 30) return 10; // Less than a month old - very fresh
-        if (daysDiff <= 90) return 8; // 1-3 months old - fresh
-        if (daysDiff <= 180) return 6; // 3-6 months old - recent
-        if (daysDiff <= 365) return 4; // 6-12 months old - relatively recent
-        if (daysDiff <= 730) return 2; // 1-2 years old - dated
-        return 1; // More than 2 years old - outdated
+        if (daysDiff <= 30) return 10; // Last month - highest freshness score
+        if (daysDiff <= 90) return 8.5; // Last 3 months - very fresh
+        if (daysDiff <= 180) return 7; // Last 6 months - fresh
+        if (daysDiff <= 365) return 5; // Last year - moderately fresh
+        if (daysDiff <= 730) return 3; // Last 2 years - dated
+        if (daysDiff <= 1095) return 2; // Last 3 years - old
+        return 1; // More than 3 years old - very outdated
       } catch {
         return 0; // Invalid date format
       }
@@ -516,8 +547,10 @@ export default function Report() {
                 const score = contentScoreData.breakdown[metric.name] || 0;
                 const percentage = score * 10;
                 
-                // Get actual counts for statistics and quotes
+                // Get actual counts for statistics and quotes, and date info for freshness
                 let count: number | null = null;
+                let dateInfo: string | null = null;
+                
                 if (metric.name === "Statistics") {
                   try {
                     const statsData = (report?.aiPromptResults as any)?.stats?.result;
@@ -536,6 +569,60 @@ export default function Report() {
                       count = quotes.length;
                     }
                   } catch {}
+                } else if (metric.name === "Freshness") {
+                  // Get the most recent date for display
+                  const publishedDate = report?.contentPublishedDate;
+                  const lastUpdatedDate = report?.contentLastUpdatedDate;
+                  
+                  let mostRecentDate: Date | null = null;
+                  let dateType = "";
+                  
+                  if (lastUpdatedDate) {
+                    try {
+                      const updated = new Date(lastUpdatedDate);
+                      if (!isNaN(updated.getTime())) {
+                        mostRecentDate = updated;
+                        dateType = "Updated";
+                      }
+                    } catch {}
+                  }
+                  
+                  if (publishedDate && !mostRecentDate) {
+                    try {
+                      const published = new Date(publishedDate);
+                      if (!isNaN(published.getTime())) {
+                        mostRecentDate = published;
+                        dateType = "Published";
+                      }
+                    } catch {}
+                  } else if (publishedDate && mostRecentDate) {
+                    try {
+                      const published = new Date(publishedDate);
+                      if (!isNaN(published.getTime()) && published > mostRecentDate) {
+                        mostRecentDate = published;
+                        dateType = "Published";
+                      }
+                    } catch {}
+                  }
+                  
+                  if (mostRecentDate) {
+                    const now = new Date();
+                    const daysDiff = Math.floor((now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24));
+                    
+                    if (daysDiff === 0) {
+                      dateInfo = `${dateType} today`;
+                    } else if (daysDiff === 1) {
+                      dateInfo = `${dateType} yesterday`;
+                    } else if (daysDiff < 30) {
+                      dateInfo = `${dateType} ${daysDiff} days ago`;
+                    } else if (daysDiff < 365) {
+                      const months = Math.floor(daysDiff / 30);
+                      dateInfo = `${dateType} ${months} month${months > 1 ? 's' : ''} ago`;
+                    } else {
+                      const years = Math.floor(daysDiff / 365);
+                      dateInfo = `${dateType} ${years} year${years > 1 ? 's' : ''} ago`;
+                    }
+                  }
                 }
                 
                 return (
@@ -564,6 +651,12 @@ export default function Report() {
                       {metric.description}
                       {count !== null && count === 0 && (
                         <span className="block text-orange-600 font-medium mt-1">No {metric.name.toLowerCase()} found</span>
+                      )}
+                      {dateInfo && (
+                        <span className="block text-slate-600 font-medium mt-1">{dateInfo}</span>
+                      )}
+                      {metric.name === "Freshness" && !dateInfo && (
+                        <span className="block text-orange-600 font-medium mt-1">No date found</span>
                       )}
                     </p>
                   </div>
