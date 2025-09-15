@@ -35,7 +35,7 @@ const contentMetrics: ContentMetric[] = [
     description: "Optimal content length for comprehensive coverage",
     weight: 0.20,
     calculate: (report) => {
-      const wordCount = report.deterministicData?.helpful_content_signals?.word_count || 0;
+      const wordCount = (report.deterministicData as any)?.helpful_content_signals?.word_count || 0;
       
       // Score based on word count ranges optimized for AI readiness
       if (wordCount === 0) return 0;
@@ -491,7 +491,7 @@ export default function Report() {
               <div className="flex items-center space-x-2 text-sm">
                 <span className="text-slate-600">Word Count:</span>
                 <span className="font-medium text-blue-600">
-                  {(report.deterministicData?.helpful_content_signals?.word_count || 0).toLocaleString()}
+                  {((report.deterministicData as any)?.helpful_content_signals?.word_count || 0).toLocaleString()}
                 </span>
               </div>
             </div>

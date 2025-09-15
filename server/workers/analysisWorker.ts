@@ -708,8 +708,9 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
   
   // Helper function to normalize statistic keys for deduplication
   const getStatKey = (type: string, value: string, qualifier: string = ''): string => {
-    // Normalize the value
+    // Normalize the value - remove extra spaces, tabs, newlines
     const normalizedValue = value.toLowerCase()
+      .replace(/[\t\n\r]+/g, ' ')
       .replace(/\s+/g, ' ')
       .replace(/[,]/g, '')
       .trim();
@@ -721,6 +722,15 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
       .trim();
     
     return `${type}:${normalizedValue}:${normalizedQualifier}`;
+  };
+  
+  // Helper function to clean context text
+  const cleanContext = (text: string): string => {
+    return text
+      .replace(/[\t]+/g, ' ')  // Replace tabs with spaces
+      .replace(/[\r\n]+/g, ' ')  // Replace newlines with spaces
+      .replace(/\s+/g, ' ')  // Normalize multiple spaces to single space
+      .trim();
   };
   
   // Helper function to extract qualifiers for monetary values
@@ -772,11 +782,11 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
-          const context = text.slice(startIdx, endIdx).trim();
-          const stat = match[0];
+          const context = cleanContext(text.slice(startIdx, endIdx));
+          const stat = match[0].trim();
           const key = getStatKey('percentage', stat);
           
-          if (!statisticsMap.has(key)) {
+          if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: stat,
               context: context,
@@ -801,12 +811,12 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
-          const context = text.slice(startIdx, endIdx).trim();
+          const context = cleanContext(text.slice(startIdx, endIdx));
           const key = getStatKey('change', match[0]);
           
-          if (!statisticsMap.has(key)) {
+          if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
-              statistic: match[0],
+              statistic: match[0].trim(),
               context: context,
               type: 'change'
             });
@@ -839,19 +849,16 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           // Extract the qualifier part for the key
           const qualifierPart = fullStat.replace(/[\$€£]?\s*\d[\d,.]*\s*(million|billion|trillion|thousand|k|m|b)?/i, '').trim();
           
-          const startIdx = Math.max(0, match.index! - 50);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 50);
-          const context = text.slice(startIdx, endIdx).trim()
-            .replace(/\t+/g, ' ')  // Replace tabs with spaces
-            .replace(/\s+/g, ' ')  // Normalize whitespace
-            .replace(/\n+/g, ' '); // Replace newlines with spaces
+          const startIdx = Math.max(0, match.index! - 100);
+          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const context = cleanContext(text.slice(startIdx, endIdx));
           
           const key = getStatKey('monetary', numericValue, qualifierPart);
           
           // Only add if we don't have this exact statistic already
-          if (!statisticsMap.has(key)) {
+          if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
-              statistic: fullStat,
+              statistic: fullStat.trim(),
               context: context,
               type: 'monetary'
             });
@@ -875,12 +882,12 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
-          const context = text.slice(startIdx, endIdx).trim();
+          const context = cleanContext(text.slice(startIdx, endIdx));
           const key = getStatKey('ranking', match[0]);
           
-          if (!statisticsMap.has(key)) {
+          if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
-              statistic: match[0],
+              statistic: match[0].trim(),
               context: context,
               type: 'ranking'
             });
@@ -903,13 +910,13 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
-          const context = text.slice(startIdx, endIdx).trim();
+          const context = cleanContext(text.slice(startIdx, endIdx));
           
           if (context.length > 20) {
             const key = getStatKey('ratio', match[0]);
             if (!statisticsMap.has(key)) {
               statisticsMap.set(key, {
-                statistic: match[0],
+                statistic: match[0].trim(),
                 context: context,
                 type: 'ratio'
               });
@@ -933,12 +940,12 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
-          const context = text.slice(startIdx, endIdx).trim();
+          const context = cleanContext(text.slice(startIdx, endIdx));
           const key = getStatKey('count', match[0]);
           
-          if (!statisticsMap.has(key)) {
+          if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
-              statistic: match[0],
+              statistic: match[0].trim(),
               context: context,
               type: 'count'
             });
@@ -960,12 +967,12 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
-          const context = text.slice(startIdx, endIdx).trim();
+          const context = cleanContext(text.slice(startIdx, endIdx));
           const key = getStatKey('statistical_measure', match[0]);
           
-          if (!statisticsMap.has(key)) {
+          if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
-              statistic: match[0],
+              statistic: match[0].trim(),
               context: context,
               type: 'statistical_measure'
             });
@@ -988,14 +995,155 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
           
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
-          const context = text.slice(startIdx, endIdx).trim();
+          const context = cleanContext(text.slice(startIdx, endIdx));
           const key = getStatKey('temporal', match[0]);
           
-          if (!statisticsMap.has(key)) {
+          if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
-              statistic: match[0],
+              statistic: match[0].trim(),
               context: context,
               type: 'temporal'
+            });
+            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+          }
+        }
+      }
+      
+      // 9. Scores and ratings
+      const scorePatterns = [
+        /(\d+(?:\.\d+)?)\s*\/\s*(\d+)\s*(stars?|points?|score)/gi,
+        /(\d+(?:\.\d+)?)\s+(stars?|points?|score)/gi,
+        /rated?\s+(\d+(?:\.\d+)?)\s*(?:out of\s*)?(?:\d+)?/gi,
+        /score(?:d|s)?\s+(\d+(?:\.\d+)?)/gi
+      ];
+      
+      for (const pattern of scorePatterns) {
+        let match;
+        while ((match = pattern.exec(text)) !== null) {
+          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
+          
+          const startIdx = Math.max(0, match.index! - 100);
+          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const context = cleanContext(text.slice(startIdx, endIdx));
+          const key = getStatKey('score', match[0]);
+          
+          if (!statisticsMap.has(key) && context.length > 20) {
+            statisticsMap.set(key, {
+              statistic: match[0].trim(),
+              context: context,
+              type: 'score'
+            });
+            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+          }
+        }
+      }
+      
+      // 10. Speed and rate metrics
+      const speedPatterns = [
+        /(\d+(?:\.\d+)?)\s*(mph|kmh|km\/h|m\/s|fps|Mbps|Gbps|KB\/s|MB\/s|GB\/s)/gi,
+        /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km)\s*per\s*(hour|minute|second)/gi,
+        /(\d+(?:\.\d+)?)\s*(requests?|queries?|transactions?)\s*per\s*(second|minute|hour)/gi
+      ];
+      
+      for (const pattern of speedPatterns) {
+        let match;
+        while ((match = pattern.exec(text)) !== null) {
+          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
+          
+          const startIdx = Math.max(0, match.index! - 100);
+          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const context = cleanContext(text.slice(startIdx, endIdx));
+          const key = getStatKey('speed', match[0]);
+          
+          if (!statisticsMap.has(key) && context.length > 20) {
+            statisticsMap.set(key, {
+              statistic: match[0].trim(),
+              context: context,
+              type: 'speed'
+            });
+            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+          }
+        }
+      }
+      
+      // 11. Comparisons and multipliers
+      const comparisonPatterns = [
+        /(\d+(?:\.\d+)?)\s*x\s+(faster|slower|better|worse|more|less|higher|lower)/gi,
+        /(\d+(?:\.\d+)?)\s*times\s+(faster|slower|better|worse|more|less|higher|lower)/gi,
+        /(\d+(?:\.\d+)?)\s*-?fold\s*(increase|decrease|improvement|reduction)?/gi
+      ];
+      
+      for (const pattern of comparisonPatterns) {
+        let match;
+        while ((match = pattern.exec(text)) !== null) {
+          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
+          
+          const startIdx = Math.max(0, match.index! - 100);
+          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const context = cleanContext(text.slice(startIdx, endIdx));
+          const key = getStatKey('comparison', match[0]);
+          
+          if (!statisticsMap.has(key) && context.length > 20) {
+            statisticsMap.set(key, {
+              statistic: match[0].trim(),
+              context: context,
+              type: 'comparison'
+            });
+            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+          }
+        }
+      }
+      
+      // 12. Distance and size metrics
+      const distancePatterns = [
+        /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km|meters?|m|feet|ft|inches?|in|yards?|yd)/gi,
+        /(\d+(?:\.\d+)?)\s*(GB|MB|KB|TB|gigabytes?|megabytes?|kilobytes?|terabytes?)/gi,
+        /(\d+(?:\.\d+)?)\s*(square|sq\.?)\s*(feet|meters?|miles?|kilometers?)/gi
+      ];
+      
+      for (const pattern of distancePatterns) {
+        let match;
+        while ((match = pattern.exec(text)) !== null) {
+          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
+          
+          const startIdx = Math.max(0, match.index! - 100);
+          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const context = cleanContext(text.slice(startIdx, endIdx));
+          const key = getStatKey('distance', match[0]);
+          
+          if (!statisticsMap.has(key) && context.length > 20) {
+            statisticsMap.set(key, {
+              statistic: match[0].trim(),
+              context: context,
+              type: 'distance'
+            });
+            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+          }
+        }
+      }
+      
+      // 13. Frequency patterns
+      const frequencyPatterns = [
+        /(once|twice|thrice|\d+\s*times?)\s*(per|a|every)\s*(day|week|month|year|hour|minute)/gi,
+        /(daily|weekly|monthly|yearly|hourly|annually|quarterly)/gi,
+        /every\s+(\d+)\s*(days?|weeks?|months?|years?|hours?|minutes?)/gi
+      ];
+      
+      for (const pattern of frequencyPatterns) {
+        let match;
+        while ((match = pattern.exec(text)) !== null) {
+          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
+          
+          const startIdx = Math.max(0, match.index! - 100);
+          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const context = cleanContext(text.slice(startIdx, endIdx));
+          const key = getStatKey('frequency', match[0]);
+          
+          if (!statisticsMap.has(key) && context.length > 20) {
+            statisticsMap.set(key, {
+              statistic: match[0].trim(),
+              context: context,
+              type: 'frequency'
             });
             usedRanges.push({start: match.index!, end: match.index! + match[0].length});
           }
@@ -1006,15 +1154,15 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
     // Extract from tables if present
     $('table').each((_: number, table: any) => {
       const rows = $(table).find('tr').toArray();
-      const headers = $(table).find('th').map((_: number, th: any) => $(th).text().trim()).get().join(', ');
+      const headers = $(table).find('th').map((_: number, th: any) => cleanContext($(th).text())).get().join(', ');
       
       for (const row of rows) {
         const cells = $(row).find('td, th').toArray();
         for (const cell of cells) {
-          const cellText = $(cell).text().trim();
+          const cellText = cleanContext($(cell).text());
           // Look for cells with numbers
           if (cellText.match(/\d+/) && cellText.length < 100) {
-            const rowText = $(row).text().trim();
+            const rowText = cleanContext($(row).text());
             if (rowText.length > 10) {
               const key = getStatKey('tabular', cellText, headers);
               if (!statisticsMap.has(key)) {
@@ -1041,19 +1189,24 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
       .sort((a, b) => {
         // Prioritize by type importance
         const typePriority: Record<string, number> = {
-          'monetary': 10,  // Monetary values should be highest priority
-          'percentage': 9,
-          'change': 8,
-          'ranking': 7,
-          'statistical_measure': 6,
-          'count': 5,
-          'ratio': 4,
-          'temporal': 3,
+          'monetary': 15,  // Monetary values should be highest priority
+          'percentage': 14,
+          'change': 13,
+          'ranking': 12,
+          'score': 11,
+          'comparison': 10,
+          'statistical_measure': 9,
+          'count': 8,
+          'speed': 7,
+          'ratio': 6,
+          'distance': 5,
+          'temporal': 4,
+          'frequency': 3,
           'tabular': 2
         };
         return (typePriority[b.type] || 0) - (typePriority[a.type] || 0);
       })
-      .slice(0, 30); // Return top 30 statistics
+      .slice(0, 50); // Return top 50 statistics to capture more data
       
   } catch (error) {
     console.error('Error extracting statistics:', error);
