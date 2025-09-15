@@ -463,14 +463,12 @@ async function captureScreenshot(url: string): Promise<string | null> {
  * Remove all CSS classes, IDs, and style attributes from HTML
  * This provides a clean HTML structure without any styling information
  */
-function removeCSSFromHTML(html: string): string {
+async function removeCSSFromHTML(html: string): Promise<string> {
   if (!html) return '';
   
   try {
-    const cheerio = require('cheerio');
-    const $ = cheerio.load(html, {
-      decodeEntities: false // Preserve HTML entities
-    });
+    const cheerio = await import('cheerio');
+    const $ = cheerio.load(html);
     
     // Remove all class attributes
     $('[class]').removeAttr('class');
@@ -549,14 +547,14 @@ function cleanTextContent(text: string): string {
 /**
  * Extract quotes from cleaned HTML deterministically
  */
-function extractQuotesFromHTML(cleanedHtml: string): Array<{text: string, context: string, attribution?: string}> {
+async function extractQuotesFromHTML(cleanedHtml: string): Promise<Array<{text: string, context: string, attribution?: string}>> {
   if (!cleanedHtml) return [];
   
   const quotes: Array<{text: string, context: string, attribution?: string}> = [];
   const seen = new Set<string>();
   
   try {
-    const cheerio = require('cheerio');
+    const cheerio = await import('cheerio');
     const $ = cheerio.load(cleanedHtml);
     
     // 1. Extract from blockquote elements
@@ -703,14 +701,14 @@ function extractQuotesFromHTML(cleanedHtml: string): Array<{text: string, contex
 /**
  * Extract statistics and data from cleaned HTML deterministically
  */
-function extractStatisticsFromHTML(cleanedHtml: string): Array<{statistic: string, context: string, type: string}> {
+async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{statistic: string, context: string, type: string}>> {
   if (!cleanedHtml) return [];
   
   const statistics: Array<{statistic: string, context: string, type: string}> = [];
   const seen = new Set<string>();
   
   try {
-    const cheerio = require('cheerio');
+    const cheerio = await import('cheerio');
     const $ = cheerio.load(cleanedHtml);
     
     // Get all text content
@@ -1110,7 +1108,7 @@ async function processAnalysisJob(jobId: string) {
     
     // Remove all CSS classes from the cleaned HTML
     if (cleanedHtml) {
-      cleanedHtml = removeCSSFromHTML(cleanedHtml);
+      cleanedHtml = await removeCSSFromHTML(cleanedHtml);
       console.log('Cleaned HTML with CSS classes removed');
     }
     
@@ -1130,7 +1128,7 @@ async function processAnalysisJob(jobId: string) {
       console.log('Extracting quotes and statistics deterministically...');
       
       // Extract quotes
-      const quotes = extractQuotesFromHTML(cleanedHtml);
+      const quotes = await extractQuotesFromHTML(cleanedHtml);
       if (quotes.length > 0) {
         deterministicResults['quotes'] = {
           id: 'deterministic_quotes',
@@ -1144,7 +1142,7 @@ async function processAnalysisJob(jobId: string) {
       }
       
       // Extract statistics
-      const statistics = extractStatisticsFromHTML(cleanedHtml);
+      const statistics = await extractStatisticsFromHTML(cleanedHtml);
       if (statistics.length > 0) {
         deterministicResults['stats'] = {
           id: 'deterministic_stats',
