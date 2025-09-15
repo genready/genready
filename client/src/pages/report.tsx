@@ -344,13 +344,13 @@ export const calculateReadabilityScore = (data: any, report: any): number => {
 
 const calculateTotalAIReadinessScore = (report: any): number => {
   const crawlability = (report.deterministicData as any)?.crawlability_analysis?.overallScore || 0;
-  const authority = ((report.llmData as any)?.llm_eeat_assessment?.overall_score || 0) * 10;
   const readability = calculateReadabilityScore(report.deterministicData, report) * 10; // Scale to 0-100
   
   // Use the new detailed content scoring
   const contentScore = calculateDetailedContentScore(report).overall * 10;
   
-  return Math.round((crawlability + authority + readability + contentScore) / 4);
+  // New weighted scoring: Content Analysis 40%, Crawlability 40%, Readability 20%
+  return Math.round((contentScore * 0.4) + (crawlability * 0.4) + (readability * 0.2));
 };
 
 const getReadinessDescription = (score: number): { text: string; color: string } => {
