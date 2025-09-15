@@ -977,7 +977,7 @@ export default function Report() {
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
-                                  <Button variant="default" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-plain-text">
+                                  <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-plain-text">
                                     <Maximize2 className="h-5 w-5" />
                                     View Full
                                   </Button>
@@ -1032,7 +1032,7 @@ export default function Report() {
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
-                                  <Button variant="default" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-markdown">
+                                  <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-markdown">
                                     <Maximize2 className="h-5 w-5" />
                                     View Full
                                   </Button>
@@ -1087,7 +1087,7 @@ export default function Report() {
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
-                                  <Button variant="default" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-cleaned-html">
+                                  <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-cleaned-html">
                                     <Maximize2 className="h-5 w-5" />
                                     View Full
                                   </Button>
