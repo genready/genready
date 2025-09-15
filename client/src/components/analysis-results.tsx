@@ -715,57 +715,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                         </div>
                       </div>
                     )}
-                    
-                    <div className="space-y-3">
-                      <div>
-                        <a
-                          href={`/api/report/${report.id}/extracted-text`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center space-x-2 text-sm text-blue-600 hover:text-blue-800 hover:underline"
-                        >
-                          <ExternalLink className="w-4 h-4" />
-                          <span>Plain Text (for readability scoring)</span>
-                        </a>
-                        <p className="text-xs text-slate-500 mt-1">
-                          Raw text extracted by Mozilla Readability
-                        </p>
-                      </div>
-                      
-                      {report.readabilityMarkdown && (
-                        <div>
-                          <a
-                            href={`/api/report/${report.id}/readability-markdown`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center space-x-2 text-sm text-green-600 hover:text-green-800 hover:underline"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                            <span>Markdown (from Mozilla Readability)</span>
-                          </a>
-                          <p className="text-xs text-slate-500 mt-1">
-                            Content extracted and converted to Markdown format
-                          </p>
-                        </div>
-                      )}
-                      
-                      {report.cleanedHtml && (
-                        <div>
-                          <a
-                            href={`/api/report/${report.id}/cleaned-html`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center space-x-2 text-sm text-purple-600 hover:text-purple-800 hover:underline"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                            <span>Cleaned HTML (no CSS classes)</span>
-                          </a>
-                          <p className="text-xs text-slate-500 mt-1">
-                            HTML cleaned by Mozilla Readability with all CSS classes removed
-                          </p>
-                        </div>
-                      )}
-                    </div>
                   </div>
                 </>
               );
