@@ -1008,7 +1008,7 @@ export default function Report() {
                                 data-testid="button-raw-plain-text"
                               >
                                 <ExternalLink className="h-4 w-4" />
-                                View Raw
+                                View in new tab
                               </Button>
                             </div>
                           </div>
@@ -1062,7 +1062,7 @@ export default function Report() {
                                 data-testid="button-raw-markdown"
                               >
                                 <ExternalLink className="h-4 w-4" />
-                                View Raw
+                                View in new tab
                               </Button>
                             </div>
                           </div>
@@ -1116,7 +1116,7 @@ export default function Report() {
                                 data-testid="button-raw-cleaned-html"
                               >
                                 <ExternalLink className="h-4 w-4" />
-                                View Raw
+                                View in new tab
                               </Button>
                             </div>
                           </div>
