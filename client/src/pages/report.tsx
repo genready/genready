@@ -970,10 +970,12 @@ export default function Report() {
                     <TabsContent value="plain-text" className="mt-4">
                       {report.extractedText ? (
                         <div className="relative">
-                          <div className="relative bg-slate-50 rounded-lg p-4 h-96 overflow-hidden">
-                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-plain-text">
-                              {report.extractedText.substring(0, 500)}...
-                            </pre>
+                          <div className="relative bg-slate-50 rounded-lg h-96 overflow-hidden">
+                            <div className="absolute inset-0 p-4">
+                              <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-plain-text">
+                                {report.extractedText.substring(0, 500)}...
+                              </pre>
+                            </div>
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
@@ -1025,10 +1027,12 @@ export default function Report() {
                     <TabsContent value="markdown" className="mt-4">
                       {report.readabilityMarkdown ? (
                         <div className="relative">
-                          <div className="relative bg-slate-50 rounded-lg p-4 h-96 overflow-hidden">
-                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-markdown">
-                              {report.readabilityMarkdown.substring(0, 500)}...
-                            </pre>
+                          <div className="relative bg-slate-50 rounded-lg h-96 overflow-hidden">
+                            <div className="absolute inset-0 p-4">
+                              <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-markdown">
+                                {report.readabilityMarkdown.substring(0, 500)}...
+                              </pre>
+                            </div>
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
@@ -1080,10 +1084,12 @@ export default function Report() {
                     <TabsContent value="cleaned-html" className="mt-4">
                       {report.cleanedHtml ? (
                         <div className="relative">
-                          <div className="relative bg-slate-50 rounded-lg p-4 h-96 overflow-hidden">
-                            <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-cleaned-html">
-                              {report.cleanedHtml.substring(0, 500)}...
-                            </pre>
+                          <div className="relative bg-slate-50 rounded-lg h-96 overflow-hidden">
+                            <div className="absolute inset-0 p-4">
+                              <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-cleaned-html">
+                                {report.cleanedHtml.substring(0, 500)}...
+                              </pre>
+                            </div>
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Dialog>
                                 <DialogTrigger asChild>
