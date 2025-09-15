@@ -56,15 +56,23 @@ const contentMetrics: ContentMetric[] = [
         if (!statsData) return 0;
         
         const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
-        const statistics = parsed.statistics || [];
+        // Handle both formats: array directly or object with statistics array
+        const statistics = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
         const count = statistics.length;
         
-        // Score based on count: 0=0, 5=5, 10=7.5, 15+=10
+        // Enhanced scoring: More statistics = higher score
+        // 0 stats = 0 points (low score for no data)
+        // 1-5 stats = 1-5 points (linear growth)
+        // 6-15 stats = 5-8 points (good amount)
+        // 16-30 stats = 8-9.5 points (excellent)
+        // 30+ stats = 9.5-10 points (outstanding)
         if (count === 0) return 0;
         if (count <= 5) return count;
-        if (count <= 10) return 5 + (count - 5) * 0.5;
-        return Math.min(10, 7.5 + (count - 10) * 0.25);
-      } catch {
+        if (count <= 15) return 5 + (count - 5) * 0.3;
+        if (count <= 30) return 8 + (count - 15) * 0.1;
+        return Math.min(10, 9.5 + (count - 30) * 0.02);
+      } catch (e) {
+        console.error('Error calculating statistics score:', e);
         return 0;
       }
     }
@@ -79,15 +87,23 @@ const contentMetrics: ContentMetric[] = [
         if (!quotesData) return 0;
         
         const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
-        const quotes = parsed.quotes || [];
+        // Handle both formats: array directly or object with quotes array
+        const quotes = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
         const count = quotes.length;
         
-        // Score based on count: 0=0, 3=6, 5=8, 7+=10
+        // Enhanced scoring: More quotes = higher score
+        // 0 quotes = 0 points (low score for no quotes)
+        // 1-3 quotes = 2-6 points (some credibility)
+        // 4-7 quotes = 6-8 points (good amount)
+        // 8-15 quotes = 8-9.5 points (excellent)
+        // 15+ quotes = 9.5-10 points (outstanding)
         if (count === 0) return 0;
         if (count <= 3) return count * 2;
-        if (count <= 5) return 6 + (count - 3);
-        return Math.min(10, 8 + (count - 5) * 0.5);
-      } catch {
+        if (count <= 7) return 6 + (count - 3) * 0.5;
+        if (count <= 15) return 8 + (count - 7) * 0.2;
+        return Math.min(10, 9.5 + (count - 15) * 0.05);
+      } catch (e) {
+        console.error('Error calculating quotes score:', e);
         return 0;
       }
     }
@@ -500,10 +516,37 @@ export default function Report() {
                 const score = contentScoreData.breakdown[metric.name] || 0;
                 const percentage = score * 10;
                 
+                // Get actual counts for statistics and quotes
+                let count: number | null = null;
+                if (metric.name === "Statistics") {
+                  try {
+                    const statsData = (report?.aiPromptResults as any)?.stats?.result;
+                    if (statsData) {
+                      const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
+                      const statistics = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
+                      count = statistics.length;
+                    }
+                  } catch {}
+                } else if (metric.name === "Quotes") {
+                  try {
+                    const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
+                    if (quotesData) {
+                      const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
+                      const quotes = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
+                      count = quotes.length;
+                    }
+                  } catch {}
+                }
+                
                 return (
                   <div key={metric.name} className="bg-white rounded-lg p-3 border border-slate-200">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-medium text-slate-700">{metric.name}</span>
+                      <span className="text-xs font-medium text-slate-700">
+                        {metric.name}
+                        {count !== null && (
+                          <span className="ml-1 text-slate-400">({count})</span>
+                        )}
+                      </span>
                       <span className="text-xs font-bold text-slate-900">{score.toFixed(1)}/10</span>
                     </div>
                     <div className="w-full bg-slate-200 rounded-full h-2">
@@ -519,6 +562,9 @@ export default function Report() {
                     </div>
                     <p className="text-xs text-slate-500 mt-1 line-clamp-2" title={metric.description}>
                       {metric.description}
+                      {count !== null && count === 0 && (
+                        <span className="block text-orange-600 font-medium mt-1">No {metric.name.toLowerCase()} found</span>
+                      )}
                     </p>
                   </div>
                 );
