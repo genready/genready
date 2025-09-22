@@ -834,12 +834,6 @@ export default function Report() {
                           <p className="text-sm text-slate-700">{feedback.message}</p>
                         </div>
                         
-                        {/* Recommendation */}
-                        <div className="bg-blue-50 border-l-4 border-blue-400 p-3 rounded-r">
-                          <p className="text-sm text-blue-900 font-medium mb-1">Recommendation:</p>
-                          <p className="text-sm text-blue-800">{feedback.recommendation}</p>
-                        </div>
-                        
                         {/* Impact */}
                         <div className="flex items-start space-x-2">
                           <svg className="w-4 h-4 text-slate-500 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
