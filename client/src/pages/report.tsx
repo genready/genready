@@ -702,66 +702,66 @@ export default function Report() {
     };
 
     return (
-      <Card className="mb-8">
-        <CardContent className="p-6">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-lg font-semibold text-slate-900">Content Analysis</h3>
-            <div className="flex items-center space-x-3">
-              <span className="text-sm text-slate-600">Overall Score:</span>
-              <CircularProgress
-                value={contentScoreData.overall * 10}
-                label=""
-                color={
-                  contentScoreData.overall * 10 >= 90 ? "emerald" :
-                  contentScoreData.overall * 10 >= 50 ? "amber" :
-                  "red"
-                }
-                size="sm"
-              />
-            </div>
-          </div>
-          <p className="text-sm text-slate-600 mb-6">
-            How AI search engines understand your web page content
-          </p>
-          
-          {/* Content Metrics - Compact Layout */}
-          <div className="bg-slate-50 rounded-lg overflow-hidden">
-            {contentMetrics.map((metric) => {
-              const score = contentScoreData.breakdown[metric.name] || 0;
-              const percentage = score * 10;
-                
-              // Get actual counts for statistics and quotes
-              let count: number | null = null;
-              let statisticsList: any[] = [];
-              let quotesList: any[] = [];
-              
-              if (metric.name === "Statistics") {
-                try {
-                  const statsData = (report?.aiPromptResults as any)?.stats?.result;
-                  if (statsData) {
-                    const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
-                    statisticsList = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
-                    count = statisticsList.length;
-                  }
-                } catch {}
-              } else if (metric.name === "Quotes") {
-                try {
-                  const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
-                  if (quotesData) {
-                    const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
-                    quotesList = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
-                    count = quotesList.length;
-                  }
-                } catch {}
+      <div className="mb-8">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-lg font-semibold text-slate-900">Content Analysis</h3>
+          <div className="flex items-center space-x-3">
+            <span className="text-sm text-slate-600">Overall Score:</span>
+            <CircularProgress
+              value={contentScoreData.overall * 10}
+              label=""
+              color={
+                contentScoreData.overall * 10 >= 90 ? "emerald" :
+                contentScoreData.overall * 10 >= 50 ? "amber" :
+                "red"
               }
+              size="sm"
+            />
+          </div>
+        </div>
+        <p className="text-sm text-slate-600 mb-6">
+          How AI search engines understand your web page content
+        </p>
+        
+        {/* Content Metrics - Individual Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {contentMetrics.map((metric) => {
+            const score = contentScoreData.breakdown[metric.name] || 0;
+            const percentage = score * 10;
               
-              const feedback = getMetricFeedback(metric.name, score, count);
-              
-              return (
-                <div key={metric.name} className="bg-white">
-                  {/* Compact Metric Row */}
+            // Get actual counts for statistics and quotes
+            let count: number | null = null;
+            let statisticsList: any[] = [];
+            let quotesList: any[] = [];
+            
+            if (metric.name === "Statistics") {
+              try {
+                const statsData = (report?.aiPromptResults as any)?.stats?.result;
+                if (statsData) {
+                  const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
+                  statisticsList = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
+                  count = statisticsList.length;
+                }
+              } catch {}
+            } else if (metric.name === "Quotes") {
+              try {
+                const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
+                if (quotesData) {
+                  const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
+                  quotesList = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
+                  count = quotesList.length;
+                }
+              } catch {}
+            }
+            
+            const feedback = getMetricFeedback(metric.name, score, count);
+            
+            return (
+              <Card key={metric.name} className="overflow-hidden">
+                <CardContent className="p-0">
+                  {/* Metric Header */}
                   <div 
-                    className="flex items-center justify-between py-3 px-4"
+                    className="flex items-center justify-between p-4 bg-white"
                     data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
                   >
                     {/* Left side: Name + Status Badge */}
@@ -785,16 +785,18 @@ export default function Report() {
                          'Unknown'}
                       </Badge>
                     </div>
-                    
-                    {/* Right side: Progress bar + Score */}
+                  </div>
+                  
+                  {/* Score Bar */}
+                  <div className="px-4 pb-3">
                     <div className="flex items-center gap-3">
                       <Progress 
                         value={percentage} 
-                        className="w-32 h-2"
+                        className="flex-1 h-2"
                         data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
                       />
                       <span 
-                        className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
+                        className="font-semibold text-slate-900 text-sm"
                         data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
                       >
                         {score.toFixed(1)}/10
@@ -802,9 +804,9 @@ export default function Report() {
                     </div>
                   </div>
                   
-                  {/* Always Visible Details */}
+                  {/* Details Section */}
                   {feedback && (
-                    <div className="px-4 pb-4 pt-2 bg-slate-50/50 border-t border-slate-100">
+                    <div className="px-4 pb-4 pt-3 bg-slate-50/50 border-t border-slate-100">
                       <div className="space-y-3">
                         {/* Current Status and Impact */}
                         <div>
@@ -858,17 +860,12 @@ export default function Report() {
                       </div>
                     </div>
                   )}
-                  
-                  {/* Separator between metrics */}
-                  {contentMetrics.indexOf(metric) < contentMetrics.length - 1 && (
-                    <Separator className="bg-slate-200" />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
     );
   };
 
