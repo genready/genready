@@ -760,7 +760,7 @@ export default function Report() {
             return (
               <Card key={metric.name} className="overflow-hidden">
                 <CardContent className="p-0">
-                  {/* Metric Header */}
+                  {/* Metric Header with Score */}
                   <div 
                     className="flex items-center justify-between p-4 bg-white"
                     data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
@@ -786,18 +786,16 @@ export default function Report() {
                          'Unknown'}
                       </Badge>
                     </div>
-                  </div>
-                  
-                  {/* Score Bar */}
-                  <div className="px-4 pb-3">
+                    
+                    {/* Right side: Progress bar + Score */}
                     <div className="flex items-center gap-3">
                       <Progress 
                         value={percentage} 
-                        className="flex-1 h-2"
+                        className="w-32 h-2"
                         data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
                       />
                       <span 
-                        className="font-semibold text-slate-900 text-sm"
+                        className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
                         data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
                       >
                         {score.toFixed(1)}/10
