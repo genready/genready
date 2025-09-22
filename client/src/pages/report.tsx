@@ -904,65 +904,6 @@ export default function Report() {
               );
             })}
           </div>
-          
-          {/* Content Insights */}
-          {availableContentPrompts.length > 0 && (
-            <div className="space-y-6">
-              <h4 className="font-medium text-slate-900 text-sm">Content Insights</h4>
-              {availableContentPrompts.map((promptName) => {
-                const result = aiResults[promptName];
-                const promptLabels: Record<string, { title: string; icon: string }> = {
-                  semantic_summary: { title: 'Content Summary', icon: '📄' },
-                  quotes: { title: 'Key Quotes', icon: '💬' },
-                  tone_analysis: { title: 'Tone Analysis', icon: '🎭' },
-                  stats: { title: 'Content Statistics', icon: '📊' }
-                };
-
-                const config = promptLabels[promptName] || { title: promptName, icon: '🔍' };
-
-                return (
-                  <div key={promptName} className="border-l-4 border-blue-500 pl-4">
-                    <div className="flex items-start space-x-3">
-                      <span className="text-xl">{config.icon}</span>
-                      <div className="flex-1">
-                        <h4 className="font-medium text-slate-900 mb-2">{config.title}</h4>
-                        {result?.error ? (
-                          <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                            <p className="text-red-800 text-sm">
-                              Error: {result.error}
-                            </p>
-                          </div>
-                        ) : (
-                          <>
-                            {/* Render custom components for quotes, stats, and tone analysis */}
-                            {promptName === 'quotes' && result?.result ? (
-                              <QuotesDisplay data={result.result} />
-                            ) : promptName === 'stats' && result?.result ? (
-                              <StatisticsDisplay data={result.result} />
-                            ) : promptName === 'tone_analysis' && result?.result ? (
-                              <ToneAnalysisDisplay data={result.result} />
-                            ) : (
-                              // Default rendering for other prompts
-                              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                                <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                                  {result?.result || 'Analysis pending...'}
-                                </p>
-                              </div>
-                            )}
-                          </>
-                        )}
-                        {result?.provider && (
-                          <p className="text-xs text-slate-500 mt-2">
-                            Analyzed by {result.provider}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </CardContent>
       </Card>
     );
