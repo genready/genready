@@ -135,8 +135,8 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
             <MessageCircle className="w-6 h-6 text-blue-600" />
           </div>
           <div>
-            <p className="text-sm font-medium text-slate-700 mb-1">No quotes extracted</p>
-            <p className="text-xs text-slate-500">The AI couldn't identify any notable quotes from this content</p>
+            <p className="text-sm font-medium text-slate-700 mb-1">Found 0 quotes</p>
+            <p className="text-xs text-slate-500">Adding quotes will significantly improve your chances of being cited by AI search queries.</p>
           </div>
         </div>
       </div>

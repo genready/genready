@@ -134,8 +134,8 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
             <BarChart3 className="w-6 h-6 text-slate-600" />
           </div>
           <div>
-            <p className="text-sm font-medium text-slate-700 mb-1">No statistics extracted</p>
-            <p className="text-xs text-slate-500">The AI couldn't identify any statistics from this content</p>
+            <p className="text-sm font-medium text-slate-700 mb-1">Found 0 statistics</p>
+            <p className="text-xs text-slate-500">Adding statistics will significantly improve your chances of being cited by AI search queries.</p>
           </div>
         </div>
       </div>
