@@ -115,7 +115,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
     }
     
     // Filter out empty quotes
-    quotes = quotes.filter(q => {
+    quotes = quotes.filter((q: any) => {
       if (typeof q === 'string') return q.trim().length > 0;
       return q && (q.text || q.quote || q.content || q.quote_text);
     });
