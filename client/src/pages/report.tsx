@@ -863,30 +863,26 @@ export default function Report() {
                           </div>
                         )}
                         
-                        {/* Show quotes section always */}
-                        {metric.name === "Quotes" && (
+                        {/* Show quotes section only when quotes exist */}
+                        {metric.name === "Quotes" && quotesList.length > 0 && (
                           <div className="mt-3 pt-3 border-t border-slate-200">
-                            {quotesList.length > 0 ? (
-                              <>
-                                <p className="text-sm font-medium text-slate-700 mb-2">Found Quotes:</p>
-                                <ul className="space-y-2">
-                                  {quotesList.slice(0, 3).map((quote, idx) => {
-                                    const quoteText = quote.quote || quote.text || quote.quote_text || quote.content ||
-                                                    (typeof quote === 'string' ? quote : '');
-                                    const author = quote.author || quote.attributed_to || '';
-                                    return quoteText ? (
-                                      <li key={idx} className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3">
-                                        <p className="italic">"{quoteText.substring(0, 100)}{quoteText.length > 100 ? '...' : ''}"</p>
-                                        {author && <p className="text-xs text-slate-500 mt-1">— {author}</p>}
-                                      </li>
-                                    ) : null;
-                                  })}
-                                  {quotesList.length > 3 && (
-                                    <li className="text-sm text-slate-500 italic">...and {quotesList.length - 3} more</li>
-                                  )}
-                                </ul>
-                              </>
-                            ) : null}
+                            <p className="text-sm font-medium text-slate-700 mb-2">Found Quotes:</p>
+                            <ul className="space-y-2">
+                              {quotesList.slice(0, 3).map((quote, idx) => {
+                                const quoteText = quote.quote || quote.text || quote.quote_text || quote.content ||
+                                                (typeof quote === 'string' ? quote : '');
+                                const author = quote.author || quote.attributed_to || '';
+                                return quoteText ? (
+                                  <li key={idx} className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3">
+                                    <p className="italic">"{quoteText.substring(0, 100)}{quoteText.length > 100 ? '...' : ''}"</p>
+                                    {author && <p className="text-xs text-slate-500 mt-1">— {author}</p>}
+                                  </li>
+                                ) : null;
+                              })}
+                              {quotesList.length > 3 && (
+                                <li className="text-sm text-slate-500 italic">...and {quotesList.length - 3} more</li>
+                              )}
+                            </ul>
                           </div>
                         )}
                       </div>
