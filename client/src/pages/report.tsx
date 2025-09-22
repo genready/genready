@@ -579,7 +579,7 @@ export default function Report() {
         if (count === 0) {
           return {
             status: "critical",
-            message: "No statistics or data points found on your page.",
+            message: "Found 0 statistics on your page.",
             recommendation: "Add at least 1-3 relevant statistics, percentages, or data points. AI systems prioritize fact-based content.",
             impact: "Missing statistics significantly reduces AI citation likelihood."
           };
@@ -609,7 +609,7 @@ export default function Report() {
         if (count === 0) {
           return {
             status: "warning",
-            message: "No quotes or citations found on your page.",
+            message: "Found 0 quotes on your page.",
             recommendation: "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
             impact: "Quotes provide authority signals for AI evaluation."
           };
@@ -812,67 +812,55 @@ export default function Report() {
                           <p className="text-sm text-slate-700">{feedback.message} {feedback.impact}</p>
                         </div>
                         
-                        {/* Show statistics list or empty state */}
-                        {metric.name === "Statistics" && (
+                        {/* Show statistics list if available */}
+                        {metric.name === "Statistics" && statisticsList.length > 0 && (
                           <div className="mt-3 pt-3 border-t border-slate-200">
-                            {statisticsList.length > 0 ? (
-                              <>
-                                <p className="text-sm font-medium text-slate-700 mb-2">Found Statistics:</p>
-                                <ul className="space-y-1">
-                                  {statisticsList.slice(0, 5).map((stat, idx) => {
-                                    const statText = stat.statistic || stat.name || stat.label || stat.metric || 
-                                                   (typeof stat === 'string' ? stat : JSON.stringify(stat));
-                                    const contextText = stat.context || '';
-                                    return (
-                                      <li key={idx} className="text-sm text-slate-600 flex items-start">
-                                        <span className="text-blue-500 mr-2">•</span>
-                                        <span className="flex-1">
-                                          {contextText ? (
-                                            <span>{contextText}</span>
-                                          ) : (
-                                            <span className="font-semibold">{statText}</span>
-                                          )}
-                                        </span>
-                                      </li>
-                                    );
-                                  })}
-                                  {statisticsList.length > 5 && (
-                                    <li className="text-sm text-slate-500 italic">...and {statisticsList.length - 5} more</li>
-                                  )}
-                                </ul>
-                              </>
-                            ) : (
-                              <p className="text-sm text-slate-600">Found 0 statistics on your page.</p>
-                            )}
+                            <p className="text-sm font-medium text-slate-700 mb-2">Found Statistics:</p>
+                            <ul className="space-y-1">
+                              {statisticsList.slice(0, 5).map((stat, idx) => {
+                                const statText = stat.statistic || stat.name || stat.label || stat.metric || 
+                                               (typeof stat === 'string' ? stat : JSON.stringify(stat));
+                                const contextText = stat.context || '';
+                                return (
+                                  <li key={idx} className="text-sm text-slate-600 flex items-start">
+                                    <span className="text-blue-500 mr-2">•</span>
+                                    <span className="flex-1">
+                                      {contextText ? (
+                                        <span>{contextText}</span>
+                                      ) : (
+                                        <span className="font-semibold">{statText}</span>
+                                      )}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                              {statisticsList.length > 5 && (
+                                <li className="text-sm text-slate-500 italic">...and {statisticsList.length - 5} more</li>
+                              )}
+                            </ul>
                           </div>
                         )}
                         
-                        {/* Show quotes list or empty state */}
-                        {metric.name === "Quotes" && (
+                        {/* Show quotes list if available */}
+                        {metric.name === "Quotes" && quotesList.length > 0 && (
                           <div className="mt-3 pt-3 border-t border-slate-200">
-                            {quotesList.length > 0 ? (
-                              <>
-                                <p className="text-sm font-medium text-slate-700 mb-2">Found Quotes:</p>
-                                <ul className="space-y-2">
-                                  {quotesList.slice(0, 3).map((quote, idx) => {
-                                    const quoteText = quote.quote || quote.text || quote.quote_text || quote.content ||
-                                                    (typeof quote === 'string' ? quote : '');
-                                    const author = quote.author || quote.attributed_to || '';
-                                    return quoteText ? (
-                                      <li key={idx} className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3">
-                                        <p className="italic">"{quoteText.substring(0, 100)}{quoteText.length > 100 ? '...' : ''}"</p>
-                                        {author && <p className="text-xs text-slate-500 mt-1">— {author}</p>}
-                                      </li>
-                                    ) : null;
-                                  })}
-                                  {quotesList.length > 3 && (
-                                    <li className="text-sm text-slate-500 italic">...and {quotesList.length - 3} more</li>
-                                  )}
-                                </ul>
-                              </>
-                            ) : (
-                              <p className="text-sm text-slate-600">Found 0 quotes on your page.</p>
-                            )}
+                            <p className="text-sm font-medium text-slate-700 mb-2">Found Quotes:</p>
+                            <ul className="space-y-2">
+                              {quotesList.slice(0, 3).map((quote, idx) => {
+                                const quoteText = quote.quote || quote.text || quote.quote_text || quote.content ||
+                                                (typeof quote === 'string' ? quote : '');
+                                const author = quote.author || quote.attributed_to || '';
+                                return quoteText ? (
+                                  <li key={idx} className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3">
+                                    <p className="italic">"{quoteText.substring(0, 100)}{quoteText.length > 100 ? '...' : ''}"</p>
+                                    {author && <p className="text-xs text-slate-500 mt-1">— {author}</p>}
+                                  </li>
+                                ) : null;
+                              })}
+                              {quotesList.length > 3 && (
+                                <li className="text-sm text-slate-500 italic">...and {quotesList.length - 3} more</li>
+                              )}
+                            </ul>
                           </div>
                         )}
                       </div>
