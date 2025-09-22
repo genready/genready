@@ -702,29 +702,30 @@ export default function Report() {
     };
 
     return (
-      <div className="mb-8">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-lg font-semibold text-slate-900">Content Analysis</h3>
-          <div className="flex items-center space-x-3">
-            <span className="text-sm text-slate-600">Overall Score:</span>
-            <CircularProgress
-              value={contentScoreData.overall * 10}
-              label=""
-              color={
-                contentScoreData.overall * 10 >= 90 ? "emerald" :
-                contentScoreData.overall * 10 >= 50 ? "amber" :
-                "red"
-              }
-              size="sm"
-            />
+      <Card className="mb-8">
+        <CardContent className="p-6 bg-white">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-lg font-semibold text-slate-900">Content Analysis</h3>
+            <div className="flex items-center space-x-3">
+              <span className="text-sm text-slate-600">Overall Score:</span>
+              <CircularProgress
+                value={contentScoreData.overall * 10}
+                label=""
+                color={
+                  contentScoreData.overall * 10 >= 90 ? "emerald" :
+                  contentScoreData.overall * 10 >= 50 ? "amber" :
+                  "red"
+                }
+                size="sm"
+              />
+            </div>
           </div>
-        </div>
-        <p className="text-sm text-slate-600 mb-6">
-          How AI search engines understand your web page content
-        </p>
-        
-        {/* Content Metrics - Individual Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <p className="text-sm text-slate-600 mb-6">
+            How AI search engines understand your web page content
+          </p>
+          
+          {/* Content Metrics - Individual Cards */}
+          <div className="space-y-4">
           {contentMetrics.map((metric) => {
             const score = contentScoreData.breakdown[metric.name] || 0;
             const percentage = score * 10;
@@ -864,8 +865,9 @@ export default function Report() {
               </Card>
             );
           })}
-        </div>
-      </div>
+          </div>
+        </CardContent>
+      </Card>
     );
   };
 
