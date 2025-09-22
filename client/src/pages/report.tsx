@@ -842,7 +842,7 @@ export default function Report() {
                                 </ul>
                               </>
                             ) : (
-                              <p className="text-sm text-slate-600">No statistics identified on this page.</p>
+                              <p className="text-sm text-slate-600">Found 0 statistics. Adding statistics will significantly improve your chances of being cited by AI search queries.</p>
                             )}
                           </div>
                         )}
@@ -871,7 +871,7 @@ export default function Report() {
                                 </ul>
                               </>
                             ) : (
-                              <p className="text-sm text-slate-600">No quotes identified on this page.</p>
+                              <p className="text-sm text-slate-600">Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.</p>
                             )}
                           </div>
                         )}
