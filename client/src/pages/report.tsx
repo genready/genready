@@ -18,7 +18,7 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Search, Eye, User, Shield, ExternalLink, Maximize2, ChevronDown, ChevronUp } from "lucide-react";
+import { Search, Eye, User, Shield, ExternalLink, Maximize2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -385,22 +385,9 @@ export default function Report() {
   const [urlInput, setUrlInput] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiPromptPositions, setAiPromptPositions] = useState<Record<string, string>>({});
-  const [expandedMetrics, setExpandedMetrics] = useState<Set<string>>(new Set());
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin } = useAuth();
-  
-  const toggleMetric = (metricName: string) => {
-    setExpandedMetrics(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(metricName)) {
-        newSet.delete(metricName);
-      } else {
-        newSet.add(metricName);
-      }
-      return newSet;
-    });
-  };
   
   const { data: report, isLoading, refetch } = useQuery({
     queryKey: ["/api/report", jobId],
@@ -769,26 +756,16 @@ export default function Report() {
               }
               
               const feedback = getMetricFeedback(metric.name, score, count);
-              const isExpanded = expandedMetrics.has(metric.name);
               
               return (
                 <div key={metric.name} className="bg-white">
                   {/* Compact Metric Row */}
                   <div 
-                    className="flex items-center justify-between py-3 px-4 hover:bg-slate-50 cursor-pointer transition-colors"
-                    onClick={() => toggleMetric(metric.name)}
-                    role="button"
-                    aria-expanded={isExpanded}
+                    className="flex items-center justify-between py-3 px-4"
                     data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
                   >
                     {/* Left side: Name + Status Badge */}
                     <div className="flex items-center gap-3">
-                      <button 
-                        className="text-slate-400 hover:text-slate-600 transition-colors p-0.5"
-                        aria-label={isExpanded ? "Collapse" : "Expand"}
-                      >
-                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                      </button>
                       <h4 className="font-medium text-slate-900">{metric.name}</h4>
                       <Badge 
                         variant="secondary"
@@ -825,8 +802,8 @@ export default function Report() {
                     </div>
                   </div>
                   
-                  {/* Expandable Details */}
-                  {isExpanded && feedback && (
+                  {/* Always Visible Details */}
+                  {feedback && (
                     <div className="px-4 pb-4 pt-2 bg-slate-50/50 border-t border-slate-100">
                       <div className="space-y-3">
                         {/* Current Status */}
