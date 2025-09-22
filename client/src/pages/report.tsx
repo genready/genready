@@ -524,11 +524,179 @@ export default function Report() {
     const contentScoreData = calculateDetailedContentScore(report);
     const contentPrompts = ['semantic_summary', 'quotes', 'stats'];
     const aiResults = report?.aiPromptResults as Record<string, any> || {};
+    const wordCount = (report.deterministicData as any)?.helpful_content_signals?.word_count || 0;
     
     // Filter to only show content-related prompts that have results
     const availableContentPrompts = contentPrompts.filter(promptName => 
       aiResults[promptName]?.result || aiResults[promptName]?.error
     );
+
+    // Helper function to get metric feedback
+    const getMetricFeedback = (metricName: string, score: number, count?: number | null) => {
+      const percentage = score * 10;
+      
+      if (metricName === "Word Count") {
+        if (wordCount < 300) {
+          return {
+            status: "critical",
+            message: `Your page has ${wordCount} words, which is significantly below the recommended minimum of 600-1500 words.`,
+            recommendation: "AI search engines favor comprehensive content. Consider expanding your content to at least 600 words to improve discoverability.",
+            impact: "Low word count severely decreases chances of AI web result inclusion."
+          };
+        } else if (wordCount < 600) {
+          return {
+            status: "warning",
+            message: `Your page has ${wordCount} words, which is below the optimal range.`,
+            recommendation: "Aim for 600-1500 words for better AI search visibility. Add more detailed explanations, examples, or related information.",
+            impact: "Moderate word count may limit AI search inclusion."
+          };
+        } else if (wordCount <= 1500) {
+          return {
+            status: "good",
+            message: `Your page has ${wordCount} words, which is within the optimal range.`,
+            recommendation: "Your content length is ideal for AI search engines. Maintain this comprehensive coverage.",
+            impact: "Optimal length maximizes AI search visibility."
+          };
+        } else if (wordCount <= 3000) {
+          return {
+            status: "good",
+            message: `Your page has ${wordCount} words, providing comprehensive coverage.`,
+            recommendation: "Your content is thorough. Ensure it remains focused and well-structured.",
+            impact: "Comprehensive content with good AI search potential."
+          };
+        } else {
+          return {
+            status: "warning",
+            message: `Your page has ${wordCount} words, which may be too lengthy.`,
+            recommendation: "Consider breaking this into multiple focused pages for better user experience and AI processing.",
+            impact: "Very long content may dilute topic focus."
+          };
+        }
+      } else if (metricName === "Statistics") {
+        if (count === 0) {
+          return {
+            status: "critical",
+            message: "No statistics or data points found on your page.",
+            recommendation: "Add at least 1-3 relevant statistics, percentages, or data points. AI systems prioritize fact-based content.",
+            impact: "Missing statistics significantly reduces AI citation likelihood."
+          };
+        } else if (count === 1) {
+          return {
+            status: "warning",
+            message: `Found ${count} statistic on your page.`,
+            recommendation: "Having any statistics significantly improves AI citations. Consider adding 1-2 more for optimal results.",
+            impact: "Minimal statistics provide baseline credibility for AI systems."
+          };
+        } else if (count && count <= 3) {
+          return {
+            status: "good",
+            message: `Found ${count} statistics on your page.`,
+            recommendation: "Good statistical coverage. This enhances your content's credibility for AI systems.",
+            impact: "Strong statistical backing increases AI citation probability."
+          };
+        } else if (count && count > 3) {
+          return {
+            status: "excellent",
+            message: `Found ${count} statistics on your page.`,
+            recommendation: "Excellent data-driven content. Your statistics provide strong factual backing for AI systems.",
+            impact: "Rich statistical content maximizes AI reference potential."
+          };
+        }
+      } else if (metricName === "Quotes") {
+        if (count === 0) {
+          return {
+            status: "warning",
+            message: "No quotes or citations found on your page.",
+            recommendation: "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
+            impact: "Quotes provide authority signals for AI evaluation."
+          };
+        } else if (count && count <= 3) {
+          return {
+            status: "good",
+            message: `Found ${count} quote${count > 1 ? 's' : ''} on your page.`,
+            recommendation: "Good use of quotes for authority. Quality matters more than quantity.",
+            impact: "Quotes enhance content credibility for AI systems."
+          };
+        } else if (count && count > 3) {
+          return {
+            status: "good",
+            message: `Found ${count} quotes on your page.`,
+            recommendation: "Ensure quotes are relevant and from authoritative sources. Quality trumps quantity.",
+            impact: "Multiple quotes provide strong authority signals."
+          };
+        }
+      } else if (metricName === "Author") {
+        const hasAuthor = report.contentAuthor && report.contentAuthor.trim().length > 0;
+        if (!hasAuthor) {
+          return {
+            status: "critical",
+            message: "No author information found on your page.",
+            recommendation: "Add author name, bio, and credentials. AI systems strongly favor content with clear authorship.",
+            impact: "Missing authorship significantly reduces trust signals for AI."
+          };
+        } else if (percentage < 70) {
+          return {
+            status: "warning",
+            message: `Author found: ${report.contentAuthor}`,
+            recommendation: "Enhance author credibility by adding bio, expertise details, and social/professional links.",
+            impact: "Basic authorship provides minimal trust signals."
+          };
+        } else {
+          return {
+            status: "good",
+            message: `Author found: ${report.contentAuthor}`,
+            recommendation: "Strong author presence with credentials. This builds trust with AI systems.",
+            impact: "Complete author information maximizes E-A-T signals."
+          };
+        }
+      } else if (metricName === "Freshness") {
+        const publishedDate = report?.contentPublishedDate;
+        const lastUpdatedDate = report?.contentLastUpdatedDate;
+        const mostRecentDate = lastUpdatedDate || publishedDate;
+        
+        if (!mostRecentDate) {
+          return {
+            status: "critical",
+            message: "No publication or update date found on your page.",
+            recommendation: "Add publication and last updated dates. AI systems prioritize timestamped content.",
+            impact: "Missing dates prevent freshness evaluation by AI."
+          };
+        } else {
+          const daysDiff = Math.floor((new Date().getTime() - new Date(mostRecentDate).getTime()) / (1000 * 60 * 60 * 24));
+          if (daysDiff <= 90) {
+            return {
+              status: "excellent",
+              message: `Content is very fresh (updated ${daysDiff} days ago).`,
+              recommendation: "Excellent content freshness. Continue regular updates to maintain relevance.",
+              impact: "Fresh content gets priority in AI search results."
+            };
+          } else if (daysDiff <= 365) {
+            return {
+              status: "good",
+              message: `Content updated ${Math.floor(daysDiff / 30)} months ago.`,
+              recommendation: "Content is reasonably fresh. Consider updating if new information is available.",
+              impact: "Recent content maintains good AI visibility."
+            };
+          } else if (daysDiff <= 730) {
+            return {
+              status: "warning",
+              message: `Content is ${Math.floor(daysDiff / 365)} year${daysDiff >= 730 ? 's' : ''} old.`,
+              recommendation: "Content is aging. Update with current information to improve AI relevance.",
+              impact: "Older content may be deprioritized by AI systems."
+            };
+          } else {
+            return {
+              status: "critical",
+              message: `Content is over ${Math.floor(daysDiff / 365)} years old.`,
+              recommendation: "Content is severely outdated. Major update needed for AI consideration.",
+              impact: "Outdated content rarely appears in AI results."
+            };
+          }
+        }
+      }
+      
+      return null;
+    };
 
     return (
       <Card className="mb-8">
@@ -553,114 +721,67 @@ export default function Report() {
             How AI search engines understand your web page content
           </p>
           
-          {/* Content Scoring Breakdown */}
-          <div className="bg-slate-50 rounded-lg p-4 mb-6">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="font-medium text-slate-900 text-sm">Content Quality Metrics</h4>
-              <div className="flex items-center space-x-2 text-sm">
-                <span className="text-slate-600">Word Count:</span>
-                <span className="font-medium text-blue-600">
-                  {((report.deterministicData as any)?.helpful_content_signals?.word_count || 0).toLocaleString()}
-                </span>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {contentMetrics.map((metric) => {
-                const score = contentScoreData.breakdown[metric.name] || 0;
-                const percentage = score * 10;
+          {/* Content Metrics - Vertical Layout */}
+          <div className="space-y-4">
+            {contentMetrics.map((metric) => {
+              const score = contentScoreData.breakdown[metric.name] || 0;
+              const percentage = score * 10;
                 
-                // Get actual counts for statistics and quotes, and date info for freshness
-                let count: number | null = null;
-                let dateInfo: string | null = null;
-                
-                if (metric.name === "Statistics") {
-                  try {
-                    const statsData = (report?.aiPromptResults as any)?.stats?.result;
-                    if (statsData) {
-                      const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
-                      const statistics = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
-                      count = statistics.length;
-                    }
-                  } catch {}
-                } else if (metric.name === "Quotes") {
-                  try {
-                    const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
-                    if (quotesData) {
-                      const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
-                      const quotes = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
-                      count = quotes.length;
-                    }
-                  } catch {}
-                } else if (metric.name === "Freshness") {
-                  // Get the most recent date for display
-                  const publishedDate = report?.contentPublishedDate;
-                  const lastUpdatedDate = report?.contentLastUpdatedDate;
-                  
-                  let mostRecentDate: Date | null = null;
-                  let dateType = "";
-                  
-                  if (lastUpdatedDate) {
-                    try {
-                      const updated = new Date(lastUpdatedDate);
-                      if (!isNaN(updated.getTime())) {
-                        mostRecentDate = updated;
-                        dateType = "Updated";
-                      }
-                    } catch {}
+              // Get actual counts for statistics and quotes
+              let count: number | null = null;
+              let statisticsList: any[] = [];
+              let quotesList: any[] = [];
+              
+              if (metric.name === "Statistics") {
+                try {
+                  const statsData = (report?.aiPromptResults as any)?.stats?.result;
+                  if (statsData) {
+                    const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
+                    statisticsList = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
+                    count = statisticsList.length;
                   }
-                  
-                  if (publishedDate && !mostRecentDate) {
-                    try {
-                      const published = new Date(publishedDate);
-                      if (!isNaN(published.getTime())) {
-                        mostRecentDate = published;
-                        dateType = "Published";
-                      }
-                    } catch {}
-                  } else if (publishedDate && mostRecentDate) {
-                    try {
-                      const published = new Date(publishedDate);
-                      if (!isNaN(published.getTime()) && published > mostRecentDate) {
-                        mostRecentDate = published;
-                        dateType = "Published";
-                      }
-                    } catch {}
+                } catch {}
+              } else if (metric.name === "Quotes") {
+                try {
+                  const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
+                  if (quotesData) {
+                    const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
+                    quotesList = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
+                    count = quotesList.length;
                   }
-                  
-                  if (mostRecentDate) {
-                    const now = new Date();
-                    const daysDiff = Math.floor((now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24));
-                    
-                    if (daysDiff === 0) {
-                      dateInfo = `${dateType} today`;
-                    } else if (daysDiff === 1) {
-                      dateInfo = `${dateType} yesterday`;
-                    } else if (daysDiff < 30) {
-                      dateInfo = `${dateType} ${daysDiff} days ago`;
-                    } else if (daysDiff < 365) {
-                      const months = Math.floor(daysDiff / 30);
-                      dateInfo = `${dateType} ${months} month${months > 1 ? 's' : ''} ago`;
-                    } else {
-                      const years = Math.floor(daysDiff / 365);
-                      dateInfo = `${dateType} ${years} year${years > 1 ? 's' : ''} ago`;
-                    }
-                  }
-                }
-                
-                return (
-                  <div key={metric.name} className="bg-white rounded-lg p-3 border border-slate-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-medium text-slate-700">
-                        {metric.name}
-                        {count !== null && (
-                          <span className="ml-1 text-slate-400">({count})</span>
-                        )}
-                      </span>
-                      <span className="text-xs font-bold text-slate-900">{score.toFixed(1)}/10</span>
+                } catch {}
+              }
+              
+              const feedback = getMetricFeedback(metric.name, score, count);
+              
+              return (
+                <div key={metric.name} className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+                  {/* Metric Header */}
+                  <div className="bg-slate-50 p-4 border-b border-slate-200">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center space-x-2">
+                        <h4 className="font-semibold text-slate-900">{metric.name}</h4>
+                        <span className={`px-2 py-1 text-xs rounded-full font-medium ${
+                          feedback?.status === 'excellent' ? 'bg-emerald-100 text-emerald-700' :
+                          feedback?.status === 'good' ? 'bg-green-100 text-green-700' :
+                          feedback?.status === 'warning' ? 'bg-amber-100 text-amber-700' :
+                          feedback?.status === 'critical' ? 'bg-red-100 text-red-700' :
+                          'bg-slate-100 text-slate-600'
+                        }`}>
+                          {feedback?.status === 'excellent' ? 'Excellent' :
+                           feedback?.status === 'good' ? 'Good' :
+                           feedback?.status === 'warning' ? 'Needs Improvement' :
+                           feedback?.status === 'critical' ? 'Critical' :
+                           'Unknown'}
+                        </span>
+                      </div>
+                      <span className="text-lg font-bold text-slate-900">{score.toFixed(1)}/10</span>
                     </div>
-                    <div className="w-full bg-slate-200 rounded-full h-2">
+                    
+                    {/* Progress Bar */}
+                    <div className="w-full bg-slate-200 rounded-full h-3">
                       <div 
-                        className={`h-2 rounded-full transition-all duration-300 ${
+                        className={`h-3 rounded-full transition-all duration-500 ${
                           percentage >= 80 ? 'bg-emerald-500' :
                           percentage >= 60 ? 'bg-amber-500' :
                           percentage >= 40 ? 'bg-orange-500' :
@@ -669,44 +790,81 @@ export default function Report() {
                         style={{ width: `${percentage}%` }}
                       />
                     </div>
-                    <p className="text-xs text-slate-500 mt-1 line-clamp-2" title={metric.description}>
-                      {metric.description}
-                      {count !== null && count === 0 && (
-                        <span className="block text-orange-600 font-medium mt-1">No {metric.name.toLowerCase()} found</span>
-                      )}
-                      {dateInfo && (
-                        <span className="block text-slate-600 font-medium mt-1">{dateInfo}</span>
-                      )}
-                      {metric.name === "Freshness" && !dateInfo && (
-                        <span className="block text-orange-600 font-medium mt-1">No date found</span>
-                      )}
-                    </p>
                   </div>
-                );
-              })}
-            </div>
-            
-            {/* Metrics Legend */}
-            <div className="mt-4 pt-3 border-t border-slate-200">
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-                  <span className="text-slate-600">Excellent (8-10)</span>
+                  
+                  {/* Metric Details */}
+                  <div className="p-4">
+                    {feedback && (
+                      <div className="space-y-3">
+                        {/* Current Status */}
+                        <div>
+                          <p className="text-sm text-slate-700">{feedback.message}</p>
+                        </div>
+                        
+                        {/* Recommendation */}
+                        <div className="bg-blue-50 border-l-4 border-blue-400 p-3">
+                          <p className="text-sm text-blue-900 font-medium mb-1">Recommendation:</p>
+                          <p className="text-sm text-blue-800">{feedback.recommendation}</p>
+                        </div>
+                        
+                        {/* Impact */}
+                        <div className="flex items-start space-x-2">
+                          <svg className="w-4 h-4 text-slate-500 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                          </svg>
+                          <p className="text-xs text-slate-600 italic">{feedback.impact}</p>
+                        </div>
+                        
+                        {/* Show statistics list if available */}
+                        {metric.name === "Statistics" && statisticsList.length > 0 && (
+                          <div className="mt-3 pt-3 border-t border-slate-200">
+                            <p className="text-sm font-medium text-slate-700 mb-2">Found Statistics:</p>
+                            <ul className="space-y-1">
+                              {statisticsList.slice(0, 5).map((stat, idx) => {
+                                const statText = stat.statistic || stat.name || stat.label || stat.metric || 
+                                               (typeof stat === 'string' ? stat : JSON.stringify(stat));
+                                return (
+                                  <li key={idx} className="text-sm text-slate-600 flex items-start">
+                                    <span className="text-blue-500 mr-2">•</span>
+                                    <span className="flex-1">{statText}</span>
+                                  </li>
+                                );
+                              })}
+                              {statisticsList.length > 5 && (
+                                <li className="text-sm text-slate-500 italic">...and {statisticsList.length - 5} more</li>
+                              )}
+                            </ul>
+                          </div>
+                        )}
+                        
+                        {/* Show quotes list if available */}
+                        {metric.name === "Quotes" && quotesList.length > 0 && (
+                          <div className="mt-3 pt-3 border-t border-slate-200">
+                            <p className="text-sm font-medium text-slate-700 mb-2">Found Quotes:</p>
+                            <ul className="space-y-2">
+                              {quotesList.slice(0, 3).map((quote, idx) => {
+                                const quoteText = quote.quote || quote.text || quote.quote_text || quote.content ||
+                                                (typeof quote === 'string' ? quote : '');
+                                const author = quote.author || quote.attributed_to || '';
+                                return quoteText ? (
+                                  <li key={idx} className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3">
+                                    <p className="italic">"{quoteText.substring(0, 100)}{quoteText.length > 100 ? '...' : ''}"</p>
+                                    {author && <p className="text-xs text-slate-500 mt-1">— {author}</p>}
+                                  </li>
+                                ) : null;
+                              })}
+                              {quotesList.length > 3 && (
+                                <li className="text-sm text-slate-500 italic">...and {quotesList.length - 3} more</li>
+                              )}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-                  <span className="text-slate-600">Good (6-8)</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full bg-orange-500"></div>
-                  <span className="text-slate-600">Fair (4-6)</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                  <span className="text-slate-600">Poor (0-4)</span>
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
           
           {/* Content Insights */}
