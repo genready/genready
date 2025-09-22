@@ -938,7 +938,6 @@ export default function Report() {
                             showLabel={false}
                           />
                           <p className="mt-2 text-xs font-medium text-slate-700">Content</p>
-                          <p className="text-xs text-slate-500">{Math.round(calculateDetailedContentScore(report).overall * 10)}%</p>
                         </div>
                         
                         {/* Readability Score */}
@@ -955,7 +954,6 @@ export default function Report() {
                             showLabel={false}
                           />
                           <p className="mt-2 text-xs font-medium text-slate-700">Readability</p>
-                          <p className="text-xs text-slate-500">{Math.round(calculateReadabilityScore(report.deterministicData, report) * 10)}%</p>
                         </div>
                         
                         {/* Crawlability Score */}
@@ -972,7 +970,6 @@ export default function Report() {
                             showLabel={false}
                           />
                           <p className="mt-2 text-xs font-medium text-slate-700">Crawlability</p>
-                          <p className="text-xs text-slate-500">{Math.round((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0)}%</p>
                         </div>
                       </div>
                     </div>
