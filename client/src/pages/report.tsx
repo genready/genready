@@ -806,14 +806,9 @@ export default function Report() {
                   {feedback && (
                     <div className="px-4 pb-4 pt-2 bg-slate-50/50 border-t border-slate-100">
                       <div className="space-y-3">
-                        {/* Current Status */}
+                        {/* Current Status and Impact */}
                         <div>
-                          <p className="text-sm text-slate-700">{feedback.message}</p>
-                        </div>
-                        
-                        {/* Impact */}
-                        <div>
-                          <p className="text-sm text-slate-700">{feedback.impact}</p>
+                          <p className="text-sm text-slate-700">{feedback.message} {feedback.impact}</p>
                         </div>
                         
                         {/* Show statistics list if available */}
