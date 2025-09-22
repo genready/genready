@@ -826,10 +826,7 @@ export default function Report() {
                                     <span className="text-blue-500 mr-2">•</span>
                                     <span className="flex-1">
                                       {contextText ? (
-                                        <>
-                                          <span className="font-semibold">{statText}</span>
-                                          {contextText && <span className="text-slate-500"> - {contextText}</span>}
-                                        </>
+                                        <span>{contextText}</span>
                                       ) : (
                                         <span className="font-semibold">{statText}</span>
                                       )}
