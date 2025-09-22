@@ -920,6 +920,63 @@ export default function Report() {
                         </div>
                       </div>
                     </div>
+                    
+                    {/* Individual Score Breakdown */}
+                    <div className="mt-6 pt-6 border-t border-slate-200">
+                      <p className="text-sm font-medium text-slate-700 mb-4">Score Breakdown</p>
+                      <div className="flex justify-between items-center gap-4">
+                        {/* Content Analysis Score */}
+                        <div className="flex-1 text-center">
+                          <CircularProgress
+                            value={calculateDetailedContentScore(report).overall * 10}
+                            label=""
+                            color={
+                              calculateDetailedContentScore(report).overall * 10 >= 90 ? "emerald" :
+                              calculateDetailedContentScore(report).overall * 10 >= 50 ? "amber" :
+                              "red"
+                            }
+                            size="sm"
+                            showLabel={false}
+                          />
+                          <p className="mt-2 text-xs font-medium text-slate-700">Content</p>
+                          <p className="text-xs text-slate-500">{Math.round(calculateDetailedContentScore(report).overall * 10)}%</p>
+                        </div>
+                        
+                        {/* Readability Score */}
+                        <div className="flex-1 text-center">
+                          <CircularProgress
+                            value={calculateReadabilityScore(report.deterministicData, report) * 10}
+                            label=""
+                            color={
+                              calculateReadabilityScore(report.deterministicData, report) * 10 >= 90 ? "emerald" :
+                              calculateReadabilityScore(report.deterministicData, report) * 10 >= 50 ? "amber" :
+                              "red"
+                            }
+                            size="sm"
+                            showLabel={false}
+                          />
+                          <p className="mt-2 text-xs font-medium text-slate-700">Readability</p>
+                          <p className="text-xs text-slate-500">{Math.round(calculateReadabilityScore(report.deterministicData, report) * 10)}%</p>
+                        </div>
+                        
+                        {/* Crawlability Score */}
+                        <div className="flex-1 text-center">
+                          <CircularProgress
+                            value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
+                            label=""
+                            color={
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 90 ? "emerald" :
+                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 50 ? "amber" :
+                              "red"
+                            }
+                            size="sm"
+                            showLabel={false}
+                          />
+                          <p className="mt-2 text-xs font-medium text-slate-700">Crawlability</p>
+                          <p className="text-xs text-slate-500">{Math.round((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0)}%</p>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Right side - Screenshot */}
