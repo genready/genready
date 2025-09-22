@@ -11,11 +11,14 @@ import { StatisticsDisplay } from "@/components/statistics-display";
 import { ToneAnalysisDisplay } from "@/components/tone-analysis-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Search, Eye, User, Shield, ExternalLink, Maximize2 } from "lucide-react";
+import { Search, Eye, User, Shield, ExternalLink, Maximize2, ChevronDown, ChevronUp } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -382,9 +385,22 @@ export default function Report() {
   const [urlInput, setUrlInput] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiPromptPositions, setAiPromptPositions] = useState<Record<string, string>>({});
+  const [expandedMetrics, setExpandedMetrics] = useState<Set<string>>(new Set());
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin } = useAuth();
+  
+  const toggleMetric = (metricName: string) => {
+    setExpandedMetrics(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(metricName)) {
+        newSet.delete(metricName);
+      } else {
+        newSet.add(metricName);
+      }
+      return newSet;
+    });
+  };
   
   const { data: report, isLoading, refetch } = useQuery({
     queryKey: ["/api/report", jobId],
@@ -721,8 +737,8 @@ export default function Report() {
             How AI search engines understand your web page content
           </p>
           
-          {/* Content Metrics - Vertical Layout */}
-          <div className="space-y-4">
+          {/* Content Metrics - Compact Layout */}
+          <div className="bg-slate-50 rounded-lg overflow-hidden">
             {contentMetrics.map((metric) => {
               const score = contentScoreData.breakdown[metric.name] || 0;
               const percentage = score * 10;
@@ -753,48 +769,65 @@ export default function Report() {
               }
               
               const feedback = getMetricFeedback(metric.name, score, count);
+              const isExpanded = expandedMetrics.has(metric.name);
               
               return (
-                <div key={metric.name} className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-                  {/* Metric Header */}
-                  <div className="bg-slate-50 p-4 border-b border-slate-200">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center space-x-2">
-                        <h4 className="font-semibold text-slate-900">{metric.name}</h4>
-                        <span className={`px-2 py-1 text-xs rounded-full font-medium ${
+                <div key={metric.name} className="bg-white">
+                  {/* Compact Metric Row */}
+                  <div 
+                    className="flex items-center justify-between py-3 px-4 hover:bg-slate-50 cursor-pointer transition-colors"
+                    onClick={() => toggleMetric(metric.name)}
+                    role="button"
+                    aria-expanded={isExpanded}
+                    data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
+                  >
+                    {/* Left side: Name + Status Badge */}
+                    <div className="flex items-center gap-3">
+                      <button 
+                        className="text-slate-400 hover:text-slate-600 transition-colors p-0.5"
+                        aria-label={isExpanded ? "Collapse" : "Expand"}
+                      >
+                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </button>
+                      <h4 className="font-medium text-slate-900">{metric.name}</h4>
+                      <Badge 
+                        variant="secondary"
+                        className={`text-xs ${
                           feedback?.status === 'excellent' ? 'bg-emerald-100 text-emerald-700' :
                           feedback?.status === 'good' ? 'bg-green-100 text-green-700' :
                           feedback?.status === 'warning' ? 'bg-amber-100 text-amber-700' :
                           feedback?.status === 'critical' ? 'bg-red-100 text-red-700' :
                           'bg-slate-100 text-slate-600'
-                        }`}>
-                          {feedback?.status === 'excellent' ? 'Excellent' :
-                           feedback?.status === 'good' ? 'Good' :
-                           feedback?.status === 'warning' ? 'Needs Improvement' :
-                           feedback?.status === 'critical' ? 'Critical' :
-                           'Unknown'}
-                        </span>
-                      </div>
-                      <span className="text-lg font-bold text-slate-900">{score.toFixed(1)}/10</span>
+                        }`}
+                        data-testid={`badge-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
+                      >
+                        {feedback?.status === 'excellent' ? 'Excellent' :
+                         feedback?.status === 'good' ? 'Good' :
+                         feedback?.status === 'warning' ? 'Needs Work' :
+                         feedback?.status === 'critical' ? 'Critical' :
+                         'Unknown'}
+                      </Badge>
                     </div>
                     
-                    {/* Progress Bar */}
-                    <div className="w-full bg-slate-200 rounded-full h-3">
-                      <div 
-                        className={`h-3 rounded-full transition-all duration-500 ${
-                          percentage >= 80 ? 'bg-emerald-500' :
-                          percentage >= 60 ? 'bg-amber-500' :
-                          percentage >= 40 ? 'bg-orange-500' :
-                          'bg-red-500'
-                        }`}
-                        style={{ width: `${percentage}%` }}
+                    {/* Right side: Progress bar + Score */}
+                    <div className="flex items-center gap-3">
+                      <Progress 
+                        value={percentage} 
+                        className="w-32 h-2"
+                        data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
                       />
+                      <span 
+                        className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
+                        data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
+                      >
+                        {score.toFixed(1)}/10
+                      </span>
                     </div>
                   </div>
                   
-                  {/* Metric Details */}
-                  <div className="p-4">
-                    {feedback && (
+                  {/* Expandable Details */}
+                  {isExpanded && feedback && (
+                    <div className="px-4 pb-4 pt-2 bg-slate-50/50 border-t border-slate-100">
                       <div className="space-y-3">
                         {/* Current Status */}
                         <div>
@@ -802,7 +835,7 @@ export default function Report() {
                         </div>
                         
                         {/* Recommendation */}
-                        <div className="bg-blue-50 border-l-4 border-blue-400 p-3">
+                        <div className="bg-blue-50 border-l-4 border-blue-400 p-3 rounded-r">
                           <p className="text-sm text-blue-900 font-medium mb-1">Recommendation:</p>
                           <p className="text-sm text-blue-800">{feedback.recommendation}</p>
                         </div>
@@ -860,8 +893,13 @@ export default function Report() {
                           </div>
                         )}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
+                  
+                  {/* Separator between metrics */}
+                  {contentMetrics.indexOf(metric) < contentMetrics.length - 1 && (
+                    <Separator className="bg-slate-200" />
+                  )}
                 </div>
               );
             })}
