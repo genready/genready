@@ -820,10 +820,20 @@ export default function Report() {
                               {statisticsList.slice(0, 5).map((stat, idx) => {
                                 const statText = stat.statistic || stat.name || stat.label || stat.metric || 
                                                (typeof stat === 'string' ? stat : JSON.stringify(stat));
+                                const contextText = stat.context || '';
                                 return (
                                   <li key={idx} className="text-sm text-slate-600 flex items-start">
                                     <span className="text-blue-500 mr-2">•</span>
-                                    <span className="flex-1">{statText}</span>
+                                    <span className="flex-1">
+                                      {contextText ? (
+                                        <>
+                                          <span className="font-semibold">{statText}</span>
+                                          {contextText && <span className="text-slate-500"> - {contextText}</span>}
+                                        </>
+                                      ) : (
+                                        <span className="font-semibold">{statText}</span>
+                                      )}
+                                    </span>
                                   </li>
                                 );
                               })}
