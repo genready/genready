@@ -923,7 +923,6 @@ export default function Report() {
                     
                     {/* Individual Score Breakdown */}
                     <div className="mt-6 pt-6 border-t border-slate-200">
-                      <p className="text-sm font-medium text-slate-700 mb-4">Score Breakdown</p>
                       <div className="flex justify-between items-center gap-4">
                         {/* Content Analysis Score */}
                         <div className="flex-1 text-center">
