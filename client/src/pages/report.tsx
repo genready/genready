@@ -1006,6 +1006,17 @@ export default function Report() {
             {/* Render AI prompts after scores position */}
             {renderAIPromptResults('after-scores')}
 
+            {/* Render AI prompts after AI view position */}
+            {renderAIPromptResults('after-ai-view')}
+
+            {/* Content Analysis Section - How AI Search Engines Understand the Page */}
+            {renderContentSection()}
+
+            {/* Render AI prompts before analysis position */}
+            {renderAIPromptResults('before-analysis')}
+
+            <AnalysisResults report={report} />
+
             {/* How AI sees your site */}
             {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
               <Card className="mb-8">
@@ -1210,17 +1221,6 @@ export default function Report() {
                 </CardContent>
               </Card>
             )}
-
-            {/* Render AI prompts after AI view position */}
-            {renderAIPromptResults('after-ai-view')}
-
-            {/* Content Analysis Section - How AI Search Engines Understand the Page */}
-            {renderContentSection()}
-
-            {/* Render AI prompts before analysis position */}
-            {renderAIPromptResults('before-analysis')}
-
-            <AnalysisResults report={report} />
 
             {/* Render AI prompts after analysis position */}
             {renderAIPromptResults('after-analysis')}
