@@ -886,9 +886,7 @@ export default function Report() {
                                   )}
                                 </ul>
                               </>
-                            ) : (
-                              <p className="text-sm text-slate-600">Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.</p>
-                            )}
+                            ) : null}
                           </div>
                         )}
                       </div>
