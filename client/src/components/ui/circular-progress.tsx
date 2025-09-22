@@ -92,7 +92,7 @@ export function CircularProgress({
               gradeColor.text,
             )}
           >
-            {Math.round(value)}
+            {Math.round(value)}%
           </span>
         </div>
       </div>
