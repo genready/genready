@@ -609,7 +609,7 @@ export default function Report() {
         if (count === 0) {
           return {
             status: "warning",
-            message: "Found 0 quotes on your page.",
+            message: "Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.",
             recommendation: "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
             impact: "Quotes provide authority signals for AI evaluation."
           };
@@ -742,8 +742,16 @@ export default function Report() {
                   const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
                   statisticsList = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
                   count = statisticsList.length;
+                } else {
+                  // Ensure count is 0 when no stats data is available
+                  count = 0;
+                  statisticsList = [];
                 }
-              } catch {}
+              } catch {
+                // Ensure count is 0 when parsing fails
+                count = 0;
+                statisticsList = [];
+              }
             } else if (metric.name === "Quotes") {
               try {
                 const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
@@ -751,8 +759,16 @@ export default function Report() {
                   const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
                   quotesList = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
                   count = quotesList.length;
+                } else {
+                  // Ensure count is 0 when no quotes data is available
+                  count = 0;
+                  quotesList = [];
                 }
-              } catch {}
+              } catch {
+                // Ensure count is 0 when parsing fails
+                count = 0;
+                quotesList = [];
+              }
             }
             
             const feedback = getMetricFeedback(metric.name, score, count);
