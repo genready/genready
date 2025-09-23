@@ -12,9 +12,15 @@ const activeJobs = new Map<string, boolean>();
 
 /**
  * Convert HTML to markdown using Turndown
- * Optimized to work with Readability's clean HTML output
+ * Optimized to work with Mozilla Readability's clean HTML output
+ * Since Readability already removes navigation, ads, and non-content elements,
+ * we can focus on preserving the content structure and semantics
  */
 export async function convertHtmlToMarkdown(html: string): Promise<string> {
+  if (!html || html.trim().length === 0) {
+    return '';
+  }
+
   try {
     const turndownService = new TurndownService({
       headingStyle: 'atx',
@@ -22,7 +28,8 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
       emDelimiter: '*',
       strongDelimiter: '**',
       linkStyle: 'inlined',
-      linkReferenceStyle: 'full'
+      linkReferenceStyle: 'full',
+      bulletListMarker: '-' // Consistent list markers
     });
 
     // Custom rule to replace images with just their alt text
@@ -35,151 +42,30 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
       }
     });
 
-    // Custom rule to completely ignore nav, footer, aside elements
-    turndownService.addRule('ignoreNavigation', {
-      filter: ['nav', 'footer', 'aside'],
-      replacement: function () {
-        return '';
-      }
-    });
+    // Since Readability already removes navigation elements,
+    // we only need minimal custom rules for edge cases
 
-    // Custom rule to ignore elements with navigation-related classes and roles
-    turndownService.addRule('ignoreNavigationClasses', {
-      filter: function (node) {
-        const element = node as HTMLElement;
-        if (!element.className && !element.getAttribute) return false;
-        
-        const className = element.className || '';
-        const role = element.getAttribute('role') || '';
-        
-        // Check for navigation-related classes (more specific matching)
-        const navClasses = ['nav', 'navbar', 'navigation', 'menu', 'sidebar', 'footer', 'header', 'breadcrumb', 'pagination'];
-        const lowerClassName = className.toLowerCase();
-        
-        // Only match if the class is exactly one of these terms or starts/ends with them
-        // but exclude content-related classes like "article-*", "content-*", "main-*"
-        const isContentClass = /^(article|content|main|post|entry|story|blog)-/.test(lowerClassName) || 
-                              /-(article|content|main|post|entry|story|blog)$/.test(lowerClassName) ||
-                              /-(article|content|main|post|entry|story|blog)-/.test(lowerClassName);
-        
-        const hasNavClass = !isContentClass && navClasses.some(cls => {
-          // Match exact class names or classes that start/end with nav terms
-          return lowerClassName === cls || 
-                 lowerClassName.startsWith(cls + '-') || 
-                 lowerClassName.endsWith('-' + cls) ||
-                 (cls === 'sidebar' && (lowerClassName === 'sidebar' || lowerClassName.startsWith('sidebar-') || lowerClassName.endsWith('-sidebar')));
-        });
-        
-        // Check for navigation-related roles
-        const navRoles = ['navigation', 'banner', 'contentinfo', 'complementary'];
-        const hasNavRole = navRoles.includes(role);
-        
-        return hasNavClass || hasNavRole;
-      },
-      replacement: function () {
-        return '';
-      }
-    });
-
-    // Remove scripts, styles, and other non-content elements before conversion
+    // Since we're working with Readability's clean HTML, we only need minimal cleanup
+    // Readability has already removed scripts, styles, navigation, ads, etc.
     const cheerio = await import('cheerio');
     const $ = cheerio.load(html);
     
-    // Remove all script and style tags and their content
+    // Just ensure any remaining non-content elements are removed
+    // These should be rare since Readability is thorough
     $('script, style, noscript').remove();
-    
-    // Remove navigation, header, footer, and sidebar elements (comprehensive removal)
-    $('nav, header, footer, aside').remove();
-    $('.nav, .navbar, .navigation, .menu, .footer, .header, .site-header, .site-footer').remove();
-    
-    // Remove sidebar elements but preserve content-related ones
-    $('.sidebar').not('[class*="article"], [class*="content"], [class*="main"], [class*="post"], [class*="entry"], [class*="story"], [class*="blog"]').remove();
-    $('[role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"]').remove();
-    $('#nav, #navbar, #navigation, #menu, #sidebar, #footer, #header').remove();
-    
-    // Remove advertising and social elements
-    $('.advertisement, .ads, .social-share, .comments, .comment').remove();
-    $('.ad, .banner, .popup, .modal, .overlay').remove();
-    
-    // Remove forms and input elements that don't contribute to content
-    $('form, input, select, textarea, button[type="submit"]').remove();
-    
-    // Remove hidden elements
-    $('[style*="display:none"], [style*="display: none"]').remove();
-    $('.hidden, .sr-only, .visually-hidden').remove();
-    
-    // Remove meta and link tags that might have slipped through
     $('meta, link[rel="stylesheet"]').remove();
     
-    // Remove breadcrumbs and pagination
-    $('.breadcrumb, .breadcrumbs, .pagination, .pager').remove();
-    $('nav[aria-label*="breadcrumb"], nav[aria-label*="Breadcrumb"]').remove();
+    // Remove any hidden elements that might have survived
+    $('[style*="display:none"], [style*="display: none"]').remove();
+    $('.hidden, .sr-only, .visually-hidden').remove();
 
-    // Try to extract main content areas - collect ALL main content, not just first
-    let contentToConvert = '';
-    const contentParts: string[] = [];
+    // When working with Readability's output, we can directly use the HTML
+    // Readability has already extracted the main content for us
+    let contentToConvert = $.html();
     
-    // First, try to get ALL main elements (not just the first)
-    const mainElements = $('main');
-    if (mainElements.length > 0) {
-      mainElements.each((_, elem) => {
-        const html = $(elem).html();
-        if (html) contentParts.push(html);
-      });
-    }
-    
-    // Also get ALL article elements
-    const articleElements = $('article');
-    if (articleElements.length > 0) {
-      articleElements.each((_, elem) => {
-        const html = $(elem).html();
-        if (html) contentParts.push(html);
-      });
-    }
-    
-    // Look for common content containers if we don't have enough content yet
-    if (contentParts.length === 0 || contentParts.join('').length < 500) {
-      // Try various content selectors
-      const contentSelectors = [
-        '.content',
-        '.main-content',
-        '.post-content',
-        '.entry-content',
-        '.page-content',
-        '.article-content',
-        '.story-content',
-        '.blog-content',
-        '#content',
-        '#main',
-        '[role="main"]',
-        '.container main',
-        '.wrapper main',
-        'section.content',
-        'div.content-wrapper'
-      ];
-      
-      for (const selector of contentSelectors) {
-        const elements = $(selector);
-        if (elements.length > 0) {
-          elements.each((_, elem) => {
-            const html = $(elem).html();
-            if (html && html.length > 100) { // Only include substantial content
-              contentParts.push(html);
-            }
-          });
-        }
-      }
-    }
-    
-    // If we have collected content, use it
-    if (contentParts.length > 0) {
-      // Remove duplicates (in case of nested elements)
-      const uniqueParts = Array.from(new Set(contentParts));
-      contentToConvert = uniqueParts.join('\n\n');
-    } else {
-      // Fall back to body content after cleaning
-      $('body script, body style').remove(); // Extra cleanup for body
-      contentToConvert = $('body').html() || html;
+    // If for some reason the HTML is empty, use the original
+    if (!contentToConvert || contentToConvert.trim().length === 0) {
+      contentToConvert = html;
     }
 
     // Convert to markdown
