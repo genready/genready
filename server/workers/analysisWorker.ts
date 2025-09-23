@@ -205,8 +205,9 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
 
 /**
  * Extract readable content using Mozilla Readability
- * Same technology that powers Firefox Reader Mode
- * Returns both text and HTML content
+ * This is the single source of truth for all content extraction in the application
+ * Same technology that powers Firefox Reader Mode - the most reliable extraction method
+ * Returns both text and HTML content along with metadata
  */
 export async function extractReadableContent(html: string, url: string): Promise<{ 
   text: string; 
@@ -215,13 +216,32 @@ export async function extractReadableContent(html: string, url: string): Promise
   publishedDate: string | null;
   lastUpdatedDate: string | null;
 }> {
+  if (!html || html.trim().length === 0) {
+    console.warn('Empty HTML provided to extractReadableContent');
+    return {
+      text: '',
+      cleanedHtml: null,
+      author: null,
+      publishedDate: null,
+      lastUpdatedDate: null
+    };
+  }
+
   try {
     // Create a JSDOM document from the HTML
     const dom = new JSDOM(html, { url });
     const document = dom.window.document;
     
-    // Use Mozilla's Readability to extract the main article content
-    const reader = new Readability(document);
+    // Configure and use Mozilla's Readability to extract the main article content
+    // Readability is extremely robust and handles most edge cases automatically
+    const reader = new Readability(document, {
+      debug: false,
+      maxElemsToParse: 0, // No limit, parse everything
+      nbTopCandidates: 5, // Consider top 5 candidates for article content
+      charThreshold: 500, // Minimum content length threshold
+      classesToPreserve: ['caption', 'credit', 'author', 'byline', 'date', 'time']
+    });
+    
     const article = reader.parse();
     
     if (article && article.textContent) {
@@ -276,7 +296,7 @@ export async function extractReadableContent(html: string, url: string): Promise
         }
       }
       
-      // Build text content with title and author
+      // Build text content with metadata in a structured format
       let textWithMetadata = '';
       if (article.title) {
         textWithMetadata += `# ${article.title}\n\n`;
@@ -287,11 +307,17 @@ export async function extractReadableContent(html: string, url: string): Promise
       if (publishedDate) {
         textWithMetadata += `Published: ${publishedDate}\n\n`;
       }
+      if (lastUpdatedDate && lastUpdatedDate !== publishedDate) {
+        textWithMetadata += `Updated: ${lastUpdatedDate}\n\n`;
+      }
+      // Use Readability's extracted content directly - it's already optimized
       textWithMetadata += article.textContent;
       
-      // Build HTML content with title and author
+      // Build clean HTML content with metadata
+      // Readability already provides clean, semantic HTML
       let htmlWithMetadata = '';
       if (article.content) {
+        // Add metadata as semantic HTML elements
         if (article.title) {
           htmlWithMetadata += `<h1>${article.title}</h1>\n`;
         }
@@ -301,6 +327,10 @@ export async function extractReadableContent(html: string, url: string): Promise
         if (publishedDate) {
           htmlWithMetadata += `<p class="published-date">Published: ${publishedDate}</p>\n`;
         }
+        if (lastUpdatedDate && lastUpdatedDate !== publishedDate) {
+          htmlWithMetadata += `<p class="updated-date">Updated: ${lastUpdatedDate}</p>\n`;
+        }
+        // Readability's content is already cleaned of scripts, styles, and non-content elements
         htmlWithMetadata += article.content;
       }
       
@@ -314,11 +344,12 @@ export async function extractReadableContent(html: string, url: string): Promise
       };
     }
     
-    // Fallback: Return empty content when Readability fails to parse
-    // This is rare but can happen with severely malformed HTML
+    // Fallback: When Readability cannot parse (rare with severely malformed HTML)
+    // Use our basic extraction as a last resort to get some content
     console.log('Readability could not parse article, using fallback extraction');
+    const fallbackText = extractBasicContent(html);
     return {
-      text: extractBasicContent(html),
+      text: fallbackText || '',
       cleanedHtml: null,
       author: null,
       publishedDate: null,
