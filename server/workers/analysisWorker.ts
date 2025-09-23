@@ -12,8 +12,9 @@ const activeJobs = new Map<string, boolean>();
 
 /**
  * Convert HTML to markdown using Turndown
+ * Optimized to work with Readability's clean HTML output
  */
-async function convertHtmlToMarkdown(html: string): Promise<string> {
+export async function convertHtmlToMarkdown(html: string): Promise<string> {
   try {
     const turndownService = new TurndownService({
       headingStyle: 'atx',
@@ -207,7 +208,7 @@ async function convertHtmlToMarkdown(html: string): Promise<string> {
  * Same technology that powers Firefox Reader Mode
  * Returns both text and HTML content
  */
-async function extractReadableContent(html: string, url: string): Promise<{ 
+export async function extractReadableContent(html: string, url: string): Promise<{ 
   text: string; 
   cleanedHtml: string | null;
   author: string | null;
@@ -313,7 +314,9 @@ async function extractReadableContent(html: string, url: string): Promise<{
       };
     }
     
-    // Fallback to basic extraction if Readability fails
+    // Fallback: Return empty content when Readability fails to parse
+    // This is rare but can happen with severely malformed HTML
+    console.log('Readability could not parse article, using fallback extraction');
     return {
       text: extractBasicContent(html),
       cleanedHtml: null,
@@ -336,9 +339,10 @@ async function extractReadableContent(html: string, url: string): Promise<{
 }
 
 /**
- * Fallback basic content extraction
+ * Fallback basic content extraction when Readability fails
+ * Uses cheerio for lightweight HTML parsing
  */
-function extractBasicContent(html: string): string {
+export function extractBasicContent(html: string): string {
   const cheerio = require('cheerio');
   const $ = cheerio.load(html);
   
@@ -463,7 +467,7 @@ async function captureScreenshot(url: string): Promise<string | null> {
  * Remove all CSS classes, IDs, and style attributes from HTML
  * This provides a clean HTML structure without any styling information
  */
-async function removeCSSFromHTML(html: string): Promise<string> {
+export async function removeCSSFromHTML(html: string): Promise<string> {
   if (!html) return '';
   
   try {
@@ -509,7 +513,7 @@ async function removeCSSFromHTML(html: string): Promise<string> {
 /**
  * Enhanced text cleaning for readability analysis
  */
-function cleanTextContent(text: string): string {
+export function cleanTextContent(text: string): string {
   if (!text) return '';
   
   return text

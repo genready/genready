@@ -2,8 +2,7 @@ import * as cheerio from 'cheerio';
 import { analyzeSchemaMarkup } from './schemaService';
 import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis';
 import { fetchAuthorityScoresWithFallback, AuthorityScores } from './authorityService';
-import { Readability } from '@mozilla/readability';
-import { JSDOM } from 'jsdom';
+import { extractReadableContent, cleanTextContent } from '../workers/analysisWorker';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -112,14 +111,16 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
       title_tag_present: $('title').length > 0,
     };
     
-    // Use pre-extracted text if provided, otherwise extract it
+    // Use pre-extracted text if provided, otherwise extract it using Readability
     let textContent: string;
     if (preExtractedText) {
       textContent = preExtractedText;
       console.log('Using pre-extracted text for readability metrics');
     } else {
-      // Fallback to extracting if not provided
-      textContent = await extractMainContentWithReadability(html, url);
+      // Use the centralized Readability extraction from analysisWorker
+      console.log('Extracting text content using Mozilla Readability');
+      const extracted = await extractReadableContent(html, url);
+      textContent = extracted.text;
     }
     const readabilityMetrics = calculateReadabilityMetrics(textContent);
     
@@ -252,122 +253,8 @@ async function analyzeSitemap(url: string) {
   }
 }
 
-/**
- * Extract main readable content from HTML using Mozilla's Readability library
- * This is the same technology that powers Firefox's Reader Mode and provides
- * much better content extraction than manual DOM parsing
- * 
- * NOTE: This function is now only used as a fallback in performDeterministicAnalysis.
- * The main extraction happens in analysisWorker.ts using extractReadableContent.
- */
-async function extractMainContentWithReadability(html: string, url: string): Promise<string> {
-  try {
-    // Create a JSDOM document from the HTML
-    const dom = new JSDOM(html, { url });
-    const document = dom.window.document;
-    
-    // Use Mozilla's Readability to extract the main article content
-    const reader = new Readability(document);
-    const article = reader.parse();
-    
-    if (article && article.textContent) {
-      // Clean and return the extracted text content
-      return cleanTextContent(article.textContent);
-    }
-    
-    // Fallback to basic extraction if Readability fails
-    return extractBasicContent(html);
-    
-  } catch (error) {
-    console.warn('Readability extraction failed:', error);
-    // Fallback to basic extraction
-    return extractBasicContent(html);
-  }
-}
-
-/**
- * Fallback content extraction for cases where Readability fails
- */
-function extractBasicContent(html: string): string {
-  const $ = cheerio.load(html);
-  
-  // Remove scripts, styles, and other non-content elements
-  $('script, style, noscript, nav, header, footer, aside').remove();
-  $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
-  $('.advertisement, .ads, .social-share, .comments').remove();
-  
-  // Try semantic HTML5 elements first
-  let content = $('main').first();
-  if (content.length > 0 && content.text().trim().length > 300) {
-    return cleanTextContent(content.text());
-  }
-  
-  content = $('article').first();
-  if (content.length > 0 && content.text().trim().length > 300) {
-    return cleanTextContent(content.text());
-  }
-  
-  // Try common content selectors
-  const contentSelectors = ['.content', '.main-content', '.post-content', '.entry-content', '#content'];
-  for (const selector of contentSelectors) {
-    const elem = $(selector).first();
-    if (elem.length > 0 && elem.text().trim().length > 300) {
-      return cleanTextContent(elem.text());
-    }
-  }
-  
-  // Extract paragraphs as last resort
-  const paragraphs = $('p').map((_, el) => $(el).text().trim()).get();
-  const validParagraphs = paragraphs.filter(p => p.length > 30);
-  
-  if (validParagraphs.length > 0) {
-    return cleanTextContent(validParagraphs.join(' '));
-  }
-  
-  // Very last resort
-  return cleanTextContent($('body').text());
-}
-
-// Remove the Wikipedia-specific function since we want universal extraction
-
-/**
- * Enhanced text cleaning specifically designed for readability analysis
- * Removes technical artifacts while preserving all readable content
- */
-function cleanTextContent(text: string): string {
-  if (!text) return '';
-  
-  return text
-    // Decode HTML entities
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&[a-zA-Z0-9#]+;/g, ' ')
-    
-    // Remove URLs (they add noise to readability metrics)
-    .replace(/https?:\/\/[^\s]+/g, ' ')
-    .replace(/www\.[^\s]+/g, ' ')
-    
-    // Remove technical artifacts but preserve readable punctuation
-    .replace(/[{}[\]<>]/g, ' ')
-    .replace(/\|/g, ' ')
-    .replace(/_{2,}/g, ' ')
-    .replace(/-{3,}/g, ' ')
-    .replace(/={3,}/g, ' ')
-    
-    // Remove excessive punctuation but preserve sentence structure
-    .replace(/\.{3,}/g, '...')
-    .replace(/!{2,}/g, '!')
-    .replace(/\?{2,}/g, '?')
-    
-    // Clean up whitespace while preserving paragraph breaks
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n\s*\n/g, '\n\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
+// Content extraction functions have been moved to analysisWorker.ts
+// to centralize all content processing logic using Mozilla Readability
 
 function calculateReadabilityMetrics(text: string) {
   if (!text || text.trim().length === 0) {
