@@ -1145,7 +1145,7 @@ export default function Report() {
 
             {/* How AI sees your site */}
             {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
-              <Card className="mb-8">
+              <Card className="mb-8 mt-8">
                 <CardContent className="p-6">
                   <h3 className="text-lg font-semibold text-slate-900 mb-4">How AI sees your site</h3>
 
