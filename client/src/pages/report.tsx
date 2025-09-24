@@ -1249,7 +1249,7 @@ export default function Report() {
                             variant="outline" 
                             size="sm" 
                             className="flex items-center gap-1"
-                            onClick={() => window.open(`/api/report/${jobId}/markdown`, '_blank')}
+                            onClick={() => window.open(`/api/report/${jobId}/readability-markdown`, '_blank')}
                             data-testid="button-raw-markdown"
                           >
                             <ExternalLink className="h-4 w-4" />
