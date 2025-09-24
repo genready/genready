@@ -1165,171 +1165,117 @@ export default function Report() {
                     </div>
                   )}
 
-                  {/* Tabs for different content views */}
-                  <Tabs defaultValue="markdown" className="w-full">
-                    <TabsList className="grid w-full grid-cols-2">
-                      <TabsTrigger value="markdown" data-testid="tab-markdown">Markdown</TabsTrigger>
-                      <TabsTrigger value="html" data-testid="tab-html">Cleaned HTML</TabsTrigger>
-                    </TabsList>
-
-                    {/* Markdown Tab */}
-                    <TabsContent value="markdown" className="mt-4">
-                      {report.readabilityMarkdown ? (
-                        <div className="relative">
-                          <div className="relative bg-white border rounded-lg h-96 overflow-hidden">
-                            <div className="absolute inset-0 p-4">
-                              <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic opacity-30">
-                                <div dangerouslySetInnerHTML={{
-                                  __html: report.readabilityMarkdown
-                                    .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
-                                    .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
-                                    .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
-                                    .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
-                                    .replace(/^\*\*(.+?)\*\*/gm, '<strong>$1</strong>')
-                                    .replace(/^\*(.+?)\*/gm, '<em>$1</em>')
-                                    .replace(/^\* (.+)$/gm, '<li>$1</li>')
-                                    .replace(/^(\d+)\. (.+)$/gm, '<li>$1. $2</li>')
-                                    .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>')
-                                    .replace(/^> (.+)$/gm, '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>')
-                                    .replace(/\n\n/g, '</p><p className="text-slate-700 leading-relaxed mb-3">') // Add class to new paragraphs
-                                    .replace(/^(?!<[h|l|b|u|o])(.+)$/gm, '<p className="text-slate-700 leading-relaxed mb-3">$1</p>') // Add class to new paragraphs
-                                    .replace(/<p><\/p>/g, '') // Remove empty paragraphs
-                                    .replace(/<p>(<h[1-6]>)/g, '$1') // Merge paragraph with heading
-                                    .replace(/(<\/h[1-6]>)<\/p>/g, '$1') // Merge heading with paragraph
-                                    .replace(/<p>(<li>)/g, '<ul><li>$1') // Start ul tag correctly
-                                    .replace(/(<\/li>)<\/p>/g, '$1</ul>') // End ul tag correctly
-                                    .replace(/<\/ul><ul>/g, '') // Remove extra ul tags
-                                    .replace(/<p>(<blockquote>)/g, '$1') // Merge paragraph with blockquote
-                                    .replace(/(<\/blockquote>)<\/p>/g, '$1') // Merge blockquote with paragraph
-                                }} />
+                  {/* Markdown Content (no tabs) */}
+                  {report.readabilityMarkdown ? (
+                    <div className="relative">
+                      <div className="relative bg-white border rounded-lg h-96 overflow-hidden">
+                        <div className="absolute inset-0 p-4">
+                          <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic opacity-30">
+                            <div dangerouslySetInnerHTML={{
+                              __html: report.readabilityMarkdown
+                                .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
+                                .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
+                                .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
+                                .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
+                                .replace(/^\*\*(.+?)\*\*/gm, '<strong>$1</strong>')
+                                .replace(/^\*(.+?)\*/gm, '<em>$1</em>')
+                                .replace(/^\* (.+)$/gm, '<li>$1</li>')
+                                .replace(/^(\d+)\. (.+)$/gm, '<li>$1. $2</li>')
+                                .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>')
+                                .replace(/^> (.+)$/gm, '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>')
+                                .replace(/\n\n/g, '</p><p className="text-slate-700 leading-relaxed mb-3">') // Add class to new paragraphs
+                                .replace(/^(?!<[h|l|b|u|o])(.+)$/gm, '<p className="text-slate-700 leading-relaxed mb-3">$1</p>') // Add class to new paragraphs
+                                .replace(/<p><\/p>/g, '') // Remove empty paragraphs
+                                .replace(/<p>(<h[1-6]>)/g, '$1') // Merge paragraph with heading
+                                .replace(/(<\/h[1-6]>)<\/p>/g, '$1') // Merge heading with paragraph
+                                .replace(/<p>(<li>)/g, '<ul><li>$1') // Start ul tag correctly
+                                .replace(/(<\/li>)<\/p>/g, '$1</ul>') // End ul tag correctly
+                                .replace(/<\/ul><ul>/g, '') // Remove extra ul tags
+                                .replace(/<p>(<blockquote>)/g, '$1') // Merge paragraph with blockquote
+                                .replace(/(<\/blockquote>)<\/p>/g, '$1') // Merge blockquote with paragraph
+                            }} />
+                          </div>
+                        </div>
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <Dialog>
+                            <DialogTrigger asChild>
+                              <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-markdown">
+                                <Maximize2 className="h-5 w-5" />
+                                View Full
+                              </Button>
+                            </DialogTrigger>
+                            <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
+                              <DialogHeader>
+                                <DialogTitle>Markdown Content - Full View</DialogTitle>
+                              </DialogHeader>
+                              <div className="flex-1 overflow-y-auto bg-white border rounded-lg p-4 mt-4">
+                                <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic">
+                                  <div dangerouslySetInnerHTML={{
+                                    __html: report.readabilityMarkdown
+                                      .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
+                                      .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
+                                      .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
+                                      .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
+                                      .replace(/^\*\*(.+?)\*\*/gm, '<strong>$1</strong>')
+                                      .replace(/^\*(.+?)\*/gm, '<em>$1</em>')
+                                      .replace(/^\* (.+)$/gm, '<li>$1</li>')
+                                      .replace(/^(\d+)\. (.+)$/gm, '<li>$1. $2</li>')
+                                      .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>')
+                                      .replace(/^> (.+)$/gm, '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>')
+                                      .replace(/\n\n/g, '</p><p className="text-slate-700 leading-relaxed mb-3">') // Add class to new paragraphs
+                                      .replace(/^(?!<[h|l|b|u|o])(.+)$/gm, '<p className="text-slate-700 leading-relaxed mb-3">$1</p>') // Add class to new paragraphs
+                                      .replace(/<p><\/p>/g, '') // Remove empty paragraphs
+                                      .replace(/<p>(<h[1-6]>)/g, '$1') // Merge paragraph with heading
+                                      .replace(/(<\/h[1-6]>)<\/p>/g, '$1') // Merge heading with paragraph
+                                      .replace(/<p>(<li>)/g, '<ul><li>$1') // Start ul tag correctly
+                                      .replace(/(<\/li>)<\/p>/g, '$1</ul>') // End ul tag correctly
+                                      .replace(/<\/ul><ul>/g, '') // Remove extra ul tags
+                                      .replace(/<p>(<blockquote>)/g, '$1') // Merge paragraph with blockquote
+                                      .replace(/(<\/blockquote>)<\/p>/g, '$1') // Merge blockquote with paragraph
+                                  }} />
+                                </div>
                               </div>
-                            </div>
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <Dialog>
-                                <DialogTrigger asChild>
-                                  <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-markdown">
-                                    <Maximize2 className="h-5 w-5" />
-                                    View Full
-                                  </Button>
-                                </DialogTrigger>
-                                <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
-                                  <DialogHeader>
-                                    <DialogTitle>Markdown Content - Full View</DialogTitle>
-                                  </DialogHeader>
-                                  <div className="flex-1 overflow-y-auto bg-white border rounded-lg p-4 mt-4">
-                                    <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic">
-                                      <div dangerouslySetInnerHTML={{
-                                        __html: report.readabilityMarkdown
-                                          .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
-                                          .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
-                                          .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
-                                          .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
-                                          .replace(/^\*\*(.+?)\*\*/gm, '<strong>$1</strong>')
-                                          .replace(/^\*(.+?)\*/gm, '<em>$1</em>')
-                                          .replace(/^\* (.+)$/gm, '<li>$1</li>')
-                                          .replace(/^(\d+)\. (.+)$/gm, '<li>$1. $2</li>')
-                                          .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>')
-                                          .replace(/^> (.+)$/gm, '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>')
-                                          .replace(/\n\n/g, '</p><p className="text-slate-700 leading-relaxed mb-3">') // Add class to new paragraphs
-                                          .replace(/^(?!<[h|l|b|u|o])(.+)$/gm, '<p className="text-slate-700 leading-relaxed mb-3">$1</p>') // Add class to new paragraphs
-                                          .replace(/<p><\/p>/g, '') // Remove empty paragraphs
-                                          .replace(/<p>(<h[1-6]>)/g, '$1') // Merge paragraph with heading
-                                          .replace(/(<\/h[1-6]>)<\/p>/g, '$1') // Merge heading with paragraph
-                                          .replace(/<p>(<li>)/g, '<ul><li>$1') // Start ul tag correctly
-                                          .replace(/(<\/li>)<\/p>/g, '$1</ul>') // End ul tag correctly
-                                          .replace(/<\/ul><ul>/g, '') // Remove extra ul tags
-                                          .replace(/<p>(<blockquote>)/g, '$1') // Merge paragraph with blockquote
-                                          .replace(/(<\/blockquote>)<\/p>/g, '$1') // Merge blockquote with paragraph
-                                      }} />
-                                    </div>
-                                  </div>
-                                </DialogContent>
-                              </Dialog>
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between mt-3">
-                            <p className="text-sm text-slate-600">
-                              Markdown formatting applied • Structured content view
-                            </p>
-                            <div className="flex gap-2">
-                              {/* Open in New Window Link */}
-                              <Button 
-                                variant="outline" 
-                                size="sm" 
-                                className="flex items-center gap-1"
-                                onClick={() => window.open(`/api/report/${jobId}/markdown`, '_blank')}
-                                data-testid="button-raw-markdown"
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                                View in new tab
-                              </Button>
-                            </div>
-                          </div>
+                            </DialogContent>
+                          </Dialog>
                         </div>
-                      ) : (
-                        <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
-                          Markdown content not available
+                      </div>
+                      <div className="flex items-center justify-between mt-3">
+                        <p className="text-sm text-slate-600">
+                          Markdown formatting applied • Structured content view
+                        </p>
+                        <div className="flex gap-2">
+                          {/* Open Markdown in New Window Link */}
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="flex items-center gap-1"
+                            onClick={() => window.open(`/api/report/${jobId}/markdown`, '_blank')}
+                            data-testid="button-raw-markdown"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                            View Markdown
+                          </Button>
+                          {/* Open Cleaned HTML in New Window Link */}
+                          {report.cleanedHtml && (
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="flex items-center gap-1"
+                              onClick={() => window.open(`/api/report/${jobId}/cleaned-html`, '_blank')}
+                              data-testid="button-raw-html"
+                            >
+                              <ExternalLink className="h-4 w-4" />
+                              View HTML
+                            </Button>
+                          )}
                         </div>
-                      )}
-                    </TabsContent>
-
-                    {/* Cleaned HTML Tab */}
-                    <TabsContent value="html" className="mt-4">
-                      {report.cleanedHtml ? (
-                        <div className="relative">
-                          <div className="relative bg-slate-50 rounded-lg h-96 overflow-hidden">
-                            <div className="absolute inset-0 p-4">
-                              <pre className="whitespace-pre-wrap text-xs text-slate-600 font-mono opacity-30">
-                                {report.cleanedHtml.substring(0, 1000)}...
-                              </pre>
-                            </div>
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <Dialog>
-                                <DialogTrigger asChild>
-                                  <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-html">
-                                    <Maximize2 className="h-5 w-5" />
-                                    View Full
-                                  </Button>
-                                </DialogTrigger>
-                                <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
-                                  <DialogHeader>
-                                    <DialogTitle>Cleaned HTML Content - Full View</DialogTitle>
-                                  </DialogHeader>
-                                  <div className="flex-1 overflow-y-auto bg-slate-50 rounded-lg p-4 mt-4">
-                                    <pre className="whitespace-pre-wrap text-xs text-slate-600 font-mono">
-                                      {report.cleanedHtml}
-                                    </pre>
-                                  </div>
-                                </DialogContent>
-                              </Dialog>
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between mt-3">
-                            <p className="text-sm text-slate-600">
-                              Cleaned HTML structure • Raw semantic markup
-                            </p>
-                            <div className="flex gap-2">
-                              {/* Open in New Window Link */}
-                              <Button 
-                                variant="outline" 
-                                size="sm" 
-                                className="flex items-center gap-1"
-                                onClick={() => window.open(`/api/report/${jobId}/cleaned-html`, '_blank')}
-                                data-testid="button-raw-html"
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                                View in new tab
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
-                          Cleaned HTML content not available
-                        </div>
-                      )}
-                    </TabsContent>
-                  </Tabs>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
+                      Markdown content not available
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             )}
