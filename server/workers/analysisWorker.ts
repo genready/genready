@@ -523,7 +523,63 @@ async function extractQuotesFromHTML(cleanedHtml: string): Promise<Array<{text: 
       }
     });
     
-    // 3. Extract quotes from paragraphs using regex patterns
+    // 3. Extract from elements with class or id containing "quote"
+    $('[class*="quote"], [id*="quote"]').each((_: number, elem: any) => {
+      const quoteText = $(elem).text().trim();
+      if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
+        seen.add(quoteText);
+        
+        // Try to find attribution within the element or nearby
+        let attribution = '';
+        
+        // Look for attribution within the element (common patterns)
+        const internalCite = $(elem).find('cite, .author, .attribution, [class*="author"], [class*="attribution"]').first();
+        if (internalCite.length > 0) {
+          attribution = internalCite.text().trim();
+        }
+        
+        // If no internal attribution, look for patterns in the text itself
+        if (!attribution) {
+          const textLines = quoteText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+          if (textLines.length > 1) {
+            const lastLine = textLines[textLines.length - 1];
+            // Check if last line looks like attribution (starts with dash or common attribution words)
+            if (lastLine.match(/^[-—–]\s*.+/) || lastLine.match(/^(by|author|source):\s*.+/i)) {
+              attribution = lastLine.replace(/^[-—–]\s*/, '').replace(/^(by|author|source):\s*/i, '').trim();
+              // Remove attribution from quote text
+              const quoteWithoutAttribution = textLines.slice(0, -1).join(' ').trim();
+              if (quoteWithoutAttribution.length > 20) {
+                quotes.push({
+                  text: quoteWithoutAttribution,
+                  context: $(elem).parent().text().trim().slice(0, 200),
+                  attribution: attribution
+                });
+                return; // Skip the full text version below
+              }
+            }
+          }
+        }
+        
+        // Look for attribution in sibling elements
+        if (!attribution) {
+          const nextElem = $(elem).next();
+          if (nextElem.is('cite, figcaption, .author, .attribution') || nextElem.text().match(/^[-—–]\s*.+/)) {
+            attribution = nextElem.text().replace(/^[-—–]\s*/, '').trim();
+          }
+        }
+        
+        // Get surrounding context from parent
+        const context = $(elem).parent().text().trim().slice(0, 200);
+        
+        quotes.push({
+          text: quoteText,
+          context: context,
+          attribution: attribution || undefined
+        });
+      }
+    });
+    
+    // 4. Extract quotes from paragraphs using regex patterns
     const paragraphs = $('p').toArray();
     const quotePatterns = [
       // Double quotes
@@ -580,7 +636,7 @@ async function extractQuotesFromHTML(cleanedHtml: string): Promise<Array<{text: 
       }
     }
     
-    // 4. Look for testimonial patterns
+    // 5. Look for testimonial patterns
     const testimonialPatterns = [
       /[""]([^""]{30,500})[""][\s\n]*[-—–]\s*([A-Za-z\s,]+)/g,
       /([A-Z][^:]{2,50}):\s*[""]([^""]{30,500})[""]]/g
