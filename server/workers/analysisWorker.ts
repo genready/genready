@@ -385,38 +385,45 @@ async function captureScreenshot(url: string): Promise<string | null> {
  * This provides a clean HTML structure without any styling information
  */
 export async function removeCSSFromHTML(html: string): Promise<string> {
-  if (!html) return '';
+  if (!html || html.trim().length === 0) return '';
   
   try {
     const cheerio = await import('cheerio');
-    const $ = cheerio.load(html);
-    
-    // Remove all class attributes
-    $('[class]').removeAttr('class');
-    
-    // Remove all id attributes (often used for styling)
-    $('[id]').removeAttr('id');
-    
-    // Remove all style attributes
-    $('[style]').removeAttr('style');
-    
-    // Remove all data attributes (often used by JavaScript/CSS frameworks)
-    $('*').each((_: number, elem: any) => {
-      const attributes = elem.attribs;
-      if (attributes) {
-        Object.keys(attributes).forEach(attr => {
-          if (attr.startsWith('data-')) {
-            $(elem).removeAttr(attr);
-          }
-        });
-      }
+    const $ = cheerio.load(html, {
+      // Optimize cheerio loading for performance
+      xmlMode: false,
+      decodeEntities: false,
+      lowerCaseAttributeNames: false
     });
     
-    // Remove <style> tags completely
-    $('style').remove();
+    // Remove style and link elements first (most efficient)
+    $('style, link[rel="stylesheet"]').remove();
     
-    // Remove <link> tags that reference stylesheets
-    $('link[rel="stylesheet"]').remove();
+    // Process all elements in a single traversal for maximum efficiency
+    $('*').each((_: number, elem: any) => {
+      const attributes = elem.attribs;
+      if (!attributes) return;
+      
+      // Get all attribute names once
+      const attrNames = Object.keys(attributes);
+      if (attrNames.length === 0) return;
+      
+      // Build array of attributes to remove in a single pass
+      const attrsToRemove: string[] = [];
+      
+      for (const attr of attrNames) {
+        // Check for CSS-related attributes
+        if (attr === 'class' || attr === 'id' || attr === 'style' || attr.startsWith('data-')) {
+          attrsToRemove.push(attr);
+        }
+      }
+      
+      // Remove all identified attributes at once
+      if (attrsToRemove.length > 0) {
+        const $elem = $(elem);
+        attrsToRemove.forEach(attr => $elem.removeAttr(attr));
+      }
+    });
     
     // Get the cleaned HTML
     return $.html();
