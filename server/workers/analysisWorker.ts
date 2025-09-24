@@ -123,8 +123,8 @@ export async function extractReadableContent(html: string, url: string): Promise
     const reader = new Readability(document, {
       debug: false,
       maxElemsToParse: 0, // No limit, parse everything
-      nbTopCandidates: 5, // Consider top 5 candidates for article content
-      charThreshold: 500, // Minimum content length threshold
+      nbTopCandidates: 20, // Consider top 5 candidates for article content
+      charThreshold: 300, // Minimum content length threshold
       classesToPreserve: ['caption', 'credit', 'author', 'byline', 'date', 'time']
     });
     
