@@ -1166,69 +1166,11 @@ export default function Report() {
                   )}
 
                   {/* Tabs for different content views */}
-                  <Tabs defaultValue="plain-text" className="w-full">
-                    <TabsList className="grid w-full grid-cols-3">
-                      <TabsTrigger value="plain-text" data-testid="tab-plain-text">Plain Text</TabsTrigger>
+                  <Tabs defaultValue="markdown" className="w-full">
+                    <TabsList className="grid w-full grid-cols-2">
                       <TabsTrigger value="markdown" data-testid="tab-markdown">Markdown</TabsTrigger>
                       <TabsTrigger value="html" data-testid="tab-html">Cleaned HTML</TabsTrigger>
                     </TabsList>
-
-                    {/* Plain Text Tab */}
-                    <TabsContent value="plain-text" className="mt-4">
-                      {report.extractedText ? (
-                        <div className="relative">
-                          <div className="relative bg-slate-50 rounded-lg h-96 overflow-hidden">
-                            <div className="absolute inset-0 p-4">
-                              <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700 opacity-30" data-testid="content-plain-text">
-                                {report.extractedText.substring(0, 500)}...
-                              </pre>
-                            </div>
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <Dialog>
-                                <DialogTrigger asChild>
-                                  <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-plain-text">
-                                    <Maximize2 className="h-5 w-5" />
-                                    View Full
-                                  </Button>
-                                </DialogTrigger>
-                                <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
-                                  <DialogHeader>
-                                    <DialogTitle>Plain Text Content - Full View</DialogTitle>
-                                  </DialogHeader>
-                                  <div className="flex-1 overflow-y-auto bg-slate-50 rounded-lg p-4 mt-4">
-                                    <pre className="whitespace-pre-wrap text-sm font-mono text-slate-700">
-                                      {report.extractedText}
-                                    </pre>
-                                  </div>
-                                </DialogContent>
-                              </Dialog>
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between mt-3">
-                            <p className="text-sm text-slate-600">
-                              {report.extractedText.trim().split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words • Plain text extraction
-                            </p>
-                            <div className="flex gap-2">
-                              {/* Open in New Window Link */}
-                              <Button 
-                                variant="outline" 
-                                size="sm" 
-                                className="flex items-center gap-1"
-                                onClick={() => window.open(`/api/report/${jobId}/extracted-text`, '_blank')}
-                                data-testid="button-raw-plain-text"
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                                View in new tab
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
-                          Plain text content not available
-                        </div>
-                      )}
-                    </TabsContent>
 
                     {/* Markdown Tab */}
                     <TabsContent value="markdown" className="mt-4">
