@@ -767,34 +767,62 @@ export default function Report() {
             month: "long",
             day: "numeric",
           });
-          if (daysDiff <= 90) {
+          
+          // 0-30 days: Fresh
+          if (daysDiff <= 30) {
             return {
               status: "excellent",
-              message: `Content is very fresh (updated ${daysDiff} days ago on ${formattedDate}).`,
+              message: `Content is fresh (updated ${daysDiff} days ago on ${formattedDate}).`,
               recommendation:
-                "Excellent content freshness. Continue regular updates to maintain relevance.",
-              impact: "Fresh content gets priority in AI search results.",
+                "Excellent freshness! Continue regular updates to maintain this status.",
+              impact: "Fresh content gets highest priority in AI search results.",
             };
-          } else if (daysDiff <= 365) {
+          } 
+          // 31-90 days: Recent
+          else if (daysDiff <= 90) {
+            return {
+              status: "excellent",
+              message: `Content is recent (updated ${daysDiff} days ago on ${formattedDate}).`,
+              recommendation:
+                "Good content freshness. Regular updates will help maintain AI visibility.",
+              impact: "Recent content performs well in AI search results.",
+            };
+          } 
+          // 91-180 days: Fairly Recent
+          else if (daysDiff <= 180) {
             return {
               status: "good",
-              message: `Content updated ${Math.floor(daysDiff / 30)} months ago (${formattedDate}).`,
+              message: `Content is fairly recent (updated ${daysDiff} days ago on ${formattedDate}).`,
               recommendation:
-                "Content is reasonably fresh. Consider updating if new information is available.",
-              impact: "Recent content maintains good AI visibility.",
+                "Content is still relevant. Consider updating if new information is available.",
+              impact: "Fairly recent content maintains good AI visibility.",
             };
-          } else if (daysDiff <= 730) {
+          } 
+          // 181-365 days: Slightly Aged
+          else if (daysDiff <= 365) {
+            return {
+              status: "good",
+              message: `Content is slightly aged (last updated ${formattedDate}).`,
+              recommendation:
+                "Content is approaching one year old. Update soon to maintain relevance.",
+              impact: "Slightly aged content may start losing AI search priority.",
+            };
+          } 
+          // 1-2 years: Aging
+          else if (daysDiff <= 730) {
             return {
               status: "warning",
-              message: `Content is ${Math.floor(daysDiff / 365)} year${daysDiff >= 730 ? "s" : ""} old (last updated ${formattedDate}).`,
+              message: `Content is aging (last updated ${formattedDate}).`,
               recommendation:
-                "Content is aging. Update with current information to improve AI relevance.",
-              impact: "Older content may be deprioritized by AI systems.",
+                "Content needs updating. Add current information to improve AI relevance.",
+              impact: "Aging content is deprioritized by AI systems.",
             };
-          } else {
+          } 
+          // 2+ years: Outdated
+          else {
             return {
               status: "critical",
-              message: `Content is over ${Math.floor(daysDiff / 365)} years old (last updated ${formattedDate}).`,
+              message: `Content is outdated (last updated ${formattedDate}).`,
               recommendation:
                 "Content is severely outdated. Major update needed for AI consideration.",
               impact: "Outdated content rarely appears in AI results.",
