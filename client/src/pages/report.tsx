@@ -769,13 +769,12 @@ export default function Report() {
           });
           
           const label = lastUpdatedDate ? "Last Updated:" : "Last Created:";
-          const action = lastUpdatedDate ? "updated" : "created";
           
           // 0-30 days: Fresh
           if (daysDiff <= 30) {
             return {
               status: "excellent",
-              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Excellent freshness! Continue regular updates to maintain this status.",
               impact: "Fresh content gets highest priority in AI search results.",
@@ -785,7 +784,7 @@ export default function Report() {
           else if (daysDiff <= 90) {
             return {
               status: "excellent",
-              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Good content freshness. Regular updates will help maintain AI visibility.",
               impact: "Recent content performs well in AI search results.",
@@ -795,7 +794,7 @@ export default function Report() {
           else if (daysDiff <= 180) {
             return {
               status: "good",
-              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Content is still relevant. Consider updating if new information is available.",
               impact: "Fairly recent content maintains good AI visibility.",
@@ -805,7 +804,7 @@ export default function Report() {
           else if (daysDiff <= 365) {
             return {
               status: "good",
-              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Content is approaching one year old. Update soon to maintain relevance.",
               impact: "Slightly aged content may start losing AI search priority.",
@@ -815,7 +814,7 @@ export default function Report() {
           else if (daysDiff <= 730) {
             return {
               status: "warning",
-              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Content needs updating. Add current information to improve AI relevance.",
               impact: "Aging content is deprioritized by AI systems.",
@@ -825,7 +824,7 @@ export default function Report() {
           else {
             return {
               status: "critical",
-              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Content is severely outdated. Major update needed for AI consideration.",
               impact: "Outdated content rarely appears in AI results.",
