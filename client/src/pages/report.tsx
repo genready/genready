@@ -16,9 +16,22 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Search, Eye, User, Shield, ExternalLink, Maximize2 } from "lucide-react";
+import {
+  Search,
+  Eye,
+  User,
+  Shield,
+  ExternalLink,
+  Maximize2,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -37,9 +50,11 @@ const contentMetrics: ContentMetric[] = [
   {
     name: "Word Count",
     description: "Optimal content length for comprehensive coverage",
-    weight: 0.20,
+    weight: 0.2,
     calculate: (report) => {
-      const wordCount = (report.deterministicData as any)?.helpful_content_signals?.word_count || 0;
+      const wordCount =
+        (report.deterministicData as any)?.helpful_content_signals
+          ?.word_count || 0;
 
       // Score based on word count ranges optimized for AI readiness
       if (wordCount === 0) return 0;
@@ -48,7 +63,7 @@ const contentMetrics: ContentMetric[] = [
       if (wordCount < 1500) return 6 + (wordCount - 600) / 300; // Ideal range
       if (wordCount < 3000) return 9 + (wordCount - 1500) / 1500; // Long content
       return Math.max(8, 10 - (wordCount - 3000) / 2000); // Very long content (diminishing returns)
-    }
+    },
   },
   {
     name: "Statistics",
@@ -59,9 +74,12 @@ const contentMetrics: ContentMetric[] = [
         const statsData = report.aiPromptResults?.stats?.result;
         if (!statsData) return 0;
 
-        const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
+        const parsed =
+          typeof statsData === "string" ? JSON.parse(statsData) : statsData;
         // Handle both formats: array directly or object with statistics array
-        const statistics = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
+        const statistics = Array.isArray(parsed)
+          ? parsed
+          : parsed.statistics || [];
         const count = statistics.length;
 
         // Enhanced scoring with higher value for fewer statistics
@@ -78,10 +96,10 @@ const contentMetrics: ContentMetric[] = [
         if (count <= 20) return 9.4 + (count - 10) * 0.04; // 9.4 to 9.8
         return Math.min(10, 9.8 + (count - 20) * 0.01); // 9.8 to 10
       } catch (e) {
-        console.error('Error calculating statistics score:', e);
+        console.error("Error calculating statistics score:", e);
         return 0;
       }
-    }
+    },
   },
   {
     name: "Quotes",
@@ -92,9 +110,10 @@ const contentMetrics: ContentMetric[] = [
         const quotesData = report.aiPromptResults?.quotes?.result;
         if (!quotesData) return 0;
 
-        const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
+        const parsed =
+          typeof quotesData === "string" ? JSON.parse(quotesData) : quotesData;
         // Handle both formats: array directly or object with quotes array
-        const quotes = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
+        const quotes = Array.isArray(parsed) ? parsed : parsed.quotes || [];
         const count = quotes.length;
 
         // Enhanced scoring with higher value for fewer quotes
@@ -111,20 +130,27 @@ const contentMetrics: ContentMetric[] = [
         if (count <= 15) return 9.25 + (count - 8) * 0.08; // 9.25 to 9.81
         return Math.min(10, 9.81 + (count - 15) * 0.02); // 9.81 to 10
       } catch (e) {
-        console.error('Error calculating quotes score:', e);
+        console.error("Error calculating quotes score:", e);
         return 0;
       }
-    }
+    },
   },
   {
     name: "Author",
     description: "Author information and credibility signals",
     weight: 0.15,
     calculate: (report) => {
-      const hasAuthor = report.contentAuthor && report.contentAuthor.trim().length > 0;
-      const authorBio = report.deterministicData?.authoritativeness_signals?.author_bio_present || false;
-      const contactInfo = report.deterministicData?.authoritativeness_signals?.contact_info_present || false;
-      const socialLinks = report.deterministicData?.authoritativeness_signals?.social_media_links || 0;
+      const hasAuthor =
+        report.contentAuthor && report.contentAuthor.trim().length > 0;
+      const authorBio =
+        report.deterministicData?.authoritativeness_signals
+          ?.author_bio_present || false;
+      const contactInfo =
+        report.deterministicData?.authoritativeness_signals
+          ?.contact_info_present || false;
+      const socialLinks =
+        report.deterministicData?.authoritativeness_signals
+          ?.social_media_links || 0;
 
       let score = 0;
       if (hasAuthor) score += 4; // Having an author name is important
@@ -133,7 +159,7 @@ const contentMetrics: ContentMetric[] = [
       if (socialLinks > 0) score += 1; // Social media presence
 
       return Math.min(10, score);
-    }
+    },
   },
   {
     name: "Freshness",
@@ -176,7 +202,9 @@ const contentMetrics: ContentMetric[] = [
 
       try {
         const now = new Date();
-        const daysDiff = Math.floor((now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24));
+        const daysDiff = Math.floor(
+          (now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24),
+        );
 
         // Enhanced scoring based on user requirements
         if (daysDiff < 0) return 0; // Future date, likely an error
@@ -190,18 +218,20 @@ const contentMetrics: ContentMetric[] = [
       } catch {
         return 0; // Invalid date format
       }
-    }
-  }
+    },
+  },
   // Future metrics can be added here:
   // { name: "Answerable Questions", weight: 0.10, calculate: (report) => {...} }
 ];
 
-const calculateDetailedContentScore = (report: any): { overall: number; breakdown: Record<string, number> } => {
+const calculateDetailedContentScore = (
+  report: any,
+): { overall: number; breakdown: Record<string, number> } => {
   const breakdown: Record<string, number> = {};
   let weightedSum = 0;
   let totalWeight = 0;
 
-  contentMetrics.forEach(metric => {
+  contentMetrics.forEach((metric) => {
     const score = metric.calculate(report);
     breakdown[metric.name] = score;
     weightedSum += score * metric.weight;
@@ -229,21 +259,31 @@ export const calculateToneAudienceAlignment = (report: any): number => {
   if (!toneAnalysis?.result) return 1.0; // Neutral multiplier if no tone analysis
 
   try {
-    const parsedToneData = typeof toneAnalysis.result === 'string' 
-      ? JSON.parse(toneAnalysis.result) 
-      : toneAnalysis.result;
+    const parsedToneData =
+      typeof toneAnalysis.result === "string"
+        ? JSON.parse(toneAnalysis.result)
+        : toneAnalysis.result;
 
     const toneData = parsedToneData.audience_tone_analysis || parsedToneData;
-    const suitability = toneData?.suitability_assessment?.toLowerCase() || '';
+    const suitability = toneData?.suitability_assessment?.toLowerCase() || "";
 
     // Apply tone-audience alignment multiplier based on suitability assessment
-    if (suitability.includes('excellent') || suitability.includes('perfect')) {
+    if (suitability.includes("excellent") || suitability.includes("perfect")) {
       return 1.2; // 20% boost for excellent tone-audience match
-    } else if (suitability.includes('good') || suitability.includes('suitable')) {
+    } else if (
+      suitability.includes("good") ||
+      suitability.includes("suitable")
+    ) {
       return 1.1; // 10% boost for good match
-    } else if (suitability.includes('fair') || suitability.includes('moderate')) {
+    } else if (
+      suitability.includes("fair") ||
+      suitability.includes("moderate")
+    ) {
       return 1.0; // Neutral for fair match
-    } else if (suitability.includes('poor') || suitability.includes('mismatch')) {
+    } else if (
+      suitability.includes("poor") ||
+      suitability.includes("mismatch")
+    ) {
       return 0.85; // 15% penalty for poor tone-audience match
     }
 
@@ -264,8 +304,7 @@ const calculateStructuralScore = (data: any): number => {
 
   // Heading hierarchy (25 points)
   maxScore += 25;
-  if (data.structural_analysis.heading_structure?.proper_hierarchy)
-    score += 25;
+  if (data.structural_analysis.heading_structure?.proper_hierarchy) score += 25;
 
   // Alt text coverage (25 points)
   maxScore += 25;
@@ -346,34 +385,44 @@ export const calculateReadabilityScore = (data: any, report: any): number => {
 };
 
 const calculateTotalAIReadinessScore = (report: any): number => {
-  const crawlabilityAnalysis = (report.deterministicData as any)?.crawlability_analysis;
+  const crawlabilityAnalysis = (report.deterministicData as any)
+    ?.crawlability_analysis;
   const crawlability = crawlabilityAnalysis?.overallScore || 0;
-  const readability = calculateReadabilityScore(report.deterministicData, report) * 10; // Scale to 0-100
+  const readability =
+    calculateReadabilityScore(report.deterministicData, report) * 10; // Scale to 0-100
 
   // Use the new detailed content scoring
   const contentScore = calculateDetailedContentScore(report).overall * 10;
 
   // Check if HTTPS is NOT implemented (only penalize if explicitly failed)
-  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === 'Fail';
+  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === "Fail";
 
   // Check if LLM bots are explicitly blocked in robots.txt or llm.txt
   // Only check blockedGenerativeAgents array, not the overall robots status
-  const robotsBlocked = (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length || 0) > 0;
-  const llmTxtBlocked = crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
+  const robotsBlocked =
+    (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length ||
+      0) > 0;
+  const llmTxtBlocked =
+    crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
 
   // If HTTPS is explicitly not implemented OR LLMs are explicitly blocked, significantly reduce the score
   if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
     // Apply heavy penalty - reduce total score by 70%
-    const baseScore = (contentScore * 0.75) + (readability * 0.15) + (crawlability * 0.10);
+    const baseScore =
+      contentScore * 0.75 + readability * 0.15 + crawlability * 0.1;
     return Math.round(baseScore * 0.3); // Apply 70% penalty
   }
 
   // If LLMs can access and crawl the page, use the optimized weights
   // Content Analysis 75%, Readability 15%, Crawlability 10%
-  return Math.round((contentScore * 0.75) + (readability * 0.15) + (crawlability * 0.10));
+  return Math.round(
+    contentScore * 0.75 + readability * 0.15 + crawlability * 0.1,
+  );
 };
 
-const getReadinessDescription = (score: number): { text: string; color: string } => {
+const getReadinessDescription = (
+  score: number,
+): { text: string; color: string } => {
   if (score >= 80) return { text: "Pass", color: "text-emerald-600" };
   if (score >= 60) return { text: "Fair", color: "text-amber-600" };
   if (score >= 40) return { text: "Poor", color: "text-orange-600" };
@@ -384,18 +433,28 @@ export default function Report() {
   const { jobId } = useParams();
   const [urlInput, setUrlInput] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [aiPromptPositions, setAiPromptPositions] = useState<Record<string, string>>({});
+  const [aiPromptPositions, setAiPromptPositions] = useState<
+    Record<string, string>
+  >({});
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin } = useAuth();
 
-  const { data: report, isLoading, refetch } = useQuery({
+  const {
+    data: report,
+    isLoading,
+    refetch,
+  } = useQuery({
     queryKey: ["/api/report", jobId],
     queryFn: () => getAnalysisReport(jobId!),
     enabled: !!jobId,
     refetchInterval: (data) => {
       // Poll every 3 seconds if still processing
-      return (data && ((data as any).status === "complete" || (data as any).status === "failed")) ? false : 3000;
+      return data &&
+        ((data as any).status === "complete" ||
+          (data as any).status === "failed")
+        ? false
+        : 3000;
     },
   });
 
@@ -409,7 +468,7 @@ export default function Report() {
   // Mutation to save AI prompt positions
   const updatePositions = useMutation({
     mutationFn: async (positions: Record<string, string>) => {
-      return apiRequest(`/api/report/${jobId}/positions`, 'PATCH', positions);
+      return apiRequest(`/api/report/${jobId}/positions`, "PATCH", positions);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/report", jobId] });
@@ -445,8 +504,11 @@ export default function Report() {
     }
 
     let processedUrl = url.trim();
-    if (!processedUrl.startsWith('http://') && !processedUrl.startsWith('https://')) {
-      processedUrl = 'https://' + processedUrl;
+    if (
+      !processedUrl.startsWith("http://") &&
+      !processedUrl.startsWith("https://")
+    ) {
+      processedUrl = "https://" + processedUrl;
     }
 
     try {
@@ -506,8 +568,11 @@ export default function Report() {
     if (!report?.aiPromptResults) return null;
 
     // Filter prompts that should be shown at this position
-    const promptsForPosition = Object.entries(report.aiPromptResults as Record<string, any>)
-      .filter(([name]) => (aiPromptPositions[name] || 'after-scores') === position);
+    const promptsForPosition = Object.entries(
+      report.aiPromptResults as Record<string, any>,
+    ).filter(
+      ([name]) => (aiPromptPositions[name] || "after-scores") === position,
+    );
 
     if (promptsForPosition.length === 0) return null;
 
@@ -515,9 +580,7 @@ export default function Report() {
 
     return (
       <div className="mb-8">
-        <AIPromptResults 
-          results={filteredResults}
-        />
+        <AIPromptResults results={filteredResults} />
       </div>
     );
   };
@@ -525,17 +588,24 @@ export default function Report() {
   // Helper function to render Content section with specific AI insights
   const renderContentSection = () => {
     const contentScoreData = calculateDetailedContentScore(report);
-    const contentPrompts = ['semantic_summary', 'quotes', 'stats'];
-    const aiResults = report?.aiPromptResults as Record<string, any> || {};
-    const wordCount = (report.deterministicData as any)?.helpful_content_signals?.word_count || 0;
+    const contentPrompts = ["semantic_summary", "quotes", "stats"];
+    const aiResults = (report?.aiPromptResults as Record<string, any>) || {};
+    const wordCount =
+      (report.deterministicData as any)?.helpful_content_signals?.word_count ||
+      0;
 
     // Filter to only show content-related prompts that have results
-    const availableContentPrompts = contentPrompts.filter(promptName => 
-      aiResults[promptName]?.result || aiResults[promptName]?.error
+    const availableContentPrompts = contentPrompts.filter(
+      (promptName) =>
+        aiResults[promptName]?.result || aiResults[promptName]?.error,
     );
 
     // Helper function to get metric feedback
-    const getMetricFeedback = (metricName: string, score: number, count?: number | null) => {
+    const getMetricFeedback = (
+      metricName: string,
+      score: number,
+      count?: number | null,
+    ) => {
       const percentage = score * 10;
 
       if (metricName === "Word Count") {
@@ -543,36 +613,42 @@ export default function Report() {
           return {
             status: "critical",
             message: `Your page has ${wordCount} words, which is significantly below the recommended minimum of 600-1500 words.`,
-            recommendation: "AI search engines favor comprehensive content. Consider expanding your content to at least 600 words to improve discoverability.",
-            impact: "Low word count severely decreases chances of AI web result inclusion."
+            recommendation:
+              "AI search engines favor comprehensive content. Consider expanding your content to at least 600 words to improve discoverability.",
+            impact:
+              "Low word count severely decreases chances of AI web result inclusion.",
           };
         } else if (wordCount < 600) {
           return {
             status: "warning",
             message: `Your page has ${wordCount} words, which is below the optimal range.`,
-            recommendation: "Aim for 600-1500 words for better AI search visibility. Add more detailed explanations, examples, or related information.",
-            impact: "Moderate word count may limit AI search inclusion."
+            recommendation:
+              "Aim for 600-1500 words for better AI search visibility. Add more detailed explanations, examples, or related information.",
+            impact: "Moderate word count may limit AI search inclusion.",
           };
         } else if (wordCount <= 1500) {
           return {
             status: "good",
             message: `Your page has ${wordCount} words, which is within the optimal range.`,
-            recommendation: "Your content length is ideal for AI search engines. Maintain this comprehensive coverage.",
-            impact: "Optimal length maximizes AI search visibility."
+            recommendation:
+              "Your content length is ideal for AI search engines. Maintain this comprehensive coverage.",
+            impact: "Optimal length maximizes AI search visibility.",
           };
         } else if (wordCount <= 3000) {
           return {
             status: "good",
             message: `Your page has ${wordCount} words, providing comprehensive coverage.`,
-            recommendation: "Your content is thorough. Ensure it remains focused and well-structured.",
-            impact: "Comprehensive content with good AI search potential."
+            recommendation:
+              "Your content is thorough. Ensure it remains focused and well-structured.",
+            impact: "Comprehensive content with good AI search potential.",
           };
         } else {
           return {
             status: "warning",
             message: `Your page has ${wordCount} words, which may be too lengthy.`,
-            recommendation: "Consider breaking this into multiple focused pages for better user experience and AI processing.",
-            impact: "Very long content may dilute topic focus."
+            recommendation:
+              "Consider breaking this into multiple focused pages for better user experience and AI processing.",
+            impact: "Very long content may dilute topic focus.",
           };
         }
       } else if (metricName === "Statistics") {
@@ -580,76 +656,92 @@ export default function Report() {
           return {
             status: "critical",
             message: "Found 0 statistics on your page.",
-            recommendation: "Add at least 1-3 relevant statistics, percentages, or data points. AI systems prioritize fact-based content.",
-            impact: "Missing statistics significantly reduces AI citation likelihood."
+            recommendation:
+              "Add at least 1-3 relevant statistics, percentages, or data points. AI systems prioritize fact-based content.",
+            impact:
+              "Missing statistics significantly reduces AI citation likelihood.",
           };
         } else if (count === 1) {
           return {
             status: "warning",
             message: `Found ${count} statistic on your page.`,
-            recommendation: "Having any statistics significantly improves AI citations. Consider adding 1-2 more for optimal results.",
-            impact: "Minimal statistics provide baseline credibility for AI systems."
+            recommendation:
+              "Having any statistics significantly improves AI citations. Consider adding 1-2 more for optimal results.",
+            impact: "Statistics provide baseline credibility for AI systems.",
           };
         } else if (count && count <= 3) {
           return {
             status: "good",
             message: `Found ${count} statistics on your page.`,
-            recommendation: "Good statistical coverage. This enhances your content's credibility for AI systems.",
-            impact: "Strong statistical backing increases AI citation probability."
+            recommendation:
+              "Good statistical coverage. This enhances your content's credibility for AI systems.",
+            impact:
+              "Strong statistical backing increases AI citation probability.",
           };
         } else if (count && count > 3) {
           return {
             status: "excellent",
             message: `Found ${count} statistics on your page.`,
-            recommendation: "Excellent data-driven content. Your statistics provide strong factual backing for AI systems.",
-            impact: "Rich statistical content maximizes AI reference potential."
+            recommendation:
+              "Excellent data-driven content. Your statistics provide strong factual backing for AI systems.",
+            impact:
+              "Rich statistical content maximizes AI reference potential.",
           };
         }
       } else if (metricName === "Quotes") {
         if (count === 0) {
           return {
             status: "warning",
-            message: "Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.",
-            recommendation: "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
-            impact: "Quotes provide authority signals for AI evaluation."
+            message:
+              "Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.",
+            recommendation:
+              "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
+            impact: "Quotes provide authority signals for AI evaluation.",
           };
         } else if (count && count <= 3) {
           return {
             status: "good",
-            message: `Found ${count} quote${count > 1 ? 's' : ''} on your page.`,
-            recommendation: "Good use of quotes for authority. Quality matters more than quantity.",
-            impact: "Quotes enhance content credibility for AI systems."
+            message: `Found ${count} quote${count > 1 ? "s" : ""} on your page.`,
+            recommendation:
+              "Good use of quotes for authority. Quality matters more than quantity.",
+            impact: "Quotes enhance content credibility for AI systems.",
           };
         } else if (count && count > 3) {
           return {
             status: "good",
             message: `Found ${count} quotes on your page.`,
-            recommendation: "Ensure quotes are relevant and from authoritative sources. Quality trumps quantity.",
-            impact: "Multiple quotes provide strong authority signals."
+            recommendation:
+              "Ensure quotes are relevant and from authoritative sources. Quality trumps quantity.",
+            impact: "Multiple quotes provide strong authority signals.",
           };
         }
       } else if (metricName === "Author") {
-        const hasAuthor = report.contentAuthor && report.contentAuthor.trim().length > 0;
+        const hasAuthor =
+          report.contentAuthor && report.contentAuthor.trim().length > 0;
         if (!hasAuthor) {
           return {
             status: "critical",
             message: "No author information found on your page.",
-            recommendation: "Add author name, bio, and credentials. AI systems strongly favor content with clear authorship.",
-            impact: "Missing authorship significantly reduces trust signals for AI."
+            recommendation:
+              "Add author name, bio, and credentials. AI systems strongly favor content with clear authorship.",
+            impact:
+              "Missing authorship significantly reduces trust signals for AI.",
           };
         } else if (percentage < 70) {
           return {
             status: "warning",
-            message: `Author found: ${report.contentAuthor}`,
-            recommendation: "Enhance author credibility by adding bio, expertise details, and social/professional links.",
-            impact: "Basic authorship provides minimal trust signals."
+            message: `Author: ${report.contentAuthor}.`,
+            recommendation:
+              "Enhance author credibility by adding bio, expertise details, and social/professional links.",
+            impact: "Basic author information provides minimal trust signals.",
           };
         } else {
           return {
             status: "good",
             message: `Author found: ${report.contentAuthor}`,
-            recommendation: "Strong author presence with credentials. This builds trust with AI systems.",
-            impact: "Complete author information maximizes E-A-T signals."
+            recommendation:
+              "Strong author presence with credentials. This builds trust with AI systems.",
+            impact: "Existing author information maximizes AI search engine trust signals.",
           };
         }
       } else if (metricName === "Freshness") {
@@ -661,38 +753,46 @@ export default function Report() {
           return {
             status: "critical",
             message: "No publication or update date found on your page.",
-            recommendation: "Add publication and last updated dates. AI systems prioritize timestamped content.",
-            impact: "Missing dates prevent freshness evaluation by AI."
+            recommendation:
+              "Add publication and last updated dates. AI systems prioritize timestamped content.",
+            impact: "Missing dates prevent freshness evaluation by AI.",
           };
         } else {
-          const daysDiff = Math.floor((new Date().getTime() - new Date(mostRecentDate).getTime()) / (1000 * 60 * 60 * 24));
+          const daysDiff = Math.floor(
+            (new Date().getTime() - new Date(mostRecentDate).getTime()) /
+              (1000 * 60 * 60 * 24),
+          );
           if (daysDiff <= 90) {
             return {
               status: "excellent",
               message: `Content is very fresh (updated ${daysDiff} days ago).`,
-              recommendation: "Excellent content freshness. Continue regular updates to maintain relevance.",
-              impact: "Fresh content gets priority in AI search results."
+              recommendation:
+                "Excellent content freshness. Continue regular updates to maintain relevance.",
+              impact: "Fresh content gets priority in AI search results.",
             };
           } else if (daysDiff <= 365) {
             return {
               status: "good",
               message: `Content updated ${Math.floor(daysDiff / 30)} months ago.`,
-              recommendation: "Content is reasonably fresh. Consider updating if new information is available.",
-              impact: "Recent content maintains good AI visibility."
+              recommendation:
+                "Content is reasonably fresh. Consider updating if new information is available.",
+              impact: "Recent content maintains good AI visibility.",
             };
           } else if (daysDiff <= 730) {
             return {
               status: "warning",
-              message: `Content is ${Math.floor(daysDiff / 365)} year${daysDiff >= 730 ? 's' : ''} old.`,
-              recommendation: "Content is aging. Update with current information to improve AI relevance.",
-              impact: "Older content may be deprioritized by AI systems."
+              message: `Content is ${Math.floor(daysDiff / 365)} year${daysDiff >= 730 ? "s" : ""} old.`,
+              recommendation:
+                "Content is aging. Update with current information to improve AI relevance.",
+              impact: "Older content may be deprioritized by AI systems.",
             };
           } else {
             return {
               status: "critical",
               message: `Content is over ${Math.floor(daysDiff / 365)} years old.`,
-              recommendation: "Content is severely outdated. Major update needed for AI consideration.",
-              impact: "Outdated content rarely appears in AI results."
+              recommendation:
+                "Content is severely outdated. Major update needed for AI consideration.",
+              impact: "Outdated content rarely appears in AI results.",
             };
           }
         }
@@ -705,16 +805,20 @@ export default function Report() {
       <Card className="mb-8">
         <CardContent className="p-6 bg-white">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-lg font-semibold text-slate-900">Content Analysis</h3>
+            <h3 className="text-lg font-semibold text-slate-900">
+              Content Analysis
+            </h3>
             <div className="flex items-center space-x-3">
               <span className="text-sm text-slate-600">Overall Score:</span>
               <CircularProgress
                 value={contentScoreData.overall * 10}
                 label=""
                 color={
-                  contentScoreData.overall * 10 >= 90 ? "emerald" :
-                  contentScoreData.overall * 10 >= 50 ? "amber" :
-                  "red"
+                  contentScoreData.overall * 10 >= 90
+                    ? "emerald"
+                    : contentScoreData.overall * 10 >= 50
+                      ? "amber"
+                      : "red"
                 }
                 size="sm"
               />
@@ -726,172 +830,239 @@ export default function Report() {
 
           {/* Content Metrics - Individual Cards */}
           <div className="space-y-4">
-          {contentMetrics.map((metric) => {
-            const score = contentScoreData.breakdown[metric.name] || 0;
-            const percentage = score * 10;
+            {contentMetrics.map((metric) => {
+              const score = contentScoreData.breakdown[metric.name] || 0;
+              const percentage = score * 10;
 
-            // Get actual counts for statistics and quotes
-            let count: number | null = null;
-            let statisticsList: any[] = [];
-            let quotesList: any[] = [];
+              // Get actual counts for statistics and quotes
+              let count: number | null = null;
+              let statisticsList: any[] = [];
+              let quotesList: any[] = [];
 
-            if (metric.name === "Statistics") {
-              try {
-                const statsData = (report?.aiPromptResults as any)?.stats?.result;
-                if (statsData) {
-                  const parsed = typeof statsData === 'string' ? JSON.parse(statsData) : statsData;
-                  statisticsList = Array.isArray(parsed) ? parsed : (parsed.statistics || []);
-                  count = statisticsList.length;
-                } else {
-                  // Ensure count is 0 when no stats data is available
+              if (metric.name === "Statistics") {
+                try {
+                  const statsData = (report?.aiPromptResults as any)?.stats
+                    ?.result;
+                  if (statsData) {
+                    const parsed =
+                      typeof statsData === "string"
+                        ? JSON.parse(statsData)
+                        : statsData;
+                    statisticsList = Array.isArray(parsed)
+                      ? parsed
+                      : parsed.statistics || [];
+                    count = statisticsList.length;
+                  } else {
+                    // Ensure count is 0 when no stats data is available
+                    count = 0;
+                    statisticsList = [];
+                  }
+                } catch {
+                  // Ensure count is 0 when parsing fails
                   count = 0;
                   statisticsList = [];
                 }
-              } catch {
-                // Ensure count is 0 when parsing fails
-                count = 0;
-                statisticsList = [];
-              }
-            } else if (metric.name === "Quotes") {
-              try {
-                const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
-                if (quotesData) {
-                  const parsed = typeof quotesData === 'string' ? JSON.parse(quotesData) : quotesData;
-                  quotesList = Array.isArray(parsed) ? parsed : (parsed.quotes || []);
-                  count = quotesList.length;
-                } else {
-                  // Ensure count is 0 when no quotes data is available
+              } else if (metric.name === "Quotes") {
+                try {
+                  const quotesData = (report?.aiPromptResults as any)?.quotes
+                    ?.result;
+                  if (quotesData) {
+                    const parsed =
+                      typeof quotesData === "string"
+                        ? JSON.parse(quotesData)
+                        : quotesData;
+                    quotesList = Array.isArray(parsed)
+                      ? parsed
+                      : parsed.quotes || [];
+                    count = quotesList.length;
+                  } else {
+                    // Ensure count is 0 when no quotes data is available
+                    count = 0;
+                    quotesList = [];
+                  }
+                } catch {
+                  // Ensure count is 0 when parsing fails
                   count = 0;
                   quotesList = [];
                 }
-              } catch {
-                // Ensure count is 0 when parsing fails
-                count = 0;
-                quotesList = [];
               }
-            }
 
-            const feedback = getMetricFeedback(metric.name, score, count);
+              const feedback = getMetricFeedback(metric.name, score, count);
 
-            return (
-              <Card key={metric.name} className="overflow-hidden">
-                <CardContent className="p-0">
-                  {/* Metric Header with Score */}
-                  <div 
-                    className="flex items-center justify-between p-4 bg-white"
-                    data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
-                  >
-                    {/* Left side: Name + Status Badge */}
-                    <div className="flex items-center gap-3">
-                      <h4 className="font-medium text-slate-900">{metric.name}</h4>
-                      <Badge 
-                        variant="secondary"
-                        className={`text-xs ${
-                          feedback?.status === 'excellent' ? 'bg-emerald-100 text-emerald-700' :
-                          feedback?.status === 'good' ? 'bg-green-100 text-green-700' :
-                          feedback?.status === 'warning' ? 'bg-amber-100 text-amber-700' :
-                          feedback?.status === 'critical' ? 'bg-red-100 text-red-700' :
-                          'bg-amber-100 text-amber-700'
-                        }`}
-                        data-testid={`badge-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        {feedback?.status === 'excellent' ? 'Excellent' :
-                         feedback?.status === 'good' ? 'Good' :
-                         feedback?.status === 'warning' ? 'Needs Work' :
-                         feedback?.status === 'critical' ? 'Critical' :
-                         'Needs Work'}
-                      </Badge>
-                    </div>
+              return (
+                <Card key={metric.name} className="overflow-hidden">
+                  <CardContent className="p-0">
+                    {/* Metric Header with Score */}
+                    <div
+                      className="flex items-center justify-between p-4 bg-white"
+                      data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                    >
+                      {/* Left side: Name + Status Badge */}
+                      <div className="flex items-center gap-3">
+                        <h4 className="font-medium text-slate-900">
+                          {metric.name}
+                        </h4>
+                        <Badge
+                          variant="secondary"
+                          className={`text-xs ${
+                            feedback?.status === "excellent"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : feedback?.status === "good"
+                                ? "bg-green-100 text-green-700"
+                                : feedback?.status === "warning"
+                                  ? "bg-amber-100 text-amber-700"
+                                  : feedback?.status === "critical"
+                                    ? "bg-red-100 text-red-700"
+                                    : "bg-amber-100 text-amber-700"
+                          }`}
+                          data-testid={`badge-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                        >
+                          {feedback?.status === "excellent"
+                            ? "Excellent"
+                            : feedback?.status === "good"
+                              ? "Good"
+                              : feedback?.status === "warning"
+                                ? "Needs Work"
+                                : feedback?.status === "critical"
+                                  ? "Critical"
+                                  : "Needs Work"}
+                        </Badge>
+                      </div>
 
-                    {/* Right side: Progress bar + Score */}
-                    <div className="flex items-center gap-3">
-                      <Progress 
-                        value={percentage} 
-                        className="w-32 h-2"
-                        data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
-                      />
-                      <span 
-                        className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
-                        data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        {score.toFixed(1)}/10
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Details Section */}
-                  {feedback && (
-                    <div className="px-4 pb-4 pt-3 bg-slate-50/50 border-t border-slate-100">
-                      <div className="space-y-3">
-                        {/* Current Status and Impact */}
-                        <div>
-                          <p className="text-sm text-slate-700">{feedback.message} {feedback.impact}</p>
-                        </div>
-
-                        {/* Show statistics section always */}
-                        {metric.name === "Statistics" && (
-                          <div className="mt-3 pt-3 border-t border-slate-200">
-                            {statisticsList.length > 0 ? (
-                              <>
-                                <p className="text-sm font-medium text-slate-700 mb-2">Found Statistics:</p>
-                                <ul className="space-y-1">
-                                  {statisticsList.slice(0, 5).map((stat, idx) => {
-                                    const statText = stat.statistic || stat.name || stat.label || stat.metric || 
-                                                   (typeof stat === 'string' ? stat : JSON.stringify(stat));
-                                    const contextText = stat.context || '';
-                                    return (
-                                      <li key={idx} className="text-sm text-slate-600 flex items-start">
-                                        <span className="text-blue-500 mr-2">•</span>
-                                        <span className="flex-1">
-                                          {contextText ? (
-                                            <span>{contextText}</span>
-                                          ) : (
-                                            <span className="font-semibold">{statText}</span>
-                                          )}
-                                        </span>
-                                      </li>
-                                    );
-                                  })}
-                                  {statisticsList.length > 5 && (
-                                    <li className="text-sm text-slate-500 italic">...and {statisticsList.length - 5} more</li>
-                                  )}
-                                </ul>
-                              </>
-                            ) : (
-                              <p className="text-sm text-slate-600">Found 0 statistics. Adding statistics will significantly improve your chances of being cited by AI search queries.</p>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Show quotes section only when quotes exist */}
-                        {metric.name === "Quotes" && quotesList.length > 0 && (
-                          <div className="mt-3 pt-3 border-t border-slate-200">
-                            <p className="text-sm font-medium text-slate-700 mb-2">Found Quotes:</p>
-                            <ul className="space-y-2">
-                              {quotesList.slice(0, 3).map((quote, idx) => {
-                                const quoteText = quote.quote || quote.text || quote.quote_text || quote.content ||
-                                                (typeof quote === 'string' ? quote : '');
-                                const author = quote.author || quote.attributed_to || '';
-                                return quoteText ? (
-                                  <li key={idx} className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3">
-                                    <p className="italic">"{quoteText.substring(0, 100)}{quoteText.length > 100 ? '...' : ''}"</p>
-                                    {author && <p className="text-xs text-slate-500 mt-1">— {author}</p>}
-                                  </li>
-                                ) : null;
-                              })}
-                              {quotesList.length > 3 && (
-                                <li className="text-sm text-slate-500 italic">...and {quotesList.length - 3} more</li>
-                              )}
-                            </ul>
-                          </div>
-                        )}
+                      {/* Right side: Progress bar + Score */}
+                      <div className="flex items-center gap-3">
+                        <Progress
+                          value={percentage}
+                          className="w-32 h-2"
+                          data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                        />
+                        <span
+                          className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
+                          data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                        >
+                          {score.toFixed(1)}/10
+                        </span>
                       </div>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
+
+                    {/* Details Section */}
+                    {feedback && (
+                      <div className="px-4 pb-4 pt-3 bg-slate-50/50 border-t border-slate-100">
+                        <div className="space-y-3">
+                          {/* Current Status and Impact */}
+                          <div>
+                            <p className="text-sm text-slate-700">
+                              {feedback.message} {feedback.impact}
+                            </p>
+                          </div>
+
+                          {/* Show statistics section always */}
+                          {metric.name === "Statistics" && (
+                            <div className="mt-3 pt-3 border-t border-slate-200">
+                              {statisticsList.length > 0 ? (
+                                <>
+                                  <p className="text-sm font-medium text-slate-700 mb-2">
+                                    Found Statistics:
+                                  </p>
+                                  <ul className="space-y-1">
+                                    {statisticsList
+                                      .slice(0, 5)
+                                      .map((stat, idx) => {
+                                        const statText =
+                                          stat.statistic ||
+                                          stat.name ||
+                                          stat.label ||
+                                          stat.metric ||
+                                          (typeof stat === "string"
+                                            ? stat
+                                            : JSON.stringify(stat));
+                                        const contextText = stat.context || "";
+                                        return (
+                                          <li
+                                            key={idx}
+                                            className="text-sm text-slate-600 flex items-start"
+                                          >
+                                            <span className="text-blue-500 mr-2">
+                                              •
+                                            </span>
+                                            <span className="flex-1">
+                                              {contextText ? (
+                                                <span>{contextText}</span>
+                                              ) : (
+                                                <span className="font-semibold">
+                                                  {statText}
+                                                </span>
+                                              )}
+                                            </span>
+                                          </li>
+                                        );
+                                      })}
+                                    {statisticsList.length > 5 && (
+                                      <li className="text-sm text-slate-500 italic">
+                                        ...and {statisticsList.length - 5} more
+                                      </li>
+                                    )}
+                                  </ul>
+                                </>
+                              ) : (
+                                <p className="text-sm text-slate-600">
+                                  Found 0 statistics. Adding statistics will
+                                  significantly improve your chances of being
+                                  cited by AI search queries.
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Show quotes section only when quotes exist */}
+                          {metric.name === "Quotes" &&
+                            quotesList.length > 0 && (
+                              <div className="mt-3 pt-3 border-t border-slate-200">
+                                <p className="text-sm font-medium text-slate-700 mb-2">
+                                  Found Quotes:
+                                </p>
+                                <ul className="space-y-2">
+                                  {quotesList.slice(0, 3).map((quote, idx) => {
+                                    const quoteText =
+                                      quote.quote ||
+                                      quote.text ||
+                                      quote.quote_text ||
+                                      quote.content ||
+                                      (typeof quote === "string" ? quote : "");
+                                    const author =
+                                      quote.author || quote.attributed_to || "";
+                                    return quoteText ? (
+                                      <li
+                                        key={idx}
+                                        className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3"
+                                      >
+                                        <p className="italic">
+                                          "{quoteText.substring(0, 100)}
+                                          {quoteText.length > 100 ? "..." : ""}"
+                                        </p>
+                                        {author && (
+                                          <p className="text-xs text-slate-500 mt-1">
+                                            — {author}
+                                          </p>
+                                        )}
+                                      </li>
+                                    ) : null;
+                                  })}
+                                  {quotesList.length > 3 && (
+                                    <li className="text-sm text-slate-500 italic">
+                                      ...and {quotesList.length - 3} more
+                                    </li>
+                                  )}
+                                </ul>
+                              </div>
+                            )}
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
@@ -906,31 +1077,64 @@ export default function Report() {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center space-x-3">
               <div className="w-8 h-8 bg-gradient-to-br from-primary to-violet-600 rounded-lg flex items-center justify-center">
-                <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M18 8a6 6 0 01-7.743 5.743L10 14l-1 1-1 1H6v2H2v-4l4.257-4.257A6 6 0 1118 8zm-6-4a1 1 0 100 2 2 2 0 012 2 1 1 0 102 0 4 4 0 00-4-4z" clipRule="evenodd" />
+                <svg
+                  className="w-4 h-4 text-white"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M18 8a6 6 0 01-7.743 5.743L10 14l-1 1-1 1H6v2H2v-4l4.257-4.257A6 6 0 1118 8zm-6-4a1 1 0 100 2 2 2 0 012 2 1 1 0 102 0 4 4 0 00-4-4z"
+                    clipRule="evenodd"
+                  />
                 </svg>
               </div>
               <div>
-                <h1 className="text-xl font-bold text-slate-900">Generative Readiness</h1>
-                <p className="text-xs text-slate-500">AI Website Analysis Tool</p>
+                <h1 className="text-xl font-bold text-slate-900">
+                  Generative Readiness
+                </h1>
+                <p className="text-xs text-slate-500">
+                  AI Website Analysis Tool
+                </p>
               </div>
             </div>
             <nav className="hidden md:flex items-center space-x-6">
-              <Link href="/" className="text-slate-600 hover:text-slate-900 font-medium">New Analysis</Link>
+              <Link
+                href="/"
+                className="text-slate-600 hover:text-slate-900 font-medium"
+              >
+                New Analysis
+              </Link>
               {isAuthenticated && (
-                <Link href="/settings" className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1">
+                <Link
+                  href="/settings"
+                  className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1"
+                >
                   <User className="w-4 h-4" />
                   <span>Profile</span>
                 </Link>
               )}
               {isAdmin && (
-                <Link href="/admin" className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1">
+                <Link
+                  href="/admin"
+                  className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1"
+                >
                   <Shield className="w-4 h-4" />
                   <span>Admin</span>
                 </Link>
               )}
-              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">Documentation</a>
-              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">API</a>
+              <a
+                href="#"
+                className="text-slate-600 hover:text-slate-900 font-medium"
+              >
+                Documentation
+              </a>
+              <a
+                href="#"
+                className="text-slate-600 hover:text-slate-900 font-medium"
+              >
+                API
+              </a>
             </nav>
           </div>
         </div>
@@ -940,12 +1144,25 @@ export default function Report() {
           <div className="max-w-2xl mx-auto text-center">
             <div className="bg-red-50 border border-red-200 rounded-lg p-8">
               <div className="text-red-600 mb-4">
-                <svg className="w-12 h-12 mx-auto" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                <svg
+                  className="w-12 h-12 mx-auto"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
+                    clipRule="evenodd"
+                  />
                 </svg>
               </div>
-              <h2 className="text-xl font-semibold text-red-900 mb-2">Analysis Failed</h2>
-              <p className="text-red-700 mb-4">We encountered an error while analyzing your website. Please try again.</p>
+              <h2 className="text-xl font-semibold text-red-900 mb-2">
+                Analysis Failed
+              </h2>
+              <p className="text-red-700 mb-4">
+                We encountered an error while analyzing your website. Please try
+                again.
+              </p>
               <Button asChild>
                 <a href="/">Start New Analysis</a>
               </Button>
@@ -954,23 +1171,30 @@ export default function Report() {
         ) : isComplete ? (
           <>
             {/* Render AI prompts at top position */}
-            {renderAIPromptResults('top')}
+            {renderAIPromptResults("top")}
 
             {/* New Header Design */}
             <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
               {/* Timestamp */}
               <div className="mb-4">
                 <h3 className="text-sm font-medium text-slate-600">
-                  Report from {report.createdAt ? new Date(report.createdAt).toLocaleDateString('en-US', { 
-                    year: 'numeric', 
-                    month: 'short', 
-                    day: 'numeric' 
-                  }) : 'Unknown'}, {report.createdAt ? new Date(report.createdAt).toLocaleTimeString('en-US', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                    hour12: true
-                  }) : 'Unknown'}
+                  Report from{" "}
+                  {report.createdAt
+                    ? new Date(report.createdAt).toLocaleDateString("en-US", {
+                        year: "numeric",
+                        month: "short",
+                        day: "numeric",
+                      })
+                    : "Unknown"}
+                  ,{" "}
+                  {report.createdAt
+                    ? new Date(report.createdAt).toLocaleTimeString("en-US", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit",
+                        hour12: true,
+                      })
+                    : "Unknown"}
                 </h3>
               </div>
 
@@ -983,7 +1207,7 @@ export default function Report() {
                   className="flex-1"
                   disabled={isAnalyzing}
                 />
-                <Button 
+                <Button
                   onClick={handleAnalyze}
                   className="px-6"
                   disabled={isAnalyzing}
@@ -1010,19 +1234,34 @@ export default function Report() {
                   {/* Left side - AI Readiness Score */}
                   <div className="flex flex-col">
                     <h3 className="text-lg font-semibold text-slate-900 mb-4">
-                      AI Readiness Score: <span className={getReadinessDescription(calculateTotalAIReadinessScore(report)).color}>
-                        {getReadinessDescription(calculateTotalAIReadinessScore(report)).text}
+                      AI Readiness Score:{" "}
+                      <span
+                        className={
+                          getReadinessDescription(
+                            calculateTotalAIReadinessScore(report),
+                          ).color
+                        }
+                      >
+                        {
+                          getReadinessDescription(
+                            calculateTotalAIReadinessScore(report),
+                          ).text
+                        }
                       </span>
                     </h3>
                     <div className="text-center">
                       <div className="flex justify-center mb-4">
                         <CircularProgress
                           value={calculateTotalAIReadinessScore(report)}
-                          label={calculateTotalAIReadinessScore(report).toString()}
+                          label={calculateTotalAIReadinessScore(
+                            report,
+                          ).toString()}
                           color={
-                            calculateTotalAIReadinessScore(report) >= 90 ? "emerald" :
-                            calculateTotalAIReadinessScore(report) >= 50 ? "amber" :
-                            "red"
+                            calculateTotalAIReadinessScore(report) >= 90
+                              ? "emerald"
+                              : calculateTotalAIReadinessScore(report) >= 50
+                                ? "amber"
+                                : "red"
                           }
                           size="xl"
                           showLabel={false}
@@ -1032,15 +1271,24 @@ export default function Report() {
                       <div className="flex justify-center mt-[30px] mb-[30px]">
                         <div className="flex items-center space-x-6 text-xs mt-[0px] mb-[0px]">
                           <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#ff4e43'}}></div>
+                            <div
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: "#ff4e43" }}
+                            ></div>
                             <span className="text-slate-600">0-49</span>
                           </div>
                           <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#ffa400'}}></div>
+                            <div
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: "#ffa400" }}
+                            ></div>
                             <span className="text-slate-600">50-89</span>
                           </div>
                           <div className="flex items-center space-x-1">
-                            <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#0cce6a'}}></div>
+                            <div
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: "#0cce6a" }}
+                            ></div>
                             <span className="text-slate-600">90-100</span>
                           </div>
                         </div>
@@ -1053,49 +1301,90 @@ export default function Report() {
                         {/* Content Analysis Score */}
                         <div className="flex-1 text-center">
                           <CircularProgress
-                            value={calculateDetailedContentScore(report).overall * 10}
+                            value={
+                              calculateDetailedContentScore(report).overall * 10
+                            }
                             label=""
                             color={
-                              calculateDetailedContentScore(report).overall * 10 >= 90 ? "emerald" :
-                              calculateDetailedContentScore(report).overall * 10 >= 50 ? "amber" :
-                              "red"
+                              calculateDetailedContentScore(report).overall *
+                                10 >=
+                              90
+                                ? "emerald"
+                                : calculateDetailedContentScore(report)
+                                      .overall *
+                                      10 >=
+                                    50
+                                  ? "amber"
+                                  : "red"
                             }
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-2 text-xs font-medium text-slate-700">Content</p>
+                          <p className="mt-2 text-xs font-medium text-slate-700">
+                            Content
+                          </p>
                         </div>
 
                         {/* Readability Score */}
                         <div className="flex-1 text-center">
                           <CircularProgress
-                            value={calculateReadabilityScore(report.deterministicData, report) * 10}
+                            value={
+                              calculateReadabilityScore(
+                                report.deterministicData,
+                                report,
+                              ) * 10
+                            }
                             label=""
                             color={
-                              calculateReadabilityScore(report.deterministicData, report) * 10 >= 90 ? "emerald" :
-                              calculateReadabilityScore(report.deterministicData, report) * 10 >= 50 ? "amber" :
-                              "red"
+                              calculateReadabilityScore(
+                                report.deterministicData,
+                                report,
+                              ) *
+                                10 >=
+                              90
+                                ? "emerald"
+                                : calculateReadabilityScore(
+                                      report.deterministicData,
+                                      report,
+                                    ) *
+                                      10 >=
+                                    50
+                                  ? "amber"
+                                  : "red"
                             }
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-2 text-xs font-medium text-slate-700">Readability</p>
+                          <p className="mt-2 text-xs font-medium text-slate-700">
+                            Readability
+                          </p>
                         </div>
 
                         {/* Crawlability Score */}
                         <div className="flex-1 text-center">
                           <CircularProgress
-                            value={(report.deterministicData as any)?.crawlability_analysis?.overallScore || 0}
+                            value={
+                              (report.deterministicData as any)
+                                ?.crawlability_analysis?.overallScore || 0
+                            }
                             label=""
                             color={
-                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 90 ? "emerald" :
-                              ((report.deterministicData as any)?.crawlability_analysis?.overallScore || 0) >= 50 ? "amber" :
-                              "red"
+                              ((report.deterministicData as any)
+                                ?.crawlability_analysis?.overallScore || 0) >=
+                              90
+                                ? "emerald"
+                                : ((report.deterministicData as any)
+                                      ?.crawlability_analysis?.overallScore ||
+                                      0) >= 50
+                                  ? "amber"
+                                  : "red"
                             }
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-2 text-xs font-medium text-slate-700">Crawlability</p>
+                          <p className="mt-2 text-xs font-medium text-slate-700">
+                            Crawlability
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -1103,8 +1392,13 @@ export default function Report() {
 
                   {/* Right side - Screenshot */}
                   <div className="flex flex-col">
-                    <h3 className="text-lg font-semibold text-slate-900 mb-4">Website Screenshot</h3>
-                    <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50" style={{ height: '400px' }}>
+                    <h3 className="text-lg font-semibold text-slate-900 mb-4">
+                      Website Screenshot
+                    </h3>
+                    <div
+                      className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50"
+                      style={{ height: "400px" }}
+                    >
                       {report.screenshotData ? (
                         <div className="h-full flex items-center justify-center p-4">
                           <img
@@ -1130,40 +1424,50 @@ export default function Report() {
             </Card>
 
             {/* Render AI prompts after scores position */}
-            {renderAIPromptResults('after-scores')}
+            {renderAIPromptResults("after-scores")}
 
             {/* Render AI prompts after AI view position */}
-            {renderAIPromptResults('after-ai-view')}
+            {renderAIPromptResults("after-ai-view")}
 
             {/* Content Analysis Section - How AI Search Engines Understand the Page */}
             {renderContentSection()}
 
             {/* Render AI prompts before analysis position */}
-            {renderAIPromptResults('before-analysis')}
+            {renderAIPromptResults("before-analysis")}
 
             <AnalysisResults report={report} />
 
             {/* How AI sees your site */}
-            {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
+            {(report.readabilityMarkdown ||
+              report.extractedText ||
+              report.cleanedHtml) && (
               <Card className="mb-8 mt-8">
                 <CardContent className="p-6">
-                  <h3 className="text-lg font-semibold text-slate-900 mb-4">How AI sees your site</h3>
+                  <h3 className="text-lg font-semibold text-slate-900 mb-4">
+                    How AI sees your site
+                  </h3>
 
                   {/* Semantic Summary */}
-                  {report.aiPromptResults && 
-                   (report.aiPromptResults as any).semantic_summary?.result && (
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-                      <div className="flex items-start space-x-2">
-                        <div className="flex-shrink-0 w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
-                        <div>
-                          <p className="text-sm font-medium text-blue-900 mb-1">AI Summary</p>
-                          <p className="text-blue-800 text-base leading-relaxed">
-                            {(report.aiPromptResults as any).semantic_summary.result}
-                          </p>
+                  {report.aiPromptResults &&
+                    (report.aiPromptResults as any).semantic_summary
+                      ?.result && (
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                        <div className="flex items-start space-x-2">
+                          <div className="flex-shrink-0 w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
+                          <div>
+                            <p className="text-sm font-medium text-blue-900 mb-1">
+                              AI Summary
+                            </p>
+                            <p className="text-blue-800 text-base leading-relaxed">
+                              {
+                                (report.aiPromptResults as any).semantic_summary
+                                  .result
+                              }
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
                   {/* Markdown Content (no tabs) */}
                   {report.readabilityMarkdown ? (
@@ -1171,68 +1475,136 @@ export default function Report() {
                       <div className="relative bg-white border rounded-lg h-96 overflow-hidden">
                         <div className="absolute inset-0 p-4">
                           <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic opacity-30">
-                            <div dangerouslySetInnerHTML={{
-                              __html: report.readabilityMarkdown
-                                .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
-                                .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
-                                .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
-                                .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
-                                .replace(/^\*\*(.+?)\*\*/gm, '<strong>$1</strong>')
-                                .replace(/^\*(.+?)\*/gm, '<em>$1</em>')
-                                .replace(/^\* (.+)$/gm, '<li>$1</li>')
-                                .replace(/^(\d+)\. (.+)$/gm, '<li>$1. $2</li>')
-                                .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>')
-                                .replace(/^> (.+)$/gm, '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>')
-                                .replace(/\n\n/g, '</p><p className="text-slate-700 leading-relaxed mb-3">') // Add class to new paragraphs
-                                .replace(/^(?!<[h|l|b|u|o])(.+)$/gm, '<p className="text-slate-700 leading-relaxed mb-3">$1</p>') // Add class to new paragraphs
-                                .replace(/<p><\/p>/g, '') // Remove empty paragraphs
-                                .replace(/<p>(<h[1-6]>)/g, '$1') // Merge paragraph with heading
-                                .replace(/(<\/h[1-6]>)<\/p>/g, '$1') // Merge heading with paragraph
-                                .replace(/<p>(<li>)/g, '<ul><li>$1') // Start ul tag correctly
-                                .replace(/(<\/li>)<\/p>/g, '$1</ul>') // End ul tag correctly
-                                .replace(/<\/ul><ul>/g, '') // Remove extra ul tags
-                                .replace(/<p>(<blockquote>)/g, '$1') // Merge paragraph with blockquote
-                                .replace(/(<\/blockquote>)<\/p>/g, '$1') // Merge blockquote with paragraph
-                            }} />
+                            <div
+                              dangerouslySetInnerHTML={{
+                                __html: report.readabilityMarkdown
+                                  .replace(
+                                    /^# (.+)$/gm,
+                                    '<h1 class="text-2xl font-bold mb-4">$1</h1>',
+                                  )
+                                  .replace(
+                                    /^## (.+)$/gm,
+                                    '<h2 class="text-xl font-semibold mb-3">$1</h2>',
+                                  )
+                                  .replace(
+                                    /^### (.+)$/gm,
+                                    '<h3 class="text-lg font-medium mb-2">$1</h3>',
+                                  )
+                                  .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
+                                  .replace(
+                                    /^\*\*(.+?)\*\*/gm,
+                                    "<strong>$1</strong>",
+                                  )
+                                  .replace(/^\*(.+?)\*/gm, "<em>$1</em>")
+                                  .replace(/^\* (.+)$/gm, "<li>$1</li>")
+                                  .replace(
+                                    /^(\d+)\. (.+)$/gm,
+                                    "<li>$1. $2</li>",
+                                  )
+                                  .replace(
+                                    /\[(.+?)\]\((.+?)\)/g,
+                                    '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>',
+                                  )
+                                  .replace(
+                                    /^> (.+)$/gm,
+                                    '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>',
+                                  )
+                                  .replace(
+                                    /\n\n/g,
+                                    '</p><p className="text-slate-700 leading-relaxed mb-3">',
+                                  ) // Add class to new paragraphs
+                                  .replace(
+                                    /^(?!<[h|l|b|u|o])(.+)$/gm,
+                                    '<p className="text-slate-700 leading-relaxed mb-3">$1</p>',
+                                  ) // Add class to new paragraphs
+                                  .replace(/<p><\/p>/g, "") // Remove empty paragraphs
+                                  .replace(/<p>(<h[1-6]>)/g, "$1") // Merge paragraph with heading
+                                  .replace(/(<\/h[1-6]>)<\/p>/g, "$1") // Merge heading with paragraph
+                                  .replace(/<p>(<li>)/g, "<ul><li>$1") // Start ul tag correctly
+                                  .replace(/(<\/li>)<\/p>/g, "$1</ul>") // End ul tag correctly
+                                  .replace(/<\/ul><ul>/g, "") // Remove extra ul tags
+                                  .replace(/<p>(<blockquote>)/g, "$1") // Merge paragraph with blockquote
+                                  .replace(/(<\/blockquote>)<\/p>/g, "$1"), // Merge blockquote with paragraph
+                              }}
+                            />
                           </div>
                         </div>
                         <div className="absolute inset-0 flex items-center justify-center">
                           <Dialog>
                             <DialogTrigger asChild>
-                              <Button variant="secondary" size="lg" className="flex items-center gap-2 shadow-lg" data-testid="button-modal-markdown">
+                              <Button
+                                variant="secondary"
+                                size="lg"
+                                className="flex items-center gap-2 shadow-lg"
+                                data-testid="button-modal-markdown"
+                              >
                                 <Maximize2 className="h-5 w-5" />
                                 View Full
                               </Button>
                             </DialogTrigger>
                             <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
                               <DialogHeader>
-                                <DialogTitle>Markdown Content - Full View</DialogTitle>
+                                <DialogTitle>
+                                  Markdown Content - Full View
+                                </DialogTitle>
                               </DialogHeader>
                               <div className="flex-1 overflow-y-auto bg-white border rounded-lg p-4 mt-4">
                                 <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic">
-                                  <div dangerouslySetInnerHTML={{
-                                    __html: report.readabilityMarkdown
-                                      .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
-                                      .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
-                                      .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
-                                      .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
-                                      .replace(/^\*\*(.+?)\*\*/gm, '<strong>$1</strong>')
-                                      .replace(/^\*(.+?)\*/gm, '<em>$1</em>')
-                                      .replace(/^\* (.+)$/gm, '<li>$1</li>')
-                                      .replace(/^(\d+)\. (.+)$/gm, '<li>$1. $2</li>')
-                                      .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>')
-                                      .replace(/^> (.+)$/gm, '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>')
-                                      .replace(/\n\n/g, '</p><p className="text-slate-700 leading-relaxed mb-3">') // Add class to new paragraphs
-                                      .replace(/^(?!<[h|l|b|u|o])(.+)$/gm, '<p className="text-slate-700 leading-relaxed mb-3">$1</p>') // Add class to new paragraphs
-                                      .replace(/<p><\/p>/g, '') // Remove empty paragraphs
-                                      .replace(/<p>(<h[1-6]>)/g, '$1') // Merge paragraph with heading
-                                      .replace(/(<\/h[1-6]>)<\/p>/g, '$1') // Merge heading with paragraph
-                                      .replace(/<p>(<li>)/g, '<ul><li>$1') // Start ul tag correctly
-                                      .replace(/(<\/li>)<\/p>/g, '$1</ul>') // End ul tag correctly
-                                      .replace(/<\/ul><ul>/g, '') // Remove extra ul tags
-                                      .replace(/<p>(<blockquote>)/g, '$1') // Merge paragraph with blockquote
-                                      .replace(/(<\/blockquote>)<\/p>/g, '$1') // Merge blockquote with paragraph
-                                  }} />
+                                  <div
+                                    dangerouslySetInnerHTML={{
+                                      __html: report.readabilityMarkdown
+                                        .replace(
+                                          /^# (.+)$/gm,
+                                          '<h1 class="text-2xl font-bold mb-4">$1</h1>',
+                                        )
+                                        .replace(
+                                          /^## (.+)$/gm,
+                                          '<h2 class="text-xl font-semibold mb-3">$1</h2>',
+                                        )
+                                        .replace(
+                                          /^### (.+)$/gm,
+                                          '<h3 class="text-lg font-medium mb-2">$1</h3>',
+                                        )
+                                        .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
+                                        .replace(
+                                          /^\*\*(.+?)\*\*/gm,
+                                          "<strong>$1</strong>",
+                                        )
+                                        .replace(/^\*(.+?)\*/gm, "<em>$1</em>")
+                                        .replace(/^\* (.+)$/gm, "<li>$1</li>")
+                                        .replace(
+                                          /^(\d+)\. (.+)$/gm,
+                                          "<li>$1. $2</li>",
+                                        )
+                                        .replace(
+                                          /\[(.+?)\]\((.+?)\)/g,
+                                          '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>',
+                                        )
+                                        .replace(
+                                          /^> (.+)$/gm,
+                                          '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>',
+                                        )
+                                        .replace(
+                                          /\n\n/g,
+                                          '</p><p className="text-slate-700 leading-relaxed mb-3">',
+                                        ) // Add class to new paragraphs
+                                        .replace(
+                                          /^(?!<[h|l|b|u|o])(.+)$/gm,
+                                          '<p className="text-slate-700 leading-relaxed mb-3">$1</p>',
+                                        ) // Add class to new paragraphs
+                                        .replace(/<p><\/p>/g, "") // Remove empty paragraphs
+                                        .replace(/<p>(<h[1-6]>)/g, "$1") // Merge paragraph with heading
+                                        .replace(/(<\/h[1-6]>)<\/p>/g, "$1") // Merge heading with paragraph
+                                        .replace(/<p>(<li>)/g, "<ul><li>$1") // Start ul tag correctly
+                                        .replace(/(<\/li>)<\/p>/g, "$1</ul>") // End ul tag correctly
+                                        .replace(/<\/ul><ul>/g, "") // Remove extra ul tags
+                                        .replace(/<p>(<blockquote>)/g, "$1") // Merge paragraph with blockquote
+                                        .replace(
+                                          /(<\/blockquote>)<\/p>/g,
+                                          "$1",
+                                        ), // Merge blockquote with paragraph
+                                    }}
+                                  />
                                 </div>
                               </div>
                             </DialogContent>
@@ -1242,11 +1614,16 @@ export default function Report() {
                       <div className="flex items-center justify-between mt-3">
                         <div className="flex gap-2">
                           {/* Open Markdown in New Window Link */}
-                          <Button 
-                            variant="outline" 
-                            size="sm" 
+                          <Button
+                            variant="outline"
+                            size="sm"
                             className="flex items-center gap-1"
-                            onClick={() => window.open(`/api/report/${jobId}/readability-markdown`, '_blank')}
+                            onClick={() =>
+                              window.open(
+                                `/api/report/${jobId}/readability-markdown`,
+                                "_blank",
+                              )
+                            }
                             data-testid="button-raw-markdown"
                           >
                             <ExternalLink className="h-4 w-4" />
@@ -1254,11 +1631,16 @@ export default function Report() {
                           </Button>
                           {/* Open Cleaned HTML in New Window Link */}
                           {report.cleanedHtml && (
-                            <Button 
-                              variant="outline" 
-                              size="sm" 
+                            <Button
+                              variant="outline"
+                              size="sm"
                               className="flex items-center gap-1"
-                              onClick={() => window.open(`/api/report/${jobId}/cleaned-html`, '_blank')}
+                              onClick={() =>
+                                window.open(
+                                  `/api/report/${jobId}/cleaned-html`,
+                                  "_blank",
+                                )
+                              }
                               data-testid="button-raw-html"
                             >
                               <ExternalLink className="h-4 w-4" />
@@ -1281,17 +1663,21 @@ export default function Report() {
             )}
 
             {/* Render AI prompts after analysis position */}
-            {renderAIPromptResults('after-analysis')}
+            {renderAIPromptResults("after-analysis")}
 
             {/* Render AI prompts at bottom position */}
-            {renderAIPromptResults('bottom')}
+            {renderAIPromptResults("bottom")}
           </>
         ) : (
           <>
             {/* Processing Header */}
             <div className="text-center mb-8">
-              <h2 className="text-2xl font-bold text-slate-900 mb-2">Analyzing {report.url}</h2>
-              <p className="text-slate-600">Job ID: <span className="font-mono text-sm">{jobId}</span></p>
+              <h2 className="text-2xl font-bold text-slate-900 mb-2">
+                Analyzing {report.url}
+              </h2>
+              <p className="text-slate-600">
+                Job ID: <span className="font-mono text-sm">{jobId}</span>
+              </p>
             </div>
 
             <ProgressTracker report={report} />
