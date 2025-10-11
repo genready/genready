@@ -730,7 +730,7 @@ export default function Report() {
         } else if (percentage < 70) {
           return {
             status: "warning",
-            message: `Author: ${report.contentAuthor}.`,
+            message: `Author found: ${report.contentAuthor}.`,
             recommendation:
               "Enhance author credibility by adding bio, expertise details, and social/professional links.",
             impact: "Basic author information provides minimal trust signals.",
@@ -738,10 +738,11 @@ export default function Report() {
         } else {
           return {
             status: "good",
-            message: `Author found: ${report.contentAuthor}`,
+            message: `Author: ${report.contentAuthor}.`,
             recommendation:
               "Strong author presence with credentials. This builds trust with AI systems.",
-            impact: "Existing author information maximizes AI search engine trust signals.",
+            impact:
+              "Existing author information maximizes AI search engine trust signals.",
           };
         }
       } else if (metricName === "Freshness") {
@@ -762,15 +763,10 @@ export default function Report() {
             (new Date().getTime() - new Date(mostRecentDate).getTime()) /
               (1000 * 60 * 60 * 24),
           );
-          const formattedDate = new Date(mostRecentDate).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          });
           if (daysDiff <= 90) {
             return {
               status: "excellent",
-              message: `Content is very fresh (updated ${daysDiff} days ago on ${formattedDate}).`,
+              message: `Content is very fresh (updated ${daysDiff} days ago).`,
               recommendation:
                 "Excellent content freshness. Continue regular updates to maintain relevance.",
               impact: "Fresh content gets priority in AI search results.",
@@ -778,7 +774,7 @@ export default function Report() {
           } else if (daysDiff <= 365) {
             return {
               status: "good",
-              message: `Content updated ${Math.floor(daysDiff / 30)} months ago (${formattedDate}).`,
+              message: `Content updated ${Math.floor(daysDiff / 30)} months ago.`,
               recommendation:
                 "Content is reasonably fresh. Consider updating if new information is available.",
               impact: "Recent content maintains good AI visibility.",
@@ -786,7 +782,7 @@ export default function Report() {
           } else if (daysDiff <= 730) {
             return {
               status: "warning",
-              message: `Content is ${Math.floor(daysDiff / 365)} year${daysDiff >= 730 ? "s" : ""} old (last updated ${formattedDate}).`,
+              message: `Content is ${Math.floor(daysDiff / 365)} year${daysDiff >= 730 ? "s" : ""} old.`,
               recommendation:
                 "Content is aging. Update with current information to improve AI relevance.",
               impact: "Older content may be deprioritized by AI systems.",
@@ -794,7 +790,7 @@ export default function Report() {
           } else {
             return {
               status: "critical",
-              message: `Content is over ${Math.floor(daysDiff / 365)} years old (last updated ${formattedDate}).`,
+              message: `Content is over ${Math.floor(daysDiff / 365)} years old.`,
               recommendation:
                 "Content is severely outdated. Major update needed for AI consideration.",
               impact: "Outdated content rarely appears in AI results.",
