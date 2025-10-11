@@ -720,16 +720,16 @@ export default function Report() {
         if (!hasAuthor) {
           return {
             status: "critical",
-            message: "No author information found on your page.",
+            message: "<strong>No author</strong> information found on your page.",
             recommendation:
               "Add author name, bio, and credentials. AI systems strongly favor content with clear authorship.",
             impact:
-              "Missing authorship significantly reduces trust signals for AI.",
+              "Missing author significantly reduces trust signals for AI.",
           };
         } else if (percentage < 70) {
           return {
             status: "warning",
-            message: `Author found: ${report.contentAuthor}.`,
+            message: `<strong>Author: ${report.contentAuthor}.</strong>`,
             recommendation:
               "Enhance author credibility by adding bio, expertise details, and social/professional links.",
             impact: "Basic author information provides minimal trust signals.",
@@ -737,7 +737,7 @@ export default function Report() {
         } else {
           return {
             status: "good",
-            message: `Author: ${report.contentAuthor}.`,
+            message: `<strong>Author: ${report.contentAuthor}.</strong>`,
             recommendation:
               "Strong author presence with credentials. This builds trust with AI systems.",
             impact:
@@ -762,14 +762,17 @@ export default function Report() {
             (new Date().getTime() - new Date(mostRecentDate).getTime()) /
               (1000 * 60 * 60 * 24),
           );
-          const formattedDate = new Date(mostRecentDate).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          });
-          
+          const formattedDate = new Date(mostRecentDate).toLocaleDateString(
+            "en-US",
+            {
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+            },
+          );
+
           const label = lastUpdatedDate ? "Last Updated:" : "Last Created:";
-          
+
           // 0-30 days: Fresh
           if (daysDiff <= 30) {
             return {
@@ -777,9 +780,10 @@ export default function Report() {
               message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Excellent freshness! Continue regular updates to maintain this status.",
-              impact: "Fresh content gets highest priority in AI search results.",
+              impact:
+                "Fresh content gets highest priority in AI search results.",
             };
-          } 
+          }
           // 31-90 days: Recent
           else if (daysDiff <= 90) {
             return {
@@ -789,7 +793,7 @@ export default function Report() {
                 "Good content freshness. Regular updates will help maintain AI visibility.",
               impact: "Recent content performs well in AI search results.",
             };
-          } 
+          }
           // 91-180 days: Fairly Recent
           else if (daysDiff <= 180) {
             return {
@@ -799,7 +803,7 @@ export default function Report() {
                 "Content is still relevant. Consider updating if new information is available.",
               impact: "Fairly recent content maintains good AI visibility.",
             };
-          } 
+          }
           // 181-365 days: Slightly Aged
           else if (daysDiff <= 365) {
             return {
@@ -807,9 +811,10 @@ export default function Report() {
               message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
               recommendation:
                 "Content is approaching one year old. Update soon to maintain relevance.",
-              impact: "Slightly aged content may start losing AI search priority.",
+              impact:
+                "Slightly aged content may start losing AI search priority.",
             };
-          } 
+          }
           // 1-2 years: Aging
           else if (daysDiff <= 730) {
             return {
@@ -819,7 +824,7 @@ export default function Report() {
                 "Content needs updating. Add current information to improve AI relevance.",
               impact: "Aging content is deprioritized by AI systems.",
             };
-          } 
+          }
           // 2+ years: Outdated
           else {
             return {
@@ -986,10 +991,10 @@ export default function Report() {
                         <div className="space-y-3">
                           {/* Current Status and Impact */}
                           <div>
-                            <p 
+                            <p
                               className="text-sm text-slate-700"
-                              dangerouslySetInnerHTML={{ 
-                                __html: `${feedback.message} ${feedback.impact}` 
+                              dangerouslySetInnerHTML={{
+                                __html: `${feedback.message} ${feedback.impact}`,
                               }}
                             />
                           </div>
