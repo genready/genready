@@ -206,15 +206,14 @@ const contentMetrics: ContentMetric[] = [
           (now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24),
         );
 
-        // Enhanced scoring based on user requirements
+        // Freshness scoring thresholds
         if (daysDiff < 0) return 0; // Future date, likely an error
-        if (daysDiff <= 30) return 10; // Last month - highest freshness score
-        if (daysDiff <= 90) return 8.5; // Last 3 months - very fresh
-        if (daysDiff <= 180) return 7; // Last 6 months - fresh
-        if (daysDiff <= 365) return 5; // Last year - moderately fresh
-        if (daysDiff <= 730) return 3; // Last 2 years - dated
-        if (daysDiff <= 1095) return 2; // Last 3 years - old
-        return 1; // More than 3 years old - very outdated
+        if (daysDiff <= 30) return 10; // 0-30 days: Fresh
+        if (daysDiff <= 90) return 8.5; // 31-90 days: Recent
+        if (daysDiff <= 180) return 7; // 91-180 days: Fairly Recent
+        if (daysDiff <= 365) return 5; // 181-365 days: Slightly Aged
+        if (daysDiff <= 730) return 3; // 1-2 years: Aging
+        return 1; // 2+ years: Outdated
       } catch {
         return 0; // Invalid date format
       }
