@@ -692,7 +692,7 @@ export default function Report() {
           return {
             status: "warning",
             message:
-              "Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.",
+              "<strong>Found 0 quotes.</strong> Adding quotes will significantly improve your chances of being cited by AI search queries.",
             recommendation:
               "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
             impact: "Quotes provide authority signals for AI evaluation.",
@@ -700,7 +700,7 @@ export default function Report() {
         } else if (count && count <= 3) {
           return {
             status: "good",
-            message: `Found ${count} quote${count > 1 ? "s" : ""} on your page.`,
+            message: `<strong>Found ${count} quote${count > 1 ? "s" : ""}.</strong>`,
             recommendation:
               "Good use of quotes for authority. Quality matters more than quantity.",
             impact: "Quotes enhance content credibility for AI systems.",
@@ -708,7 +708,7 @@ export default function Report() {
         } else if (count && count > 3) {
           return {
             status: "good",
-            message: `Found ${count} quotes on your page.`,
+            message: `<strong>Found ${count} quotes.</strong>`,
             recommendation:
               "Ensure quotes are relevant and from authoritative sources. Quality trumps quantity.",
             impact: "Multiple quotes provide strong authority signals.",
