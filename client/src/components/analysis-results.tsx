@@ -523,12 +523,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                             {(deterministicData?.structural_analysis?.multimedia_analysis?.alt_text_coverage || 0).toFixed(0)}%
                           </span>
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm text-slate-700">Word Count</span>
-                          <span className="text-sm font-medium text-blue-600">
-                            {(deterministicData?.helpful_content_signals?.word_count || 0).toLocaleString()}
-                          </span>
-                        </div>
                       </div>
                     </div>
                   </div>
