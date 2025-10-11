@@ -466,8 +466,39 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                         </div>
                       </div>
 
+                      {/* Heading hierarchy status */}
+                      <div className="pt-4 border-t border-slate-200">
+                        <h5 className="font-medium text-slate-900 mb-2">Heading Hierarchy</h5>
+                        <div className="space-y-1 text-sm">
+                          <div className="flex items-center space-x-2">
+                            <div className={`w-2 h-2 rounded-full ${
+                              deterministicData?.structural_analysis?.heading_structure?.h1_count === 1
+                                ? "bg-emerald-500"
+                                : "bg-amber-500"
+                            }`}></div>
+                            <span className="text-slate-600">
+                              {deterministicData?.structural_analysis?.heading_structure?.h1_count === 1
+                                ? "Proper H1 usage"
+                                : "Multiple or missing H1 tags"}
+                            </span>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <div className={`w-2 h-2 rounded-full ${
+                              deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy
+                                ? "bg-emerald-500"
+                                : "bg-amber-500"
+                            }`}></div>
+                            <span className="text-slate-600">
+                              {deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy
+                                ? "Logical heading structure"
+                                : "Some heading levels skipped"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
                       {/* Structural metrics */}
-                      <div className="space-y-3">
+                      <div className="space-y-3 pt-4 border-t border-slate-200">
                         <div className="flex items-center justify-between">
                           <span className="text-sm text-slate-700">Internal Links</span>
                           <span className="text-sm font-medium">
@@ -497,37 +528,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                           <span className="text-sm font-medium text-blue-600">
                             {(deterministicData?.helpful_content_signals?.word_count || 0).toLocaleString()}
                           </span>
-                        </div>
-                      </div>
-
-                      {/* Heading hierarchy status */}
-                      <div className="pt-4 border-t border-slate-200">
-                        <h5 className="font-medium text-slate-900 mb-2">Heading Hierarchy</h5>
-                        <div className="space-y-1 text-sm">
-                          <div className="flex items-center space-x-2">
-                            <div className={`w-2 h-2 rounded-full ${
-                              deterministicData?.structural_analysis?.heading_structure?.h1_count === 1
-                                ? "bg-emerald-500"
-                                : "bg-amber-500"
-                            }`}></div>
-                            <span className="text-slate-600">
-                              {deterministicData?.structural_analysis?.heading_structure?.h1_count === 1
-                                ? "Proper H1 usage"
-                                : "Multiple or missing H1 tags"}
-                            </span>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <div className={`w-2 h-2 rounded-full ${
-                              deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy
-                                ? "bg-emerald-500"
-                                : "bg-amber-500"
-                            }`}></div>
-                            <span className="text-slate-600">
-                              {deterministicData?.structural_analysis?.heading_structure?.proper_hierarchy
-                                ? "Logical heading structure"
-                                : "Some heading levels skipped"}
-                            </span>
-                          </div>
                         </div>
                       </div>
                     </div>
