@@ -162,7 +162,7 @@ const contentMetrics: ContentMetric[] = [
     },
   },
   {
-    name: "Freshness",
+    name: "Recency",
     description: "Content recency and timeliness",
     weight: 0.15,
     calculate: (report) => {
@@ -744,7 +744,7 @@ export default function Report() {
               "Existing author information maximizes AI search engine trust signals.",
           };
         }
-      } else if (metricName === "Freshness") {
+      } else if (metricName === "Recency") {
         const publishedDate = report?.contentPublishedDate;
         const lastUpdatedDate = report?.contentLastUpdatedDate;
         const mostRecentDate = lastUpdatedDate || publishedDate;
