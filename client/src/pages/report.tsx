@@ -692,7 +692,7 @@ export default function Report() {
           return {
             status: "warning",
             message:
-              "<strong>Found 0 quotes.</strong> Adding quotes will significantly improve your chances of being cited by AI search queries.",
+              "Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.",
             recommendation:
               "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
             impact: "Quotes provide authority signals for AI evaluation.",
@@ -700,7 +700,7 @@ export default function Report() {
         } else if (count && count <= 3) {
           return {
             status: "good",
-            message: `<strong>Found ${count} quote${count > 1 ? "s" : ""}.</strong>`,
+            message: `Found ${count} quote${count > 1 ? "s" : ""} on your page.`,
             recommendation:
               "Good use of quotes for authority. Quality matters more than quantity.",
             impact: "Quotes enhance content credibility for AI systems.",
@@ -708,7 +708,7 @@ export default function Report() {
         } else if (count && count > 3) {
           return {
             status: "good",
-            message: `<strong>Found ${count} quotes.</strong>`,
+            message: `Found ${count} quotes on your page.`,
             recommendation:
               "Ensure quotes are relevant and from authoritative sources. Quality trumps quantity.",
             impact: "Multiple quotes provide strong authority signals.",
@@ -720,16 +720,16 @@ export default function Report() {
         if (!hasAuthor) {
           return {
             status: "critical",
-            message: "<strong>No author</strong> information found on your page.",
+            message: "No author information found on your page.",
             recommendation:
               "Add author name, bio, and credentials. AI systems strongly favor content with clear authorship.",
             impact:
-              "Missing author significantly reduces trust signals for AI.",
+              "Missing authorship significantly reduces trust signals for AI.",
           };
         } else if (percentage < 70) {
           return {
             status: "warning",
-            message: `<strong>Author: ${report.contentAuthor}.</strong>`,
+            message: `Author found: ${report.contentAuthor}.`,
             recommendation:
               "Enhance author credibility by adding bio, expertise details, and social/professional links.",
             impact: "Basic author information provides minimal trust signals.",
@@ -737,7 +737,7 @@ export default function Report() {
         } else {
           return {
             status: "good",
-            message: `<strong>Author: ${report.contentAuthor}.</strong>`,
+            message: `Author: ${report.contentAuthor}.`,
             recommendation:
               "Strong author presence with credentials. This builds trust with AI systems.",
             impact:
@@ -762,74 +762,70 @@ export default function Report() {
             (new Date().getTime() - new Date(mostRecentDate).getTime()) /
               (1000 * 60 * 60 * 24),
           );
-          const formattedDate = new Date(mostRecentDate).toLocaleDateString(
-            "en-US",
-            {
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-            },
-          );
-
+          const formattedDate = new Date(mostRecentDate).toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          });
+          
           const label = lastUpdatedDate ? "Last Updated:" : "Last Created:";
-
+          const action = lastUpdatedDate ? "updated" : "created";
+          
           // 0-30 days: Fresh
           if (daysDiff <= 30) {
             return {
               status: "excellent",
-              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Excellent freshness! Continue regular updates to maintain this status.",
-              impact:
-                "Fresh content gets highest priority in AI search results.",
+              impact: "Fresh content gets highest priority in AI search results.",
             };
-          }
+          } 
           // 31-90 days: Recent
           else if (daysDiff <= 90) {
             return {
               status: "excellent",
-              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Good content freshness. Regular updates will help maintain AI visibility.",
               impact: "Recent content performs well in AI search results.",
             };
-          }
+          } 
           // 91-180 days: Fairly Recent
           else if (daysDiff <= 180) {
             return {
               status: "good",
-              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Content is still relevant. Consider updating if new information is available.",
               impact: "Fairly recent content maintains good AI visibility.",
             };
-          }
+          } 
           // 181-365 days: Slightly Aged
           else if (daysDiff <= 365) {
             return {
               status: "good",
-              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Content is approaching one year old. Update soon to maintain relevance.",
-              impact:
-                "Slightly aged content may start losing AI search priority.",
+              impact: "Slightly aged content may start losing AI search priority.",
             };
-          }
+          } 
           // 1-2 years: Aging
           else if (daysDiff <= 730) {
             return {
               status: "warning",
-              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Content needs updating. Add current information to improve AI relevance.",
               impact: "Aging content is deprioritized by AI systems.",
             };
-          }
+          } 
           // 2+ years: Outdated
           else {
             return {
               status: "critical",
-              message: `<strong>${label}</strong> ${formattedDate} (${daysDiff} days ago).`,
+              message: `<strong>${label}</strong> ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Content is severely outdated. Major update needed for AI consideration.",
               impact: "Outdated content rarely appears in AI results.",
@@ -991,10 +987,10 @@ export default function Report() {
                         <div className="space-y-3">
                           {/* Current Status and Impact */}
                           <div>
-                            <p
+                            <p 
                               className="text-sm text-slate-700"
-                              dangerouslySetInnerHTML={{
-                                __html: `${feedback.message} ${feedback.impact}`,
+                              dangerouslySetInnerHTML={{ 
+                                __html: `${feedback.message} ${feedback.impact}` 
                               }}
                             />
                           </div>
