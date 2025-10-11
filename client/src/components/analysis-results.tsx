@@ -439,7 +439,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     
                     <div className="space-y-4">
                       {/* Heading structure overview */}
-                      <div className="grid grid-cols-4 gap-4">
+                      <div className="grid grid-cols-3 gap-4">
                         <div className="text-center p-3 bg-slate-50 rounded-lg">
                           <div className="text-lg font-bold text-slate-900">
                             {deterministicData?.structural_analysis?.heading_structure?.h1_count || 0}
@@ -457,12 +457,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                             {deterministicData?.structural_analysis?.heading_structure?.h3_count || 0}
                           </div>
                           <div className="text-xs text-slate-600">H3 Tags</div>
-                        </div>
-                        <div className="text-center p-3 bg-blue-50 rounded-lg">
-                          <div className="text-lg font-bold text-blue-900">
-                            {(deterministicData?.helpful_content_signals?.word_count || 0).toLocaleString()}
-                          </div>
-                          <div className="text-xs text-blue-600">Words</div>
                         </div>
                       </div>
 
