@@ -57,8 +57,8 @@ const contentMetrics: ContentMetric[] = [
           ?.word_count || 0;
 
       // Score based on word count ranges optimized for AI readiness
-      if (wordCount === 0) return 0;
-      if (wordCount < 300) return Math.min(3, wordCount / 100); // Very short content
+      if (wordCount === 0) return 1;
+      if (wordCount < 300) return Math.max(1, Math.min(3, wordCount / 100)); // Very short content
       if (wordCount < 600) return 3 + (wordCount - 300) / 100; // Short content
       if (wordCount < 1500) return 6 + (wordCount - 600) / 300; // Ideal range
       if (wordCount < 3000) return 9 + (wordCount - 1500) / 1500; // Long content
@@ -72,7 +72,7 @@ const contentMetrics: ContentMetric[] = [
     calculate: (report) => {
       try {
         const statsData = report.aiPromptResults?.stats?.result;
-        if (!statsData) return 0;
+        if (!statsData) return 1;
 
         const parsed =
           typeof statsData === "string" ? JSON.parse(statsData) : statsData;
@@ -83,12 +83,12 @@ const contentMetrics: ContentMetric[] = [
         const count = statistics.length;
 
         // Enhanced scoring with higher value for fewer statistics
-        // 0 stats = 0 points (no data)
+        // 0 stats = 1 point (minimum score)
         // 1 stat = 5 points (significant value for having any data)
         // 2 stats = 6.5 points
         // 3 stats = 8 points
         // More stats = diminishing returns up to 10 points
-        if (count === 0) return 0;
+        if (count === 0) return 1;
         if (count === 1) return 5;
         if (count === 2) return 6.5;
         if (count === 3) return 8;
@@ -97,7 +97,7 @@ const contentMetrics: ContentMetric[] = [
         return Math.min(10, 9.8 + (count - 20) * 0.01); // 9.8 to 10
       } catch (e) {
         console.error("Error calculating statistics score:", e);
-        return 0;
+        return 1;
       }
     },
   },
@@ -108,7 +108,7 @@ const contentMetrics: ContentMetric[] = [
     calculate: (report) => {
       try {
         const quotesData = report.aiPromptResults?.quotes?.result;
-        if (!quotesData) return 0;
+        if (!quotesData) return 1;
 
         const parsed =
           typeof quotesData === "string" ? JSON.parse(quotesData) : quotesData;
@@ -117,12 +117,12 @@ const contentMetrics: ContentMetric[] = [
         const count = quotes.length;
 
         // Enhanced scoring with higher value for fewer quotes
-        // 0 quotes = 0 points (no quotes)
+        // 0 quotes = 1 point (minimum score)
         // 1 quote = 5 points (significant value for having any quote)
         // 2 quotes = 6.5 points
         // 3 quotes = 8 points
         // More quotes = diminishing returns up to 10 points
-        if (count === 0) return 0;
+        if (count === 0) return 1;
         if (count === 1) return 5;
         if (count === 2) return 6.5;
         if (count === 3) return 8;
@@ -131,7 +131,7 @@ const contentMetrics: ContentMetric[] = [
         return Math.min(10, 9.81 + (count - 15) * 0.02); // 9.81 to 10
       } catch (e) {
         console.error("Error calculating quotes score:", e);
-        return 0;
+        return 1;
       }
     },
   },
@@ -152,7 +152,7 @@ const contentMetrics: ContentMetric[] = [
         report.deterministicData?.authoritativeness_signals
           ?.social_media_links || 0;
 
-      let score = 0;
+      let score = 1; // Minimum score
       if (hasAuthor) score += 4; // Having an author name is important
       if (authorBio) score += 3; // Author bio adds credibility
       if (contactInfo) score += 2; // Contact info adds trust
@@ -198,7 +198,7 @@ const contentMetrics: ContentMetric[] = [
         } catch {}
       }
 
-      if (!mostRecentDate) return 0; // No valid date found
+      if (!mostRecentDate) return 1; // No valid date found
 
       try {
         const now = new Date();
@@ -207,7 +207,7 @@ const contentMetrics: ContentMetric[] = [
         );
 
         // Freshness scoring thresholds
-        if (daysDiff < 0) return 0; // Future date, likely an error
+        if (daysDiff < 0) return 1; // Future date, likely an error
         if (daysDiff <= 30) return 10; // 0-30 days: Fresh
         if (daysDiff <= 90) return 8.5; // 31-90 days: Recent
         if (daysDiff <= 180) return 7; // 91-180 days: Fairly Recent
@@ -215,7 +215,7 @@ const contentMetrics: ContentMetric[] = [
         if (daysDiff <= 730) return 3; // 1-2 years: Aging
         return 1; // 2+ years: Outdated
       } catch {
-        return 0; // Invalid date format
+        return 1; // Invalid date format
       }
     },
   },
