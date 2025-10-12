@@ -992,63 +992,54 @@ export default function Report() {
                             </p>
                           </div>
 
-                          {/* Show statistics section always */}
-                          {metric.name === "Statistics" && (
-                            <div className="mt-3 pt-3 border-t border-slate-200">
-                              {statisticsList.length > 0 ? (
-                                <>
-                                  <p className="text-sm font-medium text-slate-700 mb-2">
-                                    Found Statistics:
-                                  </p>
-                                  <ul className="space-y-1">
-                                    {statisticsList
-                                      .slice(0, 5)
-                                      .map((stat, idx) => {
-                                        const statText =
-                                          stat.statistic ||
-                                          stat.name ||
-                                          stat.label ||
-                                          stat.metric ||
-                                          (typeof stat === "string"
-                                            ? stat
-                                            : JSON.stringify(stat));
-                                        const contextText = stat.context || "";
-                                        return (
-                                          <li
-                                            key={idx}
-                                            className="text-sm text-slate-600 flex items-start"
-                                          >
-                                            <span className="text-blue-500 mr-2">
-                                              •
-                                            </span>
-                                            <span className="flex-1">
-                                              {contextText ? (
-                                                <span>{contextText}</span>
-                                              ) : (
-                                                <span className="font-semibold">
-                                                  {statText}
-                                                </span>
-                                              )}
-                                            </span>
-                                          </li>
-                                        );
-                                      })}
-                                    {statisticsList.length > 5 && (
-                                      <li className="text-sm text-slate-500 italic">
-                                        ...and {statisticsList.length - 5} more
-                                      </li>
-                                    )}
-                                  </ul>
-                                </>
-                              ) : (
-                                <p className="text-sm text-slate-600">
-                                  Found 0 statistics. Adding statistics will
-                                  significantly improve your chances of being
-                                  cited by AI search queries.
+                          {/* Show statistics section only when statistics exist */}
+                          {metric.name === "Statistics" &&
+                            statisticsList.length > 0 && (
+                              <div className="mt-3 pt-3 border-t border-slate-200">
+                                <p className="text-sm font-medium text-slate-700 mb-2">
+                                  Found Statistics:
                                 </p>
-                              )}
-                            </div>
-                          )}
+                                <ul className="space-y-1">
+                                  {statisticsList
+                                    .slice(0, 5)
+                                    .map((stat, idx) => {
+                                      const statText =
+                                        stat.statistic ||
+                                        stat.name ||
+                                        stat.label ||
+                                        stat.metric ||
+                                        (typeof stat === "string"
+                                          ? stat
+                                          : JSON.stringify(stat));
+                                      const contextText = stat.context || "";
+                                      return (
+                                        <li
+                                          key={idx}
+                                          className="text-sm text-slate-600 flex items-start"
+                                        >
+                                          <span className="text-blue-500 mr-2">
+                                            •
+                                          </span>
+                                          <span className="flex-1">
+                                            {contextText ? (
+                                              <span>{contextText}</span>
+                                            ) : (
+                                              <span className="font-semibold">
+                                                {statText}
+                                              </span>
+                                            )}
+                                          </span>
+                                        </li>
+                                      );
+                                    })}
+                                  {statisticsList.length > 5 && (
+                                    <li className="text-sm text-slate-500 italic">
+                                      ...and {statisticsList.length - 5} more
+                                    </li>
+                                  )}
+                                </ul>
+                              </div>
+                            )}
 
                           {/* Show quotes section only when quotes exist */}
                           {metric.name === "Quotes" &&
