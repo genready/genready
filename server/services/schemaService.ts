@@ -20,6 +20,7 @@ export interface SchemaMarkup {
   warnings: string[];
   requiredPropertiesMissing: string[];
   validationScore: number; // 0-100 score based on completeness
+  formatScore: number; // Bonus points for using JSON-LD
 }
 
 export async function analyzeSchemaMarkup(url: string, html: string): Promise<SchemaAnalysisResult> {
@@ -49,9 +50,9 @@ export async function analyzeSchemaMarkup(url: string, html: string): Promise<Sc
       allWarnings.push(...schema.warnings);
     });
 
-    // Calculate average validation score
+    // Calculate average validation score including format bonus
     const averageScore = schemas.length > 0 
-      ? Math.round(schemas.reduce((sum, schema) => sum + schema.validationScore, 0) / schemas.length)
+      ? Math.round(schemas.reduce((sum, schema) => sum + schema.validationScore + schema.formatScore, 0) / schemas.length)
       : 0;
 
     // Generate validation summary
@@ -121,7 +122,7 @@ function processJsonLdItem(item: any, schemas: SchemaMarkup[]): void {
     const properties = Object.keys(item).filter(key => !key.startsWith('@'));
     
     // Validate the schema item
-    const validation = validateSchemaItem(type, item);
+    const validation = validateSchemaItem(type, item, 'json-ld');
     
     schemas.push({
       type: type,
@@ -131,7 +132,8 @@ function processJsonLdItem(item: any, schemas: SchemaMarkup[]): void {
       errors: validation.errors,
       warnings: validation.warnings,
       requiredPropertiesMissing: validation.requiredPropertiesMissing,
-      validationScore: validation.score
+      validationScore: validation.score,
+      formatScore: validation.formatScore
     });
   }
 }
@@ -226,11 +228,12 @@ const SCHEMA_VALIDATION_RULES: Record<string, {
   }
 };
 
-function validateSchemaItem(type: string, item: any): {
+function validateSchemaItem(type: string, item: any, format: 'json-ld' | 'microdata' | 'rdfa' = 'json-ld'): {
   errors: string[];
   warnings: string[];
   requiredPropertiesMissing: string[];
   score: number;
+  formatScore: number;
 } {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -239,7 +242,7 @@ function validateSchemaItem(type: string, item: any): {
   const rules = SCHEMA_VALIDATION_RULES[type];
   if (!rules) {
     warnings.push(`No validation rules available for schema type: ${type}`);
-    return { errors, warnings, requiredPropertiesMissing, score: 70 }; // Default score for unknown types
+    return { errors, warnings, requiredPropertiesMissing, score: 70, formatScore: getFormatScore(format) };
   }
   
   // Check required properties
@@ -292,7 +295,21 @@ function validateSchemaItem(type: string, item: any): {
   const recommendedScore = rules.recommended.length > 0 ? (presentRecommended / rules.recommended.length) * 30 : 30;
   const score = Math.round(requiredScore + recommendedScore);
   
-  return { errors, warnings, requiredPropertiesMissing, score };
+  return { errors, warnings, requiredPropertiesMissing, score, formatScore: getFormatScore(format) };
+}
+
+// Calculate format score - JSON-LD gets highest score
+function getFormatScore(format: 'json-ld' | 'microdata' | 'rdfa'): number {
+  switch (format) {
+    case 'json-ld':
+      return 10; // Best format, easiest to parse
+    case 'microdata':
+      return 7; // Good but embedded in HTML
+    case 'rdfa':
+      return 5; // Less common, harder to parse
+    default:
+      return 0;
+  }
 }
 
 function isValidDate(dateString: string): boolean {
@@ -333,7 +350,7 @@ function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         }
       });
       
-      const validation = validateSchemaItem(type, microdataItem);
+      const validation = validateSchemaItem(type, microdataItem, 'microdata');
       
       schemas.push({
         type: type,
@@ -343,7 +360,8 @@ function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         errors: validation.errors,
         warnings: validation.warnings,
         requiredPropertiesMissing: validation.requiredPropertiesMissing,
-        validationScore: validation.score
+        validationScore: validation.score,
+        formatScore: validation.formatScore
       });
     }
   });
@@ -374,7 +392,7 @@ function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         }
       });
       
-      const validation = validateSchemaItem(type, rdfaItem);
+      const validation = validateSchemaItem(type, rdfaItem, 'rdfa');
       
       schemas.push({
         type: type,
@@ -384,7 +402,8 @@ function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         errors: validation.errors,
         warnings: validation.warnings,
         requiredPropertiesMissing: validation.requiredPropertiesMissing,
-        validationScore: validation.score
+        validationScore: validation.score,
+        formatScore: validation.formatScore
       });
     }
   });

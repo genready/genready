@@ -133,3 +133,24 @@ export const insertAIPromptSchema = createInsertSchema(aiPrompts).pick({
 
 export type InsertAIPrompt = z.infer<typeof insertAIPromptSchema>;
 export type AIPrompt = typeof aiPrompts.$inferSelect;
+
+// Schema for analysis results, including detected schemas
+export const analysisResults = pgTable("analysis_results", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  reportId: uuid("report_id").notNull().references(() => analysisReports.id, { onDelete: "cascade" }),
+  detectedSchemas: z.array(z.object({
+    type: z.string(),
+    isValid: z.boolean(),
+    format: z.enum(['json-ld', 'microdata', 'rdfa']).optional(),
+  })),
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertAnalysisResultSchema = createInsertSchema(analysisResults).pick({
+  reportId: true,
+  detectedSchemas: true,
+});
+
+export type InsertAnalysisResult = z.infer<typeof insertAnalysisResultSchema>;
+export type AnalysisResult = typeof analysisResults.$inferSelect;

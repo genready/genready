@@ -238,13 +238,17 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
                   <p className="text-xs text-slate-500 mb-1">Detected Schema Types:</p>
                   <div className="flex flex-wrap gap-1">
                     {report.schemaAnalysis.detectedSchemas.map((schema, index) => (
-                      <Badge
-                        key={index}
-                        variant={schema.isValid ? "default" : "destructive"}
-                        className="text-xs"
-                      >
-                        {schema.type} {!schema.isValid && '(Invalid)'}
-                      </Badge>
+                      <div key={index} className="flex items-center gap-1">
+                        <Badge
+                          variant={schema.isValid ? "default" : "destructive"}
+                          className="text-xs"
+                        >
+                          {schema.type} {!schema.isValid && '(Invalid)'}
+                        </Badge>
+                        <span className="text-xs text-slate-500 italic">
+                          ({schema.format || 'unknown'})
+                        </span>
+                      </div>
                     ))}
                   </div>
                 </div>
