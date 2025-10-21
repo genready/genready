@@ -249,11 +249,6 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                       ) : (
                         <CompactToneAnalysis data={toneAnalysis.result} />
                       )}
-                      {toneAnalysis?.provider && (
-                        <p className="text-xs text-slate-500 mt-2">
-                          Analyzed by {toneAnalysis.provider}
-                        </p>
-                      )}
                     </div>
                   </div>
                 </div>
