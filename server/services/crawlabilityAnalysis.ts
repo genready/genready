@@ -1024,30 +1024,30 @@ function calculateCrawlabilityScore(report: Omit<CrawlabilityReport, 'overallSco
     // Fail: 0 points
   }
 
-  // Sitemap (Weight: 19% - slightly reduced)
+  // Sitemap (Weight: 16% - reduced from 19%)
   if (report.sitemapAnalysis.status === 'Pass') {
-    score += 19;
+    score += 16;
   } else if (report.sitemapAnalysis.sitemapUrl) {
     // Give a few points just for trying if a URL was found but invalid
-    score += 5;
+    score += 4;
   }
   // Fail with no URL: 0 points
 
-  // Schema Markup (Weight: 20% - unchanged)
+  // Schema Markup (Weight: 28% - increased from 25% by taking 3% from sitemap)
   // JSON-LD gets a bonus score
   let schemaScore = 0;
   if (report.schemaAnalysis.status === 'Pass') {
-    schemaScore = 20;
+    schemaScore = 28; // Increased from 25
     // Check if JSON-LD is present and contributes to the 'Pass' status
     const hasJsonLd = report.schemaAnalysis.detectedSchemas.some(schema => schema.format === 'json-ld');
     if (hasJsonLd) {
       schemaScore += 5; // Bonus for JSON-LD
     }
   } else if (report.schemaAnalysis.status === 'Warn') {
-    schemaScore = 10;
+    schemaScore = 14; // Increased from 12
     const hasJsonLd = report.schemaAnalysis.detectedSchemas.some(schema => schema.format === 'json-ld');
     if (hasJsonLd) {
-      schemaScore += 2; // Smaller bonus for JSON-LD in Warn state
+      schemaScore += 3; // Increased bonus for JSON-LD in Warn state
     }
   }
   score += schemaScore;
