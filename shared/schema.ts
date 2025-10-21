@@ -138,11 +138,7 @@ export type AIPrompt = typeof aiPrompts.$inferSelect;
 export const analysisResults = pgTable("analysis_results", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   reportId: uuid("report_id").notNull().references(() => analysisReports.id, { onDelete: "cascade" }),
-  detectedSchemas: z.array(z.object({
-    type: z.string(),
-    isValid: z.boolean(),
-    format: z.enum(['json-ld', 'microdata', 'rdfa']).optional(),
-  })),
+  detectedSchemas: jsonb("detected_schemas"),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });
