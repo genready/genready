@@ -1041,13 +1041,13 @@ function calculateCrawlabilityScore(report: Omit<CrawlabilityReport, 'overallSco
     // Check if JSON-LD is present and contributes to the 'Pass' status
     const hasJsonLd = report.schemaAnalysis.detectedSchemas.some(schema => schema.format === 'json-ld');
     if (hasJsonLd) {
-      schemaScore += 5; // Bonus for JSON-LD
+      schemaScore += 2; // Bonus for JSON-LD
     }
   } else if (report.schemaAnalysis.status === 'Warn') {
     schemaScore = 14; // Increased from 12
     const hasJsonLd = report.schemaAnalysis.detectedSchemas.some(schema => schema.format === 'json-ld');
     if (hasJsonLd) {
-      schemaScore += 3; // Increased bonus for JSON-LD in Warn state
+      schemaScore += 2; // Bonus for JSON-LD in Warn state
     }
   }
   score += schemaScore;
