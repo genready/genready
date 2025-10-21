@@ -112,7 +112,7 @@ export function CompactToneAnalysis({ data }: CompactToneAnalysisProps) {
 
       {/* Justification - Full Text */}
       {justification && (
-        <div className="text-xs text-slate-600 leading-relaxed bg-slate-50 px-3 py-2 rounded-lg">
+        <div className="text-base text-slate-600 leading-relaxed bg-slate-50 px-3 py-2 rounded-lg">
           {justification}
         </div>
       )}
