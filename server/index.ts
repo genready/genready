@@ -5,7 +5,8 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import mongoSanitize from "express-mongo-sanitize";
 import cookieParser from "cookie-parser";
-const doubleCsrf = require("csrf-csrf").doubleCsrf;
+import csrfCsrfPkg from "csrf-csrf";
+const { doubleCsrf } = csrfCsrfPkg;
 
 const app = express();
 

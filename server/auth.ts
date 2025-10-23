@@ -79,16 +79,14 @@ export function setupAuth(app: Express) {
             // Update existing user with Google ID
             user = await storage.updateUser(user.id, { googleId });
           } else {
-            // Create new user - first user becomes admin
-            // For now, make first Google user admin. In production you'd want better logic
-            const role = 'admin'; // TODO: Implement proper admin assignment logic
-            
+            // Create new user with default 'user' role
+            // Admin roles should be assigned manually or through a proper admin interface
             user = await storage.createUser({
               googleId,
               email,
               name,
               avatar,
-              role
+              role: 'user'
             });
           }
         }
@@ -184,17 +182,9 @@ export function setupAuth(app: Express) {
       // Hash password
       const hashedPassword = await bcrypt.hash(userData.password, 10);
       
-      // Check if this is the first user (auto-admin)
-      // Count existing users by trying to get any user
-      let isFirstUser = true;
-      try {
-        const existingUser = await storage.getUserByUsername('admin') || await storage.getUserByEmail('admin@example.com');
-        if (existingUser) isFirstUser = false;
-      } catch (error) {
-        // If there's an error, assume this might be the first user
-      }
-      
-      const role = isFirstUser ? 'admin' : 'user';
+      // Default role is 'user' - Admin roles should be assigned manually
+      // This prevents security issues from accidental admin access
+      const role = 'user';
 
       // Create user with username as display name
       const user = await storage.createUserWithPassword({
