@@ -110,13 +110,14 @@ app.use(express.urlencoded({ extended: false }));
 // Cookie parsing for authentication
 app.use(cookieParser());
 
-// CSRF Protection configuration
-const {
-  generateToken,
-  doubleCsrfProtection,
-} = doubleCsrf({
-  getSecret: () => process.env.CSRF_SECRET || "dev-csrf-secret-" + Math.random().toString(36),
-  cookieName: "__Host-psifi.x-csrf-token",
+// CSRF Protection configuration  
+const csrfProtection = doubleCsrf({
+  getSecret: () => securityConfig.csrfSecret,
+  getSessionIdentifier: (req: any) => {
+    // Use a session identifier from cookie or generate one
+    return req.cookies?.sessionId || 'default-session';
+  },
+  cookieName: process.env.NODE_ENV === 'production' ? "__Host-x-csrf-token" : "x-csrf-token",
   cookieOptions: {
     sameSite: "lax",
     secure: process.env.NODE_ENV === 'production',
@@ -134,7 +135,7 @@ const {
 
 // CSRF token generation endpoint
 app.get('/api/csrf-token', (req: Request, res: Response) => {
-  const token = generateToken(req, res);
+  const token = csrfProtection.generateCsrfToken(req, res);
   res.json({ csrfToken: token });
 });
 
@@ -146,7 +147,7 @@ export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) 
   }
   
   // Use the built-in protection
-  doubleCsrfProtection(req, res, next);
+  csrfProtection.doubleCsrfProtection(req, res, next);
 };
 
 app.use((req, res, next) => {
