@@ -7,6 +7,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { storage } from "./storage";
 import type { User, RegisterUser, LoginUser } from "@shared/schema";
 import { registerUserSchema, loginUserSchema } from "@shared/schema";
+import { authLimiter } from "./index";
 
 // Extend Request interface for TypeScript
 export interface AuthenticatedRequest extends Request {
@@ -145,7 +146,7 @@ export function setupAuth(app: Express) {
   });
 
   // Username/password registration
-  app.post('/api/auth/register', async (req: Request, res: Response) => {
+  app.post('/api/auth/register', authLimiter, async (req: Request, res: Response) => {
     try {
       const userData = registerUserSchema.parse(req.body);
       
@@ -222,7 +223,7 @@ export function setupAuth(app: Express) {
   });
 
   // Username/password login
-  app.post('/api/auth/login', async (req: Request, res: Response) => {
+  app.post('/api/auth/login', authLimiter, async (req: Request, res: Response) => {
     try {
       const loginData = loginUserSchema.parse(req.body);
       
