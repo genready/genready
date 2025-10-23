@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import * as csrfCsrfPkg from "csrf-csrf";
 const { doubleCsrf } = csrfCsrfPkg;
 import { securityConfig } from "./security-config";
+import { randomBytes } from "crypto";
 
 const app = express();
 
@@ -110,12 +111,33 @@ app.use(express.urlencoded({ extended: false }));
 // Cookie parsing for authentication
 app.use(cookieParser());
 
+// Session identifier middleware - ensure each client has a unique session ID
+app.use((req: any, res: Response, next: NextFunction) => {
+  if (!req.cookies.sessionId) {
+    // Generate a unique session identifier for new clients
+    const sessionId = randomBytes(32).toString('hex');
+    res.cookie('sessionId', sessionId, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      path: '/'
+    });
+    req.cookies.sessionId = sessionId; // Set it for immediate use
+  }
+  next();
+});
+
 // CSRF Protection configuration  
 const csrfProtection = doubleCsrf({
   getSecret: () => securityConfig.csrfSecret,
   getSessionIdentifier: (req: any) => {
-    // Use a session identifier from cookie or generate one
-    return req.cookies?.sessionId || 'default-session';
+    // Use the unique session identifier from the cookie
+    // This ensures CSRF tokens are bound to specific sessions
+    if (!req.cookies?.sessionId) {
+      throw new Error('Session identifier not found');
+    }
+    return req.cookies.sessionId;
   },
   cookieName: process.env.NODE_ENV === 'production' ? "__Host-x-csrf-token" : "x-csrf-token",
   cookieOptions: {
