@@ -8,6 +8,9 @@ import cookieParser from "cookie-parser";
 
 const app = express();
 
+// Enable trust proxy for Replit environment (required for rate limiting)
+app.set('trust proxy', true);
+
 // Security: Helmet - Sets various HTTP headers for security
 app.use(helmet({
   contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
