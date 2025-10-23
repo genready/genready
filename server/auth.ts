@@ -126,12 +126,14 @@ export function setupAuth(app: Express) {
           expiresAt
         });
 
-        // Set cookie
+        // Set cookie with enhanced security options
         res.cookie('auth-token', token, {
           httpOnly: true,
           secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+          sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+          maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+          path: '/',
+          domain: process.env.COOKIE_DOMAIN || undefined // Allow setting custom domain in production
         });
 
         // Redirect to admin if admin, otherwise to home
