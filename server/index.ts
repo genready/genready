@@ -4,6 +4,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import mongoSanitize from "express-mongo-sanitize";
+import cookieParser from "cookie-parser";
 
 const app = express();
 
@@ -56,7 +57,6 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
 // Cookie parsing for authentication
-import cookieParser from "cookie-parser";
 app.use(cookieParser());
 
 app.use((req, res, next) => {
