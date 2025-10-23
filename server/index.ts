@@ -5,6 +5,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import mongoSanitize from "express-mongo-sanitize";
 import cookieParser from "cookie-parser";
+import { CSRF } from "csrf-csrf";
 
 const app = express();
 
@@ -64,6 +65,54 @@ app.use(express.urlencoded({ extended: false }));
 
 // Cookie parsing for authentication
 app.use(cookieParser());
+
+// CSRF Protection configuration
+const csrfProtection = new CSRF({
+  secret: process.env.CSRF_SECRET || Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2),
+  cookie: {
+    name: '_csrf',
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    httpOnly: true
+  },
+  ignoredMethods: ["GET", "HEAD", "OPTIONS"],
+  getTokenFromRequest: (req: Request) => {
+    // Try to get token from multiple sources
+    return req.headers['x-csrf-token'] as string || 
+           (req.body && req.body._csrf) || 
+           req.query._csrf as string;
+  }
+});
+
+// CSRF token generation endpoint
+app.get('/api/csrf-token', (req: Request, res: Response) => {
+  const token = csrfProtection.generateToken(req, res);
+  res.json({ csrfToken: token });
+});
+
+// Export CSRF middleware for use in specific routes
+export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  // Skip CSRF for GET requests and non-sensitive routes
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    return next();
+  }
+  
+  // Skip for OAuth callbacks (handled by OAuth providers)
+  if (req.path.startsWith('/auth/google/')) {
+    return next();
+  }
+  
+  try {
+    const isValid = csrfProtection.verify(req, res);
+    if (!isValid) {
+      return res.status(403).json({ message: 'Invalid CSRF token' });
+    }
+    next();
+  } catch (error) {
+    console.error('CSRF verification error:', error);
+    return res.status(403).json({ message: 'CSRF token verification failed' });
+  }
+};
 
 app.use((req, res, next) => {
   const start = Date.now();
