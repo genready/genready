@@ -2,7 +2,6 @@ import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
-import cookieParser from "cookie-parser";
 import type { Express, Request, Response, NextFunction } from "express";
 import { storage } from "./storage";
 import type { User, RegisterUser, LoginUser } from "@shared/schema";
@@ -23,9 +22,6 @@ if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
 }
 
 export function setupAuth(app: Express) {
-  // Add cookie parser middleware
-  app.use(cookieParser());
-
   // Initialize Passport
   app.use(passport.initialize());
 

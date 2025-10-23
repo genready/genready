@@ -55,6 +55,10 @@ if (process.env.NODE_ENV === 'development') {
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+// Cookie parsing for authentication
+import cookieParser from "cookie-parser";
+app.use(cookieParser());
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
