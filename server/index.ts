@@ -5,7 +5,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import mongoSanitize from "express-mongo-sanitize";
 import cookieParser from "cookie-parser";
-import csrfCsrfPkg from "csrf-csrf";
+import * as csrfCsrfPkg from "csrf-csrf";
 const { doubleCsrf } = csrfCsrfPkg;
 
 const app = express();
@@ -45,21 +45,40 @@ export const authLimiter = rateLimit({
 // Security: Sanitize user input to prevent NoSQL injection
 app.use(mongoSanitize());
 
-// CORS middleware for development
-if (process.env.NODE_ENV === 'development') {
-  app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
+// CORS configuration - Properly configured for production
+const allowedOrigins = process.env.ALLOWED_ORIGINS 
+  ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
+  : process.env.NODE_ENV === 'development' 
+    ? ['http://localhost:5000', 'http://localhost:5173', 'http://localhost:3000']
+    : []; // In production, set ALLOWED_ORIGINS explicitly
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  
+  if (process.env.NODE_ENV === 'development') {
+    // More permissive in development, but still controlled
+    res.header('Access-Control-Allow-Origin', origin || '*');
+  } else if (origin && allowedOrigins.includes(origin)) {
+    // Production: only allow specific origins
+    res.header('Access-Control-Allow-Origin', origin);
+  } else if (allowedOrigins.length === 0) {
+    // If no origins configured, assume same-origin only (no CORS headers)
+    // This is the safest default for production
+  }
+  
+  if (res.getHeader('Access-Control-Allow-Origin')) {
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-CSRF-Token');
     res.header('Access-Control-Allow-Credentials', 'true');
-    
-    if (req.method === 'OPTIONS') {
-      res.sendStatus(200);
-    } else {
-      next();
-    }
-  });
-}
+    res.header('Access-Control-Max-Age', '86400'); // Cache preflight for 24 hours
+  }
+  
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204); // No Content for preflight
+  } else {
+    next();
+  }
+});
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
