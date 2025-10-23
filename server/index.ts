@@ -7,6 +7,7 @@ import mongoSanitize from "express-mongo-sanitize";
 import cookieParser from "cookie-parser";
 import * as csrfCsrfPkg from "csrf-csrf";
 const { doubleCsrf } = csrfCsrfPkg;
+import { securityConfig } from "./security-config";
 
 const app = express();
 
