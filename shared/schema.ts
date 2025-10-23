@@ -55,11 +55,28 @@ export const insertUserSchema = createInsertSchema(users).pick({
   role: true,
 });
 
-// Schema for username/password registration
+// Schema for username/password registration with strong password requirements
 export const registerUserSchema = z.object({
-  username: z.string().min(3, "Username must be at least 3 characters"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-  email: z.string().email("Invalid email address"),
+  username: z.string()
+    .min(3, "Username must be at least 3 characters")
+    .max(30, "Username cannot exceed 30 characters")
+    .regex(/^[a-zA-Z0-9_-]+$/, "Username can only contain letters, numbers, hyphens and underscores"),
+  password: z.string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password cannot exceed 128 characters")
+    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+    .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+    .regex(/[0-9]/, "Password must contain at least one number")
+    .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character")
+    .refine((password) => {
+      // Check for common weak passwords
+      const commonWeakPasswords = ['password', '12345678', 'qwerty', 'abc123', 'password123'];
+      return !commonWeakPasswords.some(weak => password.toLowerCase().includes(weak));
+    }, "Password is too common. Please choose a stronger password"),
+  email: z.string()
+    .email("Invalid email address")
+    .toLowerCase()
+    .max(255, "Email cannot exceed 255 characters"),
   role: z.string().optional(),
 });
 
