@@ -13,8 +13,33 @@ export interface AuthenticatedRequest extends Request {
   user?: User;
 }
 
-// JWT secret - in production this should be a strong secret
-const JWT_SECRET = process.env.JWT_SECRET || "your-strong-jwt-secret-change-in-production";
+// JWT secret configuration and validation
+function getJWTSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  
+  if (!secret || secret === "your-strong-jwt-secret-change-in-production") {
+    console.error("❌ CRITICAL SECURITY ERROR: JWT_SECRET environment variable is not set or uses default value!");
+    console.error("Please set a strong, random JWT_SECRET in your environment variables.");
+    console.error("Generate a secure secret with: openssl rand -base64 32");
+    
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error("JWT_SECRET must be set in production environment!");
+    } else {
+      const devSecret = "dev-only-secret-do-not-use-in-production-" + Math.random().toString(36);
+      console.warn("⚠️  WARNING: Using weak JWT secret for development only. This MUST be changed for production!");
+      return devSecret;
+    }
+  }
+  
+  // Validate secret strength
+  if (secret.length < 32) {
+    console.warn("⚠️  JWT_SECRET should be at least 32 characters long for security");
+  }
+  
+  return secret;
+}
+
+const JWT_SECRET = getJWTSecret();
 
 // Google OAuth configuration
 if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
