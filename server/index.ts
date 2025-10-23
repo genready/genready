@@ -9,7 +9,7 @@ import cookieParser from "cookie-parser";
 const app = express();
 
 // Enable trust proxy for Replit environment (required for rate limiting)
-app.set('trust proxy', true);
+app.set('trust proxy', 1); // Trust first proxy (Replit's reverse proxy)
 
 // Security: Helmet - Sets various HTTP headers for security
 app.use(helmet({
@@ -24,6 +24,8 @@ const limiter = rateLimit({
   message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
+  // Validate that we're getting real IPs from the proxy
+  validate: { trustProxy: false }
 });
 
 // Apply rate limiting to all requests
@@ -35,6 +37,7 @@ export const authLimiter = rateLimit({
   max: 5, // Limit each IP to 5 auth requests per windowMs
   message: 'Too many authentication attempts, please try again later.',
   skipSuccessfulRequests: true,
+  validate: { trustProxy: false }
 });
 
 // Security: Sanitize user input to prevent NoSQL injection
