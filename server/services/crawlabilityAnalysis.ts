@@ -55,13 +55,24 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
     }
 
     // 2. Call each sub-analysis function
+    // Run synchronous check first
     const httpsAnalysis = checkHttps(url);
-    const robotsAnalysis = await analyzeRobotsTxt(url);
+    
+    // Run independent async operations in parallel for better performance
+    const [robotsAnalysis, llmTxtResult, schemaAnalysis] = await Promise.all([
+      analyzeRobotsTxt(url),
+      analyzeLlmTxt(url),
+      analyzeSchema(htmlContent, targetUrl),
+    ]);
+    
+    // Get robots.txt content if accessible (needed for sitemap analysis)
     const robotsContent = robotsAnalysis.isAccessible ? await getRobotsContent(url) : undefined;
-    const llmTxtResult = await analyzeLlmTxt(url);
+    
+    // Create llm.txt analysis result
     const llmTxtAnalysis = createLlmTxtAnalysisResult(llmTxtResult);
+    
+    // Analyze sitemap (depends on robotsContent)
     const sitemapAnalysis = await analyzeSitemap(url, robotsContent || undefined);
-    const schemaAnalysis = await analyzeSchema(htmlContent, targetUrl);
 
     // 3. Assemble report without scores first
     const reportWithoutScores = {

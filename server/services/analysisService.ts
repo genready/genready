@@ -98,12 +98,6 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
     
     const $ = cheerio.load(html);
     
-    // Analyze robots.txt
-    const robotsAnalysis = await analyzeRobotsTxt(url);
-    
-    // Analyze sitemap
-    const sitemapAnalysis = await analyzeSitemap(url);
-    
     // Technical trust signals
     const technicalSignals = {
       https_enabled: url.startsWith('https://'),
@@ -168,11 +162,13 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
       faq_sections: $('.faq, [class*="faq"], [id*="faq"]').length,
     };
     
-    // Crawlability analysis (new module)
-    const crawlabilityAnalysis = await analyzeCrawlability(url);
-    
-    // Fetch domain and page authority scores
-    const authorityScores = await fetchAuthorityScoresWithFallback(url);
+    // Run all independent async operations in parallel for better performance
+    const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis, authorityScores] = await Promise.all([
+      analyzeRobotsTxt(url),
+      analyzeSitemap(url),
+      analyzeCrawlability(url),
+      fetchAuthorityScoresWithFallback(url),
+    ]);
     
     return {
       robots_txt_analysis: robotsAnalysis,
