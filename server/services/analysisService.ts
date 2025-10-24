@@ -163,12 +163,19 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
     };
     
     // Run all independent async operations in parallel for better performance
-    const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis, authorityScores] = await Promise.all([
+    const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis] = await Promise.all([
       analyzeRobotsTxt(url),
       analyzeSitemap(url),
       analyzeCrawlability(url),
-      fetchAuthorityScoresWithFallback(url),
     ]);
+    
+    // Authority scores are disabled - return null values without API call
+    // To re-enable: Set ENABLE_AUTHORITY_SCORES=true and add back to Promise.all above
+    const authorityScores = {
+      domain_authority: null,
+      page_authority: null,
+      spam_score: null,
+    };
     
     return {
       robots_txt_analysis: robotsAnalysis,
