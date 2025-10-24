@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAnalysisReportSchema, insertContentConfigSchema } from "@shared/schema";
+import { insertAnalysisReportSchema, insertContentConfigSchema, insertAppSettingSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
 import { aiService, AIProviderConfig } from "./services/ai";
@@ -375,6 +375,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting content config:", error);
       res.status(500).json({ message: "Failed to delete content configuration" });
+    }
+  });
+
+  // App Settings Routes (admin only)
+  
+  // Get all app settings
+  app.get("/api/admin/settings", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const settings = await storage.getAllAppSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching app settings:", error);
+      res.status(500).json({ message: "Failed to fetch app settings" });
+    }
+  });
+
+  // Get a specific app setting
+  app.get("/api/admin/settings/:id", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const setting = await storage.getAppSetting(id);
+      
+      if (!setting) {
+        return res.status(404).json({ message: "Setting not found" });
+      }
+      
+      res.json(setting);
+    } catch (error) {
+      console.error("Error fetching app setting:", error);
+      res.status(500).json({ message: "Failed to fetch app setting" });
+    }
+  });
+
+  // Create or update an app setting
+  app.post("/api/admin/settings", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const setting = insertAppSettingSchema.parse(req.body);
+      
+      const upsertedSetting = await storage.upsertAppSetting(setting);
+      
+      res.json({
+        message: "App setting updated successfully",
+        setting: upsertedSetting
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Invalid app setting", 
+          errors: error.errors 
+        });
+      }
+      
+      console.error("Error updating app setting:", error);
+      res.status(500).json({ message: "Failed to update app setting" });
     }
   });
 
