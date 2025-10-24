@@ -1,4 +1,4 @@
-import fetch from 'node-fetch';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export interface AuthorityScores {
   domain_authority: number | null;
@@ -20,13 +20,12 @@ export async function fetchAuthorityScores(url: string): Promise<AuthorityScores
     const cleanUrl = encodeURIComponent(url);
     const endpoint = `https://api.seoreviewtools.com/authority-score/?url=${cleanUrl}&metrics=pa|da|spam&key=${apiKey}`;
     
-    const response = await fetch(endpoint, {
+    const response = await fetchWithTimeout(endpoint, {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
       },
-      timeout: 10000, // 10 second timeout
-    });
+    }, 10000);
 
     if (!response.ok) {
       if (response.status === 401) {
