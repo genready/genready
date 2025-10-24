@@ -1,4 +1,4 @@
-import { analysisReports, contentConfig, users, sessions, aiPrompts, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt } from "@shared/schema";
+import { analysisReports, contentConfig, users, sessions, aiPrompts, appSettings, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, sql, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -42,6 +42,11 @@ export interface IStorage {
   createAIPrompt(prompt: InsertAIPrompt): Promise<AIPrompt>;
   updateAIPrompt(id: string, updates: Partial<AIPrompt>): Promise<AIPrompt>;
   deleteAIPrompt(id: string): Promise<void>;
+
+  // App Settings methods
+  getAppSetting(id: string): Promise<AppSetting | undefined>;
+  getAllAppSettings(): Promise<AppSetting[]>;
+  upsertAppSetting(setting: InsertAppSetting): Promise<AppSetting>;
 
 }
 
@@ -402,7 +407,34 @@ export class DatabaseStorage implements IStorage {
       .where(eq(aiPrompts.id, id));
   }
 
-  // Layout configuration methods
+  // App Settings methods
+  async getAppSetting(id: string): Promise<AppSetting | undefined> {
+    const [setting] = await db
+      .select()
+      .from(appSettings)
+      .where(eq(appSettings.id, id));
+    return setting || undefined;
+  }
+
+  async getAllAppSettings(): Promise<AppSetting[]> {
+    return await db.select().from(appSettings);
+  }
+
+  async upsertAppSetting(setting: InsertAppSetting): Promise<AppSetting> {
+    const [upserted] = await db
+      .insert(appSettings)
+      .values({ ...setting, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: appSettings.id,
+        set: {
+          value: setting.value,
+          description: setting.description,
+          updatedAt: new Date()
+        }
+      })
+      .returning();
+    return upserted;
+  }
 }
 
 export const storage = new DatabaseStorage();
