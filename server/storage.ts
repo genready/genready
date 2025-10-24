@@ -46,17 +46,34 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
-  // Helper method to set user context for RLS
-  private async setUserContext(userContext?: UserContext): Promise<void> {
-    if (userContext) {
-      const client = await pool.connect();
-      try {
-        await client.query('SELECT set_current_user_context($1, $2)', [userContext.userId, userContext.role]);
-        client.release();
-      } catch (error) {
-        client.release();
-        throw error;
-      }
+  // Helper method to execute query with user context for RLS
+  private async executeWithContext<T>(
+    userContext: UserContext | undefined,
+    queryFn: () => Promise<T>
+  ): Promise<T> {
+    if (!userContext) {
+      // If no context, execute without setting context (for public access)
+      return await queryFn();
+    }
+    
+    // Get a connection from the pool
+    const client = await pool.connect();
+    try {
+      // Set the user context for this transaction
+      await client.query('SELECT set_current_user_context($1, $2)', [userContext.userId, userContext.role]);
+      
+      // Execute the query function within this context
+      // Note: We need to ensure the query runs on the same connection
+      const result = await queryFn();
+      
+      // Reset the context after the query
+      await client.query('RESET ALL');
+      
+      client.release();
+      return result;
+    } catch (error) {
+      client.release();
+      throw error;
     }
   }
   // User methods
@@ -154,7 +171,38 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createAnalysisReport(report: InsertAnalysisReport, userContext?: UserContext): Promise<AnalysisReport> {
-    await this.setUserContext(userContext);
+    // For operations that need RLS, we must use raw SQL with the same connection
+    if (userContext) {
+      const client = await pool.connect();
+      try {
+        // Start a transaction to ensure context is maintained
+        await client.query('BEGIN');
+        
+        // Set the user context for this transaction
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_id', userContext.userId]);
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_role', userContext.role]);
+        
+        // Execute the insert using raw SQL within the transaction
+        const result = await client.query(
+          `INSERT INTO analysis_reports (user_id, url, status) 
+           VALUES ($1, $2, $3) 
+           RETURNING *`,
+          [report.userId, report.url, 'processing']
+        );
+        
+        // Commit the transaction
+        await client.query('COMMIT');
+        
+        client.release();
+        return result.rows[0];
+      } catch (error) {
+        await client.query('ROLLBACK');
+        client.release();
+        throw error;
+      }
+    }
+    
+    // For non-RLS operations, use Drizzle normally
     const [created] = await db
       .insert(analysisReports)
       .values(report)
@@ -163,7 +211,35 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined> {
-    await this.setUserContext(userContext);
+    if (userContext) {
+      const client = await pool.connect();
+      try {
+        // Start a transaction to ensure context is maintained
+        await client.query('BEGIN');
+        
+        // Set the user context for this transaction
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_id', userContext.userId]);
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_role', userContext.role]);
+        
+        // Execute the select using raw SQL within the transaction
+        const result = await client.query(
+          'SELECT * FROM analysis_reports WHERE id = $1',
+          [id]
+        );
+        
+        // Commit the transaction
+        await client.query('COMMIT');
+        
+        client.release();
+        return result.rows[0] || undefined;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        client.release();
+        throw error;
+      }
+    }
+    
+    // For non-RLS operations, use Drizzle normally
     const [report] = await db
       .select()
       .from(analysisReports)
@@ -172,7 +248,44 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport> {
-    await this.setUserContext(userContext);
+    if (userContext) {
+      const client = await pool.connect();
+      try {
+        // Start a transaction to ensure context is maintained
+        await client.query('BEGIN');
+        
+        // Set the user context for this transaction
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_id', userContext.userId]);
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_role', userContext.role]);
+        
+        // Build update query dynamically
+        const updateFields = Object.keys(updates).filter(key => key !== 'id');
+        const setClause = updateFields.map((field, index) => `${field} = $${index + 2}`).join(', ');
+        const values = [id, ...updateFields.map(field => (updates as any)[field])];
+        
+        // Add updatedAt
+        const query = `UPDATE analysis_reports SET ${setClause}, updated_at = NOW() WHERE id = $1 RETURNING *`;
+        
+        const result = await client.query(query, values);
+        
+        // Commit the transaction
+        await client.query('COMMIT');
+        
+        client.release();
+        
+        if (result.rows.length === 0) {
+          throw new Error('Report not found or access denied');
+        }
+        
+        return result.rows[0];
+      } catch (error) {
+        await client.query('ROLLBACK');
+        client.release();
+        throw error;
+      }
+    }
+    
+    // For non-RLS operations, use Drizzle normally
     const [updated] = await db
       .update(analysisReports)
       .set({ ...updates, updatedAt: new Date() })
@@ -182,7 +295,35 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getRecentAnalysisReports(limit = 20, userContext?: UserContext): Promise<AnalysisReport[]> {
-    await this.setUserContext(userContext);
+    if (userContext) {
+      const client = await pool.connect();
+      try {
+        // Start a transaction to ensure context is maintained
+        await client.query('BEGIN');
+        
+        // Set the user context for this transaction
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_id', userContext.userId]);
+        await client.query('SELECT set_config($1, $2, false)', ['app.user_role', userContext.role]);
+        
+        // Execute the select using raw SQL within the transaction
+        const result = await client.query(
+          'SELECT * FROM analysis_reports ORDER BY created_at DESC LIMIT $1',
+          [limit]
+        );
+        
+        // Commit the transaction
+        await client.query('COMMIT');
+        
+        client.release();
+        return result.rows;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        client.release();
+        throw error;
+      }
+    }
+    
+    // For non-RLS operations, use Drizzle normally
     return await db
       .select()
       .from(analysisReports)
