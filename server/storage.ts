@@ -1,7 +1,13 @@
 import { analysisReports, contentConfig, users, sessions, aiPrompts, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt } from "@shared/schema";
-import { db } from "./db";
+import { db, pool } from "./db";
 import { eq, sql, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
+
+// User context for RLS
+export interface UserContext {
+  userId: string;
+  role: string;
+}
 
 export interface IStorage {
   // User methods
@@ -19,10 +25,11 @@ export interface IStorage {
   deleteSession(token: string): Promise<void>;
   deleteExpiredSessions(): Promise<void>;
 
-  // Analysis report methods
-  createAnalysisReport(report: InsertAnalysisReport): Promise<AnalysisReport>;
-  getAnalysisReport(id: string): Promise<AnalysisReport | undefined>;
-  updateAnalysisReport(id: string, updates: Partial<AnalysisReport>): Promise<AnalysisReport>;
+  // Analysis report methods with user context for RLS
+  createAnalysisReport(report: InsertAnalysisReport, userContext?: UserContext): Promise<AnalysisReport>;
+  getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined>;
+  updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport>;
+  getRecentAnalysisReports(limit: number, userContext?: UserContext): Promise<AnalysisReport[]>;
 
   // Content config methods
   getContentConfig(pageName?: string): Promise<ContentConfig[]>;
@@ -39,6 +46,19 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
+  // Helper method to set user context for RLS
+  private async setUserContext(userContext?: UserContext): Promise<void> {
+    if (userContext) {
+      const client = await pool.connect();
+      try {
+        await client.query('SELECT set_current_user_context($1, $2)', [userContext.userId, userContext.role]);
+        client.release();
+      } catch (error) {
+        client.release();
+        throw error;
+      }
+    }
+  }
   // User methods
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db
@@ -133,7 +153,8 @@ export class DatabaseStorage implements IStorage {
       .where(sql`expires_at < NOW()`);
   }
 
-  async createAnalysisReport(report: InsertAnalysisReport): Promise<AnalysisReport> {
+  async createAnalysisReport(report: InsertAnalysisReport, userContext?: UserContext): Promise<AnalysisReport> {
+    await this.setUserContext(userContext);
     const [created] = await db
       .insert(analysisReports)
       .values(report)
@@ -141,7 +162,8 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async getAnalysisReport(id: string): Promise<AnalysisReport | undefined> {
+  async getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined> {
+    await this.setUserContext(userContext);
     const [report] = await db
       .select()
       .from(analysisReports)
@@ -149,7 +171,8 @@ export class DatabaseStorage implements IStorage {
     return report || undefined;
   }
 
-  async updateAnalysisReport(id: string, updates: Partial<AnalysisReport>): Promise<AnalysisReport> {
+  async updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport> {
+    await this.setUserContext(userContext);
     const [updated] = await db
       .update(analysisReports)
       .set({ ...updates, updatedAt: new Date() })
@@ -158,7 +181,8 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
-  async getRecentAnalysisReports(limit = 20): Promise<AnalysisReport[]> {
+  async getRecentAnalysisReports(limit = 20, userContext?: UserContext): Promise<AnalysisReport[]> {
+    await this.setUserContext(userContext);
     return await db
       .select()
       .from(analysisReports)
