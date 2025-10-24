@@ -5,6 +5,7 @@ import { Readability } from '@mozilla/readability';
 import { JSDOM } from 'jsdom';
 import TurndownService from 'turndown';
 import { AIService } from "../services/ai";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -347,12 +348,12 @@ async function captureScreenshot(url: string): Promise<string | null> {
       timeout: '60000'
     });
 
-    const response = await fetch(`https://api.site-shot.com/?${urlParams.toString()}`, {
+    const response = await fetchWithTimeout(`https://api.site-shot.com/?${urlParams.toString()}`, {
       method: 'GET',
       headers: {
         'Accept': 'application/json'
       }
-    });
+    }, 70000);
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -1313,11 +1314,11 @@ async function processAnalysisJob(jobId: string) {
     
     // Fetch HTML once and reuse it throughout the process
     console.log('Fetching HTML content once for all processing...');
-    const response = await fetch(report.url, {
+    const response = await fetchWithTimeout(report.url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
       }
-    });
+    }, 15000);
     const pageHtml = await response.text();
     
     // Extract readable content using Mozilla Readability (same technology as Firefox Reader Mode)

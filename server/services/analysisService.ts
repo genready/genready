@@ -3,6 +3,7 @@ import { analyzeSchemaMarkup } from './schemaService';
 import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis';
 import { fetchAuthorityScoresWithFallback, AuthorityScores } from './authorityService';
 import { extractReadableContent, cleanTextContent } from '../workers/analysisWorker';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -82,11 +83,11 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
       console.log('Using pre-fetched HTML for deterministic analysis');
     } else {
       // Fallback to fetching if not provided (for backward compatibility)
-      const response = await fetch(url, {
+      const response = await fetchWithTimeout(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
         }
-      });
+      }, 10000);
       
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -195,7 +196,7 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
 async function analyzeRobotsTxt(url: string) {
   try {
     const robotsUrl = new URL('/robots.txt', url).toString();
-    const response = await fetch(robotsUrl);
+    const response = await fetchWithTimeout(robotsUrl, {}, 5000);
     
     if (!response.ok) {
       return {
@@ -225,7 +226,7 @@ async function analyzeRobotsTxt(url: string) {
 async function analyzeSitemap(url: string) {
   try {
     const sitemapUrl = new URL('/sitemap.xml', url).toString();
-    const response = await fetch(sitemapUrl);
+    const response = await fetchWithTimeout(sitemapUrl, {}, 5000);
     
     if (!response.ok) {
       return {
