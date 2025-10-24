@@ -1,6 +1,7 @@
 import robotsParser from 'robots-parser';
 import { XMLParser } from 'fast-xml-parser';
 import * as cheerio from 'cheerio';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 // Data structure interfaces as specified
 interface AnalysisResult {
@@ -40,11 +41,11 @@ export async function analyzeCrawlability(targetUrl: string): Promise<Crawlabili
     // 1. Fetch URL content (HTML) and headers. Handle errors gracefully.
     let htmlContent = '';
     try {
-      const response = await fetch(targetUrl, {
+      const response = await fetchWithTimeout(targetUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
         }
-      });
+      }, 10000);
 
       if (response.ok) {
         htmlContent = await response.text();
@@ -143,7 +144,7 @@ function checkHttps(url: URL): AnalysisResult {
 async function getRobotsContent(domainUrl: URL): Promise<string | null> {
   try {
     const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
-    const response = await fetch(robotsUrl);
+    const response = await fetchWithTimeout(robotsUrl, {}, 5000);
 
     if (response.ok) {
       return await response.text();
@@ -299,7 +300,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
   const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llm.txt`;
 
   try {
-    const response = await fetch(llmTxtUrl);
+    const response = await fetchWithTimeout(llmTxtUrl, {}, 5000);
 
     if (!response.ok) {
       return {
@@ -347,7 +348,7 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
   const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
 
   try {
-    const response = await fetch(robotsUrl);
+    const response = await fetchWithTimeout(robotsUrl, {}, 5000);
 
     if (!response.ok) {
       // robots.txt not found
@@ -443,7 +444,7 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
 
   try {
     // Attempt to fetch the sitemap content
-    const response = await fetch(sitemapUrl);
+    const response = await fetchWithTimeout(sitemapUrl, {}, 5000);
 
     if (!response.ok) {
       return {
