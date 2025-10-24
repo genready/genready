@@ -5,14 +5,14 @@ import { insertAnalysisReportSchema, insertContentConfigSchema } from "@shared/s
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
 import { aiService, AIProviderConfig } from "./services/ai";
-import { setupAuth, authenticateToken, requireAdmin, type AuthenticatedRequest } from "./auth";
+import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, type AuthenticatedRequest } from "./auth";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup authentication
   setupAuth(app);
-  // Create analysis job endpoint (requires authentication)
-  app.post("/api/analyze", authenticateToken, async (req, res) => {
+  // Create analysis job endpoint (optional authentication - works for both logged in and anonymous users)
+  app.post("/api/analyze", optionalAuthenticateToken, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const validatedData = insertAnalysisReportSchema.parse(req.body);
@@ -24,7 +24,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid URL format" });
       }
 
-      // Add userId from authenticated user to the report data
+      // Add userId from authenticated user to the report data (undefined for anonymous users)
       const reportData = {
         ...validatedData,
         userId: authReq.user?.id
@@ -48,13 +48,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get analysis report status and results (requires authentication)
-  app.get("/api/report/:jobId", authenticateToken, async (req, res) => {
+  // Get analysis report status and results (optional authentication - allows viewing public reports)
+  app.get("/api/report/:jobId", optionalAuthenticateToken, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
       
-      // Pass user context for RLS
+      // Pass user context for RLS (undefined for anonymous users)
       const userContext = authReq.user ? {
         userId: authReq.user.id,
         role: authReq.user.role
@@ -73,8 +73,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get extracted text for readability analysis (requires authentication)
-  app.get("/api/report/:jobId/extracted-text", authenticateToken, async (req, res) => {
+  // Get extracted text for readability analysis (optional authentication)
+  app.get("/api/report/:jobId/extracted-text", optionalAuthenticateToken, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
@@ -104,8 +104,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
 
-  // Get markdown converted from Readability's cleaned HTML (requires authentication)
-  app.get("/api/report/:jobId/readability-markdown", authenticateToken, async (req, res) => {
+  // Get markdown converted from Readability's cleaned HTML (optional authentication)
+  app.get("/api/report/:jobId/readability-markdown", optionalAuthenticateToken, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;

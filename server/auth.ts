@@ -338,6 +338,52 @@ export async function authenticateToken(req: AuthenticatedRequest, res: Response
   }
 }
 
+// Middleware for optional authentication - attaches user if token present, but allows anonymous access
+export async function optionalAuthenticateToken(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const token = req.cookies['auth-token'];
+    
+    // No token - continue as anonymous user
+    if (!token) {
+      return next();
+    }
+
+    // Try to verify JWT
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; email: string; role: string };
+    
+    // Check if session exists and is valid
+    const session = await storage.getSession(token);
+    if (!session) {
+      res.clearCookie('auth-token');
+      return next(); // Continue without user
+    }
+
+    // Check if session is expired
+    if (new Date() > session.expiresAt) {
+      await storage.deleteSession(token);
+      res.clearCookie('auth-token');
+      return next(); // Continue without user
+    }
+
+    // Get user data
+    const user = await storage.getUser(decoded.userId);
+    if (!user) {
+      await storage.deleteSession(token);
+      res.clearCookie('auth-token');
+      return next(); // Continue without user
+    }
+
+    // Attach user to request
+    req.user = user;
+    next();
+  } catch (error) {
+    // On any error, just continue without user (anonymous access)
+    console.debug('Optional auth error (continuing as anonymous):', error);
+    res.clearCookie('auth-token');
+    next();
+  }
+}
+
 // Middleware to check if user is admin
 export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   if (!req.user) {
