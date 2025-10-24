@@ -11,9 +11,10 @@ import { z } from "zod";
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup authentication
   setupAuth(app);
-  // Create analysis job endpoint
-  app.post("/api/analyze", async (req, res) => {
+  // Create analysis job endpoint (requires authentication)
+  app.post("/api/analyze", authenticateToken, async (req, res) => {
     try {
+      const authReq = req as AuthenticatedRequest;
       const validatedData = insertAnalysisReportSchema.parse(req.body);
       
       // Validate URL format
@@ -23,8 +24,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid URL format" });
       }
 
-      // Create analysis report record
-      const report = await storage.createAnalysisReport(validatedData);
+      // Add userId from authenticated user to the report data
+      const reportData = {
+        ...validatedData,
+        userId: authReq.user?.id
+      };
+
+      // Create analysis report record with user context
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+      
+      const report = await storage.createAnalysisReport(reportData, userContext);
       
       // Start background worker
       startAnalysisWorker(report.id);
@@ -36,12 +48,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get analysis report status and results
-  app.get("/api/report/:jobId", async (req, res) => {
+  // Get analysis report status and results (requires authentication)
+  app.get("/api/report/:jobId", authenticateToken, async (req, res) => {
     try {
+      const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
       
-      const report = await storage.getAnalysisReport(jobId);
+      // Pass user context for RLS
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+      
+      const report = await storage.getAnalysisReport(jobId, userContext);
       
       if (!report) {
         return res.status(404).json({ message: "Analysis report not found" });
@@ -54,12 +73,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get extracted text for readability analysis
-  app.get("/api/report/:jobId/extracted-text", async (req, res) => {
+  // Get extracted text for readability analysis (requires authentication)
+  app.get("/api/report/:jobId/extracted-text", authenticateToken, async (req, res) => {
     try {
+      const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
       
-      const report = await storage.getAnalysisReport(jobId);
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+      
+      const report = await storage.getAnalysisReport(jobId, userContext);
       
       if (!report) {
         return res.status(404).json({ message: "Analysis report not found" });
@@ -79,12 +104,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
 
-  // Get markdown converted from Readability's cleaned HTML
-  app.get("/api/report/:jobId/readability-markdown", async (req, res) => {
+  // Get markdown converted from Readability's cleaned HTML (requires authentication)
+  app.get("/api/report/:jobId/readability-markdown", authenticateToken, async (req, res) => {
     try {
+      const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
       
-      const report = await storage.getAnalysisReport(jobId);
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+      
+      const report = await storage.getAnalysisReport(jobId, userContext);
       
       if (!report) {
         return res.status(404).json({ message: "Analysis report not found" });
@@ -103,12 +134,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get cleaned HTML from Readability with all CSS classes removed
-  app.get("/api/report/:jobId/cleaned-html", async (req, res) => {
+  // Get cleaned HTML from Readability with all CSS classes removed (requires authentication)
+  app.get("/api/report/:jobId/cleaned-html", authenticateToken, async (req, res) => {
     try {
+      const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
       
-      const report = await storage.getAnalysisReport(jobId);
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+      
+      const report = await storage.getAnalysisReport(jobId, userContext);
       
       if (!report) {
         return res.status(404).json({ message: "Analysis report not found" });
@@ -128,13 +165,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
 
-  // Update AI prompt positions for a report
-  app.patch("/api/report/:jobId/positions", async (req, res) => {
+  // Update AI prompt positions for a report (requires authentication)
+  app.patch("/api/report/:jobId/positions", authenticateToken, async (req, res) => {
     try {
+      const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
       const positions = req.body;
       
-      const report = await storage.getAnalysisReport(jobId);
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+      
+      const report = await storage.getAnalysisReport(jobId, userContext);
       
       if (!report) {
         return res.status(404).json({ message: "Analysis report not found" });
@@ -143,7 +186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Update the positions in the report
       await storage.updateAnalysisReport(jobId, {
         aiPromptPositions: positions
-      });
+      }, userContext);
       
       res.json({ message: "Positions updated successfully" });
     } catch (error) {
@@ -412,7 +455,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get recent analysis reports for admin use
   app.get("/api/admin/recent-analyses", authenticateToken, requireAdmin, async (req, res) => {
     try {
-      const reports = await storage.getRecentAnalysisReports(20); // Get last 20 reports
+      const authReq = req as AuthenticatedRequest;
+      
+      // Admin context - admins can see all reports
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+      
+      const reports = await storage.getRecentAnalysisReports(20, userContext); // Get last 20 reports
       
       // Return minimal info needed for selection
       const recentReports = reports
@@ -432,16 +483,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Perform semantic analysis on content
-  app.post("/api/analyze/semantic", async (req, res) => {
+  // Perform semantic analysis on content (requires authentication for jobId)
+  app.post("/api/analyze/semantic", authenticateToken, async (req, res) => {
     try {
+      const authReq = req as AuthenticatedRequest;
       const { content, jobId, promptName = "semantic_summary" } = req.body;
       
       let analysisContent = content;
       
       // If jobId is provided, fetch content from existing analysis
       if (jobId) {
-        const report = await storage.getAnalysisReport(jobId);
+        const userContext = authReq.user ? {
+          userId: authReq.user.id,
+          role: authReq.user.role
+        } : undefined;
+        
+        const report = await storage.getAnalysisReport(jobId, userContext);
         if (!report) {
           return res.status(404).json({ message: "Analysis report not found" });
         }
