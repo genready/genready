@@ -169,3 +169,20 @@ export const insertAnalysisResultSchema = createInsertSchema(analysisResults).pi
 
 export type InsertAnalysisResult = z.infer<typeof insertAnalysisResultSchema>;
 export type AnalysisResult = typeof analysisResults.$inferSelect;
+
+// Application settings schema for admin-configurable settings
+export const appSettings = pgTable("app_settings", {
+  id: varchar("id").primaryKey(), // Setting key, e.g., "authority_scores_enabled"
+  value: text("value").notNull(), // Setting value (stored as string, parsed as needed)
+  description: text("description"), // Description of what this setting does
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertAppSettingSchema = createInsertSchema(appSettings).pick({
+  id: true,
+  value: true,
+  description: true,
+});
+
+export type InsertAppSetting = z.infer<typeof insertAppSettingSchema>;
+export type AppSetting = typeof appSettings.$inferSelect;
