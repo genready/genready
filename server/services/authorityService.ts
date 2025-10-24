@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { storage } from '../storage';
 
 export interface AuthorityScores {
   domain_authority: number | null;
@@ -8,10 +9,11 @@ export interface AuthorityScores {
 }
 
 export async function fetchAuthorityScores(url: string): Promise<AuthorityScores> {
-  // FEATURE TEMPORARILY DISABLED
-  // To re-enable: Set environment variable ENABLE_AUTHORITY_SCORES=true
-  // and configure SEO_REVIEW_TOOLS_API_KEY
-  if (process.env.ENABLE_AUTHORITY_SCORES !== 'true') {
+  // Check if authority scores are enabled in admin settings
+  const setting = await storage.getAppSetting('authority_scores_enabled');
+  const isEnabled = setting?.value === 'true';
+  
+  if (!isEnabled) {
     return {
       domain_authority: null,
       page_authority: null,

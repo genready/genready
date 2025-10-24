@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "@/components/ui/separator";
-import { Settings as SettingsIcon, Brain, TestTube, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Settings as SettingsIcon, Brain, TestTube, CheckCircle, XCircle, ArrowLeft, Shield } from "lucide-react";
 import { Link } from "wouter";
 
 interface AIProvider {
@@ -58,12 +59,29 @@ function SettingsContent() {
   });
 
   const [testText, setTestText] = useState("This is a sample website about professional services. We provide expert consulting to help businesses grow and succeed. Our team has over 10 years of experience in the industry.");
+  
+  const [authorityScoresEnabled, setAuthorityScoresEnabled] = useState(false);
 
   // Fetch AI provider status
   const { data: providerStatus, isLoading } = useQuery<AIProviderStatus>({
     queryKey: ['/api/ai/providers'],
     refetchInterval: 30000 // Refetch every 30 seconds
   });
+
+  // Fetch authority scores setting
+  const { data: settings } = useQuery<any[]>({
+    queryKey: ['/api/admin/settings'],
+  });
+
+  // Initialize authority scores toggle from database
+  useEffect(() => {
+    if (settings) {
+      const authoritySetting = settings.find(s => s.id === 'authority_scores_enabled');
+      if (authoritySetting) {
+        setAuthorityScoresEnabled(authoritySetting.value === 'true');
+      }
+    }
+  }, [settings]);
 
   // Update provider config mutation
   const updateConfigMutation = useMutation({
@@ -122,6 +140,39 @@ function SettingsContent() {
     }
   });
 
+  // Update authority scores setting mutation
+  const updateAuthorityScoresMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const response = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          id: 'authority_scores_enabled',
+          value: enabled.toString(),
+          description: 'Enable or disable Domain/Page Authority score fetching during analysis'
+        })
+      });
+      if (!response.ok) {
+        throw new Error('Failed to update setting');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/settings'] });
+      toast({
+        title: "Setting Updated",
+        description: `Authority scores have been ${authorityScoresEnabled ? 'enabled' : 'disabled'}`
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Update Failed",
+        description: error instanceof Error ? error.message : "Failed to update setting",
+        variant: "destructive"
+      });
+    }
+  });
+
   // Initialize config from current provider status
   useEffect(() => {
     if (providerStatus?.current) {
@@ -140,6 +191,11 @@ function SettingsContent() {
 
   const handleTestProvider = () => {
     testProviderMutation.mutate();
+  };
+
+  const handleAuthorityScoresToggle = (checked: boolean) => {
+    setAuthorityScoresEnabled(checked);
+    updateAuthorityScoresMutation.mutate(checked);
   };
 
   const getModelOptions = (provider: string) => {
@@ -341,6 +397,47 @@ function SettingsContent() {
                   {updateConfigMutation.isPending ? 'Updating...' : 'Update Configuration'}
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Authority Scores Feature Toggle */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Shield className="w-5 h-5" />
+                Authority Scores
+              </CardTitle>
+              <CardDescription>
+                Enable or disable Domain Authority and Page Authority score fetching
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between">
+                <div className="space-y-1">
+                  <Label htmlFor="authority-scores" className="text-base font-medium">
+                    Enable Authority Scores
+                  </Label>
+                  <p className="text-sm text-slate-500">
+                    Fetch Domain Authority (DA) and Page Authority (PA) scores during analysis. 
+                    Requires SEO_REVIEW_TOOLS_API_KEY environment variable.
+                  </p>
+                </div>
+                <Switch
+                  id="authority-scores"
+                  checked={authorityScoresEnabled}
+                  onCheckedChange={handleAuthorityScoresToggle}
+                  disabled={updateAuthorityScoresMutation.isPending}
+                  data-testid="switch-authority-scores"
+                />
+              </div>
+              {authorityScoresEnabled && (
+                <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-md">
+                  <p className="text-sm text-amber-800">
+                    <strong>Note:</strong> Enabling authority scores will add ~10 seconds to each analysis. 
+                    Make sure SEO_REVIEW_TOOLS_API_KEY is configured in your environment.
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
 
