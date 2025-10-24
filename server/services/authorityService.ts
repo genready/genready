@@ -8,11 +8,26 @@ export interface AuthorityScores {
 }
 
 export async function fetchAuthorityScores(url: string): Promise<AuthorityScores> {
+  // FEATURE TEMPORARILY DISABLED
+  // To re-enable: Set environment variable ENABLE_AUTHORITY_SCORES=true
+  // and configure SEO_REVIEW_TOOLS_API_KEY
+  if (process.env.ENABLE_AUTHORITY_SCORES !== 'true') {
+    return {
+      domain_authority: null,
+      page_authority: null,
+      spam_score: null,
+    };
+  }
+
   const apiKey = process.env.SEO_REVIEW_TOOLS_API_KEY;
   
   if (!apiKey) {
-    console.warn('SEO Review Tools API key not configured. Using mock data.');
-    return getMockAuthorityScores();
+    console.warn('SEO Review Tools API key not configured.');
+    return {
+      domain_authority: null,
+      page_authority: null,
+      spam_score: null,
+    };
   }
 
   try {
@@ -58,36 +73,7 @@ export async function fetchAuthorityScores(url: string): Promise<AuthorityScores
   }
 }
 
-// Mock data for development/testing when API key is not available
-function getMockAuthorityScores(): AuthorityScores {
-  // Generate realistic mock scores
-  const mockDA = Math.floor(Math.random() * 40) + 20; // 20-60 range
-  const mockPA = Math.floor(Math.random() * 35) + 15; // 15-50 range
-  const mockSpam = Math.floor(Math.random() * 10); // 0-10 range
-  
-  return {
-    domain_authority: mockDA,
-    page_authority: mockPA,
-    spam_score: mockSpam,
-  };
-}
-
-// Alternative API providers for fallback
+// Wrapper function - simply returns the authority scores
 export async function fetchAuthorityScoresWithFallback(url: string): Promise<AuthorityScores> {
-  // Try primary API first
-  const primaryResult = await fetchAuthorityScores(url);
-  
-  // If primary API succeeded, return the result
-  if (!primaryResult.error) {
-    return primaryResult;
-  }
-  
-  // If API key is not configured, use mock data
-  if (!process.env.SEO_REVIEW_TOOLS_API_KEY) {
-    console.log('Using mock authority scores for development');
-    return getMockAuthorityScores();
-  }
-  
-  // Return the error result if API failed
-  return primaryResult;
+  return await fetchAuthorityScores(url);
 }
