@@ -196,7 +196,7 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
 async function analyzeRobotsTxt(url: string) {
   try {
     const robotsUrl = new URL('/robots.txt', url).toString();
-    const response = await fetchWithTimeout(robotsUrl, {}, 5000);
+    const response = await fetchWithTimeout(robotsUrl, {}, 3000);
     
     if (!response.ok) {
       return {
@@ -226,7 +226,7 @@ async function analyzeRobotsTxt(url: string) {
 async function analyzeSitemap(url: string) {
   try {
     const sitemapUrl = new URL('/sitemap.xml', url).toString();
-    const response = await fetchWithTimeout(sitemapUrl, {}, 5000);
+    const response = await fetchWithTimeout(sitemapUrl, {}, 3000);
     
     if (!response.ok) {
       return {
