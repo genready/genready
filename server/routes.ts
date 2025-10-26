@@ -7,26 +7,65 @@ import robotsUrlRouter from "./routes/robotsUrl";
 import { aiService, AIProviderConfig } from "./services/ai";
 import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, type AuthenticatedRequest } from "./auth";
 import { z } from "zod";
+import { validateURL, logSuspiciousURL } from "./utils/urlSecurity";
+import rateLimit from 'express-rate-limit';
+
+// Rate limiter specific to URL analysis endpoint
+const analyzeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour window
+  max: 20, // Limit each IP to 20 analysis requests per hour
+  message: 'Too many analysis requests. Please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
+  keyGenerator: (req) => {
+    // Use both IP and user ID (if authenticated) for rate limiting
+    const authReq = req as AuthenticatedRequest;
+    const ip = req.ip || req.connection.remoteAddress || 'unknown';
+    const userId = authReq.user?.id || 'anonymous';
+    return `${ip}-${userId}`;
+  }
+});
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup authentication
   setupAuth(app);
   // Create analysis job endpoint (optional authentication - works for both logged in and anonymous users)
-  app.post("/api/analyze", optionalAuthenticateToken, async (req, res) => {
+  app.post("/api/analyze", analyzeLimiter, optionalAuthenticateToken, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const validatedData = insertAnalysisReportSchema.parse(req.body);
       
-      // Validate URL format
-      try {
-        new URL(validatedData.url);
-      } catch {
-        return res.status(400).json({ message: "Invalid URL format" });
+      // Enhanced URL security validation
+      const urlValidation = await validateURL(validatedData.url);
+      
+      if (!urlValidation.isValid) {
+        // Log suspicious URL attempts
+        const userContext = {
+          userId: authReq.user?.id,
+          ip: req.ip || req.connection.remoteAddress || 'unknown'
+        };
+        logSuspiciousURL(validatedData.url, urlValidation.error || 'Failed validation', userContext);
+        
+        return res.status(400).json({ 
+          message: urlValidation.error || "Invalid or potentially unsafe URL",
+          details: "The URL provided does not meet our security requirements. Please ensure you're using a public HTTP/HTTPS URL."
+        });
+      }
+
+      // Log warnings if any (but still proceed)
+      if (urlValidation.warnings && urlValidation.warnings.length > 0) {
+        console.warn('URL validation warnings:', {
+          url: urlValidation.sanitizedUrl,
+          warnings: urlValidation.warnings,
+          userId: authReq.user?.id
+        });
       }
 
       // Add userId from authenticated user to the report data (undefined for anonymous users)
       const reportData = {
         ...validatedData,
+        url: urlValidation.sanitizedUrl || validatedData.url, // Use sanitized URL
         userId: authReq.user?.id
       };
 
@@ -44,6 +83,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ jobId: report.id });
     } catch (error) {
       console.error("Error creating analysis job:", error);
+      
+      // Don't reveal internal errors to potential attackers
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data format" });
+      }
+      
       res.status(500).json({ message: "Failed to create analysis job" });
     }
   });
