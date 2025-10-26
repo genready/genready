@@ -1217,71 +1217,98 @@ async function runAIPrompts(markdownContent: string, url: string, skipPrompts: s
     
     console.log(`Running ${activePrompts.length} AI prompts for URL: ${url}`);
     
-    // Run each prompt on the markdown content
-    for (const prompt of activePrompts) {
-      try {
-        // Skip quotes and stats prompts as they are handled deterministically
-        if (prompt.name === 'quotes' || prompt.name === 'stats') {
-          console.log(`Skipping prompt: ${prompt.name} (using deterministic extraction)`);
-          continue;
-        }
+    // Filter out prompts that should be skipped
+    const promptsToRun = activePrompts.filter(prompt => {
+      // Skip quotes and stats prompts as they are handled deterministically
+      if (prompt.name === 'quotes' || prompt.name === 'stats') {
+        console.log(`Skipping prompt: ${prompt.name} (using deterministic extraction)`);
+        return false;
+      }
+      
+      // Skip any prompts in the skipPrompts array
+      if (skipPrompts.includes(prompt.name)) {
+        console.log(`Skipping prompt: ${prompt.name}`);
+        return false;
+      }
+      
+      // Skip the default semantic_summary prompt if it exists (it's just an example)
+      if (prompt.name === 'semantic_summary' && activePrompts.length > 1) {
+        return false;
+      }
+      
+      return true;
+    });
+    
+    console.log(`Running ${promptsToRun.length} AI prompts in parallel`);
+    const aiService = new AIService();
+    
+    // Run all prompts in parallel for better performance
+    const promptResults = await Promise.allSettled(
+      promptsToRun.map(async (prompt) => {
+        const startTime = Date.now();
+        console.log(`Starting prompt: ${prompt.name}`);
         
-        // Skip any prompts in the skipPrompts array
-        if (skipPrompts.includes(prompt.name)) {
-          console.log(`Skipping prompt: ${prompt.name}`);
-          continue;
-        }
-        
-        console.log(`Running prompt: ${prompt.name}`);
-        
-        // Skip the default semantic_summary prompt if it exists (it's just an example)
-        if (prompt.name === 'semantic_summary' && activePrompts.length > 1) {
-          continue;
-        }
-        
-        // Replace {{content}} placeholder with actual markdown content
-        const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 50000)); // Increased limit for better content coverage
-        
-        // Use performSemanticAnalysis which handles custom prompts properly
-        const aiService = new AIService();
-        
-        // Create a simple prompt that asks for the analysis
-        const analysisPrompt = `${promptWithContent}\n\nProvide a clear and concise response.`;
-        
-        // Get a simple text response from the AI
-        const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 50000), prompt.name);
-        
-        // Store the result with metadata  
-        results[prompt.name] = {
-          id: prompt.id,
-          name: prompt.name,
-          description: prompt.description,
-          result: result || 'Analysis complete',
-          timestamp: new Date().toISOString(),
-          provider: aiService.getCurrentProviderName()
-        };
-        
-        console.log(`Completed prompt: ${prompt.name}`);
-      } catch (error: any) {
-        console.error(`Error running prompt ${prompt.name}:`, error);
-        // If it's the default prompt that failed, try to use a simpler approach
-        if (prompt.name === 'semantic_summary') {
-          results[prompt.name] = {
-            id: prompt.id,
-            name: prompt.name,
-            description: prompt.description,
-            result: 'This webpage contains information that has been processed for AI analysis.',
-            timestamp: new Date().toISOString()
+        try {
+          // Replace {{content}} placeholder with actual markdown content
+          const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 50000));
+          
+          // Get a simple text response from the AI
+          const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 50000), prompt.name);
+          
+          console.log(`Completed prompt: ${prompt.name} in ${Date.now() - startTime}ms`);
+          
+          return {
+            promptName: prompt.name,
+            success: true,
+            data: {
+              id: prompt.id,
+              name: prompt.name,
+              description: prompt.description,
+              result: result || 'Analysis complete',
+              timestamp: new Date().toISOString(),
+              provider: aiService.getCurrentProviderName()
+            }
           };
-        } else {
-          results[prompt.name] = {
-            id: prompt.id,
-            name: prompt.name,
-            description: prompt.description,
-            error: error?.message || 'Failed to generate result',
-            timestamp: new Date().toISOString()
-          };
+        } catch (error: any) {
+          console.error(`Error running prompt ${prompt.name} after ${Date.now() - startTime}ms:`, error);
+          
+          // If it's the default prompt that failed, try to use a simpler approach
+          if (prompt.name === 'semantic_summary') {
+            return {
+              promptName: prompt.name,
+              success: true,
+              data: {
+                id: prompt.id,
+                name: prompt.name,
+                description: prompt.description,
+                result: 'This webpage contains information that has been processed for AI analysis.',
+                timestamp: new Date().toISOString()
+              }
+            };
+          } else {
+            return {
+              promptName: prompt.name,
+              success: false,
+              data: {
+                id: prompt.id,
+                name: prompt.name,
+                description: prompt.description,
+                error: error?.message || 'Failed to generate result',
+                timestamp: new Date().toISOString()
+              }
+            };
+          }
         }
+      })
+    );
+    
+    // Process the results from Promise.allSettled
+    for (const result of promptResults) {
+      if (result.status === 'fulfilled' && result.value) {
+        const { promptName, data } = result.value;
+        results[promptName] = data;
+      } else if (result.status === 'rejected') {
+        console.error('Unexpected promise rejection in AI prompts:', result.reason);
       }
     }
     
@@ -1312,14 +1339,21 @@ async function processAnalysisJob(jobId: string) {
       return;
     }
     
+    // Update status to show we're starting
+    await storage.updateAnalysisReport(jobId, {
+      status: "analyzing_deterministic",
+    });
+    
     // Fetch HTML once and reuse it throughout the process
     console.log('Fetching HTML content once for all processing...');
+    const startFetch = Date.now();
     const response = await fetchWithTimeout(report.url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
       }
     }, 15000);
     const pageHtml = await response.text();
+    console.log(`HTML fetched in ${Date.now() - startFetch}ms, size: ${pageHtml.length} bytes`);
     
     // Extract readable content using Mozilla Readability (same technology as Firefox Reader Mode)
     console.log('Extracting content with Mozilla Readability...');
@@ -1332,7 +1366,9 @@ async function processAnalysisJob(jobId: string) {
     
     // Stage 1: Deterministic Analysis (pass the already fetched HTML and extracted text)
     console.log('Performing deterministic analysis with cached HTML...');
+    const startDeterministic = Date.now();
     const deterministicData = await performDeterministicAnalysis(report.url, pageHtml, extractedText);
+    console.log(`Deterministic analysis completed in ${Date.now() - startDeterministic}ms`);
     
     // Remove all CSS classes from the cleaned HTML
     if (cleanedHtml) {

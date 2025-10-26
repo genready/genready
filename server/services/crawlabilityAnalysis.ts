@@ -34,24 +34,30 @@ export interface CrawlabilityReport {
 }
 
 // Main orchestrator function
-export async function analyzeCrawlability(targetUrl: string): Promise<CrawlabilityReport> {
+export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: string): Promise<CrawlabilityReport> {
   try {
     const url = new URL(targetUrl);
 
-    // 1. Fetch URL content (HTML) and headers. Handle errors gracefully.
+    // 1. Use pre-fetched HTML if provided, otherwise fetch it
     let htmlContent = '';
-    try {
-      const response = await fetchWithTimeout(targetUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
-        }
-      }, 8000);
+    if (preloadedHtml) {
+      htmlContent = preloadedHtml;
+      console.log('Using pre-fetched HTML for crawlability analysis');
+    } else {
+      // Fallback to fetching if not provided (for backward compatibility)
+      try {
+        const response = await fetchWithTimeout(targetUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
+          }
+        }, 8000);
 
-      if (response.ok) {
-        htmlContent = await response.text();
+        if (response.ok) {
+          htmlContent = await response.text();
+        }
+      } catch (error) {
+        console.warn('Failed to fetch HTML content:', error);
       }
-    } catch (error) {
-      console.warn('Failed to fetch HTML content:', error);
     }
 
     // 2. Call each sub-analysis function

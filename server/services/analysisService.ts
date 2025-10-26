@@ -4,6 +4,7 @@ import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis'
 import { fetchAuthorityScoresWithFallback, AuthorityScores } from './authorityService';
 import { extractReadableContent, cleanTextContent } from '../workers/analysisWorker';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { hostCache } from '../utils/hostCache';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -166,7 +167,7 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
     const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis] = await Promise.all([
       analyzeRobotsTxt(url),
       analyzeSitemap(url),
-      analyzeCrawlability(url),
+      analyzeCrawlability(url, html), // Pass pre-fetched HTML to avoid duplicate fetch
     ]);
     
     // Authority scores are disabled - return null values without API call
@@ -198,10 +199,37 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
 
 async function analyzeRobotsTxt(url: string) {
   try {
+    const parsedUrl = new URL(url);
+    const hostname = parsedUrl.hostname;
+    
+    // Check cache first
+    const cached = hostCache.get(hostname, 'robots.txt');
+    if (cached) {
+      console.log(`Using cached robots.txt for ${hostname}`);
+      if (cached.status === 'not_found' || cached.status === 'error') {
+        return {
+          accessible: false,
+          allows_crawling: false,
+          sitemap_references: [],
+        };
+      }
+      
+      const robotsContent = cached.content || '';
+      const sitemapReferences = robotsContent.match(/Sitemap:\s*(.+)/gi) || [];
+      
+      return {
+        accessible: true,
+        allows_crawling: !robotsContent.includes('Disallow: /'),
+        sitemap_references: sitemapReferences.map(ref => ref.replace(/Sitemap:\s*/i, '').trim()),
+      };
+    }
+    
+    // Not in cache, fetch it
     const robotsUrl = new URL('/robots.txt', url).toString();
     const response = await fetchWithTimeout(robotsUrl, {}, 3000);
     
     if (!response.ok) {
+      hostCache.set(hostname, 'robots.txt', null, 'not_found');
       return {
         accessible: false,
         allows_crawling: false,
@@ -210,6 +238,8 @@ async function analyzeRobotsTxt(url: string) {
     }
     
     const robotsContent = await response.text();
+    hostCache.set(hostname, 'robots.txt', robotsContent, 'success');
+    
     const sitemapReferences = robotsContent.match(/Sitemap:\s*(.+)/gi) || [];
     
     return {
@@ -217,7 +247,9 @@ async function analyzeRobotsTxt(url: string) {
       allows_crawling: !robotsContent.includes('Disallow: /'),
       sitemap_references: sitemapReferences.map(ref => ref.replace(/Sitemap:\s*/i, '').trim()),
     };
-  } catch {
+  } catch (error) {
+    const hostname = new URL(url).hostname;
+    hostCache.set(hostname, 'robots.txt', null, 'error');
     return {
       accessible: false,
       allows_crawling: false,
@@ -228,10 +260,45 @@ async function analyzeRobotsTxt(url: string) {
 
 async function analyzeSitemap(url: string) {
   try {
+    const parsedUrl = new URL(url);
+    const hostname = parsedUrl.hostname;
+    
+    // Check cache first
+    const cached = hostCache.get(hostname, 'sitemap.xml');
+    if (cached) {
+      console.log(`Using cached sitemap.xml for ${hostname}`);
+      if (cached.status === 'not_found') {
+        return {
+          xml_sitemap_found: false,
+          sitemap_urls: [],
+          sitemap_errors: ['XML sitemap not found at standard location'],
+        };
+      }
+      if (cached.status === 'error') {
+        return {
+          xml_sitemap_found: false,
+          sitemap_urls: [],
+          sitemap_errors: ['Error accessing sitemap (cached)'],
+        };
+      }
+      
+      const sitemapContent = cached.content || '';
+      const $ = cheerio.load(sitemapContent, { xmlMode: true });
+      const urls = $('url loc').map((_, el) => $(el).text()).get();
+      
+      return {
+        xml_sitemap_found: true,
+        sitemap_urls: urls,
+        sitemap_errors: [],
+      };
+    }
+    
+    // Not in cache, fetch it
     const sitemapUrl = new URL('/sitemap.xml', url).toString();
     const response = await fetchWithTimeout(sitemapUrl, {}, 3000);
     
     if (!response.ok) {
+      hostCache.set(hostname, 'sitemap.xml', null, 'not_found');
       return {
         xml_sitemap_found: false,
         sitemap_urls: [],
@@ -240,6 +307,8 @@ async function analyzeSitemap(url: string) {
     }
     
     const sitemapContent = await response.text();
+    hostCache.set(hostname, 'sitemap.xml', sitemapContent, 'success');
+    
     const $ = cheerio.load(sitemapContent, { xmlMode: true });
     const urls = $('url loc').map((_, el) => $(el).text()).get();
     
@@ -249,6 +318,8 @@ async function analyzeSitemap(url: string) {
       sitemap_errors: [],
     };
   } catch (error) {
+    const hostname = new URL(url).hostname;
+    hostCache.set(hostname, 'sitemap.xml', null, 'error');
     return {
       xml_sitemap_found: false,
       sitemap_urls: [],
