@@ -1376,7 +1376,7 @@ async function processAnalysisJob(jobId: string) {
     
     // Update status to show we're starting
     await storage.updateAnalysisReport(jobId, {
-      status: "analyzing_deterministic",
+      status: "analyzing",
     });
     
     // Fetch HTML once and reuse it throughout the process
