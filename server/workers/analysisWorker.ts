@@ -10,6 +10,28 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
 const activeJobs = new Map<string, boolean>();
+const MAX_CONCURRENT_JOBS = 3; // Limit concurrent jobs to prevent overwhelming the system
+const pendingJobs: string[] = []; // Queue for jobs waiting to be processed
+
+// Helper to check if we can start a new job
+function canStartNewJob(): boolean {
+  return activeJobs.size < MAX_CONCURRENT_JOBS;
+}
+
+// Helper to process pending jobs
+async function processPendingJobs() {
+  while (pendingJobs.length > 0 && canStartNewJob()) {
+    const jobId = pendingJobs.shift();
+    if (jobId && !activeJobs.has(jobId)) {
+      activeJobs.set(jobId, true);
+      processAnalysisJob(jobId).finally(() => {
+        activeJobs.delete(jobId);
+        // After job completes, try to process more pending jobs
+        processPendingJobs();
+      });
+    }
+  }
+}
 
 /**
  * Convert HTML to markdown using Turndown
@@ -1320,14 +1342,27 @@ async function runAIPrompts(markdownContent: string, url: string, skipPrompts: s
 }
 
 export function startAnalysisWorker(jobId: string) {
-  if (activeJobs.has(jobId)) {
+  // Check if job is already active or pending
+  if (activeJobs.has(jobId) || pendingJobs.includes(jobId)) {
+    console.log(`Job ${jobId} is already active or pending`);
     return;
   }
   
-  activeJobs.set(jobId, true);
-  processAnalysisJob(jobId).finally(() => {
-    activeJobs.delete(jobId);
-  });
+  // If we can start a new job immediately, do so
+  if (canStartNewJob()) {
+    console.log(`Starting job ${jobId} immediately (${activeJobs.size + 1}/${MAX_CONCURRENT_JOBS} active)`);
+    activeJobs.set(jobId, true);
+    processAnalysisJob(jobId).finally(() => {
+      activeJobs.delete(jobId);
+      console.log(`Job ${jobId} completed (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length} pending)`);
+      // After job completes, try to process more pending jobs
+      processPendingJobs();
+    });
+  } else {
+    // Otherwise, add to pending queue
+    console.log(`Queueing job ${jobId} (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length + 1} pending)`);
+    pendingJobs.push(jobId);
+  }
 }
 
 async function processAnalysisJob(jobId: string) {
