@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
@@ -10,16 +10,19 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { LogIn, UserPlus, Brain } from "lucide-react";
 import { Link } from "wouter";
+import { Turnstile, TurnstileInstance } from "@marsidev/react-turnstile";
 
 interface RegisterData {
   username: string;
   password: string;
   email: string;
+  turnstileToken?: string;
 }
 
 interface LoginData {
   username: string;
   password: string;
+  turnstileToken?: string;
 }
 
 export default function AuthPage() {
@@ -43,6 +46,11 @@ export default function AuthPage() {
     password: ''
   });
 
+  const [registerTurnstileToken, setRegisterTurnstileToken] = useState<string>('');
+  const [loginTurnstileToken, setLoginTurnstileToken] = useState<string>('');
+  const registerTurnstileRef = useRef<TurnstileInstance>(null);
+  const loginTurnstileRef = useRef<TurnstileInstance>(null);
+
   // Registration mutation
   const registerMutation = useMutation({
     mutationFn: async (data: RegisterData) => {
@@ -55,6 +63,10 @@ export default function AuthPage() {
         title: "Registration successful!", 
         description: "Welcome to Generative Readiness." 
       });
+      
+      // Reset Turnstile
+      setRegisterTurnstileToken('');
+      registerTurnstileRef.current?.reset();
       
       // Redirect based on user role
       if (data.user?.role === 'admin') {
@@ -69,6 +81,10 @@ export default function AuthPage() {
         description: error.message, 
         variant: "destructive" 
       });
+      
+      // Reset Turnstile to allow retry
+      setRegisterTurnstileToken('');
+      registerTurnstileRef.current?.reset();
     }
   });
 
@@ -85,6 +101,10 @@ export default function AuthPage() {
         description: "Welcome back." 
       });
       
+      // Reset Turnstile
+      setLoginTurnstileToken('');
+      loginTurnstileRef.current?.reset();
+      
       // Redirect based on user role
       if (data.user?.role === 'admin') {
         setLocation('/admin');
@@ -98,6 +118,10 @@ export default function AuthPage() {
         description: error.message, 
         variant: "destructive" 
       });
+      
+      // Reset Turnstile to allow retry
+      setLoginTurnstileToken('');
+      loginTurnstileRef.current?.reset();
     }
   });
 
@@ -111,8 +135,16 @@ export default function AuthPage() {
       });
       return;
     }
+
+    if (!registerTurnstileToken) {
+      toast({ 
+        title: "Please complete the security verification", 
+        variant: "destructive" 
+      });
+      return;
+    }
     
-    registerMutation.mutate(registerData);
+    registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken });
   };
 
   const handleLogin = (e: React.FormEvent) => {
@@ -125,8 +157,16 @@ export default function AuthPage() {
       });
       return;
     }
+
+    if (!loginTurnstileToken) {
+      toast({ 
+        title: "Please complete the security verification", 
+        variant: "destructive" 
+      });
+      return;
+    }
     
-    loginMutation.mutate(loginData);
+    loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken });
   };
 
   return (
@@ -172,7 +212,16 @@ export default function AuthPage() {
                   </div>
                   
                   <div className="space-y-2">
-                    <Label htmlFor="login-password">Password</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login-password">Password</Label>
+                      <Link 
+                        href="/forgot-password" 
+                        className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                        data-testid="link-forgot-password"
+                      >
+                        Forgot password?
+                      </Link>
+                    </div>
                     <Input
                       id="login-password"
                       type="password"
@@ -180,6 +229,17 @@ export default function AuthPage() {
                       value={loginData.password}
                       onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
                       disabled={loginMutation.isPending}
+                      data-testid="input-password"
+                    />
+                  </div>
+
+                  <div className="flex justify-center">
+                    <Turnstile
+                      ref={loginTurnstileRef}
+                      siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                      onSuccess={(token) => setLoginTurnstileToken(token)}
+                      onError={() => setLoginTurnstileToken('')}
+                      onExpire={() => setLoginTurnstileToken('')}
                     />
                   </div>
 
@@ -187,6 +247,7 @@ export default function AuthPage() {
                     type="submit" 
                     className="w-full"
                     disabled={loginMutation.isPending}
+                    data-testid="button-login"
                   >
                     {loginMutation.isPending ? 'Signing in...' : 'Sign In'}
                   </Button>
@@ -255,10 +316,21 @@ export default function AuthPage() {
                     <Input
                       id="register-password"
                       type="password"
-                      placeholder="Create a password (min 6 characters)"
+                      placeholder="Create a password (min 8 characters)"
                       value={registerData.password}
                       onChange={(e) => setRegisterData({ ...registerData, password: e.target.value })}
                       disabled={registerMutation.isPending}
+                      data-testid="input-register-password"
+                    />
+                  </div>
+
+                  <div className="flex justify-center">
+                    <Turnstile
+                      ref={registerTurnstileRef}
+                      siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                      onSuccess={(token) => setRegisterTurnstileToken(token)}
+                      onError={() => setRegisterTurnstileToken('')}
+                      onExpire={() => setRegisterTurnstileToken('')}
                     />
                   </div>
 
@@ -266,6 +338,7 @@ export default function AuthPage() {
                     type="submit" 
                     className="w-full"
                     disabled={registerMutation.isPending}
+                    data-testid="button-register"
                   >
                     {registerMutation.isPending ? 'Creating account...' : 'Create Account'}
                   </Button>

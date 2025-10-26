@@ -1,4 +1,4 @@
-import { analysisReports, contentConfig, users, sessions, aiPrompts, appSettings, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting } from "@shared/schema";
+import { analysisReports, contentConfig, users, sessions, aiPrompts, appSettings, passwordResetTokens, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, sql, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -47,6 +47,12 @@ export interface IStorage {
   getAppSetting(id: string): Promise<AppSetting | undefined>;
   getAllAppSettings(): Promise<AppSetting[]>;
   upsertAppSetting(setting: InsertAppSetting): Promise<AppSetting>;
+
+  // Password Reset methods
+  createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
+  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  markPasswordResetTokenAsUsed(token: string): Promise<void>;
+  deleteExpiredPasswordResetTokens(): Promise<void>;
 
 }
 
@@ -434,6 +440,36 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return upserted;
+  }
+
+  // Password Reset methods
+  async createPasswordResetToken(tokenData: InsertPasswordResetToken): Promise<PasswordResetToken> {
+    const [token] = await db
+      .insert(passwordResetTokens)
+      .values(tokenData)
+      .returning();
+    return token;
+  }
+
+  async getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+    const [resetToken] = await db
+      .select()
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.token, token));
+    return resetToken || undefined;
+  }
+
+  async markPasswordResetTokenAsUsed(token: string): Promise<void> {
+    await db
+      .update(passwordResetTokens)
+      .set({ used: "true" })
+      .where(eq(passwordResetTokens.token, token));
+  }
+
+  async deleteExpiredPasswordResetTokens(): Promise<void> {
+    await db
+      .delete(passwordResetTokens)
+      .where(sql`${passwordResetTokens.expiresAt} < NOW()`);
   }
 }
 

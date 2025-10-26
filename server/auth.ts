@@ -5,8 +5,10 @@ import bcrypt from "bcrypt";
 import type { Express, Request, Response, NextFunction } from "express";
 import { storage } from "./storage";
 import type { User, RegisterUser, LoginUser } from "@shared/schema";
-import { registerUserSchema, loginUserSchema } from "@shared/schema";
+import { registerUserSchema, loginUserSchema, requestPasswordResetSchema, resetPasswordSchema } from "@shared/schema";
 import { authLimiter, csrfMiddleware } from "./index";
+import { verifyTurnstileToken } from "./turnstile";
+import { randomBytes } from "crypto";
 
 // Extend Request interface for TypeScript
 export interface AuthenticatedRequest extends Request {
@@ -169,6 +171,17 @@ export function setupAuth(app: Express) {
   // Username/password registration
   app.post('/api/auth/register', authLimiter, csrfMiddleware, async (req: Request, res: Response) => {
     try {
+      // Verify Turnstile token
+      const turnstileToken = req.body.turnstileToken;
+      if (!turnstileToken) {
+        return res.status(400).json({ message: 'CAPTCHA verification required' });
+      }
+
+      const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
+      if (!isTurnstileValid) {
+        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+      }
+
       const userData = registerUserSchema.parse(req.body);
       
       // Check if username or email already exists
@@ -238,6 +251,17 @@ export function setupAuth(app: Express) {
   // Username/password login
   app.post('/api/auth/login', authLimiter, csrfMiddleware, async (req: Request, res: Response) => {
     try {
+      // Verify Turnstile token
+      const turnstileToken = req.body.turnstileToken;
+      if (!turnstileToken) {
+        return res.status(400).json({ message: 'CAPTCHA verification required' });
+      }
+
+      const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
+      if (!isTurnstileValid) {
+        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+      }
+
       const loginData = loginUserSchema.parse(req.body);
       
       // Find user
@@ -292,6 +316,107 @@ export function setupAuth(app: Express) {
   // Get current user route
   app.get('/api/auth/user', authenticateToken, async (req: any, res: Response) => {
     res.json(req.user);
+  });
+
+  // Request password reset
+  app.post('/api/auth/request-reset', authLimiter, csrfMiddleware, async (req: Request, res: Response) => {
+    try {
+      const resetData = requestPasswordResetSchema.parse(req.body);
+
+      // Verify Turnstile token
+      const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
+      if (!isTurnstileValid) {
+        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+      }
+
+      // Find user by email
+      const user = await storage.getUserByEmail(resetData.email);
+      
+      // Always return success to prevent email enumeration
+      if (!user) {
+        return res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+      }
+
+      // Only send reset email for users with passwords (not OAuth-only users)
+      if (!user.password) {
+        return res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+      }
+
+      // Generate reset token
+      const resetToken = randomBytes(32).toString('hex');
+      const expiresAt = new Date();
+      expiresAt.setHours(expiresAt.getHours() + 1); // Token valid for 1 hour
+
+      // Save reset token
+      await storage.createPasswordResetToken({
+        userId: user.id,
+        token: resetToken,
+        expiresAt
+      });
+
+      // In a production app, you would send an email here
+      // For now, we'll just log it (in development) or return success
+      console.log(`Password reset token for ${user.email}: ${resetToken}`);
+      console.log(`Reset URL: ${process.env.REPLIT_DOMAINS || 'http://localhost:5000'}/reset-password?token=${resetToken}`);
+
+      res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+
+    } catch (error) {
+      console.error('Password reset request error:', error);
+      res.status(500).json({ message: 'Failed to process password reset request' });
+    }
+  });
+
+  // Reset password
+  app.post('/api/auth/reset-password', authLimiter, csrfMiddleware, async (req: Request, res: Response) => {
+    try {
+      const resetData = resetPasswordSchema.parse(req.body);
+
+      // Verify Turnstile token
+      const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
+      if (!isTurnstileValid) {
+        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+      }
+
+      // Find reset token
+      const resetToken = await storage.getPasswordResetToken(resetData.token);
+
+      if (!resetToken) {
+        return res.status(400).json({ message: 'Invalid or expired reset token' });
+      }
+
+      // Check if token is expired
+      if (new Date() > resetToken.expiresAt) {
+        return res.status(400).json({ message: 'Reset token has expired' });
+      }
+
+      // Check if token has been used
+      if (resetToken.used === "true") {
+        return res.status(400).json({ message: 'Reset token has already been used' });
+      }
+
+      // Hash new password
+      const hashedPassword = await bcrypt.hash(resetData.password, 10);
+
+      // Update user password
+      await storage.updateUser(resetToken.userId, { password: hashedPassword });
+
+      // Mark token as used
+      await storage.markPasswordResetTokenAsUsed(resetData.token);
+
+      // Invalidate all existing sessions for this user
+      const user = await storage.getUser(resetToken.userId);
+      if (user) {
+        // This would require a new method to delete all sessions for a user
+        // For now, we'll just mark the token as used
+      }
+
+      res.json({ message: 'Password reset successful. You can now log in with your new password.' });
+
+    } catch (error) {
+      console.error('Password reset error:', error);
+      res.status(500).json({ message: 'Failed to reset password' });
+    }
   });
 }
 
@@ -397,11 +522,12 @@ export function requireAdmin(req: AuthenticatedRequest, res: Response, next: Nex
   next();
 }
 
-// Clean up expired sessions periodically
+// Clean up expired sessions and password reset tokens periodically
 setInterval(async () => {
   try {
     await storage.deleteExpiredSessions();
+    await storage.deleteExpiredPasswordResetTokens();
   } catch (error) {
-    console.error('Error cleaning up expired sessions:', error);
+    console.error('Error cleaning up expired sessions/tokens:', error);
   }
 }, 60 * 60 * 1000); // Run every hour

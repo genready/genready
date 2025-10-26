@@ -9,6 +9,8 @@ import Report from "@/pages/report";
 import Settings from "@/pages/settings";
 import Admin from "@/pages/admin";
 import Auth from "@/pages/auth";
+import ForgotPassword from "@/pages/forgot-password";
+import ResetPassword from "@/pages/reset-password";
 
 function Router() {
   return (
@@ -17,6 +19,8 @@ function Router() {
       <Route path="/auth" component={Auth} />
       <Route path="/auth/login" component={Auth} />
       <Route path="/auth/register" component={Auth} />
+      <Route path="/forgot-password" component={ForgotPassword} />
+      <Route path="/reset-password" component={ResetPassword} />
       <Route path="/report/:jobId" component={Report} />
       <Route path="/settings" component={Settings} />
       <Route path="/admin" component={Admin} />
