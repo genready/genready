@@ -17,14 +17,8 @@ const analyzeLimiter = rateLimit({
   message: 'Too many analysis requests. Please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
-  skipSuccessfulRequests: false,
-  keyGenerator: (req) => {
-    // Use both IP and user ID (if authenticated) for rate limiting
-    const authReq = req as AuthenticatedRequest;
-    const ip = req.ip || req.connection.remoteAddress || 'unknown';
-    const userId = authReq.user?.id || 'anonymous';
-    return `${ip}-${userId}`;
-  }
+  skipSuccessfulRequests: false
+  // Using default IP-based key generator which properly handles IPv6
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
