@@ -10,22 +10,50 @@ import { z } from "zod";
 import { validateURL, logSuspiciousURL } from "./utils/urlSecurity";
 import rateLimit from 'express-rate-limit';
 
-// Rate limiter specific to URL analysis endpoint
-const analyzeLimiter = rateLimit({
+// Rate limiters for URL analysis endpoint
+// Different limits for anonymous vs authenticated users
+const anonymousAnalyzeLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour window
-  max: 20, // Limit each IP to 20 analysis requests per hour
-  message: 'Too many analysis requests. Please try again later.',
+  max: 50, // Limit anonymous users to 50 analysis requests per hour
+  message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
-  skipSuccessfulRequests: false
-  // Using default IP-based key generator which properly handles IPv6
+  skipSuccessfulRequests: false,
+  keyGenerator: (req) => req.ip || req.connection.remoteAddress || 'unknown'
 });
+
+const authenticatedAnalyzeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour window
+  max: 300, // Limit authenticated users to 300 analysis requests per hour
+  message: 'Too many requests from this account, please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
+  keyGenerator: (req) => {
+    const authReq = req as AuthenticatedRequest;
+    // Use userId if authenticated, otherwise fall back to IP
+    return authReq.user?.id || req.ip || req.connection.remoteAddress || 'unknown';
+  }
+});
+
+// Combined rate limiter that applies different limits based on auth status
+const analyzeLimiter = (req: any, res: any, next: any) => {
+  const authReq = req as AuthenticatedRequest;
+  if (authReq.user?.id) {
+    // User is authenticated, use higher limit
+    return authenticatedAnalyzeLimiter(req, res, next);
+  } else {
+    // Anonymous user, use lower limit
+    return anonymousAnalyzeLimiter(req, res, next);
+  }
+};
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup authentication
   setupAuth(app);
   // Create analysis job endpoint (optional authentication - works for both logged in and anonymous users)
-  app.post("/api/analyze", analyzeLimiter, optionalAuthenticateToken, async (req, res) => {
+  // Note: optionalAuthenticateToken must come BEFORE analyzeLimiter to determine which rate limit to apply
+  app.post("/api/analyze", optionalAuthenticateToken, analyzeLimiter, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const validatedData = insertAnalysisReportSchema.parse(req.body);
