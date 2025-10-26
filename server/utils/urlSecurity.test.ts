@@ -22,9 +22,39 @@ describe('URL Security Validation', () => {
     // Link-local addresses
     { url: 'http://169.254.0.1', shouldPass: false, description: 'Link-local' },
     
-    // IPv6 localhost
+    // IPv6 localhost and loopback
     { url: 'http://[::1]/', shouldPass: false, description: 'IPv6 localhost' },
     { url: 'http://[::ffff:127.0.0.1]/', shouldPass: false, description: 'IPv4-mapped IPv6 localhost' },
+    
+    // IPv6 private ranges
+    { url: 'http://[::ffff:192.168.1.1]/', shouldPass: false, description: 'IPv4-mapped private Class C' },
+    { url: 'http://[::ffff:10.0.0.1]/', shouldPass: false, description: 'IPv4-mapped private Class A' },
+    { url: 'http://[::ffff:172.16.0.1]/', shouldPass: false, description: 'IPv4-mapped private Class B' },
+    { url: 'http://[::ffff:169.254.169.254]/', shouldPass: false, description: 'IPv4-mapped AWS metadata' },
+    { url: 'http://[::ffff:c0a8:0101]/', shouldPass: false, description: 'IPv4-mapped hex notation' },
+    
+    // IPv6 link-local addresses
+    { url: 'http://[fe80::1]/', shouldPass: false, description: 'IPv6 link-local' },
+    { url: 'http://[fe80::217:f2ff:fe07:ed62]/', shouldPass: false, description: 'IPv6 link-local with interface' },
+    { url: 'http://[feb0::1]/', shouldPass: false, description: 'IPv6 link-local range' },
+    { url: 'http://[febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff]/', shouldPass: false, description: 'IPv6 link-local boundary' },
+    
+    // IPv6 Unique Local Addresses (ULA)
+    { url: 'http://[fc00::1]/', shouldPass: false, description: 'IPv6 ULA fc00' },
+    { url: 'http://[fd00::1]/', shouldPass: false, description: 'IPv6 ULA fd00' },
+    { url: 'http://[fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]/', shouldPass: false, description: 'IPv6 ULA boundary' },
+    
+    // IPv6 multicast
+    { url: 'http://[ff00::1]/', shouldPass: false, description: 'IPv6 multicast' },
+    { url: 'http://[ff02::1]/', shouldPass: false, description: 'IPv6 all-nodes multicast' },
+    { url: 'http://[ff05::2]/', shouldPass: false, description: 'IPv6 site-local multicast' },
+    
+    // IPv6 documentation prefix
+    { url: 'http://[2001:db8::1]/', shouldPass: false, description: 'IPv6 documentation' },
+    { url: 'http://[2001:0db8::1]/', shouldPass: false, description: 'IPv6 documentation expanded' },
+    
+    // IPv6 discard prefix
+    { url: 'http://[100::1]/', shouldPass: false, description: 'IPv6 discard prefix' },
     
     // Protocol-based attacks
     { url: 'file:///etc/passwd', shouldPass: false, description: 'File protocol' },

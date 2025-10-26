@@ -61,20 +61,133 @@ function ipToNumber(ip: string): number {
          parseInt(parts[3]);
 }
 
-// Check if IP is in private range
-function isPrivateIP(ip: string): boolean {
-  // Check if it's IPv6
-  if (ip.includes(':')) {
-    // Simple IPv6 localhost check
-    if (ip === '::1' || ip === '::ffff:127.0.0.1') {
+// Check if IPv6 address is in private range
+function isPrivateIPv6(ip: string): boolean {
+  // Normalize the IPv6 address
+  const normalized = ip.toLowerCase();
+  
+  // IPv6 loopback
+  if (normalized === '::1' || normalized.startsWith('::1/')) {
+    return true;
+  }
+  
+  // IPv4-mapped IPv6 addresses (::ffff:0:0/96)
+  // These can contain private IPv4 addresses
+  if (normalized.startsWith('::ffff:')) {
+    const ipv4Part = normalized.substring(7);
+    // Extract the IPv4 address and check it
+    if (ipv4Part.includes('.')) {
+      // Standard dotted notation ::ffff:192.168.1.1
+      return isPrivateIPv4(ipv4Part);
+    } else if (ipv4Part.includes(':')) {
+      // Hex notation ::ffff:c0a8:0101
+      const parts = ipv4Part.split(':');
+      if (parts.length === 2) {
+        const high = parseInt(parts[0], 16);
+        const low = parseInt(parts[1], 16);
+        const ipv4Str = `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
+        return isPrivateIPv4(ipv4Str);
+      }
+    }
+  }
+  
+  // Check for IPv6 private ranges using prefix matching
+  // Link-local addresses (fe80::/10)
+  if (normalized.startsWith('fe80:') || 
+      normalized.startsWith('fe81:') ||
+      normalized.startsWith('fe82:') ||
+      normalized.startsWith('fe83:') ||
+      normalized.startsWith('fe84:') ||
+      normalized.startsWith('fe85:') ||
+      normalized.startsWith('fe86:') ||
+      normalized.startsWith('fe87:') ||
+      normalized.startsWith('fe88:') ||
+      normalized.startsWith('fe89:') ||
+      normalized.startsWith('fe8a:') ||
+      normalized.startsWith('fe8b:') ||
+      normalized.startsWith('fe8c:') ||
+      normalized.startsWith('fe8d:') ||
+      normalized.startsWith('fe8e:') ||
+      normalized.startsWith('fe8f:') ||
+      normalized.startsWith('fe90:') ||
+      normalized.startsWith('fe91:') ||
+      normalized.startsWith('fe92:') ||
+      normalized.startsWith('fe93:') ||
+      normalized.startsWith('fe94:') ||
+      normalized.startsWith('fe95:') ||
+      normalized.startsWith('fe96:') ||
+      normalized.startsWith('fe97:') ||
+      normalized.startsWith('fe98:') ||
+      normalized.startsWith('fe99:') ||
+      normalized.startsWith('fe9a:') ||
+      normalized.startsWith('fe9b:') ||
+      normalized.startsWith('fe9c:') ||
+      normalized.startsWith('fe9d:') ||
+      normalized.startsWith('fe9e:') ||
+      normalized.startsWith('fe9f:') ||
+      normalized.startsWith('fea0:') ||
+      normalized.startsWith('fea1:') ||
+      normalized.startsWith('fea2:') ||
+      normalized.startsWith('fea3:') ||
+      normalized.startsWith('fea4:') ||
+      normalized.startsWith('fea5:') ||
+      normalized.startsWith('fea6:') ||
+      normalized.startsWith('fea7:') ||
+      normalized.startsWith('fea8:') ||
+      normalized.startsWith('fea9:') ||
+      normalized.startsWith('feaa:') ||
+      normalized.startsWith('feab:') ||
+      normalized.startsWith('feac:') ||
+      normalized.startsWith('fead:') ||
+      normalized.startsWith('feae:') ||
+      normalized.startsWith('feaf:') ||
+      normalized.startsWith('feb0:') ||
+      normalized.startsWith('feb1:') ||
+      normalized.startsWith('feb2:') ||
+      normalized.startsWith('feb3:') ||
+      normalized.startsWith('feb4:') ||
+      normalized.startsWith('feb5:') ||
+      normalized.startsWith('feb6:') ||
+      normalized.startsWith('feb7:') ||
+      normalized.startsWith('feb8:') ||
+      normalized.startsWith('feb9:') ||
+      normalized.startsWith('feba:') ||
+      normalized.startsWith('febb:') ||
+      normalized.startsWith('febc:') ||
+      normalized.startsWith('febd:') ||
+      normalized.startsWith('febe:') ||
+      normalized.startsWith('febf:')) {
+    return true;
+  }
+  
+  // Unique Local Addresses (fc00::/7) - includes fd00::/8
+  if (normalized.startsWith('fc') || normalized.startsWith('fd')) {
+    const firstByte = normalized.substring(0, 4);
+    if (firstByte.match(/^fc[0-9a-f]{2}/) || firstByte.match(/^fd[0-9a-f]{2}/)) {
       return true;
     }
-    // For now, we'll be conservative and block all IPv6 addresses
-    // except well-known public ones (can be expanded later)
-    return false;
   }
+  
+  // Multicast addresses (ff00::/8)
+  if (normalized.startsWith('ff')) {
+    return true;
+  }
+  
+  // Documentation addresses (2001:db8::/32)
+  if (normalized.startsWith('2001:db8:') || normalized.startsWith('2001:0db8:')) {
+    return true;
+  }
+  
+  // Discard prefix (100::/64)
+  if (normalized.startsWith('100:') || normalized === '100::') {
+    return true;
+  }
+  
+  return false;
+}
 
-  // IPv4 check
+// Check if IPv4 is in private range
+function isPrivateIPv4(ip: string): boolean {
   if (!net.isIPv4(ip)) {
     return false;
   }
@@ -90,6 +203,17 @@ function isPrivateIP(ip: string): boolean {
   }
   
   return false;
+}
+
+// Check if IP is in private range (IPv4 or IPv6)
+function isPrivateIP(ip: string): boolean {
+  // Check if it's IPv6
+  if (ip.includes(':')) {
+    return isPrivateIPv6(ip);
+  }
+  
+  // IPv4 check
+  return isPrivateIPv4(ip);
 }
 
 // Resolve hostname to IP and check if it's safe
