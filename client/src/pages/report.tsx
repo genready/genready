@@ -940,7 +940,14 @@ export default function Report() {
 
           {/* Content Metrics - Individual Cards */}
           <div className="space-y-4">
-            {contentMetrics.map((metric) => {
+            {contentMetrics
+              .filter((metric) => {
+                const score = contentScoreData.breakdown[metric.name] || 0;
+                const isExcluded = score === -1;
+                // Hide excluded metrics completely for homepages
+                return !isExcluded;
+              })
+              .map((metric) => {
               const score = contentScoreData.breakdown[metric.name] || 0;
               const isExcluded = score === -1; // Check if metric is excluded for homepage
               const percentage = isExcluded ? 0 : score * 10;
