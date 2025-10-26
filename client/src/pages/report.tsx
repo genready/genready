@@ -31,6 +31,7 @@ import {
   Shield,
   ExternalLink,
   Maximize2,
+  Home,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -44,7 +45,40 @@ interface ContentMetric {
   description: string;
   weight: number; // Weight in the overall score (should sum to 1.0)
   calculate: (report: any) => number; // Returns a score between 0 and 10
+  excludeForHomepage?: boolean; // Whether this metric should be excluded for homepage analysis
 }
+
+// Helper function to detect if a URL is a homepage
+const isHomepage = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    const pathname = parsed.pathname.toLowerCase();
+    
+    // Check for root path or common homepage patterns
+    if (pathname === '/' || pathname === '' || pathname === '/index.html' || 
+        pathname === '/index.htm' || pathname === '/index.php' || 
+        pathname === '/home' || pathname === '/home.html' ||
+        pathname === '/default.html' || pathname === '/default.htm' ||
+        pathname === '/main.html' || pathname === '/index') {
+      return true;
+    }
+    
+    // Check if it's just the domain with no significant path
+    const pathParts = pathname.split('/').filter(part => part.length > 0);
+    if (pathParts.length === 0) {
+      return true;
+    }
+    
+    // Check for localized homepages like /en/, /fr/, /de/
+    if (pathParts.length === 1 && pathParts[0].length <= 3) {
+      return true;
+    }
+    
+    return false;
+  } catch {
+    return false;
+  }
+};
 
 const contentMetrics: ContentMetric[] = [
   {
@@ -139,6 +173,7 @@ const contentMetrics: ContentMetric[] = [
     name: "Author",
     description: "Author information and credibility signals",
     weight: 0.15,
+    excludeForHomepage: true, // Not relevant for homepage analysis
     calculate: (report) => {
       const hasAuthor =
         report.contentAuthor && report.contentAuthor.trim().length > 0;
@@ -165,6 +200,7 @@ const contentMetrics: ContentMetric[] = [
     name: "Recency",
     description: "Content recency and timeliness",
     weight: 0.15,
+    excludeForHomepage: true, // Not relevant for homepage analysis
     calculate: (report) => {
       const publishedDate = report.contentPublishedDate;
       const lastUpdatedDate = report.contentLastUpdatedDate;
@@ -225,21 +261,53 @@ const contentMetrics: ContentMetric[] = [
 
 const calculateDetailedContentScore = (
   report: any,
-): { overall: number; breakdown: Record<string, number> } => {
+): { overall: number; breakdown: Record<string, number>; isHomepageOptimized: boolean } => {
   const breakdown: Record<string, number> = {};
   let weightedSum = 0;
   let totalWeight = 0;
-
-  contentMetrics.forEach((metric) => {
+  
+  // Determine if this is a homepage analysis
+  const url = report.url || "";
+  const isHomepageUrl = isHomepage(url);
+  
+  // Filter metrics based on whether this is a homepage
+  const activeMetrics = contentMetrics.filter(metric => {
+    if (isHomepageUrl && metric.excludeForHomepage) {
+      // Skip author and recency for homepages
+      return false;
+    }
+    return true;
+  });
+  
+  // Calculate total weight of active metrics
+  const activeTotalWeight = activeMetrics.reduce((sum, metric) => sum + metric.weight, 0);
+  
+  // Process active metrics and redistribute weights proportionally
+  activeMetrics.forEach((metric) => {
     const score = metric.calculate(report);
     breakdown[metric.name] = score;
-    weightedSum += score * metric.weight;
-    totalWeight += metric.weight;
+    
+    // Redistribute weight proportionally
+    const adjustedWeight = activeTotalWeight > 0 
+      ? metric.weight / activeTotalWeight 
+      : metric.weight;
+      
+    weightedSum += score * adjustedWeight;
+    totalWeight += adjustedWeight;
   });
+  
+  // For excluded metrics, still show them in breakdown but with N/A indicator
+  if (isHomepageUrl) {
+    contentMetrics.forEach((metric) => {
+      if (metric.excludeForHomepage) {
+        breakdown[metric.name] = -1; // Special value to indicate N/A
+      }
+    });
+  }
 
-  const overall = totalWeight > 0 ? weightedSum / totalWeight : 0;
+  const overall = totalWeight > 0 ? weightedSum : 0;
 
-  return { overall, breakdown };
+  return { overall, breakdown, isHomepageOptimized: isHomepageUrl };
 };
 
 const calculateAIContentScore = (llmData: any): number => {
@@ -845,6 +913,12 @@ export default function Report() {
               Content Analysis
             </h3>
             <div className="flex items-center space-x-3">
+              {contentScoreData.isHomepageOptimized && (
+                <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 rounded-md">
+                  <Home className="w-3.5 h-3.5" />
+                  <span className="text-xs font-medium">Homepage Optimized</span>
+                </div>
+              )}
               <span className="text-sm text-slate-600">Overall Score:</span>
               <CircularProgress
                 value={contentScoreData.overall * 10}
@@ -868,7 +942,8 @@ export default function Report() {
           <div className="space-y-4">
             {contentMetrics.map((metric) => {
               const score = contentScoreData.breakdown[metric.name] || 0;
-              const percentage = score * 10;
+              const isExcluded = score === -1; // Check if metric is excluded for homepage
+              const percentage = isExcluded ? 0 : score * 10;
 
               // Get actual counts for statistics and quotes
               let count: number | null = null;
@@ -923,25 +998,27 @@ export default function Report() {
                 }
               }
 
-              const feedback = getMetricFeedback(metric.name, score, count);
+              const feedback = isExcluded ? null : getMetricFeedback(metric.name, score, count);
 
               return (
                 <Card key={metric.name} className="overflow-hidden">
                   <CardContent className="p-0">
                     {/* Metric Header with Score */}
                     <div
-                      className="flex items-center justify-between p-4 bg-white"
+                      className={`flex items-center justify-between p-4 ${isExcluded ? 'bg-gray-50' : 'bg-white'}`}
                       data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
                     >
                       {/* Left side: Name + Status Badge */}
                       <div className="flex items-center gap-3">
-                        <h4 className="font-medium text-slate-900">
+                        <h4 className={`font-medium ${isExcluded ? 'text-slate-500' : 'text-slate-900'}`}>
                           {metric.name}
                         </h4>
                         <Badge
                           variant="secondary"
                           className={`text-xs ${
-                            feedback?.status === "excellent"
+                            isExcluded
+                              ? "bg-gray-100 text-gray-500"
+                              : feedback?.status === "excellent"
                               ? "bg-emerald-100 text-emerald-700"
                               : feedback?.status === "good"
                                 ? "bg-green-100 text-green-700"
@@ -953,7 +1030,9 @@ export default function Report() {
                           }`}
                           data-testid={`badge-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
                         >
-                          {feedback?.status === "excellent"
+                          {isExcluded
+                            ? "N/A - Homepage"
+                            : feedback?.status === "excellent"
                             ? "Excellent"
                             : feedback?.status === "good"
                               ? "Good"
@@ -967,22 +1046,38 @@ export default function Report() {
 
                       {/* Right side: Progress bar + Score */}
                       <div className="flex items-center gap-3">
-                        <Progress
-                          value={percentage}
-                          className="w-32 h-2"
-                          data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
-                        />
-                        <span
-                          className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
-                          data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
-                        >
-                          {score.toFixed(1)}/10
-                        </span>
+                        {isExcluded ? (
+                          <span className="text-sm text-slate-400">
+                            Not applicable for homepage analysis
+                          </span>
+                        ) : (
+                          <>
+                            <Progress
+                              value={percentage}
+                              className="w-32 h-2"
+                              data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                            />
+                            <span
+                              className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
+                              data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                            >
+                              {score.toFixed(1)}/10
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 
                     {/* Details Section */}
-                    {feedback && (
+                    {isExcluded ? (
+                      <div className="px-4 pb-4 pt-3 bg-gray-50/50 border-t border-gray-100">
+                        <p className="text-sm text-slate-500">
+                          {metric.name === "Author" 
+                            ? "Author information is not evaluated for homepages as they typically represent organizations rather than individual authors."
+                            : "Content recency is not evaluated for homepages as they serve as permanent landing pages that don't require frequent updates."}
+                        </p>
+                      </div>
+                    ) : feedback && (
                       <div className="px-4 pb-4 pt-3 bg-slate-50/50 border-t border-slate-100">
                         <div className="space-y-3">
                           {/* Current Status and Impact */}
