@@ -124,7 +124,9 @@ export class IpBlockService {
         ipBlock = newIpBlock;
       } else {
         // Update existing record
-        const violations = JSON.parse(ipBlock.violations as string || '[]') as ViolationRecord[];
+        const violations = (typeof ipBlock.violations === 'string' 
+          ? JSON.parse(ipBlock.violations || '[]') 
+          : (ipBlock.violations as any) || []) as ViolationRecord[];
         violations.push(violation);
         
         // Keep only last 100 violations
@@ -358,7 +360,9 @@ export class IpBlockService {
       let cleanedCount = 0;
       
       for (const ipRecord of ipRecords) {
-        const violations = JSON.parse(ipRecord.violations as string || '[]') as ViolationRecord[];
+        const violations = (typeof ipRecord.violations === 'string' 
+          ? JSON.parse(ipRecord.violations || '[]') 
+          : (ipRecord.violations as any) || []) as ViolationRecord[];
         const recentViolations = violations.filter(v => new Date(v.timestamp) > cutoffDate);
         
         if (recentViolations.length < violations.length) {
@@ -418,7 +422,9 @@ export class IpBlockService {
           }
         }
         
-        const violations = JSON.parse(record.violations as string || '[]') as ViolationRecord[];
+        const violations = (typeof record.violations === 'string' 
+          ? JSON.parse(record.violations || '[]') 
+          : (record.violations as any) || []) as ViolationRecord[];
         stats.totalViolations += violations.length;
         
         violations.forEach(v => {
