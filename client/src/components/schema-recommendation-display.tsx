@@ -81,7 +81,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
         // Handle bullet points
         if (line.startsWith('•')) {
           elements.push(
-            <div key={`bullet-${index}`} className="text-xs text-slate-600 ml-4 mb-1">
+            <div key={`bullet-${index}`} className="text-sm text-slate-600 ml-4 mb-1">
               {line}
             </div>
           );
@@ -91,7 +91,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
         // Handle numbered lists
         if (line.match(/^\d+\./)) {
           elements.push(
-            <div key={`number-${index}`} className="text-xs text-slate-600 ml-4 mb-1">
+            <div key={`number-${index}`} className="text-sm text-slate-600 ml-4 mb-1">
               {line}
             </div>
           );
@@ -101,7 +101,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
         // Handle fix suggestions (lines starting with →)
         if (line.includes('→ Fix:')) {
           elements.push(
-            <div key={`fix-${index}`} className="text-xs text-blue-600 ml-8 mb-1 italic">
+            <div key={`fix-${index}`} className="text-sm text-blue-600 ml-8 mb-1 italic">
               {line}
             </div>
           );
@@ -116,7 +116,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
             if (i % 2 === 1) {
               // This is code
               return (
-                <code key={`inline-${index}-${i}`} className="bg-slate-100 px-1 py-0.5 rounded text-xs font-mono">
+                <code key={`inline-${index}-${i}`} className="bg-slate-100 px-1 py-0.5 rounded text-sm font-mono">
                   {part}
                 </code>
               );
@@ -124,7 +124,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
             return part;
           });
           elements.push(
-            <div key={`inline-code-${index}`} className="text-xs text-slate-600 mb-1">
+            <div key={`inline-code-${index}`} className="text-sm text-slate-600 mb-1">
               {formattedParts}
             </div>
           );
@@ -134,7 +134,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
         // Regular text
         if (line.trim()) {
           elements.push(
-            <div key={`text-${index}`} className="text-xs text-slate-600 mb-1">
+            <div key={`text-${index}`} className="text-sm text-slate-600 mb-1">
               {line}
             </div>
           );
@@ -149,7 +149,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
 
   return (
     <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
-      <div className="text-xs font-semibold text-slate-700 mb-2">📋 Actionable Recommendations:</div>
+      <div className="text-sm font-semibold text-slate-700 mb-2">📋 Actionable Recommendations:</div>
       <div className="space-y-1">
         {formattedContent}
       </div>
