@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+
+// Pre-commit hook to scan for secrets
+// This hook is automatically installed when you run: npm run setup-hooks
+
+const path = require('path');
+const { execSync } = require('child_process');
+
+try {
+  const scannerPath = path.join(__dirname, 'secret-scanner.cjs');
+  execSync(`node "${scannerPath}" --pre-commit`, {
+    stdio: 'inherit',
+    cwd: path.join(__dirname, '..')
+  });
+} catch (error) {
+  process.exit(1);
+}
