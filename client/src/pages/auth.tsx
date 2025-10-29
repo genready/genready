@@ -136,7 +136,9 @@ export default function AuthPage() {
       return;
     }
 
-    if (!registerTurnstileToken) {
+    // In development mode without Turnstile configured, bypass the token check
+    const isTurnstileConfigured = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    if (isTurnstileConfigured && !registerTurnstileToken) {
       toast({ 
         title: "Please complete the security verification", 
         variant: "destructive" 
@@ -144,7 +146,7 @@ export default function AuthPage() {
       return;
     }
     
-    registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken });
+    registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken || 'dev-bypass' });
   };
 
   const handleLogin = (e: React.FormEvent) => {
@@ -158,7 +160,9 @@ export default function AuthPage() {
       return;
     }
 
-    if (!loginTurnstileToken) {
+    // In development mode without Turnstile configured, bypass the token check
+    const isTurnstileConfigured = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    if (isTurnstileConfigured && !loginTurnstileToken) {
       toast({ 
         title: "Please complete the security verification", 
         variant: "destructive" 
@@ -166,7 +170,7 @@ export default function AuthPage() {
       return;
     }
     
-    loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken });
+    loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken || 'dev-bypass' });
   };
 
   return (
