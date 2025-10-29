@@ -103,7 +103,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   setupAuth(app);
   // Create analysis job endpoint (optional authentication - works for both logged in and anonymous users)
   // Note: optionalAuthenticateToken must come BEFORE analyzeLimiter to determine which rate limit to apply
-  app.post("/api/analyze", optionalAuthenticateToken, analyzeLimiter, async (req, res) => {
+  app.post("/api/analyze", optionalAuthenticateToken as any, analyzeLimiter, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const validatedData = insertAnalysisReportSchema.parse(req.body);
@@ -166,7 +166,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get analysis report status and results (optional authentication - allows viewing public reports)
-  app.get("/api/report/:jobId", optionalAuthenticateToken, async (req, res) => {
+  app.get("/api/report/:jobId", optionalAuthenticateToken as any, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
@@ -191,7 +191,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get extracted text for readability analysis (optional authentication)
-  app.get("/api/report/:jobId/extracted-text", optionalAuthenticateToken, async (req, res) => {
+  app.get("/api/report/:jobId/extracted-text", optionalAuthenticateToken as any, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
@@ -222,7 +222,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 
   // Get markdown converted from Readability's cleaned HTML (optional authentication)
-  app.get("/api/report/:jobId/readability-markdown", optionalAuthenticateToken, async (req, res) => {
+  app.get("/api/report/:jobId/readability-markdown", optionalAuthenticateToken as any, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
@@ -252,7 +252,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get cleaned HTML from Readability with all CSS classes removed (requires authentication)
-  app.get("/api/report/:jobId/cleaned-html", authenticateToken, async (req, res) => {
+  app.get("/api/report/:jobId/cleaned-html", authenticateToken as any, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
@@ -283,7 +283,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 
   // Update AI prompt positions for a report (requires authentication)
-  app.patch("/api/report/:jobId/positions", authenticateToken, async (req, res) => {
+  app.patch("/api/report/:jobId/positions", authenticateToken as any, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
@@ -392,7 +392,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     customPrompt: z.string().optional()
   });
 
-  app.post("/api/ai/providers/config", authenticateToken, requireAdmin, async (req, res) => {
+  app.post("/api/ai/providers/config", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const config = providerConfigSchema.parse(req.body);
       
@@ -444,7 +444,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Content Management Routes for Admin Panel
   
   // Get all content config or filter by page (admin only)
-  app.get("/api/admin/content", authenticateToken, requireAdmin, async (req, res) => {
+  app.get("/api/admin/content", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { page } = req.query;
       const pageFilter = typeof page === 'string' ? page : undefined;
@@ -458,7 +458,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create or update content config (admin only)
-  app.post("/api/admin/content", authenticateToken, requireAdmin, async (req, res) => {
+  app.post("/api/admin/content", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const config = insertContentConfigSchema.parse(req.body);
       
@@ -482,7 +482,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete content config (admin only)
-  app.delete("/api/admin/content/:id", authenticateToken, requireAdmin, async (req, res) => {
+  app.delete("/api/admin/content/:id", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { id } = req.params;
       
@@ -498,7 +498,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // App Settings Routes (admin only)
   
   // Get all app settings
-  app.get("/api/admin/settings", authenticateToken, requireAdmin, async (req, res) => {
+  app.get("/api/admin/settings", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const settings = await storage.getAllAppSettings();
       res.json(settings);
@@ -509,7 +509,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get a specific app setting
-  app.get("/api/admin/settings/:id", authenticateToken, requireAdmin, async (req, res) => {
+  app.get("/api/admin/settings/:id", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { id } = req.params;
       const setting = await storage.getAppSetting(id);
@@ -526,7 +526,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create or update an app setting
-  app.post("/api/admin/settings", authenticateToken, requireAdmin, async (req, res) => {
+  app.post("/api/admin/settings", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const setting = insertAppSettingSchema.parse(req.body);
       
@@ -552,7 +552,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AI Prompts Management Routes (admin only)
   
   // Get all AI prompts
-  app.get("/api/admin/prompts", authenticateToken, requireAdmin, async (req, res) => {
+  app.get("/api/admin/prompts", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const prompts = await aiService.getAIPrompts();
       res.json(prompts);
@@ -563,7 +563,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create a new AI prompt
-  app.post("/api/admin/prompts", authenticateToken, requireAdmin, async (req, res) => {
+  app.post("/api/admin/prompts", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { name, description, prompt, isActive } = req.body;
       
@@ -591,7 +591,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update an AI prompt
-  app.put("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req, res) => {
+  app.put("/api/admin/prompts/:id", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { id } = req.params;
       const updates = req.body;
@@ -609,7 +609,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete an AI prompt
-  app.delete("/api/admin/prompts/:id", authenticateToken, requireAdmin, async (req, res) => {
+  app.delete("/api/admin/prompts/:id", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { id } = req.params;
       
@@ -624,7 +624,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 
   // Get recent analysis reports for admin use
-  app.get("/api/admin/recent-analyses", authenticateToken, requireAdmin, async (req, res) => {
+  app.get("/api/admin/recent-analyses", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       
@@ -655,7 +655,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Perform semantic analysis on content (requires authentication for jobId)
-  app.post("/api/analyze/semantic", authenticateToken, async (req, res) => {
+  app.post("/api/analyze/semantic", authenticateToken as any, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
       const { content, jobId, promptName = "semantic_summary" } = req.body;

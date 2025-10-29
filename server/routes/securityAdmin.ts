@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, RequestHandler } from "express";
 import { authenticateToken, requireAdmin } from "../auth";
 import { ipBlockService } from "../services/ipBlockService";
 import { securityLogger } from "../services/securityLogger";
@@ -9,8 +9,8 @@ import { z } from "zod";
 const router = Router();
 
 // All routes require admin authentication
-router.use(authenticateToken);
-router.use(requireAdmin);
+router.use(authenticateToken as RequestHandler);
+router.use(requireAdmin as RequestHandler);
 
 // ===== IP BLOCKING ROUTES =====
 
@@ -243,8 +243,8 @@ router.get("/alerts/stats", async (req, res) => {
 const alertSchema = z.object({
   name: z.string(),
   alertType: z.string(),
-  condition: z.any(), // Complex object
-  severity: z.enum(['low', 'medium', 'high', 'critical']),
+  condition: z.any(), // Complex object - required
+  severity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   isActive: z.enum(['true', 'false']).optional(),
   notificationChannels: z.array(z.any()).optional(),
   cooldownMinutes: z.string().optional()
@@ -252,8 +252,12 @@ const alertSchema = z.object({
 
 router.post("/alerts", async (req, res) => {
   try {
-    const alert = alertSchema.parse(req.body);
-    const newAlert = await alertService.createAlert(alert);
+    const parsedAlert = alertSchema.parse(req.body);
+    // Ensure condition is present
+    if (!parsedAlert.condition) {
+      return res.status(400).json({ message: "Alert condition is required" });
+    }
+    const newAlert = await alertService.createAlert(parsedAlert as any);
     
     res.json({
       message: "Alert created successfully",

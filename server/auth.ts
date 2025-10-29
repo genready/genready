@@ -11,7 +11,7 @@ import { verifyTurnstileToken } from "./turnstile";
 import { randomBytes } from "crypto";
 
 // Extend Request interface for TypeScript
-export interface AuthenticatedRequest extends Request {
+export interface AuthenticatedRequest extends Omit<Request, 'user'> {
   user?: User;
 }
 
@@ -314,7 +314,7 @@ export function setupAuth(app: Express) {
   });
 
   // Get current user route
-  app.get('/api/auth/user', authenticateToken, async (req: any, res: Response) => {
+  app.get('/api/auth/user', authenticateToken as any, async (req: any, res: Response) => {
     res.json(req.user);
   });
 
