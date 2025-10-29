@@ -240,7 +240,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
             
             {!hasInteracted && (
               <p className="mt-2 text-sm text-slate-500">
-                Enter a public website URL to analyze. Private IPs and local URLs are blocked for security.
+                Enter a public website URL to analyze.
               </p>
             )}
           </div>
