@@ -33,6 +33,11 @@ export const ipBlockingMiddleware = async (req: Request, res: Response, next: Ne
   try {
     const clientIp = getClientIp(req);
     
+    // Skip IP blocking for localhost in development mode
+    if (process.env.NODE_ENV === 'development' && (clientIp === '127.0.0.1' || clientIp === 'localhost' || clientIp === '::1')) {
+      return next();
+    }
+    
     // Check if IP is blocked
     const blockStatus = await ipBlockService.checkIpBlocked(clientIp);
     
@@ -71,6 +76,11 @@ export const ipBlockingMiddleware = async (req: Request, res: Response, next: Ne
 export const attackDetectionMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const clientIp = getClientIp(req);
+    
+    // Skip attack detection for localhost in development mode
+    if (process.env.NODE_ENV === 'development' && (clientIp === '127.0.0.1' || clientIp === 'localhost' || clientIp === '::1')) {
+      return next();
+    }
     
     // Prepare request data for attack detection
     const requestData = {
