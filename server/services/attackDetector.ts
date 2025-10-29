@@ -406,7 +406,7 @@ export class AttackDetector {
     for (const pattern of detection.patterns) {
       await securityLogger.log({
         eventType: this.mapCategoryToEventType(pattern.category),
-        severity: pattern.severity,
+        severity: this.mapSeverityToLoggerSeverity(pattern.severity),
         ipAddress: context.ipAddress,
         userId: context.userId,
         userAgent: context.userAgent,
@@ -452,6 +452,17 @@ export class AttackDetector {
     };
     
     return mapping[category] || 'suspicious_activity';
+  }
+
+  // Map attack severity to logger severity
+  private mapSeverityToLoggerSeverity(severity: 'low' | 'medium' | 'high' | 'critical'): 'info' | 'warning' | 'error' | 'critical' {
+    const mapping: Record<string, 'info' | 'warning' | 'error' | 'critical'> = {
+      low: 'info',
+      medium: 'warning',
+      high: 'error',
+      critical: 'critical'
+    };
+    return mapping[severity] || 'warning';
   }
 
   // Get highest severity from patterns

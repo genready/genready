@@ -259,7 +259,7 @@ export class AlertService {
     const now = new Date();
     const triggeredAlerts: AlertTrigger[] = [];
 
-    for (const [id, alert] of this.alerts.entries()) {
+    for (const [id, alert] of Array.from(this.alerts.entries())) {
       try {
         // Check cooldown
         if (alert.lastTriggeredAt) {
@@ -380,6 +380,7 @@ export class AlertService {
         return log.eventType === condition.pattern;
       }
       // General pattern matching
+      if (!condition.pattern) return false;
       const pattern = new RegExp(condition.pattern, 'i');
       return pattern.test(JSON.stringify(log));
     });
@@ -479,6 +480,17 @@ export class AlertService {
     }
   }
 
+  // Map alert severity to logger severity
+  private mapAlertSeverityToLoggerSeverity(severity: 'low' | 'medium' | 'high' | 'critical'): 'info' | 'warning' | 'error' | 'critical' {
+    const mapping: Record<string, 'info' | 'warning' | 'error' | 'critical'> = {
+      low: 'info',
+      medium: 'warning',
+      high: 'error',
+      critical: 'critical'
+    };
+    return mapping[severity] || 'warning';
+  }
+
   // Send notification through a channel
   private async sendNotification(channel: NotificationChannel, trigger: AlertTrigger): Promise<void> {
     try {
@@ -491,7 +503,7 @@ export class AlertService {
           // Log to security logs with special event type
           await securityLogger.log({
             eventType: 'suspicious_activity',
-            severity: trigger.severity,
+            severity: this.mapAlertSeverityToLoggerSeverity(trigger.severity),
             metadata: {
               alertId: trigger.alertId,
               alertName: trigger.alertName,
