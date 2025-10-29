@@ -25,7 +25,8 @@ const anonymousAnalyzeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: false,
-  keyGenerator: (req) => req.ip || req.connection.remoteAddress || 'unknown'
+  // Use default key generator for IP-based limiting (handles IPv6 correctly)
+  keyGenerator: undefined // Will use the default IP generator
 });
 
 const authenticatedAnalyzeLimiter = rateLimit({
@@ -37,8 +38,12 @@ const authenticatedAnalyzeLimiter = rateLimit({
   skipSuccessfulRequests: false,
   keyGenerator: (req) => {
     const authReq = req as AuthenticatedRequest;
-    // Use userId if authenticated, otherwise fall back to IP
-    return authReq.user?.id || req.ip || req.connection.remoteAddress || 'unknown';
+    // Use userId if authenticated
+    if (authReq.user?.id) {
+      return `user-${authReq.user.id}`;
+    }
+    // Return undefined to use the default IP generator (handles IPv6 correctly)
+    return undefined as any;
   }
 });
 
