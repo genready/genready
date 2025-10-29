@@ -263,17 +263,6 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
               </>
             )}
           </Button>
-          
-          {/* Security notice */}
-          <div className="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="flex items-start gap-2">
-              <Shield className="h-4 w-4 text-slate-600 mt-0.5" />
-              <div className="text-xs text-slate-600">
-                <p className="font-medium mb-1">Security First</p>
-                <p>We validate all URLs to prevent SSRF attacks and protect against malicious inputs. Only public websites accessible via HTTP/HTTPS are allowed.</p>
-              </div>
-            </div>
-          </div>
         </form>
       </CardContent>
     </Card>
