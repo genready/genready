@@ -136,8 +136,8 @@ export default function AuthPage() {
       return;
     }
 
-    // Temporarily disable Turnstile verification
-    const isTurnstileConfigured = false; // !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    // In development mode without Turnstile configured, bypass the token check
+    const isTurnstileConfigured = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
     if (isTurnstileConfigured && !registerTurnstileToken) {
       toast({ 
         title: "Please complete the security verification", 
@@ -160,8 +160,8 @@ export default function AuthPage() {
       return;
     }
 
-    // Temporarily disable Turnstile verification
-    const isTurnstileConfigured = false; // !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    // In development mode without Turnstile configured, bypass the token check
+    const isTurnstileConfigured = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
     if (isTurnstileConfigured && !loginTurnstileToken) {
       toast({ 
         title: "Please complete the security verification", 
@@ -237,7 +237,6 @@ export default function AuthPage() {
                     />
                   </div>
 
-                  {/* Turnstile temporarily disabled
                   <div className="flex justify-center">
                     <Turnstile
                       ref={loginTurnstileRef}
@@ -247,7 +246,6 @@ export default function AuthPage() {
                       onExpire={() => setLoginTurnstileToken('')}
                     />
                   </div>
-                  */}
 
                   <Button 
                     type="submit" 
@@ -330,7 +328,6 @@ export default function AuthPage() {
                     />
                   </div>
 
-                  {/* Turnstile temporarily disabled
                   <div className="flex justify-center">
                     <Turnstile
                       ref={registerTurnstileRef}
@@ -340,7 +337,6 @@ export default function AuthPage() {
                       onExpire={() => setRegisterTurnstileToken('')}
                     />
                   </div>
-                  */}
 
                   <Button 
                     type="submit" 
