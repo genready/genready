@@ -1,0 +1,319 @@
+import { Request, Response, NextFunction } from 'express';
+import { ipBlockService } from '../services/ipBlockService';
+import { securityLogger } from '../services/securityLogger';
+import { attackDetector } from '../services/attackDetector';
+import { alertService } from '../services/alertService';
+
+// Extract real IP address considering proxies
+export const getClientIp = (req: Request): string => {
+  // Check for various proxy headers
+  const forwardedFor = req.headers['x-forwarded-for'];
+  const realIp = req.headers['x-real-ip'];
+  const cfConnectingIp = req.headers['cf-connecting-ip'];
+  
+  if (cfConnectingIp && typeof cfConnectingIp === 'string') {
+    return cfConnectingIp;
+  }
+  
+  if (forwardedFor && typeof forwardedFor === 'string') {
+    // X-Forwarded-For can contain multiple IPs, take the first one
+    return forwardedFor.split(',')[0].trim();
+  }
+  
+  if (realIp && typeof realIp === 'string') {
+    return realIp;
+  }
+  
+  // Fall back to req.ip or socket address
+  return req.ip || req.connection.remoteAddress || 'unknown';
+};
+
+// IP blocking middleware
+export const ipBlockingMiddleware = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const clientIp = getClientIp(req);
+    
+    // Check if IP is blocked
+    const blockStatus = await ipBlockService.checkIpBlocked(clientIp);
+    
+    if (blockStatus.isBlocked) {
+      // Log the blocked request
+      await securityLogger.log({
+        eventType: 'forbidden_access',
+        severity: 'warning',
+        ipAddress: clientIp,
+        userAgent: req.headers['user-agent'] as string,
+        requestMethod: req.method,
+        requestPath: req.path,
+        metadata: {
+          reason: blockStatus.reason,
+          blockedUntil: blockStatus.blockedUntil
+        }
+      });
+      
+      // Return 403 Forbidden
+      return res.status(403).json({
+        message: 'Access denied',
+        reason: blockStatus.reason,
+        blockedUntil: blockStatus.blockedUntil
+      });
+    }
+    
+    next();
+  } catch (error) {
+    console.error('Error in IP blocking middleware:', error);
+    // Don't block on error (fail open)
+    next();
+  }
+};
+
+// Attack detection middleware
+export const attackDetectionMiddleware = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const clientIp = getClientIp(req);
+    
+    // Prepare request data for attack detection
+    const requestData = {
+      path: req.path,
+      query: req.query,
+      body: req.body,
+      headers: {
+        ...req.headers,
+        method: req.method
+      },
+      cookies: req.headers.cookie,
+      userAgent: req.headers['user-agent'] as string
+    };
+    
+    // Detect potential attacks
+    const detection = await attackDetector.detectAttack(requestData);
+    
+    if (detection.detected) {
+      // Process detected attack
+      await attackDetector.processDetectedAttack(detection, {
+        ipAddress: clientIp,
+        userId: (req as any).user?.id,
+        userAgent: req.headers['user-agent'] as string,
+        requestMethod: req.method,
+        requestPath: req.path
+      });
+      
+      // Take action based on recommendation
+      if (detection.recommendedAction === 'block') {
+        // Log the blocked attack
+        await securityLogger.log({
+          eventType: 'suspicious_activity',
+          severity: 'critical',
+          ipAddress: clientIp,
+          userAgent: req.headers['user-agent'] as string,
+          requestMethod: req.method,
+          requestPath: req.path,
+          attackPattern: detection.patterns.map(p => p.name).join(', '),
+          threatScore: detection.totalThreatScore,
+          metadata: {
+            detectedPatterns: detection.patterns,
+            action: 'blocked'
+          }
+        });
+        
+        return res.status(403).json({
+          message: 'Request blocked due to suspicious activity',
+          code: 'ATTACK_DETECTED'
+        });
+      } else if (detection.recommendedAction === 'monitor') {
+        // Add warning header
+        res.setHeader('X-Security-Warning', 'Suspicious activity detected');
+      }
+    }
+    
+    next();
+  } catch (error) {
+    console.error('Error in attack detection middleware:', error);
+    // Don't block on error (fail open)
+    next();
+  }
+};
+
+// Request logging middleware
+export const securityLoggingMiddleware = async (req: Request, res: Response, next: NextFunction) => {
+  const startTime = Date.now();
+  const clientIp = getClientIp(req);
+  
+  // Log response after it's sent
+  const originalSend = res.send;
+  res.send = function(data) {
+    res.send = originalSend;
+    
+    const responseTime = Date.now() - startTime;
+    
+    // Log suspicious status codes
+    if (res.statusCode >= 400) {
+      const severity = res.statusCode >= 500 ? 'error' : 'warning';
+      
+      securityLogger.log({
+        eventType: res.statusCode === 401 ? 'unauthorized_access' : 
+                  res.statusCode === 403 ? 'forbidden_access' : 
+                  res.statusCode === 429 ? 'rate_limit' : 
+                  'malformed_request',
+        severity,
+        ipAddress: clientIp,
+        userAgent: req.headers['user-agent'] as string,
+        requestMethod: req.method,
+        requestPath: req.path,
+        responseStatus: res.statusCode,
+        metadata: {
+          responseTime,
+          userId: (req as any).user?.id
+        }
+      }).catch(console.error);
+    }
+    
+    return originalSend.call(this, data);
+  };
+  
+  next();
+};
+
+// Rate limiting violation handler
+export const handleRateLimitViolation = async (req: Request) => {
+  const clientIp = getClientIp(req);
+  
+  // Record violation
+  await ipBlockService.recordViolation(
+    clientIp,
+    'rate_limit_exceeded',
+    'medium',
+    {
+      path: req.path,
+      method: req.method
+    }
+  );
+  
+  // Log rate limit violation
+  await securityLogger.logRateLimit({
+    ipAddress: clientIp,
+    userAgent: req.headers['user-agent'] as string,
+    requestMethod: req.method,
+    requestPath: req.path,
+    metadata: {
+      userId: (req as any).user?.id
+    }
+  });
+};
+
+// Authentication failure handler
+export const handleAuthFailure = async (
+  req: Request,
+  reason: string = 'Invalid credentials'
+) => {
+  const clientIp = getClientIp(req);
+  
+  // Record violation
+  await ipBlockService.recordViolation(
+    clientIp,
+    'authentication_failure',
+    'low',
+    {
+      reason,
+      username: req.body?.username
+    }
+  );
+  
+  // Log authentication failure
+  await securityLogger.logLoginFailure({
+    ipAddress: clientIp,
+    userAgent: req.headers['user-agent'] as string,
+    requestMethod: req.method,
+    requestPath: req.path,
+    errorMessage: reason,
+    metadata: {
+      username: req.body?.username
+    }
+  });
+};
+
+// Authentication success handler
+export const handleAuthSuccess = async (
+  req: Request,
+  userId: string
+) => {
+  const clientIp = getClientIp(req);
+  
+  // Log successful authentication
+  await securityLogger.logLoginSuccess({
+    ipAddress: clientIp,
+    userId,
+    userAgent: req.headers['user-agent'] as string,
+    requestMethod: req.method,
+    requestPath: req.path
+  });
+};
+
+// Suspicious activity reporter
+export const reportSuspiciousActivity = async (
+  req: Request,
+  reason: string,
+  severity: 'low' | 'medium' | 'high' | 'critical' = 'medium'
+) => {
+  const clientIp = getClientIp(req);
+  
+  // Record violation based on severity
+  await ipBlockService.recordViolation(
+    clientIp,
+    'suspicious_activity',
+    severity,
+    { reason }
+  );
+  
+  // Log suspicious activity
+  await securityLogger.logSuspiciousActivity({
+    ipAddress: clientIp,
+    userId: (req as any).user?.id,
+    userAgent: req.headers['user-agent'] as string,
+    requestMethod: req.method,
+    requestPath: req.path,
+    reason
+  });
+};
+
+// Create comprehensive security middleware stack
+export const createSecurityMiddlewareStack = () => {
+  return [
+    ipBlockingMiddleware,
+    attackDetectionMiddleware,
+    securityLoggingMiddleware
+  ];
+};
+
+// Initialize security services
+export const initializeSecurity = async () => {
+  try {
+    console.log('Initializing security services...');
+    
+    // Initialize attack patterns
+    await attackDetector.initializeDefaultPatterns();
+    
+    // Alert service initializes itself
+    
+    console.log('Security services initialized successfully');
+  } catch (error) {
+    console.error('Error initializing security services:', error);
+  }
+};
+
+// Cleanup function for graceful shutdown
+export const shutdownSecurity = async () => {
+  try {
+    console.log('Shutting down security services...');
+    
+    // Flush security logs
+    await securityLogger.shutdown();
+    
+    // Stop alert monitoring
+    await alertService.shutdown();
+    
+    console.log('Security services shut down successfully');
+  } catch (error) {
+    console.error('Error shutting down security services:', error);
+  }
+};

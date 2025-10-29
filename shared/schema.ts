@@ -153,6 +153,138 @@ export const insertAIPromptSchema = createInsertSchema(aiPrompts).pick({
 export type InsertAIPrompt = z.infer<typeof insertAIPromptSchema>;
 export type AIPrompt = typeof aiPrompts.$inferSelect;
 
+// Security: IP blocking table for tracking violations and blocks
+export const ipBlocks = pgTable("ip_blocks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  ipAddress: varchar("ip_address", { length: 45 }).notNull().unique(), // Supports IPv6
+  isBlocked: varchar("is_blocked", { length: 5 }).notNull().default("false"),
+  violations: jsonb("violations").default(sql`'[]'::jsonb`), // Array of violation records
+  firstViolationAt: timestamp("first_violation_at", { withTimezone: true }),
+  lastViolationAt: timestamp("last_violation_at", { withTimezone: true }),
+  blockedAt: timestamp("blocked_at", { withTimezone: true }),
+  blockedUntil: timestamp("blocked_until", { withTimezone: true }),
+  blockedReason: text("blocked_reason"),
+  violationCount: varchar("violation_count", { length: 10 }).notNull().default("0"),
+  severity: varchar("severity", { length: 20 }).default("low"), // low, medium, high, critical
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertIpBlockSchema = createInsertSchema(ipBlocks).pick({
+  ipAddress: true,
+  isBlocked: true,
+  violations: true,
+  blockedReason: true,
+  blockedUntil: true,
+  severity: true,
+  notes: true,
+});
+
+export type InsertIpBlock = z.infer<typeof insertIpBlockSchema>;
+export type IpBlock = typeof ipBlocks.$inferSelect;
+
+// Security: Event logging table for comprehensive security monitoring
+export const securityLogs = pgTable("security_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  eventType: varchar("event_type", { length: 50 }).notNull(), // login_failure, sql_injection, xss_attempt, rate_limit, etc.
+  severity: varchar("severity", { length: 20 }).notNull(), // info, warning, error, critical
+  ipAddress: varchar("ip_address", { length: 45 }),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
+  userAgent: text("user_agent"),
+  requestMethod: varchar("request_method", { length: 10 }),
+  requestPath: text("request_path"),
+  requestBody: jsonb("request_body"), // Sanitized request body
+  requestHeaders: jsonb("request_headers"), // Sanitized headers
+  responseStatus: varchar("response_status", { length: 10 }),
+  errorMessage: text("error_message"),
+  metadata: jsonb("metadata"), // Additional context
+  attackPattern: text("attack_pattern"), // Detected attack pattern
+  threatScore: varchar("threat_score", { length: 10 }), // 0-100 threat score
+  isResolved: varchar("is_resolved", { length: 5 }).notNull().default("false"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  resolvedBy: varchar("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertSecurityLogSchema = createInsertSchema(securityLogs).pick({
+  eventType: true,
+  severity: true,
+  ipAddress: true,
+  userId: true,
+  userAgent: true,
+  requestMethod: true,
+  requestPath: true,
+  requestBody: true,
+  requestHeaders: true,
+  responseStatus: true,
+  errorMessage: true,
+  metadata: true,
+  attackPattern: true,
+  threatScore: true,
+});
+
+export type InsertSecurityLog = z.infer<typeof insertSecurityLogSchema>;
+export type SecurityLog = typeof securityLogs.$inferSelect;
+
+// Security: Attack patterns table for pattern-based detection
+export const attackPatterns = pgTable("attack_patterns", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 100 }).notNull().unique(),
+  category: varchar("category", { length: 50 }).notNull(), // sql_injection, xss, csrf, path_traversal, etc.
+  pattern: text("pattern").notNull(), // Regex or string pattern
+  description: text("description"),
+  severity: varchar("severity", { length: 20 }).notNull().default("medium"),
+  threatScore: varchar("threat_score", { length: 10 }).notNull().default("50"), // Base threat score
+  isActive: varchar("is_active", { length: 5 }).notNull().default("true"),
+  detectionCount: varchar("detection_count", { length: 20 }).notNull().default("0"),
+  lastDetectedAt: timestamp("last_detected_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertAttackPatternSchema = createInsertSchema(attackPatterns).pick({
+  name: true,
+  category: true,
+  pattern: true,
+  description: true,
+  severity: true,
+  threatScore: true,
+  isActive: true,
+});
+
+export type InsertAttackPattern = z.infer<typeof insertAttackPatternSchema>;
+export type AttackPattern = typeof attackPatterns.$inferSelect;
+
+// Security: Alert configurations for automated notifications
+export const securityAlerts = pgTable("security_alerts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 100 }).notNull(),
+  alertType: varchar("alert_type", { length: 50 }).notNull(), // threshold, pattern, frequency
+  condition: jsonb("condition").notNull(), // Alert trigger conditions
+  severity: varchar("severity", { length: 20 }).notNull().default("medium"),
+  isActive: varchar("is_active", { length: 5 }).notNull().default("true"),
+  notificationChannels: jsonb("notification_channels").default(sql`'[]'::jsonb`), // email, webhook, etc.
+  cooldownMinutes: varchar("cooldown_minutes", { length: 10 }).default("60"),
+  lastTriggeredAt: timestamp("last_triggered_at", { withTimezone: true }),
+  triggerCount: varchar("trigger_count", { length: 20 }).notNull().default("0"),
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertSecurityAlertSchema = createInsertSchema(securityAlerts).pick({
+  name: true,
+  alertType: true,
+  condition: true,
+  severity: true,
+  isActive: true,
+  notificationChannels: true,
+  cooldownMinutes: true,
+});
+
+export type InsertSecurityAlert = z.infer<typeof insertSecurityAlertSchema>;
+export type SecurityAlert = typeof securityAlerts.$inferSelect;
+
 // Schema for analysis results, including detected schemas
 export const analysisResults = pgTable("analysis_results", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),

@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { insertAnalysisReportSchema, insertContentConfigSchema, insertAppSettingSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
+import securityAdminRouter from "./routes/securityAdmin";
 import { aiService, AIProviderConfig } from "./services/ai";
 import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, type AuthenticatedRequest } from "./auth";
 import { z } from "zod";
@@ -14,7 +15,16 @@ import { createRequestValidationStack, requestSizeLimit, deepValidation } from "
 import { createSanitizationMiddleware, securityHeadersMiddleware } from "./utils/sanitization";
 import { securityLoggingMiddleware, logValidationFailure } from "./utils/securityLogger";
 import { createValidationMiddleware } from "./utils/validation";
-import { enhancedInsertAnalysisReportSchema, enhancedInsertContentConfigSchema, enhancedInsertAppSettingSchema } from "@shared/enhancedSchemas";
+// import { enhancedInsertAnalysisReportSchema, enhancedInsertContentConfigSchema, enhancedInsertAppSettingSchema } from "@shared/enhancedSchemas";
+import { 
+  createSecurityMiddlewareStack, 
+  initializeSecurity, 
+  shutdownSecurity,
+  handleRateLimitViolation,
+  handleAuthFailure,
+  handleAuthSuccess,
+  getClientIp
+} from "./middleware/securityMiddleware";
 
 // Rate limiters for URL analysis endpoint
 // Different limits for anonymous vs authenticated users
@@ -25,8 +35,14 @@ const anonymousAnalyzeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: false,
-  // Use default key generator for IP-based limiting (handles IPv6 correctly)
-  keyGenerator: undefined // Will use the default IP generator
+  keyGenerator: (req) => getClientIp(req), // Use our IP extraction
+  handler: async (req, res) => {
+    // Handle rate limit violation
+    await handleRateLimitViolation(req);
+    res.status(429).json({
+      message: 'Too many requests from this IP, please try again later.'
+    });
+  }
 });
 
 const authenticatedAnalyzeLimiter = rateLimit({
@@ -42,8 +58,15 @@ const authenticatedAnalyzeLimiter = rateLimit({
     if (authReq.user?.id) {
       return `user-${authReq.user.id}`;
     }
-    // Return undefined to use the default IP generator (handles IPv6 correctly)
-    return undefined as any;
+    // Use our IP extraction for fallback
+    return getClientIp(req);
+  },
+  handler: async (req, res) => {
+    // Handle rate limit violation
+    await handleRateLimitViolation(req);
+    res.status(429).json({
+      message: 'Too many requests from this account, please try again later.'
+    });
   }
 });
 
@@ -60,9 +83,14 @@ const analyzeLimiter = (req: any, res: any, next: any) => {
 };
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Initialize security services
+  await initializeSecurity();
+  
   // Apply global security middleware
   app.use(securityHeadersMiddleware);
-  app.use(securityLoggingMiddleware);
+  
+  // Apply comprehensive security middleware stack
+  app.use(...createSecurityMiddlewareStack());
   
   // Apply request validation stack globally with reasonable defaults
   app.use(...createRequestValidationStack({
@@ -673,6 +701,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Add robots.txt URL utility endpoint
   app.use("/api", robotsUrlRouter);
+  
+  // Mount security admin routes
+  app.use("/api/security", securityAdminRouter);
 
   const httpServer = createServer(app);
   return httpServer;
