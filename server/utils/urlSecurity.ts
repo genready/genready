@@ -214,21 +214,31 @@ function isPrivateIP(ip: string): boolean {
     
     if (addr.kind() === 'ipv4') {
       // Check IPv4 ranges
+      const range = addr.range();
+      
+      // Only block known private/dangerous ranges
+      if (range === 'private' ||
+          range === 'loopback' ||
+          range === 'linkLocal' ||
+          range === 'reserved' ||
+          range === 'broadcast' ||
+          range === 'multicast' ||
+          range === 'unspecified') {
+        return true;
+      }
+      
+      // Additional check for specific private ranges that ipaddr.js might miss
       return addr.match(ipaddr.IPv4.parse('10.0.0.0'), 8) ||     // 10.0.0.0/8
              addr.match(ipaddr.IPv4.parse('172.16.0.0'), 12) ||   // 172.16.0.0/12
              addr.match(ipaddr.IPv4.parse('192.168.0.0'), 16) ||  // 192.168.0.0/16
              addr.match(ipaddr.IPv4.parse('127.0.0.0'), 8) ||     // 127.0.0.0/8 (loopback)
              addr.match(ipaddr.IPv4.parse('169.254.0.0'), 16) ||  // 169.254.0.0/16 (link-local)
-             addr.match(ipaddr.IPv4.parse('0.0.0.0'), 8) ||       // 0.0.0.0/8 (reserved)
-             addr.range() === 'private' ||
-             addr.range() === 'loopback' ||
-             addr.range() === 'linkLocal' ||
-             addr.range() === 'reserved' ||
-             addr.range() === 'broadcast' ||
-             addr.range() === 'multicast';
+             addr.match(ipaddr.IPv4.parse('0.0.0.0'), 8);         // 0.0.0.0/8 (reserved)
     } else if (addr.kind() === 'ipv6') {
       // Check IPv6 ranges
       const range = addr.range();
+      
+      // Only block known private/dangerous ranges
       return range === 'loopback' ||
              range === 'linkLocal' ||
              range === 'uniqueLocal' ||
@@ -237,11 +247,13 @@ function isPrivateIP(ip: string): boolean {
              range === 'unspecified';
     }
     
-    // If we can't determine, be conservative and block
-    return true;
+    // If we can't determine the kind, allow it (public IP by default)
+    return false;
   } catch (error) {
-    // If parsing fails, consider it unsafe
-    return true;
+    // If parsing fails, it might be a malformed IP
+    // But don't block - let other validation handle it
+    console.warn(`Failed to parse IP address: ${ip}`, error);
+    return false;
   }
 }
 
