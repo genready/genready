@@ -9,6 +9,12 @@ import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, 
 import { z } from "zod";
 import { validateURL, logSuspiciousURL } from "./utils/urlSecurity";
 import rateLimit from 'express-rate-limit';
+// Import new validation and security middleware
+import { createRequestValidationStack, requestSizeLimit, deepValidation } from "./middleware/requestLimits";
+import { createSanitizationMiddleware, securityHeadersMiddleware } from "./utils/sanitization";
+import { securityLoggingMiddleware, logValidationFailure } from "./utils/securityLogger";
+import { createValidationMiddleware } from "./utils/validation";
+import { enhancedInsertAnalysisReportSchema, enhancedInsertContentConfigSchema, enhancedInsertAppSettingSchema } from "@shared/enhancedSchemas";
 
 // Rate limiters for URL analysis endpoint
 // Different limits for anonymous vs authenticated users
@@ -49,6 +55,17 @@ const analyzeLimiter = (req: any, res: any, next: any) => {
 };
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Apply global security middleware
+  app.use(securityHeadersMiddleware);
+  app.use(securityLoggingMiddleware);
+  
+  // Apply request validation stack globally with reasonable defaults
+  app.use(...createRequestValidationStack({
+    jsonLimit: 1 * 1024 * 1024, // 1MB for JSON
+    timeout: 30000, // 30 second timeout
+    enableDeepValidation: true
+  }));
+  
   // Setup authentication
   setupAuth(app);
   // Create analysis job endpoint (optional authentication - works for both logged in and anonymous users)

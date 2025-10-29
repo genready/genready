@@ -63,14 +63,15 @@ export const VALIDATION_PATTERNS = {
 };
 
 // Suspicious patterns that might indicate attacks
+// NOTE: Using functions to create new regex instances to avoid state issues with global flags
 export const SUSPICIOUS_PATTERNS = {
-  SQL_INJECTION: /(\b(union|select|insert|update|delete|drop|create|alter|exec|execute|script|javascript|eval)\b)|(-{2})|(\|\|)|(\/\*)|(\*\/)/gi,
-  PATH_TRAVERSAL: /(\.\.[\/\\])|(%2e%2e)|(\.\.)|(\.\.\/)|(\.\.\%2f)/gi,
-  COMMAND_INJECTION: /([;&|`])|(\$\()|(\${)|(&&)|(\|\|)/g,
-  XXE_INJECTION: /<!DOCTYPE[^>]*\[.*\]>/gi,
-  LDAP_INJECTION: /[*()\\\/]/g,
-  XPATH_INJECTION: /['"\/\[\]()=<>@*]/g,
-  NULL_BYTE: /%00|\x00|\0/g,
+  SQL_INJECTION: () => /(\b(union|select|insert|update|delete|drop|create|alter|exec|execute|script|javascript|eval)\b)|(-{2})|(\|\|)|(\/\*)|(\*\/)/gi,
+  PATH_TRAVERSAL: () => /(\.\.[\/\\])|(%2e%2e)|(\.\.)|(\.\.\/)|(\.\.\%2f)/gi,
+  COMMAND_INJECTION: () => /([;&|`])|(\$\()|(\${)|(&&)|(\|\|)/g,
+  XXE_INJECTION: () => /<!DOCTYPE[^>]*\[.*\]>/gi,
+  LDAP_INJECTION: () => /[*()\\\/]/g,
+  XPATH_INJECTION: () => /['"\/\[\]()=<>@*]/g,
+  NULL_BYTE: () => /%00|\x00|\0/g,
 };
 
 // Email validation with additional security checks
@@ -94,8 +95,8 @@ export const emailValidator = z.string()
   .refine((email) => {
     // Check for suspicious patterns in email
     const localPart = email.split('@')[0];
-    return !SUSPICIOUS_PATTERNS.SQL_INJECTION.test(localPart) &&
-           !SUSPICIOUS_PATTERNS.COMMAND_INJECTION.test(localPart);
+    return !SUSPICIOUS_PATTERNS.SQL_INJECTION().test(localPart) &&
+           !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(localPart);
   }, 'Email contains invalid characters');
 
 // Enhanced password validation
@@ -154,8 +155,8 @@ export const urlValidator = z.string()
   }, 'Only HTTP and HTTPS protocols are allowed')
   .refine((url) => {
     // Check for suspicious patterns
-    return !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL.test(url) &&
-           !SUSPICIOUS_PATTERNS.COMMAND_INJECTION.test(url) &&
+    return !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL().test(url) &&
+           !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(url) &&
            !url.includes('@'); // Prevent username in URL attacks
   }, 'URL contains suspicious patterns');
 

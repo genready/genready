@@ -43,8 +43,8 @@ export const enhancedRegisterUserSchema = z.object({
     }, 'Disposable email addresses are not allowed')
     .refine((email) => {
       // Check for suspicious patterns in email
-      return !SUSPICIOUS_PATTERNS.SQL_INJECTION.test(email) &&
-             !SUSPICIOUS_PATTERNS.COMMAND_INJECTION.test(email);
+      return !SUSPICIOUS_PATTERNS.SQL_INJECTION().test(email) &&
+             !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(email);
     }, 'Email contains invalid characters'),
     
   role: z.enum(['user', 'moderator']).optional().default('user'), // Never allow 'admin' role in registration
@@ -142,7 +142,7 @@ export const enhancedInsertAIPromptSchema = z.object({
     .transform((prompt) => normalizeInput(prompt))
     .refine((prompt) => {
       // Check for injection attempts in prompts
-      return !SUSPICIOUS_PATTERNS.COMMAND_INJECTION.test(prompt);
+      return !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(prompt);
     }, 'Prompt contains suspicious patterns'),
   isActive: z.enum(['true', 'false']).transform(val => val === 'true'),
   parameters: z.object({

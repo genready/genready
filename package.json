@@ -78,6 +78,7 @@
     "groq-sdk": "^0.29.0",
     "helmet": "^8.1.0",
     "input-otp": "^1.4.2",
+    "ipaddr.js": "^2.2.0",
     "isomorphic-dompurify": "^2.30.0",
     "jsdom": "^26.1.0",
     "jsonwebtoken": "^9.0.2",

@@ -172,7 +172,7 @@ const removeSuspiciousPatterns = (content: string): string => {
   });
   
   // Remove SQL injection patterns
-  if (SUSPICIOUS_PATTERNS.SQL_INJECTION.test(content)) {
+  if (SUSPICIOUS_PATTERNS.SQL_INJECTION().test(content)) {
     // Log potential SQL injection attempt
     console.warn('Potential SQL injection pattern detected and removed');
   }

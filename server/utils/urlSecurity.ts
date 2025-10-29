@@ -1,6 +1,7 @@
 import { URL } from 'url';
 import dns from 'dns/promises';
 import net from 'net';
+import * as ipaddr from 'ipaddr.js';
 
 // Private IP ranges (RFC 1918 and others)
 const PRIVATE_IP_RANGES = [
@@ -205,15 +206,43 @@ function isPrivateIPv4(ip: string): boolean {
   return false;
 }
 
-// Check if IP is in private range (IPv4 or IPv6)
+// Check if IP is in private range using ipaddr.js (IPv4 or IPv6)
 function isPrivateIP(ip: string): boolean {
-  // Check if it's IPv6
-  if (ip.includes(':')) {
-    return isPrivateIPv6(ip);
+  try {
+    // Parse the IP address
+    const addr = ipaddr.process(ip);
+    
+    if (addr.kind() === 'ipv4') {
+      // Check IPv4 ranges
+      return addr.match(ipaddr.IPv4.parse('10.0.0.0'), 8) ||     // 10.0.0.0/8
+             addr.match(ipaddr.IPv4.parse('172.16.0.0'), 12) ||   // 172.16.0.0/12
+             addr.match(ipaddr.IPv4.parse('192.168.0.0'), 16) ||  // 192.168.0.0/16
+             addr.match(ipaddr.IPv4.parse('127.0.0.0'), 8) ||     // 127.0.0.0/8 (loopback)
+             addr.match(ipaddr.IPv4.parse('169.254.0.0'), 16) ||  // 169.254.0.0/16 (link-local)
+             addr.match(ipaddr.IPv4.parse('0.0.0.0'), 8) ||       // 0.0.0.0/8 (reserved)
+             addr.range() === 'private' ||
+             addr.range() === 'loopback' ||
+             addr.range() === 'linkLocal' ||
+             addr.range() === 'reserved' ||
+             addr.range() === 'broadcast' ||
+             addr.range() === 'multicast';
+    } else if (addr.kind() === 'ipv6') {
+      // Check IPv6 ranges
+      const range = addr.range();
+      return range === 'loopback' ||
+             range === 'linkLocal' ||
+             range === 'uniqueLocal' ||
+             range === 'multicast' ||
+             range === 'reserved' ||
+             range === 'unspecified';
+    }
+    
+    // If we can't determine, be conservative and block
+    return true;
+  } catch (error) {
+    // If parsing fails, consider it unsafe
+    return true;
   }
-  
-  // IPv4 check
-  return isPrivateIPv4(ip);
 }
 
 // Resolve hostname to IP and check if it's safe
