@@ -1,6 +1,5 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
-import { setupVite, serveStatic, log } from "./vite";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import mongoSanitize from "express-mongo-sanitize";
@@ -11,6 +10,16 @@ import { securityConfig } from "./security-config";
 import { randomBytes } from "crypto";
 
 const app = express();
+
+function log(message: string, source = "express") {
+  const formattedTime = new Date().toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+  console.log(`${formattedTime} [${source}] ${message}`);
+}
 
 // Enable trust proxy for Replit environment (required for rate limiting)
 app.set('trust proxy', 1); // Trust first proxy (Replit's reverse proxy)
@@ -261,9 +270,11 @@ async function initializeDatabase(): Promise<boolean> {
   // Setup Vite or static serving
   try {
     if (app.get("env") === "development") {
+      const { setupVite } = await import("./vite");
       await setupVite(app, server);
       console.log("Vite development server configured");
     } else {
+      const { serveStatic } = await import("./static");
       serveStatic(app);
       console.log("Static file serving configured");
     }
