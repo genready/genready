@@ -25,16 +25,16 @@ interface BlockingConfig {
 
 const DEFAULT_CONFIG: BlockingConfig = {
   maxViolations: {
-    low: 20,
-    medium: 10,
-    high: 5,
-    critical: 2
+    low: 100,      // Increased from 20 to allow more low-severity violations
+    medium: 50,     // Increased from 10
+    high: 20,       // Increased from 5
+    critical: 10    // Increased from 2 - single false positives won't cause blocks
   },
   blockDuration: {
     temporary: 24, // 24 hours
     permanent: 30   // 30 days
   },
-  autoBlockThreshold: 200
+  autoBlockThreshold: 1000  // Increased from 200 - much higher threshold to prevent false positives
 };
 
 export class IpBlockService {
@@ -197,11 +197,11 @@ export class IpBlockService {
     }, 0);
   }
 
-  // Determine overall severity based on score
+  // Determine overall severity based on score - Higher thresholds to reduce false positives
   private determineOverallSeverity(score: number): 'low' | 'medium' | 'high' | 'critical' {
-    if (score >= 500) return 'critical';
-    if (score >= 200) return 'high';
-    if (score >= 50) return 'medium';
+    if (score >= 2000) return 'critical';  // Increased from 500
+    if (score >= 1000) return 'high';      // Increased from 200
+    if (score >= 500) return 'medium';     // Increased from 50
     return 'low';
   }
 
