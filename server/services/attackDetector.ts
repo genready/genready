@@ -426,20 +426,19 @@ export class AttackDetector {
       });
     }
     
-    // Disabled automatic IP blocking to prevent false positives
-    // Attacks are still logged above for monitoring and manual review
-    // if (detection.recommendedAction !== 'allow') {
-    //   const highestSeverity = this.getHighestSeverity(detection.patterns);
-    //   await ipBlockService.recordViolation(
-    //     context.ipAddress,
-    //     `Attack detected: ${detection.patterns.map(p => p.category).join(', ')}`,
-    //     highestSeverity,
-    //     {
-    //       patterns: detection.patterns,
-    //       threatScore: detection.totalThreatScore
-    //     }
-    //   );
-    // }
+    // Record violation in IP blocking service (unless disabled via env var)
+    if (detection.recommendedAction !== 'allow' && process.env.DISABLE_IP_BLOCKING !== 'true') {
+      const highestSeverity = this.getHighestSeverity(detection.patterns);
+      await ipBlockService.recordViolation(
+        context.ipAddress,
+        `Attack detected: ${detection.patterns.map(p => p.category).join(', ')}`,
+        highestSeverity,
+        {
+          patterns: detection.patterns,
+          threatScore: detection.totalThreatScore
+        }
+      );
+    }
   }
 
   // Map category to security event type

@@ -42,56 +42,51 @@ export const getClientIp = (req: Request): string => {
 
 // IP blocking middleware
 export const ipBlockingMiddleware = async (req: Request, res: Response, next: NextFunction) => {
-  // IP blocking is disabled to prevent false positives
-  // Attack detection still logs suspicious activity for monitoring
-  next();
-  
-  // Original implementation commented out:
-  // try {
-  //   const clientIp = getClientIp(req);
-  //   
-  //   // Disable IP blocking entirely in development mode
-  //   if (process.env.NODE_ENV === 'development') {
-  //     return next();
-  //   }
-  //   
-  //   // Skip whitelisted IPs
-  //   if (isWhitelistedIp(clientIp)) {
-  //     return next();
-  //   }
-  //   
-  //   // Check if IP is blocked
-  //   const blockStatus = await ipBlockService.checkIpBlocked(clientIp);
-  //   
-  //   if (blockStatus.isBlocked) {
-  //     // Log the blocked request
-  //     await securityLogger.log({
-  //       eventType: 'forbidden_access',
-  //       severity: 'warning',
-  //       ipAddress: clientIp,
-  //       userAgent: req.headers['user-agent'] as string,
-  //       requestMethod: req.method,
-  //       requestPath: req.path,
-  //       metadata: {
-  //         reason: blockStatus.reason,
-  //         blockedUntil: blockStatus.blockedUntil
-  //       }
-  //     });
-  //     
-  //     // Return 403 Forbidden
-  //     return res.status(403).json({
-  //       message: 'Access denied',
-  //       reason: blockStatus.reason,
-  //       blockedUntil: blockStatus.blockedUntil
-  //     });
-  //   }
-  //   
-  //   next();
-  // } catch (error) {
-  //   console.error('Error in IP blocking middleware:', error);
-  //   // Don't block on error (fail open)
-  //   next();
-  // }
+  try {
+    const clientIp = getClientIp(req);
+    
+    // Disable IP blocking entirely in development mode or if DISABLE_IP_BLOCKING env var is set
+    if (process.env.NODE_ENV === 'development' || process.env.DISABLE_IP_BLOCKING === 'true') {
+      return next();
+    }
+    
+    // Skip whitelisted IPs
+    if (isWhitelistedIp(clientIp)) {
+      return next();
+    }
+    
+    // Check if IP is blocked
+    const blockStatus = await ipBlockService.checkIpBlocked(clientIp);
+    
+    if (blockStatus.isBlocked) {
+      // Log the blocked request
+      await securityLogger.log({
+        eventType: 'forbidden_access',
+        severity: 'warning',
+        ipAddress: clientIp,
+        userAgent: req.headers['user-agent'] as string,
+        requestMethod: req.method,
+        requestPath: req.path,
+        metadata: {
+          reason: blockStatus.reason,
+          blockedUntil: blockStatus.blockedUntil
+        }
+      });
+      
+      // Return 403 Forbidden
+      return res.status(403).json({
+        message: 'Access denied',
+        reason: blockStatus.reason,
+        blockedUntil: blockStatus.blockedUntil
+      });
+    }
+    
+    next();
+  } catch (error) {
+    console.error('Error in IP blocking middleware:', error);
+    // Don't block on error (fail open)
+    next();
+  }
 };
 
 // Attack detection middleware
