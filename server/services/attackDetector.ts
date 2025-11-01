@@ -30,9 +30,18 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   },
   {
     name: 'SQL_DROP_TABLE',
-    category: 'sql_injection',
+    category: 'sql_injection', 
     pattern: '\\b(DROP|drop)\\s+(TABLE|DATABASE|SCHEMA)\\b',
     description: 'SQL DROP statement injection',
+    severity: 'critical',
+    threatScore: '100',
+    isActive: 'true'
+  },
+  {
+    name: 'SQL_DROP_SIMPLE',
+    category: 'sql_injection',
+    pattern: '(DROP\\s+TABLE|drop\\s+table)',
+    description: 'Simple DROP TABLE pattern',
     severity: 'critical',
     threatScore: '100',
     isActive: 'true'
@@ -354,18 +363,25 @@ export class AttackDetector {
     const highPatterns = detectedPatterns.filter(p => p.severity === 'high');
     
     // Use environment variables for thresholds, with defaults
-    const blockThreshold = parseInt(process.env.THREAT_SCORE_BLOCK || '500');
-    const monitorThreshold = parseInt(process.env.THREAT_SCORE_MONITOR || '300');
+    const blockThreshold = parseInt(process.env.THREAT_SCORE_BLOCK || '300'); // Lowered from 500
+    const monitorThreshold = parseInt(process.env.THREAT_SCORE_MONITOR || '150'); // Lowered from 300
     
-    // Only block on multiple critical patterns or very high threat scores
-    // Single patterns can be false positives
-    if (criticalPatterns.length >= 2 || totalThreatScore >= blockThreshold) {
+    // Balanced approach: Block severe attacks while avoiding false positives
+    // Block conditions (any of these):
+    // 1. Two or more critical patterns (definite attack)
+    // 2. One critical + one high pattern (likely attack)
+    // 3. Total threat score exceeds block threshold
+    // 4. Four or more high severity patterns
+    if (criticalPatterns.length >= 2 || 
+        (criticalPatterns.length === 1 && highPatterns.length >= 1) ||
+        totalThreatScore >= blockThreshold ||
+        highPatterns.length >= 4) {
       recommendedAction = 'block';
     }
-    // Much higher thresholds for monitoring to reduce false positives
-    else if (totalThreatScore >= monitorThreshold || (criticalPatterns.length === 1 && highPatterns.length >= 1)) {
-      recommendedAction = 'monitor';
-    } else if (highPatterns.length >= 3) {
+    // Monitor suspicious but not conclusive patterns
+    else if (totalThreatScore >= monitorThreshold || 
+             highPatterns.length >= 2 ||
+             criticalPatterns.length === 1) {
       recommendedAction = 'monitor';
     }
     

@@ -28,41 +28,25 @@ const isWhitelistedIp = (ip: string): boolean => {
   return WHITELISTED_IPS.has(ip);
 };
 
-// Check if request should bypass security checks
+// Check if request should bypass security checks (more secure implementation)
 const shouldBypassSecurity = (req: Request): boolean => {
   const clientIp = getClientIp(req);
   
-  // 1. Check whitelisted IPs
+  // 1. Check whitelisted IPs (most secure - based on actual IP)
   if (isWhitelistedIp(clientIp)) {
     return true;
   }
   
-  // 2. Check for special bypass header (for monitoring/health checks)
-  if (req.headers['x-security-bypass'] === process.env.SECURITY_BYPASS_TOKEN && 
-      process.env.SECURITY_BYPASS_TOKEN) {
+  // 2. Check for special bypass header with token (secure - requires secret)
+  // Only bypass if both header and token are present and match
+  if (req.headers['x-security-bypass'] && 
+      process.env.SECURITY_BYPASS_TOKEN && 
+      req.headers['x-security-bypass'] === process.env.SECURITY_BYPASS_TOKEN) {
     return true;
   }
   
-  // 3. Check for known good user agents (bots, monitoring services)
-  const userAgent = req.headers['user-agent']?.toLowerCase() || '';
-  const trustedUserAgents = [
-    'uptimerobot',      // Uptime monitoring
-    'pingdom',          // Pingdom monitoring
-    'googlebot',        // Google crawler
-    'bingbot',          // Bing crawler
-    'slackbot',         // Slack link previews
-    'twitterbot',       // Twitter link previews
-    'facebookexternalhit', // Facebook link previews
-    'linkedinbot',      // LinkedIn link previews
-    'whatsapp',         // WhatsApp link previews
-    'telegrambot'       // Telegram link previews
-  ];
-  
-  if (trustedUserAgents.some(agent => userAgent.includes(agent))) {
-    return true;
-  }
-  
-  // 4. Check for health check endpoints
+  // 3. Health check endpoints ONLY (no user-agent based bypass - too easy to spoof)
+  // These paths are safe to bypass as they don't contain sensitive data
   const healthCheckPaths = [
     '/health',
     '/api/health',
@@ -77,6 +61,12 @@ const shouldBypassSecurity = (req: Request): boolean => {
   if (healthCheckPaths.includes(req.path)) {
     return true;
   }
+  
+  // REMOVED: User-agent based bypass (security vulnerability - easily spoofable)
+  // Bot crawlers should either:
+  // - Use the bypass token if they're monitoring services
+  // - Be whitelisted by IP if they're legitimate crawlers
+  // - Go through normal security checks (they can handle it)
   
   return false;
 };
