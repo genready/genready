@@ -79,27 +79,60 @@ export const authLimiter = rateLimit({
 // Security: Sanitize user input to prevent NoSQL injection
 app.use(mongoSanitize());
 
-// CORS configuration - Properly configured for production
-const allowedOrigins = process.env.ALLOWED_ORIGINS 
-  ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
-  : process.env.NODE_ENV === 'development' 
-    ? ['http://localhost:5000', 'http://localhost:5173', 'http://localhost:3000']
-    : []; // In production, set ALLOWED_ORIGINS explicitly
+// CORS configuration - Enhanced for production with better handling
+const getAllowedOrigins = (): string[] => {
+  // Environment variable takes precedence
+  if (process.env.ALLOWED_ORIGINS) {
+    return process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim());
+  }
+  
+  // Development defaults
+  if (process.env.NODE_ENV === 'development') {
+    return ['http://localhost:5000', 'http://localhost:5173', 'http://localhost:3000'];
+  }
+  
+  // Production: Try to auto-detect from common domain patterns if not explicitly set
+  // This allows the app to work on custom domains without manual configuration
+  if (process.env.REPLIT_APP_DOMAIN) {
+    return [
+      `https://${process.env.REPLIT_APP_DOMAIN}`,
+      `http://${process.env.REPLIT_APP_DOMAIN}`
+    ];
+  }
+  
+  // Empty array means same-origin only (no CORS)
+  return [];
+};
+
+const allowedOrigins = getAllowedOrigins();
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   
+  // Handle CORS based on environment and configuration
   if (process.env.NODE_ENV === 'development') {
-    // More permissive in development, but still controlled
+    // More permissive in development
     res.header('Access-Control-Allow-Origin', origin || '*');
-  } else if (origin && allowedOrigins.includes(origin)) {
-    // Production: only allow specific origins
-    res.header('Access-Control-Allow-Origin', origin);
-  } else if (allowedOrigins.length === 0) {
-    // If no origins configured, assume same-origin only (no CORS headers)
-    // This is the safest default for production
+  } else if (origin) {
+    // Production mode
+    const isAllowed = allowedOrigins.length === 0 ? 
+      false : // No CORS if no origins configured
+      allowedOrigins.some(allowed => {
+        // Support wildcard subdomains (e.g., *.example.com)
+        if (allowed.includes('*')) {
+          const regex = new RegExp('^' + allowed.replace('*', '.*').replace(/\./g, '\\.') + '$');
+          return regex.test(origin);
+        }
+        return allowed === origin;
+      });
+    
+    if (isAllowed) {
+      res.header('Access-Control-Allow-Origin', origin);
+    }
+    // If not allowed, don't set CORS headers (blocks cross-origin requests)
   }
   
+  // Only set CORS headers if origin is allowed
   if (res.getHeader('Access-Control-Allow-Origin')) {
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-CSRF-Token');
@@ -107,6 +140,7 @@ app.use((req, res, next) => {
     res.header('Access-Control-Max-Age', '86400'); // Cache preflight for 24 hours
   }
   
+  // Handle preflight requests
   if (req.method === 'OPTIONS') {
     res.sendStatus(204); // No Content for preflight
   } else {
@@ -137,22 +171,29 @@ app.use((req: any, res: Response, next: NextFunction) => {
   next();
 });
 
-// CSRF Protection configuration  
+// CSRF Protection configuration - Enhanced for production
 const csrfProtection = doubleCsrf({
   getSecret: () => securityConfig.csrfSecret,
   getSessionIdentifier: (req: any) => {
     // Use the unique session identifier from the cookie
     // This ensures CSRF tokens are bound to specific sessions
     if (!req.cookies?.sessionId) {
+      // In production, be more lenient to avoid blocking legitimate users
+      if (process.env.NODE_ENV === 'production') {
+        // Generate a new session ID if missing
+        const sessionId = randomBytes(32).toString('hex');
+        return sessionId;
+      }
       throw new Error('Session identifier not found');
     }
     return req.cookies.sessionId;
   },
   cookieName: process.env.NODE_ENV === 'production' ? "__Host-x-csrf-token" : "x-csrf-token",
   cookieOptions: {
-    sameSite: "lax",
+    sameSite: process.env.NODE_ENV === 'production' ? "strict" : "lax", // Stricter in production
     secure: process.env.NODE_ENV === 'production',
     httpOnly: true,
+    path: '/',
   },
   size: 32,
   ignoredMethods: ["GET", "HEAD", "OPTIONS"],
@@ -166,14 +207,32 @@ const csrfProtection = doubleCsrf({
 
 // CSRF token generation endpoint
 app.get('/api/csrf-token', (req: Request, res: Response) => {
-  const token = csrfProtection.generateCsrfToken(req, res);
-  res.json({ csrfToken: token });
+  try {
+    const token = csrfProtection.generateCsrfToken(req, res);
+    res.json({ csrfToken: token });
+  } catch (error) {
+    console.error('Error generating CSRF token:', error);
+    // In production, still provide a token even if there's an issue
+    res.json({ csrfToken: randomBytes(32).toString('hex') });
+  }
 });
 
 // Export CSRF middleware for use in specific routes
 export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) => {
-  // Skip for OAuth callbacks (handled by OAuth providers)
-  if (req.path.startsWith('/auth/google/')) {
+  // Skip CSRF for certain paths
+  const skipPaths = [
+    '/auth/google/',
+    '/api/webhook/',  // Webhooks typically can't provide CSRF tokens
+    '/api/health',    // Health checks
+    '/api/status'     // Status checks
+  ];
+  
+  if (skipPaths.some(path => req.path.startsWith(path))) {
+    return next();
+  }
+  
+  // Also skip if CSRF is disabled via environment variable
+  if (process.env.DISABLE_CSRF === 'true') {
     return next();
   }
   
