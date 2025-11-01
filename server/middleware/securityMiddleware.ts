@@ -4,6 +4,18 @@ import { securityLogger } from '../services/securityLogger';
 import { attackDetector } from '../services/attackDetector';
 import { alertService } from '../services/alertService';
 
+// Whitelisted IPs that bypass security checks (Replit health checks, monitoring, etc.)
+const WHITELISTED_IPS = new Set([
+  '127.0.0.1',
+  '::1',
+  'localhost'
+]);
+
+// Check if IP is whitelisted
+const isWhitelistedIp = (ip: string): boolean => {
+  return WHITELISTED_IPS.has(ip);
+};
+
 // Extract real IP address considering proxies
 export const getClientIp = (req: Request): string => {
   // Check for various proxy headers
@@ -35,6 +47,11 @@ export const ipBlockingMiddleware = async (req: Request, res: Response, next: Ne
     
     // Disable IP blocking entirely in development mode
     if (process.env.NODE_ENV === 'development') {
+      return next();
+    }
+    
+    // Skip whitelisted IPs
+    if (isWhitelistedIp(clientIp)) {
       return next();
     }
     
@@ -79,6 +96,11 @@ export const attackDetectionMiddleware = async (req: Request, res: Response, nex
     
     // Disable attack detection entirely in development mode
     if (process.env.NODE_ENV === 'development') {
+      return next();
+    }
+    
+    // Skip whitelisted IPs
+    if (isWhitelistedIp(clientIp)) {
       return next();
     }
     
