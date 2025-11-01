@@ -56,7 +56,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     isActive: 'true'
   },
   
-  // XSS patterns
+  // XSS patterns - Made more specific to reduce false positives
   {
     name: 'XSS_SCRIPT_TAG',
     category: 'xss',
@@ -69,7 +69,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'XSS_EVENT_HANDLER',
     category: 'xss',
-    pattern: '\\bon\\w+\\s*=\\s*["\'].*?["\']',
+    // More specific pattern - requires on* event handler with actual JS code
+    pattern: '\\bon(click|load|error|mouseover|submit|keyup|change)\\s*=\\s*["\'][^"\']*\\(',
     description: 'Event handler XSS attempt',
     severity: 'high',
     threatScore: '85',
@@ -78,7 +79,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'XSS_JAVASCRIPT_PROTOCOL',
     category: 'xss',
-    pattern: 'javascript\\s*:',
+    // More specific - requires javascript: followed by code
+    pattern: 'javascript\\s*:\\s*[^\\s]+',
     description: 'JavaScript protocol XSS',
     severity: 'high',
     threatScore: '85',
@@ -344,21 +346,22 @@ export class AttackDetector {
     // Calculate total threat score
     const totalThreatScore = detectedPatterns.reduce((sum, p) => sum + p.threatScore, 0);
     
-    // Determine recommended action
+    // Determine recommended action with much higher thresholds to avoid false positives
     let recommendedAction: 'allow' | 'monitor' | 'block' = 'allow';
     
     // Check for critical severity patterns first
     const criticalPatterns = detectedPatterns.filter(p => p.severity === 'critical');
     const highPatterns = detectedPatterns.filter(p => p.severity === 'high');
     
-    // Block on any critical pattern (confirmed attack signatures)
-    if (criticalPatterns.length > 0) {
+    // Only block on multiple critical patterns or very high threat scores
+    // Single patterns can be false positives
+    if (criticalPatterns.length >= 2 || totalThreatScore >= 500) {
       recommendedAction = 'block';
     }
-    // Increased thresholds for non-critical patterns to reduce false positives
-    else if (totalThreatScore >= 250) {
-      recommendedAction = 'block';
-    } else if (totalThreatScore >= 150 || highPatterns.length >= 2) {
+    // Much higher thresholds for monitoring to reduce false positives
+    else if (totalThreatScore >= 300 || (criticalPatterns.length === 1 && highPatterns.length >= 1)) {
+      recommendedAction = 'monitor';
+    } else if (highPatterns.length >= 3) {
       recommendedAction = 'monitor';
     }
     
