@@ -17,28 +17,74 @@ const isWhitelistedIp = (ip: string): boolean => {
   return WHITELISTED_IPS.has(ip);
 };
 
-// Extract real IP address considering proxies
-export const getClientIp = (req: Request): string => {
-  // Check for various proxy headers
-  const forwardedFor = req.headers['x-forwarded-for'];
-  const realIp = req.headers['x-real-ip'];
-  const cfConnectingIp = req.headers['cf-connecting-ip'];
+// Helper function to check if IP is private/local
+const isPrivateIp = (ip: string): boolean => {
+  // Check for IPv4 private ranges
+  const privateRanges = [
+    /^127\./,              // Loopback
+    /^10\./,               // Private Class A
+    /^172\.(1[6-9]|2\d|3[01])\./,  // Private Class B
+    /^192\.168\./,         // Private Class C
+    /^169\.254\./,         // Link-local
+    /^::1$/,               // IPv6 loopback
+    /^fe80::/,             // IPv6 link-local
+    /^fc00::/,             // IPv6 unique local
+    /^fd00::/              // IPv6 unique local
+  ];
   
+  return privateRanges.some(range => range.test(ip));
+};
+
+// Extract real IP address considering proxies and CDNs
+export const getClientIp = (req: Request): string => {
+  // Priority order for IP detection to handle various CDN/proxy setups
+  // 1. Cloudflare (most specific)
+  const cfConnectingIp = req.headers['cf-connecting-ip'];
   if (cfConnectingIp && typeof cfConnectingIp === 'string') {
     return cfConnectingIp;
   }
   
-  if (forwardedFor && typeof forwardedFor === 'string') {
-    // X-Forwarded-For can contain multiple IPs, take the first one
-    return forwardedFor.split(',')[0].trim();
+  // 2. True-Client-IP (used by some CDNs like Cloudflare Enterprise)
+  const trueClientIp = req.headers['true-client-ip'];
+  if (trueClientIp && typeof trueClientIp === 'string') {
+    return trueClientIp;
   }
   
+  // 3. X-Real-IP (nginx and other proxies)
+  const realIp = req.headers['x-real-ip'];
   if (realIp && typeof realIp === 'string') {
     return realIp;
   }
   
-  // Fall back to req.ip or socket address
-  return req.ip || req.connection.remoteAddress || 'unknown';
+  // 4. X-Forwarded-For (standard proxy header)
+  const forwardedFor = req.headers['x-forwarded-for'];
+  if (forwardedFor && typeof forwardedFor === 'string') {
+    // X-Forwarded-For can contain multiple IPs: client, proxy1, proxy2, ...
+    // The leftmost (first) IP is the original client
+    const ips = forwardedFor.split(',').map(ip => ip.trim());
+    // Filter out private/local IPs to get the real client IP
+    const publicIp = ips.find(ip => !isPrivateIp(ip));
+    return publicIp || ips[0];
+  }
+  
+  // 5. Fastly CDN header
+  const fastlyClientIp = req.headers['fastly-client-ip'];
+  if (fastlyClientIp && typeof fastlyClientIp === 'string') {
+    return fastlyClientIp;
+  }
+  
+  // 6. Fall back to req.ip (Express's IP detection)
+  if (req.ip && req.ip !== '::1' && req.ip !== '127.0.0.1') {
+    return req.ip;
+  }
+  
+  // 7. Last resort - socket address
+  const remoteAddress = req.connection?.remoteAddress || req.socket?.remoteAddress;
+  if (remoteAddress && remoteAddress !== '::1' && remoteAddress !== '127.0.0.1') {
+    return remoteAddress;
+  }
+  
+  return 'unknown';
 };
 
 // IP blocking middleware
