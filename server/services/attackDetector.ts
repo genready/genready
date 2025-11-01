@@ -426,19 +426,20 @@ export class AttackDetector {
       });
     }
     
-    // Record violation in IP blocking service
-    if (detection.recommendedAction !== 'allow') {
-      const highestSeverity = this.getHighestSeverity(detection.patterns);
-      await ipBlockService.recordViolation(
-        context.ipAddress,
-        `Attack detected: ${detection.patterns.map(p => p.category).join(', ')}`,
-        highestSeverity,
-        {
-          patterns: detection.patterns,
-          threatScore: detection.totalThreatScore
-        }
-      );
-    }
+    // Disabled automatic IP blocking to prevent false positives
+    // Attacks are still logged above for monitoring and manual review
+    // if (detection.recommendedAction !== 'allow') {
+    //   const highestSeverity = this.getHighestSeverity(detection.patterns);
+    //   await ipBlockService.recordViolation(
+    //     context.ipAddress,
+    //     `Attack detected: ${detection.patterns.map(p => p.category).join(', ')}`,
+    //     highestSeverity,
+    //     {
+    //       patterns: detection.patterns,
+    //       threatScore: detection.totalThreatScore
+    //     }
+    //   );
+    // }
   }
 
   // Map category to security event type
