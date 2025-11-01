@@ -23,18 +23,19 @@ interface BlockingConfig {
   autoBlockThreshold: number; // Total severity score to auto-block
 }
 
+// Load configuration from environment variables with defaults
 const DEFAULT_CONFIG: BlockingConfig = {
   maxViolations: {
-    low: 100,      // Increased from 20 to allow more low-severity violations
-    medium: 50,     // Increased from 10
-    high: 20,       // Increased from 5
-    critical: 10    // Increased from 2 - single false positives won't cause blocks
+    low: parseInt(process.env.MAX_VIOLATIONS_LOW || '100'),
+    medium: parseInt(process.env.MAX_VIOLATIONS_MEDIUM || '50'),
+    high: parseInt(process.env.MAX_VIOLATIONS_HIGH || '20'),
+    critical: parseInt(process.env.MAX_VIOLATIONS_CRITICAL || '10')
   },
   blockDuration: {
-    temporary: 24, // 24 hours
-    permanent: 30   // 30 days
+    temporary: parseInt(process.env.BLOCK_DURATION_TEMP || '24'), // hours
+    permanent: parseInt(process.env.BLOCK_DURATION_PERM || '720') // 30 days
   },
-  autoBlockThreshold: 1000  // Increased from 200 - much higher threshold to prevent false positives
+  autoBlockThreshold: parseInt(process.env.AUTO_BLOCK_THRESHOLD || '1000')
 };
 
 export class IpBlockService {

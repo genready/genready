@@ -5,12 +5,23 @@ import { attackDetector } from '../services/attackDetector';
 import { alertService } from '../services/alertService';
 
 // Whitelisted IPs that bypass security checks (Replit health checks, monitoring, etc.)
-const WHITELISTED_IPS = new Set([
-  '127.0.0.1',
-  '::1',
-  'localhost',
-  '62.182.112.158' // User's IP - whitelisted
-]);
+const getWhitelistedIps = (): Set<string> => {
+  const defaultWhitelist = [
+    '127.0.0.1',
+    '::1', 
+    'localhost'
+  ];
+  
+  // Add IPs from environment variable if present
+  if (process.env.WHITELISTED_IPS) {
+    const envIps = process.env.WHITELISTED_IPS.split(',').map(ip => ip.trim());
+    return new Set([...defaultWhitelist, ...envIps]);
+  }
+  
+  return new Set(defaultWhitelist);
+};
+
+const WHITELISTED_IPS = getWhitelistedIps();
 
 // Check if IP is whitelisted
 const isWhitelistedIp = (ip: string): boolean => {

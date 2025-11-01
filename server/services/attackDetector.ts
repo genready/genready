@@ -353,13 +353,17 @@ export class AttackDetector {
     const criticalPatterns = detectedPatterns.filter(p => p.severity === 'critical');
     const highPatterns = detectedPatterns.filter(p => p.severity === 'high');
     
+    // Use environment variables for thresholds, with defaults
+    const blockThreshold = parseInt(process.env.THREAT_SCORE_BLOCK || '500');
+    const monitorThreshold = parseInt(process.env.THREAT_SCORE_MONITOR || '300');
+    
     // Only block on multiple critical patterns or very high threat scores
     // Single patterns can be false positives
-    if (criticalPatterns.length >= 2 || totalThreatScore >= 500) {
+    if (criticalPatterns.length >= 2 || totalThreatScore >= blockThreshold) {
       recommendedAction = 'block';
     }
     // Much higher thresholds for monitoring to reduce false positives
-    else if (totalThreatScore >= 300 || (criticalPatterns.length === 1 && highPatterns.length >= 1)) {
+    else if (totalThreatScore >= monitorThreshold || (criticalPatterns.length === 1 && highPatterns.length >= 1)) {
       recommendedAction = 'monitor';
     } else if (highPatterns.length >= 3) {
       recommendedAction = 'monitor';
