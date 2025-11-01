@@ -8,7 +8,8 @@ import { alertService } from '../services/alertService';
 const WHITELISTED_IPS = new Set([
   '127.0.0.1',
   '::1',
-  'localhost'
+  'localhost',
+  '62.182.112.158' // User's IP - whitelisted
 ]);
 
 // Check if IP is whitelisted
