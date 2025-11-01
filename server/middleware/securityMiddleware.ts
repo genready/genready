@@ -28,6 +28,59 @@ const isWhitelistedIp = (ip: string): boolean => {
   return WHITELISTED_IPS.has(ip);
 };
 
+// Check if request should bypass security checks
+const shouldBypassSecurity = (req: Request): boolean => {
+  const clientIp = getClientIp(req);
+  
+  // 1. Check whitelisted IPs
+  if (isWhitelistedIp(clientIp)) {
+    return true;
+  }
+  
+  // 2. Check for special bypass header (for monitoring/health checks)
+  if (req.headers['x-security-bypass'] === process.env.SECURITY_BYPASS_TOKEN && 
+      process.env.SECURITY_BYPASS_TOKEN) {
+    return true;
+  }
+  
+  // 3. Check for known good user agents (bots, monitoring services)
+  const userAgent = req.headers['user-agent']?.toLowerCase() || '';
+  const trustedUserAgents = [
+    'uptimerobot',      // Uptime monitoring
+    'pingdom',          // Pingdom monitoring
+    'googlebot',        // Google crawler
+    'bingbot',          // Bing crawler
+    'slackbot',         // Slack link previews
+    'twitterbot',       // Twitter link previews
+    'facebookexternalhit', // Facebook link previews
+    'linkedinbot',      // LinkedIn link previews
+    'whatsapp',         // WhatsApp link previews
+    'telegrambot'       // Telegram link previews
+  ];
+  
+  if (trustedUserAgents.some(agent => userAgent.includes(agent))) {
+    return true;
+  }
+  
+  // 4. Check for health check endpoints
+  const healthCheckPaths = [
+    '/health',
+    '/api/health',
+    '/api/status',
+    '/ping',
+    '/_health',
+    '/robots.txt',
+    '/favicon.ico',
+    '/sitemap.xml'
+  ];
+  
+  if (healthCheckPaths.includes(req.path)) {
+    return true;
+  }
+  
+  return false;
+};
+
 // Helper function to check if IP is private/local
 const isPrivateIp = (ip: string): boolean => {
   // Check for IPv4 private ranges
@@ -101,17 +154,17 @@ export const getClientIp = (req: Request): string => {
 // IP blocking middleware
 export const ipBlockingMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const clientIp = getClientIp(req);
-    
     // Disable IP blocking entirely in development mode or if DISABLE_IP_BLOCKING env var is set
     if (process.env.NODE_ENV === 'development' || process.env.DISABLE_IP_BLOCKING === 'true') {
       return next();
     }
     
-    // Skip whitelisted IPs
-    if (isWhitelistedIp(clientIp)) {
+    // Check if request should bypass all security checks
+    if (shouldBypassSecurity(req)) {
       return next();
     }
+    
+    const clientIp = getClientIp(req);
     
     // Check if IP is blocked
     const blockStatus = await ipBlockService.checkIpBlocked(clientIp);
@@ -150,17 +203,17 @@ export const ipBlockingMiddleware = async (req: Request, res: Response, next: Ne
 // Attack detection middleware
 export const attackDetectionMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const clientIp = getClientIp(req);
-    
     // Disable attack detection entirely in development mode
     if (process.env.NODE_ENV === 'development') {
       return next();
     }
     
-    // Skip whitelisted IPs
-    if (isWhitelistedIp(clientIp)) {
+    // Check if request should bypass all security checks
+    if (shouldBypassSecurity(req)) {
       return next();
     }
+    
+    const clientIp = getClientIp(req);
     
     // Prepare request data for attack detection
     const requestData = {
