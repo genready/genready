@@ -25,16 +25,16 @@ interface BlockingConfig {
 
 const DEFAULT_CONFIG: BlockingConfig = {
   maxViolations: {
-    low: 10,
-    medium: 5,
-    high: 3,
-    critical: 1
+    low: 20,
+    medium: 10,
+    high: 5,
+    critical: 2
   },
   blockDuration: {
     temporary: 24, // 24 hours
     permanent: 30   // 30 days
   },
-  autoBlockThreshold: 100
+  autoBlockThreshold: 200
 };
 
 export class IpBlockService {

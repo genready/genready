@@ -40,7 +40,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'SQL_COMMENT_BYPASS',
     category: 'sql_injection',
-    pattern: '(--|#|/\\*|\\*/)',
+    pattern: '(--\\s|--$|#\\s|#$|/\\*.*?\\*/)',
     description: 'SQL comment injection for bypass',
     severity: 'high',
     threatScore: '80',
@@ -167,10 +167,10 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'LDAP_INJECTION',
     category: 'ldap_injection',
-    pattern: '[\\(\\)\\*\\|&]',
-    description: 'LDAP injection special characters',
-    severity: 'medium',
-    threatScore: '60',
+    pattern: '\\(\\|\\(.*?=.*?\\)\\)|\\(\\&\\(.*?=.*?\\)\\)',
+    description: 'LDAP injection filter bypass',
+    severity: 'high',
+    threatScore: '80',
     isActive: 'true'
   },
   
@@ -347,15 +347,19 @@ export class AttackDetector {
     // Determine recommended action
     let recommendedAction: 'allow' | 'monitor' | 'block' = 'allow';
     
-    if (totalThreatScore >= 100) {
-      recommendedAction = 'block';
-    } else if (totalThreatScore >= 50) {
-      recommendedAction = 'monitor';
-    }
+    // Check for critical severity patterns first
+    const criticalPatterns = detectedPatterns.filter(p => p.severity === 'critical');
+    const highPatterns = detectedPatterns.filter(p => p.severity === 'high');
     
-    // Check for critical severity
-    if (detectedPatterns.some(p => p.severity === 'critical')) {
+    // Block on any critical pattern (confirmed attack signatures)
+    if (criticalPatterns.length > 0) {
       recommendedAction = 'block';
+    }
+    // Increased thresholds for non-critical patterns to reduce false positives
+    else if (totalThreatScore >= 250) {
+      recommendedAction = 'block';
+    } else if (totalThreatScore >= 150 || highPatterns.length >= 2) {
+      recommendedAction = 'monitor';
     }
     
     return {
