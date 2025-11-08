@@ -30,7 +30,7 @@ export function Header() {
               <h1 className="text-xl font-bold text-slate-900">
                 {getContent("header.title", "Generative Readiness")}
               </h1>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 hidden sm:block">
                 {getContent("header.subtitle", "AI Website Analysis Tool")}
               </p>
             </div>
@@ -95,13 +95,13 @@ export function Header() {
             ) : (
               <div className="flex items-center space-x-2">
                 <Link href="/auth/register">
-                  <Button variant="outline" size="sm">
+                  <Button variant="outline" size="sm" className="text-xs sm:text-sm px-2 sm:px-4">
                     Sign Up
                   </Button>
                 </Link>
                 <Link href="/auth/login">
-                  <Button>
-                    <User className="w-4 h-4 mr-2" />
+                  <Button size="sm" className="text-xs sm:text-sm px-2 sm:px-4">
+                    <User className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" />
                     Sign In
                   </Button>
                 </Link>
