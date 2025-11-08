@@ -907,19 +907,19 @@ export default function Report() {
 
     return (
       <Card className="mb-8">
-        <CardContent className="p-6 bg-white">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-lg font-semibold text-slate-900">
+        <CardContent className="p-4 sm:p-6 bg-white">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
+            <h3 className="text-base sm:text-lg font-semibold text-slate-900">
               Content Analysis
             </h3>
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2 sm:space-x-3">
               {contentScoreData.isHomepageOptimized && (
                 <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 rounded-md">
                   <Home className="w-3.5 h-3.5" />
                   <span className="text-xs font-medium">Homepage Optimized</span>
                 </div>
               )}
-              <span className="text-sm text-slate-600">Overall Score:</span>
+              <span className="text-xs sm:text-sm text-slate-600">Overall Score:</span>
               <CircularProgress
                 value={contentScoreData.overall * 10}
                 label=""
@@ -934,12 +934,12 @@ export default function Report() {
               />
             </div>
           </div>
-          <p className="text-sm text-slate-600 mb-6">
+          <p className="text-xs sm:text-sm text-slate-600 mb-4 sm:mb-6">
             How AI search engines understand your web page content
           </p>
 
           {/* Content Metrics - Individual Cards */}
-          <div className="space-y-4">
+          <div className="space-y-3 sm:space-y-4">
             {contentMetrics
               .filter((metric) => {
                 const score = contentScoreData.breakdown[metric.name] || 0;
@@ -1012,12 +1012,12 @@ export default function Report() {
                   <CardContent className="p-0">
                     {/* Metric Header with Score */}
                     <div
-                      className={`flex items-center justify-between p-4 ${isExcluded ? 'bg-gray-50' : 'bg-white'}`}
+                      className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 p-3 sm:p-4 ${isExcluded ? 'bg-gray-50' : 'bg-white'}`}
                       data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
                     >
                       {/* Left side: Name + Status Badge */}
-                      <div className="flex items-center gap-3">
-                        <h4 className={`font-medium ${isExcluded ? 'text-slate-500' : 'text-slate-900'}`}>
+                      <div className="flex items-center gap-2 sm:gap-3">
+                        <h4 className={`text-sm sm:text-base font-medium ${isExcluded ? 'text-slate-500' : 'text-slate-900'}`}>
                           {metric.name}
                         </h4>
                         <Badge
@@ -1052,20 +1052,20 @@ export default function Report() {
                       </div>
 
                       {/* Right side: Progress bar + Score */}
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2 sm:gap-3">
                         {isExcluded ? (
-                          <span className="text-sm text-slate-400">
+                          <span className="text-xs sm:text-sm text-slate-400">
                             Not applicable for homepage analysis
                           </span>
                         ) : (
                           <>
                             <Progress
                               value={percentage}
-                              className="w-32 h-2"
+                              className="w-24 sm:w-32 h-2"
                               data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
                             />
                             <span
-                              className="font-semibold text-slate-900 min-w-[3.5rem] text-right"
+                              className="text-sm sm:text-base font-semibold text-slate-900 min-w-[3rem] sm:min-w-[3.5rem] text-right"
                               data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
                             >
                               {score.toFixed(1)}/10
@@ -1077,19 +1077,19 @@ export default function Report() {
 
                     {/* Details Section */}
                     {isExcluded ? (
-                      <div className="px-4 pb-4 pt-3 bg-gray-50/50 border-t border-gray-100">
-                        <p className="text-sm text-slate-500">
+                      <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-gray-50/50 border-t border-gray-100">
+                        <p className="text-xs sm:text-sm text-slate-500">
                           {metric.name === "Author" 
                             ? "Author information is not evaluated for homepages as they typically represent organizations rather than individual authors."
                             : "Content recency is not evaluated for homepages as they serve as permanent landing pages that don't require frequent updates."}
                         </p>
                       </div>
                     ) : feedback && (
-                      <div className="px-4 pb-4 pt-3 bg-slate-50/50 border-t border-slate-100">
-                        <div className="space-y-3">
+                      <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-slate-50/50 border-t border-slate-100">
+                        <div className="space-y-2 sm:space-y-3">
                           {/* Current Status and Impact */}
                           <div>
-                            <p className="text-sm text-slate-700">
+                            <p className="text-xs sm:text-sm text-slate-700">
                               {feedback.message} {feedback.impact}
                             </p>
                           </div>
@@ -1268,7 +1268,7 @@ export default function Report() {
           </div>
         </div>
       </header>
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
         {isFailed ? (
           <div className="max-w-2xl mx-auto text-center">
             <div className="bg-red-50 border border-red-200 rounded-lg p-8">

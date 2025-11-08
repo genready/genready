@@ -209,10 +209,10 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
       <div className="space-y-8">
         {/* Readability Metrics */}
         <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-slate-900 flex items-center space-x-2">
-                <BookOpen className="w-5 h-5 text-blue-600" />
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 sm:mb-6">
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900 flex items-center space-x-2">
+                <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />
                 <span>Readability</span>
               </h3>
               <div className="flex items-center space-x-3">
@@ -233,16 +233,16 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               if (!toneAnalysis?.result && !toneAnalysis?.error) return null;
 
               return (
-                <div className="mb-6 pb-6 border-b border-slate-200">
-                  <div className="flex items-start space-x-3">
-                    <span className="text-xl">🎭</span>
+                <div className="mb-4 sm:mb-6 pb-4 sm:pb-6 border-b border-slate-200">
+                  <div className="flex items-start space-x-2 sm:space-x-3">
+                    <span className="text-lg sm:text-xl">🎭</span>
                     <div className="flex-1">
-                      <h4 className="font-medium text-slate-900 mb-2">
+                      <h4 className="text-sm sm:text-base font-medium text-slate-900 mb-2">
                         Tone Analysis
                       </h4>
                       {toneAnalysis?.error ? (
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                          <p className="text-red-800 text-sm">
+                        <div className="bg-red-50 border border-red-200 rounded-lg p-2 sm:p-3">
+                          <p className="text-red-800 text-xs sm:text-sm">
                             Error: {toneAnalysis.error}
                           </p>
                         </div>
@@ -277,21 +277,21 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               return (
                 <>
                   {/* Overview and Metrics Row */}
-                  <div className="mb-6 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="mb-4 sm:mb-6 grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
                     {/* Detailed Overview - Left Side */}
-                    <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                    <div className="p-3 sm:p-4 bg-blue-50 rounded-lg border border-blue-200">
                       <p className="text-sm text-slate-700 leading-relaxed">
                         {fleschInterpretation.detailedOverview}
                       </p>
                     </div>
 
                     {/* Score Breakdown - Right Side */}
-                    <div className="p-3 bg-slate-50 rounded-lg">
-                      <h4 className="text-xs font-semibold text-slate-900 mb-2">
+                    <div className="p-2.5 sm:p-3 bg-slate-50 rounded-lg">
+                      <h4 className="text-xs font-semibold text-slate-900 mb-1.5 sm:mb-2">
                         Readability Metrics
                       </h4>
-                      <div className="space-y-2">
-                        <div className="flex items-center space-x-2">
+                      <div className="space-y-1.5 sm:space-y-2">
+                        <div className="flex items-center space-x-1.5 sm:space-x-2">
                           <div
                             className={`w-2 h-2 rounded-full ${
                               fleschScore >= 60
@@ -426,14 +426,14 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
                     </div>
                   </div>
                   {/* Structural Analysis Integration */}
-                  <div className="mt-6 pt-6 border-t border-slate-200">
-                    <h4 className="font-medium text-slate-900 mb-3 flex items-center space-x-2">
-                      <Table className="w-4 h-4 text-amber-600" />
+                  <div className="mt-4 sm:mt-6 pt-4 sm:pt-6 border-t border-slate-200">
+                    <h4 className="text-sm sm:text-base font-medium text-slate-900 mb-2 sm:mb-3 flex items-center space-x-2">
+                      <Table className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600" />
                       <span>Structural Elements</span>
                     </h4>
                     
                     {/* Two-Column Layout */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                       {/* Left Column: Heading Structure */}
                       <div className="space-y-3">
                         <div className="space-y-2">
