@@ -908,17 +908,11 @@ export default function Report() {
     return (
       <Card className="mb-8">
         <CardContent className="p-4 sm:p-6 bg-white">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
-            <h3 className="text-base sm:text-lg font-semibold text-slate-900">
-              Content Analysis
-            </h3>
-            <div className="flex items-center space-x-2 sm:space-x-3">
-              {contentScoreData.isHomepageOptimized && (
-                <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 rounded-md">
-                  <Home className="w-3.5 h-3.5" />
-                  <span className="text-xs font-medium">Homepage Optimized</span>
-                </div>
-              )}
+          <div className="space-y-2 mb-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900">
+                Content Analysis
+              </h3>
               <CircularProgress
                 value={contentScoreData.overall * 10}
                 label=""
@@ -932,6 +926,12 @@ export default function Report() {
                 size="sm"
               />
             </div>
+            {contentScoreData.isHomepageOptimized && (
+              <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 rounded-md w-fit">
+                <Home className="w-3.5 h-3.5" />
+                <span className="text-xs font-medium">Homepage Optimized</span>
+              </div>
+            )}
           </div>
           <p className="text-xs sm:text-sm text-slate-600 mb-4 sm:mb-6">
             How AI search engines understand your web page content
