@@ -35,6 +35,10 @@ export default function AuthPage() {
   // Default to login if no specific route
   const showLogin = isLoginPage || (!isLoginPage && !isRegisterPage);
   
+  // Check if Turnstile is properly configured (key exists and is not empty/placeholder)
+  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+  const isTurnstileConfigured = siteKey && siteKey.length > 10 && !siteKey.includes('your-') && !siteKey.includes('placeholder');
+  
   const [registerData, setRegisterData] = useState<RegisterData>({
     username: '',
     password: '',
@@ -136,8 +140,7 @@ export default function AuthPage() {
       return;
     }
 
-    // In development mode without Turnstile configured, bypass the token check
-    const isTurnstileConfigured = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    // Only require Turnstile token if it's properly configured
     if (isTurnstileConfigured && !registerTurnstileToken) {
       toast({ 
         title: "Please complete the security verification", 
@@ -160,8 +163,7 @@ export default function AuthPage() {
       return;
     }
 
-    // In development mode without Turnstile configured, bypass the token check
-    const isTurnstileConfigured = !!import.meta.env.VITE_TURNSTILE_SITE_KEY;
+    // Only require Turnstile token if it's properly configured
     if (isTurnstileConfigured && !loginTurnstileToken) {
       toast({ 
         title: "Please complete the security verification", 
@@ -237,11 +239,11 @@ export default function AuthPage() {
                     />
                   </div>
 
-                  {import.meta.env.VITE_TURNSTILE_SITE_KEY && (
+                  {isTurnstileConfigured && (
                     <div className="flex justify-center">
                       <Turnstile
                         ref={loginTurnstileRef}
-                        siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                        siteKey={siteKey!}
                         onSuccess={(token) => setLoginTurnstileToken(token)}
                         onError={() => setLoginTurnstileToken('')}
                         onExpire={() => setLoginTurnstileToken('')}
@@ -330,11 +332,11 @@ export default function AuthPage() {
                     />
                   </div>
 
-                  {import.meta.env.VITE_TURNSTILE_SITE_KEY && (
+                  {isTurnstileConfigured && (
                     <div className="flex justify-center">
                       <Turnstile
                         ref={registerTurnstileRef}
-                        siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                        siteKey={siteKey!}
                         onSuccess={(token) => setRegisterTurnstileToken(token)}
                         onError={() => setRegisterTurnstileToken('')}
                         onExpire={() => setRegisterTurnstileToken('')}
