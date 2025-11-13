@@ -237,15 +237,17 @@ export default function AuthPage() {
                     />
                   </div>
 
-                  <div className="flex justify-center">
-                    <Turnstile
-                      ref={loginTurnstileRef}
-                      siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
-                      onSuccess={(token) => setLoginTurnstileToken(token)}
-                      onError={() => setLoginTurnstileToken('')}
-                      onExpire={() => setLoginTurnstileToken('')}
-                    />
-                  </div>
+                  {import.meta.env.VITE_TURNSTILE_SITE_KEY && (
+                    <div className="flex justify-center">
+                      <Turnstile
+                        ref={loginTurnstileRef}
+                        siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                        onSuccess={(token) => setLoginTurnstileToken(token)}
+                        onError={() => setLoginTurnstileToken('')}
+                        onExpire={() => setLoginTurnstileToken('')}
+                      />
+                    </div>
+                  )}
 
                   <Button 
                     type="submit" 
@@ -328,15 +330,17 @@ export default function AuthPage() {
                     />
                   </div>
 
-                  <div className="flex justify-center">
-                    <Turnstile
-                      ref={registerTurnstileRef}
-                      siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
-                      onSuccess={(token) => setRegisterTurnstileToken(token)}
-                      onError={() => setRegisterTurnstileToken('')}
-                      onExpire={() => setRegisterTurnstileToken('')}
-                    />
-                  </div>
+                  {import.meta.env.VITE_TURNSTILE_SITE_KEY && (
+                    <div className="flex justify-center">
+                      <Turnstile
+                        ref={registerTurnstileRef}
+                        siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                        onSuccess={(token) => setRegisterTurnstileToken(token)}
+                        onError={() => setRegisterTurnstileToken('')}
+                        onExpire={() => setRegisterTurnstileToken('')}
+                      />
+                    </div>
+                  )}
 
                   <Button 
                     type="submit" 
