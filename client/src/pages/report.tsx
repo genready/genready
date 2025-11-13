@@ -919,7 +919,6 @@ export default function Report() {
                   <span className="text-xs font-medium">Homepage Optimized</span>
                 </div>
               )}
-              <span className="text-xs sm:text-sm text-slate-600">Overall Score:</span>
               <CircularProgress
                 value={contentScoreData.overall * 10}
                 label=""
