@@ -1739,7 +1739,10 @@ export default function Report() {
                           </Dialog>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between mt-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-3">
+                        <p className="text-xs sm:text-sm text-slate-600">
+                          Markdown formatting applied • Structured content view
+                        </p>
                         <div className="flex gap-2">
                           {/* Open Markdown in New Window Link */}
                           <Button
@@ -1776,9 +1779,6 @@ export default function Report() {
                             </Button>
                           )}
                         </div>
-                        <p className="text-sm text-slate-600">
-                          Markdown formatting applied • Structured content view
-                        </p>
                       </div>
                     </div>
                   ) : (
