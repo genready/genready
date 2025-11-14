@@ -7,14 +7,41 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
+let csrfToken: string | null = null;
+
+async function getCsrfToken(): Promise<string> {
+  if (csrfToken) {
+    return csrfToken;
+  }
+  
+  const res = await fetch('/api/csrf-token', {
+    credentials: 'include',
+  });
+  
+  if (!res.ok) {
+    throw new Error('Failed to fetch CSRF token');
+  }
+  
+  const data = await res.json();
+  csrfToken = data.csrfToken;
+  return csrfToken as string;
+}
+
 export async function apiRequest(
   url: string,
   method: string,
   data?: unknown | undefined,
 ): Promise<Response> {
+  const headers: Record<string, string> = data ? { "Content-Type": "application/json" } : {};
+  
+  if (method !== 'GET' && method !== 'HEAD') {
+    const token = await getCsrfToken();
+    headers['X-CSRF-Token'] = token;
+  }
+  
   const res = await fetch(url, {
     method,
-    headers: data ? { "Content-Type": "application/json" } : {},
+    headers,
     body: data ? JSON.stringify(data) : undefined,
     credentials: "include",
   });
