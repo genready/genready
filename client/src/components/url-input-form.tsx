@@ -231,13 +231,6 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
               </Alert>
             )}
             
-            {hasInteracted && validation.info && !validation.error && !validation.warning && (
-              <div className="mt-2 text-sm text-green-600 flex items-center gap-2">
-                <CheckCircle className="h-4 w-4" />
-                {validation.info}
-              </div>
-            )}
-            
             {!hasInteracted && (
               <p className="mt-2 text-sm text-slate-500">
                 Enter a public website URL to analyze.
