@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { getAnalysisReport, analyzeUrl } from "@/lib/api";
 import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
 import { ProgressTracker } from "@/components/progress-tracker";
 import { AnalysisResults } from "@/components/analysis-results";
 import { AIView } from "@/components/ai-view";
@@ -1746,6 +1747,8 @@ export default function Report() {
           </>
         )}
       </main>
+
+      <Footer />
     </div>
   );
 }

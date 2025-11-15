@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Settings as SettingsIcon, Brain, TestTube, CheckCircle, XCircle, ArrowLeft, Shield } from "lucide-react";
 import { Link } from "wouter";
+import { Footer } from "@/components/footer";
 
 interface AIProvider {
   type: string;
@@ -493,6 +494,8 @@ function SettingsContent() {
           </Card>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 }

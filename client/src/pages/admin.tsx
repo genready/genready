@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
+import { Footer } from "@/components/footer";
 
 interface ContentConfig {
   id: string;
@@ -1003,6 +1004,8 @@ function AdminContent() {
           </TabsContent>
         </Tabs>
       </div>
+
+      <Footer />
     </div>
   );
 }
