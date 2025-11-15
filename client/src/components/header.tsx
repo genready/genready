@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { LoginButtons } from "@/components/login-buttons";
 import { Settings, User, LogOut, Brain, Shield } from "lucide-react";
 
 export function Header() {
@@ -93,19 +94,7 @@ export function Header() {
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <div className="flex items-center space-x-2">
-                <Link href="/auth/register">
-                  <Button variant="outline" size="sm" className="text-xs sm:text-sm px-2 sm:px-4">
-                    Sign Up
-                  </Button>
-                </Link>
-                <Link href="/auth/login">
-                  <Button size="sm" className="text-xs sm:text-sm px-2 sm:px-4">
-                    <User className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" />
-                    Sign In
-                  </Button>
-                </Link>
-              </div>
+              <LoginButtons />
             )}
           </div>
         </div>
