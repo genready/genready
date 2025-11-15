@@ -400,10 +400,10 @@ export default function AuthPage() {
         <div className="text-center mt-6">
           <Button 
             variant="ghost" 
-            onClick={() => setLocation('/')}
+            onClick={() => window.history.back()}
             className="text-slate-600"
           >
-            ← Back to Home
+            ← Back
           </Button>
         </div>
       </div>
