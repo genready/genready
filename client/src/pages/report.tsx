@@ -1251,18 +1251,6 @@ export default function Report() {
                   <span>Admin</span>
                 </Link>
               )}
-              <a
-                href="#"
-                className="text-slate-600 hover:text-slate-900 font-medium"
-              >
-                Documentation
-              </a>
-              <a
-                href="#"
-                className="text-slate-600 hover:text-slate-900 font-medium"
-              >
-                API
-              </a>
             </nav>
           </div>
         </div>
