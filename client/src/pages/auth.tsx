@@ -152,7 +152,8 @@ export default function AuthPage() {
       return;
     }
     
-    registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken || 'bypass' });
+    // Send the actual token or undefined - never send a placeholder
+    registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken || undefined });
   };
 
   const handleLogin = (e: React.FormEvent) => {
@@ -167,16 +168,18 @@ export default function AuthPage() {
     }
 
     // In development mode or for admin users, Turnstile is optional
-    // The server will handle the bypass logic based on the user's role
+    // The server will handle the bypass logic based on the user's role and environment
     const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     
     // Only require Turnstile token if it's properly configured AND we're not in development
     if (isTurnstileConfigured && !loginTurnstileToken && !isDevelopment) {
-      // Don't block if it might be an admin user - let the server decide
-      console.log('Attempting login without Turnstile token - server will validate');
+      // Don't block the login - let the server validate based on user role
+      // Admin users will be allowed to login without Turnstile on the server side
+      console.log('Attempting login without Turnstile token - server will validate based on user role');
     }
     
-    loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken || 'bypass' });
+    // Send the actual token or undefined - never send a placeholder
+    loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken || undefined });
   };
 
   return (

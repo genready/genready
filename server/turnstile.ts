@@ -8,6 +8,19 @@ interface TurnstileVerificationResponse {
 export async function verifyTurnstileToken(token: string): Promise<boolean> {
   const secretKey = process.env.TURNSTILE_SECRET_KEY;
   
+  // Validate token format - reject empty strings, placeholders, or invalid formats
+  if (!token || typeof token !== 'string' || token.trim().length === 0) {
+    console.error('Invalid Turnstile token: empty or invalid format');
+    return false;
+  }
+  
+  // Reject common placeholder values that should never be accepted
+  const invalidPlaceholders = ['bypass', 'dev-bypass', 'test', 'placeholder', 'undefined', 'null'];
+  if (invalidPlaceholders.includes(token.toLowerCase())) {
+    console.error('Invalid Turnstile token: placeholder value detected');
+    return false;
+  }
+  
   if (!secretKey) {
     // In development mode, bypass Turnstile verification
     if (process.env.NODE_ENV === 'development') {

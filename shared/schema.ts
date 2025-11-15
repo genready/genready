@@ -80,12 +80,14 @@ export const registerUserSchema = z.object({
     .toLowerCase()
     .max(255, "Email cannot exceed 255 characters"),
   role: z.string().optional(),
+  turnstileToken: z.string().optional(), // Optional CAPTCHA token - required in production for non-admin users
 });
 
 // Schema for login
 export const loginUserSchema = z.object({
   username: z.string().min(1, "Username is required"),
   password: z.string().min(1, "Password is required"),
+  turnstileToken: z.string().optional(), // Optional CAPTCHA token - required in production for non-admin users
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
