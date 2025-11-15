@@ -1203,7 +1203,7 @@ export default function Report() {
       <header className="bg-white shadow-sm border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            <div className="flex items-center space-x-3">
+            <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
               <div className="w-8 h-8 bg-gradient-to-br from-primary to-violet-600 rounded-lg flex items-center justify-center">
                 <svg
                   className="w-4 h-4 text-white"
@@ -1225,7 +1225,7 @@ export default function Report() {
                   AI Website Analysis Tool
                 </p>
               </div>
-            </div>
+            </Link>
             <nav className="hidden md:flex items-center space-x-6">
               <Link
                 href="/"
