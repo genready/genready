@@ -2,6 +2,7 @@ import { useParams, useLocation, Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { getAnalysisReport, analyzeUrl } from "@/lib/api";
+import { Header } from "@/components/header";
 import { ProgressTracker } from "@/components/progress-tracker";
 import { AnalysisResults } from "@/components/analysis-results";
 import { AIView } from "@/components/ai-view";
@@ -1199,53 +1200,7 @@ export default function Report() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
-              <div className="w-8 h-8 bg-gradient-to-br from-primary to-violet-600 rounded-lg flex items-center justify-center">
-                <svg
-                  className="w-4 h-4 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M18 8a6 6 0 01-7.743 5.743L10 14l-1 1-1 1H6v2H2v-4l4.257-4.257A6 6 0 1118 8zm-6-4a1 1 0 100 2 2 2 0 012 2 1 1 0 102 0 4 4 0 00-4-4z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-slate-900">
-                  Generative Readiness
-                </h1>
-                <p className="text-xs text-slate-500">
-                  AI Website Analysis Tool
-                </p>
-              </div>
-            </Link>
-            <nav className="hidden md:flex items-center space-x-6">
-              <Link
-                href="/"
-                className="text-slate-600 hover:text-slate-900 font-medium"
-              >
-                New Analysis
-              </Link>
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1"
-                >
-                  <Shield className="w-4 h-4" />
-                  <span>Admin</span>
-                </Link>
-              )}
-            </nav>
-          </div>
-        </div>
-      </header>
+      <Header />
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
         {isFailed ? (
           <div className="max-w-2xl mx-auto text-center">
