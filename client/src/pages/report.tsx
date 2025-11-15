@@ -9,6 +9,7 @@ import { AIPromptResults } from "@/components/ai-prompt-results";
 import { QuotesDisplay } from "@/components/quotes-display";
 import { StatisticsDisplay } from "@/components/statistics-display";
 import { ToneAnalysisDisplay } from "@/components/tone-analysis-display";
+import { LoginButtons } from "@/components/login-buttons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -622,6 +623,12 @@ export default function Report() {
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-slate-600">Loading analysis report...</p>
+          {!isAuthenticated && (
+            <div className="mt-6">
+              <p className="text-sm text-slate-500 mb-3">Sign in to save and manage your analyses</p>
+              <LoginButtons />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1333,6 +1340,17 @@ export default function Report() {
                 </Button>
               </div>
             </div>
+
+            {/* Login prompt for unauthenticated users */}
+            {!isAuthenticated && (
+              <Card className="mb-8 bg-gradient-to-r from-blue-50 to-violet-50 border-blue-200">
+                <CardContent className="p-6 text-center">
+                  <h3 className="text-lg font-semibold text-slate-900 mb-2">Save Your Analysis</h3>
+                  <p className="text-sm text-slate-600 mb-4">Sign in to save this analysis and access it anytime, or create an account to unlock more features.</p>
+                  <LoginButtons />
+                </CardContent>
+              </Card>
+            )}
 
             {/* AI Readiness Score and Screenshot Card */}
             <Card className="mb-8">

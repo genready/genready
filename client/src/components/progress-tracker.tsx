@@ -1,13 +1,17 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { LoginButtons } from "@/components/login-buttons";
 import { CheckCircle, Loader2, Brain } from "lucide-react";
 import type { AnalysisReport } from "@shared/schema";
+import { useAuth } from "@/hooks/use-auth";
 
 interface ProgressTrackerProps {
   report: AnalysisReport;
 }
 
 export function ProgressTracker({ report }: ProgressTrackerProps) {
+  const { isAuthenticated } = useAuth();
+  
   const getProgressData = () => {
     switch (report.status) {
       case "processing":
@@ -140,6 +144,15 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
           </div>
         </CardContent>
       </Card>
+      
+      {!isAuthenticated && (
+        <Card>
+          <CardContent className="p-6 text-center">
+            <p className="text-sm text-slate-600 mb-4">Sign in to save and manage your analyses</p>
+            <LoginButtons />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
