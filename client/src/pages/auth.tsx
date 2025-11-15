@@ -140,8 +140,11 @@ export default function AuthPage() {
       return;
     }
 
-    // Only require Turnstile token if it's properly configured
-    if (isTurnstileConfigured && !registerTurnstileToken) {
+    // In development mode, Turnstile is optional
+    const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    
+    // Only require Turnstile token if it's properly configured AND we're not in development
+    if (isTurnstileConfigured && !registerTurnstileToken && !isDevelopment) {
       toast({ 
         title: "Please complete the security verification", 
         variant: "destructive" 
@@ -149,7 +152,7 @@ export default function AuthPage() {
       return;
     }
     
-    registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken || 'dev-bypass' });
+    registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken || 'bypass' });
   };
 
   const handleLogin = (e: React.FormEvent) => {
@@ -163,16 +166,17 @@ export default function AuthPage() {
       return;
     }
 
-    // Only require Turnstile token if it's properly configured
-    if (isTurnstileConfigured && !loginTurnstileToken) {
-      toast({ 
-        title: "Please complete the security verification", 
-        variant: "destructive" 
-      });
-      return;
+    // In development mode or for admin users, Turnstile is optional
+    // The server will handle the bypass logic based on the user's role
+    const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    
+    // Only require Turnstile token if it's properly configured AND we're not in development
+    if (isTurnstileConfigured && !loginTurnstileToken && !isDevelopment) {
+      // Don't block if it might be an admin user - let the server decide
+      console.log('Attempting login without Turnstile token - server will validate');
     }
     
-    loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken || 'dev-bypass' });
+    loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken || 'bypass' });
   };
 
   return (
