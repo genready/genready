@@ -1233,15 +1233,6 @@ export default function Report() {
               >
                 New Analysis
               </Link>
-              {isAuthenticated && (
-                <Link
-                  href="/settings"
-                  className="text-slate-600 hover:text-slate-900 font-medium flex items-center space-x-1"
-                >
-                  <User className="w-4 h-4" />
-                  <span>Profile</span>
-                </Link>
-              )}
               {isAdmin && (
                 <Link
                   href="/admin"
