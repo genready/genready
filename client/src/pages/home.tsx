@@ -113,7 +113,7 @@ export default function Home() {
             <div className="flex items-center space-x-3">
               <div className="w-6 h-6 bg-gradient-to-br from-primary to-violet-600 rounded"></div>
               <span className="text-slate-600 text-sm">
-                {getContent("footer.copyright", "Generative Readiness © 2024")}
+                {getContent("footer.copyright", "Gen Ready © 2025")}
               </span>
             </div>
             <div className="flex items-center space-x-6 text-sm text-slate-500">
