@@ -65,7 +65,7 @@ export default function AuthPage() {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
       toast({ 
         title: "Registration successful!", 
-        description: "Welcome to Generative Readiness." 
+        description: "Welcome to Gen Ready." 
       });
       
       // Reset Turnstile
@@ -183,7 +183,7 @@ export default function AuthPage() {
           <div className="w-16 h-16 bg-gradient-to-br from-blue-600 to-violet-600 rounded-xl mx-auto mb-4 flex items-center justify-center">
             <Brain className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Generative Readiness</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Gen Ready</h1>
           <p className="text-slate-600 mt-2">Access your AI website analysis dashboard</p>
         </div>
 

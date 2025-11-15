@@ -28,7 +28,7 @@ export function Header() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">
-                {getContent("header.title", "Generative Readiness")}
+                {getContent("header.title", "Gen Ready")}
               </h1>
               <p className="text-xs text-slate-500 hidden sm:block">
                 {getContent("header.subtitle", "AI Website Analysis Tool")}
