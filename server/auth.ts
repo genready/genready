@@ -171,15 +171,20 @@ export function setupAuth(app: Express) {
   // Username/password registration
   app.post('/api/auth/register', authLimiter, csrfMiddleware, async (req: Request, res: Response) => {
     try {
-      // Verify Turnstile token
-      const turnstileToken = req.body.turnstileToken;
-      if (!turnstileToken) {
-        return res.status(400).json({ message: 'CAPTCHA verification required' });
-      }
+      // Skip Turnstile verification in development mode
+      const shouldSkipTurnstile = process.env.NODE_ENV === 'development';
+      
+      if (!shouldSkipTurnstile) {
+        // Verify Turnstile token in production
+        const turnstileToken = req.body.turnstileToken;
+        if (!turnstileToken) {
+          return res.status(400).json({ message: 'CAPTCHA verification required' });
+        }
 
-      const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
-      if (!isTurnstileValid) {
-        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+        const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
+        if (!isTurnstileValid) {
+          return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+        }
       }
 
       const userData = registerUserSchema.parse(req.body);
@@ -251,20 +256,9 @@ export function setupAuth(app: Express) {
   // Username/password login
   app.post('/api/auth/login', authLimiter, csrfMiddleware, async (req: Request, res: Response) => {
     try {
-      // Verify Turnstile token
-      const turnstileToken = req.body.turnstileToken;
-      if (!turnstileToken) {
-        return res.status(400).json({ message: 'CAPTCHA verification required' });
-      }
-
-      const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
-      if (!isTurnstileValid) {
-        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
-      }
-
       const loginData = loginUserSchema.parse(req.body);
       
-      // Find user
+      // Find user first to check if they're admin
       const user = await storage.getUserByUsername(loginData.username);
       
       if (!user || !user.password) {
@@ -276,6 +270,24 @@ export function setupAuth(app: Express) {
       
       if (!isValidPassword) {
         return res.status(401).json({ message: 'Invalid username or password' });
+      }
+
+      // Skip Turnstile verification for admin users or in development mode
+      const shouldSkipTurnstile = user.role === 'admin' || process.env.NODE_ENV === 'development';
+      
+      if (!shouldSkipTurnstile) {
+        // Verify Turnstile token for non-admin users in production
+        const turnstileToken = req.body.turnstileToken;
+        if (!turnstileToken) {
+          return res.status(400).json({ message: 'CAPTCHA verification required' });
+        }
+
+        const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
+        if (!isTurnstileValid) {
+          return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+        }
+      } else if (user.role === 'admin') {
+        console.log(`Admin user ${user.username} logged in without Turnstile verification`);
       }
 
       // Create JWT token
