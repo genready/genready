@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Search, Globe, AlertCircle, Shield, CheckCircle } from "lucide-react";
 
 interface UrlInputFormProps {
@@ -236,29 +235,19 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
             </div>
             
             {/* Validation feedback messages */}
-            {hasInteracted && validation.error && (
-              <Alert className="mt-3 border-red-200 bg-red-50">
-                <AlertCircle className="h-4 w-4 text-red-600" />
-                <AlertDescription className="text-red-800 text-sm">
-                  {validation.error}
-                </AlertDescription>
-              </Alert>
-            )}
-            
-            {hasInteracted && validation.warning && !validation.error && (
-              <Alert className="mt-3 border-yellow-200 bg-yellow-50">
-                <AlertCircle className="h-4 w-4 text-yellow-600" />
-                <AlertDescription className="text-yellow-800 text-sm">
-                  {validation.warning}
-                </AlertDescription>
-              </Alert>
-            )}
-            
-            {!hasInteracted && (
+            {hasInteracted && validation.error ? (
+              <p className="mt-2 text-sm text-red-600">
+                {validation.error}
+              </p>
+            ) : hasInteracted && validation.warning ? (
+              <p className="mt-2 text-sm text-yellow-600">
+                {validation.warning}
+              </p>
+            ) : !hasInteracted ? (
               <p className="mt-2 text-sm text-slate-500">
                 Enter a public website URL to analyze.
               </p>
-            )}
+            ) : null}
           </div>
           
           <Button 
