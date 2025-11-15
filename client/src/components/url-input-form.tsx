@@ -63,12 +63,35 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
     try {
       const urlObj = new URL(processedUrl);
 
+      // Check for valid hostname format
+      const hostname = urlObj.hostname;
+      
+      // Hostname must contain at least one dot (for TLD) or be an IP address
+      const hasValidDomain = hostname.includes('.') || /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
+      
+      if (!hasValidDomain) {
+        setValidation({ 
+          isValid: false, 
+          error: "Please enter a valid domain name (e.g., example.com)" 
+        });
+        return;
+      }
+
+      // Check for basic domain name validity (no spaces, valid characters)
+      if (!/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(hostname)) {
+        setValidation({ 
+          isValid: false, 
+          error: "Domain name contains invalid characters" 
+        });
+        return;
+      }
+
       // Check for suspicious patterns
-      if (urlObj.hostname === 'localhost' || 
-          urlObj.hostname === '127.0.0.1' ||
-          urlObj.hostname.startsWith('192.168.') ||
-          urlObj.hostname.startsWith('10.') ||
-          urlObj.hostname.startsWith('172.')) {
+      if (hostname === 'localhost' || 
+          hostname === '127.0.0.1' ||
+          hostname.startsWith('192.168.') ||
+          hostname.startsWith('10.') ||
+          hostname.startsWith('172.')) {
         setValidation({ 
           isValid: false, 
           error: "Local and private network URLs are not allowed for security reasons" 
