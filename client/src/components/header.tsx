@@ -27,14 +27,9 @@ export function Header() {
             <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-violet-600 rounded-lg flex items-center justify-center">
               <Brain className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">
-                {getContent("header.title", "Gen Ready")}
-              </h1>
-              <p className="text-xs text-slate-500 hidden sm:block">
-                {getContent("header.subtitle", "AI Website Analysis Tool")}
-              </p>
-            </div>
+            <h1 className="text-xl font-bold text-slate-900">
+              {getContent("header.title", "Gen Ready")}
+            </h1>
           </Link>
 
           {/* Navigation */}
