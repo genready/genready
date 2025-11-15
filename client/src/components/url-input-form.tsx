@@ -189,7 +189,6 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
                 Website URL
               </Label>
               <Shield className="h-4 w-4 text-slate-400" />
-              <span className="text-xs text-slate-500">Secure validation</span>
             </div>
             <div className="relative">
               <Input
