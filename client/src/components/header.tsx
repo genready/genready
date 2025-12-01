@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LoginButtons } from "@/components/login-buttons";
 import { Settings, User, LogOut, Brain, Shield } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 
 export function Header() {
@@ -14,6 +15,12 @@ export function Header() {
   const { user, isAuthenticated, isAdmin } = useAuth();
   const logout = useLogout();
   const { getContent } = useContent("global");
+
+  const { data: logoData } = useQuery<{ logoUrl: string | null }>({
+    queryKey: ['/api/logo'],
+  });
+
+  const currentLogo = logoData?.logoUrl || logoImage;
 
   const handleLogout = () => {
     logout.mutate();
@@ -26,9 +33,10 @@ export function Header() {
           {/* Logo and Title */}
           <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
             <img 
-              src={logoImage} 
+              src={currentLogo} 
               alt="Gen Ready AI" 
-              className="h-10 w-10"
+              className="h-10 w-10 object-contain"
+              data-testid="img-logo"
             />
             <h1 className="text-xl font-bold text-slate-900">
               {getContent("header.title", "Gen Ready")}
