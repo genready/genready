@@ -245,12 +245,12 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
               {isLoading ? (
                 <>
                   <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                  <span>Starting...</span>
+                  <span>Analyzing...</span>
                 </>
               ) : (
                 <>
                   <Search className="w-4 h-4 mr-2" />
-                  <span>Start Analysis</span>
+                  <span>Analyze</span>
                 </>
               )}
             </Button>
