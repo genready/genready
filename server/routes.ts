@@ -25,6 +25,9 @@ import {
   handleAuthSuccess,
   getClientIp
 } from "./middleware/securityMiddleware";
+import { uploadImage, validateUploadedFile } from "./middleware/fileUpload";
+import fs from 'fs/promises';
+import path from 'path';
 
 // Rate limiters for URL analysis endpoint
 // Different limits for anonymous vs authenticated users
@@ -546,6 +549,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.error("Error updating app setting:", error);
       res.status(500).json({ message: "Failed to update app setting" });
+    }
+  });
+
+  // Logo Upload Routes (admin only)
+  
+  // Upload a new logo
+  app.post("/api/admin/logo/upload", 
+    authenticateToken as any, 
+    requireAdmin as any, 
+    uploadImage,
+    validateUploadedFile,
+    async (req, res) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ message: "No file uploaded" });
+        }
+
+        const uploadsDir = path.join(process.cwd(), 'attached_assets', 'uploads');
+        await fs.mkdir(uploadsDir, { recursive: true });
+
+        const filePath = path.join(uploadsDir, req.file.filename);
+        await fs.writeFile(filePath, req.file.buffer);
+
+        const logoUrl = `/attached_assets/uploads/${req.file.filename}`;
+
+        await storage.upsertAppSetting({
+          id: 'logo_url',
+          value: logoUrl,
+          description: 'Custom logo URL'
+        });
+
+        res.json({
+          message: "Logo uploaded successfully",
+          logoUrl
+        });
+      } catch (error) {
+        console.error("Error uploading logo:", error);
+        res.status(500).json({ message: "Failed to upload logo" });
+      }
+    }
+  );
+
+  // Get current logo URL
+  app.get("/api/logo", async (req, res) => {
+    try {
+      const setting = await storage.getAppSetting('logo_url');
+      
+      if (!setting) {
+        return res.json({ logoUrl: null });
+      }
+      
+      res.json({ logoUrl: setting.value });
+    } catch (error) {
+      console.error("Error fetching logo:", error);
+      res.status(500).json({ message: "Failed to fetch logo" });
     }
   });
 
