@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LoginButtons } from "@/components/login-buttons";
 import { Settings, User, LogOut, Brain, Shield } from "lucide-react";
+import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 
 export function Header() {
   const [location] = useLocation();
@@ -24,9 +25,11 @@ export function Header() {
         <div className="flex items-center justify-between h-16">
           {/* Logo and Title */}
           <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
-            <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-violet-600 rounded-lg flex items-center justify-center">
-              <Brain className="w-5 h-5 text-white" />
-            </div>
+            <img 
+              src={logoImage} 
+              alt="Gen Ready AI" 
+              className="h-10 w-10"
+            />
             <h1 className="text-xl font-bold text-slate-900">
               {getContent("header.title", "Gen Ready")}
             </h1>
