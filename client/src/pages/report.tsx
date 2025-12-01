@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  Search,
   Eye,
   User,
   Shield,
@@ -1281,10 +1280,7 @@ export default function Report() {
                       <span>Analyzing...</span>
                     </>
                   ) : (
-                    <>
-                      <Search className="w-4 h-4 mr-2" />
-                      <span>Analyze</span>
-                    </>
+                    <span>Analyze</span>
                   )}
                 </Button>
               </div>
