@@ -214,7 +214,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
                   onBlur={() => {
                     if (!hasInteracted) setHasInteracted(true);
                   }}
-                  className={`pl-10 text-base h-12 ${
+                  className={`pl-10 text-base h-12 focus-visible:ring-0 focus:ring-offset-0 ${
                     hasInteracted && validation.error 
                       ? 'border-red-500 focus:border-red-500' 
                       : hasInteracted && validation.warning
