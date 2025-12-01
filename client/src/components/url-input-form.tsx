@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,12 +22,20 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
   const [url, setUrl] = useState(initialUrl || "");
   const [validation, setValidation] = useState<ValidationState>({ isValid: true });
   const [hasInteracted, setHasInteracted] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (initialUrl) {
       setUrl(initialUrl);
     }
   }, [initialUrl]);
+
+  // Auto-select text on mount
+  useEffect(() => {
+    if (inputRef.current && url) {
+      inputRef.current.select();
+    }
+  }, []);
 
   // Validate URL on change (with debounce effect)
   useEffect(() => {
@@ -194,6 +202,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
             <div className="flex-1">
               <div className="relative">
                 <Input
+                  ref={inputRef}
                   id="url-input"
                   type="text"
                   placeholder="https://example.com"
@@ -215,6 +224,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
                       : ''
                   }`}
                   disabled={isLoading}
+                  autoFocus
                   data-testid="input-url"
                 />
                 <div className="absolute inset-y-0 left-0 flex items-center pl-3">
