@@ -182,91 +182,94 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
   return (
     <Card className="shadow-sm border border-slate-200">
       <CardContent className="p-8">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Label htmlFor="url-input" className="block text-sm font-medium text-slate-700">
-                Website URL
-              </Label>
-              <Shield className="h-4 w-4 text-slate-400" />
-            </div>
-            <div className="relative">
-              <Input
-                id="url-input"
-                type="text"
-                placeholder="https://example.com"
-                value={url}
-                onChange={(e) => {
-                  setUrl(e.target.value);
-                  if (!hasInteracted) setHasInteracted(true);
-                }}
-                onBlur={() => {
-                  if (!hasInteracted) setHasInteracted(true);
-                }}
-                className={`pl-10 text-base h-12 ${
-                  hasInteracted && validation.error 
-                    ? 'border-red-500 focus:border-red-500' 
-                    : hasInteracted && validation.warning
-                    ? 'border-yellow-500 focus:border-yellow-500'
-                    : hasInteracted && validation.info && validation.isValid
-                    ? 'border-green-500 focus:border-green-500'
-                    : ''
-                }`}
-                disabled={isLoading}
-                data-testid="input-url"
-              />
-              <div className="absolute inset-y-0 left-0 flex items-center pl-3">
-                <Globe className="h-5 w-5 text-slate-400" />
-              </div>
-              {hasInteracted && (
-                <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-                  {validation.error && (
-                    <AlertCircle className="h-5 w-5 text-red-500" />
-                  )}
-                  {validation.warning && !validation.error && (
-                    <AlertCircle className="h-5 w-5 text-yellow-500" />
-                  )}
-                  {validation.isValid && !validation.warning && !validation.error && url && (
-                    <CheckCircle className="h-5 w-5 text-green-500" />
-                  )}
-                </div>
-              )}
-            </div>
-            
-            {/* Validation feedback messages */}
-            {hasInteracted && validation.error ? (
-              <p className="mt-2 text-sm text-red-600">
-                {validation.error}
-              </p>
-            ) : hasInteracted && validation.warning ? (
-              <p className="mt-2 text-sm text-yellow-600">
-                {validation.warning}
-              </p>
-            ) : !hasInteracted ? (
-              <p className="mt-2 text-sm text-slate-500">
-                Enter a public website URL to analyze.
-              </p>
-            ) : null}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="url-input" className="block text-sm font-medium text-slate-700">
+              Website URL
+            </Label>
+            <Shield className="h-4 w-4 text-slate-400" />
           </div>
           
-          <Button 
-            type="submit" 
-            className="w-full h-12 text-base font-medium"
-            disabled={isLoading || !url.trim() || (hasInteracted && !validation.isValid)}
-            data-testid="button-analyze"
-          >
-            {isLoading ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                <span>Starting Analysis...</span>
-              </>
-            ) : (
-              <>
-                <Search className="w-4 h-4 mr-2" />
-                <span>Start Analysis</span>
-              </>
-            )}
-          </Button>
+          <div className="flex gap-3">
+            <div className="flex-1">
+              <div className="relative">
+                <Input
+                  id="url-input"
+                  type="text"
+                  placeholder="https://example.com"
+                  value={url}
+                  onChange={(e) => {
+                    setUrl(e.target.value);
+                    if (!hasInteracted) setHasInteracted(true);
+                  }}
+                  onBlur={() => {
+                    if (!hasInteracted) setHasInteracted(true);
+                  }}
+                  className={`pl-10 text-base h-12 ${
+                    hasInteracted && validation.error 
+                      ? 'border-red-500 focus:border-red-500' 
+                      : hasInteracted && validation.warning
+                      ? 'border-yellow-500 focus:border-yellow-500'
+                      : hasInteracted && validation.info && validation.isValid
+                      ? 'border-green-500 focus:border-green-500'
+                      : ''
+                  }`}
+                  disabled={isLoading}
+                  data-testid="input-url"
+                />
+                <div className="absolute inset-y-0 left-0 flex items-center pl-3">
+                  <Globe className="h-5 w-5 text-slate-400" />
+                </div>
+                {hasInteracted && (
+                  <div className="absolute inset-y-0 right-0 flex items-center pr-3">
+                    {validation.error && (
+                      <AlertCircle className="h-5 w-5 text-red-500" />
+                    )}
+                    {validation.warning && !validation.error && (
+                      <AlertCircle className="h-5 w-5 text-yellow-500" />
+                    )}
+                    {validation.isValid && !validation.warning && !validation.error && url && (
+                      <CheckCircle className="h-5 w-5 text-green-500" />
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            
+            <Button 
+              type="submit" 
+              className="h-12 px-6 text-base font-medium whitespace-nowrap"
+              disabled={isLoading || !url.trim() || (hasInteracted && !validation.isValid)}
+              data-testid="button-analyze"
+            >
+              {isLoading ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                  <span>Starting...</span>
+                </>
+              ) : (
+                <>
+                  <Search className="w-4 h-4 mr-2" />
+                  <span>Start Analysis</span>
+                </>
+              )}
+            </Button>
+          </div>
+          
+          {/* Validation feedback messages */}
+          {hasInteracted && validation.error ? (
+            <p className="text-sm text-red-600">
+              {validation.error}
+            </p>
+          ) : hasInteracted && validation.warning ? (
+            <p className="text-sm text-yellow-600">
+              {validation.warning}
+            </p>
+          ) : !hasInteracted ? (
+            <p className="text-sm text-slate-500">
+              Enter a public website URL to analyze.
+            </p>
+          ) : null}
         </form>
       </CardContent>
     </Card>
