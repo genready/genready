@@ -153,7 +153,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
     
     if (!url.trim()) {
       setHasInteracted(true);
-      setValidation({ isValid: false, error: "Please enter a URL" });
+      setValidation({ isValid: false, error: "Enter a valid URL" });
       return;
     }
 
@@ -249,7 +249,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
             <Button 
               type="submit" 
               className="h-12 px-6 text-base font-medium whitespace-nowrap"
-              disabled={isLoading || !url.trim() || (hasInteracted && !validation.isValid)}
+              disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
               data-testid="button-analyze"
             >
               {isLoading ? (
