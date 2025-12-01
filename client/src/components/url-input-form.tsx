@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
-import { Search, Globe, AlertCircle, Shield, CheckCircle } from "lucide-react";
+import { Globe, AlertCircle, Shield, CheckCircle } from "lucide-react";
 
 interface UrlInputFormProps {
   onSubmit: (url: string) => void;
@@ -258,10 +258,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
                   <span>Analyzing...</span>
                 </>
               ) : (
-                <>
-                  <Search className="w-4 h-4 mr-2" />
-                  <span>Analyze</span>
-                </>
+                <span>Analyze</span>
               )}
             </Button>
           </div>
