@@ -1,4 +1,5 @@
 import { useContent } from "@/hooks/use-content";
+import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 
 export function Footer() {
   const { getContent } = useContent("global");
@@ -8,7 +9,7 @@ export function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-6 h-6 bg-gradient-to-br from-primary to-violet-600 rounded"></div>
+            <img src={logoImage} alt="Gen Ready" className="w-6 h-6" />
             <span className="text-slate-600 text-sm">
               {getContent("footer.copyright", "Gen Ready © 2025")}
             </span>
