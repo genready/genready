@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, ArrowLeft } from "lucide-react";
+import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, ArrowLeft, Image as ImageIcon, Upload } from "lucide-react";
 import { Link } from "wouter";
 import { Footer } from "@/components/footer";
 
@@ -80,6 +80,8 @@ function AdminContent() {
 
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [testText, setTestText] = useState("This is a sample website about professional services and consulting.");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
   // AI Prompts state
   const [newPrompt, setNewPrompt] = useState({
@@ -114,6 +116,11 @@ function AdminContent() {
   // Fetch recent analyses for testing
   const { data: recentAnalysesData, isLoading: recentAnalysesLoading } = useQuery<any[]>({
     queryKey: ['/api/admin/recent-analyses'],
+  });
+
+  // Fetch current logo
+  const { data: logoData } = useQuery<{ logoUrl: string | null }>({
+    queryKey: ['/api/logo'],
   });
 
   // Fetch models for current provider
@@ -282,6 +289,40 @@ function AdminContent() {
     }
   });
 
+  // Upload logo mutation
+  const uploadLogoMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const response = await fetch('/api/admin/logo/upload', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to upload logo');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/logo'] });
+      setLogoFile(null);
+      setLogoPreview(null);
+      toast({
+        title: "Logo Updated",
+        description: "Your logo has been uploaded successfully"
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Upload Failed",
+        description: error instanceof Error ? error.message : "Failed to upload logo",
+        variant: "destructive"
+      });
+    }
+  });
+
   const handleCreateContent = () => {
     if (!newContent.pageName || !newContent.elementKey || !newContent.content) {
       toast({ title: "Please fill in all fields", variant: "destructive" });
@@ -354,6 +395,42 @@ function AdminContent() {
       return;
     }
     testSemanticMutation.mutate();
+  };
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.type.startsWith('image/')) {
+        toast({
+          title: "Invalid File",
+          description: "Please select an image file",
+          variant: "destructive"
+        });
+        return;
+      }
+      
+      if (file.size > 5 * 1024 * 1024) {
+        toast({
+          title: "File Too Large",
+          description: "Logo must be less than 5MB",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      setLogoFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setLogoPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleLogoUpload = () => {
+    if (logoFile) {
+      uploadLogoMutation.mutate(logoFile);
+    }
   };
 
   return (
@@ -574,6 +651,86 @@ function AdminContent() {
                     </div>
                   </div>
                 )}
+              </CardContent>
+            </Card>
+
+            {/* Logo Upload Card */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ImageIcon className="w-5 h-5" />
+                  Custom Logo
+                </CardTitle>
+                <CardDescription>
+                  Upload a custom logo for your application
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  {/* Current Logo Preview */}
+                  {logoData?.logoUrl && !logoPreview && (
+                    <div className="space-y-2">
+                      <Label>Current Logo</Label>
+                      <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
+                        <img 
+                          src={logoData.logoUrl} 
+                          alt="Current logo" 
+                          className="h-16 w-16 object-contain"
+                        />
+                        <div className="text-sm text-slate-600">
+                          Active logo
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* New Logo Preview */}
+                  {logoPreview && (
+                    <div className="space-y-2">
+                      <Label>New Logo Preview</Label>
+                      <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
+                        <img 
+                          src={logoPreview} 
+                          alt="Logo preview" 
+                          className="h-16 w-16 object-contain"
+                        />
+                        <div className="text-sm text-slate-600">
+                          {logoFile?.name}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* File Upload */}
+                  <div className="space-y-2">
+                    <Label htmlFor="logo-upload">
+                      {logoPreview ? 'Change Logo' : 'Upload Logo'}
+                    </Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="logo-upload"
+                        type="file"
+                        accept="image/*"
+                        onChange={handleLogoFileChange}
+                        className="flex-1"
+                        data-testid="input-logo-upload"
+                      />
+                      {logoFile && (
+                        <Button
+                          onClick={handleLogoUpload}
+                          disabled={uploadLogoMutation.isPending}
+                          data-testid="button-upload-logo"
+                        >
+                          <Upload className="w-4 h-4 mr-2" />
+                          {uploadLogoMutation.isPending ? 'Uploading...' : 'Upload'}
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-sm text-slate-500">
+                      Recommended: Square image, PNG or JPG, max 5MB
+                    </p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </TabsContent>
