@@ -251,9 +251,22 @@ export default function AuthPage() {
                       <Turnstile
                         ref={loginTurnstileRef}
                         siteKey={siteKey!}
-                        onSuccess={(token) => setLoginTurnstileToken(token)}
-                        onError={() => setLoginTurnstileToken('')}
-                        onExpire={() => setLoginTurnstileToken('')}
+                        onSuccess={(token) => {
+                          console.log('Turnstile success, token received');
+                          setLoginTurnstileToken(token);
+                        }}
+                        onError={(errorCode) => {
+                          console.error('Turnstile error:', errorCode, 'SiteKey:', siteKey?.substring(0, 10) + '...');
+                          setLoginTurnstileToken('');
+                        }}
+                        onExpire={() => {
+                          console.log('Turnstile token expired');
+                          setLoginTurnstileToken('');
+                        }}
+                        options={{
+                          retry: 'auto',
+                          retryInterval: 5000,
+                        }}
                       />
                     </div>
                   )}
@@ -344,9 +357,22 @@ export default function AuthPage() {
                       <Turnstile
                         ref={registerTurnstileRef}
                         siteKey={siteKey!}
-                        onSuccess={(token) => setRegisterTurnstileToken(token)}
-                        onError={() => setRegisterTurnstileToken('')}
-                        onExpire={() => setRegisterTurnstileToken('')}
+                        onSuccess={(token) => {
+                          console.log('Turnstile success, token received');
+                          setRegisterTurnstileToken(token);
+                        }}
+                        onError={(errorCode) => {
+                          console.error('Turnstile error:', errorCode, 'SiteKey:', siteKey?.substring(0, 10) + '...');
+                          setRegisterTurnstileToken('');
+                        }}
+                        onExpire={() => {
+                          console.log('Turnstile token expired');
+                          setRegisterTurnstileToken('');
+                        }}
+                        options={{
+                          retry: 'auto',
+                          retryInterval: 5000,
+                        }}
                       />
                     </div>
                   )}
