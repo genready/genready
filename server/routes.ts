@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAnalysisReportSchema, insertContentConfigSchema, insertAppSettingSchema } from "@shared/schema";
@@ -101,6 +102,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     timeout: 30000, // 30 second timeout
     enableDeepValidation: true
   }));
+  
+  // Serve static files from uploads directory
+  const uploadsPath = path.join(process.cwd(), 'attached_assets', 'uploads');
+  app.use('/attached_assets/uploads', express.static(uploadsPath));
   
   // Setup authentication
   setupAuth(app);
