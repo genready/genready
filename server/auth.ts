@@ -327,7 +327,13 @@ export function setupAuth(app: Express) {
 
   // Get current user route
   app.get('/api/auth/user', authenticateToken as any, async (req: any, res: Response) => {
-    res.json(req.user);
+    const user = req.user;
+    // Return user without password, but include hasPassword flag
+    const { password, ...userWithoutPassword } = user;
+    res.json({
+      ...userWithoutPassword,
+      hasPassword: !!password
+    });
   });
 
   // Request password reset

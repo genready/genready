@@ -88,8 +88,12 @@ export function Header() {
                     </div>
                   </div>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => window.location.href = '/profile'} data-testid="dropdown-profile">
+                    <User className="mr-2 h-4 w-4" />
+                    <span>Profile</span>
+                  </DropdownMenuItem>
                   {isAdmin && (
-                    <DropdownMenuItem onClick={() => window.location.href = '/admin'}>
+                    <DropdownMenuItem onClick={() => window.location.href = '/admin'} data-testid="dropdown-admin">
                       <Shield className="mr-2 h-4 w-4" />
                       <span>Admin Panel</span>
                     </DropdownMenuItem>
@@ -98,6 +102,7 @@ export function Header() {
                   <DropdownMenuItem 
                     onClick={handleLogout}
                     disabled={logout.isPending}
+                    data-testid="dropdown-logout"
                   >
                     <LogOut className="mr-2 h-4 w-4" />
                     <span>Sign out</span>

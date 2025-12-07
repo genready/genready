@@ -1,13 +1,15 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 
-interface User {
+export interface User {
   id: string;
+  username: string | null;
   googleId: string | null;
   email: string;
   name: string;
   avatar: string | null;
   role: string;
+  hasPassword?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
 }
