@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LoginButtons } from "@/components/login-buttons";
 import { Settings, User, LogOut, Brain, Shield } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 
 export function Header() {
@@ -15,12 +16,17 @@ export function Header() {
   const { user, isAuthenticated, isAdmin } = useAuth();
   const logout = useLogout();
   const { getContent } = useContent("global");
+  const [logoError, setLogoError] = useState(false);
 
   const { data: logoData } = useQuery<{ logoUrl: string | null }>({
     queryKey: ['/api/logo'],
   });
 
-  const currentLogo = logoData?.logoUrl || logoImage;
+  useEffect(() => {
+    setLogoError(false);
+  }, [logoData?.logoUrl]);
+
+  const currentLogo = (logoError || !logoData?.logoUrl) ? logoImage : logoData.logoUrl;
 
   const handleLogout = () => {
     logout.mutate();
@@ -37,6 +43,7 @@ export function Header() {
               alt="Gen Ready AI" 
               className="h-10 w-10 object-contain"
               data-testid="img-logo"
+              onError={() => setLogoError(true)}
             />
             <h1 className="text-xl font-bold text-slate-900">
               {getContent("header.title", "Gen Ready")}
