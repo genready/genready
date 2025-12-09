@@ -245,7 +245,7 @@ export default function AuthPage() {
           <CardContent>
             {showLogin ? (
               // Login Form
-              <div className="space-y-4">
+              (<div className="space-y-4">
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="login-username">Username</Label>
@@ -333,7 +333,6 @@ export default function AuthPage() {
                     {loginMutation.isPending ? 'Signing in...' : 'Sign In'}
                   </Button>
                 </form>
-
                 <div className="relative">
                   <div className="absolute inset-0 flex items-center">
                     <Separator className="w-full" />
@@ -342,7 +341,6 @@ export default function AuthPage() {
                     <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
                   </div>
                 </div>
-
                 <Button 
                   variant="outline" 
                   className="w-full"
@@ -356,17 +354,16 @@ export default function AuthPage() {
                   </svg>
                   Continue with Google
                 </Button>
-
                 <div className="text-center text-sm text-slate-600 mt-6">
                   Don't have an account?{' '}
                   <Link href="/auth/register" className="text-blue-600 hover:text-blue-800 font-medium">
                     Create one here
                   </Link>
                 </div>
-              </div>
+              </div>)
             ) : (
               // Registration Form
-              <div className="space-y-4">
+              (<div className="space-y-4">
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="register-username">Username</Label>
@@ -421,9 +418,7 @@ export default function AuthPage() {
                       data-testid="input-register-password"
                       className={registerErrors.password ? "border-red-500" : ""}
                     />
-                    <p className="text-xs text-slate-500">
-                      8+ chars with uppercase, lowercase, number & special character. No common passwords, sequences, or repeats.
-                    </p>
+                    <p className="text-xs text-slate-500">Must be at least 8 characters and include a number, and a symbol.</p>
                     {registerErrors.password && (
                       <p className="text-sm text-red-600">{registerErrors.password}</p>
                     )}
@@ -467,7 +462,6 @@ export default function AuthPage() {
                     {registerMutation.isPending ? 'Creating account...' : 'Create Account'}
                   </Button>
                 </form>
-
                 <div className="relative">
                   <div className="absolute inset-0 flex items-center">
                     <Separator className="w-full" />
@@ -476,7 +470,6 @@ export default function AuthPage() {
                     <span className="bg-background px-2 text-muted-foreground">Or sign up with</span>
                   </div>
                 </div>
-
                 <Button 
                   variant="outline" 
                   className="w-full"
@@ -490,16 +483,13 @@ export default function AuthPage() {
                   </svg>
                   Continue with Google
                 </Button>
-
-
-
                 <div className="text-center text-sm text-slate-600 mt-6">
                   Already have an account?{' '}
                   <Link href="/auth/login" className="text-blue-600 hover:text-blue-800 font-medium">
                     Sign in here
                   </Link>
                 </div>
-              </div>
+              </div>)
             )}
           </CardContent>
         </Card>
