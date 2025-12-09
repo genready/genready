@@ -9,6 +9,7 @@ import { registerUserSchema, loginUserSchema, requestPasswordResetSchema, resetP
 import { authLimiter, csrfMiddleware } from "./index";
 import { verifyTurnstileToken } from "./turnstile";
 import { randomBytes } from "crypto";
+import { z } from "zod";
 
 // Extend Request interface for TypeScript
 export interface AuthenticatedRequest extends Omit<Request, 'user'> {
@@ -246,6 +247,10 @@ export function setupAuth(app: Express) {
 
     } catch (error) {
       console.error('Registration error:', error);
+      if (error instanceof z.ZodError) {
+        const firstError = error.errors[0];
+        return res.status(400).json({ message: firstError?.message || 'Validation failed' });
+      }
       if (error instanceof Error && error.message.includes('validation')) {
         return res.status(400).json({ message: error.message });
       }
@@ -321,6 +326,10 @@ export function setupAuth(app: Express) {
 
     } catch (error) {
       console.error('Login error:', error);
+      if (error instanceof z.ZodError) {
+        const firstError = error.errors[0];
+        return res.status(400).json({ message: firstError?.message || 'Validation failed' });
+      }
       res.status(500).json({ message: 'Login failed' });
     }
   });
