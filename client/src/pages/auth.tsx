@@ -411,7 +411,7 @@ export default function AuthPage() {
                     <Input
                       id="register-password"
                       type="password"
-                      placeholder="Create a password (min 8 characters)"
+                      placeholder="Create a password"
                       value={registerData.password}
                       onChange={(e) => {
                         setRegisterData({ ...registerData, password: e.target.value });
@@ -421,6 +421,7 @@ export default function AuthPage() {
                       data-testid="input-register-password"
                       className={registerErrors.password ? "border-red-500" : ""}
                     />
+                    <p className="text-xs text-slate-500">Must be at least 8 characters</p>
                     {registerErrors.password && (
                       <p className="text-sm text-red-600">{registerErrors.password}</p>
                     )}
