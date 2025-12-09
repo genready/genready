@@ -57,7 +57,7 @@
   
   /* Error/Destructive: Red #B91C1C on pale red #FEF2F2 */
   --destructive: hsl(0, 84%, 42%);
-  --destructive-foreground: hsl(0, 84%, 42%);
+  --destructive-foreground: hsl(0, 0%, 100%);
   --destructive-bg: hsl(0, 86%, 97%);
   
   /* Corner Radius: Slightly rounded (6-8px) */
@@ -116,7 +116,7 @@
   --warning-bg: hsl(32, 95%, 15%);
   
   --destructive: hsl(0, 84%, 60%);
-  --destructive-foreground: hsl(0, 84%, 60%);
+  --destructive-foreground: hsl(0, 0%, 100%);
   --destructive-bg: hsl(0, 84%, 15%);
   
   --radius: 0.5rem;
