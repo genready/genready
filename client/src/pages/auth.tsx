@@ -421,7 +421,9 @@ export default function AuthPage() {
                       data-testid="input-register-password"
                       className={registerErrors.password ? "border-red-500" : ""}
                     />
-                    <p className="text-xs text-slate-500">Must be at least 8 characters</p>
+                    <p className="text-xs text-slate-500">
+                      8+ chars with uppercase, lowercase, number & special character. No common passwords, sequences, or repeats.
+                    </p>
                     {registerErrors.password && (
                       <p className="text-sm text-red-600">{registerErrors.password}</p>
                     )}
