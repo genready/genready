@@ -103,9 +103,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     enableDeepValidation: true
   }));
   
-  // Serve static files from uploads directory
+  // Ensure uploads directories exist at startup
   const uploadsPath = path.join(process.cwd(), 'attached_assets', 'uploads');
-  app.use('/attached_assets/uploads', express.static(uploadsPath));
+  const avatarsPath = path.join(uploadsPath, 'avatars');
+  await fs.mkdir(uploadsPath, { recursive: true });
+  await fs.mkdir(avatarsPath, { recursive: true });
+  
+  // Serve static files from uploads directory with proper cache headers
+  app.use('/attached_assets/uploads', express.static(uploadsPath, {
+    maxAge: '1h',
+    etag: true,
+    lastModified: true,
+    setHeaders: (res, filePath) => {
+      // Set proper content type for images
+      if (filePath.endsWith('.png')) {
+        res.setHeader('Content-Type', 'image/png');
+      } else if (filePath.endsWith('.jpg') || filePath.endsWith('.jpeg')) {
+        res.setHeader('Content-Type', 'image/jpeg');
+      } else if (filePath.endsWith('.gif')) {
+        res.setHeader('Content-Type', 'image/gif');
+      } else if (filePath.endsWith('.webp')) {
+        res.setHeader('Content-Type', 'image/webp');
+      }
+    }
+  }));
   
   // Setup authentication
   setupAuth(app);
@@ -577,7 +598,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const filePath = path.join(uploadsDir, req.file.filename);
         await fs.writeFile(filePath, req.file.buffer);
 
-        const logoUrl = `/attached_assets/uploads/${req.file.filename}`;
+        // Add timestamp for cache-busting
+        const logoUrl = `/attached_assets/uploads/${req.file.filename}?t=${Date.now()}`;
 
         await storage.upsertAppSetting({
           id: 'logo_url',
@@ -788,7 +810,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const filePath = path.join(uploadsDir, req.file.filename);
         await fs.writeFile(filePath, req.file.buffer);
 
-        const avatarUrl = `/attached_assets/uploads/avatars/${req.file.filename}`;
+        // Add timestamp for cache-busting
+        const avatarUrl = `/attached_assets/uploads/avatars/${req.file.filename}?t=${Date.now()}`;
 
         // Update user avatar
         const updatedUser = await storage.updateUser(authReq.user!.id, { avatar: avatarUrl });
