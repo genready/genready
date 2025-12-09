@@ -103,8 +103,6 @@ export const emailValidator = z.string()
 export const passwordValidator = z.string()
   .min(VALIDATION_LIMITS.MIN_PASSWORD, `Password must be at least ${VALIDATION_LIMITS.MIN_PASSWORD} characters`)
   .max(VALIDATION_LIMITS.MAX_PASSWORD, `Password cannot exceed ${VALIDATION_LIMITS.MAX_PASSWORD} characters`)
-  .refine((password) => /[A-Z]/.test(password), 'Password must contain at least one uppercase letter')
-  .refine((password) => /[a-z]/.test(password), 'Password must contain at least one lowercase letter')
   .refine((password) => /[0-9]/.test(password), 'Password must contain at least one number')
   .refine((password) => /[^A-Za-z0-9]/.test(password), 'Password must contain at least one special character')
   .refine((password) => {
