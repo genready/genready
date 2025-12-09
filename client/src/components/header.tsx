@@ -18,7 +18,7 @@ export function Header() {
   const { getContent } = useContent("global");
   const [logoError, setLogoError] = useState(false);
 
-  const { data: logoData } = useQuery<{ logoUrl: string | null }>({
+  const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
     queryKey: ['/api/logo'],
   });
 
@@ -38,13 +38,17 @@ export function Header() {
         <div className="flex items-center justify-between h-16">
           {/* Logo and Title */}
           <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
-            <img 
-              src={currentLogo} 
-              alt="Gen Ready AI" 
-              className="h-10 w-10 object-contain"
-              data-testid="img-logo"
-              onError={() => setLogoError(true)}
-            />
+            {isLogoLoading ? (
+              <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
+            ) : (
+              <img 
+                src={currentLogo} 
+                alt="Gen Ready AI" 
+                className="h-10 w-10 object-contain"
+                data-testid="img-logo"
+                onError={() => setLogoError(true)}
+              />
+            )}
             <h1 className="text-xl font-bold text-slate-900">
               {getContent("header.title", "Gen Ready")}
             </h1>
