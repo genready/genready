@@ -25,6 +25,32 @@ interface LoginData {
   turnstileToken?: string;
 }
 
+interface FieldErrors {
+  username?: string;
+  email?: string;
+  password?: string;
+  general?: string;
+}
+
+function parseErrorToField(errorMessage: string): FieldErrors {
+  const lowerError = errorMessage.toLowerCase();
+  
+  if (lowerError.includes('username') && (lowerError.includes('exists') || lowerError.includes('taken') || lowerError.includes('already'))) {
+    return { username: errorMessage };
+  }
+  if (lowerError.includes('username') || lowerError.includes('user not found') || lowerError.includes('invalid user')) {
+    return { username: errorMessage };
+  }
+  if (lowerError.includes('email') && (lowerError.includes('exists') || lowerError.includes('taken') || lowerError.includes('already') || lowerError.includes('invalid') || lowerError.includes('registered'))) {
+    return { email: errorMessage };
+  }
+  if (lowerError.includes('password') || lowerError.includes('credential') || lowerError.includes('incorrect')) {
+    return { password: errorMessage };
+  }
+  
+  return { general: errorMessage };
+}
+
 export default function AuthPage() {
   const [, setLocation] = useLocation();
   const [isLoginPage] = useRoute("/auth/login");
@@ -49,6 +75,9 @@ export default function AuthPage() {
     username: '',
     password: ''
   });
+
+  const [registerErrors, setRegisterErrors] = useState<FieldErrors>({});
+  const [loginErrors, setLoginErrors] = useState<FieldErrors>({});
 
   const [registerTurnstileToken, setRegisterTurnstileToken] = useState<string>('');
   const [loginTurnstileToken, setLoginTurnstileToken] = useState<string>('');
@@ -80,11 +109,8 @@ export default function AuthPage() {
       }
     },
     onError: (error: Error) => {
-      toast({ 
-        title: "Registration failed", 
-        description: error.message, 
-        variant: "destructive" 
-      });
+      const fieldErrors = parseErrorToField(error.message);
+      setRegisterErrors(fieldErrors);
       
       // Reset Turnstile to allow retry
       setRegisterTurnstileToken('');
@@ -117,11 +143,8 @@ export default function AuthPage() {
       }
     },
     onError: (error: Error) => {
-      toast({ 
-        title: "Login failed", 
-        description: error.message, 
-        variant: "destructive" 
-      });
+      const fieldErrors = parseErrorToField(error.message);
+      setLoginErrors(fieldErrors);
       
       // Reset Turnstile to allow retry
       setLoginTurnstileToken('');
@@ -132,11 +155,19 @@ export default function AuthPage() {
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!registerData.username || !registerData.password || !registerData.email) {
-      toast({ 
-        title: "Please fill in all fields", 
-        variant: "destructive" 
-      });
+    const errors: FieldErrors = {};
+    if (!registerData.username) {
+      errors.username = "Username is required";
+    }
+    if (!registerData.email) {
+      errors.email = "Email is required";
+    }
+    if (!registerData.password) {
+      errors.password = "Password is required";
+    }
+    
+    if (Object.keys(errors).length > 0) {
+      setRegisterErrors(errors);
       return;
     }
 
@@ -145,13 +176,11 @@ export default function AuthPage() {
     
     // Only require Turnstile token if it's properly configured AND we're not in development
     if (isTurnstileConfigured && !registerTurnstileToken && !isDevelopment) {
-      toast({ 
-        title: "Please complete the security verification", 
-        variant: "destructive" 
-      });
+      setRegisterErrors({ general: "Please complete the security verification" });
       return;
     }
     
+    setRegisterErrors({});
     // Send the actual token or undefined - never send a placeholder
     registerMutation.mutate({ ...registerData, turnstileToken: registerTurnstileToken || undefined });
   };
@@ -159,11 +188,16 @@ export default function AuthPage() {
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!loginData.username || !loginData.password) {
-      toast({ 
-        title: "Please fill in all fields", 
-        variant: "destructive" 
-      });
+    const errors: FieldErrors = {};
+    if (!loginData.username) {
+      errors.username = "Username is required";
+    }
+    if (!loginData.password) {
+      errors.password = "Password is required";
+    }
+    
+    if (Object.keys(errors).length > 0) {
+      setLoginErrors(errors);
       return;
     }
 
@@ -178,6 +212,7 @@ export default function AuthPage() {
       console.log('Attempting login without Turnstile token - server will validate based on user role');
     }
     
+    setLoginErrors({});
     // Send the actual token or undefined - never send a placeholder
     loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken || undefined });
   };
@@ -219,9 +254,16 @@ export default function AuthPage() {
                       type="text"
                       placeholder="Enter your username"
                       value={loginData.username}
-                      onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
+                      onChange={(e) => {
+                        setLoginData({ ...loginData, username: e.target.value });
+                        if (loginErrors.username) setLoginErrors({ ...loginErrors, username: undefined });
+                      }}
                       disabled={loginMutation.isPending}
+                      className={loginErrors.username ? "border-red-500" : ""}
                     />
+                    {loginErrors.username && (
+                      <p className="text-sm text-red-600">{loginErrors.username}</p>
+                    )}
                   </div>
                   
                   <div className="space-y-2">
@@ -240,11 +282,22 @@ export default function AuthPage() {
                       type="password"
                       placeholder="Enter your password"
                       value={loginData.password}
-                      onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
+                      onChange={(e) => {
+                        setLoginData({ ...loginData, password: e.target.value });
+                        if (loginErrors.password) setLoginErrors({ ...loginErrors, password: undefined });
+                      }}
                       disabled={loginMutation.isPending}
                       data-testid="input-password"
+                      className={loginErrors.password ? "border-red-500" : ""}
                     />
+                    {loginErrors.password && (
+                      <p className="text-sm text-red-600">{loginErrors.password}</p>
+                    )}
                   </div>
+                  
+                  {loginErrors.general && (
+                    <p className="text-sm text-red-600">{loginErrors.general}</p>
+                  )}
 
                   {isTurnstileConfigured && (
                     <div className="flex justify-center">
@@ -322,9 +375,16 @@ export default function AuthPage() {
                       type="text"
                       placeholder="Choose a username"
                       value={registerData.username}
-                      onChange={(e) => setRegisterData({ ...registerData, username: e.target.value })}
+                      onChange={(e) => {
+                        setRegisterData({ ...registerData, username: e.target.value });
+                        if (registerErrors.username) setRegisterErrors({ ...registerErrors, username: undefined });
+                      }}
                       disabled={registerMutation.isPending}
+                      className={registerErrors.username ? "border-red-500" : ""}
                     />
+                    {registerErrors.username && (
+                      <p className="text-sm text-red-600">{registerErrors.username}</p>
+                    )}
                   </div>
                   
                   <div className="space-y-2">
@@ -334,9 +394,16 @@ export default function AuthPage() {
                       type="email"
                       placeholder="Enter your email"
                       value={registerData.email}
-                      onChange={(e) => setRegisterData({ ...registerData, email: e.target.value })}
+                      onChange={(e) => {
+                        setRegisterData({ ...registerData, email: e.target.value });
+                        if (registerErrors.email) setRegisterErrors({ ...registerErrors, email: undefined });
+                      }}
                       disabled={registerMutation.isPending}
+                      className={registerErrors.email ? "border-red-500" : ""}
                     />
+                    {registerErrors.email && (
+                      <p className="text-sm text-red-600">{registerErrors.email}</p>
+                    )}
                   </div>
                   
                   <div className="space-y-2">
@@ -346,11 +413,22 @@ export default function AuthPage() {
                       type="password"
                       placeholder="Create a password (min 8 characters)"
                       value={registerData.password}
-                      onChange={(e) => setRegisterData({ ...registerData, password: e.target.value })}
+                      onChange={(e) => {
+                        setRegisterData({ ...registerData, password: e.target.value });
+                        if (registerErrors.password) setRegisterErrors({ ...registerErrors, password: undefined });
+                      }}
                       disabled={registerMutation.isPending}
                       data-testid="input-register-password"
+                      className={registerErrors.password ? "border-red-500" : ""}
                     />
+                    {registerErrors.password && (
+                      <p className="text-sm text-red-600">{registerErrors.password}</p>
+                    )}
                   </div>
+                  
+                  {registerErrors.general && (
+                    <p className="text-sm text-red-600">{registerErrors.general}</p>
+                  )}
 
                   {isTurnstileConfigured && (
                     <div className="flex justify-center">
