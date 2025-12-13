@@ -33,17 +33,17 @@ const metricStatusConfig: Record<MetricStatus, { className: string; label: strin
   },
 };
 
-const crawlabilityStatusConfig: Record<CrawlabilityStatus, { variant: "default" | "secondary" | "destructive"; label: string }> = {
+const crawlabilityStatusConfig: Record<CrawlabilityStatus, { className: string; label: string }> = {
   Pass: {
-    variant: "default",
+    className: "bg-green-50 text-green-600",
     label: "Pass",
   },
   Warn: {
-    variant: "secondary",
+    className: "bg-amber-100 text-amber-700",
     label: "Warn",
   },
   Fail: {
-    variant: "destructive",
+    className: "bg-red-100 text-red-700",
     label: "Fail",
   },
 };
@@ -74,8 +74,8 @@ export function StatusBadge({ status, className, "data-testid": testId }: Status
     const config = crawlabilityStatusConfig[status];
     return (
       <Badge
-        variant={config.variant}
-        className={className}
+        variant="secondary"
+        className={cn("text-xs", config.className, className)}
         data-testid={testId}
       >
         {config.label}
