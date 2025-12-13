@@ -1,6 +1,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Shield, FileText, Map, Code2, CheckCircle, AlertTriangle, XCircle, Brain } from "lucide-react";
 import { SchemaRecommendationDisplay } from "./schema-recommendation-display";
 
@@ -55,28 +56,6 @@ function getStatusIcon(status: 'Pass' | 'Warn' | 'Fail') {
   }
 }
 
-function getStatusColor(status: 'Pass' | 'Warn' | 'Fail') {
-  switch (status) {
-    case 'Pass':
-      return 'emerald';
-    case 'Warn':
-      return 'amber';
-    case 'Fail':
-      return 'red';
-  }
-}
-
-function getStatusVariant(status: 'Pass' | 'Warn' | 'Fail') {
-  switch (status) {
-    case 'Pass':
-      return 'default';
-    case 'Warn':
-      return 'secondary';
-    case 'Fail':
-      return 'destructive';
-  }
-}
-
 
 export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
   const report = data; // Alias for easier access, matching the change snippet
@@ -115,9 +94,7 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
               <div className="flex items-center space-x-2 mb-1">
                 <Shield className="w-4 h-4 text-slate-500" />
                 <span className="font-medium text-slate-900">HTTPS Security</span>
-                <Badge variant={getStatusVariant(report.httpsAnalysis.status)}>
-                  {report.httpsAnalysis.status}
-                </Badge>
+                <StatusBadge status={report.httpsAnalysis.status} />
               </div>
               <p className="text-sm text-slate-600 mb-2">{report.httpsAnalysis.message}</p>
               {report.httpsAnalysis.recommendation && (
@@ -139,9 +116,7 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
               <div className="flex items-center gap-2 mb-1">
                 <FileText className="w-4 h-4 text-gray-600" />
                 <h3 className="text-sm font-semibold text-gray-900">robots.txt</h3>
-                <Badge variant={getStatusVariant(report.robotsAnalysis.status)}>
-                  {report.robotsAnalysis.status}
-                </Badge>
+                <StatusBadge status={report.robotsAnalysis.status} />
               </div>
               <p className="text-sm text-gray-700 mb-2">{report.robotsAnalysis.message}</p>
               {report.robotsAnalysis.recommendation && (
@@ -168,9 +143,7 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
               <div className="flex items-center gap-2 mb-1">
                 <Brain className="w-4 h-4 text-gray-600" />
                 <h3 className="text-sm font-semibold text-gray-900">llm.txt</h3>
-                <Badge variant={getStatusVariant(report.llmTxtAnalysis.status)}>
-                  {report.llmTxtAnalysis.status}
-                </Badge>
+                <StatusBadge status={report.llmTxtAnalysis.status} />
               </div>
               <p className="text-sm text-gray-700 mb-2">{report.llmTxtAnalysis.message}</p>
               {report.llmTxtAnalysis.recommendation && (
@@ -195,9 +168,7 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
               <div className="flex items-center space-x-2 mb-1">
                 <Map className="w-4 h-4 text-slate-500" />
                 <span className="font-medium text-slate-900">XML Sitemap</span>
-                <Badge variant={getStatusVariant(report.sitemapAnalysis.status)}>
-                  {report.sitemapAnalysis.status}
-                </Badge>
+                <StatusBadge status={report.sitemapAnalysis.status} />
               </div>
               <p className="text-sm text-slate-600 mb-2">{report.sitemapAnalysis.message}</p>
 
@@ -227,9 +198,7 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
               <div className="flex items-center space-x-2 mb-1">
                 <Code2 className="w-4 h-4 text-slate-500" />
                 <span className="font-medium text-slate-900">Schema Markup</span>
-                <Badge variant={getStatusVariant(report.schemaAnalysis.status)}>
-                  {report.schemaAnalysis.status}
-                </Badge>
+                <StatusBadge status={report.schemaAnalysis.status} />
               </div>
               <p className="text-sm text-slate-600 mb-2">{report.schemaAnalysis.message}</p>
 

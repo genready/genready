@@ -13,7 +13,7 @@ import { StatisticsDisplay } from "@/components/statistics-display";
 import { ToneAnalysisDisplay } from "@/components/tone-analysis-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge, MetricStatus } from "@/components/status-badge";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { CircularProgress } from "@/components/ui/circular-progress";
@@ -1020,35 +1020,10 @@ export default function Report() {
                         <h4 className={`text-sm sm:text-base font-medium ${isExcluded ? 'text-slate-500' : 'text-slate-900'}`}>
                           {metric.name}
                         </h4>
-                        <Badge
-                          variant="secondary"
-                          className={`text-xs ${
-                            isExcluded
-                              ? "bg-gray-100 text-gray-500"
-                              : feedback?.status === "excellent"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : feedback?.status === "good"
-                                ? "bg-green-100 text-green-700"
-                                : feedback?.status === "warning"
-                                  ? "bg-amber-100 text-amber-700"
-                                  : feedback?.status === "critical"
-                                    ? "bg-red-100 text-red-700"
-                                    : "bg-amber-100 text-amber-700"
-                          }`}
+                        <StatusBadge
+                          status={isExcluded ? "excluded" : (feedback?.status as MetricStatus) || "warning"}
                           data-testid={`badge-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
-                        >
-                          {isExcluded
-                            ? "N/A - Homepage"
-                            : feedback?.status === "excellent"
-                            ? "Excellent"
-                            : feedback?.status === "good"
-                              ? "Good"
-                              : feedback?.status === "warning"
-                                ? "Needs Work"
-                                : feedback?.status === "critical"
-                                  ? "Critical"
-                                  : "Needs Work"}
-                        </Badge>
+                        />
                       </div>
 
                       {/* Right side: Progress bar + Score */}
