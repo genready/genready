@@ -5,61 +5,61 @@
 :root {
   /* Page Background: Cool light grey #F8F9FA */
   --background: hsl(210, 17%, 97.6%);
-  
+
   /* Primary Text: Slate Grey #334155 */
   --foreground: hsl(215, 25%, 27%);
-  
+
   /* Muted Backgrounds and Secondary Text */
   --muted: hsl(210, 17%, 95%);
   --muted-foreground: hsl(215, 16%, 47%);
-  
+
   /* Card/Container: Pure White #FFFFFF */
   --card: hsl(0, 0%, 100%);
   --card-foreground: hsl(215, 25%, 27%);
-  
+
   /* Popover: Pure White */
   --popover: hsl(0, 0%, 100%);
   --popover-foreground: hsl(215, 25%, 27%);
-  
+
   /* Primary Action Buttons: Dark Navy/Slate #0F172A */
   --primary: hsl(222, 47%, 11%);
   --primary-foreground: hsl(0, 0%, 100%);
-  
+
   /* Secondary: Light grey for subtle backgrounds */
   --secondary: hsl(210, 17%, 95%);
   --secondary-foreground: hsl(215, 25%, 27%);
-  
+
   /* Accent: Same as secondary for consistency */
   --accent: hsl(210, 17%, 95%);
   --accent-foreground: hsl(215, 25%, 27%);
-  
+
   /* Links: Standard Web Blue #0369A1 */
   --link: hsl(199, 89%, 32%);
   --link-hover: hsl(199, 89%, 40%);
-  
+
   /* Borders: Thin grey #CBD5E1 */
   --border: hsl(214, 32%, 86%);
   --input: hsl(214, 32%, 86%);
-  
+
   /* Focus Ring: Link Blue for active states */
   --ring: hsl(199, 89%, 32%);
-  
+
   /* Status Colors */
   /* Success: Green text #047857 on pale green background #ECFDF5 */
   --success: hsl(158, 94%, 24%);
   --success-foreground: hsl(158, 94%, 24%);
   --success-bg: hsl(152, 81%, 96%);
-  
+
   /* Warning: Dark Orange #B45309 on pale yellow #FFFBEB */
   --warning: hsl(32, 95%, 38%);
   --warning-foreground: hsl(32, 95%, 38%);
   --warning-bg: hsl(48, 100%, 96%);
-  
+
   /* Error/Destructive: Red #B91C1C on pale red #FEF2F2 */
   --destructive: hsl(0, 84%, 42%);
   --destructive-foreground: hsl(0, 0%, 100%);
   --destructive-bg: hsl(0, 86%, 97%);
-  
+
   /* Corner Radius: Slightly rounded (6-8px) */
   --radius: 0.5rem;
 }
@@ -67,58 +67,58 @@
 .dark {
   /* Dark Page Background: Very dark slate */
   --background: hsl(222, 47%, 11%);
-  
+
   /* Dark Text: Light grey for readability */
   --foreground: hsl(0, 0%, 98%);
-  
+
   /* Dark Muted Backgrounds and Text */
   --muted: hsl(217, 33%, 20%);
   --muted-foreground: hsl(215, 16%, 65%);
-  
+
   /* Dark Card: Slightly lighter than background */
   --card: hsl(217, 33%, 17%);
   --card-foreground: hsl(0, 0%, 98%);
-  
+
   /* Dark Popover */
   --popover: hsl(217, 33%, 17%);
   --popover-foreground: hsl(0, 0%, 98%);
-  
+
   /* Dark Primary: Brighter blue for visibility */
   --primary: hsl(199, 89%, 48%);
   --primary-foreground: hsl(0, 0%, 100%);
-  
+
   /* Dark Secondary */
   --secondary: hsl(217, 33%, 20%);
   --secondary-foreground: hsl(0, 0%, 98%);
-  
+
   /* Dark Accent */
   --accent: hsl(217, 33%, 20%);
   --accent-foreground: hsl(0, 0%, 98%);
-  
+
   /* Dark Links */
   --link: hsl(199, 89%, 58%);
   --link-hover: hsl(199, 89%, 68%);
-  
+
   /* Dark Borders */
   --border: hsl(217, 33%, 25%);
   --input: hsl(217, 33%, 25%);
-  
+
   /* Dark Ring */
   --ring: hsl(199, 89%, 58%);
-  
+
   /* Dark Status Colors */
   --success: hsl(158, 64%, 52%);
   --success-foreground: hsl(158, 64%, 52%);
   --success-bg: hsl(158, 64%, 15%);
-  
+
   --warning: hsl(32, 95%, 60%);
   --warning-foreground: hsl(32, 95%, 60%);
   --warning-bg: hsl(32, 95%, 15%);
-  
+
   --destructive: hsl(0, 84%, 60%);
   --destructive-foreground: hsl(0, 0%, 100%);
   --destructive-bg: hsl(0, 84%, 15%);
-  
+
   --radius: 0.5rem;
 }
 
@@ -127,7 +127,9 @@
     @apply border-border;
   }
 
-  html, body, #root {
+  html,
+  body,
+  #root {
     height: 100%;
   }
 
@@ -146,7 +148,9 @@
     text-decoration: underline;
   }
 
-  input:focus, textarea:focus, select:focus {
+  input:focus,
+  textarea:focus,
+  select:focus {
     outline: none;
     border-color: var(--ring);
     box-shadow: 0 0 0 2px rgba(3, 105, 161, 0.1);
