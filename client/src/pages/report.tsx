@@ -1497,15 +1497,27 @@ export default function Report() {
                   {/* Content Views with Tabs */}
                   {report.readabilityMarkdown ? (
                     <Tabs defaultValue="formatted" className="w-full">
-                      <TabsList className="mb-4" data-testid="content-view-tabs">
-                        <TabsTrigger value="formatted" data-testid="tab-formatted-content">
+                      <TabsList className="mb-4 bg-slate-200" data-testid="content-view-tabs">
+                        <TabsTrigger 
+                          value="formatted" 
+                          data-testid="tab-formatted-content"
+                          className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
+                        >
                           Formatted Content
                         </TabsTrigger>
-                        <TabsTrigger value="markdown" data-testid="tab-raw-markdown">
+                        <TabsTrigger 
+                          value="markdown" 
+                          data-testid="tab-raw-markdown"
+                          className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
+                        >
                           Raw Markdown
                         </TabsTrigger>
                         {report.cleanedHtml && (
-                          <TabsTrigger value="html" data-testid="tab-clean-html">
+                          <TabsTrigger 
+                            value="html" 
+                            data-testid="tab-clean-html"
+                            className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
+                          >
                             Clean HTML
                           </TabsTrigger>
                         )}
