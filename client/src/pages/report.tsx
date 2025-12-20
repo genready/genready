@@ -687,16 +687,6 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
               <Button
                 variant="outline"
                 size="sm"
-                onClick={handleViewInBrowser}
-                className="flex items-center gap-1.5"
-                data-testid="button-view-html"
-              >
-                <ExternalLink className="h-4 w-4" />
-                View in Browser
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
                 onClick={handleCopy}
                 className="flex items-center gap-1.5"
                 data-testid="button-copy-html"
@@ -712,6 +702,16 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
                     Copy
                   </>
                 )}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleViewInBrowser}
+                className="flex items-center gap-1.5"
+                data-testid="button-view-html"
+              >
+                <ExternalLink className="h-4 w-4" />
+                View in Browser
               </Button>
             </div>
             <p className="text-xs sm:text-sm text-slate-600">
