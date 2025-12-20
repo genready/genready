@@ -24,6 +24,8 @@ import {
   User,
   Shield,
   Home,
+  Copy,
+  Check,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -487,6 +489,220 @@ const getReadinessDescription = (
   if (score >= 40) return { text: "Poor", color: "text-orange-600" };
   return { text: "Fail", color: "text-red-600" };
 };
+
+function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMarkdown: string; cleanedHtml?: string | null }) {
+  const [activeTab, setActiveTab] = useState<string>("formatted");
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    let textToCopy = "";
+    if (activeTab === "formatted") {
+      // Strip markdown syntax for plain text copy
+      textToCopy = readabilityMarkdown
+        .replace(/^#{1,6}\s+/gm, "")  // Remove headers
+        .replace(/\*\*(.+?)\*\*/g, "$1")  // Remove bold
+        .replace(/\*(.+?)\*/g, "$1")  // Remove italic
+        .replace(/\[(.+?)\]\(.+?\)/g, "$1")  // Remove links, keep text
+        .replace(/^>\s+/gm, "")  // Remove blockquotes
+        .replace(/^[\*\-]\s+/gm, "")  // Remove list markers
+        .replace(/^\d+\.\s+/gm, "")  // Remove numbered list markers
+        .replace(/`(.+?)`/g, "$1")  // Remove inline code
+        .replace(/```[\s\S]*?```/g, "")  // Remove code blocks
+        .trim();
+    } else if (activeTab === "markdown") {
+      textToCopy = readabilityMarkdown || "";
+    } else if (activeTab === "html") {
+      textToCopy = cleanedHtml || "";
+    }
+    
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy:", err);
+    }
+  };
+
+  return (
+    <Tabs defaultValue="formatted" className="w-full" onValueChange={setActiveTab}>
+      <TabsList className="mb-4 bg-slate-200" data-testid="content-view-tabs">
+        <TabsTrigger 
+          value="formatted" 
+          data-testid="tab-formatted-content"
+          className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
+        >
+          Formatted Content
+        </TabsTrigger>
+        <TabsTrigger 
+          value="markdown" 
+          data-testid="tab-raw-markdown"
+          className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
+        >
+          Raw Markdown
+        </TabsTrigger>
+        {cleanedHtml && (
+          <TabsTrigger 
+            value="html" 
+            data-testid="tab-clean-html"
+            className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
+          >
+            Clean HTML
+          </TabsTrigger>
+        )}
+      </TabsList>
+
+      <TabsContent value="formatted" className="mt-0">
+        <div className="bg-white border rounded-lg h-96 overflow-y-auto p-4">
+          <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic">
+            <div
+              dangerouslySetInnerHTML={{
+                __html: readabilityMarkdown
+                  .replace(
+                    /^# (.+)$/gm,
+                    '<h1 class="text-2xl font-bold mb-4">$1</h1>',
+                  )
+                  .replace(
+                    /^## (.+)$/gm,
+                    '<h2 class="text-xl font-semibold mb-3">$1</h2>',
+                  )
+                  .replace(
+                    /^### (.+)$/gm,
+                    '<h3 class="text-lg font-medium mb-2">$1</h3>',
+                  )
+                  .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
+                  .replace(
+                    /^\*\*(.+?)\*\*/gm,
+                    "<strong>$1</strong>",
+                  )
+                  .replace(/^\*(.+?)\*/gm, "<em>$1</em>")
+                  .replace(/^\* (.+)$/gm, "<li>$1</li>")
+                  .replace(
+                    /^(\d+)\. (.+)$/gm,
+                    "<li>$1. $2</li>",
+                  )
+                  .replace(
+                    /\[(.+?)\]\((.+?)\)/g,
+                    '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>',
+                  )
+                  .replace(
+                    /^> (.+)$/gm,
+                    '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>',
+                  )
+                  .replace(
+                    /\n\n/g,
+                    '</p><p className="text-slate-700 leading-relaxed mb-3">',
+                  )
+                  .replace(
+                    /^(?!<[h|l|b|u|o])(.+)$/gm,
+                    '<p className="text-slate-700 leading-relaxed mb-3">$1</p>',
+                  )
+                  .replace(/<p><\/p>/g, "")
+                  .replace(/<p>(<h[1-6]>)/g, "$1")
+                  .replace(/(<\/h[1-6]>)<\/p>/g, "$1")
+                  .replace(/<p>(<li>)/g, "<ul><li>$1")
+                  .replace(/(<\/li>)<\/p>/g, "$1</ul>")
+                  .replace(/<\/ul><ul>/g, "")
+                  .replace(/<p>(<blockquote>)/g, "$1")
+                  .replace(/(<\/blockquote>)<\/p>/g, "$1"),
+              }}
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-between mt-3">
+          <p className="text-xs sm:text-sm text-slate-600">
+            Markdown formatting applied • Structured content view
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopy}
+            className="flex items-center gap-1.5"
+            data-testid="button-copy-content"
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4 text-green-600" />
+                <span className="text-green-600">Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4" />
+                Copy
+              </>
+            )}
+          </Button>
+        </div>
+      </TabsContent>
+
+      <TabsContent value="markdown" className="mt-0">
+        <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4">
+          <pre className="text-sm text-slate-800 whitespace-pre-wrap font-mono">
+            {readabilityMarkdown}
+          </pre>
+        </div>
+        <div className="flex items-center justify-between mt-3">
+          <p className="text-xs sm:text-sm text-slate-600">
+            Raw markdown source • Copy-friendly format
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopy}
+            className="flex items-center gap-1.5"
+            data-testid="button-copy-markdown"
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4 text-green-600" />
+                <span className="text-green-600">Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4" />
+                Copy
+              </>
+            )}
+          </Button>
+        </div>
+      </TabsContent>
+
+      {cleanedHtml && (
+        <TabsContent value="html" className="mt-0">
+          <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4">
+            <pre className="text-sm text-slate-800 whitespace-pre-wrap font-mono">
+              {cleanedHtml}
+            </pre>
+          </div>
+          <div className="flex items-center justify-between mt-3">
+            <p className="text-xs sm:text-sm text-slate-600">
+              Cleaned HTML source • Semantic structure preserved
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCopy}
+              className="flex items-center gap-1.5"
+              data-testid="button-copy-html"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-green-600" />
+                  <span className="text-green-600">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </TabsContent>
+      )}
+    </Tabs>
+  );
+}
 
 export default function Report() {
   const { jobId } = useParams();
@@ -1496,119 +1712,10 @@ export default function Report() {
 
                   {/* Content Views with Tabs */}
                   {report.readabilityMarkdown ? (
-                    <Tabs defaultValue="formatted" className="w-full">
-                      <TabsList className="mb-4 bg-slate-200" data-testid="content-view-tabs">
-                        <TabsTrigger 
-                          value="formatted" 
-                          data-testid="tab-formatted-content"
-                          className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
-                        >
-                          Formatted Content
-                        </TabsTrigger>
-                        <TabsTrigger 
-                          value="markdown" 
-                          data-testid="tab-raw-markdown"
-                          className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
-                        >
-                          Raw Markdown
-                        </TabsTrigger>
-                        {report.cleanedHtml && (
-                          <TabsTrigger 
-                            value="html" 
-                            data-testid="tab-clean-html"
-                            className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
-                          >
-                            Clean HTML
-                          </TabsTrigger>
-                        )}
-                      </TabsList>
-
-                      <TabsContent value="formatted" className="mt-0">
-                        <div className="bg-white border rounded-lg h-96 overflow-y-auto p-4">
-                          <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic">
-                            <div
-                              dangerouslySetInnerHTML={{
-                                __html: report.readabilityMarkdown
-                                  .replace(
-                                    /^# (.+)$/gm,
-                                    '<h1 class="text-2xl font-bold mb-4">$1</h1>',
-                                  )
-                                  .replace(
-                                    /^## (.+)$/gm,
-                                    '<h2 class="text-xl font-semibold mb-3">$1</h2>',
-                                  )
-                                  .replace(
-                                    /^### (.+)$/gm,
-                                    '<h3 class="text-lg font-medium mb-2">$1</h3>',
-                                  )
-                                  .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
-                                  .replace(
-                                    /^\*\*(.+?)\*\*/gm,
-                                    "<strong>$1</strong>",
-                                  )
-                                  .replace(/^\*(.+?)\*/gm, "<em>$1</em>")
-                                  .replace(/^\* (.+)$/gm, "<li>$1</li>")
-                                  .replace(
-                                    /^(\d+)\. (.+)$/gm,
-                                    "<li>$1. $2</li>",
-                                  )
-                                  .replace(
-                                    /\[(.+?)\]\((.+?)\)/g,
-                                    '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>',
-                                  )
-                                  .replace(
-                                    /^> (.+)$/gm,
-                                    '<blockquote className="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>',
-                                  )
-                                  .replace(
-                                    /\n\n/g,
-                                    '</p><p className="text-slate-700 leading-relaxed mb-3">',
-                                  )
-                                  .replace(
-                                    /^(?!<[h|l|b|u|o])(.+)$/gm,
-                                    '<p className="text-slate-700 leading-relaxed mb-3">$1</p>',
-                                  )
-                                  .replace(/<p><\/p>/g, "")
-                                  .replace(/<p>(<h[1-6]>)/g, "$1")
-                                  .replace(/(<\/h[1-6]>)<\/p>/g, "$1")
-                                  .replace(/<p>(<li>)/g, "<ul><li>$1")
-                                  .replace(/(<\/li>)<\/p>/g, "$1</ul>")
-                                  .replace(/<\/ul><ul>/g, "")
-                                  .replace(/<p>(<blockquote>)/g, "$1")
-                                  .replace(/(<\/blockquote>)<\/p>/g, "$1"),
-                              }}
-                            />
-                          </div>
-                        </div>
-                        <p className="text-xs sm:text-sm text-slate-600 mt-3">
-                          Markdown formatting applied • Structured content view
-                        </p>
-                      </TabsContent>
-
-                      <TabsContent value="markdown" className="mt-0">
-                        <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4">
-                          <pre className="text-sm text-slate-800 whitespace-pre-wrap font-mono">
-                            {report.readabilityMarkdown}
-                          </pre>
-                        </div>
-                        <p className="text-xs sm:text-sm text-slate-600 mt-3">
-                          Raw markdown source • Copy-friendly format
-                        </p>
-                      </TabsContent>
-
-                      {report.cleanedHtml && (
-                        <TabsContent value="html" className="mt-0">
-                          <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4">
-                            <pre className="text-sm text-slate-800 whitespace-pre-wrap font-mono">
-                              {report.cleanedHtml}
-                            </pre>
-                          </div>
-                          <p className="text-xs sm:text-sm text-slate-600 mt-3">
-                            Cleaned HTML source • Semantic structure preserved
-                          </p>
-                        </TabsContent>
-                      )}
-                    </Tabs>
+                    <ContentViewTabs 
+                      readabilityMarkdown={report.readabilityMarkdown}
+                      cleanedHtml={report.cleanedHtml}
+                    />
                   ) : (
                     <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
                       Markdown content not available
