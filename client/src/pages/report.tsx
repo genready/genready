@@ -618,9 +618,6 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
           </div>
         </div>
         <div className="flex items-center justify-between mt-3">
-          <p className="text-xs sm:text-sm text-slate-600">
-            Markdown formatting applied • Structured content view
-          </p>
           <Button
             variant="outline"
             size="sm"
@@ -640,6 +637,9 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
               </>
             )}
           </Button>
+          <p className="text-xs sm:text-sm text-slate-600">
+            Markdown formatting applied • Structured content view
+          </p>
         </div>
       </TabsContent>
 
@@ -650,9 +650,6 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
           </pre>
         </div>
         <div className="flex items-center justify-between mt-3">
-          <p className="text-xs sm:text-sm text-slate-600">
-            Raw markdown source • Copy-friendly format
-          </p>
           <Button
             variant="outline"
             size="sm"
@@ -672,6 +669,9 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
               </>
             )}
           </Button>
+          <p className="text-xs sm:text-sm text-slate-600">
+            Raw markdown source • Copy-friendly format
+          </p>
         </div>
       </TabsContent>
 
@@ -683,9 +683,6 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
             </pre>
           </div>
           <div className="flex items-center justify-between mt-3">
-            <p className="text-xs sm:text-sm text-slate-600">
-              Cleaned HTML source • Semantic structure preserved
-            </p>
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -717,6 +714,9 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
                 )}
               </Button>
             </div>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Cleaned HTML source • Semantic structure preserved
+            </p>
           </div>
         </TabsContent>
       )}
