@@ -636,9 +636,7 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
               </>
             )}
           </Button>
-          <p className="text-xs sm:text-sm text-slate-600">
-            Markdown formatting applied • Structured content view
-          </p>
+          <p className="text-xs sm:text-sm text-slate-600">Markdown formatting applied</p>
         </div>
       </TabsContent>
       <TabsContent value="markdown" className="mt-0">
@@ -668,7 +666,7 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
             )}
           </Button>
           <p className="text-xs sm:text-sm text-slate-600">
-            Raw markdown source • Copy-friendly format
+            Raw markdown source
           </p>
         </div>
       </TabsContent>
