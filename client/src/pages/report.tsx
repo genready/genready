@@ -26,6 +26,7 @@ import {
   Home,
   Copy,
   Check,
+  ExternalLink,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
@@ -524,6 +525,13 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
     }
   };
 
+  const handleViewInBrowser = () => {
+    if (!cleanedHtml) return;
+    const blob = new Blob([cleanedHtml], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank");
+  };
+
   return (
     <Tabs defaultValue="formatted" className="w-full" onValueChange={setActiveTab}>
       <TabsList className="mb-4 bg-slate-200" data-testid="content-view-tabs">
@@ -678,25 +686,37 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
             <p className="text-xs sm:text-sm text-slate-600">
               Cleaned HTML source • Semantic structure preserved
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCopy}
-              className="flex items-center gap-1.5"
-              data-testid="button-copy-html"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 text-green-600" />
-                  <span className="text-green-600">Copied!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" />
-                  Copy
-                </>
-              )}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleViewInBrowser}
+                className="flex items-center gap-1.5"
+                data-testid="button-view-html"
+              >
+                <ExternalLink className="h-4 w-4" />
+                View in Browser
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCopy}
+                className="flex items-center gap-1.5"
+                data-testid="button-copy-html"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 text-green-600" />
+                    <span className="text-green-600">Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copy
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </TabsContent>
       )}
