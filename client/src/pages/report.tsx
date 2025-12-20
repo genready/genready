@@ -559,7 +559,6 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
           </TabsTrigger>
         )}
       </TabsList>
-
       <TabsContent value="formatted" className="mt-0">
         <div className="bg-white border rounded-lg h-96 overflow-y-auto p-4">
           <div className="prose prose-sm max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-4 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-3 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-2 prose-p:text-slate-700 prose-p:leading-relaxed prose-p:mb-3 prose-ul:text-slate-700 prose-ol:text-slate-700 prose-li:mb-1 prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-200 prose-blockquote:pl-4 prose-blockquote:text-slate-600 prose-blockquote:italic">
@@ -642,7 +641,6 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
           </p>
         </div>
       </TabsContent>
-
       <TabsContent value="markdown" className="mt-0">
         <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4">
           <pre className="text-sm text-slate-800 whitespace-pre-wrap font-mono">
@@ -674,7 +672,6 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
           </p>
         </div>
       </TabsContent>
-
       {cleanedHtml && (
         <TabsContent value="html" className="mt-0">
           <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4">
@@ -714,9 +711,7 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
                 View in Browser
               </Button>
             </div>
-            <p className="text-xs sm:text-sm text-slate-600">
-              Cleaned HTML source • Semantic structure preserved
-            </p>
+            <p className="text-xs sm:text-sm text-slate-600">Cleaned HTML source</p>
           </div>
         </TabsContent>
       )}
