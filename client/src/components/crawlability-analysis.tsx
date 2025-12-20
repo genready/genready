@@ -209,7 +209,7 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
                     {report.schemaAnalysis.detectedSchemas.map((schema, index) => (
                       <div key={index} className="flex items-center gap-1">
                         <Badge
-                          variant={schema.isValid ? "default" : "destructive"}
+                          variant={schema.isValid ? "secondary" : "destructive"}
                           className="text-xs"
                         >
                           {schema.type} {!schema.isValid && '(Invalid)'}
