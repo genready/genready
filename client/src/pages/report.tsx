@@ -48,27 +48,35 @@ const isHomepage = (url: string): boolean => {
   try {
     const parsed = new URL(url);
     const pathname = parsed.pathname.toLowerCase();
-    
+
     // Check for root path or common homepage patterns
-    if (pathname === '/' || pathname === '' || pathname === '/index.html' || 
-        pathname === '/index.htm' || pathname === '/index.php' || 
-        pathname === '/home' || pathname === '/home.html' ||
-        pathname === '/default.html' || pathname === '/default.htm' ||
-        pathname === '/main.html' || pathname === '/index') {
+    if (
+      pathname === "/" ||
+      pathname === "" ||
+      pathname === "/index.html" ||
+      pathname === "/index.htm" ||
+      pathname === "/index.php" ||
+      pathname === "/home" ||
+      pathname === "/home.html" ||
+      pathname === "/default.html" ||
+      pathname === "/default.htm" ||
+      pathname === "/main.html" ||
+      pathname === "/index"
+    ) {
       return true;
     }
-    
+
     // Check if it's just the domain with no significant path
-    const pathParts = pathname.split('/').filter(part => part.length > 0);
+    const pathParts = pathname.split("/").filter((part) => part.length > 0);
     if (pathParts.length === 0) {
       return true;
     }
-    
+
     // Check for localized homepages like /en/, /fr/, /de/
     if (pathParts.length === 1 && pathParts[0].length <= 3) {
       return true;
     }
-    
+
     return false;
   } catch {
     return false;
@@ -256,41 +264,47 @@ const contentMetrics: ContentMetric[] = [
 
 const calculateDetailedContentScore = (
   report: any,
-): { overall: number; breakdown: Record<string, number>; isHomepageOptimized: boolean } => {
+): {
+  overall: number;
+  breakdown: Record<string, number>;
+  isHomepageOptimized: boolean;
+} => {
   const breakdown: Record<string, number> = {};
   let weightedSum = 0;
   let totalWeight = 0;
-  
+
   // Determine if this is a homepage analysis
   const url = report.url || "";
   const isHomepageUrl = isHomepage(url);
-  
+
   // Filter metrics based on whether this is a homepage
-  const activeMetrics = contentMetrics.filter(metric => {
+  const activeMetrics = contentMetrics.filter((metric) => {
     if (isHomepageUrl && metric.excludeForHomepage) {
       // Skip author and recency for homepages
       return false;
     }
     return true;
   });
-  
+
   // Calculate total weight of active metrics
-  const activeTotalWeight = activeMetrics.reduce((sum, metric) => sum + metric.weight, 0);
-  
+  const activeTotalWeight = activeMetrics.reduce(
+    (sum, metric) => sum + metric.weight,
+    0,
+  );
+
   // Process active metrics and redistribute weights proportionally
   activeMetrics.forEach((metric) => {
     const score = metric.calculate(report);
     breakdown[metric.name] = score;
-    
+
     // Redistribute weight proportionally
-    const adjustedWeight = activeTotalWeight > 0 
-      ? metric.weight / activeTotalWeight 
-      : metric.weight;
-      
+    const adjustedWeight =
+      activeTotalWeight > 0 ? metric.weight / activeTotalWeight : metric.weight;
+
     weightedSum += score * adjustedWeight;
     totalWeight += adjustedWeight;
   });
-  
+
   // For excluded metrics, still show them in breakdown but with N/A indicator
   if (isHomepageUrl) {
     contentMetrics.forEach((metric) => {
@@ -491,7 +505,13 @@ const getReadinessDescription = (
   return { text: "Fail", color: "text-red-600" };
 };
 
-function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMarkdown: string; cleanedHtml?: string | null }) {
+function ContentViewTabs({
+  readabilityMarkdown,
+  cleanedHtml,
+}: {
+  readabilityMarkdown: string;
+  cleanedHtml?: string | null;
+}) {
   const [activeTab, setActiveTab] = useState<string>("formatted");
   const [copied, setCopied] = useState(false);
 
@@ -500,22 +520,22 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
     if (activeTab === "formatted") {
       // Strip markdown syntax for plain text copy
       textToCopy = readabilityMarkdown
-        .replace(/^#{1,6}\s+/gm, "")  // Remove headers
-        .replace(/\*\*(.+?)\*\*/g, "$1")  // Remove bold
-        .replace(/\*(.+?)\*/g, "$1")  // Remove italic
-        .replace(/\[(.+?)\]\(.+?\)/g, "$1")  // Remove links, keep text
-        .replace(/^>\s+/gm, "")  // Remove blockquotes
-        .replace(/^[\*\-]\s+/gm, "")  // Remove list markers
-        .replace(/^\d+\.\s+/gm, "")  // Remove numbered list markers
-        .replace(/`(.+?)`/g, "$1")  // Remove inline code
-        .replace(/```[\s\S]*?```/g, "")  // Remove code blocks
+        .replace(/^#{1,6}\s+/gm, "") // Remove headers
+        .replace(/\*\*(.+?)\*\*/g, "$1") // Remove bold
+        .replace(/\*(.+?)\*/g, "$1") // Remove italic
+        .replace(/\[(.+?)\]\(.+?\)/g, "$1") // Remove links, keep text
+        .replace(/^>\s+/gm, "") // Remove blockquotes
+        .replace(/^[\*\-]\s+/gm, "") // Remove list markers
+        .replace(/^\d+\.\s+/gm, "") // Remove numbered list markers
+        .replace(/`(.+?)`/g, "$1") // Remove inline code
+        .replace(/```[\s\S]*?```/g, "") // Remove code blocks
         .trim();
     } else if (activeTab === "markdown") {
       textToCopy = readabilityMarkdown || "";
     } else if (activeTab === "html") {
       textToCopy = cleanedHtml || "";
     }
-    
+
     try {
       await navigator.clipboard.writeText(textToCopy);
       setCopied(true);
@@ -533,25 +553,29 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
   };
 
   return (
-    <Tabs defaultValue="formatted" className="w-full" onValueChange={setActiveTab}>
+    <Tabs
+      defaultValue="formatted"
+      className="w-full"
+      onValueChange={setActiveTab}
+    >
       <TabsList className="mb-4 bg-slate-200" data-testid="content-view-tabs">
-        <TabsTrigger 
-          value="formatted" 
+        <TabsTrigger
+          value="formatted"
           data-testid="tab-formatted-content"
           className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
         >
           Formatted Content
         </TabsTrigger>
-        <TabsTrigger 
-          value="markdown" 
+        <TabsTrigger
+          value="markdown"
           data-testid="tab-raw-markdown"
           className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
         >
-          Raw Markdown
+          Markdown
         </TabsTrigger>
         {cleanedHtml && (
-          <TabsTrigger 
-            value="html" 
+          <TabsTrigger
+            value="html"
             data-testid="tab-clean-html"
             className="text-slate-700 data-[state=active]:text-slate-900 data-[state=active]:bg-white data-[state=active]:font-semibold"
           >
@@ -578,16 +602,10 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
                     '<h3 class="text-lg font-medium mb-2">$1</h3>',
                   )
                   .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
-                  .replace(
-                    /^\*\*(.+?)\*\*/gm,
-                    "<strong>$1</strong>",
-                  )
+                  .replace(/^\*\*(.+?)\*\*/gm, "<strong>$1</strong>")
                   .replace(/^\*(.+?)\*/gm, "<em>$1</em>")
                   .replace(/^\* (.+)$/gm, "<li>$1</li>")
-                  .replace(
-                    /^(\d+)\. (.+)$/gm,
-                    "<li>$1. $2</li>",
-                  )
+                  .replace(/^(\d+)\. (.+)$/gm, "<li>$1. $2</li>")
                   .replace(
                     /\[(.+?)\]\((.+?)\)/g,
                     '<a href="$2" className="text-blue-600 no-underline hover:underline">$1</a>',
@@ -632,11 +650,13 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
             ) : (
               <>
                 <Copy className="h-4 w-4" />
-                Copy
+                Copy formatted content
               </>
             )}
           </Button>
-          <p className="text-xs sm:text-sm text-slate-600">Markdown formatting applied</p>
+          <p className="text-xs sm:text-sm text-slate-600">
+            Markdown formatting applied
+          </p>
         </div>
       </TabsContent>
       <TabsContent value="markdown" className="mt-0">
@@ -661,7 +681,7 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
             ) : (
               <>
                 <Copy className="h-4 w-4" />
-                Copy
+                Copy Markdown
               </>
             )}
           </Button>
@@ -694,7 +714,7 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
                 ) : (
                   <>
                     <Copy className="h-4 w-4" />
-                    Copy
+                    Copy Clean HTML
                   </>
                 )}
               </Button>
@@ -709,7 +729,9 @@ function ContentViewTabs({ readabilityMarkdown, cleanedHtml }: { readabilityMark
                 View in Browser
               </Button>
             </div>
-            <p className="text-xs sm:text-sm text-slate-600">Cleaned HTML source</p>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Cleaned HTML source
+            </p>
           </div>
         </TabsContent>
       )}
@@ -1051,15 +1073,18 @@ export default function Report() {
             (new Date().getTime() - new Date(mostRecentDate).getTime()) /
               (1000 * 60 * 60 * 24),
           );
-          const formattedDate = new Date(mostRecentDate).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          });
-          
+          const formattedDate = new Date(mostRecentDate).toLocaleDateString(
+            "en-US",
+            {
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+            },
+          );
+
           const label = lastUpdatedDate ? "Last Updated:" : "Last Created:";
           const action = lastUpdatedDate ? "updated" : "created";
-          
+
           // 0-30 days: Fresh
           if (daysDiff <= 30) {
             return {
@@ -1067,9 +1092,10 @@ export default function Report() {
               message: `${label} ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Excellent freshness! Continue regular updates to maintain this status.",
-              impact: "Fresh content gets highest priority in AI search results.",
+              impact:
+                "Fresh content gets highest priority in AI search results.",
             };
-          } 
+          }
           // 31-90 days: Recent
           else if (daysDiff <= 90) {
             return {
@@ -1079,7 +1105,7 @@ export default function Report() {
                 "Good content freshness. Regular updates will help maintain AI visibility.",
               impact: "Recent content performs well in AI search results.",
             };
-          } 
+          }
           // 91-180 days: Fairly Recent
           else if (daysDiff <= 180) {
             return {
@@ -1089,7 +1115,7 @@ export default function Report() {
                 "Content is still relevant. Consider updating if new information is available.",
               impact: "Fairly recent content maintains good AI visibility.",
             };
-          } 
+          }
           // 181-365 days: Slightly Aged
           else if (daysDiff <= 365) {
             return {
@@ -1097,9 +1123,10 @@ export default function Report() {
               message: `${label} ${formattedDate} (${action} ${daysDiff} days ago).`,
               recommendation:
                 "Content is approaching one year old. Update soon to maintain relevance.",
-              impact: "Slightly aged content may start losing AI search priority.",
+              impact:
+                "Slightly aged content may start losing AI search priority.",
             };
-          } 
+          }
           // 1-2 years: Aging
           else if (daysDiff <= 730) {
             return {
@@ -1109,7 +1136,7 @@ export default function Report() {
                 "Content needs updating. Add current information to improve AI relevance.",
               impact: "Aging content is deprioritized by AI systems.",
             };
-          } 
+          }
           // 2+ years: Outdated
           else {
             return {
@@ -1168,225 +1195,247 @@ export default function Report() {
                 return !isExcluded;
               })
               .map((metric) => {
-              const score = contentScoreData.breakdown[metric.name] || 0;
-              const isExcluded = score === -1; // Check if metric is excluded for homepage
-              const percentage = isExcluded ? 0 : score * 10;
+                const score = contentScoreData.breakdown[metric.name] || 0;
+                const isExcluded = score === -1; // Check if metric is excluded for homepage
+                const percentage = isExcluded ? 0 : score * 10;
 
-              // Get actual counts for statistics and quotes
-              let count: number | null = null;
-              let statisticsList: any[] = [];
-              let quotesList: any[] = [];
+                // Get actual counts for statistics and quotes
+                let count: number | null = null;
+                let statisticsList: any[] = [];
+                let quotesList: any[] = [];
 
-              if (metric.name === "Statistics") {
-                try {
-                  const statsData = (report?.aiPromptResults as any)?.stats
-                    ?.result;
-                  if (statsData) {
-                    const parsed =
-                      typeof statsData === "string"
-                        ? JSON.parse(statsData)
-                        : statsData;
-                    statisticsList = Array.isArray(parsed)
-                      ? parsed
-                      : parsed.statistics || [];
-                    count = statisticsList.length;
-                  } else {
-                    // Ensure count is 0 when no stats data is available
+                if (metric.name === "Statistics") {
+                  try {
+                    const statsData = (report?.aiPromptResults as any)?.stats
+                      ?.result;
+                    if (statsData) {
+                      const parsed =
+                        typeof statsData === "string"
+                          ? JSON.parse(statsData)
+                          : statsData;
+                      statisticsList = Array.isArray(parsed)
+                        ? parsed
+                        : parsed.statistics || [];
+                      count = statisticsList.length;
+                    } else {
+                      // Ensure count is 0 when no stats data is available
+                      count = 0;
+                      statisticsList = [];
+                    }
+                  } catch {
+                    // Ensure count is 0 when parsing fails
                     count = 0;
                     statisticsList = [];
                   }
-                } catch {
-                  // Ensure count is 0 when parsing fails
-                  count = 0;
-                  statisticsList = [];
-                }
-              } else if (metric.name === "Quotes") {
-                try {
-                  const quotesData = (report?.aiPromptResults as any)?.quotes
-                    ?.result;
-                  if (quotesData) {
-                    const parsed =
-                      typeof quotesData === "string"
-                        ? JSON.parse(quotesData)
-                        : quotesData;
-                    quotesList = Array.isArray(parsed)
-                      ? parsed
-                      : parsed.quotes || [];
-                    count = quotesList.length;
-                  } else {
-                    // Ensure count is 0 when no quotes data is available
+                } else if (metric.name === "Quotes") {
+                  try {
+                    const quotesData = (report?.aiPromptResults as any)?.quotes
+                      ?.result;
+                    if (quotesData) {
+                      const parsed =
+                        typeof quotesData === "string"
+                          ? JSON.parse(quotesData)
+                          : quotesData;
+                      quotesList = Array.isArray(parsed)
+                        ? parsed
+                        : parsed.quotes || [];
+                      count = quotesList.length;
+                    } else {
+                      // Ensure count is 0 when no quotes data is available
+                      count = 0;
+                      quotesList = [];
+                    }
+                  } catch {
+                    // Ensure count is 0 when parsing fails
                     count = 0;
                     quotesList = [];
                   }
-                } catch {
-                  // Ensure count is 0 when parsing fails
-                  count = 0;
-                  quotesList = [];
                 }
-              }
 
-              const feedback = isExcluded ? null : getMetricFeedback(metric.name, score, count);
+                const feedback = isExcluded
+                  ? null
+                  : getMetricFeedback(metric.name, score, count);
 
-              return (
-                <Card key={metric.name} className="overflow-hidden">
-                  <CardContent className="p-0">
-                    {/* Metric Header with Score */}
-                    <div
-                      className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 p-3 sm:p-4 ${isExcluded ? 'bg-gray-50' : 'bg-white'}`}
-                      data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
-                    >
-                      {/* Left side: Name + Status Badge */}
-                      <div className="flex items-center gap-2 sm:gap-3">
-                        <h4 className={`text-sm sm:text-base font-medium ${isExcluded ? 'text-slate-500' : 'text-slate-900'}`}>
-                          {metric.name}
-                        </h4>
-                        <StatusBadge
-                          status={isExcluded ? "excluded" : (feedback?.status as MetricStatus) || "warning"}
-                          data-testid={`badge-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
-                        />
-                      </div>
+                return (
+                  <Card key={metric.name} className="overflow-hidden">
+                    <CardContent className="p-0">
+                      {/* Metric Header with Score */}
+                      <div
+                        className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 p-3 sm:p-4 ${isExcluded ? "bg-gray-50" : "bg-white"}`}
+                        data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                      >
+                        {/* Left side: Name + Status Badge */}
+                        <div className="flex items-center gap-2 sm:gap-3">
+                          <h4
+                            className={`text-sm sm:text-base font-medium ${isExcluded ? "text-slate-500" : "text-slate-900"}`}
+                          >
+                            {metric.name}
+                          </h4>
+                          <StatusBadge
+                            status={
+                              isExcluded
+                                ? "excluded"
+                                : (feedback?.status as MetricStatus) ||
+                                  "warning"
+                            }
+                            data-testid={`badge-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                          />
+                        </div>
 
-                      {/* Right side: Progress bar + Score */}
-                      <div className="flex items-center gap-2 sm:gap-3">
-                        {isExcluded ? (
-                          <span className="text-xs sm:text-sm text-slate-400">
-                            Not applicable for homepage analysis
-                          </span>
-                        ) : (
-                          <>
-                            <Progress
-                              value={percentage}
-                              className="w-24 sm:w-32 h-2"
-                              data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
-                            />
-                            <span
-                              className="text-sm sm:text-base font-semibold text-slate-900 min-w-[3rem] sm:min-w-[3.5rem] text-right"
-                              data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
-                            >
-                              {score.toFixed(1)}/10
+                        {/* Right side: Progress bar + Score */}
+                        <div className="flex items-center gap-2 sm:gap-3">
+                          {isExcluded ? (
+                            <span className="text-xs sm:text-sm text-slate-400">
+                              Not applicable for homepage analysis
                             </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Details Section */}
-                    {isExcluded ? (
-                      <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-gray-50/50 border-t border-gray-100">
-                        <p className="text-xs sm:text-sm text-slate-500">
-                          {metric.name === "Author" 
-                            ? "Author information is not evaluated for homepages as they typically represent organizations rather than individual authors."
-                            : "Content recency is not evaluated for homepages as they serve as permanent landing pages that don't require frequent updates."}
-                        </p>
-                      </div>
-                    ) : feedback && (
-                      <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-slate-50/50 border-t border-slate-100">
-                        <div className="space-y-2 sm:space-y-3">
-                          {/* Current Status and Impact */}
-                          <div>
-                            <p className="text-xs sm:text-sm text-slate-700">
-                              {feedback.message} {feedback.impact}
-                            </p>
-                          </div>
-
-                          {/* Show statistics section only when statistics exist */}
-                          {metric.name === "Statistics" &&
-                            statisticsList.length > 0 && (
-                              <div className="mt-3 pt-3 border-t border-slate-200">
-                                <p className="text-sm font-medium text-slate-700 mb-2">
-                                  Found Statistics:
-                                </p>
-                                <ul className="space-y-1">
-                                  {statisticsList
-                                    .slice(0, 5)
-                                    .map((stat, idx) => {
-                                      const statText =
-                                        stat.statistic ||
-                                        stat.name ||
-                                        stat.label ||
-                                        stat.metric ||
-                                        (typeof stat === "string"
-                                          ? stat
-                                          : JSON.stringify(stat));
-                                      const contextText = stat.context || "";
-                                      return (
-                                        <li
-                                          key={idx}
-                                          className="text-sm text-slate-600 flex items-start"
-                                        >
-                                          <span className="text-blue-500 mr-2">
-                                            •
-                                          </span>
-                                          <span className="flex-1">
-                                            {contextText ? (
-                                              <span>{contextText}</span>
-                                            ) : (
-                                              <span className="font-semibold">
-                                                {statText}
-                                              </span>
-                                            )}
-                                          </span>
-                                        </li>
-                                      );
-                                    })}
-                                  {statisticsList.length > 5 && (
-                                    <li className="text-sm text-slate-500 italic">
-                                      ...and {statisticsList.length - 5} more
-                                    </li>
-                                  )}
-                                </ul>
-                              </div>
-                            )}
-
-                          {/* Show quotes section only when quotes exist */}
-                          {metric.name === "Quotes" &&
-                            quotesList.length > 0 && (
-                              <div className="mt-3 pt-3 border-t border-slate-200">
-                                <p className="text-sm font-medium text-slate-700 mb-2">
-                                  Found Quotes:
-                                </p>
-                                <ul className="space-y-2">
-                                  {quotesList.slice(0, 3).map((quote, idx) => {
-                                    const quoteText =
-                                      quote.quote ||
-                                      quote.text ||
-                                      quote.quote_text ||
-                                      quote.content ||
-                                      (typeof quote === "string" ? quote : "");
-                                    const author =
-                                      quote.author || quote.attributed_to || "";
-                                    return quoteText ? (
-                                      <li
-                                        key={idx}
-                                        className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3"
-                                      >
-                                        <p className="italic">
-                                          "{quoteText.substring(0, 100)}
-                                          {quoteText.length > 100 ? "..." : ""}"
-                                        </p>
-                                        {author && (
-                                          <p className="text-xs text-slate-500 mt-1">
-                                            — {author}
-                                          </p>
-                                        )}
-                                      </li>
-                                    ) : null;
-                                  })}
-                                  {quotesList.length > 3 && (
-                                    <li className="text-sm text-slate-500 italic">
-                                      ...and {quotesList.length - 3} more
-                                    </li>
-                                  )}
-                                </ul>
-                              </div>
-                            )}
+                          ) : (
+                            <>
+                              <Progress
+                                value={percentage}
+                                className="w-24 sm:w-32 h-2"
+                                data-testid={`progress-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                              />
+                              <span
+                                className="text-sm sm:text-base font-semibold text-slate-900 min-w-[3rem] sm:min-w-[3.5rem] text-right"
+                                data-testid={`text-score-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
+                              >
+                                {score.toFixed(1)}/10
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
+
+                      {/* Details Section */}
+                      {isExcluded ? (
+                        <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-gray-50/50 border-t border-gray-100">
+                          <p className="text-xs sm:text-sm text-slate-500">
+                            {metric.name === "Author"
+                              ? "Author information is not evaluated for homepages as they typically represent organizations rather than individual authors."
+                              : "Content recency is not evaluated for homepages as they serve as permanent landing pages that don't require frequent updates."}
+                          </p>
+                        </div>
+                      ) : (
+                        feedback && (
+                          <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-slate-50/50 border-t border-slate-100">
+                            <div className="space-y-2 sm:space-y-3">
+                              {/* Current Status and Impact */}
+                              <div>
+                                <p className="text-xs sm:text-sm text-slate-700">
+                                  {feedback.message} {feedback.impact}
+                                </p>
+                              </div>
+
+                              {/* Show statistics section only when statistics exist */}
+                              {metric.name === "Statistics" &&
+                                statisticsList.length > 0 && (
+                                  <div className="mt-3 pt-3 border-t border-slate-200">
+                                    <p className="text-sm font-medium text-slate-700 mb-2">
+                                      Found Statistics:
+                                    </p>
+                                    <ul className="space-y-1">
+                                      {statisticsList
+                                        .slice(0, 5)
+                                        .map((stat, idx) => {
+                                          const statText =
+                                            stat.statistic ||
+                                            stat.name ||
+                                            stat.label ||
+                                            stat.metric ||
+                                            (typeof stat === "string"
+                                              ? stat
+                                              : JSON.stringify(stat));
+                                          const contextText =
+                                            stat.context || "";
+                                          return (
+                                            <li
+                                              key={idx}
+                                              className="text-sm text-slate-600 flex items-start"
+                                            >
+                                              <span className="text-blue-500 mr-2">
+                                                •
+                                              </span>
+                                              <span className="flex-1">
+                                                {contextText ? (
+                                                  <span>{contextText}</span>
+                                                ) : (
+                                                  <span className="font-semibold">
+                                                    {statText}
+                                                  </span>
+                                                )}
+                                              </span>
+                                            </li>
+                                          );
+                                        })}
+                                      {statisticsList.length > 5 && (
+                                        <li className="text-sm text-slate-500 italic">
+                                          ...and {statisticsList.length - 5}{" "}
+                                          more
+                                        </li>
+                                      )}
+                                    </ul>
+                                  </div>
+                                )}
+
+                              {/* Show quotes section only when quotes exist */}
+                              {metric.name === "Quotes" &&
+                                quotesList.length > 0 && (
+                                  <div className="mt-3 pt-3 border-t border-slate-200">
+                                    <p className="text-sm font-medium text-slate-700 mb-2">
+                                      Found Quotes:
+                                    </p>
+                                    <ul className="space-y-2">
+                                      {quotesList
+                                        .slice(0, 3)
+                                        .map((quote, idx) => {
+                                          const quoteText =
+                                            quote.quote ||
+                                            quote.text ||
+                                            quote.quote_text ||
+                                            quote.content ||
+                                            (typeof quote === "string"
+                                              ? quote
+                                              : "");
+                                          const author =
+                                            quote.author ||
+                                            quote.attributed_to ||
+                                            "";
+                                          return quoteText ? (
+                                            <li
+                                              key={idx}
+                                              className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3"
+                                            >
+                                              <p className="italic">
+                                                "{quoteText.substring(0, 100)}
+                                                {quoteText.length > 100
+                                                  ? "..."
+                                                  : ""}
+                                                "
+                                              </p>
+                                              {author && (
+                                                <p className="text-xs text-slate-500 mt-1">
+                                                  — {author}
+                                                </p>
+                                              )}
+                                            </li>
+                                          ) : null;
+                                        })}
+                                      {quotesList.length > 3 && (
+                                        <li className="text-sm text-slate-500 italic">
+                                          ...and {quotesList.length - 3} more
+                                        </li>
+                                      )}
+                                    </ul>
+                                  </div>
+                                )}
+                            </div>
+                          </div>
+                        )
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
           </div>
         </CardContent>
       </Card>
@@ -1725,7 +1774,7 @@ export default function Report() {
 
                   {/* Content Views with Tabs */}
                   {report.readabilityMarkdown ? (
-                    <ContentViewTabs 
+                    <ContentViewTabs
                       readabilityMarkdown={report.readabilityMarkdown}
                       cleanedHtml={report.cleanedHtml}
                     />
