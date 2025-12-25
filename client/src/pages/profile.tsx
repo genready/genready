@@ -1,10 +1,15 @@
-import { useState, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAvatarUpload } from "@/hooks/use-avatar-upload";
+import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -12,59 +17,79 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Camera, Mail, User, Shield, Key, Loader2, Check } from "lucide-react";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Camera, Mail, User, Shield, Key, Loader2, Check, LucideIcon } from "lucide-react";
 import { SiGoogle as GoogleIcon } from "react-icons/si";
+
+interface ProfileFieldProps {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  testId: string;
+}
+
+function ProfileField({ icon: Icon, label, value, testId }: ProfileFieldProps) {
+  return (
+    <div className="space-y-2">
+      <Label className="flex items-center gap-2 text-slate-600">
+        <Icon className="h-4 w-4" />
+        {label}
+      </Label>
+      <Input
+        value={value}
+        disabled
+        className="bg-slate-50"
+        data-testid={testId}
+      />
+    </div>
+  );
+}
+
+const passwordSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .regex(/[A-Z]/, "Password must contain an uppercase letter")
+    .regex(/[a-z]/, "Password must contain a lowercase letter")
+    .regex(/[0-9]/, "Password must contain a number")
+    .regex(/[^A-Za-z0-9]/, "Password must contain a special character"),
+  confirmPassword: z.string().min(1, "Please confirm your password"),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+});
+
+type PasswordFormValues = z.infer<typeof passwordSchema>;
 
 export default function Profile() {
   const [, setLocation] = useLocation();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
-  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadAvatarMutation = useAvatarUpload();
 
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-
-  const uploadAvatarMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const formData = new FormData();
-      formData.append("image", file);
-
-      const csrfRes = await fetch('/api/csrf-token', { credentials: 'include' });
-      const { csrfToken } = await csrfRes.json();
-
-      const res = await fetch("/api/profile/avatar", {
-        method: "POST",
-        headers: {
-          "X-CSRF-Token": csrfToken,
-        },
-        body: formData,
-        credentials: "include",
-      });
-
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.message || "Failed to upload avatar");
-      }
-
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-      toast({
-        title: "Avatar updated",
-        description: "Your profile picture has been updated successfully.",
-      });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Upload failed",
-        description: error.message,
-        variant: "destructive",
-      });
+  const form = useForm<PasswordFormValues>({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: {
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
     },
   });
+
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      setLocation("/auth/login");
+    }
+  }, [authLoading, isAuthenticated, setLocation]);
 
   const changePasswordMutation = useMutation({
     mutationFn: async (data: { currentPassword: string; newPassword: string }) => {
@@ -72,9 +97,7 @@ export default function Profile() {
       return res.json();
     },
     onSuccess: () => {
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      form.reset();
       toast({
         title: "Password changed",
         description: "Your password has been updated successfully.",
@@ -96,49 +119,30 @@ export default function Profile() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        toast({
-          title: "File too large",
-          description: "Please select an image smaller than 5MB.",
-          variant: "destructive",
-        });
-        return;
-      }
       uploadAvatarMutation.mutate(file);
     }
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (newPassword !== confirmPassword) {
-      toast({
-        title: "Passwords don't match",
-        description: "Please make sure your new passwords match.",
-        variant: "destructive",
-      });
-      return;
-    }
-
+  const onPasswordSubmit = (values: PasswordFormValues) => {
     changePasswordMutation.mutate({
-      currentPassword,
-      newPassword,
+      currentPassword: values.currentPassword,
+      newPassword: values.newPassword,
     });
   };
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-slate-50 flex flex-col">
         <Header />
-        <div className="flex items-center justify-center h-[calc(100vh-64px)]">
+        <div className="flex items-center justify-center flex-1">
           <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
         </div>
+        <Footer />
       </div>
     );
   }
 
   if (!isAuthenticated) {
-    setLocation("/auth/login");
     return null;
   }
 
@@ -147,9 +151,9 @@ export default function Profile() {
   const accountType = user?.googleId ? "Google Account" : "Email & Password";
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
-      <main className="max-w-3xl mx-auto px-4 py-8">
+      <main className="max-w-3xl mx-auto px-4 py-8 flex-1 w-full">
         <h1 className="text-2xl font-bold text-slate-900 mb-6" data-testid="text-profile-title">
           Profile Settings
         </h1>
@@ -217,32 +221,18 @@ export default function Profile() {
               <Separator />
 
               <div className="grid gap-4">
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-slate-600">
-                    <User className="h-4 w-4" />
-                    Username
-                  </Label>
-                  <Input
-                    value={user?.username || user?.name || ""}
-                    disabled
-                    className="bg-slate-50"
-                    data-testid="input-username"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2 text-slate-600">
-                    <Mail className="h-4 w-4" />
-                    Email Address
-                  </Label>
-                  <Input
-                    value={user?.email || ""}
-                    disabled
-                    className="bg-slate-50"
-                    data-testid="input-email"
-                  />
-                </div>
-
+                <ProfileField
+                  icon={User}
+                  label="Username"
+                  value={user?.username || user?.name || ""}
+                  testId="input-username"
+                />
+                <ProfileField
+                  icon={Mail}
+                  label="Email Address"
+                  value={user?.email || ""}
+                  testId="input-email"
+                />
                 <div className="space-y-2">
                   <Label className="flex items-center gap-2 text-slate-600">
                     <Shield className="h-4 w-4" />
@@ -267,67 +257,87 @@ export default function Profile() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handlePasswordSubmit} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="currentPassword">Current Password</Label>
-                    <Input
-                      id="currentPassword"
-                      type="password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Enter your current password"
-                      required
-                      data-testid="input-current-password"
+                <Form {...form}>
+                  <form onSubmit={form.handleSubmit(onPasswordSubmit)} className="space-y-4">
+                    <FormField
+                      control={form.control}
+                      name="currentPassword"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Current Password</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="password"
+                              placeholder="Enter your current password"
+                              data-testid="input-current-password"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
                     />
-                  </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="newPassword">New Password</Label>
-                    <Input
-                      id="newPassword"
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Enter your new password"
-                      required
-                      data-testid="input-new-password"
+                    <FormField
+                      control={form.control}
+                      name="newPassword"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>New Password</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="password"
+                              placeholder="Enter your new password"
+                              data-testid="input-new-password"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                          <p className="text-xs text-slate-500">
+                            Must be at least 8 characters with uppercase, lowercase, number, and special character
+                          </p>
+                        </FormItem>
+                      )}
                     />
-                    <p className="text-xs text-slate-500">
-                      Must be at least 8 characters with uppercase, lowercase, number, and special character
-                    </p>
-                  </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Confirm your new password"
-                      required
-                      data-testid="input-confirm-password"
+                    <FormField
+                      control={form.control}
+                      name="confirmPassword"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Confirm New Password</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="password"
+                              placeholder="Confirm your new password"
+                              data-testid="input-confirm-password"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
                     />
-                  </div>
 
-                  <Button
-                    type="submit"
-                    disabled={changePasswordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}
-                    data-testid="button-change-password"
-                  >
-                    {changePasswordMutation.isPending ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Changing Password...
-                      </>
-                    ) : (
-                      <>
-                        <Check className="mr-2 h-4 w-4" />
-                        Change Password
-                      </>
-                    )}
-                  </Button>
-                </form>
+                    <Button
+                      type="submit"
+                      disabled={changePasswordMutation.isPending}
+                      data-testid="button-change-password"
+                    >
+                      {changePasswordMutation.isPending ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Changing Password...
+                        </>
+                      ) : (
+                        <>
+                          <Check className="mr-2 h-4 w-4" />
+                          Change Password
+                        </>
+                      )}
+                    </Button>
+                  </form>
+                </Form>
               </CardContent>
             </Card>
           )}
@@ -355,6 +365,7 @@ export default function Profile() {
           )}
         </div>
       </main>
+      <Footer />
     </div>
   );
 }
