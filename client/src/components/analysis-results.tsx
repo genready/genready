@@ -23,7 +23,7 @@ import {
 import type { AnalysisReport } from "@shared/schema";
 import { CrawlabilityAnalysis } from "./crawlability-analysis";
 import { CompactToneAnalysis } from "./compact-tone-analysis";
-import { calculateReadabilityScore, calculateToneAudienceAlignment } from "../pages/report";
+import { calculateReadabilityScore, calculateToneAudienceAlignment } from "@/lib/scoring";
 
 // Helper functions for interpreting readability scores
 function getFleschReadingEaseInterpretation(score: number): {
