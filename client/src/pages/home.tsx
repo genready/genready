@@ -6,6 +6,12 @@ import { Footer } from "@/components/footer";
 import { useToast } from "@/hooks/use-toast";
 import { analyzeUrl } from "@/lib/api";
 import { useContent } from "@/hooks/use-content";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 
 export default function Home() {
   const [, setLocation] = useLocation();
@@ -259,6 +265,220 @@ export default function Home() {
                   </p>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* FAQ Section */}
+          <div className="mt-16">
+            <h2 className="text-2xl font-bold text-slate-900 text-center mb-4">
+              Frequently Asked Questions
+            </h2>
+            <p className="text-center text-slate-600 mb-10 max-w-2xl mx-auto">
+              Everything you need to know about optimizing your website for AI search engines and getting cited in AI-generated results.
+            </p>
+
+            <div className="bg-white rounded-lg shadow-sm border border-slate-200">
+              <Accordion type="single" collapsible className="w-full">
+                <AccordionItem value="item-1" className="border-b border-slate-200 px-6" data-testid="faq-item-1">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-1">
+                    How do I get cited as a source in Perplexity or ChatGPT?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-1">
+                    <p className="mb-3" data-testid="faq-answer-intro-1">
+                      To increase your chances of being cited by AI search engines like Perplexity or ChatGPT, you need to focus on three key areas:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-1">
+                      <li><strong>Create authoritative, well-researched content</strong> — AI models prioritize sources that demonstrate expertise, include citations, statistics, and quotes from credible experts.</li>
+                      <li><strong>Ensure your site is technically accessible</strong> — Make sure AI crawlers can access your content by checking your robots.txt settings and having a proper sitemap.</li>
+                      <li><strong>Use structured data</strong> — Implement Schema.org markup so AI can easily understand the context, authorship, and topic of your content.</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-1">
+                      Our analysis tool evaluates all these factors and gives you specific recommendations to improve your citation potential.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-2" className="border-b border-slate-200 px-6" data-testid="faq-item-2">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-2">
+                    Does Schema Markup actually help AI understand my site?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-2">
+                    <p className="mb-3" data-testid="faq-answer-intro-2">
+                      Yes, Schema Markup (structured data) significantly helps AI systems understand your content. Here's why it matters:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-2">
+                      <li><strong>It provides explicit context</strong> — Schema tells AI exactly what your content is about, whether it's an article, product, recipe, FAQ, or other content type.</li>
+                      <li><strong>It identifies key entities</strong> — Author information, organization details, and publication dates help AI assess your content's credibility and freshness.</li>
+                      <li><strong>It structures relationships</strong> — AI can better understand how different pieces of information on your page relate to each other.</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-2">
+                      Our tool checks whether you have Schema Markup implemented and validates that it's correctly formatted. We'll tell you exactly which Schema types are most valuable for your content.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-3" className="border-b border-slate-200 px-6" data-testid="faq-item-3">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-3">
+                    Should I block AI bots in my robots.txt or allow them?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-3">
+                    <p className="mb-3" data-testid="faq-answer-intro-3">
+                      This depends on your goals. If you want your content to appear in AI search results and be cited by tools like ChatGPT and Perplexity, you should <strong>allow</strong> AI crawlers.
+                    </p>
+                    <p className="mb-3" data-testid="faq-answer-subheading-3">
+                      Common AI crawler user-agents include:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-1 mb-3" data-testid="faq-answer-list-3">
+                      <li>GPTBot (OpenAI/ChatGPT)</li>
+                      <li>PerplexityBot (Perplexity AI)</li>
+                      <li>ClaudeBot (Anthropic)</li>
+                      <li>Google-Extended (Google AI)</li>
+                    </ul>
+                    <p data-testid="faq-answer-summary-3">
+                      Our analysis checks your robots.txt file and tells you exactly which AI crawlers are currently allowed or blocked. If you're blocking bots unintentionally, we'll flag it and show you how to fix it.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-4" className="border-b border-slate-200 px-6" data-testid="faq-item-4">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-4">
+                    How do I track my "ranking" in AI search results?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-4">
+                    <p className="mb-3" data-testid="faq-answer-intro-4">
+                      Unlike traditional search engines, AI search doesn't work on a fixed ranking system. Instead, AI models decide which sources to cite based on the context of each query. This makes tracking more nuanced.
+                    </p>
+                    <p className="mb-3" data-testid="faq-answer-subheading-4">
+                      Here's what you can do:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-4">
+                      <li><strong>Monitor referral traffic</strong> — Check your analytics for traffic from domains like perplexity.ai, chatgpt.com, and other AI platforms.</li>
+                      <li><strong>Test specific queries</strong> — Regularly ask AI tools questions related to your expertise and see if your site gets cited.</li>
+                      <li><strong>Track your AI readiness score</strong> — Use our tool periodically to monitor improvements in your technical setup and content quality.</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-4">
+                      Focus on creating the best possible content rather than chasing a specific "rank" — AI will naturally cite you more as your authority grows.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-5" className="border-b border-slate-200 px-6" data-testid="faq-item-5">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-5">
+                    I can't measure this in Google Analytics easily. How do I know it's working?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-5">
+                    <p className="mb-3" data-testid="faq-answer-intro-5">
+                      You're right — traditional analytics tools weren't designed for AI search. Here are practical ways to measure your AI visibility:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-5">
+                      <li><strong>Check referral sources</strong> — In Google Analytics, look for traffic from perplexity.ai, chatgpt.com, claude.ai, and similar domains under Acquisition → Referrals.</li>
+                      <li><strong>Monitor "zero-click" brand searches</strong> — If people mention finding you through AI, track increases in direct brand searches.</li>
+                      <li><strong>Use our analysis tool regularly</strong> — Run your pages through our analyzer every few weeks to track improvements in your AI readiness score.</li>
+                      <li><strong>Test manually</strong> — Periodically ask AI tools questions in your area of expertise and check if you're being cited.</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-5">
+                      While it's harder to track than traditional SEO, consistent improvements in your technical setup and content quality will lead to more AI citations over time.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-6" className="border-b border-slate-200 px-6" data-testid="faq-item-6">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-6">
+                    How are the results analyzed?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-6">
+                    <p className="mb-3" data-testid="faq-answer-intro-6">
+                      Our analysis combines automated technical checks with AI-powered content evaluation:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-6">
+                      <li><strong>Technical analysis</strong> — We scan your robots.txt, sitemap, Schema markup, meta tags, and page structure to assess accessibility for AI crawlers.</li>
+                      <li><strong>Content evaluation</strong> — AI models analyze your content for clarity, depth, statistics, quotes, authorship signals, and overall quality.</li>
+                      <li><strong>Authority assessment</strong> — We look for trust signals like author credentials, publication dates, citations, and domain credibility indicators.</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-6">
+                      Each factor is scored, and you receive an overall AI Readiness Score along with specific breakdowns for each category. This helps you understand exactly where to focus your optimization efforts.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-7" className="border-b border-slate-200 px-6" data-testid="faq-item-7">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-7">
+                    Will I get actionable insights from the analysis?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-7">
+                    <p className="mb-3" data-testid="faq-answer-intro-7">
+                      Absolutely. Our reports are designed to be practical, not just informational. For every issue we identify, you'll receive:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-7">
+                      <li><strong>Clear explanations</strong> — We tell you exactly what's working and what needs improvement in plain language.</li>
+                      <li><strong>Priority rankings</strong> — Issues are organized by impact so you know what to fix first.</li>
+                      <li><strong>Specific recommendations</strong> — Not just "add Schema Markup" but which types of Schema would benefit your specific content.</li>
+                      <li><strong>Before/after guidance</strong> — Understand what a good implementation looks like compared to your current state.</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-7">
+                      Whether you're making changes yourself or working with a developer, the report gives you everything you need to improve your AI visibility.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-8" className="border-b border-slate-200 px-6" data-testid="faq-item-8">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-8">
+                    Which AI search engines are supported?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-8">
+                    <p className="mb-3" data-testid="faq-answer-intro-8">
+                      Our analysis helps you optimize for all major AI search platforms, including:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-1 mb-3" data-testid="faq-answer-list-8">
+                      <li><strong>ChatGPT Search</strong> — OpenAI's browsing and search capabilities</li>
+                      <li><strong>Perplexity AI</strong> — Real-time AI-powered search with citations</li>
+                      <li><strong>Google AI Overviews</strong> — AI-generated summaries in Google Search</li>
+                      <li><strong>Claude</strong> — Anthropic's AI assistant with web browsing</li>
+                      <li><strong>Microsoft Copilot</strong> — Bing-powered AI search</li>
+                    </ul>
+                    <p data-testid="faq-answer-summary-8">
+                      While each platform has slight differences, the core principles of good content, technical accessibility, and authority signals apply across all of them. Optimizing for one generally improves your visibility across all AI search tools.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-9" className="border-b border-slate-200 px-6" data-testid="faq-item-9">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-9">
+                    Can AI bots index websites that rely mostly on JavaScript rendering?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-9">
+                    <p className="mb-3" data-testid="faq-answer-intro-9">
+                      This is a critical consideration. Most AI crawlers have <strong>limited JavaScript rendering capabilities</strong>, which means:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-9">
+                      <li><strong>Server-side rendered content</strong> is typically indexed well</li>
+                      <li><strong>Client-side only content</strong> (React, Vue, Angular SPAs without SSR) may be partially or completely invisible to AI crawlers</li>
+                      <li><strong>Dynamic content</strong> loaded after page load might not be captured</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-9">
+                      If your site relies heavily on JavaScript, consider implementing server-side rendering (SSR) or pre-rendering for important content. This ensures AI crawlers can access your full content.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem value="item-10" className="px-6" data-testid="faq-item-10">
+                  <AccordionTrigger className="text-left text-slate-900 hover:no-underline py-5" data-testid="faq-trigger-10">
+                    Can your tool detect if my page uses JavaScript rendering?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-10">
+                    <p className="mb-3" data-testid="faq-answer-intro-10">
+                      Yes! Our analysis includes JavaScript rendering detection. We compare:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-10">
+                      <li><strong>Raw HTML response</strong> — What a basic crawler (or AI bot) sees without executing JavaScript</li>
+                      <li><strong>Fully rendered page</strong> — What a browser sees after JavaScript executes</li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-10">
+                      If there's a significant difference between these two, we'll flag it in your report and explain which content might be invisible to AI crawlers. This helps you identify pages that need server-side rendering or other solutions to ensure AI can access your full content.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </div>
           </div>
         </div>
