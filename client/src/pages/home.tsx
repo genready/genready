@@ -368,10 +368,7 @@ export default function Home() {
                     I can't measure this in Google Analytics easily. How do I know it's working?
                   </AccordionTrigger>
                   <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-5">
-                    <p className="mb-3" data-testid="faq-answer-intro-5">
-                      You're right — traditional analytics tools weren't designed for AI search. Here are practical ways to measure your AI visibility:
-                    </p>
-                    <p className="mt-3" data-testid="faq-answer-summary-5">
+                    <p data-testid="faq-answer-summary-5">
                       While it's harder to track than traditional SEO, consistent improvements in your technical setup and content quality will lead to more AI citations over time.
                     </p>
                   </AccordionContent>
