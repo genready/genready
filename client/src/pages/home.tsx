@@ -285,9 +285,10 @@ export default function Home() {
                   </AccordionTrigger>
                   <AccordionContent className="text-slate-600 pb-5" data-testid="faq-content-1">
                     <p className="mb-3" data-testid="faq-answer-intro-1">
-                      To increase your chances of being cited by AI search engines like Perplexity or ChatGPT, you need to focus on three key areas:
+                      To increase your chances of being cited by AI search engines like Perplexity or ChatGPT, you need to focus on three key areas. But first, understand that traditional SEO practices serve as the foundation — if your site isn't well-optimized for search engines, AI crawlers will struggle to find and understand your content too.
                     </p>
                     <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-1">
+                      <li><strong>Build on strong SEO fundamentals</strong> — Solid technical SEO (page speed, mobile-friendliness, clean URLs, proper heading structure) is the foundation that makes everything else work. AI search builds on top of these same principles.</li>
                       <li><strong>Create authoritative, well-researched content</strong> — AI models prioritize sources that demonstrate expertise, include citations, statistics, and quotes from credible experts.</li>
                       <li><strong>Ensure your site is technically accessible</strong> — Make sure AI crawlers can access your content by checking your robots.txt settings and having a proper sitemap.</li>
                       <li><strong>Use structured data</strong> — Implement Schema.org markup so AI can easily understand the context, authorship, and topic of your content.</li>
