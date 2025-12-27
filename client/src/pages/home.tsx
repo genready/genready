@@ -371,12 +371,6 @@ export default function Home() {
                     <p className="mb-3" data-testid="faq-answer-intro-5">
                       You're right — traditional analytics tools weren't designed for AI search. Here are practical ways to measure your AI visibility:
                     </p>
-                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-5">
-                      <li><strong>Check referral sources</strong> — In Google Analytics, look for traffic from perplexity.ai, chatgpt.com, claude.ai, and similar domains under Acquisition → Referrals.</li>
-                      <li><strong>Monitor "zero-click" brand searches</strong> — If people mention finding you through AI, track increases in direct brand searches.</li>
-                      <li><strong>Use our analysis tool regularly</strong> — Run your pages through our analyzer every few weeks to track improvements in your AI readiness score.</li>
-                      <li><strong>Test manually</strong> — Periodically ask AI tools questions in your area of expertise and check if you're being cited.</li>
-                    </ul>
                     <p className="mt-3" data-testid="faq-answer-summary-5">
                       While it's harder to track than traditional SEO, consistent improvements in your technical setup and content quality will lead to more AI citations over time.
                     </p>
