@@ -293,6 +293,18 @@ async function initializeDatabase(): Promise<boolean> {
       });
       console.log("Created default semantic_summary prompt");
     }
+    
+    // Initialize page_description prompt for generating a 1-2 sentence page description
+    const pageDescPrompt = await storage.getAIPrompt("page_description");
+    if (!pageDescPrompt) {
+      await storage.createAIPrompt({
+        name: "page_description",
+        description: "Generates a 1-2 sentence description of what the page is about",
+        prompt: "Read the following webpage content and generate a concise 1-2 sentence description of what this page is about. Focus on the main topic and purpose of the page. Be clear and informative.\n\nContent:\n{{content}}\n\nPage Description:",
+        isActive: "true"
+      });
+      console.log("Created default page_description prompt");
+    }
     return true;
   } catch (error) {
     console.warn("Database initialization failed:", (error as Error).message);
