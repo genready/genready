@@ -291,6 +291,29 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           How AI search engines understand your web page content
         </p>
 
+        {report?.aiPromptResults &&
+          (report.aiPromptResults as any).page_description?.result && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4 sm:mb-6">
+              <div className="flex items-start space-x-2">
+                <div className="flex-shrink-0 w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
+                <div>
+                  <p
+                    className="text-sm font-medium text-blue-900 mb-1"
+                    data-testid="text-page-description-label"
+                  >
+                    How AI understands your page
+                  </p>
+                  <p
+                    className="text-blue-800 text-sm sm:text-base leading-relaxed"
+                    data-testid="text-page-description"
+                  >
+                    {(report.aiPromptResults as any).page_description.result}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
         <div className="space-y-3 sm:space-y-4">
           {contentMetrics
             .filter((metric) => {

@@ -1,9 +1,9 @@
 import { storage } from "../storage";
 import { performDeterministicAnalysis } from "../services/analysisService";
 import { getAiAnalysis } from "../services/llmService";
-import { Readability } from '@mozilla/readability';
-import { JSDOM } from 'jsdom';
-import TurndownService from 'turndown';
+import { Readability } from "@mozilla/readability";
+import { JSDOM } from "jsdom";
+import TurndownService from "turndown";
 import { AIService } from "../services/ai";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
@@ -41,28 +41,28 @@ async function processPendingJobs() {
  */
 export async function convertHtmlToMarkdown(html: string): Promise<string> {
   if (!html || html.trim().length === 0) {
-    return '';
+    return "";
   }
 
   try {
     const turndownService = new TurndownService({
-      headingStyle: 'atx',
-      codeBlockStyle: 'fenced',
-      emDelimiter: '*',
-      strongDelimiter: '**',
-      linkStyle: 'inlined',
-      linkReferenceStyle: 'full',
-      bulletListMarker: '-' // Consistent list markers
+      headingStyle: "atx",
+      codeBlockStyle: "fenced",
+      emDelimiter: "*",
+      strongDelimiter: "**",
+      linkStyle: "inlined",
+      linkReferenceStyle: "full",
+      bulletListMarker: "-", // Consistent list markers
     });
 
     // Custom rule to replace images with just their alt text
-    turndownService.addRule('images', {
-      filter: 'img',
+    turndownService.addRule("images", {
+      filter: "img",
       replacement: function (content, node) {
         const element = node as HTMLElement;
-        const alt = element.getAttribute('alt') || '';
-        return alt ? `[Image: ${alt}]` : '';
-      }
+        const alt = element.getAttribute("alt") || "";
+        return alt ? `[Image: ${alt}]` : "";
+      },
     });
 
     // Since Readability already removes navigation elements,
@@ -70,22 +70,22 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
 
     // Since we're working with Readability's clean HTML, we only need minimal cleanup
     // Readability has already removed scripts, styles, navigation, ads, etc.
-    const cheerio = await import('cheerio');
+    const cheerio = await import("cheerio");
     const $ = cheerio.load(html);
-    
+
     // Just ensure any remaining non-content elements are removed
     // These should be rare since Readability is thorough
-    $('script, style, noscript').remove();
+    $("script, style, noscript").remove();
     $('meta, link[rel="stylesheet"]').remove();
-    
+
     // Remove any hidden elements that might have survived
     $('[style*="display:none"], [style*="display: none"]').remove();
-    $('.hidden, .sr-only, .visually-hidden').remove();
+    $(".hidden, .sr-only, .visually-hidden").remove();
 
     // When working with Readability's output, we can directly use the HTML
     // Readability has already extracted the main content for us
     let contentToConvert = $.html();
-    
+
     // If for some reason the HTML is empty, use the original
     if (!contentToConvert || contentToConvert.trim().length === 0) {
       contentToConvert = html;
@@ -93,22 +93,25 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
 
     // Convert to markdown
     let markdown = turndownService.turndown(contentToConvert);
-    
+
     // Post-process to remove any remaining CSS/JS artifacts
     markdown = markdown
-      .replace(/```css[\s\S]*?```/g, '') // Remove CSS code blocks
-      .replace(/```javascript[\s\S]*?```/g, '') // Remove JavaScript code blocks
-      .replace(/```js[\s\S]*?```/g, '') // Remove JS code blocks
-      .replace(/```scss[\s\S]*?```/g, '') // Remove SCSS code blocks
-      .replace(/```less[\s\S]*?```/g, '') // Remove LESS code blocks
-      .replace(/\n\s*\n\s*\n/g, '\n\n') // Clean up excessive whitespace
+      .replace(/```css[\s\S]*?```/g, "") // Remove CSS code blocks
+      .replace(/```javascript[\s\S]*?```/g, "") // Remove JavaScript code blocks
+      .replace(/```js[\s\S]*?```/g, "") // Remove JS code blocks
+      .replace(/```scss[\s\S]*?```/g, "") // Remove SCSS code blocks
+      .replace(/```less[\s\S]*?```/g, "") // Remove LESS code blocks
+      .replace(/\n\s*\n\s*\n/g, "\n\n") // Clean up excessive whitespace
       .trim();
 
     return markdown;
   } catch (error) {
-    console.warn('HTML to markdown conversion failed:', error);
+    console.warn("HTML to markdown conversion failed:", error);
     // Return a simple text fallback
-    return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    return html
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 }
 
@@ -118,21 +121,24 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
  * Same technology that powers Firefox Reader Mode - the most reliable extraction method
  * Returns both text and HTML content along with metadata
  */
-export async function extractReadableContent(html: string, url: string): Promise<{ 
-  text: string; 
+export async function extractReadableContent(
+  html: string,
+  url: string,
+): Promise<{
+  text: string;
   cleanedHtml: string | null;
   author: string | null;
   publishedDate: string | null;
   lastUpdatedDate: string | null;
 }> {
   if (!html || html.trim().length === 0) {
-    console.warn('Empty HTML provided to extractReadableContent');
+    console.warn("Empty HTML provided to extractReadableContent");
     return {
-      text: '',
+      text: "",
       cleanedHtml: null,
       author: null,
       publishedDate: null,
-      lastUpdatedDate: null
+      lastUpdatedDate: null,
     };
   }
 
@@ -140,7 +146,7 @@ export async function extractReadableContent(html: string, url: string): Promise
     // Create a JSDOM document from the HTML
     const dom = new JSDOM(html, { url });
     const document = dom.window.document;
-    
+
     // Configure and use Mozilla's Readability to extract the main article content
     // Readability is extremely robust and handles most edge cases automatically
     const reader = new Readability(document, {
@@ -148,21 +154,28 @@ export async function extractReadableContent(html: string, url: string): Promise
       maxElemsToParse: 0, // No limit, parse everything
       nbTopCandidates: 20, // Consider top 5 candidates for article content
       charThreshold: 300, // Minimum content length threshold
-      classesToPreserve: ['caption', 'credit', 'author', 'byline', 'date', 'time']
+      classesToPreserve: [
+        "caption",
+        "credit",
+        "author",
+        "byline",
+        "date",
+        "time",
+      ],
     });
-    
+
     const article = reader.parse();
-    
+
     if (article && article.textContent) {
       // Extract author (byline contains author information)
       const author = article.byline || null;
-      
+
       // Extract publication date from the article object or document metadata
       let publishedDate = article.publishedTime || null;
-      
+
       // Extract last updated/modified date
       let lastUpdatedDate = null;
-      
+
       // If not found, try to extract from meta tags
       if (!publishedDate) {
         const publishedDateSelectors = [
@@ -170,20 +183,23 @@ export async function extractReadableContent(html: string, url: string): Promise
           'meta[name="publish_date"]',
           'meta[name="publication_date"]',
           'meta[property="article:published"]',
-          'time[datetime]',
+          "time[datetime]",
           'meta[name="date"]',
-          'meta[itemprop="datePublished"]'
+          'meta[itemprop="datePublished"]',
         ];
-        
+
         for (const selector of publishedDateSelectors) {
           const element = document.querySelector(selector);
           if (element) {
-            publishedDate = element.getAttribute('content') || element.getAttribute('datetime') || null;
+            publishedDate =
+              element.getAttribute("content") ||
+              element.getAttribute("datetime") ||
+              null;
             if (publishedDate) break;
           }
         }
       }
-      
+
       // Extract last updated date from various meta tags
       const lastUpdatedSelectors = [
         'meta[property="article:modified_time"]',
@@ -194,19 +210,22 @@ export async function extractReadableContent(html: string, url: string): Promise
         'meta[property="og:updated_time"]',
         'meta[name="article:modified"]',
         'time[datetime][class*="updated"]',
-        'time[datetime][class*="modified"]'
+        'time[datetime][class*="modified"]',
       ];
-      
+
       for (const selector of lastUpdatedSelectors) {
         const element = document.querySelector(selector);
         if (element) {
-          lastUpdatedDate = element.getAttribute('content') || element.getAttribute('datetime') || null;
+          lastUpdatedDate =
+            element.getAttribute("content") ||
+            element.getAttribute("datetime") ||
+            null;
           if (lastUpdatedDate) break;
         }
       }
-      
+
       // Build text content with metadata in a structured format
-      let textWithMetadata = '';
+      let textWithMetadata = "";
       if (article.title) {
         textWithMetadata += `# ${article.title}\n\n`;
       }
@@ -221,10 +240,10 @@ export async function extractReadableContent(html: string, url: string): Promise
       }
       // Use Readability's extracted content directly - it's already optimized
       textWithMetadata += article.textContent;
-      
+
       // Build clean HTML content with metadata
       // Readability already provides clean, semantic HTML
-      let htmlWithMetadata = '';
+      let htmlWithMetadata = "";
       if (article.content) {
         // Add metadata as semantic HTML elements
         if (article.title) {
@@ -242,38 +261,39 @@ export async function extractReadableContent(html: string, url: string): Promise
         // Readability's content is already cleaned of scripts, styles, and non-content elements
         htmlWithMetadata += article.content;
       }
-      
+
       // Return both text and cleaned HTML content with metadata
       return {
         text: cleanTextContent(textWithMetadata),
         cleanedHtml: htmlWithMetadata || null,
         author,
         publishedDate,
-        lastUpdatedDate
+        lastUpdatedDate,
       };
     }
-    
+
     // Fallback: When Readability cannot parse (rare with severely malformed HTML)
     // Use our basic extraction as a last resort to get some content
-    console.log('Readability could not parse article, using fallback extraction');
+    console.log(
+      "Readability could not parse article, using fallback extraction",
+    );
     const fallbackText = extractBasicContent(html);
     return {
-      text: fallbackText || '',
+      text: fallbackText || "",
       cleanedHtml: null,
       author: null,
       publishedDate: null,
-      lastUpdatedDate: null
+      lastUpdatedDate: null,
     };
-    
   } catch (error) {
-    console.warn('Readability extraction failed in worker:', error);
+    console.warn("Readability extraction failed in worker:", error);
     // Fallback to basic extraction
     return {
       text: extractBasicContent(html),
       cleanedHtml: null,
       author: null,
       publishedDate: null,
-      lastUpdatedDate: null
+      lastUpdatedDate: null,
     };
   }
 }
@@ -283,41 +303,50 @@ export async function extractReadableContent(html: string, url: string): Promise
  * Uses cheerio for lightweight HTML parsing
  */
 export function extractBasicContent(html: string): string {
-  const cheerio = require('cheerio');
+  const cheerio = require("cheerio");
   const $ = cheerio.load(html);
-  
+
   // Remove scripts, styles, and other non-content elements
-  $('script, style, noscript, nav, header, footer, aside').remove();
-  $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
-  $('.advertisement, .ads, .social-share, .comments').remove();
-  
+  $("script, style, noscript, nav, header, footer, aside").remove();
+  $(".nav, .navbar, .menu, .sidebar, .footer, .header").remove();
+  $(".advertisement, .ads, .social-share, .comments").remove();
+
   // Collect all content from semantic HTML5 elements
   const contentParts: string[] = [];
-  
+
   // Get ALL main elements
-  $('main').each((_: number, elem: any) => {
+  $("main").each((_: number, elem: any) => {
     const text = $(elem).text().trim();
     if (text.length > 100) {
       contentParts.push(text);
     }
   });
-  
+
   // Get ALL article elements
-  $('article').each((_: number, elem: any) => {
+  $("article").each((_: number, elem: any) => {
     const text = $(elem).text().trim();
     if (text.length > 100) {
       contentParts.push(text);
     }
   });
-  
+
   // If we don't have enough content, try common content selectors
-  if (contentParts.join(' ').length < 500) {
+  if (contentParts.join(" ").length < 500) {
     const contentSelectors = [
-      '.content', '.main-content', '.post-content', '.entry-content',
-      '.page-content', '.article-content', '.story-content', '.blog-content',
-      '#content', '#main', '[role="main"]', 'section.content'
+      ".content",
+      ".main-content",
+      ".post-content",
+      ".entry-content",
+      ".page-content",
+      ".article-content",
+      ".story-content",
+      ".blog-content",
+      "#content",
+      "#main",
+      '[role="main"]',
+      "section.content",
     ];
-    
+
     for (const selector of contentSelectors) {
       $(selector).each((_: number, elem: any) => {
         const text = $(elem).text().trim();
@@ -327,24 +356,26 @@ export function extractBasicContent(html: string): string {
       });
     }
   }
-  
+
   // If we have collected content, combine and return it
   if (contentParts.length > 0) {
     // Remove duplicates and combine
     const uniqueContent = Array.from(new Set(contentParts));
-    return cleanTextContent(uniqueContent.join(' '));
+    return cleanTextContent(uniqueContent.join(" "));
   }
-  
+
   // Extract paragraphs as last resort
-  const paragraphs = $('p').map((_: any, el: any) => $(el).text().trim()).get();
+  const paragraphs = $("p")
+    .map((_: any, el: any) => $(el).text().trim())
+    .get();
   const validParagraphs = paragraphs.filter((p: string) => p.length > 30);
-  
+
   if (validParagraphs.length > 0) {
-    return cleanTextContent(validParagraphs.join(' '));
+    return cleanTextContent(validParagraphs.join(" "));
   }
-  
+
   // Very last resort
-  return cleanTextContent($('body').text());
+  return cleanTextContent($("body").text());
 }
 
 /**
@@ -354,7 +385,7 @@ async function captureScreenshot(url: string): Promise<string | null> {
   try {
     const apiKey = process.env.SITESHOT_API_KEY;
     if (!apiKey) {
-      console.warn('SITESHOT_API_KEY not found, screenshot capture disabled');
+      console.warn("SITESHOT_API_KEY not found, screenshot capture disabled");
       return null;
     }
 
@@ -362,43 +393,50 @@ async function captureScreenshot(url: string): Promise<string | null> {
     const urlParams = new URLSearchParams({
       url: url,
       userkey: apiKey,
-      width: '1200',
-      height: '800',
-      format: 'png',
-      response_type: 'json',
-      delay_time: '3000',
-      timeout: '60000'
+      width: "1200",
+      height: "800",
+      format: "png",
+      response_type: "json",
+      delay_time: "3000",
+      country: "us",
+      no_cookie_popup: "1",
+      timeout: "60000",
     });
 
-    const response = await fetchWithTimeout(`https://api.site-shot.com/?${urlParams.toString()}`, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json'
-      }
-    }, 70000);
+    const response = await fetchWithTimeout(
+      `https://api.site-shot.com/?${urlParams.toString()}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+        },
+      },
+      70000,
+    );
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`Site-shot API error: ${response.status} ${response.statusText} - ${errorText}`);
+      throw new Error(
+        `Site-shot API error: ${response.status} ${response.statusText} - ${errorText}`,
+      );
     }
 
     const result = await response.json();
-    
+
     // Check if there's an error in the response
     if (result.error) {
       throw new Error(`Site-shot API error: ${result.error}`);
     }
-    
+
     // Extract base64 image data from the response
     if (result.image) {
       // The image field contains data URL format like "data:image/png;base64,..."
       return result.image;
     } else {
-      throw new Error('No screenshot data returned from API');
+      throw new Error("No screenshot data returned from API");
     }
-    
   } catch (error) {
-    console.warn('Screenshot capture failed with site-shot.com:', error);
+    console.warn("Screenshot capture failed with site-shot.com:", error);
     return null;
   }
 }
@@ -408,50 +446,55 @@ async function captureScreenshot(url: string): Promise<string | null> {
  * This provides a clean HTML structure without any styling information
  */
 export async function removeCSSFromHTML(html: string): Promise<string> {
-  if (!html || html.trim().length === 0) return '';
-  
+  if (!html || html.trim().length === 0) return "";
+
   try {
-    const cheerio = await import('cheerio');
+    const cheerio = await import("cheerio");
     const $ = cheerio.load(html, {
       // Optimize cheerio loading for performance
       xmlMode: false,
       decodeEntities: false,
-      lowerCaseAttributeNames: false
+      lowerCaseAttributeNames: false,
     });
-    
+
     // Remove style and link elements first (most efficient)
     $('style, link[rel="stylesheet"]').remove();
-    
+
     // Process all elements in a single traversal for maximum efficiency
-    $('*').each((_: number, elem: any) => {
+    $("*").each((_: number, elem: any) => {
       const attributes = elem.attribs;
       if (!attributes) return;
-      
+
       // Get all attribute names once
       const attrNames = Object.keys(attributes);
       if (attrNames.length === 0) return;
-      
+
       // Build array of attributes to remove in a single pass
       const attrsToRemove: string[] = [];
-      
+
       for (const attr of attrNames) {
         // Check for CSS-related attributes
-        if (attr === 'class' || attr === 'id' || attr === 'style' || attr.startsWith('data-')) {
+        if (
+          attr === "class" ||
+          attr === "id" ||
+          attr === "style" ||
+          attr.startsWith("data-")
+        ) {
           attrsToRemove.push(attr);
         }
       }
-      
+
       // Remove all identified attributes at once
       if (attrsToRemove.length > 0) {
         const $elem = $(elem);
-        attrsToRemove.forEach(attr => $elem.removeAttr(attr));
+        attrsToRemove.forEach((attr) => $elem.removeAttr(attr));
       }
     });
-    
+
     // Get the cleaned HTML
     return $.html();
   } catch (error) {
-    console.warn('Error removing CSS from HTML:', error);
+    console.warn("Error removing CSS from HTML:", error);
     // Return original HTML if processing fails
     return html;
   }
@@ -461,149 +504,182 @@ export async function removeCSSFromHTML(html: string): Promise<string> {
  * Enhanced text cleaning for readability analysis
  */
 export function cleanTextContent(text: string): string {
-  if (!text) return '';
-  
-  return text
-    // Decode HTML entities
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&[a-zA-Z0-9#]+;/g, ' ')
-    
-    // Remove URLs (they add noise to readability metrics)
-    .replace(/https?:\/\/[^\s]+/g, ' ')
-    .replace(/www\.[^\s]+/g, ' ')
-    
-    // Remove technical artifacts but preserve readable punctuation
-    .replace(/[{}[\]<>]/g, ' ')
-    .replace(/\|/g, ' ')
-    .replace(/_{2,}/g, ' ')
-    .replace(/-{3,}/g, ' ')
-    .replace(/={3,}/g, ' ')
-    
-    // Remove excessive punctuation but preserve sentence structure
-    .replace(/\.{3,}/g, '...')
-    .replace(/!{2,}/g, '!')
-    .replace(/\?{2,}/g, '?')
-    
-    // Clean up whitespace while preserving paragraph breaks
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n\s*\n/g, '\n\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  if (!text) return "";
+
+  return (
+    text
+      // Decode HTML entities
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&")
+      .replace(/&[a-zA-Z0-9#]+;/g, " ")
+
+      // Remove URLs (they add noise to readability metrics)
+      .replace(/https?:\/\/[^\s]+/g, " ")
+      .replace(/www\.[^\s]+/g, " ")
+
+      // Remove technical artifacts but preserve readable punctuation
+      .replace(/[{}[\]<>]/g, " ")
+      .replace(/\|/g, " ")
+      .replace(/_{2,}/g, " ")
+      .replace(/-{3,}/g, " ")
+      .replace(/={3,}/g, " ")
+
+      // Remove excessive punctuation but preserve sentence structure
+      .replace(/\.{3,}/g, "...")
+      .replace(/!{2,}/g, "!")
+      .replace(/\?{2,}/g, "?")
+
+      // Clean up whitespace while preserving paragraph breaks
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n\s*\n/g, "\n\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+  );
 }
 
 /**
  * Extract quotes from cleaned HTML deterministically
  */
-async function extractQuotesFromHTML(cleanedHtml: string): Promise<Array<{text: string, context: string, attribution?: string}>> {
+async function extractQuotesFromHTML(
+  cleanedHtml: string,
+): Promise<Array<{ text: string; context: string; attribution?: string }>> {
   if (!cleanedHtml) return [];
-  
-  const quotes: Array<{text: string, context: string, attribution?: string}> = [];
+
+  const quotes: Array<{ text: string; context: string; attribution?: string }> =
+    [];
   const seen = new Set<string>();
-  
+
   try {
-    const cheerio = await import('cheerio');
+    const cheerio = await import("cheerio");
     const $ = cheerio.load(cleanedHtml);
-    
+
     // 1. Extract from blockquote elements
-    $('blockquote').each((_: number, elem: any) => {
+    $("blockquote").each((_: number, elem: any) => {
       const quoteText = $(elem).text().trim();
       if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
         seen.add(quoteText);
         // Try to find attribution
         const nextElem = $(elem).next();
-        let attribution = '';
-        if (nextElem.is('cite, figcaption') || nextElem.text().match(/^[-—–]\s*.+/)) {
-          attribution = nextElem.text().replace(/^[-—–]\s*/, '').trim();
+        let attribution = "";
+        if (
+          nextElem.is("cite, figcaption") ||
+          nextElem.text().match(/^[-—–]\s*.+/)
+        ) {
+          attribution = nextElem
+            .text()
+            .replace(/^[-—–]\s*/, "")
+            .trim();
         }
-        
+
         // Get surrounding context
         const prevText = $(elem).prev().text().trim();
         const nextText = attribution || $(elem).next().text().trim();
-        const context = `${prevText ? prevText.slice(-100) : ''}...${nextText ? nextText.slice(0, 100) : ''}`;
-        
+        const context = `${prevText ? prevText.slice(-100) : ""}...${nextText ? nextText.slice(0, 100) : ""}`;
+
         quotes.push({
           text: quoteText,
           context: context,
-          attribution: attribution || undefined
+          attribution: attribution || undefined,
         });
       }
     });
-    
+
     // 2. Extract from q elements
-    $('q').each((_: number, elem: any) => {
+    $("q").each((_: number, elem: any) => {
       const quoteText = $(elem).text().trim();
       if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
         seen.add(quoteText);
         const parent = $(elem).parent();
         quotes.push({
           text: quoteText,
-          context: parent.text().trim().slice(0, 200)
+          context: parent.text().trim().slice(0, 200),
         });
       }
     });
-    
+
     // 3. Extract from elements with class or id containing "quote"
     $('[class*="quote"], [id*="quote"]').each((_: number, elem: any) => {
       const quoteText = $(elem).text().trim();
       if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
         seen.add(quoteText);
-        
+
         // Try to find attribution within the element or nearby
-        let attribution = '';
-        
+        let attribution = "";
+
         // Look for attribution within the element (common patterns)
-        const internalCite = $(elem).find('cite, .author, .attribution, [class*="author"], [class*="attribution"]').first();
+        const internalCite = $(elem)
+          .find(
+            'cite, .author, .attribution, [class*="author"], [class*="attribution"]',
+          )
+          .first();
         if (internalCite.length > 0) {
           attribution = internalCite.text().trim();
         }
-        
+
         // If no internal attribution, look for patterns in the text itself
         if (!attribution) {
-          const textLines = quoteText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+          const textLines = quoteText
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0);
           if (textLines.length > 1) {
             const lastLine = textLines[textLines.length - 1];
             // Check if last line looks like attribution (starts with dash or common attribution words)
-            if (lastLine.match(/^[-—–]\s*.+/) || lastLine.match(/^(by|author|source):\s*.+/i)) {
-              attribution = lastLine.replace(/^[-—–]\s*/, '').replace(/^(by|author|source):\s*/i, '').trim();
+            if (
+              lastLine.match(/^[-—–]\s*.+/) ||
+              lastLine.match(/^(by|author|source):\s*.+/i)
+            ) {
+              attribution = lastLine
+                .replace(/^[-—–]\s*/, "")
+                .replace(/^(by|author|source):\s*/i, "")
+                .trim();
               // Remove attribution from quote text
-              const quoteWithoutAttribution = textLines.slice(0, -1).join(' ').trim();
+              const quoteWithoutAttribution = textLines
+                .slice(0, -1)
+                .join(" ")
+                .trim();
               if (quoteWithoutAttribution.length > 20) {
                 quotes.push({
                   text: quoteWithoutAttribution,
                   context: $(elem).parent().text().trim().slice(0, 200),
-                  attribution: attribution
+                  attribution: attribution,
                 });
                 return; // Skip the full text version below
               }
             }
           }
         }
-        
+
         // Look for attribution in sibling elements
         if (!attribution) {
           const nextElem = $(elem).next();
-          if (nextElem.is('cite, figcaption, .author, .attribution') || nextElem.text().match(/^[-—–]\s*.+/)) {
-            attribution = nextElem.text().replace(/^[-—–]\s*/, '').trim();
+          if (
+            nextElem.is("cite, figcaption, .author, .attribution") ||
+            nextElem.text().match(/^[-—–]\s*.+/)
+          ) {
+            attribution = nextElem
+              .text()
+              .replace(/^[-—–]\s*/, "")
+              .trim();
           }
         }
-        
+
         // Get surrounding context from parent
         const context = $(elem).parent().text().trim().slice(0, 200);
-        
+
         quotes.push({
           text: quoteText,
           context: context,
-          attribution: attribution || undefined
+          attribution: attribution || undefined,
         });
       }
     });
-    
+
     // 4. Extract quotes from paragraphs using regex patterns
-    const paragraphs = $('p').toArray();
+    const paragraphs = $("p").toArray();
     const quotePatterns = [
       // Double quotes
       /"([^"]{30,500})"/g,
@@ -612,95 +688,111 @@ async function extractQuotesFromHTML(cleanedHtml: string): Promise<Array<{text: 
       // Single quotes (careful with contractions)
       /'([^']{30,500})'/g,
       // Smart single quotes
-      /'([^']{30,500})'/g
+      /'([^']{30,500})'/g,
     ];
-    
+
     for (const elem of paragraphs) {
       const text = $(elem).text();
-      
+
       for (const pattern of quotePatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
           const quoteText = match[1].trim();
-          
+
           // Filter out likely false positives
-          if (quoteText.length > 30 && 
-              quoteText.length < 500 &&
-              !seen.has(quoteText) &&
-              // Check it's not code or technical content
-              !quoteText.match(/[{}[\]<>]/) &&
-              // Has some sentence structure
-              (quoteText.match(/[.!?]/) || quoteText.split(' ').length > 5)) {
-            
+          if (
+            quoteText.length > 30 &&
+            quoteText.length < 500 &&
+            !seen.has(quoteText) &&
+            // Check it's not code or technical content
+            !quoteText.match(/[{}[\]<>]/) &&
+            // Has some sentence structure
+            (quoteText.match(/[.!?]/) || quoteText.split(" ").length > 5)
+          ) {
             seen.add(quoteText);
-            
+
             // Look for attribution patterns
-            let attribution = '';
-            const afterQuote = text.slice(match.index! + match[0].length, match.index! + match[0].length + 100);
-            const attributionMatch = afterQuote.match(/^\s*[-—–]?\s*([A-Z][^,.\n]{2,50})/);
+            let attribution = "";
+            const afterQuote = text.slice(
+              match.index! + match[0].length,
+              match.index! + match[0].length + 100,
+            );
+            const attributionMatch = afterQuote.match(
+              /^\s*[-—–]?\s*([A-Z][^,.\n]{2,50})/,
+            );
             if (attributionMatch) {
               attribution = attributionMatch[1].trim();
             }
-            
+
             // Check for "said/says" patterns before the quote
-            const beforeQuote = text.slice(Math.max(0, match.index! - 100), match.index!);
-            const saidMatch = beforeQuote.match(/([A-Z][^,.\n]{2,50})\s+(said|says|stated|explained|noted|wrote|according to)\s*[,:]?\s*$/i);
+            const beforeQuote = text.slice(
+              Math.max(0, match.index! - 100),
+              match.index!,
+            );
+            const saidMatch = beforeQuote.match(
+              /([A-Z][^,.\n]{2,50})\s+(said|says|stated|explained|noted|wrote|according to)\s*[,:]?\s*$/i,
+            );
             if (saidMatch && !attribution) {
               attribution = saidMatch[1].trim();
             }
-            
+
             quotes.push({
               text: quoteText,
-              context: text.slice(Math.max(0, match.index! - 50), Math.min(text.length, match.index! + match[0].length + 50)),
-              attribution: attribution || undefined
+              context: text.slice(
+                Math.max(0, match.index! - 50),
+                Math.min(text.length, match.index! + match[0].length + 50),
+              ),
+              attribution: attribution || undefined,
             });
           }
         }
       }
     }
-    
+
     // 5. Look for testimonial patterns
     const testimonialPatterns = [
       /[""]([^""]{30,500})[""][\s\n]*[-—–]\s*([A-Za-z\s,]+)/g,
-      /([A-Z][^:]{2,50}):\s*[""]([^""]{30,500})[""]]/g
+      /([A-Z][^:]{2,50}):\s*[""]([^""]{30,500})[""]]/g,
     ];
-    
-    $('p, div').each((_: number, elem: any) => {
+
+    $("p, div").each((_: number, elem: any) => {
       const text = $(elem).text();
       for (const pattern of testimonialPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          let quoteText = '';
-          let attribution = '';
-          
-          if (pattern.source.includes('[-—–]')) {
+          let quoteText = "";
+          let attribution = "";
+
+          if (pattern.source.includes("[-—–]")) {
             quoteText = match[1].trim();
             attribution = match[2].trim();
           } else {
             attribution = match[1].trim();
             quoteText = match[2].trim();
           }
-          
+
           if (!seen.has(quoteText) && quoteText.length > 30) {
             seen.add(quoteText);
             quotes.push({
               text: quoteText,
-              context: text.slice(Math.max(0, match.index! - 50), Math.min(text.length, match.index! + match[0].length + 50)),
-              attribution: attribution
+              context: text.slice(
+                Math.max(0, match.index! - 50),
+                Math.min(text.length, match.index! + match[0].length + 50),
+              ),
+              attribution: attribution,
             });
           }
         }
       }
     });
-    
+
     // Deduplicate and sort by length (longer quotes often more substantial)
     return quotes
-      .filter((q, i, arr) => arr.findIndex(x => x.text === q.text) === i)
+      .filter((q, i, arr) => arr.findIndex((x) => x.text === q.text) === i)
       .sort((a, b) => b.text.length - a.text.length)
       .slice(0, 20); // Return top 20 quotes
-      
   } catch (error) {
-    console.error('Error extracting quotes:', error);
+    console.error("Error extracting quotes:", error);
     return [];
   }
 }
@@ -708,475 +800,603 @@ async function extractQuotesFromHTML(cleanedHtml: string): Promise<Array<{text: 
 /**
  * Extract statistics and data from cleaned HTML deterministically
  */
-async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{statistic: string, context: string, type: string}>> {
+async function extractStatisticsFromHTML(
+  cleanedHtml: string,
+): Promise<Array<{ statistic: string; context: string; type: string }>> {
   if (!cleanedHtml) return [];
-  
-  const statisticsMap = new Map<string, {statistic: string, context: string, type: string}>();
-  
+
+  const statisticsMap = new Map<
+    string,
+    { statistic: string; context: string; type: string }
+  >();
+
   // Helper function to normalize statistic keys for deduplication
-  const getStatKey = (type: string, value: string, qualifier: string = ''): string => {
+  const getStatKey = (
+    type: string,
+    value: string,
+    qualifier: string = "",
+  ): string => {
     // Normalize the value - remove extra spaces, tabs, newlines
-    const normalizedValue = value.toLowerCase()
-      .replace(/[\t\n\r]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .replace(/[,]/g, '')
+    const normalizedValue = value
+      .toLowerCase()
+      .replace(/[\t\n\r]+/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/[,]/g, "")
       .trim();
-    
+
     // Normalize the qualifier
-    const normalizedQualifier = qualifier.toLowerCase()
-      .replace(/\s+/g, '_')
-      .replace(/[^a-z0-9_]/g, '')
+    const normalizedQualifier = qualifier
+      .toLowerCase()
+      .replace(/\s+/g, "_")
+      .replace(/[^a-z0-9_]/g, "")
       .trim();
-    
+
     return `${type}:${normalizedValue}:${normalizedQualifier}`;
   };
-  
+
   // Helper function to clean context text
   const cleanContext = (text: string): string => {
     return text
-      .replace(/[\t]+/g, ' ')  // Replace tabs with spaces
-      .replace(/[\r\n]+/g, ' ')  // Replace newlines with spaces
-      .replace(/\s+/g, ' ')  // Normalize multiple spaces to single space
+      .replace(/[\t]+/g, " ") // Replace tabs with spaces
+      .replace(/[\r\n]+/g, " ") // Replace newlines with spaces
+      .replace(/\s+/g, " ") // Normalize multiple spaces to single space
       .trim();
   };
-  
+
   // Helper function to extract qualifiers for monetary values
-  const extractMonetaryQualifier = (text: string, matchIndex: number, matchLength: number): string => {
-    const afterMatch = text.slice(matchIndex + matchLength, matchIndex + matchLength + 50);
-    const qualifierMatch = afterMatch.match(/^\s*(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily)/i);
-    return qualifierMatch ? qualifierMatch[0].trim() : '';
+  const extractMonetaryQualifier = (
+    text: string,
+    matchIndex: number,
+    matchLength: number,
+  ): string => {
+    const afterMatch = text.slice(
+      matchIndex + matchLength,
+      matchIndex + matchLength + 50,
+    );
+    const qualifierMatch = afterMatch.match(
+      /^\s*(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily)/i,
+    );
+    return qualifierMatch ? qualifierMatch[0].trim() : "";
   };
-  
+
   try {
-    const cheerio = await import('cheerio');
+    const cheerio = await import("cheerio");
     const $ = cheerio.load(cleanedHtml);
-    
+
     // Get only leaf-level block elements to avoid duplicates from nested elements
-    const leafElements = $('p, li, td, th, caption, figcaption, h1, h2, h3, h4, h5, h6, dt, dd').toArray()
-      .filter(elem => {
+    const leafElements = $(
+      "p, li, td, th, caption, figcaption, h1, h2, h3, h4, h5, h6, dt, dd",
+    )
+      .toArray()
+      .filter((elem) => {
         // Include divs/spans only if they don't contain other block elements
         const tagName = elem.tagName.toLowerCase();
-        if (tagName === 'div' || tagName === 'span') {
-          return $(elem).find('p, li, td, th, caption, figcaption, dt, dd, h1, h2, h3, h4, h5, h6').length === 0;
+        if (tagName === "div" || tagName === "span") {
+          return (
+            $(elem).find(
+              "p, li, td, th, caption, figcaption, dt, dd, h1, h2, h3, h4, h5, h6",
+            ).length === 0
+          );
         }
         return true;
       });
-    
+
     for (const elem of leafElements) {
       const text = $(elem).text();
       if (!text || text.length < 10) continue;
-      
+
       // Track used ranges to avoid overlapping matches
-      const usedRanges: Array<{start: number, end: number}> = [];
-      
+      const usedRanges: Array<{ start: number; end: number }> = [];
+
       const isOverlapping = (start: number, end: number): boolean => {
-        return usedRanges.some(range => 
-          (start >= range.start && start < range.end) ||
-          (end > range.start && end <= range.end)
+        return usedRanges.some(
+          (range) =>
+            (start >= range.start && start < range.end) ||
+            (end > range.start && end <= range.end),
         );
       };
-      
+
       // 1. Percentage patterns
       const percentPatterns = [
         /(\d+(?:\.\d+)?)\s*%/g,
-        /(\d+(?:\.\d+)?)\s*percent/gi
+        /(\d+(?:\.\d+)?)\s*percent/gi,
       ];
-      
+
       for (const pattern of percentPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
           const stat = match[0].trim();
-          const key = getStatKey('percentage', stat);
-          
+          const key = getStatKey("percentage", stat);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: stat,
               context: context,
-              type: 'percentage'
+              type: "percentage",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 2. Growth/Change patterns
       const changePatterns = [
         /(increased?|decreased?|grew|fell|rose|dropped|surged|plummeted)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(%|percent|times|fold|x)/gi,
         /(\d+(?:\.\d+)?)\s*(%|percent|times|fold|x)\s+(increase|decrease|growth|decline|rise|drop)/gi,
-        /(up|down)\s+(\d+(?:\.\d+)?)\s*(%|percent|points)/gi
+        /(up|down)\s+(\d+(?:\.\d+)?)\s*(%|percent|points)/gi,
       ];
-      
+
       for (const pattern of changePatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('change', match[0]);
-          
+          const key = getStatKey("change", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'change'
+              type: "change",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 3. Monetary values - enhanced to capture qualifiers directly in pattern
       const moneyPatterns = [
         // Capture currency with optional qualifier in one go
         /\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*(million|billion|trillion|thousand|k|m|b)?(?:\s+(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily))?/gi,
         /(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*(USD|EUR|GBP|dollars?|euros?|pounds?)(?:\s+(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily))?/gi,
         /€\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?)(?:\s+(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily))?/gi,
-        /£\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?)(?:\s+(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily))?/gi
+        /£\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?)(?:\s+(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily))?/gi,
       ];
-      
+
       for (const pattern of moneyPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           // The full match already includes the qualifier if present
           const fullStat = match[0].trim();
-          
+
           // Extract just the numeric value for the key
           const numericMatch = fullStat.match(/[\$€£]?\s*\d[\d,.]*/);
           const numericValue = numericMatch ? numericMatch[0] : fullStat;
-          
+
           // Extract the qualifier part for the key
-          const qualifierPart = fullStat.replace(/[\$€£]?\s*\d[\d,.]*\s*(million|billion|trillion|thousand|k|m|b)?/i, '').trim();
-          
+          const qualifierPart = fullStat
+            .replace(
+              /[\$€£]?\s*\d[\d,.]*\s*(million|billion|trillion|thousand|k|m|b)?/i,
+              "",
+            )
+            .trim();
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          
-          const key = getStatKey('monetary', numericValue, qualifierPart);
-          
+
+          const key = getStatKey("monetary", numericValue, qualifierPart);
+
           // Only add if we don't have this exact statistic already
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: fullStat.trim(),
               context: context,
-              type: 'monetary'
+              type: "monetary",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 4. Rankings and positions
       const rankingPatterns = [
         /(#|number|no\.?)\s*(\d+)\s+(?:in|among|of|worldwide|globally|nationally)/gi,
         /(top|first|second|third)\s+(\d+|three|five|ten|twenty)/gi,
         /ranked?\s+(\d+(?:st|nd|rd|th))/gi,
-        /(\d+(?:st|nd|rd|th))\s+(?:place|position|rank)/gi
+        /(\d+(?:st|nd|rd|th))\s+(?:place|position|rank)/gi,
       ];
-      
+
       for (const pattern of rankingPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('ranking', match[0]);
-          
+          const key = getStatKey("ranking", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'ranking'
+              type: "ranking",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 5. Ratios and fractions
       const ratioPatterns = [
         /(\d+)\s*(?:out of|of|\/)\s*(\d+)/gi,
         /(\d+):(\d+)\s*ratio/gi,
-        /(one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|third)\s+(?:of|in)\s+(?:every\s+)?(\d+|every|all)/gi
+        /(one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|third)\s+(?:of|in)\s+(?:every\s+)?(\d+|every|all)/gi,
       ];
-      
+
       for (const pattern of ratioPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          
+
           if (context.length > 20) {
-            const key = getStatKey('ratio', match[0]);
+            const key = getStatKey("ratio", match[0]);
             if (!statisticsMap.has(key)) {
               statisticsMap.set(key, {
                 statistic: match[0].trim(),
                 context: context,
-                type: 'ratio'
+                type: "ratio",
               });
-              usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+              usedRanges.push({
+                start: match.index!,
+                end: match.index! + match[0].length,
+              });
             }
           }
         }
       }
-      
+
       // 6. Large numbers with context
       const largeNumberPatterns = [
         /(\d{1,3}(?:,\d{3})+|\d+)\s+(users?|customers?|employees?|people|visitors?|downloads?|views?|clicks?|sales?|units?|items?|products?)/gi,
         /(millions?|billions?|thousands?)\s+of\s+(\w+)/gi,
-        /(\d+(?:\.\d+)?)\s*(million|billion|thousand|k|m|b)\s+(\w+)/gi
+        /(\d+(?:\.\d+)?)\s*(million|billion|thousand|k|m|b)\s+(\w+)/gi,
       ];
-      
+
       for (const pattern of largeNumberPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('count', match[0]);
-          
+          const key = getStatKey("count", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'count'
+              type: "count",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 7. Statistical terms
       const statTermPatterns = [
         /(average|mean|median|mode)\s+(?:of\s+)?(\$?\d+(?:\.\d+)?)/gi,
-        /(\d+(?:\.\d+)?)\s+(average|mean|median)/gi
+        /(\d+(?:\.\d+)?)\s+(average|mean|median)/gi,
       ];
-      
+
       for (const pattern of statTermPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('statistical_measure', match[0]);
-          
+          const key = getStatKey("statistical_measure", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'statistical_measure'
+              type: "statistical_measure",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 8. Time-based statistics
       const timePatterns = [
         /(\d+)\s+(years?|months?|weeks?|days?|hours?|minutes?|seconds?)\s+(ago|later|since|before|after)/gi,
         /(since|from|between)\s+(\d{4}|\d{1,2}\/\d{1,2}\/\d{2,4})/gi,
-        /(\d+)\s*-\s*year\s+(high|low|record|period|span)/gi
+        /(\d+)\s*-\s*year\s+(high|low|record|period|span)/gi,
       ];
-      
+
       for (const pattern of timePatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('temporal', match[0]);
-          
+          const key = getStatKey("temporal", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'temporal'
+              type: "temporal",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 9. Scores and ratings
       const scorePatterns = [
         /(\d+(?:\.\d+)?)\s*\/\s*(\d+)\s*(stars?|points?|score)/gi,
         /(\d+(?:\.\d+)?)\s+(stars?|points?|score)/gi,
         /rated?\s+(\d+(?:\.\d+)?)\s*(?:out of\s*)?(?:\d+)?/gi,
-        /score(?:d|s)?\s+(\d+(?:\.\d+)?)/gi
+        /score(?:d|s)?\s+(\d+(?:\.\d+)?)/gi,
       ];
-      
+
       for (const pattern of scorePatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('score', match[0]);
-          
+          const key = getStatKey("score", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'score'
+              type: "score",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 10. Speed and rate metrics
       const speedPatterns = [
         /(\d+(?:\.\d+)?)\s*(mph|kmh|km\/h|m\/s|fps|Mbps|Gbps|KB\/s|MB\/s|GB\/s)/gi,
         /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km)\s*per\s*(hour|minute|second)/gi,
-        /(\d+(?:\.\d+)?)\s*(requests?|queries?|transactions?)\s*per\s*(second|minute|hour)/gi
+        /(\d+(?:\.\d+)?)\s*(requests?|queries?|transactions?)\s*per\s*(second|minute|hour)/gi,
       ];
-      
+
       for (const pattern of speedPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('speed', match[0]);
-          
+          const key = getStatKey("speed", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'speed'
+              type: "speed",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 11. Comparisons and multipliers
       const comparisonPatterns = [
         /(\d+(?:\.\d+)?)\s*x\s+(faster|slower|better|worse|more|less|higher|lower)/gi,
         /(\d+(?:\.\d+)?)\s*times\s+(faster|slower|better|worse|more|less|higher|lower)/gi,
-        /(\d+(?:\.\d+)?)\s*-?fold\s*(increase|decrease|improvement|reduction)?/gi
+        /(\d+(?:\.\d+)?)\s*-?fold\s*(increase|decrease|improvement|reduction)?/gi,
       ];
-      
+
       for (const pattern of comparisonPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('comparison', match[0]);
-          
+          const key = getStatKey("comparison", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'comparison'
+              type: "comparison",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 12. Distance and size metrics
       const distancePatterns = [
         /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km|meters?|m|feet|ft|inches?|in|yards?|yd)/gi,
         /(\d+(?:\.\d+)?)\s*(GB|MB|KB|TB|gigabytes?|megabytes?|kilobytes?|terabytes?)/gi,
-        /(\d+(?:\.\d+)?)\s*(square|sq\.?)\s*(feet|meters?|miles?|kilometers?)/gi
+        /(\d+(?:\.\d+)?)\s*(square|sq\.?)\s*(feet|meters?|miles?|kilometers?)/gi,
       ];
-      
+
       for (const pattern of distancePatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('distance', match[0]);
-          
+          const key = getStatKey("distance", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'distance'
+              type: "distance",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
-      
+
       // 13. Frequency patterns
       const frequencyPatterns = [
         /(once|twice|thrice|\d+\s*times?)\s*(per|a|every)\s*(day|week|month|year|hour|minute)/gi,
         /(daily|weekly|monthly|yearly|hourly|annually|quarterly)/gi,
-        /every\s+(\d+)\s*(days?|weeks?|months?|years?|hours?|minutes?)/gi
+        /every\s+(\d+)\s*(days?|weeks?|months?|years?|hours?|minutes?)/gi,
       ];
-      
+
       for (const pattern of frequencyPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
-          if (isOverlapping(match.index!, match.index! + match[0].length)) continue;
-          
+          if (isOverlapping(match.index!, match.index! + match[0].length))
+            continue;
+
           const startIdx = Math.max(0, match.index! - 100);
-          const endIdx = Math.min(text.length, match.index! + match[0].length + 100);
+          const endIdx = Math.min(
+            text.length,
+            match.index! + match[0].length + 100,
+          );
           const context = cleanContext(text.slice(startIdx, endIdx));
-          const key = getStatKey('frequency', match[0]);
-          
+          const key = getStatKey("frequency", match[0]);
+
           if (!statisticsMap.has(key) && context.length > 20) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
-              type: 'frequency'
+              type: "frequency",
             });
-            usedRanges.push({start: match.index!, end: match.index! + match[0].length});
+            usedRanges.push({
+              start: match.index!,
+              end: match.index! + match[0].length,
+            });
           }
         }
       }
     }
-    
+
     // Extract from tables if present
-    $('table').each((_: number, table: any) => {
-      const rows = $(table).find('tr').toArray();
-      const headers = $(table).find('th').map((_: number, th: any) => cleanContext($(th).text())).get().join(', ');
-      
+    $("table").each((_: number, table: any) => {
+      const rows = $(table).find("tr").toArray();
+      const headers = $(table)
+        .find("th")
+        .map((_: number, th: any) => cleanContext($(th).text()))
+        .get()
+        .join(", ");
+
       for (const row of rows) {
-        const cells = $(row).find('td, th').toArray();
+        const cells = $(row).find("td, th").toArray();
         for (const cell of cells) {
           const cellText = cleanContext($(cell).text());
           // Look for cells with numbers
           if (cellText.match(/\d+/) && cellText.length < 100) {
             const rowText = cleanContext($(row).text());
             if (rowText.length > 10) {
-              const key = getStatKey('tabular', cellText, headers);
+              const key = getStatKey("tabular", cellText, headers);
               if (!statisticsMap.has(key)) {
                 statisticsMap.set(key, {
                   statistic: cellText,
                   context: headers ? `${headers}: ${rowText}` : rowText,
-                  type: 'tabular'
+                  type: "tabular",
                 });
               }
             }
@@ -1184,39 +1404,40 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
         }
       }
     });
-    
+
     // Convert map to array and filter
     return Array.from(statisticsMap.values())
-      .filter(s => {
+      .filter((s) => {
         // Filter out likely false positives
-        return s.context.length > 20 && 
-               !s.context.match(/[{}[\]<>]/) && // Not code
-               !s.context.match(/\.(jpg|png|gif|css|js|html)/i); // Not file references
+        return (
+          s.context.length > 20 &&
+          !s.context.match(/[{}[\]<>]/) && // Not code
+          !s.context.match(/\.(jpg|png|gif|css|js|html)/i)
+        ); // Not file references
       })
       .sort((a, b) => {
         // Prioritize by type importance
         const typePriority: Record<string, number> = {
-          'monetary': 15,  // Monetary values should be highest priority
-          'percentage': 14,
-          'change': 13,
-          'ranking': 12,
-          'score': 11,
-          'comparison': 10,
-          'statistical_measure': 9,
-          'count': 8,
-          'speed': 7,
-          'ratio': 6,
-          'distance': 5,
-          'temporal': 4,
-          'frequency': 3,
-          'tabular': 2
+          monetary: 15, // Monetary values should be highest priority
+          percentage: 14,
+          change: 13,
+          ranking: 12,
+          score: 11,
+          comparison: 10,
+          statistical_measure: 9,
+          count: 8,
+          speed: 7,
+          ratio: 6,
+          distance: 5,
+          temporal: 4,
+          frequency: 3,
+          tabular: 2,
         };
         return (typePriority[b.type] || 0) - (typePriority[a.type] || 0);
       })
       .slice(0, 50); // Return top 50 statistics to capture more data
-      
   } catch (error) {
-    console.error('Error extracting statistics:', error);
+    console.error("Error extracting statistics:", error);
     return [];
   }
 }
@@ -1224,61 +1445,75 @@ async function extractStatisticsFromHTML(cleanedHtml: string): Promise<Array<{st
 /**
  * Run all active AI prompts on the markdown content
  */
-async function runAIPrompts(markdownContent: string, url: string, skipPrompts: string[] = []): Promise<Record<string, any>> {
+async function runAIPrompts(
+  markdownContent: string,
+  url: string,
+  skipPrompts: string[] = [],
+): Promise<Record<string, any>> {
   const results: Record<string, any> = {};
-  
+
   try {
     // Get all active AI prompts from the database
     const prompts = await storage.getAIPrompts();
-    const activePrompts = prompts.filter(p => p.isActive === 'true');
-    
+    const activePrompts = prompts.filter((p) => p.isActive === "true");
+
     if (activePrompts.length === 0) {
-      console.log('No active AI prompts found');
+      console.log("No active AI prompts found");
       return results;
     }
-    
+
     console.log(`Running ${activePrompts.length} AI prompts for URL: ${url}`);
-    
+
     // Filter out prompts that should be skipped
-    const promptsToRun = activePrompts.filter(prompt => {
+    const promptsToRun = activePrompts.filter((prompt) => {
       // Skip quotes and stats prompts as they are handled deterministically
-      if (prompt.name === 'quotes' || prompt.name === 'stats') {
-        console.log(`Skipping prompt: ${prompt.name} (using deterministic extraction)`);
+      if (prompt.name === "quotes" || prompt.name === "stats") {
+        console.log(
+          `Skipping prompt: ${prompt.name} (using deterministic extraction)`,
+        );
         return false;
       }
-      
+
       // Skip any prompts in the skipPrompts array
       if (skipPrompts.includes(prompt.name)) {
         console.log(`Skipping prompt: ${prompt.name}`);
         return false;
       }
-      
+
       // Skip the default semantic_summary prompt if it exists (it's just an example)
-      if (prompt.name === 'semantic_summary' && activePrompts.length > 1) {
+      if (prompt.name === "semantic_summary" && activePrompts.length > 1) {
         return false;
       }
-      
+
       return true;
     });
-    
+
     console.log(`Running ${promptsToRun.length} AI prompts in parallel`);
     const aiService = new AIService();
-    
+
     // Run all prompts in parallel for better performance
     const promptResults = await Promise.allSettled(
       promptsToRun.map(async (prompt) => {
         const startTime = Date.now();
         console.log(`Starting prompt: ${prompt.name}`);
-        
+
         try {
           // Replace {{content}} placeholder with actual markdown content
-          const promptWithContent = prompt.prompt.replace('{{content}}', markdownContent.substring(0, 50000));
-          
+          const promptWithContent = prompt.prompt.replace(
+            "{{content}}",
+            markdownContent.substring(0, 50000),
+          );
+
           // Get a simple text response from the AI
-          const result = await aiService.performSemanticAnalysis(markdownContent.substring(0, 50000), prompt.name);
-          
-          console.log(`Completed prompt: ${prompt.name} in ${Date.now() - startTime}ms`);
-          
+          const result = await aiService.performSemanticAnalysis(
+            markdownContent.substring(0, 50000),
+            prompt.name,
+          );
+
+          console.log(
+            `Completed prompt: ${prompt.name} in ${Date.now() - startTime}ms`,
+          );
+
           return {
             promptName: prompt.name,
             success: true,
@@ -1286,16 +1521,19 @@ async function runAIPrompts(markdownContent: string, url: string, skipPrompts: s
               id: prompt.id,
               name: prompt.name,
               description: prompt.description,
-              result: result || 'Analysis complete',
+              result: result || "Analysis complete",
               timestamp: new Date().toISOString(),
-              provider: aiService.getCurrentProviderName()
-            }
+              provider: aiService.getCurrentProviderName(),
+            },
           };
         } catch (error: any) {
-          console.error(`Error running prompt ${prompt.name} after ${Date.now() - startTime}ms:`, error);
-          
+          console.error(
+            `Error running prompt ${prompt.name} after ${Date.now() - startTime}ms:`,
+            error,
+          );
+
           // If it's the default prompt that failed, try to use a simpler approach
-          if (prompt.name === 'semantic_summary') {
+          if (prompt.name === "semantic_summary") {
             return {
               promptName: prompt.name,
               success: true,
@@ -1303,9 +1541,10 @@ async function runAIPrompts(markdownContent: string, url: string, skipPrompts: s
                 id: prompt.id,
                 name: prompt.name,
                 description: prompt.description,
-                result: 'This webpage contains information that has been processed for AI analysis.',
-                timestamp: new Date().toISOString()
-              }
+                result:
+                  "This webpage contains information that has been processed for AI analysis.",
+                timestamp: new Date().toISOString(),
+              },
             };
           } else {
             return {
@@ -1315,28 +1554,31 @@ async function runAIPrompts(markdownContent: string, url: string, skipPrompts: s
                 id: prompt.id,
                 name: prompt.name,
                 description: prompt.description,
-                error: error?.message || 'Failed to generate result',
-                timestamp: new Date().toISOString()
-              }
+                error: error?.message || "Failed to generate result",
+                timestamp: new Date().toISOString(),
+              },
             };
           }
         }
-      })
+      }),
     );
-    
+
     // Process the results from Promise.allSettled
     for (const result of promptResults) {
-      if (result.status === 'fulfilled' && result.value) {
+      if (result.status === "fulfilled" && result.value) {
         const { promptName, data } = result.value;
         results[promptName] = data;
-      } else if (result.status === 'rejected') {
-        console.error('Unexpected promise rejection in AI prompts:', result.reason);
+      } else if (result.status === "rejected") {
+        console.error(
+          "Unexpected promise rejection in AI prompts:",
+          result.reason,
+        );
       }
     }
-    
+
     return results;
   } catch (error) {
-    console.error('Error running AI prompts:', error);
+    console.error("Error running AI prompts:", error);
     return results;
   }
 }
@@ -1347,20 +1589,26 @@ export function startAnalysisWorker(jobId: string) {
     console.log(`Job ${jobId} is already active or pending`);
     return;
   }
-  
+
   // If we can start a new job immediately, do so
   if (canStartNewJob()) {
-    console.log(`Starting job ${jobId} immediately (${activeJobs.size + 1}/${MAX_CONCURRENT_JOBS} active)`);
+    console.log(
+      `Starting job ${jobId} immediately (${activeJobs.size + 1}/${MAX_CONCURRENT_JOBS} active)`,
+    );
     activeJobs.set(jobId, true);
     processAnalysisJob(jobId).finally(() => {
       activeJobs.delete(jobId);
-      console.log(`Job ${jobId} completed (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length} pending)`);
+      console.log(
+        `Job ${jobId} completed (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length} pending)`,
+      );
       // After job completes, try to process more pending jobs
       processPendingJobs();
     });
   } else {
     // Otherwise, add to pending queue
-    console.log(`Queueing job ${jobId} (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length + 1} pending)`);
+    console.log(
+      `Queueing job ${jobId} (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length + 1} pending)`,
+    );
     pendingJobs.push(jobId);
   }
 }
@@ -1373,98 +1621,114 @@ async function processAnalysisJob(jobId: string) {
       console.error(`Analysis report ${jobId} not found`);
       return;
     }
-    
+
     // Update status to show we're starting
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing",
     });
-    
+
     // Fetch HTML once and reuse it throughout the process
-    console.log('Fetching HTML content once for all processing...');
+    console.log("Fetching HTML content once for all processing...");
     const startFetch = Date.now();
-    const response = await fetchWithTimeout(report.url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
-      }
-    }, 15000);
+    const response = await fetchWithTimeout(
+      report.url,
+      {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)",
+        },
+      },
+      15000,
+    );
     const pageHtml = await response.text();
-    console.log(`HTML fetched in ${Date.now() - startFetch}ms, size: ${pageHtml.length} bytes`);
-    
+    console.log(
+      `HTML fetched in ${Date.now() - startFetch}ms, size: ${pageHtml.length} bytes`,
+    );
+
     // Extract readable content using Mozilla Readability (same technology as Firefox Reader Mode)
-    console.log('Extracting content with Mozilla Readability...');
+    console.log("Extracting content with Mozilla Readability...");
     const extractedContent = await extractReadableContent(pageHtml, report.url);
     const extractedText = extractedContent.text;
     let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
     const contentPublishedDate = extractedContent.publishedDate;
     const contentLastUpdatedDate = extractedContent.lastUpdatedDate;
-    
+
     // Stage 1: Deterministic Analysis (pass the already fetched HTML and extracted text)
-    console.log('Performing deterministic analysis with cached HTML...');
+    console.log("Performing deterministic analysis with cached HTML...");
     const startDeterministic = Date.now();
-    const deterministicData = await performDeterministicAnalysis(report.url, pageHtml, extractedText);
-    console.log(`Deterministic analysis completed in ${Date.now() - startDeterministic}ms`);
-    
+    const deterministicData = await performDeterministicAnalysis(
+      report.url,
+      pageHtml,
+      extractedText,
+    );
+    console.log(
+      `Deterministic analysis completed in ${Date.now() - startDeterministic}ms`,
+    );
+
     // Remove all CSS classes from the cleaned HTML
     if (cleanedHtml) {
       cleanedHtml = await removeCSSFromHTML(cleanedHtml);
-      console.log('Cleaned HTML with CSS classes removed');
+      console.log("Cleaned HTML with CSS classes removed");
     }
-    
+
     // Convert cleaned HTML from Readability to markdown if available
     let readabilityMarkdown: string | null = null;
     if (cleanedHtml) {
       readabilityMarkdown = await convertHtmlToMarkdown(cleanedHtml);
     }
-    
+
     // Capture screenshot for AI View feature
     const screenshotData = await captureScreenshot(report.url);
-    
+
     // First, extract quotes and statistics deterministically from cleaned HTML
     let deterministicResults: Record<string, any> = {};
-    
+
     if (cleanedHtml) {
-      console.log('Extracting quotes and statistics deterministically...');
-      
+      console.log("Extracting quotes and statistics deterministically...");
+
       // Extract quotes
       const quotes = await extractQuotesFromHTML(cleanedHtml);
       if (quotes.length > 0) {
-        deterministicResults['quotes'] = {
-          id: 'deterministic_quotes',
-          name: 'quotes',
-          description: 'Quotes extracted deterministically from the content',
+        deterministicResults["quotes"] = {
+          id: "deterministic_quotes",
+          name: "quotes",
+          description: "Quotes extracted deterministically from the content",
           result: JSON.stringify(quotes, null, 2),
           timestamp: new Date().toISOString(),
-          provider: 'deterministic'
+          provider: "deterministic",
         };
         console.log(`Extracted ${quotes.length} quotes deterministically`);
       }
-      
+
       // Extract statistics
       const statistics = await extractStatisticsFromHTML(cleanedHtml);
       if (statistics.length > 0) {
-        deterministicResults['stats'] = {
-          id: 'deterministic_stats',
-          name: 'stats',
-          description: 'Statistics and data points extracted deterministically from the content',
+        deterministicResults["stats"] = {
+          id: "deterministic_stats",
+          name: "stats",
+          description:
+            "Statistics and data points extracted deterministically from the content",
           result: JSON.stringify(statistics, null, 2),
           timestamp: new Date().toISOString(),
-          provider: 'deterministic'
+          provider: "deterministic",
         };
-        console.log(`Extracted ${statistics.length} statistics deterministically`);
+        console.log(
+          `Extracted ${statistics.length} statistics deterministically`,
+        );
       }
     }
-    
+
     // Run AI prompts on the readability markdown content (excluding quotes and stats if already extracted)
-    console.log('Running AI prompts on markdown content...');
-    const aiResults = await runAIPrompts(readabilityMarkdown || '', report.url);
-    
+    console.log("Running AI prompts on markdown content...");
+    const aiResults = await runAIPrompts(readabilityMarkdown || "", report.url);
+
     // Merge deterministic results with AI results, preferring deterministic for quotes and stats
     const aiPromptResults = {
       ...aiResults,
-      ...deterministicResults  // Deterministic results override AI results for quotes and stats
+      ...deterministicResults, // Deterministic results override AI results for quotes and stats
     };
-    
+
     // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
@@ -1478,19 +1742,19 @@ async function processAnalysisJob(jobId: string) {
       contentPublishedDate,
       contentLastUpdatedDate,
     });
-    
+
     // Stage 2: AI Analysis
-    
+
     // Use the already extracted text from Readability for AI analysis
     // No need to fetch HTML again or do regex-based extraction
-    console.log('Using Readability-extracted text for AI analysis...');
+    console.log("Using Readability-extracted text for AI analysis...");
     const textContentForAI = extractedText.substring(0, 50000); // Apply the same limit for consistency
-    
+
     const llmData = await getAiAnalysis(textContentForAI, report.url);
-    
+
     // Calculate final scores based on both analyses
     const finalScores = calculateFinalScores(deterministicData, llmData);
-    
+
     // Update status to complete with all data
     await storage.updateAnalysisReport(jobId, {
       status: "complete",
@@ -1498,12 +1762,11 @@ async function processAnalysisJob(jobId: string) {
       finalScores,
       aiPromptResults, // Include AI prompt results in final update
     });
-    
+
     console.log(`Analysis job ${jobId} completed successfully`);
-    
   } catch (error) {
     console.error(`Error processing analysis job ${jobId}:`, error);
-    
+
     // Update status to failed
     await storage.updateAnalysisReport(jobId, {
       status: "failed",
@@ -1516,40 +1779,47 @@ function calculateFinalScores(deterministicData: any, llmData: any) {
   // Content score from LLM is on a 0-10 scale, convert to 0-100
   const contentScore = (llmData.llm_helpful_content_assessment.score || 0) * 10;
   const eeatScore = llmData.llm_eeat_assessment.overall_score;
-  
+
   // Crawlability score is already 0-100
-  const crawlabilityScore = deterministicData.crawlability_analysis?.overallScore || 0;
-  
+  const crawlabilityScore =
+    deterministicData.crawlability_analysis?.overallScore || 0;
+
   // Calculate readability score from metrics (normalized to 0-100)
   const readabilityMetrics = deterministicData.readability_metrics || {};
   const fleschScore = readabilityMetrics.flesch_reading_ease || 0;
   // Flesch score can go from 0-100+ (higher is better/easier to read)
   const readabilityScore = Math.min(100, Math.max(0, fleschScore));
-  
+
   // Check crawlability conditions for LLM access
   const crawlabilityAnalysis = deterministicData.crawlability_analysis;
-  
+
   // Only penalize if HTTPS is explicitly failed (not if unknown/missing)
-  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === 'Fail';
-  
+  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === "Fail";
+
   // Only check if generative agents are explicitly blocked (not overall robots status)
-  const robotsBlocked = (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length || 0) > 0;
-  const llmTxtBlocked = crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
-  
+  const robotsBlocked =
+    (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length ||
+      0) > 0;
+  const llmTxtBlocked =
+    crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
+
   let overallScore;
-  
+
   // If HTTPS is explicitly not implemented OR LLMs are explicitly blocked, significantly reduce the score
   if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
     // Apply heavy penalty - reduce total score by 70%
-    const baseScore = (contentScore * 0.75) + (readabilityScore * 0.15) + (crawlabilityScore * 0.10);
+    const baseScore =
+      contentScore * 0.75 + readabilityScore * 0.15 + crawlabilityScore * 0.1;
     overallScore = Math.round(baseScore * 0.3); // Apply 70% penalty, result is 0-100
   } else {
     // If LLMs can access and crawl the page, use the optimized weights
     // Content Analysis 75%, Readability 15%, Crawlability 10%
     // All scores are now normalized to 0-100 scale
-    overallScore = Math.round((contentScore * 0.75) + (readabilityScore * 0.15) + (crawlabilityScore * 0.10));
+    overallScore = Math.round(
+      contentScore * 0.75 + readabilityScore * 0.15 + crawlabilityScore * 0.1,
+    );
   }
-  
+
   return {
     overall_score: Math.round(overallScore * 10) / 10,
     content_score: Math.round(contentScore * 10) / 10,
