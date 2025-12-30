@@ -209,12 +209,25 @@ function isPrivateIPv4(ip: string): boolean {
 // Check if IP is in private range using ipaddr.js (IPv4 or IPv6)
 function isPrivateIP(ip: string): boolean {
   try {
-    // Parse the IP address
-    const addr = ipaddr.process(ip);
+    // Determine if IPv4 or IPv6 and parse accordingly
+    let addr: ipaddr.IPv4 | ipaddr.IPv6;
+    
+    if (net.isIPv4(ip)) {
+      addr = ipaddr.IPv4.parse(ip);
+    } else if (net.isIPv6(ip)) {
+      addr = ipaddr.IPv6.parse(ip);
+    } else {
+      // Try parsing as either
+      try {
+        addr = ipaddr.IPv4.parse(ip);
+      } catch {
+        addr = ipaddr.IPv6.parse(ip);
+      }
+    }
     
     if (addr.kind() === 'ipv4') {
       // Check IPv4 ranges
-      const range = addr.range();
+      const range = (addr as ipaddr.IPv4).range();
       
       // Only block known private/dangerous ranges
       if (range === 'private' ||
@@ -228,15 +241,15 @@ function isPrivateIP(ip: string): boolean {
       }
       
       // Additional check for specific private ranges that ipaddr.js might miss
-      return addr.match(ipaddr.IPv4.parse('10.0.0.0'), 8) ||     // 10.0.0.0/8
-             addr.match(ipaddr.IPv4.parse('172.16.0.0'), 12) ||   // 172.16.0.0/12
-             addr.match(ipaddr.IPv4.parse('192.168.0.0'), 16) ||  // 192.168.0.0/16
-             addr.match(ipaddr.IPv4.parse('127.0.0.0'), 8) ||     // 127.0.0.0/8 (loopback)
-             addr.match(ipaddr.IPv4.parse('169.254.0.0'), 16) ||  // 169.254.0.0/16 (link-local)
-             addr.match(ipaddr.IPv4.parse('0.0.0.0'), 8);         // 0.0.0.0/8 (reserved)
+      return (addr as ipaddr.IPv4).match(ipaddr.IPv4.parse('10.0.0.0'), 8) ||     // 10.0.0.0/8
+             (addr as ipaddr.IPv4).match(ipaddr.IPv4.parse('172.16.0.0'), 12) ||   // 172.16.0.0/12
+             (addr as ipaddr.IPv4).match(ipaddr.IPv4.parse('192.168.0.0'), 16) ||  // 192.168.0.0/16
+             (addr as ipaddr.IPv4).match(ipaddr.IPv4.parse('127.0.0.0'), 8) ||     // 127.0.0.0/8 (loopback)
+             (addr as ipaddr.IPv4).match(ipaddr.IPv4.parse('169.254.0.0'), 16) ||  // 169.254.0.0/16 (link-local)
+             (addr as ipaddr.IPv4).match(ipaddr.IPv4.parse('0.0.0.0'), 8);         // 0.0.0.0/8 (reserved)
     } else if (addr.kind() === 'ipv6') {
       // Check IPv6 ranges
-      const range = addr.range();
+      const range = (addr as ipaddr.IPv6).range();
       
       // Only block known private/dangerous ranges
       return range === 'loopback' ||
