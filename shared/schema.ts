@@ -8,6 +8,7 @@ export const analysisReports = pgTable("analysis_reports", {
   userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }), // User who owns this report
   url: text("url").notNull(),
   status: varchar("status", { length: 20 }).notNull().default("processing"),
+  errorMessage: text("error_message"), // Store error message when analysis fails
   deterministicData: jsonb("deterministic_data"),
   llmData: jsonb("llm_data"),
   finalScores: jsonb("final_scores"),

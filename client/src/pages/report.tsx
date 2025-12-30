@@ -202,8 +202,7 @@ export default function Report() {
                 Analysis Failed
               </h2>
               <p className="text-red-700 mb-4">
-                We encountered an error while analyzing your website. Please try
-                again.
+                {(report as any).errorMessage || "We encountered an error while analyzing your website. Please try again."}
               </p>
               <Button asChild>
                 <a href="/">Start New Analysis</a>

@@ -5,7 +5,7 @@ import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
 import TurndownService from "turndown";
 import { AIService } from "../services/ai";
-import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout";
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -1767,9 +1767,25 @@ async function processAnalysisJob(jobId: string) {
   } catch (error) {
     console.error(`Error processing analysis job ${jobId}:`, error);
 
-    // Update status to failed
+    // Prepare error message for user
+    let errorMessage = "An unexpected error occurred while analyzing the website.";
+    
+    if (error instanceof Error) {
+      if (error.name === 'UnsafeRedirectError') {
+        errorMessage = error.message;
+      } else if (error.message.includes('timeout')) {
+        errorMessage = "The website took too long to respond. Please try again later.";
+      } else if (error.message.includes('ECONNREFUSED') || error.message.includes('connect')) {
+        errorMessage = "Could not connect to the website. The site may be down or blocking our requests.";
+      } else if (error.message.includes('ENOTFOUND')) {
+        errorMessage = "The website domain could not be found. Please check the URL is correct.";
+      }
+    }
+
+    // Update status to failed with error message
     await storage.updateAnalysisReport(jobId, {
       status: "failed",
+      errorMessage,
     });
   }
 }
