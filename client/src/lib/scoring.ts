@@ -57,7 +57,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Word Count",
     description: "Optimal content length for comprehensive coverage",
-    weight: 0.2,
+    weight: 0.4,
     calculate: (report) => {
       const wordCount =
         (report.deterministicData as any)?.helpful_content_signals
@@ -74,7 +74,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Statistics",
     description: "Quantity and quality of data points and statistics",
-    weight: 0.25,
+    weight: 0.2,
     calculate: (report) => {
       try {
         const statsData = report.aiPromptResults?.stats?.result;
@@ -103,7 +103,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Quotes",
     description: "Relevant quotes and citations from the content",
-    weight: 0.25,
+    weight: 0.2,
     calculate: (report) => {
       try {
         const quotesData = report.aiPromptResults?.quotes?.result;
@@ -130,7 +130,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Author",
     description: "Author information and credibility signals",
-    weight: 0.15,
+    weight: 0.1,
     excludeForHomepage: true,
     calculate: (report) => {
       const hasAuthor =
@@ -157,7 +157,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Recency",
     description: "Content recency and timeliness",
-    weight: 0.15,
+    weight: 0.1,
     excludeForHomepage: true,
     calculate: (report) => {
       const publishedDate = report.contentPublishedDate;
