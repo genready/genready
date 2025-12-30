@@ -1,7 +1,7 @@
 import { URL } from 'url';
 import dns from 'dns/promises';
 import net from 'net';
-import * as ipaddr from 'ipaddr.js';
+import ipaddr from 'ipaddr.js';
 
 // Private IP ranges (RFC 1918 and others)
 const PRIVATE_IP_RANGES = [
