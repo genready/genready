@@ -11,7 +11,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 
-export function Header() {
+interface HeaderProps {
+  hideLogo?: boolean;
+}
+
+export function Header({ hideLogo = false }: HeaderProps) {
   const [location] = useLocation();
   const { user, isAuthenticated, isAdmin } = useAuth();
   const logout = useLogout();
@@ -36,23 +40,25 @@ export function Header() {
     <header className="bg-white shadow-sm border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
-          {/* Logo and Title */}
-          <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
-            {isLogoLoading ? (
-              <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-            ) : (
-              <img 
-                src={currentLogo} 
-                alt="Gen Ready AI" 
-                className="h-10 w-10 object-contain"
-                data-testid="img-logo"
-                onError={() => setLogoError(true)}
-              />
-            )}
-            <h1 className="text-xl font-bold text-slate-900">
-              {getContent("header.title", "Gen Ready")}
-            </h1>
-          </Link>
+          {/* Logo and Title - hidden when sidebar provides it */}
+          {!hideLogo && (
+            <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">
+              {isLogoLoading ? (
+                <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
+              ) : (
+                <img 
+                  src={currentLogo} 
+                  alt="Gen Ready AI" 
+                  className="h-10 w-10 object-contain"
+                  data-testid="img-logo"
+                  onError={() => setLogoError(true)}
+                />
+              )}
+              <h1 className="text-xl font-bold text-slate-900">
+                {getContent("header.title", "Gen Ready")}
+              </h1>
+            </Link>
+          )}
 
           {/* Navigation */}
           <div className="flex items-center space-x-6">

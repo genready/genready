@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useRef, useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -7,7 +7,9 @@ import { Trash2, Share2, ChevronLeft, ChevronRight, Loader2, FileText, Copy, Che
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { useContent } from "@/hooks/use-content";
 import type { AnalysisReport } from "@shared/schema";
+import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,9 +66,21 @@ interface AnalysisSidebarProps {
 export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps) {
   const { jobId } = useParams();
   const { toast } = useToast();
+  const { getContent } = useContent("global");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [logoError, setLogoError] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
+    queryKey: ['/api/logo'],
+  });
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [logoData?.logoUrl]);
+
+  const currentLogo = (logoError || !logoData?.logoUrl) ? logoImage : logoData.logoUrl;
 
   const {
     data,
@@ -153,17 +167,30 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
 
   if (isCollapsed) {
     return (
-      <div className="w-12 border-r-2 border-slate-200 bg-white flex flex-col items-center py-4 sticky top-0 self-start min-h-screen shadow-sm">
+      <div className="w-14 border-r-2 border-slate-200 bg-white flex flex-col items-center sticky top-0 self-start min-h-screen shadow-sm">
+        <Link href="/" className="p-2 border-b border-slate-200 w-full flex justify-center">
+          {isLogoLoading ? (
+            <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
+          ) : (
+            <img 
+              src={currentLogo} 
+              alt="Gen Ready AI" 
+              className="h-10 w-10 object-contain"
+              data-testid="sidebar-logo-collapsed"
+              onError={() => setLogoError(true)}
+            />
+          )}
+        </Link>
         <Button
           variant="ghost"
           size="icon"
           onClick={onToggle}
-          className="mb-4"
+          className="my-2"
           data-testid="sidebar-expand-button"
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 px-1">
           {allReports.slice(0, 5).map((report) => (
             <Link
               key={report.id}
@@ -193,6 +220,22 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
 
   return (
     <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col sticky top-0 self-start min-h-screen shadow-sm">
+      <Link href="/" className="p-3 border-b border-slate-200 flex items-center space-x-3 hover:bg-slate-50 transition-colors">
+        {isLogoLoading ? (
+          <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
+        ) : (
+          <img 
+            src={currentLogo} 
+            alt="Gen Ready AI" 
+            className="h-10 w-10 object-contain"
+            data-testid="sidebar-logo-expanded"
+            onError={() => setLogoError(true)}
+          />
+        )}
+        <h1 className="text-lg font-bold text-slate-900">
+          {getContent("header.title", "Gen Ready")}
+        </h1>
+      </Link>
       <div className="p-3 border-b border-slate-200 flex items-center justify-between">
         <h3 className="font-semibold text-sm text-slate-700">Previous Reports</h3>
         <Button
