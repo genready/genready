@@ -1,4 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { getSessionId } from "./session";
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
@@ -47,6 +48,9 @@ export async function apiRequest(
 ): Promise<Response> {
   const headers: Record<string, string> = data ? { "Content-Type": "application/json" } : {};
   
+  // Always include session ID for tracking unregistered user reports
+  headers['X-Session-Id'] = getSessionId();
+  
   if (method !== 'GET' && method !== 'HEAD') {
     const token = await getCsrfToken();
     headers['X-CSRF-Token'] = token;
@@ -71,6 +75,9 @@ export const getQueryFn: <T>(options: {
   async ({ queryKey }) => {
     const res = await fetch(queryKey.join("/") as string, {
       credentials: "include",
+      headers: {
+        'X-Session-Id': getSessionId(),
+      },
     });
 
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {

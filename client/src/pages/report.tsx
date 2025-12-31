@@ -9,6 +9,7 @@ import { AnalysisResults } from "@/components/analysis-results";
 import { AIPromptResults } from "@/components/ai-prompt-results";
 import { ContentSection } from "@/components/content-section";
 import { ContentViewTabs } from "@/components/content-view-tabs";
+import { AnalysisSidebar } from "@/components/analysis-sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,6 +28,7 @@ export default function Report() {
   const [aiPromptPositions, setAiPromptPositions] = useState<
     Record<string, string>
   >({});
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin } = useAuth();
@@ -181,7 +183,12 @@ export default function Report() {
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header />
-      <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full">
+      <div className="flex flex-1">
+        <AnalysisSidebar
+          isCollapsed={sidebarCollapsed}
+          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+        />
+        <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
         {isFailed ? (
           <div className="max-w-2xl mx-auto text-center">
             <div className="bg-red-50 border border-red-200 rounded-lg p-8">
@@ -456,6 +463,7 @@ export default function Report() {
           </>
         )}
       </main>
+      </div>
 
       <Footer />
     </div>

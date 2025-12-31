@@ -1,0 +1,335 @@
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
+import { useCallback, useRef, useEffect, useState } from "react";
+import { Link, useParams } from "wouter";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
+import { Trash2, Share2, ChevronLeft, ChevronRight, Loader2, FileText, Copy, Check } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import type { AnalysisReport } from "@shared/schema";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+
+interface ReportsResponse {
+  reports: AnalysisReport[];
+  total: number;
+}
+
+function formatUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    let formatted = parsed.hostname + parsed.pathname;
+    if (formatted.endsWith('/')) {
+      formatted = formatted.slice(0, -1);
+    }
+    if (formatted.length > 35) {
+      formatted = formatted.substring(0, 32) + '...';
+    }
+    return formatted;
+  } catch {
+    return url.substring(0, 35);
+  }
+}
+
+function getOverallScore(report: AnalysisReport): number | null {
+  const finalScores = report.finalScores as { overall?: number } | null;
+  if (finalScores?.overall !== undefined) {
+    return Math.round(finalScores.overall);
+  }
+  return null;
+}
+
+function getScoreColor(score: number): string {
+  if (score >= 80) return "text-emerald-600 bg-emerald-50";
+  if (score >= 60) return "text-amber-600 bg-amber-50";
+  if (score >= 40) return "text-orange-600 bg-orange-50";
+  return "text-red-600 bg-red-50";
+}
+
+interface AnalysisSidebarProps {
+  isCollapsed: boolean;
+  onToggle: () => void;
+}
+
+export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps) {
+  const { jobId } = useParams();
+  const { toast } = useToast();
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+    isError,
+  } = useInfiniteQuery({
+    queryKey: ["/api/my-reports"],
+    queryFn: async ({ pageParam = 0 }) => {
+      const response = await apiRequest(`/api/my-reports?limit=20&offset=${pageParam}`, "GET");
+      return response.json() as Promise<ReportsResponse>;
+    },
+    getNextPageParam: (lastPage, allPages) => {
+      const totalFetched = allPages.reduce((sum, page) => sum + page.reports.length, 0);
+      if (totalFetched < lastPage.total) {
+        return totalFetched;
+      }
+      return undefined;
+    },
+    initialPageParam: 0,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (reportId: string) => {
+      await apiRequest(`/api/report/${reportId}`, "DELETE");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/my-reports"] });
+      toast({
+        title: "Report Deleted",
+        description: "The analysis report has been deleted.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Delete Failed",
+        description: "Failed to delete the report. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleShare = useCallback(async (reportId: string) => {
+    const shareUrl = `${window.location.origin}/report/${reportId}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedId(reportId);
+      setTimeout(() => setCopiedId(null), 2000);
+      toast({
+        title: "Link Copied",
+        description: "Report link has been copied to clipboard.",
+      });
+    } catch {
+      toast({
+        title: "Copy Failed",
+        description: "Failed to copy link. Please try again.",
+        variant: "destructive",
+      });
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (!loadMoreRef.current || !hasNextPage) return;
+
+    observerRef.current = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    observerRef.current.observe(loadMoreRef.current);
+
+    return () => {
+      observerRef.current?.disconnect();
+    };
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const allReports = data?.pages.flatMap((page) => page.reports) ?? [];
+
+  if (isCollapsed) {
+    return (
+      <div className="w-12 border-r bg-slate-50 flex flex-col items-center py-4">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onToggle}
+          className="mb-4"
+          data-testid="sidebar-expand-button"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Button>
+        <div className="flex flex-col gap-2">
+          {allReports.slice(0, 5).map((report) => (
+            <Link
+              key={report.id}
+              href={`/report/${report.id}`}
+              data-testid={`sidebar-report-collapsed-${report.id}`}
+            >
+              <div
+                className={cn(
+                  "w-8 h-8 rounded flex items-center justify-center text-xs font-medium cursor-pointer transition-colors",
+                  report.id === jobId
+                    ? "bg-primary text-white"
+                    : "bg-white border hover:bg-slate-100"
+                )}
+              >
+                {report.status === "complete" ? (
+                  getOverallScore(report) ?? "?"
+                ) : (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                )}
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-72 border-r bg-slate-50 flex flex-col h-full">
+      <div className="p-3 border-b flex items-center justify-between">
+        <h3 className="font-semibold text-sm text-slate-700">Previous Reports</h3>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onToggle}
+          className="h-8 w-8"
+          data-testid="sidebar-collapse-button"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <ScrollArea className="flex-1">
+        <div className="p-2 space-y-1">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            </div>
+          ) : isError ? (
+            <div className="text-center py-8 text-sm text-slate-500">
+              Failed to load reports
+            </div>
+          ) : allReports.length === 0 ? (
+            <div className="text-center py-8">
+              <FileText className="h-8 w-8 mx-auto text-slate-300 mb-2" />
+              <p className="text-sm text-slate-500">No previous reports</p>
+            </div>
+          ) : (
+            <>
+              {allReports.map((report) => {
+                const score = getOverallScore(report);
+                const isActive = report.id === jobId;
+
+                return (
+                  <div
+                    key={report.id}
+                    className={cn(
+                      "group rounded-lg transition-colors",
+                      isActive ? "bg-primary/10" : "hover:bg-slate-100"
+                    )}
+                    data-testid={`sidebar-report-${report.id}`}
+                  >
+                    <Link href={`/report/${report.id}`}>
+                      <div className="flex items-center justify-between p-2 cursor-pointer">
+                        <span
+                          className={cn(
+                            "text-sm truncate flex-1 mr-2",
+                            isActive ? "font-medium text-primary" : "text-slate-700"
+                          )}
+                          title={report.url}
+                        >
+                          {formatUrl(report.url)}
+                        </span>
+                        {report.status === "complete" && score !== null ? (
+                          <span
+                            className={cn(
+                              "text-xs font-semibold px-2 py-0.5 rounded",
+                              getScoreColor(score)
+                            )}
+                          >
+                            {score}
+                          </span>
+                        ) : report.status === "processing" || report.status === "analyzing_ai" ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                        ) : report.status === "failed" ? (
+                          <span className="text-xs text-red-500">Failed</span>
+                        ) : null}
+                      </div>
+                    </Link>
+                    <div className="flex items-center gap-1 px-2 pb-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleShare(report.id);
+                        }}
+                        data-testid={`share-report-${report.id}`}
+                      >
+                        {copiedId === report.id ? (
+                          <Check className="h-3 w-3 text-emerald-600" />
+                        ) : (
+                          <Share2 className="h-3 w-3" />
+                        )}
+                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                            data-testid={`delete-report-${report.id}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete Report?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              This will permanently delete the analysis report for "{formatUrl(report.url)}". This action cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              className="bg-red-600 hover:bg-red-700"
+                              onClick={() => deleteMutation.mutate(report.id)}
+                              data-testid={`confirm-delete-${report.id}`}
+                            >
+                              Delete
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={loadMoreRef} className="py-2">
+                {isFetchingNextPage && (
+                  <div className="flex items-center justify-center">
+                    <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}
