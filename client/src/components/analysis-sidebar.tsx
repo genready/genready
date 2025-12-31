@@ -286,39 +286,37 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
                   <div
                     key={report.id}
                     className={cn(
-                      "group rounded-lg transition-colors",
+                      "group rounded-lg transition-colors flex items-center p-2 gap-2",
                       isActive ? "bg-primary/10" : "hover:bg-slate-100"
                     )}
                     data-testid={`sidebar-report-${report.id}`}
                   >
-                    <Link href={`/report/${report.id}`}>
-                      <div className="flex items-center justify-between p-2 cursor-pointer">
+                    <Link href={`/report/${report.id}`} className="flex-1 min-w-0 flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "text-sm truncate flex-1",
+                          isActive ? "font-medium text-primary" : "text-slate-700"
+                        )}
+                        title={report.url}
+                      >
+                        {formatUrl(report.url)}
+                      </span>
+                      {report.status === "complete" && score !== null ? (
                         <span
                           className={cn(
-                            "text-sm truncate flex-1 mr-2",
-                            isActive ? "font-medium text-primary" : "text-slate-700"
+                            "text-xs font-semibold px-2 py-0.5 rounded shrink-0",
+                            getScoreColor(score)
                           )}
-                          title={report.url}
                         >
-                          {formatUrl(report.url)}
+                          {score}
                         </span>
-                        {report.status === "complete" && score !== null ? (
-                          <span
-                            className={cn(
-                              "text-xs font-semibold px-2 py-0.5 rounded",
-                              getScoreColor(score)
-                            )}
-                          >
-                            {score}
-                          </span>
-                        ) : report.status === "processing" || report.status === "analyzing_ai" ? (
-                          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
-                        ) : report.status === "failed" ? (
-                          <span className="text-xs text-red-500">Failed</span>
-                        ) : null}
-                      </div>
+                      ) : report.status === "processing" || report.status === "analyzing_ai" ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-slate-400 shrink-0" />
+                      ) : report.status === "failed" ? (
+                        <span className="text-xs text-red-500 shrink-0">Failed</span>
+                      ) : null}
                     </Link>
-                    <div className="flex items-center gap-1 px-2 pb-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                       <Button
                         variant="ghost"
                         size="icon"
