@@ -153,7 +153,7 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
 
   if (isCollapsed) {
     return (
-      <div className="w-12 border-r bg-slate-50 flex flex-col items-center py-4">
+      <div className="w-12 border-r-2 border-slate-200 bg-white flex flex-col items-center py-4 sticky top-0 self-start min-h-screen shadow-sm">
         <Button
           variant="ghost"
           size="icon"
@@ -192,8 +192,8 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
   }
 
   return (
-    <div className="w-72 border-r bg-slate-50 flex flex-col h-full">
-      <div className="p-3 border-b flex items-center justify-between">
+    <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col sticky top-0 self-start min-h-screen shadow-sm">
+      <div className="p-3 border-b border-slate-200 flex items-center justify-between">
         <h3 className="font-semibold text-sm text-slate-700">Previous Reports</h3>
         <Button
           variant="ghost"
