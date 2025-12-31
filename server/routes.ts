@@ -135,6 +135,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/analyze", optionalAuthenticateToken as any, analyzeLimiter, async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
+      const sessionId = req.headers['x-session-id'] as string | undefined;
       const validatedData = insertAnalysisReportSchema.parse(req.body);
       
       // Enhanced URL security validation
@@ -164,10 +165,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Add userId from authenticated user to the report data (undefined for anonymous users)
+      // For unregistered users, store sessionId to track their reports
       const reportData = {
         ...validatedData,
         url: urlValidation.sanitizedUrl || validatedData.url, // Use sanitized URL
-        userId: authReq.user?.id
+        userId: authReq.user?.id,
+        sessionId: authReq.user?.id ? undefined : sessionId // Only store sessionId if not logged in
       };
 
       // Create analysis report record with user context
@@ -216,6 +219,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching analysis report:", error);
       res.status(500).json({ message: "Failed to fetch analysis report" });
+    }
+  });
+
+  // Get user's analysis reports with pagination (supports both authenticated and session-based users)
+  app.get("/api/my-reports", optionalAuthenticateToken as any, async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const sessionId = req.headers['x-session-id'] as string | undefined;
+      const limit = parseInt(req.query.limit as string) || 20;
+      const offset = parseInt(req.query.offset as string) || 0;
+      
+      // Must have either a logged-in user or a session ID
+      if (!authReq.user?.id && !sessionId) {
+        return res.status(400).json({ message: "Authentication or session ID required" });
+      }
+      
+      const result = await storage.getUserReports({
+        userId: authReq.user?.id,
+        sessionId,
+        limit,
+        offset
+      });
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching user reports:", error);
+      res.status(500).json({ message: "Failed to fetch reports" });
+    }
+  });
+
+  // Delete an analysis report (must own the report)
+  app.delete("/api/report/:jobId", optionalAuthenticateToken as any, async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const { jobId } = req.params;
+      const sessionId = req.headers['x-session-id'] as string | undefined;
+      
+      // Must have either a logged-in user or a session ID
+      if (!authReq.user?.id && !sessionId) {
+        return res.status(400).json({ message: "Authentication or session ID required" });
+      }
+      
+      const deleted = await storage.deleteReport(jobId, {
+        userId: authReq.user?.id,
+        sessionId
+      });
+      
+      if (!deleted) {
+        return res.status(404).json({ message: "Report not found or you don't have permission to delete it" });
+      }
+      
+      res.json({ message: "Report deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting report:", error);
+      res.status(500).json({ message: "Failed to delete report" });
     }
   });
 

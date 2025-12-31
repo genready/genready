@@ -6,6 +6,7 @@ import { z } from "zod";
 export const analysisReports = pgTable("analysis_reports", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }), // User who owns this report
+  sessionId: varchar("session_id", { length: 64 }), // For tracking unregistered users via localStorage
   url: text("url").notNull(),
   status: varchar("status", { length: 20 }).notNull().default("processing"),
   errorMessage: text("error_message"), // Store error message when analysis fails
@@ -28,6 +29,7 @@ export const analysisReports = pgTable("analysis_reports", {
 
 export const insertAnalysisReportSchema = createInsertSchema(analysisReports).pick({
   userId: true,
+  sessionId: true,
   url: true,
 });
 

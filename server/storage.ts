@@ -1,6 +1,6 @@
 import { analysisReports, contentConfig, users, sessions, aiPrompts, appSettings, passwordResetTokens, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, sql, desc } from "drizzle-orm";
+import { eq, sql, desc, or, and, isNull } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 // User context for RLS
@@ -30,6 +30,11 @@ export interface IStorage {
   getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined>;
   updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport>;
   getRecentAnalysisReports(limit: number, userContext?: UserContext): Promise<AnalysisReport[]>;
+  
+  // User/Session report methods for sidebar
+  getUserReports(params: { userId?: string; sessionId?: string; limit?: number; offset?: number }): Promise<{ reports: AnalysisReport[]; total: number }>;
+  deleteReport(id: string, params: { userId?: string; sessionId?: string }): Promise<boolean>;
+  transferSessionReportsToUser(sessionId: string, userId: string): Promise<number>;
 
   // Content config methods
   getContentConfig(pageName?: string): Promise<ContentConfig[]>;
@@ -340,6 +345,89 @@ export class DatabaseStorage implements IStorage {
       .from(analysisReports)
       .orderBy(desc(analysisReports.createdAt))
       .limit(limit);
+  }
+
+  async getUserReports(params: { userId?: string; sessionId?: string; limit?: number; offset?: number }): Promise<{ reports: AnalysisReport[]; total: number }> {
+    const { userId, sessionId, limit = 20, offset = 0 } = params;
+    
+    if (!userId && !sessionId) {
+      return { reports: [], total: 0 };
+    }
+
+    // Build the where condition
+    let whereCondition;
+    if (userId && sessionId) {
+      // For authenticated users, get reports by userId OR sessionId (to include old session reports)
+      whereCondition = or(
+        eq(analysisReports.userId, userId),
+        eq(analysisReports.sessionId, sessionId)
+      );
+    } else if (userId) {
+      whereCondition = eq(analysisReports.userId, userId);
+    } else if (sessionId) {
+      // For unregistered users, only get reports with matching sessionId that don't have a userId
+      whereCondition = and(
+        eq(analysisReports.sessionId, sessionId),
+        isNull(analysisReports.userId)
+      );
+    }
+
+    // Get total count
+    const countResult = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(analysisReports)
+      .where(whereCondition);
+    const total = countResult[0]?.count || 0;
+
+    // Get paginated reports
+    const reports = await db
+      .select()
+      .from(analysisReports)
+      .where(whereCondition)
+      .orderBy(desc(analysisReports.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    return { reports, total };
+  }
+
+  async deleteReport(id: string, params: { userId?: string; sessionId?: string }): Promise<boolean> {
+    const { userId, sessionId } = params;
+    
+    if (!userId && !sessionId) {
+      return false;
+    }
+
+    // Build the where condition - must match id AND (userId OR sessionId)
+    let ownerCondition;
+    if (userId) {
+      ownerCondition = eq(analysisReports.userId, userId);
+    } else if (sessionId) {
+      ownerCondition = and(
+        eq(analysisReports.sessionId, sessionId),
+        isNull(analysisReports.userId)
+      );
+    }
+
+    const result = await db
+      .delete(analysisReports)
+      .where(and(eq(analysisReports.id, id), ownerCondition))
+      .returning({ id: analysisReports.id });
+
+    return result.length > 0;
+  }
+
+  async transferSessionReportsToUser(sessionId: string, userId: string): Promise<number> {
+    const result = await db
+      .update(analysisReports)
+      .set({ userId, updatedAt: new Date() })
+      .where(and(
+        eq(analysisReports.sessionId, sessionId),
+        isNull(analysisReports.userId)
+      ))
+      .returning({ id: analysisReports.id });
+
+    return result.length;
   }
 
   async getContentConfig(pageName?: string): Promise<ContentConfig[]> {

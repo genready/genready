@@ -233,6 +233,16 @@ export function setupAuth(app: Express) {
         expiresAt
       });
 
+      // Transfer session reports to the new user if sessionId is provided
+      const browserSessionId = req.headers['x-session-id'] as string | undefined;
+      let transferredReports = 0;
+      if (browserSessionId) {
+        transferredReports = await storage.transferSessionReportsToUser(browserSessionId, user.id);
+        if (transferredReports > 0) {
+          console.log(`Transferred ${transferredReports} session reports to new user ${user.id}`);
+        }
+      }
+
       // Set cookie
       res.cookie('auth-token', token, {
         httpOnly: true,
@@ -243,7 +253,7 @@ export function setupAuth(app: Express) {
 
       // Return user without password
       const { password, ...userResponse } = user;
-      res.json({ user: userResponse, message: 'Registration successful' });
+      res.json({ user: userResponse, message: 'Registration successful', transferredReports });
 
     } catch (error) {
       console.error('Registration error:', error);
@@ -312,6 +322,16 @@ export function setupAuth(app: Express) {
         expiresAt
       });
 
+      // Transfer session reports to the logged-in user if sessionId is provided
+      const browserSessionId = req.headers['x-session-id'] as string | undefined;
+      let transferredReports = 0;
+      if (browserSessionId) {
+        transferredReports = await storage.transferSessionReportsToUser(browserSessionId, user.id);
+        if (transferredReports > 0) {
+          console.log(`Transferred ${transferredReports} session reports to user ${user.id} on login`);
+        }
+      }
+
       // Set cookie
       res.cookie('auth-token', token, {
         httpOnly: true,
@@ -322,7 +342,7 @@ export function setupAuth(app: Express) {
 
       // Return user without password
       const { password, ...userResponse } = user;
-      res.json({ user: userResponse, message: 'Login successful' });
+      res.json({ user: userResponse, message: 'Login successful', transferredReports });
 
     } catch (error) {
       console.error('Login error:', error);
