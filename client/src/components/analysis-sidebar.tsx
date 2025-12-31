@@ -218,7 +218,7 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
         </div>
         
         {!isAuthenticated && (
-          <div className="mt-auto p-2 border-t border-slate-200">
+          <div className="p-2 border-t border-slate-200 bg-white shrink-0">
             <Link href="/auth">
               <div className="flex items-center justify-center p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer" data-testid="sidebar-signup-collapsed">
                 <UserPlus className="h-5 w-5" />
