@@ -3,11 +3,12 @@ import { useCallback, useRef, useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Trash2, Share2, ChevronLeft, ChevronRight, Loader2, FileText, Copy, Check } from "lucide-react";
+import { Trash2, Share2, ChevronLeft, ChevronRight, Loader2, FileText, Copy, Check, UserPlus } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useContent } from "@/hooks/use-content";
+import { useAuth } from "@/hooks/use-auth";
 import type { AnalysisReport } from "@shared/schema";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 import {
@@ -67,6 +68,7 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
   const { jobId } = useParams();
   const { toast } = useToast();
   const { getContent } = useContent("global");
+  const { isAuthenticated } = useAuth();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoError, setLogoError] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -190,7 +192,7 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
-        <div className="flex flex-col gap-2 px-1">
+        <div className="flex flex-col gap-2 px-1 flex-1">
           {allReports.slice(0, 5).map((report) => (
             <Link
               key={report.id}
@@ -214,6 +216,16 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
             </Link>
           ))}
         </div>
+        
+        {!isAuthenticated && (
+          <div className="mt-auto p-2 border-t border-slate-200">
+            <Link href="/auth">
+              <div className="flex items-center justify-center p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer" data-testid="sidebar-signup-collapsed">
+                <UserPlus className="h-5 w-5" />
+              </div>
+            </Link>
+          </div>
+        )}
       </div>
     );
   }
@@ -373,6 +385,20 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
           )}
         </div>
       </ScrollArea>
+      
+      {!isAuthenticated && (
+        <div className="p-3 border-t border-slate-200 shrink-0">
+          <Link href="/auth">
+            <div className="flex items-center space-x-2 p-2 bg-primary/5 hover:bg-primary/10 rounded-lg transition-colors cursor-pointer" data-testid="sidebar-signup-expanded">
+              <UserPlus className="h-4 w-4 text-primary" />
+              <div>
+                <p className="text-sm font-medium text-slate-900">Sign up to save history</p>
+                <p className="text-xs text-slate-500">Keep your reports across devices</p>
+              </div>
+            </div>
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
