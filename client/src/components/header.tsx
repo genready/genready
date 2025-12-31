@@ -61,7 +61,7 @@ export function Header({ hideLogo = false }: HeaderProps) {
           )}
 
           {/* Navigation */}
-          <div className="flex items-center space-x-6">
+          <div className={`flex items-center space-x-6 ${hideLogo ? 'ml-auto' : ''}`}>
             {/* Main Navigation */}
             <nav className="hidden md:flex items-center space-x-6">
               {location !== '/' && (
