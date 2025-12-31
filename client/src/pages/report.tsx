@@ -181,13 +181,13 @@ export default function Report() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
-      <Header hideLogo />
-      <div className="flex flex-1 min-h-0">
-        <AnalysisSidebar
-          isCollapsed={sidebarCollapsed}
-          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        />
+    <div className="flex min-h-screen bg-slate-50">
+      <AnalysisSidebar
+        isCollapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+      />
+      <div className="flex flex-col flex-1 min-w-0">
+        <Header hideLogo />
         <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
         {isFailed ? (
           <div className="max-w-2xl mx-auto text-center">
@@ -462,10 +462,9 @@ export default function Report() {
             <ProgressTracker report={report} />
           </>
         )}
-      </main>
+        </main>
+        <Footer />
       </div>
-
-      <Footer />
     </div>
   );
 }

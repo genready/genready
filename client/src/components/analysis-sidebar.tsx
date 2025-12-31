@@ -167,7 +167,7 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
 
   if (isCollapsed) {
     return (
-      <div className="w-14 border-r-2 border-slate-200 bg-white flex flex-col items-center sticky top-0 self-start min-h-screen shadow-sm">
+      <div className="w-14 border-r-2 border-slate-200 bg-white flex flex-col items-center shadow-sm">
         <Link href="/" className="p-2 border-b border-slate-200 w-full flex justify-center">
           {isLogoLoading ? (
             <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
@@ -219,7 +219,7 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
   }
 
   return (
-    <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col sticky top-0 self-start min-h-screen shadow-sm">
+    <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col shadow-sm">
       <Link href="/" className="p-3 border-b border-slate-200 flex items-center space-x-3 hover:bg-slate-50 transition-colors">
         {isLogoLoading ? (
           <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
