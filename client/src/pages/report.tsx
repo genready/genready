@@ -1,6 +1,6 @@
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { getAnalysisReport, analyzeUrl } from "@/lib/api";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
@@ -18,8 +18,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { getCriticalCrawlabilityIssues } from "@/lib/scoring";
-import { AlertTriangle } from "lucide-react";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -53,11 +51,6 @@ export default function Report() {
   });
 
   const scores = useReportScores(report);
-
-  const criticalIssues = useMemo(() => {
-    if (!report) return [];
-    return getCriticalCrawlabilityIssues(report);
-  }, [report]);
 
   useEffect(() => {
     if (report?.aiPromptPositions) {
@@ -314,25 +307,6 @@ export default function Report() {
                         </div>
                       </div>
 
-                      {criticalIssues.length > 0 && (
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-3 mt-4" data-testid="critical-issues-alert">
-                          <div className="flex items-start gap-2">
-                            <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
-                            <div>
-                              <p className="text-sm font-medium text-red-800 mb-1">
-                                Critical Crawlability Issues Detected
-                              </p>
-                              <ul className="text-xs text-red-700 space-y-1">
-                                {criticalIssues.map((issue, idx) => (
-                                  <li key={idx} data-testid={`critical-issue-${issue.type}`}>
-                                    <span className="font-medium">{issue.label}:</span> {issue.description}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          </div>
-                        </div>
-                      )}
                     </div>
 
                     <div className="mt-6 pt-6 border-t border-slate-200">
