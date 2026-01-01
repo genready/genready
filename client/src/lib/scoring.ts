@@ -393,23 +393,49 @@ export const calculateTotalAIReadinessScore = (report: any): number => {
 
   const contentScore = calculateDetailedContentScore(report).overall * 10;
 
-  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === "Fail";
-
-  const robotsBlocked =
-    (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length ||
-      0) > 0;
-  const llmTxtBlocked =
-    crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
-
-  if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
-    const baseScore =
-      contentScore * 0.75 + readability * 0.15 + crawlability * 0.1;
-    return Math.round(baseScore * 0.3);
-  }
-
   return Math.round(
     contentScore * 0.75 + readability * 0.15 + crawlability * 0.1,
   );
+};
+
+export interface CriticalCrawlabilityIssue {
+  type: "https" | "robots" | "llmTxt";
+  label: string;
+  description: string;
+}
+
+export const getCriticalCrawlabilityIssues = (report: any): CriticalCrawlabilityIssue[] => {
+  const issues: CriticalCrawlabilityIssue[] = [];
+  const crawlabilityAnalysis = (report.deterministicData as any)?.crawlability_analysis;
+  
+  if (!crawlabilityAnalysis) return issues;
+
+  if (crawlabilityAnalysis.httpsAnalysis?.status === "Fail") {
+    issues.push({
+      type: "https",
+      label: "HTTPS Not Enabled",
+      description: "Site is not using HTTPS, which prevents secure access by AI agents.",
+    });
+  }
+
+  const blockedAgents = crawlabilityAnalysis.robotsAnalysis?.blockedGenerativeAgents || [];
+  if (blockedAgents.length > 0) {
+    issues.push({
+      type: "robots",
+      label: "Robots.txt Blocking AI Agents",
+      description: `Your robots.txt blocks these AI agents: ${blockedAgents.join(", ")}`,
+    });
+  }
+
+  if (crawlabilityAnalysis.llmTxtAnalysis?.blocksLLMs === true) {
+    issues.push({
+      type: "llmTxt",
+      label: "LLM.txt Blocking Access",
+      description: "Your llm.txt file is blocking LLM crawlers from accessing your content.",
+    });
+  }
+
+  return issues;
 };
 
 export const getReadinessDescription = (
