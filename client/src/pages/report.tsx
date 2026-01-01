@@ -463,7 +463,6 @@ export default function Report() {
           </>
         )}
         </main>
-        <Footer />
       </div>
     </div>
   );
