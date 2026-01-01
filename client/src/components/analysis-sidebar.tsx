@@ -14,6 +14,7 @@ import {
   Check,
   UserPlus,
   MoreHorizontal,
+  Plus,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -227,6 +228,18 @@ export function AnalysisSidebar({
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="mb-2"
+          data-testid="sidebar-new-analysis-collapsed"
+          title="New analysis"
+          asChild
+        >
+          <Link href="/">
+            <Plus className="h-4 w-4" />
+          </Link>
+        </Button>
         <div className="flex flex-col gap-2 px-1 flex-1">
           {allReports.slice(0, 5).map((report) => (
             <Link
@@ -289,6 +302,20 @@ export function AnalysisSidebar({
           {getContent("header.title", "Gen Ready")}
         </h1>
       </Link>
+      <div className="p-3 border-b border-slate-200">
+        <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
+        <Button
+          variant="outline"
+          className="w-full justify-start gap-2"
+          data-testid="sidebar-new-analysis"
+          asChild
+        >
+          <Link href="/">
+            <Plus className="h-4 w-4" />
+            New analysis
+          </Link>
+        </Button>
+      </div>
       <div className="p-3 border-b border-slate-200 flex items-center justify-between">
         <h3 className="font-semibold text-sm text-slate-700">
           Previous Reports
