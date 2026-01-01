@@ -6,16 +6,18 @@ import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LoginButtons } from "@/components/login-buttons";
-import { Settings, User, LogOut, Brain, Shield } from "lucide-react";
+import { Settings, User, LogOut, Brain, Shield, Menu } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 
 interface HeaderProps {
   hideLogo?: boolean;
+  showMobileMenuButton?: boolean;
+  onMobileMenuClick?: () => void;
 }
 
-export function Header({ hideLogo = false }: HeaderProps) {
+export function Header({ hideLogo = false, showMobileMenuButton = false, onMobileMenuClick }: HeaderProps) {
   const [location] = useLocation();
   const { user, isAuthenticated, isAdmin } = useAuth();
   const logout = useLogout();
@@ -40,6 +42,19 @@ export function Header({ hideLogo = false }: HeaderProps) {
     <header className="bg-white shadow-sm border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
+          {/* Mobile menu button */}
+          {showMobileMenuButton && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onMobileMenuClick}
+              className="mr-2"
+              data-testid="mobile-menu-button"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+          )}
+          
           {/* Logo and Title - hidden when sidebar provides it */}
           {!hideLogo && (
             <Link href="/" className="flex items-center space-x-3 hover:opacity-80 transition-opacity">

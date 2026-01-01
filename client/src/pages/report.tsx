@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -29,9 +30,16 @@ export default function Report() {
     Record<string, string>
   >({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin } = useAuth();
+  const isMobile = useIsMobile();
+
+  useEffect(() => {
+    setMobileSidebarOpen(false);
+    setSidebarCollapsed(false);
+  }, [isMobile]);
 
   const {
     data: report,
@@ -185,9 +193,16 @@ export default function Report() {
       <AnalysisSidebar
         isCollapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+        isMobile={isMobile}
+        isOpen={mobileSidebarOpen}
+        onClose={() => setMobileSidebarOpen(false)}
       />
       <div className="flex flex-col flex-1 min-w-0">
-        <Header hideLogo />
+        <Header 
+          hideLogo={!isMobile} 
+          showMobileMenuButton={isMobile}
+          onMobileMenuClick={() => setMobileSidebarOpen(true)}
+        />
         <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
         {isFailed ? (
           <div className="max-w-2xl mx-auto text-center">
