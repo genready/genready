@@ -327,7 +327,7 @@ export function AnalysisSidebar({
           </Link>
         </Button>
       </div>
-      <div className="p-3 border-b border-slate-200">
+      <div className="p-3">
         <h3 className="font-semibold text-sm text-slate-700">
           Previous Reports
         </h3>
