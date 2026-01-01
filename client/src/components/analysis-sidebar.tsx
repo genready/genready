@@ -202,7 +202,7 @@ export function AnalysisSidebar({
 
   if (isCollapsed) {
     return (
-      <div className="w-14 border-r-2 border-slate-200 bg-white flex flex-col items-center shadow-sm">
+      <div className="w-14 border-r-2 border-slate-200 bg-white flex flex-col items-center shadow-sm h-screen sticky top-0 overflow-hidden">
         <Link
           href="/"
           className="h-[65px] border-b border-slate-200 w-full flex items-center justify-center shrink-0"
@@ -282,7 +282,7 @@ export function AnalysisSidebar({
   }
 
   return (
-    <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col shadow-sm">
+    <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col shadow-sm h-screen sticky top-0 overflow-hidden">
       <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
         <Link
           href="/"
@@ -333,7 +333,7 @@ export function AnalysisSidebar({
         </h3>
       </div>
 
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 min-h-0">
         <div className="p-2 space-y-1">
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
