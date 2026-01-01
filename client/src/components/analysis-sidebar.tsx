@@ -3,7 +3,13 @@ import { useCallback, useRef, useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Trash2, Share2, ChevronLeft, ChevronRight, Loader2, FileText, Copy, Check, UserPlus } from "lucide-react";
+import { Trash2, Share2, ChevronLeft, ChevronRight, Loader2, FileText, Copy, Check, UserPlus, MoreHorizontal } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -316,58 +322,69 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
                         <span className="text-xs text-red-500 shrink-0">Failed</span>
                       ) : null}
                     </Link>
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleShare(report.id);
-                        }}
-                        data-testid={`share-report-${report.id}`}
-                      >
-                        {copiedId === report.id ? (
-                          <Check className="h-3 w-3 text-emerald-600" />
-                        ) : (
-                          <Share2 className="h-3 w-3" />
-                        )}
-                      </Button>
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
+                    <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50"
+                            className="h-6 w-6"
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
                             }}
-                            data-testid={`delete-report-${report.id}`}
+                            data-testid={`report-actions-${report.id}`}
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <MoreHorizontal className="h-4 w-4" />
                           </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Delete Report?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This will permanently delete the analysis report for "{formatUrl(report.url)}". This action cannot be undone.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              className="bg-red-600 hover:bg-red-700"
-                              onClick={() => deleteMutation.mutate(report.id)}
-                              data-testid={`confirm-delete-${report.id}`}
-                            >
-                              Delete
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenuItem
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handleShare(report.id);
+                            }}
+                            data-testid={`share-report-${report.id}`}
+                          >
+                            {copiedId === report.id ? (
+                              <Check className="h-4 w-4 mr-2 text-emerald-600" />
+                            ) : (
+                              <Share2 className="h-4 w-4 mr-2" />
+                            )}
+                            {copiedId === report.id ? "Copied!" : "Share"}
+                          </DropdownMenuItem>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <DropdownMenuItem
+                                className="text-red-600 focus:text-red-600"
+                                onSelect={(e) => e.preventDefault()}
+                                data-testid={`delete-report-${report.id}`}
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Delete
+                              </DropdownMenuItem>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Delete Report?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This will permanently delete the analysis report for "{formatUrl(report.url)}". This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  className="bg-red-600 hover:bg-red-700"
+                                  onClick={() => deleteMutation.mutate(report.id)}
+                                  data-testid={`confirm-delete-${report.id}`}
+                                >
+                                  Delete
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 );
