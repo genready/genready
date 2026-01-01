@@ -3,7 +3,18 @@ import { useCallback, useRef, useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Trash2, Share2, ChevronLeft, ChevronRight, Loader2, FileText, Copy, Check, UserPlus, MoreHorizontal } from "lucide-react";
+import {
+  Trash2,
+  Share2,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  FileText,
+  Copy,
+  Check,
+  UserPlus,
+  MoreHorizontal,
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,11 +49,11 @@ function formatUrl(url: string): string {
   try {
     const parsed = new URL(url);
     let formatted = parsed.hostname + parsed.pathname;
-    if (formatted.endsWith('/')) {
+    if (formatted.endsWith("/")) {
       formatted = formatted.slice(0, -1);
     }
     if (formatted.length > 35) {
-      formatted = formatted.substring(0, 32) + '...';
+      formatted = formatted.substring(0, 32) + "...";
     }
     return formatted;
   } catch {
@@ -70,7 +81,10 @@ interface AnalysisSidebarProps {
   onToggle: () => void;
 }
 
-export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps) {
+export function AnalysisSidebar({
+  isCollapsed,
+  onToggle,
+}: AnalysisSidebarProps) {
   const { jobId } = useParams();
   const { toast } = useToast();
   const { getContent } = useContent("global");
@@ -80,15 +94,18 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
-  const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
-    queryKey: ['/api/logo'],
+  const { data: logoData, isLoading: isLogoLoading } = useQuery<{
+    logoUrl: string | null;
+  }>({
+    queryKey: ["/api/logo"],
   });
 
   useEffect(() => {
     setLogoError(false);
   }, [logoData?.logoUrl]);
 
-  const currentLogo = (logoError || !logoData?.logoUrl) ? logoImage : logoData.logoUrl;
+  const currentLogo =
+    logoError || !logoData?.logoUrl ? logoImage : logoData.logoUrl;
 
   const {
     data,
@@ -100,11 +117,17 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
   } = useInfiniteQuery({
     queryKey: ["/api/my-reports"],
     queryFn: async ({ pageParam = 0 }) => {
-      const response = await apiRequest(`/api/my-reports?limit=20&offset=${pageParam}`, "GET");
+      const response = await apiRequest(
+        `/api/my-reports?limit=20&offset=${pageParam}`,
+        "GET",
+      );
       return response.json() as Promise<ReportsResponse>;
     },
     getNextPageParam: (lastPage, allPages) => {
-      const totalFetched = allPages.reduce((sum, page) => sum + page.reports.length, 0);
+      const totalFetched = allPages.reduce(
+        (sum, page) => sum + page.reports.length,
+        0,
+      );
       if (totalFetched < lastPage.total) {
         return totalFetched;
       }
@@ -133,24 +156,27 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
     },
   });
 
-  const handleShare = useCallback(async (reportId: string) => {
-    const shareUrl = `${window.location.origin}/report/${reportId}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopiedId(reportId);
-      setTimeout(() => setCopiedId(null), 2000);
-      toast({
-        title: "Link Copied",
-        description: "Report link has been copied to clipboard.",
-      });
-    } catch {
-      toast({
-        title: "Copy Failed",
-        description: "Failed to copy link. Please try again.",
-        variant: "destructive",
-      });
-    }
-  }, [toast]);
+  const handleShare = useCallback(
+    async (reportId: string) => {
+      const shareUrl = `${window.location.origin}/report/${reportId}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setCopiedId(reportId);
+        setTimeout(() => setCopiedId(null), 2000);
+        toast({
+          title: "Link Copied",
+          description: "Report link has been copied to clipboard.",
+        });
+      } catch {
+        toast({
+          title: "Copy Failed",
+          description: "Failed to copy link. Please try again.",
+          variant: "destructive",
+        });
+      }
+    },
+    [toast],
+  );
 
   useEffect(() => {
     if (!loadMoreRef.current || !hasNextPage) return;
@@ -161,7 +187,7 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
           fetchNextPage();
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.1 },
     );
 
     observerRef.current.observe(loadMoreRef.current);
@@ -176,13 +202,16 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
   if (isCollapsed) {
     return (
       <div className="w-14 border-r-2 border-slate-200 bg-white flex flex-col items-center shadow-sm">
-        <Link href="/" className="h-[65px] border-b border-slate-200 w-full flex items-center justify-center shrink-0">
+        <Link
+          href="/"
+          className="h-[65px] border-b border-slate-200 w-full flex items-center justify-center shrink-0"
+        >
           {isLogoLoading ? (
             <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
           ) : (
-            <img 
-              src={currentLogo} 
-              alt="Gen Ready AI" 
+            <img
+              src={currentLogo}
+              alt="Gen Ready AI"
               className="h-10 w-10 object-contain"
               data-testid="sidebar-logo-collapsed"
               onError={() => setLogoError(true)}
@@ -210,11 +239,11 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
                   "w-8 h-8 rounded flex items-center justify-center text-xs font-medium cursor-pointer transition-colors",
                   report.id === jobId
                     ? "bg-primary text-white"
-                    : "bg-white border hover:bg-slate-100"
+                    : "bg-white border hover:bg-slate-100",
                 )}
               >
                 {report.status === "complete" ? (
-                  getOverallScore(report) ?? "?"
+                  (getOverallScore(report) ?? "?")
                 ) : (
                   <Loader2 className="h-3 w-3 animate-spin" />
                 )}
@@ -222,11 +251,14 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
             </Link>
           ))}
         </div>
-        
+
         {!isAuthenticated && (
           <div className="p-2 border-t border-slate-200 bg-white shrink-0">
             <Link href="/auth">
-              <div className="flex items-center justify-center p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer" data-testid="sidebar-signup-collapsed">
+              <div
+                className="flex items-center justify-center p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
+                data-testid="sidebar-signup-collapsed"
+              >
                 <UserPlus className="h-5 w-5" />
               </div>
             </Link>
@@ -238,13 +270,16 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
 
   return (
     <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col shadow-sm">
-      <Link href="/" className="h-[65px] px-3 border-b border-slate-200 flex items-center space-x-3 hover:bg-slate-50 transition-colors shrink-0">
+      <Link
+        href="/"
+        className="h-[65px] px-3 border-b border-slate-200 flex items-center space-x-3 hover:bg-slate-50 transition-colors shrink-0"
+      >
         {isLogoLoading ? (
           <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
         ) : (
-          <img 
-            src={currentLogo} 
-            alt="Gen Ready AI" 
+          <img
+            src={currentLogo}
+            alt="Gen Ready AI"
             className="h-10 w-10 object-contain"
             data-testid="sidebar-logo-expanded"
             onError={() => setLogoError(true)}
@@ -255,7 +290,9 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
         </h1>
       </Link>
       <div className="p-3 border-b border-slate-200 flex items-center justify-between">
-        <h3 className="font-semibold text-sm text-slate-700">Previous Reports</h3>
+        <h3 className="font-semibold text-sm text-slate-700">
+          Previous Reports
+        </h3>
         <Button
           variant="ghost"
           size="icon"
@@ -293,15 +330,20 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
                     key={report.id}
                     className={cn(
                       "group rounded-lg transition-colors flex items-center p-2 gap-2",
-                      isActive ? "bg-primary/10" : "hover:bg-slate-100"
+                      isActive ? "bg-slate-200" : "hover:bg-slate-100",
                     )}
                     data-testid={`sidebar-report-${report.id}`}
                   >
-                    <Link href={`/report/${report.id}`} className="flex-1 min-w-0 flex items-center gap-2">
+                    <Link
+                      href={`/report/${report.id}`}
+                      className="flex-1 min-w-0 flex items-center gap-2"
+                    >
                       <span
                         className={cn(
                           "text-sm truncate flex-1",
-                          isActive ? "font-medium text-primary" : "text-slate-700"
+                          isActive
+                            ? "font-medium text-primary"
+                            : "text-slate-700",
                         )}
                         title={report.url}
                       >
@@ -311,15 +353,18 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
                         <span
                           className={cn(
                             "text-xs font-semibold px-2 py-0.5 rounded shrink-0",
-                            getScoreColor(score)
+                            getScoreColor(score),
                           )}
                         >
                           {score}
                         </span>
-                      ) : report.status === "processing" || report.status === "analyzing_ai" ? (
+                      ) : report.status === "processing" ||
+                        report.status === "analyzing_ai" ? (
                         <Loader2 className="h-4 w-4 animate-spin text-slate-400 shrink-0" />
                       ) : report.status === "failed" ? (
-                        <span className="text-xs text-red-500 shrink-0">Failed</span>
+                        <span className="text-xs text-red-500 shrink-0">
+                          Failed
+                        </span>
                       ) : null}
                     </Link>
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
@@ -338,7 +383,10 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenuContent
+                          align="end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <DropdownMenuItem
                             onClick={(e) => {
                               e.preventDefault();
@@ -366,16 +414,22 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Delete Report?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  Delete Report?
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  This will permanently delete the analysis report for "{formatUrl(report.url)}". This action cannot be undone.
+                                  This will permanently delete the analysis
+                                  report for "{formatUrl(report.url)}". This
+                                  action cannot be undone.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                                 <AlertDialogAction
                                   className="bg-red-600 hover:bg-red-700"
-                                  onClick={() => deleteMutation.mutate(report.id)}
+                                  onClick={() =>
+                                    deleteMutation.mutate(report.id)
+                                  }
                                   data-testid={`confirm-delete-${report.id}`}
                                 >
                                   Delete
@@ -400,15 +454,22 @@ export function AnalysisSidebar({ isCollapsed, onToggle }: AnalysisSidebarProps)
           )}
         </div>
       </ScrollArea>
-      
+
       {!isAuthenticated && (
         <div className="p-3 border-t border-slate-200 shrink-0">
           <Link href="/auth">
-            <div className="flex items-center space-x-2 p-2 bg-primary/5 hover:bg-primary/10 rounded-lg transition-colors cursor-pointer" data-testid="sidebar-signup-expanded">
+            <div
+              className="flex items-center space-x-2 p-2 bg-primary/5 hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
+              data-testid="sidebar-signup-expanded"
+            >
               <UserPlus className="h-4 w-4 text-primary" />
               <div>
-                <p className="text-sm font-medium text-slate-900">Sign up to save history</p>
-                <p className="text-xs text-slate-500">Keep your reports across devices</p>
+                <p className="text-sm font-medium text-slate-900">
+                  Sign up to save history
+                </p>
+                <p className="text-xs text-slate-500">
+                  Keep your reports across devices
+                </p>
               </div>
             </div>
           </Link>
