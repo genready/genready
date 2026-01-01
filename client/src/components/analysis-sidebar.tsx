@@ -229,9 +229,9 @@ export function AnalysisSidebar({
           <ChevronRight className="h-4 w-4" />
         </Button>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
-          className="mb-2"
+          className="mb-2 hover:bg-slate-100"
           data-testid="sidebar-new-analysis-collapsed"
           title="New analysis"
           asChild
@@ -316,8 +316,8 @@ export function AnalysisSidebar({
       <div className="p-3 border-b border-slate-200">
         <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
         <Button
-          variant="outline"
-          className="w-full justify-start gap-2"
+          variant="ghost"
+          className="w-full justify-start gap-2 hover:bg-slate-100"
           data-testid="sidebar-new-analysis"
           asChild
         >
