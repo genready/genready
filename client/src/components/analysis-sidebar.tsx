@@ -283,25 +283,36 @@ export function AnalysisSidebar({
 
   return (
     <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col shadow-sm">
-      <Link
-        href="/"
-        className="h-[65px] px-3 border-b border-slate-200 flex items-center space-x-3 hover:bg-slate-50 transition-colors shrink-0"
-      >
-        {isLogoLoading ? (
-          <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-        ) : (
-          <img
-            src={currentLogo}
-            alt="Gen Ready AI"
-            className="h-10 w-10 object-contain"
-            data-testid="sidebar-logo-expanded"
-            onError={() => setLogoError(true)}
-          />
-        )}
-        <h1 className="text-lg font-bold text-slate-900">
-          {getContent("header.title", "Gen Ready")}
-        </h1>
-      </Link>
+      <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <Link
+          href="/"
+          className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
+        >
+          {isLogoLoading ? (
+            <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
+          ) : (
+            <img
+              src={currentLogo}
+              alt="Gen Ready AI"
+              className="h-10 w-10 object-contain"
+              data-testid="sidebar-logo-expanded"
+              onError={() => setLogoError(true)}
+            />
+          )}
+          <h1 className="text-lg font-bold text-slate-900">
+            {getContent("header.title", "Gen Ready")}
+          </h1>
+        </Link>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onToggle}
+          className="h-8 w-8"
+          data-testid="sidebar-collapse-button"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+      </div>
       <div className="p-3 border-b border-slate-200">
         <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
         <Button
@@ -316,19 +327,10 @@ export function AnalysisSidebar({
           </Link>
         </Button>
       </div>
-      <div className="p-3 border-b border-slate-200 flex items-center justify-between">
+      <div className="p-3 border-b border-slate-200">
         <h3 className="font-semibold text-sm text-slate-700">
           Previous Reports
         </h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggle}
-          className="h-8 w-8"
-          data-testid="sidebar-collapse-button"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
       </div>
 
       <ScrollArea className="flex-1">
