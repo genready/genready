@@ -3,6 +3,26 @@ import { db, pool } from "./db";
 import { eq, sql, desc, or, and, isNull } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
+// Helper function to convert snake_case keys to camelCase
+// This is needed because raw SQL queries return snake_case column names,
+// but Drizzle ORM returns camelCase property names
+function snakeToCamelCase(str: string): string {
+  return str.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+}
+
+function convertRowToCamelCase<T>(row: Record<string, any>): T {
+  if (!row) return row;
+  const result: Record<string, any> = {};
+  for (const key of Object.keys(row)) {
+    result[snakeToCamelCase(key)] = row[key];
+  }
+  return result as T;
+}
+
+function convertRowsToCamelCase<T>(rows: Record<string, any>[]): T[] {
+  return rows.map(row => convertRowToCamelCase<T>(row));
+}
+
 // User context for RLS
 export interface UserContext {
   userId: string;
@@ -210,7 +230,8 @@ export class DatabaseStorage implements IStorage {
         await client.query('COMMIT');
         
         client.release();
-        return result.rows[0];
+        // Convert snake_case to camelCase to match Drizzle ORM output
+        return convertRowToCamelCase<AnalysisReport>(result.rows[0]);
       } catch (error) {
         await client.query('ROLLBACK');
         client.release();
@@ -247,7 +268,8 @@ export class DatabaseStorage implements IStorage {
         await client.query('COMMIT');
         
         client.release();
-        return result.rows[0] || undefined;
+        // Convert snake_case to camelCase to match Drizzle ORM output
+        return result.rows[0] ? convertRowToCamelCase<AnalysisReport>(result.rows[0]) : undefined;
       } catch (error) {
         await client.query('ROLLBACK');
         client.release();
@@ -293,7 +315,8 @@ export class DatabaseStorage implements IStorage {
           throw new Error('Report not found or access denied');
         }
         
-        return result.rows[0];
+        // Convert snake_case to camelCase to match Drizzle ORM output
+        return convertRowToCamelCase<AnalysisReport>(result.rows[0]);
       } catch (error) {
         await client.query('ROLLBACK');
         client.release();
@@ -331,7 +354,8 @@ export class DatabaseStorage implements IStorage {
         await client.query('COMMIT');
         
         client.release();
-        return result.rows;
+        // Convert snake_case to camelCase to match Drizzle ORM output
+        return convertRowsToCamelCase<AnalysisReport>(result.rows);
       } catch (error) {
         await client.query('ROLLBACK');
         client.release();
