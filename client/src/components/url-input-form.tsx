@@ -198,56 +198,53 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
             <Shield className="h-4 w-4 text-slate-400" />
           </div>
           
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <div className="relative">
-                <Input
-                  ref={inputRef}
-                  id="url-input"
-                  type="text"
-                  placeholder="https://example.com"
-                  value={url}
-                  onChange={(e) => {
-                    setUrl(e.target.value);
-                    if (!hasInteracted) setHasInteracted(true);
-                  }}
-                  onBlur={() => {
-                    if (!hasInteracted) setHasInteracted(true);
-                  }}
-                  className={`pl-10 text-base h-12 focus-visible:ring-0 focus:ring-offset-0 ${
-                    hasInteracted && validation.error 
-                      ? 'border-red-500 focus:border-red-500' 
-                      : hasInteracted && validation.warning
-                      ? 'border-yellow-500 focus:border-yellow-500'
-                      : hasInteracted && validation.info && validation.isValid
-                      ? 'border-green-500 focus:border-green-500'
-                      : ''
-                  }`}
-                  disabled={isLoading}
-                  autoFocus
-                  data-testid="input-url"
-                />
-                <div className="absolute inset-y-0 left-0 flex items-center pl-3">
-                  <Globe className="h-5 w-5 text-slate-400" />
-                </div>
-              </div>
+          <div className="relative">
+            <Input
+              ref={inputRef}
+              id="url-input"
+              type="text"
+              placeholder="https://example.com"
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                if (!hasInteracted) setHasInteracted(true);
+              }}
+              onBlur={() => {
+                if (!hasInteracted) setHasInteracted(true);
+              }}
+              className={`pl-12 pr-32 text-lg h-16 focus-visible:ring-0 focus:ring-offset-0 ${
+                hasInteracted && validation.error 
+                  ? 'border-red-500 focus:border-red-500' 
+                  : hasInteracted && validation.warning
+                  ? 'border-yellow-500 focus:border-yellow-500'
+                  : hasInteracted && validation.info && validation.isValid
+                  ? 'border-green-500 focus:border-green-500'
+                  : ''
+              }`}
+              disabled={isLoading}
+              autoFocus
+              data-testid="input-url"
+            />
+            <div className="absolute inset-y-0 left-0 flex items-center pl-4">
+              <Globe className="h-6 w-6 text-slate-400" />
             </div>
-            
-            <Button 
-              type="submit" 
-              className="h-12 px-6 text-base font-medium whitespace-nowrap"
-              disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
-              data-testid="button-analyze"
-            >
-              {isLoading ? (
-                <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                  <span>Analyzing...</span>
-                </>
-              ) : (
-                <span>Analyze</span>
-              )}
-            </Button>
+            <div className="absolute inset-y-0 right-0 flex items-center pr-2">
+              <Button 
+                type="submit" 
+                className="h-12 px-5 text-base font-medium whitespace-nowrap"
+                disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
+                data-testid="button-analyze"
+              >
+                {isLoading ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                    <span>Analyzing...</span>
+                  </>
+                ) : (
+                  <span>Analyze</span>
+                )}
+              </Button>
+            </div>
           </div>
           
           {/* Validation feedback messages */}
