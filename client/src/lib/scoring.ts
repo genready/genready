@@ -394,7 +394,7 @@ export const calculateTotalAIReadinessScore = (report: any): number => {
   const contentScore = calculateDetailedContentScore(report).overall * 10;
 
   return Math.round(
-    contentScore * 0.75 + readability * 0.15 + crawlability * 0.1,
+    contentScore * (1/3) + readability * (1/3) + crawlability * (1/3),
   );
 };
 
