@@ -190,17 +190,19 @@ export default function Report() {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      <AnalysisSidebar
-        isCollapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        isMobile={isMobile}
-        isOpen={mobileSidebarOpen}
-        onClose={() => setMobileSidebarOpen(false)}
-      />
+      {isComplete && (
+        <AnalysisSidebar
+          isCollapsed={sidebarCollapsed}
+          onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+          isMobile={isMobile}
+          isOpen={mobileSidebarOpen}
+          onClose={() => setMobileSidebarOpen(false)}
+        />
+      )}
       <div className="flex flex-col flex-1 min-w-0">
         <Header 
-          hideLogo={!isMobile} 
-          showMobileMenuButton={isMobile}
+          hideLogo={!isMobile || !isComplete} 
+          showMobileMenuButton={isMobile && isComplete}
           onMobileMenuClick={() => setMobileSidebarOpen(true)}
         />
         <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
