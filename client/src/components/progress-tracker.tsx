@@ -11,13 +11,13 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
   const getProgressData = () => {
     switch (report.status) {
       case "processing":
-        return { percentage: 25, currentStep: "processing" };
+        return { percentage: 33, currentStep: "processing" };
       case "analyzing_ai":
-        return { percentage: 70, currentStep: "analyzing_ai" };
+        return { percentage: 66, currentStep: "analyzing_ai" };
       case "complete":
         return { percentage: 100, currentStep: "complete" };
       default:
-        return { percentage: 0, currentStep: "processing" };
+        return { percentage: 33, currentStep: "processing" };
     }
   };
 
