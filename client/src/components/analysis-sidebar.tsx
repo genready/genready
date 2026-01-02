@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Plus,
   X,
+  PanelLeftOpen,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -404,13 +405,16 @@ export function AnalysisSidebar({
             {isLogoLoading ? (
               <div className="h-8 w-8 rounded bg-slate-200 animate-pulse" />
             ) : (
-              <img
-                src={currentLogo}
-                alt="Gen Ready AI"
-                className="h-8 w-8 object-contain"
-                data-testid="sidebar-logo-collapsed"
-                onError={() => setLogoError(true)}
-              />
+              <>
+                <img
+                  src={currentLogo}
+                  alt="Gen Ready AI"
+                  className="h-8 w-8 object-contain group-hover:hidden"
+                  data-testid="sidebar-logo-collapsed"
+                  onError={() => setLogoError(true)}
+                />
+                <PanelLeftOpen className="h-8 w-8 text-slate-700 hidden group-hover:block" />
+              </>
             )}
           </div>
           <div className="absolute left-full ml-2 px-3 py-1.5 bg-slate-900 text-white text-sm rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
