@@ -17,6 +17,7 @@ import {
   Plus,
   X,
   PanelLeftOpen,
+  PanelLeftClose,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -453,8 +454,9 @@ export function AnalysisSidebar({
           onClick={onToggle}
           className="h-8 w-8"
           data-testid="sidebar-collapse-button"
+          title="Close sidebar"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <PanelLeftClose className="h-5 w-5 text-slate-600" />
         </Button>
       </div>
       <div className="p-3 border-b border-slate-200">
