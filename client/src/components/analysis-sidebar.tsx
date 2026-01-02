@@ -433,11 +433,10 @@ export function AnalysisSidebar({
                               >
                                 <div
                                   className={cn(
-                                    "group rounded-lg transition-all duration-200 p-2.5 border-l-3",
+                                    "group rounded-lg transition-all duration-200 p-2.5",
                                     isActive 
-                                      ? "bg-primary/10 border-l-primary shadow-sm" 
-                                      : "hover:bg-slate-50 border-l-transparent hover:border-l-slate-300",
-                                    report.status === "complete" && score !== null && !isActive && getScoreBorderColor(score),
+                                      ? "bg-primary/20 shadow-md ring-1 ring-primary/30" 
+                                      : "hover:bg-slate-50",
                                   )}
                                   data-testid={`sidebar-report-mobile-${report.id}`}
                                 >
@@ -672,11 +671,10 @@ export function AnalysisSidebar({
                           <div
                             key={report.id}
                             className={cn(
-                              "group rounded-lg transition-all duration-200 p-2.5 border-l-3 overflow-visible",
+                              "group rounded-lg transition-all duration-200 p-2.5 overflow-visible",
                               isActive 
-                                ? "bg-primary/10 border-l-primary shadow-sm" 
-                                : "hover:bg-slate-50 border-l-transparent hover:border-l-slate-300",
-                              report.status === "complete" && score !== null && !isActive && getScoreBorderColor(score),
+                                ? "bg-primary/20 shadow-md ring-1 ring-primary/30" 
+                                : "hover:bg-slate-50",
                             )}
                             data-testid={`sidebar-report-${report.id}`}
                           >
