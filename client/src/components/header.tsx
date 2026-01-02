@@ -79,11 +79,6 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
           <div className={`flex items-center space-x-6 ${hideLogo ? 'ml-auto' : ''}`}>
             {/* Main Navigation */}
             <nav className="hidden md:flex items-center space-x-6">
-              {location !== '/' && (
-                <Link href="/" className="text-slate-600 hover:text-slate-900 font-medium">
-                  New Analysis
-                </Link>
-              )}
               {isAdmin && (
                 <Link href="/admin" className={`font-medium transition-colors flex items-center space-x-1 ${
                   location === '/admin' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
