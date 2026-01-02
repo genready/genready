@@ -422,6 +422,20 @@ export function AnalysisSidebar({
             Open sidebar
           </div>
         </div>
+        
+        <div className="py-2 w-full flex flex-col items-center gap-1">
+          <Link href="/" className="group relative">
+            <div
+              className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
+              data-testid="sidebar-new-analysis-collapsed"
+            >
+              <Plus className="h-5 w-5 text-slate-600" />
+            </div>
+            <div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-sm rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+              New analysis
+            </div>
+          </Link>
+        </div>
       </div>
     );
   }
