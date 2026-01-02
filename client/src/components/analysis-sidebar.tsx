@@ -70,9 +70,10 @@ function formatUrl(url: string): string {
 }
 
 function getOverallScore(report: AnalysisReport): number | null {
-  const finalScores = report.finalScores as { overall?: number } | null;
-  if (finalScores?.overall !== undefined) {
-    return Math.round(finalScores.overall);
+  const finalScores = report.finalScores as { overall_score?: number; overall?: number } | null;
+  const score = finalScores?.overall_score ?? finalScores?.overall;
+  if (score !== undefined) {
+    return Math.round(score);
   }
   return null;
 }
