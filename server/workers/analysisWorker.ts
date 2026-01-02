@@ -1654,6 +1654,114 @@ async function processAnalysisJob(jobId: string) {
     const contentPublishedDate = extractedContent.publishedDate;
     const contentLastUpdatedDate = extractedContent.lastUpdatedDate;
 
+    // Guard against undefined/null extractedText
+    const safeExtractedText = extractedText || '';
+    const wordCount = safeExtractedText.trim().split(/\s+/).filter(w => w.length > 0).length;
+    const htmlLower = pageHtml.toLowerCase();
+    
+    // Check for blocking conditions FIRST (before checking content length)
+    // Bot protection detection
+    const hasCaptcha = htmlLower.includes('captcha') || htmlLower.includes('recaptcha') || htmlLower.includes('hcaptcha') || htmlLower.includes('cf-challenge');
+    const hasCloudflare = (htmlLower.includes('cloudflare') && htmlLower.includes('checking')) || htmlLower.includes('cf-ray') && htmlLower.includes('just a moment');
+    const hasBotCheck = htmlLower.includes('bot') && (htmlLower.includes('detected') || htmlLower.includes('protection') || htmlLower.includes('verify'));
+    const hasAccessDenied = htmlLower.includes('access denied') || htmlLower.includes('blocked');
+    
+    // Login/authentication requirements
+    const hasLoginForm = htmlLower.includes('type="password"') || (htmlLower.includes('login') && htmlLower.includes('form'));
+    const hasAuthRequired = htmlLower.includes('sign in to') || htmlLower.includes('log in to') || htmlLower.includes('authentication required') || htmlLower.includes('please log in');
+    
+    // Error pages
+    const has403 = htmlLower.includes('403') && (htmlLower.includes('forbidden') || htmlLower.includes('access denied'));
+    const has404 = htmlLower.includes('404') && (htmlLower.includes('not found') || htmlLower.includes('page not found'));
+    const has500 = htmlLower.includes('500') && (htmlLower.includes('internal server error') || htmlLower.includes('server error'));
+    
+    // JavaScript-heavy sites (SPA indicators)
+    const hasReactRoot = pageHtml.includes('id="root"') || pageHtml.includes('id="app"') || pageHtml.includes('id="__next"');
+    const hasMinimalBody = pageHtml.match(/<body[^>]*>[\s\S]{0,500}<\/body>/i);
+    const hasScriptBundles = htmlLower.includes('bundle.js') || htmlLower.includes('main.js') || htmlLower.includes('app.js');
+    
+    // Determine if we should fail - check blocking conditions first
+    let shouldFail = false;
+    let errorMessage = "";
+    let errorDetails: string[] = [];
+    
+    if (hasCaptcha || hasCloudflare || hasBotCheck || hasAccessDenied) {
+      shouldFail = true;
+      errorMessage = "This website has bot protection that prevents automated analysis.";
+      errorDetails = [
+        "The site uses CAPTCHA or bot detection that blocks our analysis tool",
+        "Try analyzing a different page on the same domain that may have less protection",
+        "Some pages like blog posts or documentation may be more accessible"
+      ];
+    } else if (has403) {
+      shouldFail = true;
+      errorMessage = "Access to this page is forbidden.";
+      errorDetails = [
+        "The website is blocking access to this specific page",
+        "This could be due to geographic restrictions or access controls",
+        "Try analyzing a publicly accessible page on this site"
+      ];
+    } else if (has404) {
+      shouldFail = true;
+      errorMessage = "This page was not found.";
+      errorDetails = [
+        "The URL may have changed or the page no longer exists",
+        "Double-check the URL is correct and try again",
+        "Try analyzing the main homepage instead"
+      ];
+    } else if (has500) {
+      shouldFail = true;
+      errorMessage = "The website returned a server error.";
+      errorDetails = [
+        "The site may be experiencing technical difficulties",
+        "Try again later when the site is working properly"
+      ];
+    } else if (hasLoginForm || hasAuthRequired) {
+      shouldFail = true;
+      errorMessage = "This page requires authentication to view.";
+      errorDetails = [
+        "The content is behind a login or paywall",
+        "We can only analyze publicly accessible content",
+        "Try analyzing a public page that doesn't require sign-in"
+      ];
+    } else if (safeExtractedText.trim().length < 50 || wordCount < 10) {
+      // Only check content length if no other blocking condition was found
+      shouldFail = true;
+      console.log(`Insufficient content extracted: ${safeExtractedText.length} chars, ${wordCount} words`);
+      
+      if (hasReactRoot || hasMinimalBody || hasScriptBundles) {
+        errorMessage = "This page uses heavy JavaScript and renders content dynamically.";
+        errorDetails = [
+          "The page content is loaded via JavaScript after the initial page load",
+          "Single-page applications (React, Vue, Angular) often have this limitation",
+          "Try analyzing a page with server-rendered content instead",
+          "Blog posts, documentation pages, and static content pages usually work better"
+        ];
+      } else {
+        errorMessage = "No readable content was found on this page.";
+        errorDetails = [
+          "The page may be empty or contain only images/media without text",
+          "The content structure may not be recognizable by our analysis tool",
+          "Try analyzing a different page with more text content"
+        ];
+      }
+    }
+    
+    if (shouldFail) {
+      // Format the full error message with details
+      const fullErrorMessage = errorDetails.length > 0 
+        ? `${errorMessage}\n\n**What you can try:**\n${errorDetails.map(d => `• ${d}`).join('\n')}`
+        : errorMessage;
+      
+      await storage.updateAnalysisReport(jobId, {
+        status: "failed",
+        errorMessage: fullErrorMessage,
+      });
+      
+      console.log(`Analysis job ${jobId} failed: ${errorMessage}`);
+      return;
+    }
+
     // Stage 1: Deterministic Analysis (pass the already fetched HTML and extracted text)
     console.log("Performing deterministic analysis with cached HTML...");
     const startDeterministic = Date.now();

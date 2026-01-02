@@ -207,7 +207,7 @@ export default function Report() {
         />
         <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
         {isFailed ? (
-          <div className="max-w-2xl mx-auto text-center">
+          <div className="max-w-2xl mx-auto">
             <div className="bg-red-50 border border-red-200 rounded-lg p-8">
               <div className="text-red-600 mb-4">
                 <svg
@@ -222,15 +222,64 @@ export default function Report() {
                   />
                 </svg>
               </div>
-              <h2 className="text-xl font-semibold text-red-900 mb-2">
-                Analysis Failed
+              <h2 className="text-xl font-semibold text-red-900 mb-2 text-center">
+                Analysis Could Not Be Completed
               </h2>
-              <p className="text-red-700 mb-4">
-                {(report as any).errorMessage || "We encountered an error while analyzing your website. Please try again."}
-              </p>
-              <Button asChild>
-                <a href="/">Start New Analysis</a>
-              </Button>
+              <div className="text-red-700 mb-6" data-testid="text-error-message">
+                {(() => {
+                  const errorMessage = (report as any).errorMessage || "We encountered an error while analyzing your website. Please try again.";
+                  const parts = errorMessage.split('\n\n');
+                  const mainMessage = parts[0];
+                  const hasDetails = parts.length > 1;
+                  
+                  return (
+                    <div className="space-y-4">
+                      <p className="text-center font-medium">{mainMessage}</p>
+                      {hasDetails && (
+                        <div className="bg-white/50 rounded-lg p-4 text-left">
+                          {parts.slice(1).map((part: string, index: number) => {
+                            if (part.startsWith('**') && part.includes('**')) {
+                              const titleMatch = part.match(/\*\*(.+?)\*\*/);
+                              const title = titleMatch ? titleMatch[1] : '';
+                              const content = part.replace(/\*\*(.+?)\*\*\n?/, '');
+                              const items = content.split('\n').filter((line: string) => line.startsWith('•'));
+                              
+                              return (
+                                <div key={index}>
+                                  {title && (
+                                    <p className="font-semibold text-red-800 mb-2">{title}</p>
+                                  )}
+                                  <ul className="space-y-2">
+                                    {items.map((item: string, itemIndex: number) => (
+                                      <li key={itemIndex} className="flex items-start gap-2 text-sm text-red-700">
+                                        <span className="text-red-400 mt-0.5">•</span>
+                                        <span>{item.replace('• ', '')}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              );
+                            }
+                            return <p key={index}>{part}</p>;
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+              <div className="bg-white/50 rounded-lg p-4 mb-6">
+                <p className="text-sm text-slate-600 mb-2">Attempted URL:</p>
+                <code className="text-sm text-slate-800 break-all">{report.url}</code>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                <Button asChild variant="outline" data-testid="button-try-different">
+                  <a href="/">Try a Different URL</a>
+                </Button>
+                <Button onClick={handleAnalyze} disabled={isAnalyzing} data-testid="button-retry">
+                  {isAnalyzing ? "Retrying..." : "Retry This URL"}
+                </Button>
+              </div>
             </div>
           </div>
         ) : isComplete ? (
