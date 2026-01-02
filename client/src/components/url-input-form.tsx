@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
 import { Globe, Shield } from "lucide-react";
 
 interface UrlInputFormProps {
@@ -188,81 +187,76 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
   };
 
   return (
-    <Card className="shadow-sm border border-slate-200">
-      <CardContent className="p-4 sm:p-8">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="url-input" className="block text-sm font-medium text-slate-700">
-              Website URL
-            </Label>
-            <Shield className="h-4 w-4 text-slate-400" />
-          </div>
-          
-          <div className="relative">
-            <Input
-              ref={inputRef}
-              id="url-input"
-              type="text"
-              placeholder="https://example.com"
-              value={url}
-              onChange={(e) => {
-                setUrl(e.target.value);
-                if (!hasInteracted) setHasInteracted(true);
-              }}
-              onBlur={() => {
-                if (!hasInteracted) setHasInteracted(true);
-              }}
-              className={`pl-12 pr-32 text-lg h-16 focus-visible:ring-0 focus:ring-offset-0 ${
-                hasInteracted && validation.error 
-                  ? 'border-red-500 focus:border-red-500' 
-                  : hasInteracted && validation.warning
-                  ? 'border-yellow-500 focus:border-yellow-500'
-                  : hasInteracted && validation.info && validation.isValid
-                  ? 'border-green-500 focus:border-green-500'
-                  : ''
-              }`}
-              disabled={isLoading}
-              autoFocus
-              data-testid="input-url"
-            />
-            <div className="absolute inset-y-0 left-0 flex items-center pl-4">
-              <Globe className="h-6 w-6 text-slate-400" />
-            </div>
-            <div className="absolute inset-y-0 right-0 flex items-center pr-2">
-              <Button 
-                type="submit" 
-                className="h-12 px-5 text-base font-medium whitespace-nowrap"
-                disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
-                data-testid="button-analyze"
-              >
-                {isLoading ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                    <span>Analyzing...</span>
-                  </>
-                ) : (
-                  <span>Analyze</span>
-                )}
-              </Button>
-            </div>
-          </div>
-          
-          {/* Validation feedback messages */}
-          {hasInteracted && validation.error ? (
-            <p className="text-sm text-red-600">
-              {validation.error}
-            </p>
-          ) : hasInteracted && validation.warning ? (
-            <p className="text-sm text-yellow-600">
-              {validation.warning}
-            </p>
-          ) : !hasInteracted ? (
-            <p className="text-sm text-slate-500">
-              Enter a public website URL to analyze.
-            </p>
-          ) : null}
-        </form>
-      </CardContent>
-    </Card>
+    <form onSubmit={handleSubmit} className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Label htmlFor="url-input" className="block text-sm font-medium text-slate-700">
+          Website URL
+        </Label>
+        <Shield className="h-4 w-4 text-slate-400" />
+      </div>
+      
+      <div className="relative">
+        <Input
+          ref={inputRef}
+          id="url-input"
+          type="text"
+          placeholder="https://example.com"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            if (!hasInteracted) setHasInteracted(true);
+          }}
+          onBlur={() => {
+            if (!hasInteracted) setHasInteracted(true);
+          }}
+          className={`pl-12 pr-32 text-lg h-16 bg-white focus-visible:ring-0 focus:ring-offset-0 ${
+            hasInteracted && validation.error 
+              ? 'border-red-500 focus:border-red-500' 
+              : hasInteracted && validation.warning
+              ? 'border-yellow-500 focus:border-yellow-500'
+              : hasInteracted && validation.info && validation.isValid
+              ? 'border-green-500 focus:border-green-500'
+              : ''
+          }`}
+          disabled={isLoading}
+          autoFocus
+          data-testid="input-url"
+        />
+        <div className="absolute inset-y-0 left-0 flex items-center pl-4">
+          <Globe className="h-6 w-6 text-slate-400" />
+        </div>
+        <div className="absolute inset-y-0 right-0 flex items-center pr-2">
+          <Button 
+            type="submit" 
+            className="h-12 px-5 text-base font-medium whitespace-nowrap"
+            disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
+            data-testid="button-analyze"
+          >
+            {isLoading ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                <span>Analyzing...</span>
+              </>
+            ) : (
+              <span>Analyze</span>
+            )}
+          </Button>
+        </div>
+      </div>
+      
+      {hasInteracted && validation.error ? (
+        <p className="text-sm text-red-600">
+          {validation.error}
+        </p>
+      ) : hasInteracted && validation.warning ? (
+        <p className="text-sm text-yellow-600">
+          {validation.warning}
+        </p>
+      ) : !hasInteracted ? (
+        <p className="text-sm text-slate-500">
+          Enter a public website URL to analyze.
+        </p>
+      ) : null}
+    </form>
   );
 }
