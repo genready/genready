@@ -433,28 +433,6 @@ export function AnalysisSidebar({
           </Link>
         </Button>
         <div className="flex flex-col gap-2 px-1 flex-1">
-          {allReports.slice(0, 5).map((report) => (
-            <Link
-              key={report.id}
-              href={`/report/${report.id}`}
-              data-testid={`sidebar-report-collapsed-${report.id}`}
-            >
-              <div
-                className={cn(
-                  "w-8 h-8 rounded flex items-center justify-center text-xs font-medium cursor-pointer transition-colors",
-                  report.id === jobId
-                    ? "bg-primary text-white"
-                    : "bg-white border hover:bg-slate-100",
-                )}
-              >
-                {report.status === "complete" ? (
-                  (getOverallScore(report) ?? "?")
-                ) : (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                )}
-              </div>
-            </Link>
-          ))}
         </div>
 
         {!isAuthenticated && (
