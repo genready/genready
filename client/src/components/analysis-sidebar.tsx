@@ -394,54 +394,57 @@ export function AnalysisSidebar({
     );
   }
 
-  if (isCollapsed) {
-    return (
-      <div className="w-14 bg-white flex flex-col items-center h-screen sticky top-0 overflow-hidden border-r border-slate-200">
-        <div className="h-[65px] w-full flex items-center justify-center shrink-0 group relative">
-          <div
-            className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
-            onClick={onToggle}
-            data-testid="sidebar-expand-button"
-          >
-            {isLogoLoading ? (
-              <div className="h-8 w-8 rounded bg-slate-200 animate-pulse" />
-            ) : (
-              <>
-                <img
-                  src={currentLogo}
-                  alt="Gen Ready AI"
-                  className="h-8 w-8 object-contain group-hover:hidden"
-                  data-testid="sidebar-logo-collapsed"
-                  onError={() => setLogoError(true)}
-                />
-                <PanelLeftOpen className="h-6 w-6 text-slate-700 hidden group-hover:block" />
-              </>
-            )}
-          </div>
-          <div className="absolute left-full ml-2 px-3 py-1.5 bg-slate-900 text-white text-sm rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-            Open sidebar
-          </div>
-        </div>
-        
-        <div className="py-2 w-full flex flex-col items-center gap-1">
-          <Link href="/" className="group relative">
+  return (
+    <div 
+      className={cn(
+        "bg-white flex flex-col h-screen sticky top-0 overflow-hidden border-r border-slate-200 transition-all duration-300 ease-in-out",
+        isCollapsed ? "w-14 items-center" : "w-72 shadow-sm"
+      )}
+    >
+      {isCollapsed ? (
+        <>
+          <div className="h-[65px] w-full flex items-center justify-center shrink-0 group relative">
             <div
               className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
-              data-testid="sidebar-new-analysis-collapsed"
+              onClick={onToggle}
+              data-testid="sidebar-expand-button"
             >
-              <Plus className="h-5 w-5 text-slate-600" />
+              {isLogoLoading ? (
+                <div className="h-8 w-8 rounded bg-slate-200 animate-pulse" />
+              ) : (
+                <>
+                  <img
+                    src={currentLogo}
+                    alt="Gen Ready AI"
+                    className="h-8 w-8 object-contain group-hover:hidden"
+                    data-testid="sidebar-logo-collapsed"
+                    onError={() => setLogoError(true)}
+                  />
+                  <PanelLeftOpen className="h-6 w-6 text-slate-700 hidden group-hover:block" />
+                </>
+              )}
             </div>
-            <div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-sm rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-              New analysis
+            <div className="absolute left-full ml-2 px-3 py-1.5 bg-slate-900 text-white text-sm rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+              Open sidebar
             </div>
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="w-72 border-r border-slate-200 bg-white flex flex-col shadow-sm h-screen sticky top-0 overflow-hidden">
+          </div>
+          
+          <div className="py-2 w-full flex flex-col items-center gap-1">
+            <Link href="/" className="group relative">
+              <div
+                className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
+                data-testid="sidebar-new-analysis-collapsed"
+              >
+                <Plus className="h-5 w-5 text-slate-600" />
+              </div>
+              <div className="absolute left-full ml-2 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-sm rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+                New analysis
+              </div>
+            </Link>
+          </div>
+        </>
+      ) : (
+        <>
       <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
         <Link
           href="/"
@@ -661,6 +664,8 @@ export function AnalysisSidebar({
             </div>
           </Link>
         </div>
+      )}
+        </>
       )}
     </div>
   );
