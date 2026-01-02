@@ -629,8 +629,8 @@ export function AnalysisSidebar({
         <h3 className="font-semibold text-sm text-slate-700">Reports</h3>
       </div>
 
-      <ScrollArea className="flex-1 min-h-0">
-        <div className="px-2 pb-2">
+      <ScrollArea className="flex-1 min-h-0 overflow-visible">
+        <div className="px-2 pb-2 pr-3">
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
@@ -668,7 +668,7 @@ export function AnalysisSidebar({
                           <div
                             key={report.id}
                             className={cn(
-                              "group rounded-lg transition-all duration-200 p-2.5 border-l-3",
+                              "group rounded-lg transition-all duration-200 p-2.5 border-l-3 overflow-visible",
                               isActive 
                                 ? "bg-primary/10 border-l-primary shadow-sm" 
                                 : "hover:bg-slate-50 border-l-transparent hover:border-l-slate-300",
@@ -676,7 +676,7 @@ export function AnalysisSidebar({
                             )}
                             data-testid={`sidebar-report-${report.id}`}
                           >
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-2">
                               <Link
                                 href={`/report/${report.id}`}
                                 className="flex items-center gap-3 flex-1 min-w-0"
@@ -727,13 +727,13 @@ export function AnalysisSidebar({
                                   </div>
                                 </div>
                               </Link>
-                              <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                              <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-auto">
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button
                                       variant="ghost"
                                       size="icon"
-                                      className="h-7 w-7 hover:bg-slate-200"
+                                      className="h-7 w-7 hover:bg-slate-200 rounded-md"
                                       onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
