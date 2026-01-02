@@ -396,7 +396,7 @@ export function AnalysisSidebar({
 
   if (isCollapsed) {
     return (
-      <div className="w-14 bg-white flex flex-col items-center h-screen sticky top-0 overflow-hidden">
+      <div className="w-14 bg-white flex flex-col items-center h-screen sticky top-0 overflow-hidden border-r border-slate-200">
         <div className="h-[65px] w-full flex items-center justify-center shrink-0 group relative">
           <div
             className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
@@ -427,7 +427,7 @@ export function AnalysisSidebar({
   }
 
   return (
-    <div className="w-72 border-r-2 border-slate-200 bg-white flex flex-col shadow-sm h-screen sticky top-0 overflow-hidden">
+    <div className="w-72 border-r border-slate-200 bg-white flex flex-col shadow-sm h-screen sticky top-0 overflow-hidden">
       <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
         <Link
           href="/"
