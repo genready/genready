@@ -189,7 +189,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
 
   return (
     <Card className="shadow-sm border border-slate-200">
-      <CardContent className="p-8">
+      <CardContent className="p-4 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="flex items-center gap-2">
             <Label htmlFor="url-input" className="block text-sm font-medium text-slate-700">
