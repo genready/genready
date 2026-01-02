@@ -394,59 +394,29 @@ export function AnalysisSidebar({
 
   if (isCollapsed) {
     return (
-      <div className="w-14 border-r-2 border-slate-200 bg-white flex flex-col items-center shadow-sm h-screen sticky top-0 overflow-hidden">
-        <Link
-          href="/"
-          className="h-[65px] border-b border-slate-200 w-full flex items-center justify-center shrink-0"
-        >
-          {isLogoLoading ? (
-            <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-          ) : (
-            <img
-              src={currentLogo}
-              alt="Gen Ready AI"
-              className="h-10 w-10 object-contain"
-              data-testid="sidebar-logo-collapsed"
-              onError={() => setLogoError(true)}
-            />
-          )}
-        </Link>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggle}
-          className="my-2"
-          data-testid="sidebar-expand-button"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="mb-2 hover:bg-slate-100"
-          data-testid="sidebar-new-analysis-collapsed"
-          title="New analysis"
-          asChild
-        >
-          <Link href="/">
-            <Plus className="h-4 w-4" />
-          </Link>
-        </Button>
-        <div className="flex flex-col gap-2 px-1 flex-1">
-        </div>
-
-        {!isAuthenticated && (
-          <div className="p-2 border-t border-slate-200 bg-white shrink-0">
-            <Link href="/auth">
-              <div
-                className="flex items-center justify-center p-2 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
-                data-testid="sidebar-signup-collapsed"
-              >
-                <UserPlus className="h-5 w-5" />
-              </div>
-            </Link>
+      <div className="w-14 bg-white flex flex-col items-center h-screen sticky top-0 overflow-hidden">
+        <div className="h-[65px] w-full flex items-center justify-center shrink-0 group relative">
+          <div
+            className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
+            onClick={onToggle}
+            data-testid="sidebar-expand-button"
+          >
+            {isLogoLoading ? (
+              <div className="h-8 w-8 rounded bg-slate-200 animate-pulse" />
+            ) : (
+              <img
+                src={currentLogo}
+                alt="Gen Ready AI"
+                className="h-8 w-8 object-contain"
+                data-testid="sidebar-logo-collapsed"
+                onError={() => setLogoError(true)}
+              />
+            )}
           </div>
-        )}
+          <div className="absolute left-full ml-2 px-3 py-1.5 bg-slate-900 text-white text-sm rounded-md whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+            Open sidebar
+          </div>
+        </div>
       </div>
     );
   }
