@@ -414,7 +414,7 @@ export function AnalysisSidebar({
                   data-testid="sidebar-logo-collapsed"
                   onError={() => setLogoError(true)}
                 />
-                <PanelLeftOpen className="h-8 w-8 text-slate-700 hidden group-hover:block" />
+                <PanelLeftOpen className="h-6 w-6 text-slate-700 hidden group-hover:block" />
               </>
             )}
           </div>
@@ -456,7 +456,7 @@ export function AnalysisSidebar({
           data-testid="sidebar-collapse-button"
           title="Close sidebar"
         >
-          <PanelLeftClose className="h-5 w-5 text-slate-600" />
+          <PanelLeftClose className="h-6 w-6 text-slate-600" />
         </Button>
       </div>
       <div className="p-3 border-b border-slate-200">
