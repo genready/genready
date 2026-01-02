@@ -22,6 +22,8 @@ import {
   Clock,
   Calendar,
   History,
+  User,
+  Settings,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -169,7 +171,7 @@ export function AnalysisSidebar({
   const { jobId } = useParams();
   const { toast } = useToast();
   const { getContent } = useContent("global");
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoError, setLogoError] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -832,6 +834,38 @@ export function AnalysisSidebar({
                   Keep reports across devices
                 </p>
               </div>
+            </div>
+          </Link>
+        </div>
+      )}
+
+      {isAuthenticated && user && (
+        <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
+          <Link href="/profile">
+            <div
+              className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
+              data-testid="sidebar-user-profile"
+            >
+              <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center overflow-hidden">
+                {user.avatar ? (
+                  <img 
+                    src={user.avatar} 
+                    alt={user.name} 
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User className="h-4 w-4 text-primary" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-slate-900 truncate">
+                  {user.name}
+                </p>
+                <p className="text-xs text-slate-500">
+                  View profile settings
+                </p>
+              </div>
+              <Settings className="h-4 w-4 text-slate-400" />
             </div>
           </Link>
         </div>
