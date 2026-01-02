@@ -626,9 +626,7 @@ export function AnalysisSidebar({
         </Button>
       </div>
       <div className="p-3">
-        <h3 className="font-semibold text-sm text-slate-700">
-          Previous Reports
-        </h3>
+        <h3 className="font-semibold text-sm text-slate-700">Reports</h3>
       </div>
 
       <ScrollArea className="flex-1 min-h-0">
