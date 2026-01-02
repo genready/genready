@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { useCallback, useRef, useEffect, useState } from "react";
+import { useCallback, useRef, useEffect, useState, useMemo } from "react";
 import { Link, useParams } from "wouter";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,10 @@ import {
   X,
   PanelLeftOpen,
   PanelLeftClose,
+  Globe,
+  Clock,
+  Calendar,
+  History,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -78,6 +82,71 @@ function getScoreColor(score: number): string {
   if (score >= 60) return "text-amber-600 bg-amber-50";
   if (score >= 40) return "text-orange-600 bg-orange-50";
   return "text-red-600 bg-red-50";
+}
+
+function getScoreBorderColor(score: number): string {
+  if (score >= 80) return "border-l-emerald-500";
+  if (score >= 60) return "border-l-amber-500";
+  if (score >= 40) return "border-l-orange-500";
+  return "border-l-red-500";
+}
+
+function getDomainInitial(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.charAt(0).toUpperCase();
+  } catch {
+    return "?";
+  }
+}
+
+function getDomainName(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+type DateGroup = "today" | "yesterday" | "thisWeek" | "thisMonth" | "older";
+
+function getDateGroup(date: Date | string | null): DateGroup {
+  if (!date) return "older";
+  const reportDate = new Date(date);
+  const now = new Date();
+  
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
+  
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+  
+  const weekAgoStart = new Date(todayStart);
+  weekAgoStart.setDate(weekAgoStart.getDate() - 7);
+  
+  const monthAgoStart = new Date(todayStart);
+  monthAgoStart.setDate(monthAgoStart.getDate() - 30);
+
+  if (reportDate >= todayStart && reportDate < tomorrowStart) return "today";
+  if (reportDate >= yesterdayStart && reportDate < todayStart) return "yesterday";
+  if (reportDate >= weekAgoStart && reportDate < yesterdayStart) return "thisWeek";
+  if (reportDate >= monthAgoStart && reportDate < weekAgoStart) return "thisMonth";
+  return "older";
+}
+
+const dateGroupLabels: Record<DateGroup, { label: string; icon: typeof Clock }> = {
+  today: { label: "Today", icon: Clock },
+  yesterday: { label: "Yesterday", icon: History },
+  thisWeek: { label: "This Week", icon: Calendar },
+  thisMonth: { label: "This Month", icon: Calendar },
+  older: { label: "Older", icon: History },
+};
+
+interface GroupedReports {
+  group: DateGroup;
+  reports: AnalysisReport[];
 }
 
 interface AnalysisSidebarProps {
@@ -220,6 +289,32 @@ export function AnalysisSidebar({
 
   const allReports = data?.pages.flatMap((page) => page.reports) ?? [];
 
+  const groupedReports = useMemo(() => {
+    const groups: Record<DateGroup, AnalysisReport[]> = {
+      today: [],
+      yesterday: [],
+      thisWeek: [],
+      thisMonth: [],
+      older: [],
+    };
+
+    allReports.forEach((report) => {
+      const group = getDateGroup(report.createdAt);
+      groups[group].push(report);
+    });
+
+    const result: GroupedReports[] = [];
+    const groupOrder: DateGroup[] = ["today", "yesterday", "thisWeek", "thisMonth", "older"];
+    
+    groupOrder.forEach((group) => {
+      if (groups[group].length > 0) {
+        result.push({ group, reports: groups[group] });
+      }
+    });
+
+    return result;
+  }, [allReports]);
+
   const handleLinkClick = () => {
     if (isMobile && onClose) {
       onClose();
@@ -291,7 +386,7 @@ export function AnalysisSidebar({
           </div>
 
           <ScrollArea className="flex-1 min-h-0">
-            <div className="p-2 space-y-1">
+            <div className="px-2 pb-2">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
@@ -302,58 +397,98 @@ export function AnalysisSidebar({
                 </div>
               ) : allReports.length === 0 ? (
                 <div className="text-center py-8">
-                  <FileText className="h-8 w-8 mx-auto text-slate-300 mb-2" />
-                  <p className="text-sm text-slate-500">No previous reports</p>
+                  <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
+                  <p className="text-sm font-medium text-slate-500">No reports yet</p>
+                  <p className="text-xs text-slate-400 mt-1">Start by analyzing a website</p>
                 </div>
               ) : (
                 <>
-                  {allReports.map((report) => {
-                    const score = getOverallScore(report);
-                    const isActive = report.id === jobId;
-
+                  {groupedReports.map(({ group, reports }) => {
+                    const GroupIcon = dateGroupLabels[group].icon;
                     return (
-                      <div
-                        key={report.id}
-                        className={cn(
-                          "group rounded-lg transition-colors flex items-center p-2 gap-2",
-                          isActive ? "bg-slate-200" : "hover:bg-slate-100",
-                        )}
-                        data-testid={`sidebar-report-mobile-${report.id}`}
-                      >
-                        <Link
-                          href={`/report/${report.id}`}
-                          className="flex-1 min-w-0 flex items-center gap-2"
-                          onClick={handleLinkClick}
-                        >
-                          <span
-                            className={cn(
-                              "text-sm truncate flex-1",
-                              isActive
-                                ? "font-medium text-primary"
-                                : "text-slate-700",
-                            )}
-                            title={report.url}
-                          >
-                            {formatUrl(report.url)}
+                      <div key={group} className="mb-4">
+                        <div className="flex items-center gap-2 px-2 py-1.5 mb-1">
+                          <GroupIcon className="h-3.5 w-3.5 text-slate-400" />
+                          <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+                            {dateGroupLabels[group].label}
                           </span>
-                          {report.status === "complete" && score !== null ? (
-                            <span
-                              className={cn(
-                                "text-xs font-semibold px-2 py-0.5 rounded shrink-0",
-                                getScoreColor(score),
-                              )}
-                            >
-                              {score}
-                            </span>
-                          ) : report.status === "processing" ||
-                            report.status === "analyzing_ai" ? (
-                            <Loader2 className="h-4 w-4 animate-spin text-slate-400 shrink-0" />
-                          ) : report.status === "failed" ? (
-                            <span className="text-xs text-red-500 shrink-0">
-                              Failed
-                            </span>
-                          ) : null}
-                        </Link>
+                        </div>
+                        <div className="space-y-1">
+                          {reports.map((report) => {
+                            const score = getOverallScore(report);
+                            const isActive = report.id === jobId;
+                            const initial = getDomainInitial(report.url);
+                            const domain = getDomainName(report.url);
+
+                            return (
+                              <Link
+                                key={report.id}
+                                href={`/report/${report.id}`}
+                                onClick={handleLinkClick}
+                                className="block"
+                              >
+                                <div
+                                  className={cn(
+                                    "group rounded-lg transition-all duration-200 p-2.5 border-l-3",
+                                    isActive 
+                                      ? "bg-primary/10 border-l-primary shadow-sm" 
+                                      : "hover:bg-slate-50 border-l-transparent hover:border-l-slate-300",
+                                    report.status === "complete" && score !== null && !isActive && getScoreBorderColor(score),
+                                  )}
+                                  data-testid={`sidebar-report-mobile-${report.id}`}
+                                >
+                                  <div className="flex items-center gap-3">
+                                    <div className={cn(
+                                      "w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 transition-colors",
+                                      isActive 
+                                        ? "bg-primary text-white" 
+                                        : "bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 group-hover:from-slate-200 group-hover:to-slate-300"
+                                    )}>
+                                      {initial}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          className={cn(
+                                            "text-sm truncate",
+                                            isActive ? "font-semibold text-primary" : "font-medium text-slate-700",
+                                          )}
+                                          title={report.url}
+                                        >
+                                          {domain}
+                                        </span>
+                                        {report.status === "complete" && score !== null && (
+                                          <span
+                                            className={cn(
+                                              "text-xs font-bold px-1.5 py-0.5 rounded shrink-0",
+                                              getScoreColor(score),
+                                            )}
+                                          >
+                                            {score}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-1.5 mt-0.5">
+                                        {report.status === "processing" || report.status === "analyzing_ai" ? (
+                                          <div className="flex items-center gap-1 text-xs text-blue-600">
+                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                            <span>Analyzing...</span>
+                                          </div>
+                                        ) : report.status === "failed" ? (
+                                          <span className="text-xs text-red-500 font-medium">Analysis failed</span>
+                                        ) : (
+                                          <span className="text-xs text-slate-400 truncate">
+                                            {formatUrl(report.url)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </Link>
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })}
@@ -370,19 +505,21 @@ export function AnalysisSidebar({
           </ScrollArea>
 
           {!isAuthenticated && (
-            <div className="p-3 border-t border-slate-200 shrink-0">
+            <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
               <Link href="/auth" onClick={handleLinkClick}>
                 <div
-                  className="flex items-center space-x-2 p-2 bg-primary/5 hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
+                  className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
                   data-testid="sidebar-signup-mobile"
                 >
-                  <UserPlus className="h-4 w-4 text-primary" />
+                  <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center">
+                    <UserPlus className="h-4 w-4 text-primary" />
+                  </div>
                   <div>
-                    <p className="text-sm font-medium text-slate-900">
-                      Sign up to save history
+                    <p className="text-sm font-semibold text-slate-900">
+                      Sign up to save
                     </p>
                     <p className="text-xs text-slate-500">
-                      Keep your reports across devices
+                      Keep reports across devices
                     </p>
                   </div>
                 </div>
@@ -495,7 +632,7 @@ export function AnalysisSidebar({
       </div>
 
       <ScrollArea className="flex-1 min-h-0">
-        <div className="p-2 space-y-1">
+        <div className="px-2 pb-2">
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
@@ -506,129 +643,169 @@ export function AnalysisSidebar({
             </div>
           ) : allReports.length === 0 ? (
             <div className="text-center py-8">
-              <FileText className="h-8 w-8 mx-auto text-slate-300 mb-2" />
-              <p className="text-sm text-slate-500">No previous reports</p>
+              <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
+              <p className="text-sm font-medium text-slate-500">No reports yet</p>
+              <p className="text-xs text-slate-400 mt-1">Start by analyzing a website</p>
             </div>
           ) : (
             <>
-              {allReports.map((report) => {
-                const score = getOverallScore(report);
-                const isActive = report.id === jobId;
-
+              {groupedReports.map(({ group, reports }) => {
+                const GroupIcon = dateGroupLabels[group].icon;
                 return (
-                  <div
-                    key={report.id}
-                    className={cn(
-                      "group rounded-lg transition-colors flex items-center p-2 gap-2",
-                      isActive ? "bg-slate-200" : "hover:bg-slate-100",
-                    )}
-                    data-testid={`sidebar-report-${report.id}`}
-                  >
-                    <Link
-                      href={`/report/${report.id}`}
-                      className="flex-1 min-w-0 flex items-center gap-2"
-                    >
-                      <span
-                        className={cn(
-                          "text-sm truncate flex-1",
-                          isActive
-                            ? "font-medium text-primary"
-                            : "text-slate-700",
-                        )}
-                        title={report.url}
-                      >
-                        {formatUrl(report.url)}
+                  <div key={group} className="mb-4">
+                    <div className="flex items-center gap-2 px-2 py-1.5 mb-1">
+                      <GroupIcon className="h-3.5 w-3.5 text-slate-400" />
+                      <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+                        {dateGroupLabels[group].label}
                       </span>
-                      {report.status === "complete" && score !== null ? (
-                        <span
-                          className={cn(
-                            "text-xs font-semibold px-2 py-0.5 rounded shrink-0",
-                            getScoreColor(score),
-                          )}
-                        >
-                          {score}
-                        </span>
-                      ) : report.status === "processing" ||
-                        report.status === "analyzing_ai" ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-slate-400 shrink-0" />
-                      ) : report.status === "failed" ? (
-                        <span className="text-xs text-red-500 shrink-0">
-                          Failed
-                        </span>
-                      ) : null}
-                    </Link>
-                    <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                            }}
-                            data-testid={`report-actions-${report.id}`}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="end"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <DropdownMenuItem
-                            onClick={(e) => {
-                              e.preventDefault();
-                              handleShare(report.id);
-                            }}
-                            data-testid={`share-report-${report.id}`}
-                          >
-                            {copiedId === report.id ? (
-                              <Check className="h-4 w-4 mr-2 text-emerald-600" />
-                            ) : (
-                              <Share2 className="h-4 w-4 mr-2" />
+                    </div>
+                    <div className="space-y-1">
+                      {reports.map((report) => {
+                        const score = getOverallScore(report);
+                        const isActive = report.id === jobId;
+                        const initial = getDomainInitial(report.url);
+                        const domain = getDomainName(report.url);
+
+                        return (
+                          <div
+                            key={report.id}
+                            className={cn(
+                              "group rounded-lg transition-all duration-200 p-2.5 border-l-3",
+                              isActive 
+                                ? "bg-primary/10 border-l-primary shadow-sm" 
+                                : "hover:bg-slate-50 border-l-transparent hover:border-l-slate-300",
+                              report.status === "complete" && score !== null && !isActive && getScoreBorderColor(score),
                             )}
-                            {copiedId === report.id ? "Copied!" : "Share"}
-                          </DropdownMenuItem>
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <DropdownMenuItem
-                                className="text-red-600 focus:text-red-600"
-                                onSelect={(e) => e.preventDefault()}
-                                data-testid={`delete-report-${report.id}`}
+                            data-testid={`sidebar-report-${report.id}`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <Link
+                                href={`/report/${report.id}`}
+                                className="flex items-center gap-3 flex-1 min-w-0"
                               >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>
-                                  Delete Report?
-                                </AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  This will permanently delete the analysis
-                                  report for "{formatUrl(report.url)}". This
-                                  action cannot be undone.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction
-                                  className="bg-red-600 hover:bg-red-700"
-                                  onClick={() =>
-                                    deleteMutation.mutate(report.id)
-                                  }
-                                  data-testid={`confirm-delete-${report.id}`}
-                                >
-                                  Delete
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                                <div className={cn(
+                                  "w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 transition-colors",
+                                  isActive 
+                                    ? "bg-primary text-white" 
+                                    : "bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 group-hover:from-slate-200 group-hover:to-slate-300"
+                                )}>
+                                  {initial}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className={cn(
+                                        "text-sm truncate",
+                                        isActive ? "font-semibold text-primary" : "font-medium text-slate-700",
+                                      )}
+                                      title={report.url}
+                                    >
+                                      {domain}
+                                    </span>
+                                    {report.status === "complete" && score !== null && (
+                                      <span
+                                        className={cn(
+                                          "text-xs font-bold px-1.5 py-0.5 rounded shrink-0",
+                                          getScoreColor(score),
+                                        )}
+                                      >
+                                        {score}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 mt-0.5">
+                                    {report.status === "processing" || report.status === "analyzing_ai" ? (
+                                      <div className="flex items-center gap-1 text-xs text-blue-600">
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                        <span>Analyzing...</span>
+                                      </div>
+                                    ) : report.status === "failed" ? (
+                                      <span className="text-xs text-red-500 font-medium">Analysis failed</span>
+                                    ) : (
+                                      <span className="text-xs text-slate-400 truncate">
+                                        {formatUrl(report.url)}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </Link>
+                              <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 hover:bg-slate-200"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                      }}
+                                      data-testid={`report-actions-${report.id}`}
+                                    >
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent
+                                    align="end"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <DropdownMenuItem
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        handleShare(report.id);
+                                      }}
+                                      data-testid={`share-report-${report.id}`}
+                                    >
+                                      {copiedId === report.id ? (
+                                        <Check className="h-4 w-4 mr-2 text-emerald-600" />
+                                      ) : (
+                                        <Share2 className="h-4 w-4 mr-2" />
+                                      )}
+                                      {copiedId === report.id ? "Copied!" : "Share"}
+                                    </DropdownMenuItem>
+                                    <AlertDialog>
+                                      <AlertDialogTrigger asChild>
+                                        <DropdownMenuItem
+                                          className="text-red-600 focus:text-red-600"
+                                          onSelect={(e) => e.preventDefault()}
+                                          data-testid={`delete-report-${report.id}`}
+                                        >
+                                          <Trash2 className="h-4 w-4 mr-2" />
+                                          Delete
+                                        </DropdownMenuItem>
+                                      </AlertDialogTrigger>
+                                      <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                          <AlertDialogTitle>
+                                            Delete Report?
+                                          </AlertDialogTitle>
+                                          <AlertDialogDescription>
+                                            This will permanently delete the analysis
+                                            report for "{formatUrl(report.url)}". This
+                                            action cannot be undone.
+                                          </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                          <AlertDialogAction
+                                            className="bg-red-600 hover:bg-red-700"
+                                            onClick={() =>
+                                              deleteMutation.mutate(report.id)
+                                            }
+                                            data-testid={`confirm-delete-${report.id}`}
+                                          >
+                                            Delete
+                                          </AlertDialogAction>
+                                        </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                    </AlertDialog>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -646,19 +823,21 @@ export function AnalysisSidebar({
       </ScrollArea>
 
       {!isAuthenticated && (
-        <div className="p-3 border-t border-slate-200 shrink-0">
+        <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
           <Link href="/auth">
             <div
-              className="flex items-center space-x-2 p-2 bg-primary/5 hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
+              className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
               data-testid="sidebar-signup-expanded"
             >
-              <UserPlus className="h-4 w-4 text-primary" />
+              <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center">
+                <UserPlus className="h-4 w-4 text-primary" />
+              </div>
               <div>
-                <p className="text-sm font-medium text-slate-900">
-                  Sign up to save history
+                <p className="text-sm font-semibold text-slate-900">
+                  Sign up to save
                 </p>
                 <p className="text-xs text-slate-500">
-                  Keep your reports across devices
+                  Keep reports across devices
                 </p>
               </div>
             </div>
