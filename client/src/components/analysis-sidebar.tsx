@@ -462,16 +462,14 @@ export function AnalysisSidebar({
             {getContent("header.title", "Gen Ready")}
           </h1>
         </Link>
-        <Button
-          variant="ghost"
-          size="icon"
+        <div
+          className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
           onClick={onToggle}
-          className="h-8 w-8"
           data-testid="sidebar-collapse-button"
           title="Close sidebar"
         >
           <PanelLeftClose className="h-6 w-6 text-slate-600" />
-        </Button>
+        </div>
       </div>
       <div className="p-3 border-b border-slate-200">
         <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
