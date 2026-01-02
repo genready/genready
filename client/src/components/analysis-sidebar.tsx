@@ -34,6 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { useContent } from "@/hooks/use-content";
 import { useAuth } from "@/hooks/use-auth";
+import { calculateTotalAIReadinessScore } from "@/lib/scoring";
 import type { AnalysisReport } from "@shared/schema";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 import {
@@ -70,12 +71,12 @@ function formatUrl(url: string): string {
 }
 
 function getOverallScore(report: AnalysisReport): number | null {
-  const finalScores = report.finalScores as { overall_score?: number; overall?: number } | null;
-  const score = finalScores?.overall_score ?? finalScores?.overall;
-  if (score !== undefined) {
-    return Math.round(score);
+  if (report.status !== "complete") return null;
+  try {
+    return calculateTotalAIReadinessScore(report);
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function getScoreColor(score: number): string {
