@@ -435,7 +435,7 @@ export function AnalysisSidebar({
                                   className={cn(
                                     "group rounded-lg transition-all duration-200 p-2.5",
                                     isActive 
-                                      ? "bg-primary/20 shadow-md ring-1 ring-primary/30" 
+                                      ? "bg-slate-100" 
                                       : "hover:bg-slate-50",
                                   )}
                                   data-testid={`sidebar-report-mobile-${report.id}`}
@@ -673,7 +673,7 @@ export function AnalysisSidebar({
                             className={cn(
                               "group rounded-lg transition-all duration-200 p-2.5 overflow-visible",
                               isActive 
-                                ? "bg-primary/20 shadow-md ring-1 ring-primary/30" 
+                                ? "bg-slate-100" 
                                 : "hover:bg-slate-50",
                             )}
                             data-testid={`sidebar-report-${report.id}`}
