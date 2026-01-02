@@ -1659,50 +1659,81 @@ async function processAnalysisJob(jobId: string) {
     const wordCount = safeExtractedText.trim().split(/\s+/).filter(w => w.length > 0).length;
     const htmlLower = pageHtml.toLowerCase();
     
-    // Minimum content thresholds
+    // Content thresholds
+    // "Minimal content" = truly empty/blocked pages (< 50 chars or < 10 words)
+    // "Substantial content" = real article content (> 200 words) - skip most heuristics
     const minContentLength = 50;
     const minWordCount = 10;
+    const substantialWordCount = 200;
     const hasMinimalContent = safeExtractedText.trim().length < minContentLength || wordCount < minWordCount;
+    const hasSubstantialContent = wordCount >= substantialWordCount;
     
-    // If we have substantial content, the page is not blocked - proceed with analysis
-    // Only check for blocking conditions when content extraction fails
     let shouldFail = false;
     let errorMessage = "";
     let errorDetails: string[] = [];
     
-    if (hasMinimalContent) {
-      console.log(`Insufficient content extracted: ${safeExtractedText.length} chars, ${wordCount} words - checking for blocking indicators`);
+    // STEP 1: Check HTTP response status (most reliable indicator)
+    // These should ALWAYS fail regardless of content extracted
+    if (response.status === 403) {
+      shouldFail = true;
+      errorMessage = "Access to this page is forbidden.";
+      errorDetails = [
+        "The website is blocking access to this specific page",
+        "This could be due to geographic restrictions or access controls",
+        "Try analyzing a publicly accessible page on this site"
+      ];
+    } else if (response.status === 404) {
+      shouldFail = true;
+      errorMessage = "This page was not found.";
+      errorDetails = [
+        "The URL may have changed or the page no longer exists",
+        "Double-check the URL is correct and try again",
+        "Try analyzing the main homepage instead"
+      ];
+    } else if (response.status >= 500) {
+      shouldFail = true;
+      errorMessage = "The website returned a server error.";
+      errorDetails = [
+        "The site may be experiencing technical difficulties",
+        "Try again later when the site is working properly"
+      ];
+    } else if (response.status === 401) {
+      shouldFail = true;
+      errorMessage = "This page requires authentication to view.";
+      errorDetails = [
+        "The content is behind a login or paywall",
+        "We can only analyze publicly accessible content",
+        "Try analyzing a public page that doesn't require sign-in"
+      ];
+    }
+    
+    // Helper function to extract title tag content
+    const getTitleContent = (html: string): string => {
+      const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i);
+      return titleMatch ? titleMatch[1].toLowerCase().trim() : '';
+    };
+    
+    // Helper function to extract H1 content  
+    const getH1Content = (html: string): string => {
+      const h1Match = html.match(/<h1[^>]*>([^<]*)<\/h1>/i);
+      return h1Match ? h1Match[1].toLowerCase().trim() : '';
+    };
+    
+    const pageTitle = getTitleContent(pageHtml);
+    const h1Content = getH1Content(pageHtml);
+    
+    // STEP 2: Check for error pages indicated by title/H1 (always run - these are strong signals)
+    if (!shouldFail) {
+      // Look for error indicators in title or H1 (definitive signals regardless of content)
+      const titleHas403 = pageTitle.includes('403') || pageTitle.includes('forbidden');
+      const titleHas404 = pageTitle.includes('404') || (pageTitle.includes('not found') && pageTitle.includes('page'));
+      const titleHas500 = pageTitle.includes('500') || pageTitle.includes('server error') || pageTitle.includes('internal error');
       
-      // Bot protection detection - only check on pages with minimal content
-      const hasCaptcha = htmlLower.includes('captcha') || htmlLower.includes('recaptcha') || htmlLower.includes('hcaptcha') || htmlLower.includes('cf-challenge');
-      const hasCloudflareChallenge = (htmlLower.includes('cloudflare') && htmlLower.includes('checking your browser')) || 
-                                      (htmlLower.includes('cf-ray') && htmlLower.includes('just a moment'));
-      const hasBotChallenge = (htmlLower.includes('bot detected') || htmlLower.includes('bot verification') || 
-                               htmlLower.includes('are you a robot') || htmlLower.includes('prove you are human'));
+      const h1Has403 = h1Content.includes('403') || h1Content.includes('forbidden') || h1Content.includes('access denied');
+      const h1Has404 = h1Content.includes('404') || h1Content.includes('not found') || h1Content.includes('page not found');
+      const h1Has500 = h1Content.includes('500') || h1Content.includes('server error') || h1Content.includes('internal error');
       
-      // Error pages - look for specific patterns
-      const has403 = htmlLower.includes('403') && (htmlLower.includes('forbidden') || htmlLower.includes('access denied'));
-      const has404 = htmlLower.includes('404') && (htmlLower.includes('not found') || htmlLower.includes('page not found'));
-      const has500 = htmlLower.includes('500') && (htmlLower.includes('internal server error') || htmlLower.includes('server error'));
-      
-      // Login/authentication requirements - must be primary page content, not just mentions
-      const hasAuthChallenge = htmlLower.includes('please sign in') || htmlLower.includes('please log in') || 
-                               htmlLower.includes('authentication required') || htmlLower.includes('login required');
-      
-      // JavaScript-heavy sites (SPA indicators)
-      const hasReactRoot = pageHtml.includes('id="root"') || pageHtml.includes('id="app"') || pageHtml.includes('id="__next"');
-      const hasMinimalBody = pageHtml.match(/<body[^>]*>[\s\S]{0,500}<\/body>/i);
-      const hasScriptBundles = htmlLower.includes('bundle.js') || htmlLower.includes('main.js') || htmlLower.includes('app.js');
-      
-      if (hasCaptcha || hasCloudflareChallenge || hasBotChallenge) {
-        shouldFail = true;
-        errorMessage = "This website has bot protection that prevents automated analysis.";
-        errorDetails = [
-          "The site uses CAPTCHA or bot detection that blocks our analysis tool",
-          "Try analyzing a different page on the same domain that may have less protection",
-          "Some pages like blog posts or documentation may be more accessible"
-        ];
-      } else if (has403) {
+      if (titleHas403 || h1Has403) {
         shouldFail = true;
         errorMessage = "Access to this page is forbidden.";
         errorDetails = [
@@ -1710,7 +1741,7 @@ async function processAnalysisJob(jobId: string) {
           "This could be due to geographic restrictions or access controls",
           "Try analyzing a publicly accessible page on this site"
         ];
-      } else if (has404) {
+      } else if (titleHas404 || h1Has404) {
         shouldFail = true;
         errorMessage = "This page was not found.";
         errorDetails = [
@@ -1718,38 +1749,126 @@ async function processAnalysisJob(jobId: string) {
           "Double-check the URL is correct and try again",
           "Try analyzing the main homepage instead"
         ];
-      } else if (has500) {
+      } else if (titleHas500 || h1Has500) {
         shouldFail = true;
         errorMessage = "The website returned a server error.";
         errorDetails = [
           "The site may be experiencing technical difficulties",
           "Try again later when the site is working properly"
         ];
-      } else if (hasAuthChallenge) {
+      }
+    }
+    
+    // STEP 3: Check for authentication/login pages (always run if password field detected)
+    if (!shouldFail) {
+      // Password field detection (flexible - handles various attribute formats)
+      const hasPasswordField = /type\s*=\s*["']password["']/i.test(pageHtml);
+      
+      if (hasPasswordField) {
+        // Check for login indicators in title
+        const titleIndicatesLogin = pageTitle.includes('login') || pageTitle.includes('sign in') || 
+                                     pageTitle.includes('log in') || pageTitle.includes('authenticate');
+        
+        // Check for auth challenge text patterns (clear "you need to log in" messaging)
+        const hasAuthChallengeText = htmlLower.includes('please sign in') || htmlLower.includes('please log in') || 
+                                      htmlLower.includes('you must be logged in') || htmlLower.includes('you must log in') ||
+                                      htmlLower.includes('sign in to continue') || htmlLower.includes('log in to continue') ||
+                                      htmlLower.includes('login required') || htmlLower.includes('sign in required') ||
+                                      htmlLower.includes('authentication required') || htmlLower.includes('please authenticate');
+        
+        // Check for login form action patterns (flexible path matching)
+        const hasLoginFormAction = /action\s*=\s*["'][^"']*\/(login|signin|sign-in|auth|session|account)[^"']*["']/i.test(pageHtml);
+        
+        // A dedicated login page: password field + (title indicates login OR challenge text OR login form action)
+        const isLoginPage = titleIndicatesLogin || hasAuthChallengeText || hasLoginFormAction;
+        
+        if (isLoginPage) {
+          shouldFail = true;
+          errorMessage = "This page requires authentication to view.";
+          errorDetails = [
+            "The content is behind a login or paywall",
+            "We can only analyze publicly accessible content",
+            "Try analyzing a public page that doesn't require sign-in"
+          ];
+        }
+      }
+    }
+    
+    // If we successfully extracted substantial content (200+ words), skip remaining heuristic checks
+    // Pages with real article content are not bot challenge pages or empty SPAs
+    if (!shouldFail && hasSubstantialContent) {
+      console.log(`Substantial content extracted (${wordCount} words) - proceeding with analysis`);
+      // All clear - proceed with analysis
+    }
+    // STEP 4-5: Additional heuristics when we have limited content
+    else if (!shouldFail && !hasSubstantialContent) {
+      // Check for common error page phrases in body (only when content is limited)
+      const bodyHas404 = htmlLower.includes("page not found") || htmlLower.includes("page you're looking for") ||
+                          htmlLower.includes("page you are looking for") || htmlLower.includes("couldn't find that page") ||
+                          htmlLower.includes("doesn't exist") || htmlLower.includes("does not exist");
+      const bodyHas403 = htmlLower.includes("access denied") || htmlLower.includes("permission denied") ||
+                          htmlLower.includes("you don't have permission") || htmlLower.includes("not authorized");
+      
+      if (bodyHas403) {
         shouldFail = true;
-        errorMessage = "This page requires authentication to view.";
+        errorMessage = "Access to this page is forbidden.";
         errorDetails = [
-          "The content is behind a login or paywall",
-          "We can only analyze publicly accessible content",
-          "Try analyzing a public page that doesn't require sign-in"
+          "The website is blocking access to this specific page",
+          "This could be due to geographic restrictions or access controls",
+          "Try analyzing a publicly accessible page on this site"
         ];
-      } else if (hasReactRoot || hasMinimalBody || hasScriptBundles) {
+      } else if (bodyHas404) {
         shouldFail = true;
-        errorMessage = "This page uses heavy JavaScript and renders content dynamically.";
+        errorMessage = "This page was not found.";
         errorDetails = [
-          "The page content is loaded via JavaScript after the initial page load",
-          "Single-page applications (React, Vue, Angular) often have this limitation",
-          "Try analyzing a page with server-rendered content instead",
-          "Blog posts, documentation pages, and static content pages usually work better"
+          "The URL may have changed or the page no longer exists",
+          "Double-check the URL is correct and try again",
+          "Try analyzing the main homepage instead"
         ];
-      } else {
-        shouldFail = true;
-        errorMessage = "No readable content was found on this page.";
-        errorDetails = [
-          "The page may be empty or contain only images/media without text",
-          "The content structure may not be recognizable by our analysis tool",
-          "Try analyzing a different page with more text content"
-        ];
+      }
+      
+      // STEP 5: If we got minimal content, check for bot protection and SPA indicators
+      if (!shouldFail && hasMinimalContent) {
+        console.log(`Insufficient content extracted: ${safeExtractedText.length} chars, ${wordCount} words - checking for blocking indicators`);
+        
+        // Bot protection detection
+        const hasCaptcha = htmlLower.includes('captcha') || htmlLower.includes('recaptcha') || htmlLower.includes('hcaptcha') || htmlLower.includes('cf-challenge');
+        const hasCloudflareChallenge = (htmlLower.includes('cloudflare') && htmlLower.includes('checking your browser')) || 
+                                        (htmlLower.includes('cf-ray') && htmlLower.includes('just a moment'));
+        const hasBotChallenge = (htmlLower.includes('bot detected') || htmlLower.includes('bot verification') || 
+                                 htmlLower.includes('are you a robot') || htmlLower.includes('prove you are human'));
+        
+        // JavaScript-heavy sites (SPA indicators)
+        const hasReactRoot = pageHtml.includes('id="root"') || pageHtml.includes('id="app"') || pageHtml.includes('id="__next"');
+        const hasMinimalBody = pageHtml.match(/<body[^>]*>[\s\S]{0,500}<\/body>/i);
+        const hasScriptBundles = htmlLower.includes('bundle.js') || htmlLower.includes('main.js') || htmlLower.includes('app.js');
+        
+        if (hasCaptcha || hasCloudflareChallenge || hasBotChallenge) {
+          shouldFail = true;
+          errorMessage = "This website has bot protection that prevents automated analysis.";
+          errorDetails = [
+            "The site uses CAPTCHA or bot detection that blocks our analysis tool",
+            "Try analyzing a different page on the same domain that may have less protection",
+            "Some pages like blog posts or documentation may be more accessible"
+          ];
+        } else if (hasReactRoot || hasMinimalBody || hasScriptBundles) {
+          shouldFail = true;
+          errorMessage = "This page uses heavy JavaScript and renders content dynamically.";
+          errorDetails = [
+            "The page content is loaded via JavaScript after the initial page load",
+            "Single-page applications (React, Vue, Angular) often have this limitation",
+            "Try analyzing a page with server-rendered content instead",
+            "Blog posts, documentation pages, and static content pages usually work better"
+          ];
+        } else {
+          shouldFail = true;
+          errorMessage = "No readable content was found on this page.";
+          errorDetails = [
+            "The page may be empty or contain only images/media without text",
+            "The content structure may not be recognizable by our analysis tool",
+            "Try analyzing a different page with more text content"
+          ];
+        }
       }
     }
     
