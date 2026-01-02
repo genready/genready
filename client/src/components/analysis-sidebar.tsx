@@ -679,18 +679,20 @@ export function AnalysisSidebar({
                             <div className="flex items-center gap-2">
                               <Link
                                 href={`/report/${report.id}`}
-                                className="flex items-center gap-3 flex-1 min-w-0"
+                                className="flex items-center gap-2 flex-1 min-w-0"
                               >
                                 <div className={cn(
-                                  "w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 transition-colors",
-                                  isActive 
-                                    ? "bg-primary text-white" 
-                                    : "bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 group-hover:from-slate-200 group-hover:to-slate-300"
+                                  "w-7 h-7 rounded-md flex items-center justify-center text-xs font-bold shrink-0 transition-colors",
+                                  report.status === "complete" && score !== null
+                                    ? getScoreColor(score)
+                                    : isActive 
+                                      ? "bg-primary text-white" 
+                                      : "bg-slate-200 text-slate-500"
                                 )}>
-                                  {initial}
+                                  {report.status === "complete" && score !== null ? score : initial}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center">
                                     <span
                                       className={cn(
                                         "text-sm truncate",
@@ -700,16 +702,6 @@ export function AnalysisSidebar({
                                     >
                                       {domain}
                                     </span>
-                                    {report.status === "complete" && score !== null && (
-                                      <span
-                                        className={cn(
-                                          "text-xs font-bold px-1.5 py-0.5 rounded shrink-0",
-                                          getScoreColor(score),
-                                        )}
-                                      >
-                                        {score}
-                                      </span>
-                                    )}
                                   </div>
                                   <div className="flex items-center gap-1.5 mt-0.5">
                                     {report.status === "processing" || report.status === "analyzing_ai" ? (
