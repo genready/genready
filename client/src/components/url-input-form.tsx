@@ -187,7 +187,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form onSubmit={handleSubmit} className="space-y-4">
       <div className="flex items-center gap-2">
         <Label htmlFor="url-input" className="block text-sm font-medium text-slate-700">
           Website URL
@@ -209,32 +209,32 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
           onBlur={() => {
             if (!hasInteracted) setHasInteracted(true);
           }}
-          className={`pl-12 pr-32 text-lg h-16 bg-white focus-visible:ring-0 focus:ring-offset-0 ${
+          className={`pl-14 pr-36 text-lg h-16 bg-white rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md ${
             hasInteracted && validation.error 
-              ? 'border-red-500 focus:border-red-500' 
+              ? 'border-red-400 focus:border-red-500' 
               : hasInteracted && validation.warning
-              ? 'border-yellow-500 focus:border-yellow-500'
+              ? 'border-yellow-400 focus:border-yellow-500'
               : hasInteracted && validation.info && validation.isValid
-              ? 'border-green-500 focus:border-green-500'
-              : ''
+              ? 'border-emerald-400 focus:border-emerald-500'
+              : 'border-slate-200 focus:border-blue-500'
           }`}
           disabled={isLoading}
           autoFocus
           data-testid="input-url"
         />
-        <div className="absolute inset-y-0 left-0 flex items-center pl-4">
+        <div className="absolute inset-y-0 left-0 flex items-center pl-5">
           <Globe className="h-6 w-6 text-slate-400" />
         </div>
         <div className="absolute inset-y-0 right-0 flex items-center pr-2">
           <Button 
             type="submit" 
-            className="h-12 px-5 text-base font-medium whitespace-nowrap"
+            className="h-12 px-6 text-base font-semibold whitespace-nowrap rounded-full bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
             disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
             data-testid="button-analyze"
           >
             {isLoading ? (
               <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                <div className="animate-spin rounded-full h-4 w-4 border-2 border-white/30 border-t-white mr-2"></div>
                 <span>Analyzing...</span>
               </>
             ) : (
@@ -245,15 +245,15 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
       </div>
       
       {hasInteracted && validation.error ? (
-        <p className="text-sm text-red-600">
+        <p className="text-sm text-red-600 pl-2">
           {validation.error}
         </p>
       ) : hasInteracted && validation.warning ? (
-        <p className="text-sm text-yellow-600">
+        <p className="text-sm text-yellow-600 pl-2">
           {validation.warning}
         </p>
       ) : !hasInteracted ? (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-500 pl-2">
           Enter a public website URL to analyze.
         </p>
       ) : null}
