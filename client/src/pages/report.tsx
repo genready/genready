@@ -286,9 +286,9 @@ export default function Report() {
           <>
             {renderAIPromptResults("top")}
 
-            <div className="bg-white rounded-lg border border-slate-200 p-6 mb-8">
-              <div className="mb-4">
-                <h3 className="text-sm font-medium text-slate-600">
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
+              <div className="mb-5">
+                <h3 className="text-sm font-medium text-slate-500">
                   Report from{" "}
                   {report.createdAt
                     ? new Date(report.createdAt).toLocaleDateString("en-US", {
@@ -297,30 +297,29 @@ export default function Report() {
                         day: "numeric",
                       })
                     : "Unknown"}
-                  ,{" "}
+                  {" at "}
                   {report.createdAt
                     ? new Date(report.createdAt).toLocaleTimeString("en-US", {
                         hour: "2-digit",
                         minute: "2-digit",
-                        second: "2-digit",
                         hour12: true,
                       })
                     : "Unknown"}
                 </h3>
               </div>
 
-              <div className="flex gap-3 mb-6">
+              <div className="flex gap-3">
                 <Input
                   value={urlInput !== null ? urlInput : report.url}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="Enter website URL..."
-                  className="flex-1"
+                  className="flex-1 h-12 rounded-xl border-slate-200 focus:border-blue-400 focus:ring-blue-400/20 transition-all"
                   disabled={isAnalyzing}
                   data-testid="input-url"
                 />
                 <Button
                   onClick={handleAnalyze}
-                  className="px-6"
+                  className="h-12 px-8 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40 transition-all duration-300"
                   disabled={isAnalyzing}
                   data-testid="button-analyze"
                 >
@@ -336,18 +335,18 @@ export default function Report() {
               </div>
             </div>
 
-            <Card className="mb-8">
-              <CardContent className="p-6">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+              <CardContent className="p-8 md:p-10">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                   <div className="flex flex-col">
-                    <h3 className="text-lg font-semibold text-slate-900 mb-4">
+                    <h3 className="text-xl font-semibold text-slate-900 mb-6">
                       AI Readiness Score:{" "}
                       <span className={scores.readinessDescription.color}>
                         {scores.readinessDescription.text}
                       </span>
                     </h3>
                     <div className="text-center">
-                      <div className="flex justify-center mb-4">
+                      <div className="flex justify-center mb-6">
                         <CircularProgress
                           value={scores.totalAIReadinessScore}
                           label={scores.totalAIReadinessScore.toString()}
@@ -356,28 +355,27 @@ export default function Report() {
                           showLabel={false}
                         />
                       </div>
-                      <div className="flex justify-center mt-8 mb-8">
-                        <div className="flex items-center space-x-6 text-xs">
-                          <div className="flex items-center space-x-1">
+                      <div className="flex justify-center mt-6 mb-6">
+                        <div className="flex items-center gap-6 text-xs">
+                          <div className="flex items-center gap-2">
                             <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                            <span className="text-slate-600">0-49</span>
+                            <span className="text-slate-500">0-49</span>
                           </div>
-                          <div className="flex items-center space-x-1">
+                          <div className="flex items-center gap-2">
                             <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-                            <span className="text-slate-600">50-89</span>
+                            <span className="text-slate-500">50-89</span>
                           </div>
-                          <div className="flex items-center space-x-1">
+                          <div className="flex items-center gap-2">
                             <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-                            <span className="text-slate-600">90-100</span>
+                            <span className="text-slate-500">90-100</span>
                           </div>
                         </div>
                       </div>
-
                     </div>
 
-                    <div className="mt-6 pt-6 border-t border-slate-200">
-                      <div className="flex justify-between items-center gap-4">
-                        <div className="flex-1 text-center">
+                    <div className="mt-8 pt-8 border-t border-slate-100">
+                      <div className="flex justify-between items-center gap-6">
+                        <div className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors">
                           <CircularProgress
                             value={scores.contentScore.overall * 10}
                             label=""
@@ -387,12 +385,12 @@ export default function Report() {
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-2 text-xs font-medium text-slate-700">
+                          <p className="mt-3 text-sm font-medium text-slate-700">
                             Content
                           </p>
                         </div>
 
-                        <div className="flex-1 text-center">
+                        <div className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors">
                           <CircularProgress
                             value={scores.readabilityScore * 10}
                             label=""
@@ -400,12 +398,12 @@ export default function Report() {
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-2 text-xs font-medium text-slate-700">
+                          <p className="mt-3 text-sm font-medium text-slate-700">
                             Readability
                           </p>
                         </div>
 
-                        <div className="flex-1 text-center">
+                        <div className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors">
                           <CircularProgress
                             value={scores.crawlabilityScore}
                             label=""
@@ -413,7 +411,7 @@ export default function Report() {
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-2 text-xs font-medium text-slate-700">
+                          <p className="mt-3 text-sm font-medium text-slate-700">
                             Crawlability
                           </p>
                         </div>
@@ -422,19 +420,19 @@ export default function Report() {
                   </div>
 
                   <div className="flex flex-col">
-                    <h3 className="text-lg font-semibold text-slate-900 mb-4">
+                    <h3 className="text-xl font-semibold text-slate-900 mb-6">
                       Website Screenshot
                     </h3>
                     <div
-                      className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50"
+                      className="border border-slate-100 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
                       style={{ height: `${SCREENSHOT_HEIGHT}px` }}
                     >
                       {report.screenshotData ? (
-                        <div className="h-full flex items-center justify-center p-4">
+                        <div className="h-full flex items-center justify-center p-5">
                           <img
                             src={report.screenshotData}
                             alt={`Screenshot of ${report.url}`}
-                            className="max-w-full max-h-full object-contain rounded border border-slate-200 shadow-sm"
+                            className="max-w-full max-h-full object-contain rounded-xl border border-slate-200 shadow-lg"
                             data-testid="img-screenshot"
                           />
                         </div>
@@ -470,23 +468,27 @@ export default function Report() {
             {(report.readabilityMarkdown ||
               report.extractedText ||
               report.cleanedHtml) && (
-              <Card className="mb-8 mt-8">
-                <CardContent className="p-6">
-                  <h3 className="text-lg font-semibold text-slate-900 mb-4">
+              <Card className="mb-10 mt-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+                <CardContent className="p-8 md:p-10">
+                  <h3 className="text-xl font-semibold text-slate-900 mb-6">
                     How AI sees your site
                   </h3>
 
                   {report.aiPromptResults &&
                     (report.aiPromptResults as any).semantic_summary
                       ?.result && (
-                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-                        <div className="flex items-start space-x-2">
-                          <div className="flex-shrink-0 w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
+                      <div className="bg-gradient-to-r from-blue-50 to-violet-50 border border-blue-100 rounded-xl p-5 mb-6">
+                        <div className="flex items-start gap-3">
+                          <div className="flex-shrink-0 w-8 h-8 bg-gradient-to-br from-blue-500 to-violet-500 rounded-lg flex items-center justify-center">
+                            <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                            </svg>
+                          </div>
                           <div>
-                            <p className="text-sm font-medium text-blue-900 mb-1">
+                            <p className="text-sm font-semibold text-slate-800 mb-1">
                               AI Summary
                             </p>
-                            <p className="text-blue-800 text-base leading-relaxed">
+                            <p className="text-slate-700 text-base leading-relaxed">
                               {
                                 (report.aiPromptResults as any).semantic_summary
                                   .result
@@ -503,7 +505,7 @@ export default function Report() {
                       cleanedHtml={report.cleanedHtml}
                     />
                   ) : (
-                    <div className="bg-slate-50 rounded-lg p-4 text-center text-slate-500">
+                    <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
                       Markdown content not available
                     </div>
                   )}

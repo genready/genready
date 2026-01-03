@@ -208,11 +208,13 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
       {/* Analysis Results Grid */}
       <div className="space-y-8">
         {/* Readability Metrics */}
-        <Card>
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex items-center justify-between mb-4 sm:mb-6">
-              <h3 className="text-base sm:text-lg font-semibold text-slate-900 flex items-center space-x-2">
-                <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />
+        <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+          <CardContent className="p-6 sm:p-8 md:p-10">
+            <div className="flex items-center justify-between mb-6 sm:mb-8">
+              <h3 className="text-lg sm:text-xl font-semibold text-slate-900 flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/25">
+                  <BookOpen className="w-5 h-5 text-white" />
+                </div>
                 <span>Readability</span>
               </h3>
               <CircularProgress

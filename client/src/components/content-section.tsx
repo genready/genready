@@ -260,11 +260,11 @@ const getMetricFeedback = (
 
 export function ContentSection({ report, contentScoreData }: ContentSectionProps) {
   return (
-    <Card className="mb-8">
-      <CardContent className="p-4 sm:p-6 bg-white">
-        <div className="space-y-2 mb-2">
+    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+      <CardContent className="p-6 sm:p-8 md:p-10 bg-white">
+        <div className="space-y-3 mb-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-base sm:text-lg font-semibold text-slate-900">
+            <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
               Content Analysis
             </h3>
             <CircularProgress
@@ -293,15 +293,15 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
 
         {report?.aiPromptResults &&
           (report.aiPromptResults as any).page_description?.result && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4 sm:mb-6">
+            <div className="bg-gradient-to-r from-blue-50 to-violet-50 border border-blue-100 rounded-xl p-5 mb-6 sm:mb-8">
               <p
-                className="text-sm font-medium text-blue-900 mb-1"
+                className="text-sm font-semibold text-slate-800 mb-1.5"
                 data-testid="text-page-description-label"
               >
                 How AI understands your page
               </p>
               <p
-                className="text-blue-800 text-sm sm:text-base leading-relaxed"
+                className="text-slate-700 text-sm sm:text-base leading-relaxed"
                 data-testid="text-page-description"
               >
                 {(report.aiPromptResults as any).page_description.result}
@@ -340,10 +340,10 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                 : getMetricFeedback(metric.name, score, count, report);
 
               return (
-                <Card key={metric.name} className="overflow-hidden">
+                <Card key={metric.name} className="overflow-hidden border border-slate-100 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-300">
                   <CardContent className="p-0">
                     <div
-                      className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 p-3 sm:p-4 ${isExcluded ? "bg-gray-50" : "bg-white"}`}
+                      className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0 p-4 sm:p-5 ${isExcluded ? "bg-slate-50" : "bg-white"}`}
                       data-testid={`row-metric-${metric.name.toLowerCase().replace(/\s+/g, "-")}`}
                     >
                       <div className="flex items-center gap-2 sm:gap-3">
