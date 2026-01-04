@@ -228,7 +228,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
         <div className="absolute inset-y-0 right-0 flex items-center pr-2">
           <Button 
             type="submit" 
-            className="h-12 px-6 text-base font-semibold whitespace-nowrap rounded-full bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
+            variant="primary"
             disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
             data-testid="button-analyze"
           >
