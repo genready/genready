@@ -308,30 +308,32 @@ export default function Report() {
                 </h3>
               </div>
 
-              <div className="flex gap-3">
+              <div className="relative">
                 <Input
                   value={urlInput !== null ? urlInput : report.url}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="Enter website URL..."
-                  className="flex-1 h-12 rounded-xl border-slate-200 focus:border-blue-400 focus:ring-blue-400/20 transition-all"
+                  className="h-16 pr-36 text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
                   disabled={isAnalyzing}
                   data-testid="input-url"
                 />
-                <Button
-                  onClick={handleAnalyze}
-                  variant="primary"
-                  disabled={isAnalyzing}
-                  data-testid="button-analyze"
-                >
-                  {isAnalyzing ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                      <span>Analyzing...</span>
-                    </>
-                  ) : (
-                    <span>Analyze</span>
-                  )}
-                </Button>
+                <div className="absolute inset-y-0 right-0 flex items-center pr-2">
+                  <Button
+                    onClick={handleAnalyze}
+                    variant="primary"
+                    disabled={isAnalyzing}
+                    data-testid="button-analyze"
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                        <span>Analyzing...</span>
+                      </>
+                    ) : (
+                      <span>Analyze</span>
+                    )}
+                  </Button>
+                </div>
               </div>
             </div>
 
