@@ -209,7 +209,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
           onBlur={() => {
             if (!hasInteracted) setHasInteracted(true);
           }}
-          className={`pl-10 pr-36 text-lg h-16 bg-white rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md ${
+          className={`pl-6 pr-36 text-lg h-16 bg-white rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md ${
             hasInteracted && validation.error 
               ? 'border-red-400 focus:border-red-500' 
               : hasInteracted && validation.warning
@@ -222,9 +222,6 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
           autoFocus
           data-testid="input-url"
         />
-        <div className="absolute inset-y-0 left-0 flex items-center pl-5">
-          <Globe className="h-6 w-6 text-slate-400" />
-        </div>
         <div className="absolute inset-y-0 right-0 flex items-center pr-2">
           <Button 
             type="submit" 
