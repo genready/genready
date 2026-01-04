@@ -1,11 +1,28 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle, Loader2, Brain, Globe, Code } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useState, useEffect, useRef } from "react";
 import type { AnalysisReport } from "@shared/schema";
 
 interface ProgressTrackerProps {
   report: AnalysisReport;
 }
+
+const processingStatusMessages = [
+  "Collecting page structure...",
+  "Analyzing meta tags...",
+  "Checking header hierarchy...",
+  "Scanning for technical issues...",
+  "Evaluating page performance...",
+  "Parsing link structure...",
+];
+
+const aiStatusMessages = [
+  "Preparing content analysis...",
+  "Evaluating content quality...",
+  "Assessing optimization opportunities...",
+  "Generating recommendations...",
+];
 
 const getStepStyles = (stepId: string, isComplete: boolean, isActive: boolean) => {
   if (isComplete) {
@@ -29,6 +46,11 @@ const getStepStyles = (stepId: string, isComplete: boolean, isActive: boolean) =
 };
 
 export function ProgressTracker({ report }: ProgressTrackerProps) {
+  const [elapsedTime, setElapsedTime] = useState(0);
+  const [statusMessageIndex, setStatusMessageIndex] = useState(0);
+  const startTimeRef = useRef<number | null>(null);
+  const previousStepRef = useRef<string | null>(null);
+
   const getProgressData = () => {
     switch (report.status) {
       case "processing":
@@ -43,6 +65,60 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
   };
 
   const { percentage, currentStep, stepIndex } = getProgressData();
+
+  // Reset timer when step changes
+  useEffect(() => {
+    if (previousStepRef.current !== currentStep) {
+      startTimeRef.current = Date.now();
+      setElapsedTime(0);
+      setStatusMessageIndex(0);
+      previousStepRef.current = currentStep;
+    }
+  }, [currentStep]);
+
+  // Elapsed time counter
+  useEffect(() => {
+    if (currentStep === "complete") return;
+    
+    const timer = setInterval(() => {
+      if (startTimeRef.current) {
+        setElapsedTime(Math.floor((Date.now() - startTimeRef.current) / 1000));
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [currentStep]);
+
+  // Rotating status messages
+  useEffect(() => {
+    if (currentStep === "complete") return;
+    
+    const messages = currentStep === "processing" ? processingStatusMessages : aiStatusMessages;
+    const messageTimer = setInterval(() => {
+      setStatusMessageIndex((prev) => (prev + 1) % messages.length);
+    }, 2500);
+
+    return () => clearInterval(messageTimer);
+  }, [currentStep]);
+
+  const getCurrentStatusMessage = () => {
+    if (currentStep === "processing") {
+      return processingStatusMessages[statusMessageIndex % processingStatusMessages.length];
+    }
+    if (currentStep === "analyzing_ai") {
+      return aiStatusMessages[statusMessageIndex % aiStatusMessages.length];
+    }
+    return "";
+  };
+
+  const formatElapsedTime = (seconds: number) => {
+    if (seconds < 60) {
+      return `${seconds}s`;
+    }
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}m ${secs}s`;
+  };
 
   const steps = [
     {
@@ -178,15 +254,36 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                             : "Pending"}
                         </span>
                       </div>
-                      <p
-                        className={`text-sm transition-colors duration-300 ${
-                          step.isComplete || step.isActive
-                            ? "text-slate-500"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {step.description}
-                      </p>
+                      <div className="min-h-[2.5rem]">
+                        {step.isActive ? (
+                          <div className="space-y-1">
+                            <AnimatePresence mode="wait">
+                              <motion.p
+                                key={getCurrentStatusMessage()}
+                                initial={{ opacity: 0, y: 5 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -5 }}
+                                transition={{ duration: 0.2 }}
+                                className="text-sm text-blue-600 font-medium"
+                                data-testid="status-current-action"
+                              >
+                                {getCurrentStatusMessage()}
+                              </motion.p>
+                            </AnimatePresence>
+                            <p className="text-xs text-slate-400" data-testid="text-elapsed-time">
+                              Running for {formatElapsedTime(elapsedTime)}
+                            </p>
+                          </div>
+                        ) : (
+                          <p
+                            className={`text-sm transition-colors duration-300 ${
+                              step.isComplete ? "text-slate-500" : "text-slate-400"
+                            }`}
+                          >
+                            {step.description}
+                          </p>
+                        )}
+                      </div>
                     </motion.div>
                   </div>
                 </div>
