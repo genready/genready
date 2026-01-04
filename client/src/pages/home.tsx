@@ -207,6 +207,140 @@ export default function Home() {
           </div>
         </section>
 
+        {/* Benefits Section */}
+        <section className="py-20 md:py-28 bg-gradient-to-br from-slate-50 via-blue-50/30 to-violet-50/20">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <motion.div 
+              className="text-center mb-16"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+            >
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
+                Why Analyze Your AI Readiness?
+              </h2>
+              <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+                Get discovered by AI search engines and maximize your visibility in the age of conversational search.
+              </p>
+            </motion.div>
+
+            <motion.div 
+              className="space-y-6"
+              variants={staggerContainer}
+              initial="initial"
+              whileInView="animate"
+              viewport={{ once: true, margin: "-50px" }}
+            >
+              {/* Benefit 1 */}
+              <motion.div 
+                className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
+                variants={fadeInUp}
+                data-testid="benefit-visibility"
+              >
+                <div className="flex items-start gap-5">
+                  <div className="w-14 h-14 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg shadow-blue-500/30 group-hover:scale-110 transition-transform duration-300">
+                    <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
+                      <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">Increase AI Search Visibility</h3>
+                    <p className="text-slate-600 leading-relaxed">
+                      Get cited as a source in ChatGPT, Perplexity, and other AI search engines. Our analysis identifies exactly what's preventing AI from understanding and referencing your content.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Benefit 2 */}
+              <motion.div 
+                className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
+                variants={fadeInUp}
+                data-testid="benefit-traffic"
+              >
+                <div className="flex items-start gap-5">
+                  <div className="w-14 h-14 bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg shadow-emerald-500/30 group-hover:scale-110 transition-transform duration-300">
+                    <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M12 7a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0V8.414l-4.293 4.293a1 1 0 01-1.414 0L8 10.414l-4.293 4.293a1 1 0 01-1.414-1.414l5-5a1 1 0 011.414 0L11 10.586 14.586 7H12z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">Drive High-Intent Traffic</h3>
+                    <p className="text-slate-600 leading-relaxed">
+                      Users asking AI for recommendations are ready to take action. When AI cites your website, you capture visitors at the moment they're making decisions—leading to higher conversion rates.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Benefit 3 */}
+              <motion.div 
+                className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
+                variants={fadeInUp}
+                data-testid="benefit-competitive"
+              >
+                <div className="flex items-start gap-5">
+                  <div className="w-14 h-14 bg-gradient-to-br from-violet-400 to-violet-600 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg shadow-violet-500/30 group-hover:scale-110 transition-transform duration-300">
+                    <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">Stay Ahead of Competitors</h3>
+                    <p className="text-slate-600 leading-relaxed">
+                      Most websites aren't optimized for AI search yet. Get a first-mover advantage by implementing our actionable recommendations before your competitors catch on.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Benefit 4 */}
+              <motion.div 
+                className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
+                variants={fadeInUp}
+                data-testid="benefit-actionable"
+              >
+                <div className="flex items-start gap-5">
+                  <div className="w-14 h-14 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg shadow-amber-500/30 group-hover:scale-110 transition-transform duration-300">
+                    <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5 6a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V8z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">Get Actionable Recommendations</h3>
+                    <p className="text-slate-600 leading-relaxed">
+                      No vague advice—receive specific, prioritized improvements you can implement today. Each recommendation comes with clear explanations and step-by-step guidance.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Benefit 5 */}
+              <motion.div 
+                className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
+                variants={fadeInUp}
+                data-testid="benefit-future"
+              >
+                <div className="flex items-start gap-5">
+                  <div className="w-14 h-14 bg-gradient-to-br from-pink-400 to-rose-500 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg shadow-pink-500/30 group-hover:scale-110 transition-transform duration-300">
+                    <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">Future-Proof Your SEO Strategy</h3>
+                    <p className="text-slate-600 leading-relaxed">
+                      As more users turn to AI for answers, traditional SEO alone won't cut it. Prepare your website for the future of search where AI assistants become the primary discovery channel.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          </div>
+        </section>
+
         {/* How it works Section */}
         <section className="py-20 md:py-28 bg-slate-50">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
