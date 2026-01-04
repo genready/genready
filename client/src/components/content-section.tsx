@@ -260,7 +260,7 @@ const getMetricFeedback = (
 
 export function ContentSection({ report, contentScoreData }: ContentSectionProps) {
   return (
-    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+    <Card id="content-section" className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden scroll-mt-20">
       <CardContent className="p-6 sm:p-8 md:p-10 bg-white">
         <div className="space-y-3 mb-4">
           <div className="flex items-center justify-between">

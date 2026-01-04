@@ -204,7 +204,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
   const readabilityScore = calculateReadabilityScore(deterministicData, report);
 
   return (
-    <div className="space-y-8">
+    <div id="analysis-results" className="space-y-8 scroll-mt-20">
       {/* Analysis Results Grid */}
       <div className="space-y-8">
         {/* Readability Metrics */}

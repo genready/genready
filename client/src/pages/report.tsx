@@ -377,7 +377,11 @@ export default function Report() {
 
                     <div className="mt-8 pt-8 border-t border-slate-100">
                       <div className="flex justify-between items-center gap-6">
-                        <div className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors">
+                        <div 
+                          className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
+                          onClick={() => document.getElementById('content-section')?.scrollIntoView({ behavior: 'smooth' })}
+                          data-testid="button-scroll-content"
+                        >
                           <CircularProgress
                             value={scores.contentScore.overall * 10}
                             label=""
@@ -387,12 +391,16 @@ export default function Report() {
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-3 text-sm font-medium text-slate-700">
+                          <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
                             Content
                           </p>
                         </div>
 
-                        <div className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors">
+                        <div 
+                          className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
+                          onClick={() => document.getElementById('analysis-results')?.scrollIntoView({ behavior: 'smooth' })}
+                          data-testid="button-scroll-readability"
+                        >
                           <CircularProgress
                             value={scores.readabilityScore * 10}
                             label=""
@@ -400,12 +408,16 @@ export default function Report() {
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-3 text-sm font-medium text-slate-700">
+                          <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
                             Readability
                           </p>
                         </div>
 
-                        <div className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors">
+                        <div 
+                          className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
+                          onClick={() => document.getElementById('analysis-results')?.scrollIntoView({ behavior: 'smooth' })}
+                          data-testid="button-scroll-crawlability"
+                        >
                           <CircularProgress
                             value={scores.crawlabilityScore}
                             label=""
@@ -413,7 +425,7 @@ export default function Report() {
                             size="sm"
                             showLabel={false}
                           />
-                          <p className="mt-3 text-sm font-medium text-slate-700">
+                          <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
                             Crawlability
                           </p>
                         </div>
