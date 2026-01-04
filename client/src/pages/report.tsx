@@ -313,7 +313,7 @@ export default function Report() {
                   value={urlInput !== null ? urlInput : report.url}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="Enter website URL..."
-                  className="h-16 pr-36 text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
+                  className="h-16 pl-6 pr-36 text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
                   disabled={isAnalyzing}
                   data-testid="input-url"
                 />
