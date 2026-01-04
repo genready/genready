@@ -542,7 +542,7 @@ export function AnalysisSidebar({
   }
 
   return (
-    <TooltipProvider>
+    <TooltipProvider delayDuration={0}>
       <div 
         className={cn(
           "bg-white flex flex-col h-screen sticky top-0 overflow-hidden border-r border-slate-200 transition-all duration-300 ease-in-out",
