@@ -19,6 +19,22 @@ const sizeClasses = {
   xl: "w-48 h-48",
 };
 
+const sizePx = {
+  xs: 48,
+  sm: 64,
+  md: 80,
+  lg: 160,
+  xl: 192,
+};
+
+const strokeWidths = {
+  xs: 6,
+  sm: 8,
+  md: 10,
+  lg: 16,
+  xl: 20,
+};
+
 const colorClasses = {
   emerald: "text-emerald-500",
   blue: "text-blue-600",
@@ -48,8 +64,11 @@ export function CircularProgress({
   showLabel = true,
 }: CircularProgressProps) {
   const percentage = Math.min(100, Math.max(0, value));
+  const containerSize = sizePx[size];
+  const strokeWidth = strokeWidths[size];
+  const radius = (containerSize - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
   
-  // Use framer-motion's useSpring for smooth animation
   const springValue = useSpring(0, {
     stiffness: 100,
     damping: 20,
@@ -60,28 +79,20 @@ export function CircularProgress({
     springValue.set(percentage);
   }, [percentage, springValue]);
 
-  // Transform spring value to background gradient and text display
-  const background = useTransform(springValue, (latest) => {
-    const score = latest;
-    let bg = "#ff4e43"; // Poor - Red
-    if (score >= 90) bg = "#0cce6a"; // Excellent - Green
-    else if (score >= 50) bg = "#ffa400"; // Fair - Amber
-    
-    return `conic-gradient(${bg} ${latest * 3.6}deg, #e2e8f0 0deg)`;
+  const strokeDashoffset = useTransform(springValue, (latest) => {
+    return circumference - (latest / 100) * circumference;
   });
 
-  const textColorClass = useTransform(springValue, (latest) => {
-    if (latest >= 90) return "text-emerald-500";
-    if (latest >= 50) return "text-amber-500";
-    return "text-red-500";
+  const strokeColor = useTransform(springValue, (latest) => {
+    if (latest >= 90) return "#0cce6a";
+    if (latest >= 50) return "#ffa400";
+    return "#ff4e43";
   });
 
-  // Determine static grade-based color for the initial state/text if needed, 
-  // but we'll try to use motion for as much as possible
   const getGradeColor = (score: number) => {
-    if (score >= 90) return { bg: "#0cce6a", text: "text-emerald-500" }; // Excellent - Green
-    if (score >= 50) return { bg: "#ffa400", text: "text-amber-500" }; // Fair - Amber
-    return { bg: "#ff4e43", text: "text-red-500" }; // Poor - Red
+    if (score >= 90) return { bg: "#0cce6a", text: "text-emerald-500" };
+    if (score >= 50) return { bg: "#ffa400", text: "text-amber-500" };
+    return { bg: "#ff4e43", text: "text-red-500" };
   };
 
   const gradeColor = getGradeColor(percentage);
@@ -89,21 +100,36 @@ export function CircularProgress({
   return (
     <div className={cn("flex flex-col items-center space-y-3", className)}>
       <div className={cn("relative", sizeClasses[size])}>
-        {/* Background circle */}
-        <div className="absolute inset-0 rounded-full border-8 border-slate-200"></div>
+        <svg
+          width={containerSize}
+          height={containerSize}
+          className="absolute inset-0"
+        >
+          <circle
+            cx={containerSize / 2}
+            cy={containerSize / 2}
+            r={radius}
+            fill="none"
+            stroke="#e2e8f0"
+            strokeWidth={strokeWidth}
+          />
+          <motion.circle
+            cx={containerSize / 2}
+            cy={containerSize / 2}
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            style={{ 
+              strokeDashoffset,
+              transformOrigin: "center",
+              transform: "rotate(-90deg)"
+            }}
+          />
+        </svg>
 
-        {/* Progress circle using conic-gradient with motion */}
-        <motion.div
-          className="absolute inset-0 rounded-full"
-          style={{
-            background,
-            mask: "radial-gradient(closest-side, transparent 79%, black 80%)",
-            WebkitMask:
-              "radial-gradient(closest-side, transparent 79%, black 80%)",
-          }}
-        ></motion.div>
-
-        {/* Score text */}
         <div className="absolute inset-0 flex items-center justify-center">
           <motion.span
             className={cn(
