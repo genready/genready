@@ -1,4 +1,6 @@
 import { cn } from "@/lib/utils";
+import { motion, useSpring, useTransform } from "framer-motion";
+import { useEffect } from "react";
 
 interface CircularProgressProps {
   value: number;
@@ -46,10 +48,36 @@ export function CircularProgress({
   showLabel = true,
 }: CircularProgressProps) {
   const percentage = Math.min(100, Math.max(0, value));
-  const circumference = 2 * Math.PI * 45; // radius of 45
-  const strokeDashoffset = circumference - (percentage / 100) * circumference;
+  
+  // Use framer-motion's useSpring for smooth animation
+  const springValue = useSpring(0, {
+    stiffness: 100,
+    damping: 20,
+    restDelta: 0.001
+  });
 
-  // Determine grade-based color
+  useEffect(() => {
+    springValue.set(percentage);
+  }, [percentage, springValue]);
+
+  // Transform spring value to background gradient and text display
+  const background = useTransform(springValue, (latest) => {
+    const score = latest;
+    let bg = "#ff4e43"; // Poor - Red
+    if (score >= 90) bg = "#0cce6a"; // Excellent - Green
+    else if (score >= 50) bg = "#ffa400"; // Fair - Amber
+    
+    return `conic-gradient(${bg} ${latest * 3.6}deg, #e2e8f0 0deg)`;
+  });
+
+  const textColorClass = useTransform(springValue, (latest) => {
+    if (latest >= 90) return "text-emerald-500";
+    if (latest >= 50) return "text-amber-500";
+    return "text-red-500";
+  });
+
+  // Determine static grade-based color for the initial state/text if needed, 
+  // but we'll try to use motion for as much as possible
   const getGradeColor = (score: number) => {
     if (score >= 90) return { bg: "#0cce6a", text: "text-emerald-500" }; // Excellent - Green
     if (score >= 50) return { bg: "#ffa400", text: "text-amber-500" }; // Fair - Amber
@@ -64,20 +92,20 @@ export function CircularProgress({
         {/* Background circle */}
         <div className="absolute inset-0 rounded-full border-8 border-slate-200"></div>
 
-        {/* Progress circle using conic-gradient */}
-        <div
+        {/* Progress circle using conic-gradient with motion */}
+        <motion.div
           className="absolute inset-0 rounded-full"
           style={{
-            background: `conic-gradient(${gradeColor.bg} ${percentage * 3.6}deg, #e2e8f0 0deg)`,
+            background,
             mask: "radial-gradient(closest-side, transparent 79%, black 80%)",
             WebkitMask:
               "radial-gradient(closest-side, transparent 79%, black 80%)",
           }}
-        ></div>
+        ></motion.div>
 
         {/* Score text */}
         <div className="absolute inset-0 flex items-center justify-center">
-          <span
+          <motion.span
             className={cn(
               "font-bold",
               size === "xl"
@@ -92,8 +120,8 @@ export function CircularProgress({
               gradeColor.text,
             )}
           >
-            {Math.round(value)}
-          </span>
+            {Math.round(percentage)}
+          </motion.span>
         </div>
       </div>
       {showLabel && (
