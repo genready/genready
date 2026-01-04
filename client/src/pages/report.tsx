@@ -319,7 +319,7 @@ export default function Report() {
                 />
                 <Button
                   onClick={handleAnalyze}
-                  className="h-12 px-8 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40 transition-all duration-300"
+                  className="h-12 px-6 text-base font-semibold whitespace-nowrap rounded-full bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
                   disabled={isAnalyzing}
                   data-testid="button-analyze"
                 >
