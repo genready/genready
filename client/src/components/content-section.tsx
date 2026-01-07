@@ -263,10 +263,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     <Card id="content-section" className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden scroll-mt-20">
       <CardContent className="p-6 sm:p-8 md:p-10 bg-white">
         <div className="space-y-3 mb-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-              Content Analysis
-            </h3>
+          <div className="flex items-center gap-3">
             <CircularProgress
               value={contentScoreData.overall * 10}
               label=""
@@ -279,6 +276,9 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
               }
               size="sm"
             />
+            <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+              Content Analysis
+            </h3>
           </div>
           {contentScoreData.isHomepageOptimized && (
             <div className="flex items-center gap-1.5 px-2 py-1 bg-blue-50 text-blue-700 rounded-md w-fit">

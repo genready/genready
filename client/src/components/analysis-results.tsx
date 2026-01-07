@@ -209,16 +209,16 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         {/* Readability Metrics */}
         <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
           <CardContent className="p-6 sm:p-8 md:p-10">
-            <div className="flex items-center justify-between mb-6 sm:mb-8">
-              <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-                Readability
-              </h3>
+            <div className="flex items-center gap-3 mb-6 sm:mb-8">
               <CircularProgress
                 value={readabilityScore * 10}
                 label=""
                 color="blue"
                 size="sm"
               />
+              <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+                Readability
+              </h3>
             </div>
 
             {/* Tone Analysis from AI Prompt */}

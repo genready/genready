@@ -484,7 +484,7 @@ export default function Report() {
               report.cleanedHtml) && (
               <Card className="mb-10 mt-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
                 <CardContent className="p-8 md:p-10">
-                  <h3 className="text-xl font-semibold text-slate-900 mb-6">
+                  <h3 className="text-lg sm:text-xl font-semibold text-slate-900 mb-6">
                     How AI sees your site
                   </h3>
 
