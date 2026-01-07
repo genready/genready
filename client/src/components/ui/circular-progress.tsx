@@ -98,7 +98,7 @@ export function CircularProgress({
   const gradeColor = getGradeColor(percentage);
 
   return (
-    <div className={cn("flex flex-col items-center space-y-3", className)}>
+    <div className={cn("flex flex-col items-center", showLabel && label ? "space-y-3" : "", className)}>
       <div className={cn("relative", sizeClasses[size])}>
         <svg
           width={containerSize}
