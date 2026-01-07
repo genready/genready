@@ -2,6 +2,7 @@ import robotsParser from 'robots-parser';
 import { XMLParser } from 'fast-xml-parser';
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { hostCache } from '../utils/hostCache';
 
 // Data structure interfaces as specified
 interface AnalysisResult {
@@ -64,28 +65,40 @@ export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: str
     // Run synchronous check first
     const httpsAnalysis = checkHttps(url);
     
-    // Run independent async operations in parallel for better performance
-    const [robotsAnalysis, llmTxtResult, schemaAnalysis] = await Promise.all([
+    // Run ALL independent async operations in parallel for better performance
+    // robots.txt returns both analysis AND content to avoid duplicate fetches
+    const [robotsResult, llmTxtResult, schemaAnalysis, sitemapAnalysis] = await Promise.all([
       analyzeRobotsTxt(url),
       analyzeLlmTxt(url),
       analyzeSchema(htmlContent, targetUrl),
+      // Start sitemap analysis in parallel - it will use default location if no robots.txt sitemap directive
+      analyzeSitemap(url, undefined),
     ]);
     
-    // Get robots.txt content if accessible (needed for sitemap analysis)
-    const robotsContent = robotsAnalysis.isAccessible ? await getRobotsContent(url) : undefined;
+    // Extract robots analysis and content from combined result
+    const robotsAnalysis = robotsResult.analysis;
+    const robotsContent = robotsResult.content;
+    
+    // If robots.txt had sitemap directive and initial sitemap analysis failed, retry with robots content
+    // This is a rare edge case - most sites have sitemap at default location
+    let finalSitemapAnalysis = sitemapAnalysis;
+    if (!sitemapAnalysis.isAccessibleAndValid && robotsContent) {
+      // Check if robots.txt has a sitemap directive pointing elsewhere
+      const sitemapMatch = robotsContent.match(/Sitemap:\s*(.+)/i);
+      if (sitemapMatch && sitemapMatch[1].trim() !== `${url.protocol}//${url.host}/sitemap.xml`) {
+        finalSitemapAnalysis = await analyzeSitemap(url, robotsContent);
+      }
+    }
     
     // Create llm.txt analysis result
     const llmTxtAnalysis = createLlmTxtAnalysisResult(llmTxtResult);
-    
-    // Analyze sitemap (depends on robotsContent)
-    const sitemapAnalysis = await analyzeSitemap(url, robotsContent || undefined);
 
     // 3. Assemble report without scores first
     const reportWithoutScores = {
       httpsAnalysis,
       robotsAnalysis,
       llmTxtAnalysis,
-      sitemapAnalysis,
+      sitemapAnalysis: finalSitemapAnalysis,
       schemaAnalysis,
     };
 
@@ -308,26 +321,53 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
 
 
 
-// Helper function to check llm.txt file
+// Helper function to check llm.txt file (with caching)
 async function analyzeLlmTxt(domainUrl: URL): Promise<{
   isPresent: boolean;
   blocksLLMs: boolean;
   llmTxtUrl: string;
 }> {
   const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llm.txt`;
+  const hostname = domainUrl.hostname;
 
   try {
-    const response = await fetchWithTimeout(llmTxtUrl, {}, 3000);
+    // Check cache first
+    const cached = hostCache.get(hostname, 'llm.txt');
+    let llmTxtContent: string | null = null;
+    
+    if (cached) {
+      console.log(`Using cached llm.txt for ${hostname}`);
+      if (cached.status === 'not_found' || cached.status === 'error') {
+        return {
+          isPresent: false,
+          blocksLLMs: false,
+          llmTxtUrl,
+        };
+      }
+      llmTxtContent = cached.content?.toLowerCase() || null;
+    } else {
+      const response = await fetchWithTimeout(llmTxtUrl, {}, 3000);
 
-    if (!response.ok) {
+      if (!response.ok) {
+        hostCache.set(hostname, 'llm.txt', null, 'not_found');
+        return {
+          isPresent: false,
+          blocksLLMs: false,
+          llmTxtUrl,
+        };
+      }
+
+      llmTxtContent = await response.text().then(text => text.toLowerCase());
+      hostCache.set(hostname, 'llm.txt', llmTxtContent, 'success');
+    }
+
+    if (!llmTxtContent) {
       return {
         isPresent: false,
         blocksLLMs: false,
         llmTxtUrl,
       };
     }
-
-    const llmTxtContent = await response.text().then(text => text.toLowerCase());
 
     // Check for common blocking indicators in llm.txt
     const blockingIndicators = [
@@ -341,7 +381,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
     ];
 
     const blocksLLMs = blockingIndicators.some(indicator =>
-      llmTxtContent.includes(indicator)
+      llmTxtContent!.includes(indicator)
     );
 
     return {
@@ -351,6 +391,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
     };
   } catch (error) {
     console.warn('Error checking llm.txt:', error);
+    hostCache.set(hostname, 'llm.txt', null, 'error');
     return {
       isPresent: false,
       blocksLLMs: false,
@@ -360,26 +401,69 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
 }
 
 // B. Robots.txt / LLM.txt Analysis
-async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['robotsAnalysis']> {
+// Returns both the analysis result AND the raw content to avoid duplicate fetches
+async function analyzeRobotsTxt(domainUrl: URL): Promise<{ analysis: CrawlabilityReport['robotsAnalysis']; content: string | null }> {
   const generativeAgents = ['Google-Extended', 'PerplexityBot', 'anthropic-ai', 'ChatGPT-User', 'Claude-Web', 'OAI-Device'];
   const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
+  const hostname = domainUrl.hostname;
 
   try {
-    const response = await fetchWithTimeout(robotsUrl, {}, 3000);
+    // Check cache first to avoid duplicate fetches
+    const cached = hostCache.get(hostname, 'robots.txt');
+    let robotsContent: string | null = null;
+    
+    if (cached) {
+      console.log(`Using cached robots.txt for ${hostname} (crawlability)`);
+      if (cached.status === 'not_found' || cached.status === 'error') {
+        return {
+          analysis: {
+            status: 'Pass',
+            message: 'robots.txt not found, which is acceptable. All agents are allowed by default.',
+            recommendation: null,
+            isAccessible: false,
+            blockedGenerativeAgents: [],
+            robotsUrl,
+          },
+          content: null,
+        };
+      }
+      robotsContent = cached.content;
+    } else {
+      // Not in cache, fetch it
+      const response = await fetchWithTimeout(robotsUrl, {}, 3000);
 
-    if (!response.ok) {
-      // robots.txt not found
+      if (!response.ok) {
+        hostCache.set(hostname, 'robots.txt', null, 'not_found');
+        return {
+          analysis: {
+            status: 'Pass',
+            message: 'robots.txt not found, which is acceptable. All agents are allowed by default.',
+            recommendation: null,
+            isAccessible: false,
+            blockedGenerativeAgents: [],
+            robotsUrl,
+          },
+          content: null,
+        };
+      }
+
+      robotsContent = await response.text();
+      hostCache.set(hostname, 'robots.txt', robotsContent, 'success');
+    }
+    
+    if (!robotsContent) {
       return {
-        status: 'Pass',
-        message: 'robots.txt not found, which is acceptable. All agents are allowed by default.',
-        recommendation: null,
-        isAccessible: false,
-        blockedGenerativeAgents: [],
-        robotsUrl,
+        analysis: {
+          status: 'Pass',
+          message: 'robots.txt not found, which is acceptable. All agents are allowed by default.',
+          recommendation: null,
+          isAccessible: false,
+          blockedGenerativeAgents: [],
+          robotsUrl,
+        },
+        content: null,
       };
     }
-
-    const robotsContent = await response.text();
 
     // Parse robots.txt content manually for accurate analysis
     const blockedAgents = parseRobotsForGenerativeAgents(robotsContent, generativeAgents);
@@ -387,48 +471,60 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<CrawlabilityReport['rob
     // Check for universal block first
     if (isUniversallyBlocked(robotsContent)) {
       return {
-        status: 'Fail',
-        message: 'All crawlers, including AI agents, are blocked by robots.txt.',
-        recommendation: 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
-        isAccessible: true,
-        blockedGenerativeAgents: generativeAgents,
-        robotsUrl,
+        analysis: {
+          status: 'Fail',
+          message: 'All crawlers, including AI agents, are blocked by robots.txt.',
+          recommendation: 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
+          isAccessible: true,
+          blockedGenerativeAgents: generativeAgents,
+          robotsUrl,
+        },
+        content: robotsContent,
       };
     }
 
     if (blockedAgents.length > 0) {
       return {
-        status: 'Warn',
-        message: 'Some generative AI agents are blocked.',
-        recommendation: `Your robots.txt file is blocking specific AI agents. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
-        isAccessible: true,
-        blockedGenerativeAgents: blockedAgents,
-        robotsUrl,
+        analysis: {
+          status: 'Warn',
+          message: 'Some generative AI agents are blocked.',
+          recommendation: `Your robots.txt file is blocking specific AI agents. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
+          isAccessible: true,
+          blockedGenerativeAgents: blockedAgents,
+          robotsUrl,
+        },
+        content: robotsContent,
       };
     }
 
     return {
-      status: 'Pass',
-      message: 'No blocks detected for major generative AI agents.',
-      recommendation: null,
-      isAccessible: true,
-      blockedGenerativeAgents: [],
-      robotsUrl,
+      analysis: {
+        status: 'Pass',
+        message: 'No blocks detected for major generative AI agents.',
+        recommendation: null,
+        isAccessible: true,
+        blockedGenerativeAgents: [],
+        robotsUrl,
+      },
+      content: robotsContent,
     };
   } catch (error) {
     console.error('Error analyzing robots.txt:', error);
     return {
-      status: 'Fail',
-      message: 'Could not analyze robots.txt due to technical error.',
-      recommendation: 'Please ensure your robots.txt file is accessible and properly formatted.',
-      isAccessible: false,
-      blockedGenerativeAgents: [],
-      robotsUrl,
+      analysis: {
+        status: 'Fail',
+        message: 'Could not analyze robots.txt due to technical error.',
+        recommendation: 'Please ensure your robots.txt file is accessible and properly formatted.',
+        isAccessible: false,
+        blockedGenerativeAgents: [],
+        robotsUrl,
+      },
+      content: null,
     };
   }
 }
 
-// C. Sitemap Availability Analysis
+// C. Sitemap Availability Analysis (with caching by full URL)
 async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<CrawlabilityReport['sitemapAnalysis']> {
   let sitemapUrl: string | null = null;
 
@@ -459,21 +555,65 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
     };
   }
 
-  try {
-    // Attempt to fetch the sitemap content
-    const response = await fetchWithTimeout(sitemapUrl, {}, 3000);
+  // Use full sitemap URL as cache key to support non-default sitemap locations
+  // This ensures different sitemap URLs get cached separately
+  const cacheKey = `sitemap:${sitemapUrl}`;
+  const hostname = domainUrl.hostname;
 
-    if (!response.ok) {
+  try {
+    // Check cache first using the full sitemap URL as key
+    const cached = hostCache.get(hostname, cacheKey);
+    let sitemapContent: string | null = null;
+    
+    if (cached) {
+      console.log(`Using cached sitemap for ${sitemapUrl}`);
+      if (cached.status === 'not_found') {
+        return {
+          status: 'Fail',
+          message: 'Sitemap found but could not be accessed (404 or other error).',
+          recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
+          sitemapUrl,
+          isAccessibleAndValid: false,
+        };
+      }
+      if (cached.status === 'error') {
+        return {
+          status: 'Fail',
+          message: 'Could not analyze sitemap due to technical error.',
+          recommendation: 'Please ensure your sitemap.xml file is accessible and properly formatted.',
+          sitemapUrl,
+          isAccessibleAndValid: false,
+        };
+      }
+      sitemapContent = cached.content;
+    } else {
+      // Attempt to fetch the sitemap content
+      const response = await fetchWithTimeout(sitemapUrl, {}, 3000);
+
+      if (!response.ok) {
+        hostCache.set(hostname, cacheKey, null, 'not_found');
+        return {
+          status: 'Fail',
+          message: 'Sitemap found but could not be accessed (404 or other error).',
+          recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
+          sitemapUrl,
+          isAccessibleAndValid: false,
+        };
+      }
+
+      sitemapContent = await response.text();
+      hostCache.set(hostname, cacheKey, sitemapContent, 'success');
+    }
+
+    if (!sitemapContent) {
       return {
         status: 'Fail',
-        message: 'Sitemap found but could not be accessed (404 or other error).',
-        recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
+        message: 'Sitemap content is empty.',
+        recommendation: 'Ensure your sitemap.xml file contains valid URL entries.',
         sitemapUrl,
         isAccessibleAndValid: false,
       };
     }
-
-    const sitemapContent = await response.text();
 
     // Try to parse the content as XML
     try {
@@ -498,6 +638,7 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
     }
   } catch (error) {
     console.error('Error analyzing sitemap:', error);
+    hostCache.set(hostname, cacheKey, null, 'error');
     return {
       status: 'Fail',
       message: 'Could not analyze sitemap due to technical error.',
