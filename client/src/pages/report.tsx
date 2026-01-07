@@ -19,7 +19,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Eye } from "lucide-react";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -485,11 +484,8 @@ export default function Report() {
               report.cleanedHtml) && (
               <Card className="mb-10 mt-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
                 <CardContent className="p-8 md:p-10">
-                  <h3 className="text-xl font-semibold text-slate-900 mb-6 flex items-center gap-3">
-                    <div className="w-10 h-10 bg-gradient-to-br from-cyan-400 to-cyan-600 rounded-xl flex items-center justify-center shadow-lg shadow-cyan-500/25">
-                      <Eye className="w-5 h-5 text-white" />
-                    </div>
-                    <span>How AI sees your site</span>
+                  <h3 className="text-xl font-semibold text-slate-900 mb-6">
+                    How AI sees your site
                   </h3>
 
                   {report.aiPromptResults &&

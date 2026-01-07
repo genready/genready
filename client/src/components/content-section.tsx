@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { StatusBadge, MetricStatus } from "@/components/status-badge";
-import { Home, FileText } from "lucide-react";
+import { Home } from "lucide-react";
 import {
   contentMetrics,
   ContentScoreResult,
@@ -264,11 +264,8 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
       <CardContent className="p-6 sm:p-8 md:p-10 bg-white">
         <div className="space-y-3 mb-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg sm:text-xl font-semibold text-slate-900 flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-violet-400 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/25">
-                <FileText className="w-5 h-5 text-white" />
-              </div>
-              <span>Content Analysis</span>
+            <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+              Content Analysis
             </h3>
             <CircularProgress
               value={contentScoreData.overall * 10}
