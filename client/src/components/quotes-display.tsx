@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Quote, User, Calendar, Tag, MessageCircle, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { Quote, User, Calendar, Tag, MessageCircle, Sparkles, ChevronDown, ChevronUp, AlertTriangle, Lightbulb, CheckCircle2 } from "lucide-react";
 
 interface QuoteItem {
   text?: string;
@@ -27,6 +27,7 @@ interface QuotesDisplayProps {
 
 export function QuotesDisplay({ data }: QuotesDisplayProps) {
   const [expandedQuotes, setExpandedQuotes] = useState<Set<number>>(new Set());
+  const [showTips, setShowTips] = useState(false);
   
   // Parse the data - handle multiple possible formats
   let quotes: QuoteItem[] = [];
@@ -126,17 +127,85 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
     console.error('Error processing quotes data:', error, 'Raw data:', data);
   }
 
-  // If still no quotes found, show a helpful empty state
+  // If still no quotes found, show a helpful empty state with educational content
   if (!quotes || quotes.length === 0) {
     return (
-      <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6">
-        <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-            <MessageCircle className="w-6 h-6 text-blue-600" />
+      <div className="space-y-4">
+        <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-6">
+          <div className="flex items-start space-x-4">
+            <div className="flex-shrink-0 w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6 text-amber-600" />
+            </div>
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-slate-800 mb-2">No Quotes Detected</p>
+              <p className="text-sm text-slate-600 mb-4">
+                If your page contains quotes that aren't showing here, it likely means they're not visible to AI search engines either. 
+                When AI crawlers convert your page to text, they use similar content extraction methods.
+              </p>
+              
+              <div className="bg-white/70 rounded-lg p-4 border border-amber-100">
+                <div className="flex items-center space-x-2 mb-3">
+                  <Lightbulb className="w-4 h-4 text-amber-600" />
+                  <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider">Why This Happens</p>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Content extraction algorithms prioritize the main article content and may filter out elements they consider 
+                  non-essential, such as quotes embedded in sidebars, complex layouts, or dynamically loaded content.
+                </p>
+              </div>
+            </div>
           </div>
-          <div>
-            <p className="text-sm font-medium text-slate-700 mb-1">Found 0 quotes</p>
-            <p className="text-xs text-slate-500">Adding quotes will significantly improve your chances of being cited by AI search queries.</p>
+        </div>
+
+        <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6">
+          <div className="flex items-center space-x-2 mb-4">
+            <CheckCircle2 className="w-5 h-5 text-blue-600" />
+            <p className="text-sm font-semibold text-slate-800">How to Fix This</p>
+          </div>
+          
+          <div className="space-y-3">
+            <div className="flex items-start space-x-3">
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">1</div>
+              <div>
+                <p className="text-sm font-medium text-slate-700">Use semantic HTML tags</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Wrap quotes in <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;blockquote&gt;</code> or <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;q&gt;</code> tags 
+                  within your main article content, not in sidebars or separate sections.
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-start space-x-3">
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">2</div>
+              <div>
+                <p className="text-sm font-medium text-slate-700">Place quotes in the main content flow</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Ensure quotes appear within the main <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;article&gt;</code> or content area, 
+                  not in floating elements, modals, or dynamically injected containers.
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-start space-x-3">
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">3</div>
+              <div>
+                <p className="text-sm font-medium text-slate-700">Include attribution nearby</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Use <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;cite&gt;</code> or <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;figcaption&gt;</code> immediately 
+                  after the quote to help AI systems understand the source and context.
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-start space-x-3">
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">4</div>
+              <div>
+                <p className="text-sm font-medium text-slate-700">Avoid JavaScript-dependent rendering</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Some AI crawlers don't execute JavaScript. Ensure quotes are part of the server-rendered HTML, not loaded dynamically via APIs or lazy loading.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -303,6 +372,52 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
           );
         })}
       </div>
+      
+      {/* Educational tip for when few quotes are found */}
+      {quotes.length > 0 && quotes.length <= 2 && (
+        <div className="bg-gradient-to-br from-amber-50/50 to-orange-50/50 border border-amber-200/50 rounded-lg p-4">
+          <button
+            onClick={() => setShowTips(!showTips)}
+            className="w-full flex items-center justify-between text-left"
+            data-testid="button-toggle-quote-tips"
+          >
+            <div className="flex items-center space-x-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              <span className="text-sm font-medium text-slate-700">
+                Expecting more quotes? They may not be visible to AI crawlers.
+              </span>
+            </div>
+            {showTips ? (
+              <ChevronUp className="w-4 h-4 text-slate-500" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-500" />
+            )}
+          </button>
+          
+          {showTips && (
+            <div className="mt-4 space-y-3 text-sm">
+              <p className="text-slate-600">
+                If your page has quotes that aren't appearing here, AI search engines likely can't see them either. 
+                Content extraction algorithms prioritize main article content and may filter out:
+              </p>
+              <ul className="list-disc list-inside text-slate-600 space-y-1 ml-2">
+                <li>Quotes in sidebars or separate containers</li>
+                <li>Dynamically loaded content via JavaScript</li>
+                <li>Elements outside the main article flow</li>
+              </ul>
+              <div className="bg-white/70 rounded p-3 border border-amber-100 mt-3">
+                <p className="text-xs font-semibold text-slate-700 mb-2">Quick fixes:</p>
+                <ul className="text-xs text-slate-600 space-y-1">
+                  <li>• Use <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;blockquote&gt;</code> tags within your main content</li>
+                  <li>• Place quotes inside your <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;article&gt;</code> element</li>
+                  <li>• Add <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;cite&gt;</code> for attribution</li>
+                  <li>• Ensure quotes are server-rendered, not loaded via APIs</li>
+                </ul>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
