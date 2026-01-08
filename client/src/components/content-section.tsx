@@ -122,17 +122,17 @@ const getMetricFeedback = (
       return {
         status: "warning",
         message:
-          "Found 0 quotes. Adding quotes will significantly improve your chances of being cited by AI search queries.",
+          "No quotes detected. If your page has quotes that aren't appearing, AI search engines likely can't see them either.",
         recommendation:
-          "Consider adding 1-3 relevant expert quotes or citations to enhance authority and trustworthiness.",
-        impact: "Quotes provide authority signals for AI evaluation.",
+          "Content extraction algorithms filter out quotes in sidebars, dynamically loaded content, or elements outside the main article. Use <blockquote> tags within your main <article> element, add <cite> for attribution, and ensure quotes are server-rendered (not loaded via JavaScript).",
+        impact: "Quotes provide authority signals for AI evaluation. Proper semantic HTML ensures AI crawlers can find them.",
       };
     } else if (count && count <= 3) {
       return {
         status: "good",
         message: `Found ${count} quote${count > 1 ? "s" : ""} on your page.`,
         recommendation:
-          "Good use of quotes for authority. Quality matters more than quantity.",
+          "Good use of quotes for authority. If you expected more quotes, ensure they're inside your main content using <blockquote> tags, not in sidebars or dynamically loaded sections.",
         impact: "Quotes enhance content credibility for AI systems.",
       };
     } else if (count && count > 3) {
