@@ -86,26 +86,27 @@ const getMetricFeedback = (
       };
     }
   } else if (metricName === "Statistics") {
-    if (count === 0) {
+    if (hiddenCount > 0 && visibleCount === 0) {
+      return {
+        status: "warning",
+        message: `We found ${hiddenCount} statistic${hiddenCount > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
+        recommendation: "Your statistics are in sidebars, review widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key statistics into the main <article> or <main> section of your page, and ensure they're rendered in the initial HTML (not loaded dynamically).",
+        impact: "",
+      };
+    } else if (hiddenCount > 0) {
+      const totalCount = visibleCount + hiddenCount;
+      return {
+        status: "warning",
+        message: `We found ${totalCount} statistic${totalCount > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
+        recommendation: "Move hidden statistics into your main article content for full visibility.",
+        impact: "Only visible statistics help your AI credibility.",
+      };
+    } else if (count === 0) {
       return {
         status: "warning",
         message: "We found 0 statistics on your page.",
         recommendation: "Add data points, percentages, or metrics to strengthen your content.",
         impact: "Statistics boost credibility and help AI cite your content.",
-      };
-    } else if (count && hiddenCount > 0 && visibleCount === 0) {
-      return {
-        status: "warning",
-        message: `We found ${count} statistic${count > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
-        recommendation: "Your statistics are in sidebars, review widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key statistics into the main <article> or <main> section of your page, and ensure they're rendered in the initial HTML (not loaded dynamically).",
-        impact: "",
-      };
-    } else if (count && hiddenCount > 0) {
-      return {
-        status: "warning",
-        message: `We found ${count} statistic${count > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
-        recommendation: "Move hidden statistics into your main article content for full visibility.",
-        impact: "Only visible statistics help your AI credibility.",
       };
     } else if (count && count === 1) {
       return {
@@ -130,26 +131,27 @@ const getMetricFeedback = (
       };
     }
   } else if (metricName === "Quotes") {
-    if (count === 0) {
+    if (hiddenCount > 0 && visibleCount === 0) {
+      return {
+        status: "warning",
+        message: `We found ${hiddenCount} quote${hiddenCount > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
+        recommendation: "Your quotes are in sidebars, testimonial widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key quotes into the main <article> or <main> section using <blockquote> tags, and ensure they're rendered in the initial HTML (not loaded dynamically).",
+        impact: "",
+      };
+    } else if (hiddenCount > 0) {
+      const totalCount = visibleCount + hiddenCount;
+      return {
+        status: "warning",
+        message: `We found ${totalCount} quote${totalCount > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
+        recommendation: "Move hidden quotes into your main article content for full visibility.",
+        impact: "Only visible quotes strengthen your AI authority.",
+      };
+    } else if (count === 0) {
       return {
         status: "warning",
         message: "We found 0 quotes on your page.",
         recommendation: "Add expert quotes using <blockquote> tags in your main content area.",
         impact: "Quotes add authority signals that help AI trust your content.",
-      };
-    } else if (count && hiddenCount > 0 && visibleCount === 0) {
-      return {
-        status: "warning",
-        message: `We found ${count} quote${count > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
-        recommendation: "Your quotes are in sidebars, testimonial widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key quotes into the main <article> or <main> section using <blockquote> tags, and ensure they're rendered in the initial HTML (not loaded dynamically).",
-        impact: "",
-      };
-    } else if (count && hiddenCount > 0) {
-      return {
-        status: "warning",
-        message: `We found ${count} quote${count > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
-        recommendation: "Move hidden quotes into your main article content for full visibility.",
-        impact: "Only visible quotes strengthen your AI authority.",
       };
     } else if (count && count <= 3) {
       return {
