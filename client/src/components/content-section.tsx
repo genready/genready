@@ -477,16 +477,8 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       Found Statistics ({sortedStats.length}):
                                     </p>
                                     {hiddenCount > 0 && (
-                                      <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded inline-flex items-center gap-1.5">
+                                      <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
                                         {hiddenCount} hidden
-                                        <a 
-                                          href="https://genready.ai/hidden-content" 
-                                          target="_blank" 
-                                          rel="noopener noreferrer"
-                                          className="underline hover:text-amber-700"
-                                        >
-                                          Learn more
-                                        </a>
                                       </span>
                                     )}
                                   </div>
@@ -550,16 +542,8 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     Found Quotes ({sortedQuotes.length}):
                                   </p>
                                   {hiddenCount > 0 && (
-                                    <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded inline-flex items-center gap-1.5">
+                                    <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
                                       {hiddenCount} hidden
-                                      <a 
-                                        href="https://genready.ai/hidden-content" 
-                                        target="_blank" 
-                                        rel="noopener noreferrer"
-                                        className="underline hover:text-amber-700"
-                                      >
-                                        Learn more
-                                      </a>
                                     </span>
                                   )}
                                 </div>
