@@ -5,6 +5,7 @@ export interface StatisticItem {
   metric?: string;
   context?: string;
   value?: string;
+  visibleToAI?: boolean;
 }
 
 export interface QuoteItem {
@@ -14,6 +15,7 @@ export interface QuoteItem {
   content?: string;
   author?: string;
   attributed_to?: string;
+  visibleToAI?: boolean;
 }
 
 export const parseStatistics = (data: any): StatisticItem[] => {

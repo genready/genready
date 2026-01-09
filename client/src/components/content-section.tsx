@@ -329,16 +329,24 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
 
               if (metric.name === "Statistics") {
                 const statsObj = (report?.aiPromptResults as any)?.stats;
-                const statsData = statsObj?.result;
-                statisticsList = parseStatistics(statsData);
-                count = statisticsList.length;
+                const allItemsData = statsObj?.allItems;
+                if (allItemsData) {
+                  statisticsList = parseStatistics(allItemsData);
+                } else {
+                  statisticsList = parseStatistics(statsObj?.result);
+                }
+                count = statsObj?.cleanedCount ?? statisticsList.filter((s: any) => s.visibleToAI !== false).length;
                 rawCount = statsObj?.rawCount ?? null;
                 missedCount = statsObj?.missedCount ?? null;
               } else if (metric.name === "Quotes") {
                 const quotesObj = (report?.aiPromptResults as any)?.quotes;
-                const quotesData = quotesObj?.result;
-                quotesList = parseQuotes(quotesData);
-                count = quotesList.length;
+                const allItemsData = quotesObj?.allItems;
+                if (allItemsData) {
+                  quotesList = parseQuotes(allItemsData);
+                } else {
+                  quotesList = parseQuotes(quotesObj?.result);
+                }
+                count = quotesObj?.cleanedCount ?? quotesList.filter((q: any) => q.visibleToAI !== false).length;
                 rawCount = quotesObj?.rawCount ?? null;
                 missedCount = quotesObj?.missedCount ?? null;
               }
@@ -411,115 +419,120 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                               </p>
                             </div>
 
-                            {/* Show warning when items were missed during content extraction - only when we have some visible items to show comparison */}
-                            {(metric.name === "Statistics" || metric.name === "Quotes") && 
-                             missedCount !== null && missedCount > 0 && 
-                             count !== null && count > 0 && (
-                              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mt-2">
-                                <div className="flex items-start gap-2">
-                                  <span className="text-amber-600 text-sm">⚠️</span>
-                                  <div className="flex-1">
-                                    <p className="text-xs sm:text-sm text-amber-800 font-medium">
-                                      {missedCount} additional {metric.name === "Quotes" ? (missedCount === 1 ? "quote" : "quotes") : (missedCount === 1 ? "statistic" : "statistics")} found in your HTML but not visible to AI crawlers
-                                    </p>
-                                    <p className="text-xs text-amber-700 mt-1">
-                                      Your page has {rawCount} total {metric.name === "Quotes" ? "quotes" : "statistics"}, but only {count} {count === 1 ? "is" : "are"} in the main content area. 
-                                      Move the others into your main article body to ensure AI crawlers can find them.
-                                    </p>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                            
-                            {/* Show info when ALL items were missed (none visible) */}
-                            {(metric.name === "Statistics" || metric.name === "Quotes") && 
-                             rawCount !== null && rawCount > 0 && 
-                             count !== null && count === 0 && (
-                              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mt-2">
-                                <div className="flex items-start gap-2">
-                                  <span className="text-amber-600 text-sm">⚠️</span>
-                                  <div className="flex-1">
-                                    <p className="text-xs sm:text-sm text-amber-800 font-medium">
-                                      {rawCount} {metric.name === "Quotes" ? (rawCount === 1 ? "quote" : "quotes") : (rawCount === 1 ? "statistic was" : "statistics were")} found in your HTML but none are visible to AI crawlers
-                                    </p>
-                                    <p className="text-xs text-amber-700 mt-1">
-                                      All {metric.name.toLowerCase()} on your page appear to be outside the main content area (e.g., in sidebars, footers, or dynamically loaded sections). 
-                                      Move them into your main article body using semantic HTML tags.
-                                    </p>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
                             {metric.name === "Statistics" &&
-                              statisticsList.length > 0 && (
+                              statisticsList.length > 0 && (() => {
+                                const sortedStats = [...statisticsList].sort((a, b) => 
+                                  (a.visibleToAI === false ? 1 : 0) - (b.visibleToAI === false ? 1 : 0)
+                                );
+                                const hiddenCount = sortedStats.filter(s => s.visibleToAI === false).length;
+                                return (
                                 <div className="mt-3 pt-3 border-t border-slate-200">
-                                  <p className="text-sm font-medium text-slate-700 mb-2">
-                                    Found Statistics:
-                                  </p>
-                                  <ul className="space-y-1">
-                                    {statisticsList.slice(0, 5).map((stat, idx) => {
+                                  <div className="flex items-center justify-between mb-2">
+                                    <p className="text-sm font-medium text-slate-700">
+                                      Found Statistics:
+                                    </p>
+                                    {hiddenCount > 0 && (
+                                      <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
+                                        {hiddenCount} not visible to AI
+                                      </span>
+                                    )}
+                                  </div>
+                                  <ul className="space-y-1.5">
+                                    {sortedStats.slice(0, 8).map((stat, idx) => {
                                       const statText = getStatisticText(stat);
                                       const contextText = stat.context || "";
+                                      const isNotVisible = stat.visibleToAI === false;
                                       return (
                                         <li
                                           key={idx}
-                                          className="text-sm text-slate-600 flex items-start"
+                                          className={`text-sm flex items-start ${isNotVisible ? 'bg-amber-50 border border-amber-200 rounded-md p-2 -mx-2' : 'text-slate-600'}`}
                                         >
-                                          <span className="text-blue-500 mr-2">•</span>
+                                          <span className={`mr-2 ${isNotVisible ? 'text-amber-500' : 'text-blue-500'}`}>
+                                            {isNotVisible ? '⚠️' : '•'}
+                                          </span>
                                           <span className="flex-1">
                                             {contextText ? (
-                                              <span>{contextText}</span>
+                                              <span className={isNotVisible ? 'text-amber-800' : ''}>{contextText}</span>
                                             ) : (
-                                              <span className="font-semibold">{statText}</span>
+                                              <span className={`font-semibold ${isNotVisible ? 'text-amber-800' : ''}`}>{statText}</span>
+                                            )}
+                                            {isNotVisible && (
+                                              <span className="block text-xs text-amber-600 mt-0.5">
+                                                Not visible to AI — move to main content area
+                                              </span>
                                             )}
                                           </span>
                                         </li>
                                       );
                                     })}
-                                    {statisticsList.length > 5 && (
+                                    {sortedStats.length > 8 && (
                                       <li className="text-sm text-slate-500 italic">
-                                        ...and {statisticsList.length - 5} more
+                                        ...and {sortedStats.length - 8} more
                                       </li>
                                     )}
                                   </ul>
                                 </div>
-                              )}
+                              );
+                              })()}
 
-                            {metric.name === "Quotes" && quotesList.length > 0 && (
+                            {metric.name === "Quotes" && quotesList.length > 0 && (() => {
+                              const sortedQuotes = [...quotesList].sort((a, b) => 
+                                (a.visibleToAI === false ? 1 : 0) - (b.visibleToAI === false ? 1 : 0)
+                              );
+                              const hiddenCount = sortedQuotes.filter(q => q.visibleToAI === false).length;
+                              return (
                               <div className="mt-3 pt-3 border-t border-slate-200">
-                                <p className="text-sm font-medium text-slate-700 mb-2">
-                                  Found Quotes:
-                                </p>
+                                <div className="flex items-center justify-between mb-2">
+                                  <p className="text-sm font-medium text-slate-700">
+                                    Found Quotes:
+                                  </p>
+                                  {hiddenCount > 0 && (
+                                    <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
+                                      {hiddenCount} not visible to AI
+                                    </span>
+                                  )}
+                                </div>
                                 <ul className="space-y-2">
-                                  {quotesList.slice(0, 3).map((quote, idx) => {
+                                  {sortedQuotes.slice(0, 5).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
                                     const author = getQuoteAuthor(quote);
+                                    const isNotVisible = quote.visibleToAI === false;
                                     return quoteText ? (
                                       <li
                                         key={idx}
-                                        className="text-sm text-slate-600 border-l-2 border-slate-300 pl-3"
+                                        className={`text-sm ${isNotVisible ? 'bg-amber-50 border border-amber-200 rounded-md p-2' : 'border-l-2 border-slate-300 pl-3'}`}
                                       >
-                                        <p className="italic">
-                                          "{quoteText.substring(0, 100)}
-                                          {quoteText.length > 100 ? "..." : ""}"
-                                        </p>
-                                        {author && (
-                                          <p className="text-xs text-slate-500 mt-1">
-                                            — {author}
-                                          </p>
-                                        )}
+                                        <div className="flex items-start gap-2">
+                                          {isNotVisible && <span className="text-amber-500 flex-shrink-0">⚠️</span>}
+                                          <div className="flex-1">
+                                            <p className={`italic ${isNotVisible ? 'text-amber-800' : 'text-slate-600'}`}>
+                                              "{quoteText.substring(0, 100)}
+                                              {quoteText.length > 100 ? "..." : ""}"
+                                            </p>
+                                            {author && (
+                                              <p className={`text-xs mt-1 ${isNotVisible ? 'text-amber-700' : 'text-slate-500'}`}>
+                                                — {author}
+                                              </p>
+                                            )}
+                                            {isNotVisible && (
+                                              <p className="text-xs text-amber-600 mt-1">
+                                                Not visible to AI — move to main content area
+                                              </p>
+                                            )}
+                                          </div>
+                                        </div>
                                       </li>
                                     ) : null;
                                   })}
-                                  {quotesList.length > 3 && (
+                                  {sortedQuotes.length > 5 && (
                                     <li className="text-sm text-slate-500 italic">
-                                      ...and {quotesList.length - 3} more
+                                      ...and {sortedQuotes.length - 5} more
                                     </li>
                                   )}
                                 </ul>
                               </div>
-                            )}
+                              );
+                            })()}
                           </div>
                         </div>
                       )

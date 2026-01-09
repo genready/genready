@@ -1956,49 +1956,80 @@ async function processAnalysisJob(jobId: string) {
       console.log(`Found ${cleanedQuotes.length} quotes and ${cleanedStatistics.length} stats in cleaned HTML`);
     }
 
-    // Calculate missed items
-    const missedQuotes = rawQuotes.length - cleanedQuotes.length;
-    const missedStats = rawStatistics.length - cleanedStatistics.length;
+    // Find raw-only items (items in raw HTML but not in cleaned content)
+    // We compare by canonical text keys for robust matching
+    const normalizeText = (text: string | undefined | null): string => {
+      if (!text) return '';
+      return text.toLowerCase().trim().replace(/\s+/g, ' ').substring(0, 100);
+    };
     
-    if (missedQuotes > 0) {
-      console.log(`${missedQuotes} quotes were filtered out during content extraction`);
-    }
-    if (missedStats > 0) {
-      console.log(`${missedStats} statistics were filtered out during content extraction`);
-    }
+    // Get canonical key for quotes - use text field
+    const getQuoteKey = (q: { text: string; context: string; attribution?: string }): string => {
+      return normalizeText(q.text);
+    };
+    
+    // Get canonical key for statistics - use statistic field
+    const getStatKey = (s: { statistic: string; context: string; type: string }): string => {
+      return normalizeText(s.statistic);
+    };
+    
+    const cleanedQuoteKeys = new Set(cleanedQuotes.map(getQuoteKey).filter(k => k));
+    const cleanedStatKeys = new Set(cleanedStatistics.map(getStatKey).filter(k => k));
+    
+    const rawOnlyQuotes = rawQuotes.filter(q => {
+      const key = getQuoteKey(q);
+      return key && !cleanedQuoteKeys.has(key);
+    });
+    const rawOnlyStats = rawStatistics.filter(s => {
+      const key = getStatKey(s);
+      return key && !cleanedStatKeys.has(key);
+    });
+    
+    console.log(`Found ${rawOnlyQuotes.length} raw-only quotes and ${rawOnlyStats.length} raw-only stats`);
 
-    // Store quotes with comparison metadata
+    // Build combined lists with visibility flags
+    const allQuotesWithVisibility = [
+      ...cleanedQuotes.map(q => ({ ...q, visibleToAI: true })),
+      ...rawOnlyQuotes.map(q => ({ ...q, visibleToAI: false })),
+    ];
+    
+    const allStatsWithVisibility = [
+      ...cleanedStatistics.map(s => ({ ...s, visibleToAI: true })),
+      ...rawOnlyStats.map(s => ({ ...s, visibleToAI: false })),
+    ];
+
+    // Store quotes with comparison metadata and all items
     if (cleanedQuotes.length > 0 || rawQuotes.length > 0) {
       deterministicResults["quotes"] = {
         id: "deterministic_quotes",
         name: "quotes",
         description: "Quotes extracted deterministically from the content",
         result: JSON.stringify(cleanedQuotes, null, 2),
+        allItems: JSON.stringify(allQuotesWithVisibility, null, 2),
         timestamp: new Date().toISOString(),
         provider: "deterministic",
-        // Comparison metadata
         rawCount: rawQuotes.length,
         cleanedCount: cleanedQuotes.length,
-        missedCount: Math.max(0, missedQuotes),
+        missedCount: rawOnlyQuotes.length,
       };
-      console.log(`Extracted ${cleanedQuotes.length} quotes (${rawQuotes.length} in raw HTML, ${Math.max(0, missedQuotes)} missed)`);
+      console.log(`Extracted ${cleanedQuotes.length} visible quotes, ${rawOnlyQuotes.length} raw-only quotes`);
     }
 
-    // Store statistics with comparison metadata
+    // Store statistics with comparison metadata and all items
     if (cleanedStatistics.length > 0 || rawStatistics.length > 0) {
       deterministicResults["stats"] = {
         id: "deterministic_stats",
         name: "stats",
         description: "Statistics and data points extracted deterministically from the content",
         result: JSON.stringify(cleanedStatistics, null, 2),
+        allItems: JSON.stringify(allStatsWithVisibility, null, 2),
         timestamp: new Date().toISOString(),
         provider: "deterministic",
-        // Comparison metadata
         rawCount: rawStatistics.length,
         cleanedCount: cleanedStatistics.length,
-        missedCount: Math.max(0, missedStats),
+        missedCount: rawOnlyStats.length,
       };
-      console.log(`Extracted ${cleanedStatistics.length} statistics (${rawStatistics.length} in raw HTML, ${Math.max(0, missedStats)} missed)`);
+      console.log(`Extracted ${cleanedStatistics.length} visible statistics, ${rawOnlyStats.length} raw-only statistics`);
     }
 
     // Run AI prompts on the readability markdown content (excluding quotes and stats if already extracted)
