@@ -89,17 +89,17 @@ const getMetricFeedback = (
     if (hiddenCount > 0 && visibleCount === 0) {
       return {
         status: "warning",
-        message: `We found ${hiddenCount} statistic${hiddenCount > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
-        recommendation: "Your statistics are in sidebars, review widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key statistics into the main <article> or <main> section of your page, and ensure they're rendered in the initial HTML (not loaded dynamically).",
+        message: `We found ${hiddenCount} statistic${hiddenCount > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them. They're located in sidebars, widgets, or JavaScript-loaded sections that AI skips when reading your page.`,
+        recommendation: "",
         impact: "",
       };
     } else if (hiddenCount > 0) {
       const totalCount = visibleCount + hiddenCount;
       return {
         status: "warning",
-        message: `We found ${totalCount} statistic${totalCount > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
-        recommendation: "Move hidden statistics into your main article content for full visibility.",
-        impact: "Only visible statistics help your AI credibility.",
+        message: `We found ${totalCount} statistic${totalCount > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded sections that AI skips.`,
+        recommendation: "",
+        impact: "",
       };
     } else if (count === 0) {
       return {
@@ -134,17 +134,17 @@ const getMetricFeedback = (
     if (hiddenCount > 0 && visibleCount === 0) {
       return {
         status: "warning",
-        message: `We found ${hiddenCount} quote${hiddenCount > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
-        recommendation: "Your quotes are in sidebars, testimonial widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key quotes into the main <article> or <main> section using <blockquote> tags, and ensure they're rendered in the initial HTML (not loaded dynamically).",
+        message: `We found ${hiddenCount} quote${hiddenCount > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them. They're located in sidebars, testimonial widgets, or JavaScript-loaded sections that AI skips when reading your page.`,
+        recommendation: "",
         impact: "",
       };
     } else if (hiddenCount > 0) {
       const totalCount = visibleCount + hiddenCount;
       return {
         status: "warning",
-        message: `We found ${totalCount} quote${totalCount > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
-        recommendation: "Move hidden quotes into your main article content for full visibility.",
-        impact: "Only visible quotes strengthen your AI authority.",
+        message: `We found ${totalCount} quote${totalCount > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded sections that AI skips.`,
+        recommendation: "",
+        impact: "",
       };
     } else if (count === 0) {
       return {
@@ -449,6 +449,16 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                             <div>
                               <p className="text-xs sm:text-sm text-slate-700">
                                 {feedback.message} {feedback.impact}
+                                {hiddenCount > 0 && (
+                                  <a 
+                                    href="https://genready.ai/hidden-content" 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    className="ml-1 text-blue-600 hover:text-blue-800 underline"
+                                  >
+                                    Learn more
+                                  </a>
+                                )}
                               </p>
                             </div>
 
