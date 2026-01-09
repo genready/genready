@@ -443,6 +443,11 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       </span>
                                     )}
                                   </div>
+                                  {hiddenCount > 0 && (
+                                    <p className="text-xs text-slate-500 mb-2 italic">
+                                      Items marked "Hidden" are in sidebars or widgets. Move them to your main content area for AI visibility.
+                                    </p>
+                                  )}
                                   <ul className="space-y-1.5">
                                     {sortedStats.slice(0, displayLimit).map((stat, idx) => {
                                       const statText = getStatisticText(stat);
@@ -508,6 +513,11 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     </span>
                                   )}
                                 </div>
+                                {hiddenCount > 0 && (
+                                  <p className="text-xs text-slate-500 mb-2 italic">
+                                    Items marked "Hidden" are in sidebars or widgets. Move them to your main content area for AI visibility.
+                                  </p>
+                                )}
                                 <ul className="space-y-1.5">
                                   {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
