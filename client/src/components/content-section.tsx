@@ -451,23 +451,16 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       return (
                                         <li
                                           key={idx}
-                                          className={`text-sm flex items-start ${isNotVisible ? 'bg-amber-50 border border-amber-200 rounded-md p-2 -mx-2' : 'text-slate-600'}`}
+                                          className={`text-sm border-l-2 pl-2 ${isNotVisible ? 'border-amber-400' : 'border-slate-300 text-slate-600'}`}
                                         >
-                                          <span className={`mr-2 ${isNotVisible ? 'text-amber-500' : 'text-blue-500'}`}>
-                                            {isNotVisible ? '⚠️' : '•'}
+                                          <span className={isNotVisible ? 'text-slate-700' : ''}>
+                                            {contextText || statText}
                                           </span>
-                                          <span className="flex-1">
-                                            {contextText ? (
-                                              <span className={isNotVisible ? 'text-amber-800' : ''}>{contextText}</span>
-                                            ) : (
-                                              <span className={`font-semibold ${isNotVisible ? 'text-amber-800' : ''}`}>{statText}</span>
-                                            )}
-                                            {isNotVisible && (
-                                              <span className="block text-xs text-amber-600 mt-0.5">
-                                                Not visible to AI — move to main content area
-                                              </span>
-                                            )}
-                                          </span>
+                                          {isNotVisible && (
+                                            <span className="ml-2 text-xs font-medium text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">
+                                              Hidden
+                                            </span>
+                                          )}
                                         </li>
                                       );
                                     })}
@@ -515,7 +508,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     </span>
                                   )}
                                 </div>
-                                <ul className="space-y-2">
+                                <ul className="space-y-1.5">
                                   {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
                                     const author = getQuoteAuthor(quote);
@@ -523,27 +516,22 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     return quoteText ? (
                                       <li
                                         key={idx}
-                                        className={`text-sm ${isNotVisible ? 'bg-amber-50 border border-amber-200 rounded-md p-2' : 'border-l-2 border-slate-300 pl-3'}`}
+                                        className={`text-sm border-l-2 pl-3 ${isNotVisible ? 'border-amber-400' : 'border-slate-300'}`}
                                       >
-                                        <div className="flex items-start gap-2">
-                                          {isNotVisible && <span className="text-amber-500 flex-shrink-0">⚠️</span>}
-                                          <div className="flex-1">
-                                            <p className={`italic ${isNotVisible ? 'text-amber-800' : 'text-slate-600'}`}>
-                                              "{quoteText.substring(0, 100)}
-                                              {quoteText.length > 100 ? "..." : ""}"
-                                            </p>
-                                            {author && (
-                                              <p className={`text-xs mt-1 ${isNotVisible ? 'text-amber-700' : 'text-slate-500'}`}>
-                                                — {author}
-                                              </p>
-                                            )}
-                                            {isNotVisible && (
-                                              <p className="text-xs text-amber-600 mt-1">
-                                                Not visible to AI — move to main content area
-                                              </p>
-                                            )}
-                                          </div>
-                                        </div>
+                                        <p className={`italic ${isNotVisible ? 'text-slate-700' : 'text-slate-600'}`}>
+                                          "{quoteText.substring(0, 100)}
+                                          {quoteText.length > 100 ? "..." : ""}"
+                                          {isNotVisible && (
+                                            <span className="ml-2 not-italic text-xs font-medium text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">
+                                              Hidden
+                                            </span>
+                                          )}
+                                        </p>
+                                        {author && (
+                                          <p className="text-xs mt-0.5 text-slate-500">
+                                            — {author}
+                                          </p>
+                                        )}
                                       </li>
                                     ) : null;
                                   })}
