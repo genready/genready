@@ -406,7 +406,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                     </div>
 
                     {isExcluded ? (
-                      <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-gray-50/50 border-t border-gray-100">
+                      <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-white border-t border-slate-100">
                         <p className="text-xs sm:text-sm text-slate-500">
                           {metric.name === "Author"
                             ? "Author information is not evaluated for homepages as they typically represent organizations rather than individual authors."
@@ -415,7 +415,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                       </div>
                     ) : (
                       feedback && (
-                        <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-slate-50/50 border-t border-slate-100">
+                        <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-2 sm:pt-3 bg-white border-t border-slate-100">
                           <div className="space-y-2 sm:space-y-3">
                             <div>
                               <p className="text-xs sm:text-sm text-slate-700">
@@ -451,7 +451,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       </span>
                                     )}
                                   </div>
-                                  <ul className="space-y-1.5">
+                                  <ul className="space-y-1 list-disc list-inside">
                                     {sortedStats.slice(0, displayLimit).map((stat, idx) => {
                                       const statText = getStatisticText(stat);
                                       const contextText = stat.context || "";
@@ -459,7 +459,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       return (
                                         <li
                                           key={idx}
-                                          className={`text-sm border-l-2 pl-2 text-slate-700 ${isNotVisible ? 'border-amber-400' : 'border-slate-300'}`}
+                                          className="text-sm text-slate-700"
                                         >
                                           <span>
                                             {contextText || statText}
@@ -524,7 +524,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     </span>
                                   )}
                                 </div>
-                                <ul className="space-y-1.5">
+                                <ul className="space-y-1 list-disc list-inside">
                                   {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
                                     const author = getQuoteAuthor(quote);
@@ -532,21 +532,21 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     return quoteText ? (
                                       <li
                                         key={idx}
-                                        className={`text-sm border-l-2 pl-3 ${isNotVisible ? 'border-amber-400' : 'border-slate-300'}`}
+                                        className="text-sm text-slate-700"
                                       >
-                                        <p className="italic text-slate-700">
+                                        <span className="italic">
                                           "{quoteText.substring(0, 100)}
                                           {quoteText.length > 100 ? "..." : ""}"
-                                          {isNotVisible && (
-                                            <span className="ml-2 not-italic text-xs font-medium text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">
-                                              Hidden
-                                            </span>
-                                          )}
-                                        </p>
+                                        </span>
                                         {author && (
-                                          <p className="text-xs mt-0.5 text-slate-500">
+                                          <span className="text-slate-500 ml-1">
                                             — {author}
-                                          </p>
+                                          </span>
+                                        )}
+                                        {isNotVisible && (
+                                          <span className="ml-2 not-italic text-xs font-medium text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">
+                                            Hidden
+                                          </span>
                                         )}
                                       </li>
                                     ) : null;
