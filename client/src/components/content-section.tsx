@@ -96,9 +96,9 @@ const getMetricFeedback = (
     } else if (count && hiddenCount > 0 && visibleCount === 0) {
       return {
         status: "warning",
-        message: `We found ${count} statistic${count > 1 ? "s" : ""}, but none are visible to AI. They're placed in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
-        recommendation: "Move statistics into your main article content so AI can find them.",
-        impact: "Hidden statistics don't help your AI visibility.",
+        message: `We found ${count} statistic${count > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
+        recommendation: "Your statistics are in sidebars, review widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key statistics into the main <article> or <main> section of your page, and ensure they're rendered in the initial HTML (not loaded dynamically).",
+        impact: "",
       };
     } else if (count && hiddenCount > 0) {
       return {
@@ -140,9 +140,9 @@ const getMetricFeedback = (
     } else if (count && hiddenCount > 0 && visibleCount === 0) {
       return {
         status: "warning",
-        message: `We found ${count} quote${count > 1 ? "s" : ""}, but none are visible to AI. They're placed in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
-        recommendation: "Move quotes into your main article content so AI can find them.",
-        impact: "Hidden quotes don't help your AI authority signals.",
+        message: `We found ${count} quote${count > 1 ? "s" : ""} on your page, but AI crawlers can't see any of them.`,
+        recommendation: "Your quotes are in sidebars, testimonial widgets, or loaded by JavaScript — areas that AI skips. To fix this: move your key quotes into the main <article> or <main> section using <blockquote> tags, and ensure they're rendered in the initial HTML (not loaded dynamically).",
+        impact: "",
       };
     } else if (count && hiddenCount > 0) {
       return {
