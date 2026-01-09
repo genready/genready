@@ -1634,6 +1634,9 @@ export function startAnalysisWorker(jobId: string) {
 }
 
 async function processAnalysisJob(jobId: string) {
+  const startTime = Date.now();
+  const stages: Record<string, number> = {};
+  
   try {
     // Get the analysis report
     const report = await storage.getAnalysisReport(jobId);
@@ -1661,13 +1664,19 @@ async function processAnalysisJob(jobId: string) {
       15000,
     );
     const pageHtml = await response.text();
+    const fetchDuration = Date.now() - startFetch;
+    stages["Fetch HTML"] = fetchDuration;
     console.log(
-      `HTML fetched in ${Date.now() - startFetch}ms, size: ${pageHtml.length} bytes`,
+      `HTML fetched in ${fetchDuration}ms, size: ${pageHtml.length} bytes`,
     );
 
     // Extract readable content using Mozilla Readability (same technology as Firefox Reader Mode)
     console.log("Extracting content with Mozilla Readability...");
+    const startReadability = Date.now();
     const extractedContent = await extractReadableContent(pageHtml, report.url);
+    const readabilityDuration = Date.now() - startReadability;
+    stages["Mozilla Readability"] = readabilityDuration;
+
     const extractedText = extractedContent.text;
     let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
@@ -1915,26 +1924,35 @@ async function processAnalysisJob(jobId: string) {
       pageHtml,
       extractedText,
     );
+    const deterministicDuration = Date.now() - startDeterministic;
+    stages["Deterministic Analysis"] = deterministicDuration;
     console.log(
-      `Deterministic analysis completed in ${Date.now() - startDeterministic}ms`,
+      `Deterministic analysis completed in ${deterministicDuration}ms`,
     );
 
     // Remove all CSS classes from the cleaned HTML
+    const startCssRemoval = Date.now();
     if (cleanedHtml) {
       cleanedHtml = await removeCSSFromHTML(cleanedHtml);
       console.log("Cleaned HTML with CSS classes removed");
     }
+    stages["CSS Removal"] = Date.now() - startCssRemoval;
 
     // Convert cleaned HTML from Readability to markdown if available
+    const startMarkdown = Date.now();
     let readabilityMarkdown: string | null = null;
     if (cleanedHtml) {
       readabilityMarkdown = await convertHtmlToMarkdown(cleanedHtml);
     }
+    stages["HTML to Markdown"] = Date.now() - startMarkdown;
 
     // Capture screenshot for AI View feature
+    const startScreenshot = Date.now();
     const screenshotData = await captureScreenshot(report.url);
+    stages["Capture Screenshot"] = Date.now() - startScreenshot;
 
     // Extract quotes and statistics from BOTH raw HTML and cleaned HTML
+    const startQuotesStats = Date.now();
     // This allows us to show users how many quotes/stats were filtered out during content extraction
     let deterministicResults: Record<string, any> = {};
     
@@ -2031,10 +2049,13 @@ async function processAnalysisJob(jobId: string) {
       };
       console.log(`Extracted ${cleanedStatistics.length} visible statistics, ${rawOnlyStats.length} raw-only statistics`);
     }
+    stages["Quotes & Stats Extraction"] = Date.now() - startQuotesStats;
 
     // Run AI prompts on the readability markdown content (excluding quotes and stats if already extracted)
     console.log("Running AI prompts on markdown content...");
+    const startAiPrompts = Date.now();
     const aiResults = await runAIPrompts(readabilityMarkdown || "", report.url);
+    stages["AI Prompts"] = Date.now() - startAiPrompts;
 
     // Merge deterministic results with AI results, preferring deterministic for quotes and stats
     const aiPromptResults = {
@@ -2061,12 +2082,16 @@ async function processAnalysisJob(jobId: string) {
     // Use the already extracted text from Readability for AI analysis
     // No need to fetch HTML again or do regex-based extraction
     console.log("Using Readability-extracted text for AI analysis...");
+    const startAiAnalysis = Date.now();
     const textContentForAI = extractedText.substring(0, 50000); // Apply the same limit for consistency
 
     const llmData = await getAiAnalysis(textContentForAI, report.url);
+    stages["Main AI Analysis"] = Date.now() - startAiAnalysis;
 
     // Calculate final scores based on both analyses
+    const startScoring = Date.now();
     const finalScores = calculateFinalScores(deterministicData, llmData);
+    stages["Score Calculation"] = Date.now() - startScoring;
 
     // Update status to complete with all data
     await storage.updateAnalysisReport(jobId, {
@@ -2076,7 +2101,12 @@ async function processAnalysisJob(jobId: string) {
       aiPromptResults, // Include AI prompt results in final update
     });
 
-    console.log(`Analysis job ${jobId} completed successfully`);
+    const totalTime = Date.now() - startTime;
+    console.log(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
+    console.log("Breakdown by stages:");
+    Object.entries(stages).forEach(([stage, duration]) => {
+      console.log(`- ${stage}: ${duration}ms (${((duration / totalTime) * 100).toFixed(1)}%)`);
+    });
   } catch (error) {
     console.error(`Error processing analysis job ${jobId}:`, error);
 
