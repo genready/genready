@@ -10,6 +10,26 @@ import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
 const activeJobs = new Map<string, boolean>();
+
+/**
+ * Sanitize raw HTML for quote/stat extraction
+ * Removes scripts, styles, and navigation but preserves content structure
+ * This is a lighter cleanup than Readability - it keeps sidebars, footers, etc.
+ */
+async function sanitizeRawHtmlForExtraction(html: string): Promise<string> {
+  if (!html) return "";
+  
+  const cheerio = await import("cheerio");
+  const $ = cheerio.load(html);
+  
+  // Remove script and style elements (they never contain quotes/stats)
+  $("script, style, noscript, iframe, svg, canvas").remove();
+  
+  // Remove hidden elements
+  $('[style*="display:none"], [style*="display: none"], [hidden]').remove();
+  
+  return $.html();
+}
 const MAX_CONCURRENT_JOBS = 3; // Limit concurrent jobs to prevent overwhelming the system
 const pendingJobs: string[] = []; // Queue for jobs waiting to be processed
 
@@ -1914,42 +1934,71 @@ async function processAnalysisJob(jobId: string) {
     // Capture screenshot for AI View feature
     const screenshotData = await captureScreenshot(report.url);
 
-    // First, extract quotes and statistics deterministically from cleaned HTML
+    // Extract quotes and statistics from BOTH raw HTML and cleaned HTML
+    // This allows us to show users how many quotes/stats were filtered out during content extraction
     let deterministicResults: Record<string, any> = {};
+    
+    // First, extract from raw HTML (after basic sanitization - removes scripts/styles only)
+    console.log("Extracting quotes and statistics from raw HTML...");
+    const sanitizedRawHtml = await sanitizeRawHtmlForExtraction(pageHtml);
+    const rawQuotes = await extractQuotesFromHTML(sanitizedRawHtml);
+    const rawStatistics = await extractStatisticsFromHTML(sanitizedRawHtml);
+    console.log(`Found ${rawQuotes.length} quotes and ${rawStatistics.length} stats in raw HTML`);
 
+    // Then extract from cleaned HTML (after Readability processing)
+    let cleanedQuotes: Array<{ text: string; context: string; attribution?: string }> = [];
+    let cleanedStatistics: Array<{ statistic: string; context: string; type: string }> = [];
+    
     if (cleanedHtml) {
-      console.log("Extracting quotes and statistics deterministically...");
+      console.log("Extracting quotes and statistics from cleaned HTML...");
+      cleanedQuotes = await extractQuotesFromHTML(cleanedHtml);
+      cleanedStatistics = await extractStatisticsFromHTML(cleanedHtml);
+      console.log(`Found ${cleanedQuotes.length} quotes and ${cleanedStatistics.length} stats in cleaned HTML`);
+    }
 
-      // Extract quotes
-      const quotes = await extractQuotesFromHTML(cleanedHtml);
-      if (quotes.length > 0) {
-        deterministicResults["quotes"] = {
-          id: "deterministic_quotes",
-          name: "quotes",
-          description: "Quotes extracted deterministically from the content",
-          result: JSON.stringify(quotes, null, 2),
-          timestamp: new Date().toISOString(),
-          provider: "deterministic",
-        };
-        console.log(`Extracted ${quotes.length} quotes deterministically`);
-      }
+    // Calculate missed items
+    const missedQuotes = rawQuotes.length - cleanedQuotes.length;
+    const missedStats = rawStatistics.length - cleanedStatistics.length;
+    
+    if (missedQuotes > 0) {
+      console.log(`${missedQuotes} quotes were filtered out during content extraction`);
+    }
+    if (missedStats > 0) {
+      console.log(`${missedStats} statistics were filtered out during content extraction`);
+    }
 
-      // Extract statistics
-      const statistics = await extractStatisticsFromHTML(cleanedHtml);
-      if (statistics.length > 0) {
-        deterministicResults["stats"] = {
-          id: "deterministic_stats",
-          name: "stats",
-          description:
-            "Statistics and data points extracted deterministically from the content",
-          result: JSON.stringify(statistics, null, 2),
-          timestamp: new Date().toISOString(),
-          provider: "deterministic",
-        };
-        console.log(
-          `Extracted ${statistics.length} statistics deterministically`,
-        );
-      }
+    // Store quotes with comparison metadata
+    if (cleanedQuotes.length > 0 || rawQuotes.length > 0) {
+      deterministicResults["quotes"] = {
+        id: "deterministic_quotes",
+        name: "quotes",
+        description: "Quotes extracted deterministically from the content",
+        result: JSON.stringify(cleanedQuotes, null, 2),
+        timestamp: new Date().toISOString(),
+        provider: "deterministic",
+        // Comparison metadata
+        rawCount: rawQuotes.length,
+        cleanedCount: cleanedQuotes.length,
+        missedCount: Math.max(0, missedQuotes),
+      };
+      console.log(`Extracted ${cleanedQuotes.length} quotes (${rawQuotes.length} in raw HTML, ${Math.max(0, missedQuotes)} missed)`);
+    }
+
+    // Store statistics with comparison metadata
+    if (cleanedStatistics.length > 0 || rawStatistics.length > 0) {
+      deterministicResults["stats"] = {
+        id: "deterministic_stats",
+        name: "stats",
+        description: "Statistics and data points extracted deterministically from the content",
+        result: JSON.stringify(cleanedStatistics, null, 2),
+        timestamp: new Date().toISOString(),
+        provider: "deterministic",
+        // Comparison metadata
+        rawCount: rawStatistics.length,
+        cleanedCount: cleanedStatistics.length,
+        missedCount: Math.max(0, missedStats),
+      };
+      console.log(`Extracted ${cleanedStatistics.length} statistics (${rawStatistics.length} in raw HTML, ${Math.max(0, missedStats)} missed)`);
     }
 
     // Run AI prompts on the readability markdown content (excluding quotes and stats if already extracted)

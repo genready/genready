@@ -324,15 +324,23 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
               let count: number | null = null;
               let statisticsList: any[] = [];
               let quotesList: any[] = [];
+              let rawCount: number | null = null;
+              let missedCount: number | null = null;
 
               if (metric.name === "Statistics") {
-                const statsData = (report?.aiPromptResults as any)?.stats?.result;
+                const statsObj = (report?.aiPromptResults as any)?.stats;
+                const statsData = statsObj?.result;
                 statisticsList = parseStatistics(statsData);
                 count = statisticsList.length;
+                rawCount = statsObj?.rawCount ?? null;
+                missedCount = statsObj?.missedCount ?? null;
               } else if (metric.name === "Quotes") {
-                const quotesData = (report?.aiPromptResults as any)?.quotes?.result;
+                const quotesObj = (report?.aiPromptResults as any)?.quotes;
+                const quotesData = quotesObj?.result;
                 quotesList = parseQuotes(quotesData);
                 count = quotesList.length;
+                rawCount = quotesObj?.rawCount ?? null;
+                missedCount = quotesObj?.missedCount ?? null;
               }
 
               const feedback = isExcluded
@@ -402,6 +410,46 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                 {feedback.message} {feedback.impact}
                               </p>
                             </div>
+
+                            {/* Show warning when items were missed during content extraction - only when we have some visible items to show comparison */}
+                            {(metric.name === "Statistics" || metric.name === "Quotes") && 
+                             missedCount !== null && missedCount > 0 && 
+                             count !== null && count > 0 && (
+                              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mt-2">
+                                <div className="flex items-start gap-2">
+                                  <span className="text-amber-600 text-sm">⚠️</span>
+                                  <div className="flex-1">
+                                    <p className="text-xs sm:text-sm text-amber-800 font-medium">
+                                      {missedCount} additional {metric.name === "Quotes" ? (missedCount === 1 ? "quote" : "quotes") : (missedCount === 1 ? "statistic" : "statistics")} found in your HTML but not visible to AI crawlers
+                                    </p>
+                                    <p className="text-xs text-amber-700 mt-1">
+                                      Your page has {rawCount} total {metric.name === "Quotes" ? "quotes" : "statistics"}, but only {count} {count === 1 ? "is" : "are"} in the main content area. 
+                                      Move the others into your main article body to ensure AI crawlers can find them.
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Show info when ALL items were missed (none visible) */}
+                            {(metric.name === "Statistics" || metric.name === "Quotes") && 
+                             rawCount !== null && rawCount > 0 && 
+                             count !== null && count === 0 && (
+                              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mt-2">
+                                <div className="flex items-start gap-2">
+                                  <span className="text-amber-600 text-sm">⚠️</span>
+                                  <div className="flex-1">
+                                    <p className="text-xs sm:text-sm text-amber-800 font-medium">
+                                      {rawCount} {metric.name === "Quotes" ? (rawCount === 1 ? "quote" : "quotes") : (rawCount === 1 ? "statistic was" : "statistics were")} found in your HTML but none are visible to AI crawlers
+                                    </p>
+                                    <p className="text-xs text-amber-700 mt-1">
+                                      All {metric.name.toLowerCase()} on your page appear to be outside the main content area (e.g., in sidebars, footers, or dynamically loaded sections). 
+                                      Move them into your main article body using semantic HTML tags.
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
 
                             {metric.name === "Statistics" &&
                               statisticsList.length > 0 && (
