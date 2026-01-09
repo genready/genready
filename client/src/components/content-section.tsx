@@ -438,16 +438,19 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       Found Statistics ({sortedStats.length}):
                                     </p>
                                     {hiddenCount > 0 && (
-                                      <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
-                                        {hiddenCount} not visible to AI
+                                      <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded inline-flex items-center gap-1.5">
+                                        {hiddenCount} hidden
+                                        <a 
+                                          href="https://genready.ai/hidden-content" 
+                                          target="_blank" 
+                                          rel="noopener noreferrer"
+                                          className="underline hover:text-amber-700"
+                                        >
+                                          Learn more
+                                        </a>
                                       </span>
                                     )}
                                   </div>
-                                  {hiddenCount > 0 && (
-                                    <p className="text-xs text-slate-500 mb-2 italic">
-                                      Items marked "Hidden" are in sidebars or widgets. Move them to your main content area for AI visibility.
-                                    </p>
-                                  )}
                                   <ul className="space-y-1.5">
                                     {sortedStats.slice(0, displayLimit).map((stat, idx) => {
                                       const statText = getStatisticText(stat);
@@ -456,9 +459,9 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       return (
                                         <li
                                           key={idx}
-                                          className={`text-sm border-l-2 pl-2 ${isNotVisible ? 'border-amber-400' : 'border-slate-300 text-slate-600'}`}
+                                          className={`text-sm border-l-2 pl-2 text-slate-700 ${isNotVisible ? 'border-amber-400' : 'border-slate-300'}`}
                                         >
-                                          <span className={isNotVisible ? 'text-slate-700' : ''}>
+                                          <span>
                                             {contextText || statText}
                                           </span>
                                           {isNotVisible && (
@@ -508,16 +511,19 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     Found Quotes ({sortedQuotes.length}):
                                   </p>
                                   {hiddenCount > 0 && (
-                                    <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
-                                      {hiddenCount} not visible to AI
+                                    <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded inline-flex items-center gap-1.5">
+                                      {hiddenCount} hidden
+                                      <a 
+                                        href="https://genready.ai/hidden-content" 
+                                        target="_blank" 
+                                        rel="noopener noreferrer"
+                                        className="underline hover:text-amber-700"
+                                      >
+                                        Learn more
+                                      </a>
                                     </span>
                                   )}
                                 </div>
-                                {hiddenCount > 0 && (
-                                  <p className="text-xs text-slate-500 mb-2 italic">
-                                    Items marked "Hidden" are in sidebars or widgets. Move them to your main content area for AI visibility.
-                                  </p>
-                                )}
                                 <ul className="space-y-1.5">
                                   {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
@@ -528,7 +534,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                         key={idx}
                                         className={`text-sm border-l-2 pl-3 ${isNotVisible ? 'border-amber-400' : 'border-slate-300'}`}
                                       >
-                                        <p className={`italic ${isNotVisible ? 'text-slate-700' : 'text-slate-600'}`}>
+                                        <p className="italic text-slate-700">
                                           "{quoteText.substring(0, 100)}
                                           {quoteText.length > 100 ? "..." : ""}"
                                           {isNotVisible && (
