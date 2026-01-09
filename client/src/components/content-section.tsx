@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { StatusBadge, MetricStatus } from "@/components/status-badge";
-import { Home } from "lucide-react";
+import { Home, ChevronDown, ChevronUp } from "lucide-react";
 import {
   contentMetrics,
   ContentScoreResult,
@@ -259,6 +260,9 @@ const getMetricFeedback = (
 };
 
 export function ContentSection({ report, contentScoreData }: ContentSectionProps) {
+  const [expandedQuotes, setExpandedQuotes] = useState(false);
+  const [expandedStats, setExpandedStats] = useState(false);
+  
   return (
     <Card id="content-section" className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden scroll-mt-20">
       <CardContent className="p-6 sm:p-8 md:p-10 bg-white">
@@ -425,11 +429,13 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                   (a.visibleToAI === false ? 1 : 0) - (b.visibleToAI === false ? 1 : 0)
                                 );
                                 const hiddenCount = sortedStats.filter(s => s.visibleToAI === false).length;
+                                const displayLimit = expandedStats ? sortedStats.length : 8;
+                                const hasMore = sortedStats.length > 8;
                                 return (
                                 <div className="mt-3 pt-3 border-t border-slate-200">
                                   <div className="flex items-center justify-between mb-2">
                                     <p className="text-sm font-medium text-slate-700">
-                                      Found Statistics:
+                                      Found Statistics ({sortedStats.length}):
                                     </p>
                                     {hiddenCount > 0 && (
                                       <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
@@ -438,7 +444,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     )}
                                   </div>
                                   <ul className="space-y-1.5">
-                                    {sortedStats.slice(0, 8).map((stat, idx) => {
+                                    {sortedStats.slice(0, displayLimit).map((stat, idx) => {
                                       const statText = getStatisticText(stat);
                                       const contextText = stat.context || "";
                                       const isNotVisible = stat.visibleToAI === false;
@@ -465,9 +471,24 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                         </li>
                                       );
                                     })}
-                                    {sortedStats.length > 8 && (
-                                      <li className="text-sm text-slate-500 italic">
-                                        ...and {sortedStats.length - 8} more
+                                    {hasMore && (
+                                      <li>
+                                        <button 
+                                          onClick={() => setExpandedStats(!expandedStats)}
+                                          className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1 mt-1"
+                                        >
+                                          {expandedStats ? (
+                                            <>
+                                              <ChevronUp className="w-4 h-4" />
+                                              Show less
+                                            </>
+                                          ) : (
+                                            <>
+                                              <ChevronDown className="w-4 h-4" />
+                                              Show all {sortedStats.length} statistics
+                                            </>
+                                          )}
+                                        </button>
                                       </li>
                                     )}
                                   </ul>
@@ -480,11 +501,13 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                 (a.visibleToAI === false ? 1 : 0) - (b.visibleToAI === false ? 1 : 0)
                               );
                               const hiddenCount = sortedQuotes.filter(q => q.visibleToAI === false).length;
+                              const displayLimit = expandedQuotes ? sortedQuotes.length : 5;
+                              const hasMore = sortedQuotes.length > 5;
                               return (
                               <div className="mt-3 pt-3 border-t border-slate-200">
                                 <div className="flex items-center justify-between mb-2">
                                   <p className="text-sm font-medium text-slate-700">
-                                    Found Quotes:
+                                    Found Quotes ({sortedQuotes.length}):
                                   </p>
                                   {hiddenCount > 0 && (
                                     <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
@@ -493,7 +516,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                   )}
                                 </div>
                                 <ul className="space-y-2">
-                                  {sortedQuotes.slice(0, 5).map((quote, idx) => {
+                                  {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
                                     const author = getQuoteAuthor(quote);
                                     const isNotVisible = quote.visibleToAI === false;
@@ -524,9 +547,24 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       </li>
                                     ) : null;
                                   })}
-                                  {sortedQuotes.length > 5 && (
-                                    <li className="text-sm text-slate-500 italic">
-                                      ...and {sortedQuotes.length - 5} more
+                                  {hasMore && (
+                                    <li>
+                                      <button 
+                                        onClick={() => setExpandedQuotes(!expandedQuotes)}
+                                        className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1 mt-1"
+                                      >
+                                        {expandedQuotes ? (
+                                          <>
+                                            <ChevronUp className="w-4 h-4" />
+                                            Show less
+                                          </>
+                                        ) : (
+                                          <>
+                                            <ChevronDown className="w-4 h-4" />
+                                            Show all {sortedQuotes.length} quotes
+                                          </>
+                                        )}
+                                      </button>
                                     </li>
                                   )}
                                 </ul>
