@@ -27,7 +27,9 @@ const getMetricFeedback = (
   score: number,
   count: number | null,
   report: any,
+  hiddenCount: number = 0,
 ): MetricFeedback | null => {
+  const visibleCount = count ? count - hiddenCount : 0;
   const percentage = score * 10;
 
   if (metricName === "Word Count") {
@@ -87,61 +89,80 @@ const getMetricFeedback = (
     if (count === 0) {
       return {
         status: "warning",
-        message:
-          "Found 0 statistics. Adding data points will significantly improve AI citations.",
-        recommendation:
-          "Include relevant data, percentages, or metrics to support your content.",
-        impact: "Statistics provide credibility signals for AI evaluation.",
+        message: "We found 0 statistics on your page.",
+        recommendation: "Add data points, percentages, or metrics to strengthen your content.",
+        impact: "Statistics boost credibility and help AI cite your content.",
+      };
+    } else if (count && hiddenCount > 0 && visibleCount === 0) {
+      return {
+        status: "warning",
+        message: `We found ${count} statistic${count > 1 ? "s" : ""}, but none are visible to AI. They're placed in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
+        recommendation: "Move statistics into your main article content so AI can find them.",
+        impact: "Hidden statistics don't help your AI visibility.",
+      };
+    } else if (count && hiddenCount > 0) {
+      return {
+        status: "warning",
+        message: `We found ${count} statistic${count > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
+        recommendation: "Move hidden statistics into your main article content for full visibility.",
+        impact: "Only visible statistics help your AI credibility.",
       };
     } else if (count && count === 1) {
       return {
-        status: "warning",
-        message: `Found ${count} statistic on your page.`,
-        recommendation:
-          "Having any statistics significantly improves AI citations. Consider adding 1-2 more for optimal results.",
-        impact: "Statistics provide baseline credibility for AI systems.",
+        status: "good",
+        message: `We found 1 statistic, and it's visible to AI.`,
+        recommendation: "Consider adding 1-2 more statistics for stronger credibility.",
+        impact: "Statistics help AI systems trust and cite your content.",
       };
     } else if (count && count <= 3) {
       return {
         status: "good",
-        message: `Found ${count} statistics on your page.`,
-        recommendation:
-          "Good statistical coverage. This enhances your content's credibility for AI systems.",
-        impact: "Strong statistical backing increases AI citation probability.",
+        message: `We found ${count} statistics, all visible to AI.`,
+        recommendation: "Good statistical coverage for AI credibility.",
+        impact: "Your statistics strengthen AI trust signals.",
       };
     } else if (count && count > 3) {
       return {
         status: "excellent",
-        message: `Found ${count} statistics on your page.`,
-        recommendation:
-          "Excellent data-driven content. Your statistics provide strong factual backing for AI systems.",
-        impact: "Rich statistical content maximizes AI reference potential.",
+        message: `We found ${count} statistics, all visible to AI.`,
+        recommendation: "Excellent data-driven content.",
+        impact: "Strong statistical backing maximizes AI citations.",
       };
     }
   } else if (metricName === "Quotes") {
     if (count === 0) {
       return {
         status: "warning",
-        message:
-          "No quotes detected. If your page has quotes that aren't appearing, AI search engines likely can't see them either.",
-        recommendation:
-          "Content extraction algorithms filter out quotes in sidebars, dynamically loaded content, or elements outside the main article. Use <blockquote> tags within your main <article> element, add <cite> for attribution, and ensure quotes are server-rendered (not loaded via JavaScript).",
-        impact: "Quotes provide authority signals for AI evaluation. Proper semantic HTML ensures AI crawlers can find them.",
+        message: "We found 0 quotes on your page.",
+        recommendation: "Add expert quotes using <blockquote> tags in your main content area.",
+        impact: "Quotes add authority signals that help AI trust your content.",
+      };
+    } else if (count && hiddenCount > 0 && visibleCount === 0) {
+      return {
+        status: "warning",
+        message: `We found ${count} quote${count > 1 ? "s" : ""}, but none are visible to AI. They're placed in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
+        recommendation: "Move quotes into your main article content so AI can find them.",
+        impact: "Hidden quotes don't help your AI authority signals.",
+      };
+    } else if (count && hiddenCount > 0) {
+      return {
+        status: "warning",
+        message: `We found ${count} quote${count > 1 ? "s" : ""}: ${visibleCount} visible to AI, ${hiddenCount} hidden. Hidden items are in sidebars, widgets, or JavaScript-loaded areas that AI crawlers skip.`,
+        recommendation: "Move hidden quotes into your main article content for full visibility.",
+        impact: "Only visible quotes strengthen your AI authority.",
       };
     } else if (count && count <= 3) {
       return {
         status: "good",
-        message: `Found ${count} quote${count > 1 ? "s" : ""} on your page.`,
-        recommendation:
-          "Good use of quotes for authority. If you expected more quotes, ensure they're inside your main content using <blockquote> tags, not in sidebars or dynamically loaded sections.",
-        impact: "Quotes enhance content credibility for AI systems.",
+        message: `We found ${count} quote${count > 1 ? "s" : ""}, all visible to AI.`,
+        recommendation: "Good use of quotes for authority.",
+        impact: "Your quotes strengthen AI trust signals.",
       };
     } else if (count && count > 3) {
       return {
         status: "good",
-        message: `Found ${count} quotes on your page.`,
-        recommendation:
-          "Ensure quotes are relevant and from authoritative sources. Quality trumps quantity.",
+        message: `We found ${count} quotes, all visible to AI.`,
+        recommendation: "Ensure quotes are from authoritative sources.",
         impact: "Multiple quotes provide strong authority signals.",
       };
     }
@@ -355,9 +376,15 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                 missedCount = quotesObj?.missedCount ?? null;
               }
 
+              const hiddenCount = metric.name === "Statistics" 
+                ? statisticsList.filter((s: any) => s.visibleToAI === false).length
+                : metric.name === "Quotes"
+                ? quotesList.filter((q: any) => q.visibleToAI === false).length
+                : 0;
+
               const feedback = isExcluded
                 ? null
-                : getMetricFeedback(metric.name, score, count, report);
+                : getMetricFeedback(metric.name, score, count, report, hiddenCount);
 
               return (
                 <Card key={metric.name} className="overflow-hidden border border-slate-100 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-300">
