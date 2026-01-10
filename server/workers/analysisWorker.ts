@@ -704,11 +704,11 @@ async function extractQuotesFromHTML(
       // Double quotes
       /"([^"]{30,500})"/g,
       // Smart quotes
-      /"([^"]{30,500})"/g,
+      /“([^”]{30,500})”/g,
       // Single quotes (careful with contractions)
       /'([^']{30,500})'/g,
       // Smart single quotes
-      /'([^']{30,500})'/g,
+      /‘([^’]{30,500})’/g,
     ];
 
     for (const elem of paragraphs) {
@@ -771,8 +771,8 @@ async function extractQuotesFromHTML(
 
     // 5. Look for testimonial patterns
     const testimonialPatterns = [
-      /[""]([^""]{30,500})[""][\s\n]*[-—–]\s*([A-Za-z\s,]+)/g,
-      /([A-Z][^:]{2,50}):\s*[""]([^""]{30,500})[""]]/g,
+      /["“]([^"”]{30,500})["”][\s\n]*[-—–]\s*([A-Za-z\s,]+)/g,
+      /([A-Z][^:]{2,50}):\s*["“]([^"”]{30,500})["”]/g,
     ];
 
     $("p, div").each((_: number, elem: any) => {
@@ -808,6 +808,7 @@ async function extractQuotesFromHTML(
 
     // Deduplicate and sort by length (longer quotes often more substantial)
     return quotes
+      .filter(q => q && q.text && q.text.trim().length > 0)
       .filter((q, i, arr) => arr.findIndex((x) => x.text === q.text) === i)
       .sort((a, b) => b.text.length - a.text.length)
       .slice(0, 20); // Return top 20 quotes
