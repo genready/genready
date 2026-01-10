@@ -1947,116 +1947,129 @@ async function processAnalysisJob(jobId: string) {
     }
     stages["HTML to Markdown"] = Date.now() - startMarkdown;
 
-    // Capture screenshot for AI View feature
-    const startScreenshot = Date.now();
-    const screenshotData = await captureScreenshot(report.url);
-    stages["Capture Screenshot"] = Date.now() - startScreenshot;
+    // Run Screenshot, Quotes/Stats Extraction, and AI Prompts in parallel for speed
+    console.log("Starting parallel processing: Screenshot, Quotes/Stats, AI Prompts...");
+    const startParallel = Date.now();
 
-    // Extract quotes and statistics from BOTH raw HTML and cleaned HTML
-    const startQuotesStats = Date.now();
-    // This allows us to show users how many quotes/stats were filtered out during content extraction
-    let deterministicResults: Record<string, any> = {};
-    
-    // First, extract from raw HTML (after basic sanitization - removes scripts/styles only)
-    console.log("Extracting quotes and statistics from raw HTML...");
-    const sanitizedRawHtml = await sanitizeRawHtmlForExtraction(pageHtml);
-    const rawQuotes = await extractQuotesFromHTML(sanitizedRawHtml);
-    const rawStatistics = await extractStatisticsFromHTML(sanitizedRawHtml);
-    console.log(`Found ${rawQuotes.length} quotes and ${rawStatistics.length} stats in raw HTML`);
-
-    // Then extract from cleaned HTML (after Readability processing)
-    let cleanedQuotes: Array<{ text: string; context: string; attribution?: string }> = [];
-    let cleanedStatistics: Array<{ statistic: string; context: string; type: string }> = [];
-    
-    if (cleanedHtml) {
-      console.log("Extracting quotes and statistics from cleaned HTML...");
-      cleanedQuotes = await extractQuotesFromHTML(cleanedHtml);
-      cleanedStatistics = await extractStatisticsFromHTML(cleanedHtml);
-      console.log(`Found ${cleanedQuotes.length} quotes and ${cleanedStatistics.length} stats in cleaned HTML`);
-    }
-
-    // Find raw-only items (items in raw HTML but not in cleaned content)
-    // We compare by canonical text keys for robust matching
+    // Helper functions for quotes/stats extraction
     const normalizeText = (text: string | undefined | null): string => {
       if (!text) return '';
       return text.toLowerCase().trim().replace(/\s+/g, ' ').substring(0, 100);
     };
     
-    // Get canonical key for quotes - use text field
     const getQuoteKey = (q: { text: string; context: string; attribution?: string }): string => {
       return normalizeText(q.text);
     };
     
-    // Get canonical key for statistics - use statistic field
     const getStatKey = (s: { statistic: string; context: string; type: string }): string => {
       return normalizeText(s.statistic);
     };
-    
-    const cleanedQuoteKeys = new Set(cleanedQuotes.map(getQuoteKey).filter(k => k));
-    const cleanedStatKeys = new Set(cleanedStatistics.map(getStatKey).filter(k => k));
-    
-    const rawOnlyQuotes = rawQuotes.filter(q => {
-      const key = getQuoteKey(q);
-      return key && !cleanedQuoteKeys.has(key);
-    });
-    const rawOnlyStats = rawStatistics.filter(s => {
-      const key = getStatKey(s);
-      return key && !cleanedStatKeys.has(key);
-    });
-    
-    console.log(`Found ${rawOnlyQuotes.length} raw-only quotes and ${rawOnlyStats.length} raw-only stats`);
 
-    // Build combined lists with visibility flags
-    const allQuotesWithVisibility = [
-      ...cleanedQuotes.map(q => ({ ...q, visibleToAI: true })),
-      ...rawOnlyQuotes.map(q => ({ ...q, visibleToAI: false })),
-    ];
-    
-    const allStatsWithVisibility = [
-      ...cleanedStatistics.map(s => ({ ...s, visibleToAI: true })),
-      ...rawOnlyStats.map(s => ({ ...s, visibleToAI: false })),
-    ];
+    // Define parallel tasks
+    const screenshotTask = async () => {
+      const start = Date.now();
+      const result = await captureScreenshot(report.url);
+      stages["Capture Screenshot"] = Date.now() - start;
+      return result;
+    };
 
-    // Store quotes with comparison metadata and all items
-    if (cleanedQuotes.length > 0 || rawQuotes.length > 0) {
-      deterministicResults["quotes"] = {
-        id: "deterministic_quotes",
-        name: "quotes",
-        description: "Quotes extracted deterministically from the content",
-        result: JSON.stringify(cleanedQuotes, null, 2),
-        allItems: JSON.stringify(allQuotesWithVisibility, null, 2),
-        timestamp: new Date().toISOString(),
-        provider: "deterministic",
-        rawCount: rawQuotes.length,
-        cleanedCount: cleanedQuotes.length,
-        missedCount: rawOnlyQuotes.length,
-      };
-      console.log(`Extracted ${cleanedQuotes.length} visible quotes, ${rawOnlyQuotes.length} raw-only quotes`);
-    }
+    const quotesStatsTask = async () => {
+      const start = Date.now();
+      let deterministicResults: Record<string, any> = {};
+      
+      console.log("Extracting quotes and statistics from raw HTML...");
+      const sanitizedRawHtml = await sanitizeRawHtmlForExtraction(pageHtml);
+      const rawQuotes = await extractQuotesFromHTML(sanitizedRawHtml);
+      const rawStatistics = await extractStatisticsFromHTML(sanitizedRawHtml);
+      console.log(`Found ${rawQuotes.length} quotes and ${rawStatistics.length} stats in raw HTML`);
 
-    // Store statistics with comparison metadata and all items
-    if (cleanedStatistics.length > 0 || rawStatistics.length > 0) {
-      deterministicResults["stats"] = {
-        id: "deterministic_stats",
-        name: "stats",
-        description: "Statistics and data points extracted deterministically from the content",
-        result: JSON.stringify(cleanedStatistics, null, 2),
-        allItems: JSON.stringify(allStatsWithVisibility, null, 2),
-        timestamp: new Date().toISOString(),
-        provider: "deterministic",
-        rawCount: rawStatistics.length,
-        cleanedCount: cleanedStatistics.length,
-        missedCount: rawOnlyStats.length,
-      };
-      console.log(`Extracted ${cleanedStatistics.length} visible statistics, ${rawOnlyStats.length} raw-only statistics`);
-    }
-    stages["Quotes & Stats Extraction"] = Date.now() - startQuotesStats;
+      let cleanedQuotes: Array<{ text: string; context: string; attribution?: string }> = [];
+      let cleanedStatistics: Array<{ statistic: string; context: string; type: string }> = [];
+      
+      if (cleanedHtml) {
+        console.log("Extracting quotes and statistics from cleaned HTML...");
+        cleanedQuotes = await extractQuotesFromHTML(cleanedHtml);
+        cleanedStatistics = await extractStatisticsFromHTML(cleanedHtml);
+        console.log(`Found ${cleanedQuotes.length} quotes and ${cleanedStatistics.length} stats in cleaned HTML`);
+      }
 
-    // Run AI prompts on the readability markdown content (excluding quotes and stats if already extracted)
-    console.log("Running AI prompts on markdown content...");
-    const startAiPrompts = Date.now();
-    const aiResults = await runAIPrompts(readabilityMarkdown || "", report.url);
-    stages["AI Prompts"] = Date.now() - startAiPrompts;
+      const cleanedQuoteKeys = new Set(cleanedQuotes.map(getQuoteKey).filter(k => k));
+      const cleanedStatKeys = new Set(cleanedStatistics.map(getStatKey).filter(k => k));
+      
+      const rawOnlyQuotes = rawQuotes.filter(q => {
+        const key = getQuoteKey(q);
+        return key && !cleanedQuoteKeys.has(key);
+      });
+      const rawOnlyStats = rawStatistics.filter(s => {
+        const key = getStatKey(s);
+        return key && !cleanedStatKeys.has(key);
+      });
+      
+      console.log(`Found ${rawOnlyQuotes.length} raw-only quotes and ${rawOnlyStats.length} raw-only stats`);
+
+      const allQuotesWithVisibility = [
+        ...cleanedQuotes.map(q => ({ ...q, visibleToAI: true })),
+        ...rawOnlyQuotes.map(q => ({ ...q, visibleToAI: false })),
+      ];
+      
+      const allStatsWithVisibility = [
+        ...cleanedStatistics.map(s => ({ ...s, visibleToAI: true })),
+        ...rawOnlyStats.map(s => ({ ...s, visibleToAI: false })),
+      ];
+
+      if (cleanedQuotes.length > 0 || rawQuotes.length > 0) {
+        deterministicResults["quotes"] = {
+          id: "deterministic_quotes",
+          name: "quotes",
+          description: "Quotes extracted deterministically from the content",
+          result: JSON.stringify(cleanedQuotes, null, 2),
+          allItems: JSON.stringify(allQuotesWithVisibility, null, 2),
+          timestamp: new Date().toISOString(),
+          provider: "deterministic",
+          rawCount: rawQuotes.length,
+          cleanedCount: cleanedQuotes.length,
+          missedCount: rawOnlyQuotes.length,
+        };
+        console.log(`Extracted ${cleanedQuotes.length} visible quotes, ${rawOnlyQuotes.length} raw-only quotes`);
+      }
+
+      if (cleanedStatistics.length > 0 || rawStatistics.length > 0) {
+        deterministicResults["stats"] = {
+          id: "deterministic_stats",
+          name: "stats",
+          description: "Statistics and data points extracted deterministically from the content",
+          result: JSON.stringify(cleanedStatistics, null, 2),
+          allItems: JSON.stringify(allStatsWithVisibility, null, 2),
+          timestamp: new Date().toISOString(),
+          provider: "deterministic",
+          rawCount: rawStatistics.length,
+          cleanedCount: cleanedStatistics.length,
+          missedCount: rawOnlyStats.length,
+        };
+        console.log(`Extracted ${cleanedStatistics.length} visible statistics, ${rawOnlyStats.length} raw-only statistics`);
+      }
+      
+      stages["Quotes & Stats Extraction"] = Date.now() - start;
+      return deterministicResults;
+    };
+
+    const aiPromptsTask = async () => {
+      const start = Date.now();
+      console.log("Running AI prompts on markdown content...");
+      const result = await runAIPrompts(readabilityMarkdown || "", report.url);
+      stages["AI Prompts"] = Date.now() - start;
+      return result;
+    };
+
+    // Execute all three tasks in parallel
+    const [screenshotData, deterministicResults, aiResults] = await Promise.all([
+      screenshotTask(),
+      quotesStatsTask(),
+      aiPromptsTask(),
+    ]);
+
+    const parallelDuration = Date.now() - startParallel;
+    console.log(`Parallel processing completed in ${parallelDuration}ms (Screenshot + Quotes/Stats + AI Prompts ran concurrently)`);
 
     // Merge deterministic results with AI results, preferring deterministic for quotes and stats
     const aiPromptResults = {
