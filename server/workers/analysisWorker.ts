@@ -2077,10 +2077,17 @@ async function processAnalysisJob(jobId: string) {
       ...deterministicResults, // Deterministic results override AI results for quotes and stats
     };
 
+    // Add stage timing to deterministic data for debug logging
+    const deterministicDataWithTiming = {
+      ...deterministicData,
+      _stageTiming: { ...stages, "Parallel Processing (Total)": parallelDuration },
+      _analysisStartTime: startTime,
+    };
+
     // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
-      deterministicData,
+      deterministicData: deterministicDataWithTiming,
       extractedText,
       screenshotData,
       aiPromptResults,
@@ -2107,15 +2114,32 @@ async function processAnalysisJob(jobId: string) {
     const finalScores = calculateFinalScores(deterministicData, llmData);
     stages["Score Calculation"] = Date.now() - startScoring;
 
+    const totalTime = Date.now() - startTime;
+    
+    // Final stage timing with total
+    const finalStageTiming = {
+      ...stages,
+      "Parallel Processing (Total)": parallelDuration,
+      "Total Analysis Time": totalTime,
+    };
+
+    // Update deterministic data with complete stage timing
+    // Build from deterministicDataWithTiming to preserve all previously stored fields
+    const finalDeterministicData = {
+      ...deterministicDataWithTiming,
+      _stageTiming: finalStageTiming,
+      _analysisEndTime: Date.now(),
+    };
+
     // Update status to complete with all data
     await storage.updateAnalysisReport(jobId, {
       status: "complete",
+      deterministicData: finalDeterministicData,
       llmData,
       finalScores,
       aiPromptResults, // Include AI prompt results in final update
     });
 
-    const totalTime = Date.now() - startTime;
     console.log(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
     console.log("Breakdown by stages:");
     Object.entries(stages).forEach(([stage, duration]) => {

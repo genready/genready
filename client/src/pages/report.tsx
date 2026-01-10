@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useDebugTiming } from "@/hooks/use-debug-timing";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -59,6 +60,12 @@ export default function Report() {
   });
 
   const scores = useReportScores(report);
+
+  useDebugTiming(
+    report?.deterministicData as { _stageTiming?: Record<string, number>; _analysisStartTime?: number; _analysisEndTime?: number } | null,
+    report?.status,
+    jobId
+  );
 
   useEffect(() => {
     if (report?.aiPromptPositions) {
