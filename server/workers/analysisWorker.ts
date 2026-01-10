@@ -1947,8 +1947,9 @@ async function processAnalysisJob(jobId: string) {
     }
     stages["HTML to Markdown"] = Date.now() - startMarkdown;
 
-    // Run Screenshot, Quotes/Stats Extraction, and AI Prompts in parallel for speed
-    console.log("Starting parallel processing: Screenshot, Quotes/Stats, AI Prompts...");
+    // Run Quotes/Stats Extraction and AI Prompts in parallel for speed
+    // Screenshot runs in background after analysis completes to avoid blocking
+    console.log("Starting parallel processing: Quotes/Stats, AI Prompts...");
     const startParallel = Date.now();
 
     // Helper functions for quotes/stats extraction
@@ -1965,14 +1966,7 @@ async function processAnalysisJob(jobId: string) {
       return normalizeText(s.statistic);
     };
 
-    // Define parallel tasks
-    const screenshotTask = async () => {
-      const start = Date.now();
-      const result = await captureScreenshot(report.url);
-      stages["Capture Screenshot"] = Date.now() - start;
-      return result;
-    };
-
+    // Define parallel tasks (screenshot runs separately in background after analysis completes)
     const quotesStatsTask = async () => {
       const start = Date.now();
       let deterministicResults: Record<string, any> = {};
@@ -2061,15 +2055,14 @@ async function processAnalysisJob(jobId: string) {
       return result;
     };
 
-    // Execute all three tasks in parallel
-    const [screenshotData, deterministicResults, aiResults] = await Promise.all([
-      screenshotTask(),
+    // Execute quotes/stats and AI prompts in parallel (screenshot runs in background after completion)
+    const [deterministicResults, aiResults] = await Promise.all([
       quotesStatsTask(),
       aiPromptsTask(),
     ]);
 
     const parallelDuration = Date.now() - startParallel;
-    console.log(`Parallel processing completed in ${parallelDuration}ms (Screenshot + Quotes/Stats + AI Prompts ran concurrently)`);
+    console.log(`Parallel processing completed in ${parallelDuration}ms (Quotes/Stats + AI Prompts ran concurrently)`);
 
     // Merge deterministic results with AI results, preferring deterministic for quotes and stats
     const aiPromptResults = {
@@ -2084,12 +2077,13 @@ async function processAnalysisJob(jobId: string) {
       _analysisStartTime: startTime,
     };
 
-    // Update status and save deterministic data with extracted text, markdown, screenshot, and AI prompt results
+    // Update status and save deterministic data with extracted text, markdown, and AI prompt results
+    // Screenshot will be added in background after analysis completes
     await storage.updateAnalysisReport(jobId, {
       status: "analyzing_ai",
       deterministicData: deterministicDataWithTiming,
       extractedText,
-      screenshotData,
+      screenshotData: null, // Will be populated in background
       aiPromptResults,
       cleanedHtml,
       readabilityMarkdown,
@@ -2145,6 +2139,23 @@ async function processAnalysisJob(jobId: string) {
     Object.entries(stages).forEach(([stage, duration]) => {
       console.log(`- ${stage}: ${duration}ms (${((duration / totalTime) * 100).toFixed(1)}%)`);
     });
+
+    // Capture screenshot in background (non-blocking) after analysis is complete
+    // This runs independently and updates the report when done
+    console.log("Starting background screenshot capture...");
+    captureScreenshot(report.url)
+      .then(async (screenshotData) => {
+        if (screenshotData) {
+          const screenshotDuration = Date.now() - startTime - totalTime;
+          await storage.updateAnalysisReport(jobId, { screenshotData });
+          console.log(`Background screenshot captured and saved in ${screenshotDuration}ms for job ${jobId}`);
+        } else {
+          console.log(`Background screenshot capture returned null for job ${jobId}`);
+        }
+      })
+      .catch((err) => {
+        console.warn(`Background screenshot capture failed for job ${jobId}:`, err);
+      });
   } catch (error) {
     console.error(`Error processing analysis job ${jobId}:`, error);
 
