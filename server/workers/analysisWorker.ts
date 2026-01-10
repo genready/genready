@@ -415,7 +415,8 @@ async function captureScreenshot(url: string): Promise<string | null> {
       userkey: apiKey,
       width: "1200",
       height: "800",
-      format: "png",
+      format: "jpeg",
+      scaled_width: "480",
       response_type: "json",
       delay_time: "3000",
       country: "us",
@@ -450,7 +451,7 @@ async function captureScreenshot(url: string): Promise<string | null> {
 
     // Extract base64 image data from the response
     if (result.image) {
-      // The image field contains data URL format like "data:image/png;base64,..."
+      // The image field contains data URL format like "data:image/jpeg;base64,..."
       return result.image;
     } else {
       throw new Error("No screenshot data returned from API");
