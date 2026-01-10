@@ -1918,6 +1918,24 @@ async function processAnalysisJob(jobId: string) {
       return;
     }
 
+    // Start screenshot capture early - runs in parallel with all analysis stages
+    // This is non-blocking and will update the report when done
+    console.log("Starting parallel screenshot capture...");
+    const screenshotStartTime = Date.now();
+    const screenshotPromise = captureScreenshot(report.url)
+      .then(async (screenshotData) => {
+        if (screenshotData) {
+          const screenshotDuration = Date.now() - screenshotStartTime;
+          await storage.updateAnalysisReport(jobId, { screenshotData });
+          console.log(`Screenshot captured and saved in ${screenshotDuration}ms for job ${jobId}`);
+        } else {
+          console.log(`Screenshot capture returned null for job ${jobId}`);
+        }
+      })
+      .catch((err) => {
+        console.warn(`Screenshot capture failed for job ${jobId}:`, err);
+      });
+
     // Stage 1: Deterministic Analysis (pass the already fetched HTML and extracted text)
     console.log("Performing deterministic analysis with cached HTML...");
     const startDeterministic = Date.now();
@@ -2141,22 +2159,8 @@ async function processAnalysisJob(jobId: string) {
       console.log(`- ${stage}: ${duration}ms (${((duration / totalTime) * 100).toFixed(1)}%)`);
     });
 
-    // Capture screenshot in background (non-blocking) after analysis is complete
-    // This runs independently and updates the report when done
-    console.log("Starting background screenshot capture...");
-    captureScreenshot(report.url)
-      .then(async (screenshotData) => {
-        if (screenshotData) {
-          const screenshotDuration = Date.now() - startTime - totalTime;
-          await storage.updateAnalysisReport(jobId, { screenshotData });
-          console.log(`Background screenshot captured and saved in ${screenshotDuration}ms for job ${jobId}`);
-        } else {
-          console.log(`Background screenshot capture returned null for job ${jobId}`);
-        }
-      })
-      .catch((err) => {
-        console.warn(`Background screenshot capture failed for job ${jobId}:`, err);
-      });
+    // Screenshot was started in parallel at the beginning of analysis
+    // It will complete independently and update the report when done
   } catch (error) {
     console.error(`Error processing analysis job ${jobId}:`, error);
 
