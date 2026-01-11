@@ -1,4 +1,115 @@
 import * as cheerio from 'cheerio';
+import { getExpectedSchemaTypesForPageType, checkSchemaPageTypeMatch, RecommendationPriority } from './googleRichResultRequirements';
+
+export type PageType = 
+  | 'Product'
+  | 'Article'
+  | 'BlogPosting'
+  | 'NewsArticle'
+  | 'Recipe'
+  | 'JobPosting'
+  | 'Event'
+  | 'Course'
+  | 'HowTo'
+  | 'FAQPage'
+  | 'VideoObject'
+  | 'Review'
+  | 'LocalBusiness'
+  | 'Organization'
+  | 'Person'
+  | 'SoftwareApplication'
+  | 'MobileApplication'
+  | 'WebApplication'
+  | 'Service'
+  | 'RealEstateListing'
+  | 'Vehicle'
+  | 'Book'
+  | 'Movie'
+  | 'MusicAlbum'
+  | 'Podcast'
+  | 'CategoryPage'
+  | 'CollectionPage'
+  | 'SearchResultsPage'
+  | 'ContactPage'
+  | 'AboutPage'
+  | 'ProfilePage'
+  | 'CheckoutPage'
+  | 'HomePage'
+  | 'LandingPage'
+  | 'Unknown';
+
+export interface PageTypeDetectionResult {
+  likelyPageType: PageType;
+  confidence: number;
+  reasoning: string;
+  alternativeTypes?: Array<{ type: PageType; confidence: number }>;
+  signals?: {
+    title: string;
+    h1: string;
+    ogType: string | null;
+    urlPatterns: string[];
+    contentIndicators: string[];
+  };
+}
+
+export interface SchemaScoreBreakdown {
+  syntaxScore: number;
+  typeMatchScore: number;
+  completenessScore: number;
+  highValueFeaturesScore: number;
+  entityLinkingScore: number;
+  richResultEligibilityScore: number;
+  penalties: {
+    mismatchPenalty: number;
+    criticalMissingPenalty: number;
+  };
+  totalScore: number;
+}
+
+export interface SchemaRecommendation {
+  priority: RecommendationPriority;
+  category: 'missing_required' | 'missing_recommended' | 'rich_result' | 'entity_linking' | 'type_mismatch' | 'syntax_error' | 'high_value';
+  field?: string;
+  message: string;
+  example?: string;
+  impact: string;
+}
+
+export interface DetectedSchema {
+  type: string;
+  format: 'json-ld' | 'microdata' | 'rdfa';
+  isValidSyntax: boolean;
+  matchesPageType: boolean;
+  isMismatchedType: boolean;
+  properties: string[];
+  missingRequired: string[];
+  missingRecommended: string[];
+  hasEntityLinking: boolean;
+  entityLinkingDetails: {
+    hasId: boolean;
+    hasSameAs: boolean;
+    hasNestedEntities: boolean;
+  };
+  schemaScore: number;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface EnhancedSchemaAnalysis {
+  likelyPageType: PageType;
+  pageTypeConfidence: number;
+  pageTypeReasoning: string;
+  detectedSchemas: DetectedSchema[];
+  overallScore: number;
+  scoreBreakdown: SchemaScoreBreakdown;
+  recommendations: SchemaRecommendation[];
+  summary: string;
+  richResultEligibility: {
+    eligible: boolean;
+    eligibleTypes: string[];
+    missingForEligibility: string[];
+  };
+}
 
 export interface SchemaAnalysisResult {
   schema_types_found: string[];
@@ -75,8 +186,11 @@ export async function analyzeSchemaMarkup(url: string, html: string): Promise<Sc
       schema_types_found: [],
       structured_data_present: false,
       schema_errors: [`Analysis error: ${error instanceof Error ? error.message : 'Unknown error'}`],
+      schema_warnings: [],
       detailed_schemas: [],
       total_schemas_count: 0,
+      average_validation_score: 0,
+      validation_summary: 'Analysis failed due to an error',
     };
   }
 }
@@ -108,7 +222,11 @@ function analyzeJsonLdSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         format: 'json-ld',
         valid: false,
         properties: [],
-        errors: [`JSON parsing error: ${error instanceof Error ? error.message : 'Unknown error'}`]
+        errors: [`JSON parsing error: ${error instanceof Error ? error.message : 'Unknown error'}`],
+        warnings: [],
+        requiredPropertiesMissing: [],
+        validationScore: 0,
+        formatScore: 0
       });
     }
   });
@@ -429,3 +547,270 @@ function generateValidationSummary(schemas: SchemaMarkup[], averageScore: number
     return `Schema markup needs significant improvement. Multiple validation errors found`;
   }
 }
+
+export interface EnhancedSchemaAnalysisResult extends EnhancedSchemaAnalysis {}
+
+export async function performEnhancedSchemaAnalysis(
+  url: string, 
+  html: string, 
+  textContent?: string,
+  useAI: boolean = true
+): Promise<EnhancedSchemaAnalysisResult> {
+  const { detectPageType, detectPageTypeHeuristic } = await import('./pageTypeDetection');
+  const { calculateSchemaScore, generateRecommendations, generateSummary } = await import('./schemaScoring');
+  
+  const $ = cheerio.load(html);
+  
+  let pageTypeResult: PageTypeDetectionResult;
+  
+  if (useAI) {
+    try {
+      const aiResult = await detectPageType(html, url, textContent);
+      pageTypeResult = {
+        likelyPageType: aiResult.likelyPageType as PageType,
+        confidence: aiResult.confidence,
+        reasoning: aiResult.reasoning,
+        alternativeTypes: aiResult.alternativeTypes?.map((alt: any) => ({
+          type: alt.type as PageType,
+          confidence: alt.confidence
+        })),
+        signals: aiResult.signals
+      };
+    } catch (error) {
+      console.warn('AI page type detection failed, falling back to heuristics:', error);
+      const heuristicResult = detectPageTypeHeuristic(html, url);
+      pageTypeResult = {
+        likelyPageType: heuristicResult.likelyPageType as PageType,
+        confidence: heuristicResult.confidence,
+        reasoning: heuristicResult.reasoning,
+        alternativeTypes: heuristicResult.alternativeTypes?.map((alt: any) => ({
+          type: alt.type as PageType,
+          confidence: alt.confidence
+        })),
+        signals: heuristicResult.signals
+      };
+    }
+  } else {
+    const heuristicResult = detectPageTypeHeuristic(html, url);
+    pageTypeResult = {
+      likelyPageType: heuristicResult.likelyPageType as PageType,
+      confidence: heuristicResult.confidence,
+      reasoning: heuristicResult.reasoning,
+      alternativeTypes: heuristicResult.alternativeTypes?.map((alt: any) => ({
+        type: alt.type as PageType,
+        confidence: alt.confidence
+      })),
+      signals: heuristicResult.signals
+    };
+  }
+  
+  const jsonLdData = extractJsonLdData($);
+  const microdataData = extractMicrodataData($);
+  const rdfaData = extractRdfaData($);
+  
+  const allSchemaData = [...jsonLdData, ...microdataData, ...rdfaData];
+  
+  const detectedSchemas: DetectedSchema[] = [];
+  let totalScore = 0;
+  let aggregatedBreakdown: SchemaScoreBreakdown = {
+    syntaxScore: 0,
+    typeMatchScore: 0,
+    completenessScore: 0,
+    highValueFeaturesScore: 0,
+    entityLinkingScore: 0,
+    richResultEligibilityScore: 0,
+    penalties: { mismatchPenalty: 0, criticalMissingPenalty: 0 },
+    totalScore: 0
+  };
+  
+  for (const schemaItem of allSchemaData) {
+    const { score, detailedAnalysis } = calculateSchemaScore(
+      schemaItem.type,
+      schemaItem.data,
+      pageTypeResult.likelyPageType,
+      schemaItem.isValidSyntax
+    );
+    
+    detailedAnalysis.format = schemaItem.format;
+    detectedSchemas.push(detailedAnalysis);
+    
+    aggregatedBreakdown.syntaxScore += score.syntaxScore;
+    aggregatedBreakdown.typeMatchScore += score.typeMatchScore;
+    aggregatedBreakdown.completenessScore += score.completenessScore;
+    aggregatedBreakdown.highValueFeaturesScore += score.highValueFeaturesScore;
+    aggregatedBreakdown.entityLinkingScore += score.entityLinkingScore;
+    aggregatedBreakdown.richResultEligibilityScore += score.richResultEligibilityScore;
+    aggregatedBreakdown.penalties.mismatchPenalty += score.penalties.mismatchPenalty;
+    aggregatedBreakdown.penalties.criticalMissingPenalty += score.penalties.criticalMissingPenalty;
+    totalScore += score.totalScore;
+  }
+  
+  if (detectedSchemas.length > 0) {
+    const count = detectedSchemas.length;
+    aggregatedBreakdown.syntaxScore = Math.round(aggregatedBreakdown.syntaxScore / count);
+    aggregatedBreakdown.typeMatchScore = Math.round(aggregatedBreakdown.typeMatchScore / count);
+    aggregatedBreakdown.completenessScore = Math.round(aggregatedBreakdown.completenessScore / count);
+    aggregatedBreakdown.highValueFeaturesScore = Math.round(aggregatedBreakdown.highValueFeaturesScore / count);
+    aggregatedBreakdown.entityLinkingScore = Math.round(aggregatedBreakdown.entityLinkingScore / count);
+    aggregatedBreakdown.richResultEligibilityScore = Math.round(aggregatedBreakdown.richResultEligibilityScore / count);
+    aggregatedBreakdown.penalties.mismatchPenalty = Math.round(aggregatedBreakdown.penalties.mismatchPenalty / count);
+    aggregatedBreakdown.penalties.criticalMissingPenalty = Math.round(aggregatedBreakdown.penalties.criticalMissingPenalty / count);
+    aggregatedBreakdown.totalScore = Math.round(totalScore / count);
+  }
+  
+  const recommendations = generateRecommendations(detectedSchemas, pageTypeResult.likelyPageType);
+  
+  const eligibleTypes = detectedSchemas
+    .filter(s => s.isValidSyntax && !s.isMismatchedType && s.missingRequired.length === 0)
+    .map(s => s.type);
+  
+  const allMissingForEligibility: string[] = [];
+  for (const schema of detectedSchemas) {
+    if (schema.missingRequired.length > 0) {
+      allMissingForEligibility.push(...schema.missingRequired.map(f => `${schema.type}.${f}`));
+    }
+  }
+  
+  const summary = generateSummary(
+    aggregatedBreakdown.totalScore,
+    detectedSchemas,
+    pageTypeResult.likelyPageType,
+    recommendations
+  );
+  
+  return {
+    likelyPageType: pageTypeResult.likelyPageType,
+    pageTypeConfidence: pageTypeResult.confidence,
+    pageTypeReasoning: pageTypeResult.reasoning,
+    detectedSchemas,
+    overallScore: aggregatedBreakdown.totalScore,
+    scoreBreakdown: aggregatedBreakdown,
+    recommendations,
+    summary,
+    richResultEligibility: {
+      eligible: eligibleTypes.length > 0,
+      eligibleTypes,
+      missingForEligibility: allMissingForEligibility
+    }
+  };
+}
+
+interface ExtractedSchemaData {
+  type: string;
+  format: 'json-ld' | 'microdata' | 'rdfa';
+  data: any;
+  isValidSyntax: boolean;
+}
+
+function extractJsonLdData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
+  const results: ExtractedSchemaData[] = [];
+  const jsonLdScripts = $('script[type="application/ld+json"]');
+  
+  jsonLdScripts.each((_, script) => {
+    try {
+      const scriptContent = $(script).html() || '{}';
+      const parsedData = JSON.parse(scriptContent);
+      
+      const dataArray = Array.isArray(parsedData) ? parsedData : [parsedData];
+      
+      for (const data of dataArray) {
+        if (data['@graph']) {
+          for (const item of data['@graph']) {
+            if (item['@type']) {
+              const type = Array.isArray(item['@type']) ? item['@type'][0] : item['@type'];
+              results.push({
+                type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
+                format: 'json-ld',
+                data: item,
+                isValidSyntax: true
+              });
+            }
+          }
+        } else if (data['@type']) {
+          const type = Array.isArray(data['@type']) ? data['@type'][0] : data['@type'];
+          results.push({
+            type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
+            format: 'json-ld',
+            data: data,
+            isValidSyntax: true
+          });
+        }
+      }
+    } catch (error) {
+      results.push({
+        type: 'Unknown',
+        format: 'json-ld',
+        data: {},
+        isValidSyntax: false
+      });
+    }
+  });
+  
+  return results;
+}
+
+function extractMicrodataData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
+  const results: ExtractedSchemaData[] = [];
+  const itemscopeElements = $('[itemscope]');
+  
+  itemscopeElements.each((_, element) => {
+    const $element = $(element);
+    const itemtype = $element.attr('itemtype');
+    
+    if (itemtype) {
+      const type = itemtype.split('/').pop() || itemtype;
+      const data: any = { '@type': type };
+      
+      $element.find('[itemprop]').each((_, prop) => {
+        const $prop = $(prop);
+        const propName = $prop.attr('itemprop');
+        if (propName) {
+          data[propName] = $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
+        }
+      });
+      
+      results.push({
+        type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
+        format: 'microdata',
+        data,
+        isValidSyntax: true
+      });
+    }
+  });
+  
+  return results;
+}
+
+function extractRdfaData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
+  const results: ExtractedSchemaData[] = [];
+  const typeofElements = $('[typeof]');
+  
+  typeofElements.each((_, element) => {
+    const $element = $(element);
+    const typeofAttr = $element.attr('typeof');
+    
+    if (typeofAttr) {
+      const type = typeofAttr.split(':').pop() || typeofAttr;
+      const data: any = { '@type': type };
+      
+      $element.find('[property]').each((_, prop) => {
+        const $prop = $(prop);
+        const propName = $prop.attr('property');
+        if (propName) {
+          data[propName] = $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
+        }
+      });
+      
+      results.push({
+        type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
+        format: 'rdfa',
+        data,
+        isValidSyntax: true
+      });
+    }
+  });
+  
+  return results;
+}
+
+export { PageType, PageTypeDetectionResult, DetectedSchema, SchemaScoreBreakdown, SchemaRecommendation };

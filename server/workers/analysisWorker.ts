@@ -471,10 +471,7 @@ export async function removeCSSFromHTML(html: string): Promise<string> {
   try {
     const cheerio = await import("cheerio");
     const $ = cheerio.load(html, {
-      // Optimize cheerio loading for performance
       xmlMode: false,
-      decodeEntities: false,
-      lowerCaseAttributeNames: false,
     });
 
     // Remove style and link elements first (most efficient)
