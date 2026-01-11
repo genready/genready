@@ -2111,18 +2111,14 @@ async function processAnalysisJob(jobId: string) {
       contentLastUpdatedDate,
     });
 
-    // Stage 2: AI Analysis
+    // Stage 2: AI Analysis - DISABLED for performance testing
+    // The Main AI Analysis (getAiAnalysis) has been disabled to measure performance impact.
+    // This stage was taking significant time and we want to see how reports work without it.
+    console.log("Main AI Analysis DISABLED - skipping getAiAnalysis call");
+    const llmData = null; // Set to null instead of calling getAiAnalysis
+    // stages["Main AI Analysis"] = 0; // Commented out since we're not running it
 
-    // Use the already extracted text from Readability for AI analysis
-    // No need to fetch HTML again or do regex-based extraction
-    console.log("Using Readability-extracted text for AI analysis...");
-    const startAiAnalysis = Date.now();
-    const textContentForAI = extractedText.substring(0, 50000); // Apply the same limit for consistency
-
-    const llmData = await getAiAnalysis(textContentForAI, report.url);
-    stages["Main AI Analysis"] = Date.now() - startAiAnalysis;
-
-    // Calculate final scores based on both analyses
+    // Calculate final scores based on deterministic analysis only (no llmData)
     const startScoring = Date.now();
     const finalScores = calculateFinalScores(deterministicData, llmData);
     stages["Score Calculation"] = Date.now() - startScoring;
@@ -2188,10 +2184,14 @@ async function processAnalysisJob(jobId: string) {
 }
 
 function calculateFinalScores(deterministicData: any, llmData: any) {
-  // Calculate weighted scores based on AI analysis and crawlability
-  // Content score from LLM is on a 0-10 scale, convert to 0-100
-  const contentScore = (llmData.llm_helpful_content_assessment.score || 0) * 10;
-  const eeatScore = llmData.llm_eeat_assessment.overall_score;
+  // Calculate weighted scores based on deterministic analysis
+  // When llmData is null/disabled, we use deterministic-only scoring
+  
+  // Content score from LLM (if available) or default to 0
+  const contentScore = llmData?.llm_helpful_content_assessment?.score 
+    ? llmData.llm_helpful_content_assessment.score * 10 
+    : 0;
+  const eeatScore = llmData?.llm_eeat_assessment?.overall_score || 0;
 
   // Crawlability score is already 0-100
   const crawlabilityScore =
@@ -2218,8 +2218,20 @@ function calculateFinalScores(deterministicData: any, llmData: any) {
 
   let overallScore;
 
-  // If HTTPS is explicitly not implemented OR LLMs are explicitly blocked, significantly reduce the score
-  if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
+  // When llmData is disabled, use only readability and crawlability for scoring
+  if (!llmData) {
+    // Without AI content analysis, weight readability and crawlability more heavily
+    // Readability 60%, Crawlability 40%
+    const baseScore = readabilityScore * 0.6 + crawlabilityScore * 0.4;
+    
+    // Still apply penalty if LLMs are blocked
+    if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
+      overallScore = Math.round(baseScore * 0.3); // Apply 70% penalty
+    } else {
+      overallScore = Math.round(baseScore);
+    }
+  } else if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
+    // If HTTPS is explicitly not implemented OR LLMs are explicitly blocked, significantly reduce the score
     // Apply heavy penalty - reduce total score by 70%
     const baseScore =
       contentScore * 0.75 + readabilityScore * 0.15 + crawlabilityScore * 0.1;
