@@ -1,6 +1,5 @@
 import { storage } from "../storage";
 import { performDeterministicAnalysis } from "../services/analysisService";
-import { getAiAnalysis } from "../services/llmService";
 import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
 import TurndownService from "turndown";
@@ -2111,12 +2110,8 @@ async function processAnalysisJob(jobId: string) {
       contentLastUpdatedDate,
     });
 
-    // Stage 2: AI Analysis - DISABLED for performance testing
-    // The Main AI Analysis (getAiAnalysis) has been disabled to measure performance impact.
-    // This stage was taking significant time and we want to see how reports work without it.
-    console.log("Main AI Analysis DISABLED - skipping getAiAnalysis call");
-    const llmData = null; // Set to null instead of calling getAiAnalysis
-    // stages["Main AI Analysis"] = 0; // Commented out since we're not running it
+    // Stage 2: AI Analysis - DISABLED (using deterministic-only scoring)
+    const llmData = null;
 
     // Calculate final scores based on deterministic analysis only (no llmData)
     const startScoring = Date.now();
