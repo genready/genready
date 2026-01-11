@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { analyzeSchemaMarkup } from './schemaService';
+import { analyzeSchemaMarkup, performEnhancedSchemaAnalysis, EnhancedSchemaAnalysis } from './schemaService';
 import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis';
 import { fetchAuthorityScoresWithFallback, AuthorityScores } from './authorityService';
 import { extractReadableContent, cleanTextContent } from '../workers/analysisWorker';
@@ -58,6 +58,7 @@ export interface DeterministicAnalysisResult {
     detailed_schemas: any[];
     total_schemas_count: number;
   };
+  enhanced_schema_analysis?: EnhancedSchemaAnalysis;
   authoritativeness_signals: {
     author_bio_present: boolean;
     contact_info_present: boolean;
@@ -143,8 +144,17 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
       },
     };
     
-    // Schema analysis (enhanced)
+    // Schema analysis (basic + enhanced)
     const schemaAnalysis = await analyzeSchemaMarkup(url, html);
+    
+    // Enhanced schema analysis with AI-powered page type detection and scoring
+    let enhancedSchemaAnalysis: EnhancedSchemaAnalysis | undefined;
+    try {
+      enhancedSchemaAnalysis = await performEnhancedSchemaAnalysis(url, html, textContent, true);
+      console.log(`Enhanced schema analysis completed: page type "${enhancedSchemaAnalysis.likelyPageType}" with score ${enhancedSchemaAnalysis.overallScore}/100`);
+    } catch (error) {
+      console.warn('Enhanced schema analysis failed, continuing with basic analysis:', error);
+    }
     
     // Authoritativeness signals
     const authoritySignals = {
@@ -185,6 +195,7 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
       readability_metrics: readabilityMetrics,
       structural_analysis: structuralAnalysis,
       schema_analysis: schemaAnalysis,
+      enhanced_schema_analysis: enhancedSchemaAnalysis,
       authoritativeness_signals: authoritySignals,
       helpful_content_signals: contentSignals,
       crawlability_analysis: crawlabilityAnalysis,

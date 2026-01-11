@@ -22,6 +22,7 @@ import {
 import type { AnalysisReport } from "@shared/schema";
 import { CrawlabilityAnalysis } from "./crawlability-analysis";
 import { CompactToneAnalysis } from "./compact-tone-analysis";
+import { EnhancedSchemaAnalysis } from "./enhanced-schema-analysis";
 import { calculateReadabilityScore, calculateToneAudienceAlignment } from "@/lib/scoring";
 
 // Helper functions for interpreting readability scores
@@ -517,6 +518,11 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         </Card>
 
       </div>
+      {/* Enhanced Schema Analysis */}
+      {deterministicData?.enhanced_schema_analysis && (
+        <EnhancedSchemaAnalysis data={deterministicData.enhanced_schema_analysis} />
+      )}
+
       {/* Crawlability Analysis */}
       {deterministicData?.crawlability_analysis && (
         <CrawlabilityAnalysis data={deterministicData.crawlability_analysis} />
