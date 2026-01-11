@@ -525,7 +525,10 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
 
       {/* Crawlability Analysis */}
       {deterministicData?.crawlability_analysis && (
-        <CrawlabilityAnalysis data={deterministicData.crawlability_analysis} />
+        <CrawlabilityAnalysis 
+          data={deterministicData.crawlability_analysis} 
+          pageType={deterministicData?.enhanced_schema_analysis?.likelyPageType}
+        />
       )}
     </div>
   );

@@ -3,7 +3,10 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/status-badge";
 import { Shield, FileText, Map, Code2, CheckCircle, AlertTriangle, XCircle, Brain } from "lucide-react";
-import { SchemaRecommendationDisplay } from "./schema-recommendation-display";
+import { 
+  getSimplifiedAnalysis, 
+  type DetectedSchema 
+} from "@/lib/schema-utils";
 
 interface AnalysisResult {
   status: 'Pass' | 'Warn' | 'Fail';
@@ -43,6 +46,7 @@ interface CrawlabilityReport {
 
 interface CrawlabilityAnalysisProps {
   data: CrawlabilityReport;
+  pageType?: string;
 }
 
 function getStatusIcon(status: 'Pass' | 'Warn' | 'Fail') {
@@ -57,7 +61,72 @@ function getStatusIcon(status: 'Pass' | 'Warn' | 'Fail') {
 }
 
 
-export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
+function SimplifiedSchemaSection({ 
+  detectedSchemas, 
+  pageType 
+}: { 
+  detectedSchemas: DetectedSchema[]; 
+  pageType: string;
+}) {
+  const { healthCheck, heroEntity, gapCheck } = getSimplifiedAnalysis(detectedSchemas, pageType);
+  const IconComponent = heroEntity?.icon || Code2;
+
+  return (
+    <div className="p-4 border border-slate-200 rounded-lg space-y-3">
+      <div className="flex items-center gap-2 mb-2">
+        <Code2 className="w-4 h-4 text-slate-500" />
+        <span className="font-medium text-slate-900">Schema Health Check</span>
+      </div>
+
+      <div className={`flex items-center gap-3 p-3 rounded-lg ${healthCheck.bgColor} border ${healthCheck.borderColor}`}>
+        <span className="text-2xl">{healthCheck.emoji}</span>
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-0.5">
+            {healthCheck.status === 'critical' && (
+              <Badge variant="destructive" className="text-xs">Critical Error</Badge>
+            )}
+            {healthCheck.status === 'needs-work' && (
+              <Badge className="bg-amber-500 hover:bg-amber-600 text-xs">Needs Work</Badge>
+            )}
+            {healthCheck.status === 'healthy' && (
+              <Badge className="bg-emerald-500 hover:bg-emerald-600 text-xs">Healthy</Badge>
+            )}
+          </div>
+          <p className={`text-sm font-medium ${healthCheck.color}`}>{healthCheck.statusText}</p>
+        </div>
+      </div>
+
+      {heroEntity && (
+        <div className={`flex items-center gap-3 p-3 rounded-lg ${heroEntity.found ? 'bg-blue-50/50 border-primary/20' : 'bg-slate-50 border-slate-200'} border`}>
+          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${heroEntity.found ? 'bg-primary/10' : 'bg-slate-100'}`}>
+            <IconComponent className={`w-5 h-5 ${heroEntity.found ? 'text-primary' : 'text-slate-400'}`} />
+          </div>
+          <div className="flex-1">
+            <p className="text-xs text-slate-500">Main Entity</p>
+            <p className="text-sm font-semibold text-slate-900">{heroEntity.displayName}</p>
+            <p className={`text-xs ${heroEntity.found ? 'text-emerald-600' : 'text-amber-600'}`}>
+              {heroEntity.statusText}
+            </p>
+          </div>
+          {heroEntity.found ? (
+            <CheckCircle className="w-5 h-5 text-emerald-500" />
+          ) : (
+            <AlertTriangle className="w-5 h-5 text-amber-500" />
+          )}
+        </div>
+      )}
+
+      <div className={`flex items-center gap-2 p-3 rounded-lg ${gapCheck.matches ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'} border`}>
+        <span className="text-lg">{gapCheck.icon}</span>
+        <p className={`text-sm font-medium ${gapCheck.matches ? 'text-emerald-700' : 'text-red-700'}`}>
+          {gapCheck.message}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function CrawlabilityAnalysis({ data, pageType = 'Unknown' }: CrawlabilityAnalysisProps) {
   const report = data; // Alias for easier access, matching the change snippet
 
   return (
@@ -186,45 +255,11 @@ export function CrawlabilityAnalysis({ data }: CrawlabilityAnalysisProps) {
             </div>
           </div>
 
-          {/* Schema Analysis */}
-          <div className="flex items-start space-x-3 p-4 border border-slate-200 rounded-lg">
-            <div className="flex-shrink-0 mt-0.5">
-              {getStatusIcon(report.schemaAnalysis.status)}
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center space-x-2 mb-1">
-                <Code2 className="w-4 h-4 text-slate-500" />
-                <span className="font-medium text-slate-900">Schema Markup</span>
-                <StatusBadge status={report.schemaAnalysis.status} />
-              </div>
-              <p className="text-sm text-slate-600 mb-2">{report.schemaAnalysis.message}</p>
-
-              {report.schemaAnalysis.detectedSchemas.length > 0 && (
-                <div className="mb-2">
-                  <p className="text-xs text-slate-500 mb-1">Detected Schema Types:</p>
-                  <div className="flex flex-wrap gap-1">
-                    {report.schemaAnalysis.detectedSchemas.map((schema: any, index: number) => (
-                      <div key={index} className="flex items-center gap-1">
-                        <Badge
-                          variant={schema.isValid ? "secondary" : "destructive"}
-                          className="text-xs"
-                        >
-                          {schema.type} {!schema.isValid && '(Invalid)'}
-                        </Badge>
-                        <span className="text-xs text-slate-500 italic">
-                          ({schema.format || 'unknown'})
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {report.schemaAnalysis.recommendation && (
-                <SchemaRecommendationDisplay recommendation={report.schemaAnalysis.recommendation} />
-              )}
-            </div>
-          </div>
+          {/* Schema Analysis - Simplified */}
+          <SimplifiedSchemaSection 
+            detectedSchemas={report.schemaAnalysis.detectedSchemas as DetectedSchema[]}
+            pageType={pageType}
+          />
         </div>
       </CardContent>
     </Card>
