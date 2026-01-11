@@ -299,7 +299,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
           >
             <div className="flex items-center justify-center gap-2 text-sm text-slate-500">
               <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-              <span>This usually takes 15-30 seconds</span>
+              <span>This usually takes up to 30 seconds</span>
             </div>
           </motion.div>
         </CardContent>
