@@ -77,9 +77,16 @@ function SimplifiedSchemaSection({
 
   return (
     <div className="p-4 border border-slate-200 rounded-lg space-y-3">
-      <div className="flex items-center gap-2 mb-2">
-        <Code2 className="w-4 h-4 text-slate-500" />
-        <span className="font-medium text-slate-900">Schema Health Check</span>
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2">
+          <Code2 className="w-4 h-4 text-slate-500" />
+          <span className="font-medium text-slate-900">Schema Health Check</span>
+        </div>
+        {pageType && pageType !== 'Unknown' && (
+          <Badge variant="outline" className="text-xs text-slate-600 border-slate-300">
+            Page Type: {pageType}
+          </Badge>
+        )}
       </div>
 
       <div className={`flex items-center gap-3 p-3 rounded-lg ${healthCheck.bgColor} border ${healthCheck.borderColor}`}>
