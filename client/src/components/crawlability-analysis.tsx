@@ -68,8 +68,12 @@ function SimplifiedSchemaSection({
   detectedSchemas: DetectedSchema[]; 
   pageType: string;
 }) {
-  const { healthCheck, heroEntity, gapCheck } = getSimplifiedAnalysis(detectedSchemas, pageType);
+  const { healthCheck, heroEntity, gapCheck, secondarySchemas, nestedCounts, keyProperties } = getSimplifiedAnalysis(detectedSchemas, pageType);
   const IconComponent = heroEntity?.icon || Code2;
+  
+  const hasNestedData = nestedCounts.ratings > 0 || nestedCounts.offers > 0 || nestedCounts.reviews > 0;
+  const hasSecondary = secondarySchemas.length > 0;
+  const hasKeyProps = keyProperties && keyProperties.properties.length > 0;
 
   return (
     <div className="p-4 border border-slate-200 rounded-lg space-y-3">
@@ -91,6 +95,26 @@ function SimplifiedSchemaSection({
             {healthCheck.status === 'healthy' && (
               <Badge className="bg-emerald-500 hover:bg-emerald-600 text-xs">Healthy</Badge>
             )}
+            {keyProperties?.isValid === true && !keyProperties.hasErrors && (
+              <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-300">
+                <CheckCircle className="w-3 h-3 mr-1" /> Valid
+              </Badge>
+            )}
+            {keyProperties?.isValid === false && (
+              <Badge variant="outline" className="text-xs text-red-600 border-red-300">
+                <XCircle className="w-3 h-3 mr-1" /> Invalid
+              </Badge>
+            )}
+            {keyProperties?.hasErrors && keyProperties.isValid !== false && (
+              <Badge variant="outline" className="text-xs text-red-600 border-red-300">
+                {keyProperties.errorCount} Error{keyProperties.errorCount > 1 ? 's' : ''}
+              </Badge>
+            )}
+            {keyProperties?.hasWarnings && (
+              <Badge variant="outline" className="text-xs text-amber-600 border-amber-300">
+                {keyProperties.warningCount} Warning{keyProperties.warningCount > 1 ? 's' : ''}
+              </Badge>
+            )}
           </div>
           <p className={`text-sm font-medium ${healthCheck.color}`}>{healthCheck.statusText}</p>
         </div>
@@ -103,16 +127,41 @@ function SimplifiedSchemaSection({
           </div>
           <div className="flex-1">
             <p className="text-xs text-slate-500">Main Entity</p>
-            <p className="text-sm font-semibold text-slate-900">{heroEntity.displayName}</p>
+            <p className="text-sm font-semibold text-slate-900">
+              {heroEntity.displayName}
+              {hasNestedData && (
+                <span className="text-xs font-normal text-slate-500 ml-2">
+                  {nestedCounts.reviews > 0 && `${nestedCounts.reviews} Review${nestedCounts.reviews > 1 ? 's' : ''}`}
+                  {nestedCounts.reviews > 0 && nestedCounts.ratings > 0 && ', '}
+                  {nestedCounts.ratings > 0 && `${nestedCounts.ratings} Rating${nestedCounts.ratings > 1 ? 's' : ''}`}
+                  {(nestedCounts.reviews > 0 || nestedCounts.ratings > 0) && nestedCounts.offers > 0 && ', '}
+                  {nestedCounts.offers > 0 && `${nestedCounts.offers} Offer${nestedCounts.offers > 1 ? 's' : ''}`}
+                </span>
+              )}
+            </p>
             <p className={`text-xs ${heroEntity.found ? 'text-emerald-600' : 'text-amber-600'}`}>
               {heroEntity.statusText}
             </p>
+            {hasKeyProps && (
+              <p className="text-xs text-slate-400 mt-1">
+                Properties: {keyProperties.properties.join(', ')}
+              </p>
+            )}
           </div>
           {heroEntity.found ? (
             <CheckCircle className="w-5 h-5 text-emerald-500" />
           ) : (
             <AlertTriangle className="w-5 h-5 text-amber-500" />
           )}
+        </div>
+      )}
+
+      {hasSecondary && (
+        <div className="flex items-center gap-2 text-xs text-slate-500 px-1">
+          <span>+{secondarySchemas.length} more:</span>
+          <span className="text-slate-600">
+            {secondarySchemas.map(s => s.displayName).join(', ')}
+          </span>
         </div>
       )}
 

@@ -152,11 +152,34 @@ export interface GapCheck {
   icon: string;
 }
 
+export interface SecondarySchema {
+  type: string;
+  displayName: string;
+}
+
+export interface NestedCounts {
+  ratings: number;
+  offers: number;
+  reviews: number;
+}
+
+export interface KeyProperties {
+  properties: string[];
+  isValid: boolean | undefined;
+  hasWarnings: boolean;
+  hasErrors: boolean;
+  errorCount: number;
+  warningCount: number;
+}
+
 export interface SimplifiedAnalysis {
   healthCheck: HealthCheck;
   heroEntity: HeroEntity | null;
   gapCheck: GapCheck;
   filteredSchemas: DetectedSchema[];
+  secondarySchemas: SecondarySchema[];
+  nestedCounts: NestedCounts;
+  keyProperties: KeyProperties | null;
 }
 
 export function isJunkSchema(schemaType: string, pageType: string): boolean {
@@ -382,11 +405,45 @@ export function getSimplifiedAnalysis(
   const healthCheck = calculateHealthCheck(filteredSchemas, heroEntity, pageType);
   const gapCheck = calculateGapCheck(pageType, heroEntity);
   
+  // Calculate nested counts from consolidated data or raw schemas
+  const consolidated = heroEntity?.schema?.consolidatedNested;
+  const nestedCounts: NestedCounts = {
+    ratings: consolidated?.ratings ?? 0,
+    offers: consolidated?.offers ?? 0,
+    reviews: consolidated?.reviews ?? 0
+  };
+  
+  // Get secondary schemas (filtered, excluding hero)
+  const secondarySchemas: SecondarySchema[] = filteredSchemas
+    .filter(s => s.type !== heroEntity?.type)
+    .slice(0, 3) // Limit to 3
+    .map(s => ({
+      type: s.type || 'Unknown',
+      displayName: SCHEMA_DISPLAY_NAMES[s.type || ''] || s.type || 'Unknown'
+    }));
+  
+  // Extract key properties from hero entity
+  let keyProperties: KeyProperties | null = null;
+  if (heroEntity?.schema) {
+    const schema = heroEntity.schema;
+    keyProperties = {
+      properties: schema.properties?.slice(0, 5) || [],
+      isValid: schema.isValidSyntax,
+      hasWarnings: (schema.warnings?.length || 0) > 0,
+      hasErrors: (schema.errors?.length || 0) > 0,
+      errorCount: schema.errors?.length || 0,
+      warningCount: schema.warnings?.length || 0
+    };
+  }
+  
   return {
     healthCheck,
     heroEntity,
     gapCheck,
-    filteredSchemas
+    filteredSchemas,
+    secondarySchemas,
+    nestedCounts,
+    keyProperties
   };
 }
 
