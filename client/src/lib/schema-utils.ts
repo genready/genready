@@ -361,10 +361,12 @@ export function calculateGapCheck(
   
   const expectedSchemas = getExpectedSchemaForPageType(pageType);
   
+  const pageTypeName = pageType !== 'Unknown' ? pageType : 'this';
+  
   if (heroEntity.found && expectedSchemas.includes(heroEntity.type)) {
     return {
       matches: true,
-      message: 'Schema matches Page Content.',
+      message: `Schema matches ${pageTypeName} page content.`,
       icon: '✅'
     };
   }
@@ -373,15 +375,12 @@ export function calculateGapCheck(
     const expectedName = SCHEMA_DISPLAY_NAMES[expectedSchemas[0]] || expectedSchemas[0];
     return {
       matches: false,
-      message: `Mismatch: This looks like a ${expectedName} page, but you are missing ${expectedName} schema.`,
+      message: `Mismatch: This looks like a ${expectedName} page, but ${expectedName} schema is missing.`,
       icon: '❌'
     };
   }
   
   if (heroEntity.found && !expectedSchemas.includes(heroEntity.type)) {
-    const expectedName = expectedSchemas.length > 0 
-      ? (SCHEMA_DISPLAY_NAMES[expectedSchemas[0]] || expectedSchemas[0])
-      : 'relevant';
     return {
       matches: false,
       message: `Mismatch: Page detected as ${pageType}, but schema is for ${heroEntity.displayName}.`,
@@ -391,7 +390,7 @@ export function calculateGapCheck(
   
   return {
     matches: true,
-    message: 'Schema matches Page Content.',
+    message: heroEntity.found ? `Schema matches ${pageTypeName} page content.` : 'No schema issues detected.',
     icon: '✅'
   };
 }
