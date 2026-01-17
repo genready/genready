@@ -128,9 +128,13 @@ function SimplifiedSchemaSection({
         )}
         
         {gapCheck && (
-          <p className={`text-sm mt-3 ${gapCheck.matches ? 'text-emerald-600' : 'text-amber-600'}`}>
-            {gapCheck.icon} {gapCheck.message}
-          </p>
+          <div className="mt-3 p-3 bg-slate-50 rounded-lg">
+            <div className="flex items-center gap-2 mb-1">
+              <FileText className="w-4 h-4 text-slate-500" />
+              <span className="text-xs text-slate-500">Page Type Match</span>
+            </div>
+            <p className="text-sm font-medium text-slate-900">{gapCheck.message}</p>
+          </div>
         )}
       </div>
     </div>
