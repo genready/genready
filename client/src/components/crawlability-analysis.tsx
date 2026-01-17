@@ -68,108 +68,70 @@ function SimplifiedSchemaSection({
   detectedSchemas: DetectedSchema[]; 
   pageType: string;
 }) {
-  const { healthCheck, heroEntity, gapCheck, secondarySchemas, nestedCounts, keyProperties } = getSimplifiedAnalysis(detectedSchemas, pageType);
+  const { healthCheck, heroEntity, gapCheck, secondarySchemas, nestedCounts } = getSimplifiedAnalysis(detectedSchemas, pageType);
   const IconComponent = heroEntity?.icon || Code2;
   
   const hasNestedData = nestedCounts.ratings > 0 || nestedCounts.offers > 0 || nestedCounts.reviews > 0;
   const hasSecondary = secondarySchemas.length > 0;
-  const hasKeyProps = keyProperties && keyProperties.properties.length > 0;
+  
+  const getStatusBadge = () => {
+    if (healthCheck.status === 'critical') {
+      return <StatusBadge status="Fail" />;
+    }
+    if (healthCheck.status === 'needs-work') {
+      return <StatusBadge status="Warn" />;
+    }
+    return <StatusBadge status="Pass" />;
+  };
 
   return (
-    <div className="p-4 border border-slate-200 rounded-lg space-y-3">
-      <div className="flex items-center gap-2 mb-2">
-        <Code2 className="w-4 h-4 text-slate-500" />
-        <span className="font-medium text-slate-900">Schema Health Check</span>
+    <div className="flex items-start space-x-3 p-4 border border-slate-200 rounded-lg">
+      <div className="flex-shrink-0 mt-0.5">
+        {healthCheck.status === 'healthy' && <CheckCircle className="w-5 h-5 text-emerald-600" />}
+        {healthCheck.status === 'needs-work' && <AlertTriangle className="w-5 h-5 text-amber-600" />}
+        {healthCheck.status === 'critical' && <XCircle className="w-5 h-5 text-red-600" />}
       </div>
-
-      <div className={`flex items-center gap-3 p-3 rounded-lg ${healthCheck.bgColor} border ${healthCheck.borderColor}`}>
-        <span className="text-2xl">{healthCheck.emoji}</span>
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-0.5">
-            {healthCheck.status === 'critical' && (
-              <Badge variant="destructive" className="text-xs">Critical Error</Badge>
-            )}
-            {healthCheck.status === 'needs-work' && (
-              <Badge className="bg-amber-500 hover:bg-amber-600 text-xs">Needs Work</Badge>
-            )}
-            {healthCheck.status === 'healthy' && (
-              <Badge className="bg-emerald-500 hover:bg-emerald-600 text-xs">Healthy</Badge>
-            )}
-            {keyProperties?.isValid === true && !keyProperties.hasErrors && (
-              <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-300">
-                <CheckCircle className="w-3 h-3 mr-1" /> Valid
-              </Badge>
-            )}
-            {keyProperties?.isValid === false && (
-              <Badge variant="outline" className="text-xs text-red-600 border-red-300">
-                <XCircle className="w-3 h-3 mr-1" /> Invalid
-              </Badge>
-            )}
-            {keyProperties?.hasErrors && keyProperties.isValid !== false && (
-              <Badge variant="outline" className="text-xs text-red-600 border-red-300">
-                {keyProperties.errorCount} Error{keyProperties.errorCount > 1 ? 's' : ''}
-              </Badge>
-            )}
-            {keyProperties?.hasWarnings && (
-              <Badge variant="outline" className="text-xs text-amber-600 border-amber-300">
-                {keyProperties.warningCount} Warning{keyProperties.warningCount > 1 ? 's' : ''}
-              </Badge>
-            )}
-          </div>
-          <p className={`text-sm font-medium ${healthCheck.color}`}>{healthCheck.statusText}</p>
+      <div className="flex-1">
+        <div className="flex items-center gap-2 mb-1">
+          <Code2 className="w-4 h-4 text-slate-500" />
+          <span className="font-medium text-slate-900">Schema Health Check</span>
+          {getStatusBadge()}
         </div>
-      </div>
-
-      {heroEntity && (
-        <div className={`flex items-center gap-3 p-3 rounded-lg ${heroEntity.found ? 'bg-blue-50/50 border-primary/20' : 'bg-slate-50 border-slate-200'} border`}>
-          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${heroEntity.found ? 'bg-primary/10' : 'bg-slate-100'}`}>
-            <IconComponent className={`w-5 h-5 ${heroEntity.found ? 'text-primary' : 'text-slate-400'}`} />
-          </div>
-          <div className="flex-1">
-            <p className="text-xs text-slate-500">Main Entity</p>
-            <p className="text-sm font-semibold text-slate-900">
+        <p className="text-sm text-slate-600 mb-2">{healthCheck.statusText}</p>
+        
+        {heroEntity && (
+          <div className="mt-3 p-3 bg-slate-50 rounded-lg">
+            <div className="flex items-center gap-2 mb-1">
+              <IconComponent className="w-4 h-4 text-slate-500" />
+              <span className="text-xs text-slate-500">Main Entity</span>
+            </div>
+            <p className="text-sm font-medium text-slate-900">
               {heroEntity.displayName}
               {hasNestedData && (
                 <span className="text-xs font-normal text-slate-500 ml-2">
-                  {nestedCounts.reviews > 0 && `${nestedCounts.reviews} Review${nestedCounts.reviews > 1 ? 's' : ''}`}
-                  {nestedCounts.reviews > 0 && nestedCounts.ratings > 0 && ', '}
-                  {nestedCounts.ratings > 0 && `${nestedCounts.ratings} Rating${nestedCounts.ratings > 1 ? 's' : ''}`}
-                  {(nestedCounts.reviews > 0 || nestedCounts.ratings > 0) && nestedCounts.offers > 0 && ', '}
-                  {nestedCounts.offers > 0 && `${nestedCounts.offers} Offer${nestedCounts.offers > 1 ? 's' : ''}`}
+                  ({[
+                    nestedCounts.reviews > 0 && `${nestedCounts.reviews} Review${nestedCounts.reviews > 1 ? 's' : ''}`,
+                    nestedCounts.ratings > 0 && `${nestedCounts.ratings} Rating${nestedCounts.ratings > 1 ? 's' : ''}`,
+                    nestedCounts.offers > 0 && `${nestedCounts.offers} Offer${nestedCounts.offers > 1 ? 's' : ''}`
+                  ].filter(Boolean).join(', ')})
                 </span>
               )}
             </p>
-            <p className={`text-xs ${heroEntity.found ? 'text-emerald-600' : 'text-amber-600'}`}>
-              {heroEntity.statusText}
-            </p>
-            {hasKeyProps && (
-              <p className="text-xs text-slate-400 mt-1">
-                Properties: {keyProperties.properties.join(', ')}
-              </p>
-            )}
+            <p className="text-xs text-slate-500 mt-0.5">{heroEntity.statusText}</p>
           </div>
-          {heroEntity.found ? (
-            <CheckCircle className="w-5 h-5 text-emerald-500" />
-          ) : (
-            <AlertTriangle className="w-5 h-5 text-amber-500" />
-          )}
-        </div>
-      )}
-
-      {hasSecondary && (
-        <div className="flex items-center gap-2 text-xs text-slate-500 px-1">
-          <span>+{secondarySchemas.length} more:</span>
-          <span className="text-slate-600">
-            {secondarySchemas.map(s => s.displayName).join(', ')}
-          </span>
-        </div>
-      )}
-
-      <div className={`flex items-center gap-2 p-3 rounded-lg ${gapCheck.matches ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'} border`}>
-        <span className="text-lg">{gapCheck.icon}</span>
-        <p className={`text-sm font-medium ${gapCheck.matches ? 'text-emerald-700' : 'text-red-700'}`}>
-          {gapCheck.message}
-        </p>
+        )}
+        
+        {hasSecondary && (
+          <p className="text-xs text-slate-500 mt-2">
+            +{secondarySchemas.length} more: {secondarySchemas.map(s => s.displayName).join(', ')}
+          </p>
+        )}
+        
+        {gapCheck && (
+          <p className={`text-sm mt-3 ${gapCheck.matches ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {gapCheck.icon} {gapCheck.message}
+          </p>
+        )}
       </div>
     </div>
   );
