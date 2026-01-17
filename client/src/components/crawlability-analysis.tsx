@@ -68,11 +68,7 @@ function SimplifiedSchemaSection({
   detectedSchemas: DetectedSchema[]; 
   pageType: string;
 }) {
-  const { healthCheck, heroEntity, gapCheck, secondarySchemas, nestedCounts } = getSimplifiedAnalysis(detectedSchemas, pageType);
-  const IconComponent = heroEntity?.icon || Code2;
-  
-  const hasNestedData = nestedCounts.ratings > 0 || nestedCounts.offers > 0 || nestedCounts.reviews > 0;
-  const hasSecondary = secondarySchemas.length > 0;
+  const { healthCheck, gapCheck } = getSimplifiedAnalysis(detectedSchemas, pageType);
   
   const getStatusBadge = () => {
     if (healthCheck.status === 'critical') {
@@ -98,34 +94,6 @@ function SimplifiedSchemaSection({
           {getStatusBadge()}
         </div>
         <p className="text-sm text-slate-600 mb-2">{healthCheck.statusText}</p>
-        
-        {heroEntity && (
-          <div className="mt-3 p-3 bg-slate-50 rounded-lg">
-            <div className="flex items-center gap-2 mb-1">
-              <IconComponent className="w-4 h-4 text-slate-500" />
-              <span className="text-xs text-slate-500">Main Entity</span>
-            </div>
-            <p className="text-sm font-medium text-slate-900">
-              {heroEntity.displayName}
-              {hasNestedData && (
-                <span className="text-xs font-normal text-slate-500 ml-2">
-                  ({[
-                    nestedCounts.reviews > 0 && `${nestedCounts.reviews} Review${nestedCounts.reviews > 1 ? 's' : ''}`,
-                    nestedCounts.ratings > 0 && `${nestedCounts.ratings} Rating${nestedCounts.ratings > 1 ? 's' : ''}`,
-                    nestedCounts.offers > 0 && `${nestedCounts.offers} Offer${nestedCounts.offers > 1 ? 's' : ''}`
-                  ].filter(Boolean).join(', ')})
-                </span>
-              )}
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">{heroEntity.statusText}</p>
-          </div>
-        )}
-        
-        {hasSecondary && (
-          <p className="text-xs text-slate-500 mt-2">
-            +{secondarySchemas.length} more: {secondarySchemas.map(s => s.displayName).join(', ')}
-          </p>
-        )}
         
         {gapCheck && (
           <div className="mt-3 p-3 bg-slate-50 rounded-lg">
