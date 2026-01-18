@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LoginButtons } from "@/components/login-buttons";
-import { Settings, User, LogOut, Brain, Shield, Menu, FileText, BookOpen, HelpCircle } from "lucide-react";
+import { User, LogOut, Shield, Menu, BookOpen, HelpCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
@@ -92,19 +92,11 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
                 <span>Help</span>
               </Link>
               {hasCmsAccess && (
-                <Link href="/cms" className={`font-medium transition-colors flex items-center space-x-1 ${
-                  location === '/cms' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-                }`}>
-                  <FileText className="w-4 h-4" />
-                  <span>CMS</span>
-                </Link>
-              )}
-              {isAdmin && (
                 <Link href="/admin" className={`font-medium transition-colors flex items-center space-x-1 ${
                   location === '/admin' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
                 }`}>
                   <Shield className="w-4 h-4" />
-                  <span>Admin</span>
+                  <span>{isAdmin ? 'Admin' : 'Content'}</span>
                 </Link>
               )}
             </nav>
@@ -140,15 +132,9 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
                     <span>Profile</span>
                   </DropdownMenuItem>
                   {hasCmsAccess && (
-                    <DropdownMenuItem onClick={() => window.location.href = '/cms'} data-testid="dropdown-cms">
-                      <FileText className="mr-2 h-4 w-4" />
-                      <span>Content Management</span>
-                    </DropdownMenuItem>
-                  )}
-                  {isAdmin && (
                     <DropdownMenuItem onClick={() => window.location.href = '/admin'} data-testid="dropdown-admin">
                       <Shield className="mr-2 h-4 w-4" />
-                      <span>Admin Panel</span>
+                      <span>{isAdmin ? 'Admin Panel' : 'Content Management'}</span>
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />

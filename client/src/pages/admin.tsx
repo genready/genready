@@ -13,18 +13,31 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, ArrowLeft, Image as ImageIcon, Upload } from "lucide-react";
+import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, ArrowLeft, Image as ImageIcon, Upload, Edit, Eye, RefreshCw, Save, Globe, BookOpen, HelpCircle, Search } from "lucide-react";
 import { Link } from "wouter";
 import { Footer } from "@/components/footer";
+import { RichTextEditor } from "@/components/rich-text-editor";
 
-interface ContentConfig {
+interface Article {
   id: string;
-  pageName: string;
-  sectionKey: string;
+  title: string;
+  slug: string;
   content: string;
-  contentType: 'text' | 'html';
+  excerpt: string | null;
+  category: 'blog' | 'help';
+  status: 'draft' | 'published';
+  authorId: string | null;
+  featuredImage: string | null;
+  metaTitle: string | null;
+  metaDescription: string | null;
+  publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+interface ArticlesResponse {
+  articles: Article[];
+  total: number;
 }
 
 interface AIProvider {
@@ -52,23 +65,35 @@ interface AIProviderModels {
 
 export default function AdminPage() {
   return (
-    <AuthGuard requireAdmin>
+    <AuthGuard requireCmsAccess>
       <AdminContent />
     </AuthGuard>
   );
 }
 
 function AdminContent() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const logout = useLogout();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
-  const [newContent, setNewContent] = useState({
-    pageName: '',
-    sectionKey: '',
-    content: '',
-    contentType: 'text' as 'text' | 'html'
+  const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
+  const [isEditingArticle, setIsEditingArticle] = useState(false);
+  const [isCreatingArticle, setIsCreatingArticle] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [articleSearchQuery, setArticleSearchQuery] = useState("");
+
+  const [articleFormData, setArticleFormData] = useState({
+    title: "",
+    slug: "",
+    content: "",
+    excerpt: "",
+    category: "blog" as "blog" | "help",
+    status: "draft" as "draft" | "published",
+    featuredImage: "",
+    metaTitle: "",
+    metaDescription: ""
   });
 
   const [currentConfig, setCurrentConfig] = useState({
@@ -98,10 +123,25 @@ function AdminContent() {
   const [selectedAnalysisId, setSelectedAnalysisId] = useState("");
   const [selectedPromptName, setSelectedPromptName] = useState("semantic_summary");
 
-  // Fetch content configurations
-  const { data: contentConfigs = [], isLoading: contentLoading } = useQuery<ContentConfig[]>({
-    queryKey: ['/api/admin/content'],
+  // Fetch articles for CMS
+  const { data: articlesData, isLoading: articlesLoading } = useQuery<ArticlesResponse>({
+    queryKey: ['/api/cms/articles', categoryFilter, statusFilter],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (categoryFilter !== "all") params.append("category", categoryFilter);
+      if (statusFilter !== "all") params.append("status", statusFilter);
+      const response = await fetch(`/api/cms/articles?${params.toString()}`, {
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error("Failed to fetch articles");
+      return response.json();
+    }
   });
+
+  const filteredArticles = articlesData?.articles.filter(article => 
+    article.title.toLowerCase().includes(articleSearchQuery.toLowerCase()) ||
+    article.slug.toLowerCase().includes(articleSearchQuery.toLowerCase())
+  ) || [];
 
   // Fetch AI providers
   const { data: aiData, isLoading: aiLoading } = useQuery<AIProvidersResponse>({
@@ -156,30 +196,92 @@ function AdminContent() {
     }
   }, [modelsData]);
 
-  // Content mutations
-  const createContentMutation = useMutation({
-    mutationFn: (data: typeof newContent) => apiRequest('/api/admin/content', 'POST', {
-      ...data,
-      id: crypto.randomUUID()
-    }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/admin/content'] });
-      setNewContent({ pageName: '', sectionKey: '', content: '', contentType: 'text' });
-      toast({ title: "Content created successfully" });
+  // Article CMS mutations
+  const generateSlugMutation = useMutation({
+    mutationFn: async (title: string) => {
+      const response = await fetch('/api/cms/articles/generate-slug', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title })
+      });
+      if (!response.ok) throw new Error('Failed to generate slug');
+      return response.json() as Promise<{ slug: string }>;
     },
-    onError: (error: Error) => {
-      toast({ title: "Failed to create content", description: error.message, variant: "destructive" });
+    onSuccess: (data) => {
+      setArticleFormData(prev => ({ ...prev, slug: data.slug }));
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to generate slug",
+        variant: "destructive"
+      });
     }
   });
 
-  const deleteContentMutation = useMutation({
-    mutationFn: (id: string) => apiRequest(`/api/admin/content/${id}`, 'DELETE'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/admin/content'] });
-      toast({ title: "Content deleted successfully" });
+  const createArticleMutation = useMutation({
+    mutationFn: async (data: typeof articleFormData) => {
+      return apiRequest('/api/cms/articles', 'POST', data);
     },
-    onError: (error: Error) => {
-      toast({ title: "Failed to delete content", description: error.message, variant: "destructive" });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
+      toast({
+        title: "Success",
+        description: "Article created successfully"
+      });
+      resetArticleForm();
+      setIsCreatingArticle(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create article",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const updateArticleMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<typeof articleFormData> }) => {
+      return apiRequest(`/api/cms/articles/${id}`, 'PATCH', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
+      toast({
+        title: "Success",
+        description: "Article updated successfully"
+      });
+      setIsEditingArticle(false);
+      setSelectedArticle(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update article",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const deleteArticleMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest(`/api/cms/articles/${id}`, 'DELETE');
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
+      toast({
+        title: "Success",
+        description: "Article deleted successfully"
+      });
+      setSelectedArticle(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete article",
+        variant: "destructive"
+      });
     }
   });
 
@@ -326,12 +428,68 @@ function AdminContent() {
     }
   });
 
-  const handleCreateContent = () => {
-    if (!newContent.pageName || !newContent.sectionKey || !newContent.content) {
-      toast({ title: "Please fill in all fields", variant: "destructive" });
+  const resetArticleForm = () => {
+    setArticleFormData({
+      title: "",
+      slug: "",
+      content: "",
+      excerpt: "",
+      category: "blog",
+      status: "draft",
+      featuredImage: "",
+      metaTitle: "",
+      metaDescription: ""
+    });
+  };
+
+  const handleEditArticle = (article: Article) => {
+    setArticleFormData({
+      title: article.title,
+      slug: article.slug,
+      content: article.content,
+      excerpt: article.excerpt || "",
+      category: article.category,
+      status: article.status,
+      featuredImage: article.featuredImage || "",
+      metaTitle: article.metaTitle || "",
+      metaDescription: article.metaDescription || ""
+    });
+    setSelectedArticle(article);
+    setIsEditingArticle(true);
+  };
+
+  const handleArticleTitleChange = (title: string) => {
+    setArticleFormData(prev => ({ ...prev, title }));
+    if (isCreatingArticle && !articleFormData.slug) {
+      generateSlugMutation.mutate(title);
+    }
+  };
+
+  const handleGenerateSlug = () => {
+    if (articleFormData.title) {
+      generateSlugMutation.mutate(articleFormData.title);
+    }
+  };
+
+  const handleSubmitArticle = () => {
+    if (!articleFormData.title || !articleFormData.slug || !articleFormData.content) {
+      toast({
+        title: "Validation Error",
+        description: "Title, slug, and content are required",
+        variant: "destructive"
+      });
       return;
     }
-    createContentMutation.mutate(newContent);
+
+    if (isCreatingArticle) {
+      createArticleMutation.mutate(articleFormData);
+    } else if (selectedArticle) {
+      updateArticleMutation.mutate({ id: selectedArticle.id, data: articleFormData });
+    }
+  };
+
+  const getArticleUrl = (article: Article) => {
+    return `/${article.category}/${article.slug}`;
   };
 
   const handleConfigChange = (field: string, value: string | number) => {
@@ -484,19 +642,23 @@ function AdminContent() {
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
         
 
-        <Tabs defaultValue="ai-settings" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
-              <Bot className="w-4 h-4" />
-              <span>AI Settings</span>
-            </TabsTrigger>
-            <TabsTrigger value="ai-prompts" className="flex items-center space-x-2">
-              <Bot className="w-4 h-4" />
-              <span>AI Prompts</span>
-            </TabsTrigger>
+        <Tabs defaultValue={isAdmin ? "ai-settings" : "content-management"} className="space-y-6">
+          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-3' : 'grid-cols-1'}`}>
+            {isAdmin && (
+              <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
+                <Bot className="w-4 h-4" />
+                <span>AI Settings</span>
+              </TabsTrigger>
+            )}
+            {isAdmin && (
+              <TabsTrigger value="ai-prompts" className="flex items-center space-x-2">
+                <Bot className="w-4 h-4" />
+                <span>AI Prompts</span>
+              </TabsTrigger>
+            )}
             <TabsTrigger value="content-management" className="flex items-center space-x-2">
-              <FileText className="w-4 h-4" />
-              <span>Content Management</span>
+              <BookOpen className="w-4 h-4" />
+              <span>Articles</span>
             </TabsTrigger>
           </TabsList>
 
@@ -1026,146 +1188,446 @@ function AdminContent() {
             </Card>
           </TabsContent>
 
-          {/* Content Management Tab */}
+          {/* Articles Tab */}
           <TabsContent value="content-management" className="space-y-6">
-            {/* Add New Content */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Add New Content</CardTitle>
-                <CardDescription>
-                  Create editable content for different pages
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Page Name</Label>
-                    <Input
-                      placeholder="e.g., home, about, landing"
-                      value={newContent.pageName}
-                      onChange={(e) => setNewContent({ ...newContent, pageName: e.target.value })}
-                    />
+            {(isEditingArticle || isCreatingArticle) ? (
+              <ArticleEditor
+                formData={articleFormData}
+                setFormData={setArticleFormData}
+                onTitleChange={handleArticleTitleChange}
+                onGenerateSlug={handleGenerateSlug}
+                onSubmit={handleSubmitArticle}
+                onCancel={() => {
+                  setIsEditingArticle(false);
+                  setIsCreatingArticle(false);
+                  setSelectedArticle(null);
+                  resetArticleForm();
+                }}
+                isLoading={createArticleMutation.isPending || updateArticleMutation.isPending}
+                isGeneratingSlug={generateSlugMutation.isPending}
+                isNew={isCreatingArticle}
+              />
+            ) : (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Articles</h2>
+                    <p className="text-slate-600">
+                      Manage your blog posts and help articles
+                    </p>
                   </div>
-                  <div className="space-y-2">
-                    <Label>Element Key</Label>
-                    <Input
-                      placeholder="e.g., hero-title, description, cta-text"
-                      value={newContent.sectionKey}
-                      onChange={(e) => setNewContent({ ...newContent, sectionKey: e.target.value })}
-                    />
-                  </div>
+                  <Button onClick={() => { resetArticleForm(); setIsCreatingArticle(true); }}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    New Article
+                  </Button>
                 </div>
-                
-                <div className="space-y-2">
-                  <Label>Content Type</Label>
-                  <Select
-                    value={newContent.contentType}
-                    onValueChange={(value: 'text' | 'html') => setNewContent({ ...newContent, contentType: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
+
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Input
+                      placeholder="Search articles..."
+                      value={articleSearchQuery}
+                      onChange={(e) => setArticleSearchQuery(e.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+                  <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                    <SelectTrigger className="w-[150px]">
+                      <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="text">Plain Text</SelectItem>
-                      <SelectItem value="html">HTML</SelectItem>
+                      <SelectItem value="all">All Categories</SelectItem>
+                      <SelectItem value="blog">Blog</SelectItem>
+                      <SelectItem value="help">Help</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="w-[150px]">
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Status</SelectItem>
+                      <SelectItem value="draft">Draft</SelectItem>
+                      <SelectItem value="published">Published</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
-                <div className="space-y-2">
-                  <Label>Content</Label>
-                  <Textarea
-                    placeholder="Enter your content here..."
-                    value={newContent.content}
-                    onChange={(e) => setNewContent({ ...newContent, content: e.target.value })}
-                    rows={4}
-                  />
-                </div>
-
-                <Button 
-                  onClick={handleCreateContent}
-                  disabled={createContentMutation.isPending}
-                  className="w-full"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Create Content
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Existing Content */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Existing Content</CardTitle>
-                <CardDescription>
-                  Manage and edit existing content configurations
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {contentLoading ? (
-                  <div className="text-center py-8 text-slate-500">Loading content...</div>
-                ) : contentConfigs.length === 0 ? (
-                  <div className="text-center py-8 text-slate-500">
-                    No content configurations found. Create your first one above.
+                {articlesLoading ? (
+                  <div className="text-center py-12 text-slate-600">
+                    Loading articles...
                   </div>
+                ) : filteredArticles.length === 0 ? (
+                  <Card>
+                    <CardContent className="text-center py-12">
+                      <FileText className="w-12 h-12 text-slate-400 mx-auto mb-4" />
+                      <h3 className="text-lg font-medium text-slate-900 mb-2">
+                        No articles found
+                      </h3>
+                      <p className="text-slate-600 mb-4">
+                        {articleSearchQuery ? "Try a different search term" : "Get started by creating your first article"}
+                      </p>
+                      {!articleSearchQuery && (
+                        <Button onClick={() => { resetArticleForm(); setIsCreatingArticle(true); }}>
+                          <Plus className="w-4 h-4 mr-2" />
+                          Create Article
+                        </Button>
+                      )}
+                    </CardContent>
+                  </Card>
                 ) : (
-                  <div className="space-y-4">
-                    {contentConfigs.map((config) => (
-                      <div key={config.id} className="p-4 border border-slate-200 rounded-lg">
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <div className="flex items-center space-x-2 mb-2">
-                              <Badge variant="outline">{config.pageName}</Badge>
-                              <Badge variant="secondary">{config.sectionKey}</Badge>
-                              <Badge variant={config.contentType === 'html' ? 'default' : 'outline'}>
-                                {config.contentType}
-                              </Badge>
+                  <div className="grid gap-4">
+                    {filteredArticles.map((article) => (
+                      <Card key={article.id} className="hover:shadow-md transition-shadow">
+                        <CardContent className="p-4">
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1">
+                                {article.category === 'blog' ? (
+                                  <BookOpen className="w-4 h-4 text-blue-500" />
+                                ) : (
+                                  <HelpCircle className="w-4 h-4 text-green-500" />
+                                )}
+                                <Badge variant={article.status === 'published' ? 'default' : 'secondary'}>
+                                  {article.status}
+                                </Badge>
+                                <Badge variant="outline" className="capitalize">
+                                  {article.category}
+                                </Badge>
+                              </div>
+                              <h3 className="font-semibold text-slate-900 truncate">
+                                {article.title}
+                              </h3>
+                              <p className="text-sm text-slate-500 mt-1">
+                                /{article.category}/{article.slug}
+                              </p>
+                              {article.excerpt && (
+                                <p className="text-sm text-slate-600 mt-2 line-clamp-2">
+                                  {article.excerpt}
+                                </p>
+                              )}
+                              <p className="text-xs text-slate-400 mt-2">
+                                Updated {new Date(article.updatedAt).toLocaleDateString()}
+                              </p>
                             </div>
-                            <p className="text-sm text-slate-600 mb-2">{config.content}</p>
-                            <p className="text-xs text-slate-400">
-                              Updated: {new Date(config.updatedAt).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button 
-                                variant="outline" 
-                                size="sm"
-                                className="text-red-600 hover:text-red-700"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Delete Content</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  Are you sure you want to delete this content configuration? This action cannot be undone.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction
-                                  onClick={() => deleteContentMutation.mutate(config.id)}
-                                  className="bg-red-600 hover:bg-red-700"
+                            <div className="flex items-center gap-2">
+                              {article.status === 'published' && (
+                                <a
+                                  href={getArticleUrl(article)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
                                 >
-                                  Delete
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        </div>
-                      </div>
+                                  <Button variant="ghost" size="sm">
+                                    <Eye className="w-4 h-4" />
+                                  </Button>
+                                </a>
+                              )}
+                              <Button 
+                                variant="ghost" 
+                                size="sm"
+                                onClick={() => handleEditArticle(article)}
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700">
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete Article</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                      Are you sure you want to delete "{article.title}"? This action cannot be undone.
+                                    </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction 
+                                      onClick={() => deleteArticleMutation.mutate(article.id)}
+                                      className="bg-red-600 hover:bg-red-700"
+                                    >
+                                      Delete
+                                    </AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
                     ))}
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </div>
 
       <Footer />
+    </div>
+  );
+}
+
+interface ArticleEditorProps {
+  formData: {
+    title: string;
+    slug: string;
+    content: string;
+    excerpt: string;
+    category: "blog" | "help";
+    status: "draft" | "published";
+    featuredImage: string;
+    metaTitle: string;
+    metaDescription: string;
+  };
+  setFormData: (data: any) => void;
+  onTitleChange: (title: string) => void;
+  onGenerateSlug: () => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+  isLoading: boolean;
+  isGeneratingSlug: boolean;
+  isNew: boolean;
+}
+
+function ArticleEditor({
+  formData,
+  setFormData,
+  onTitleChange,
+  onGenerateSlug,
+  onSubmit,
+  onCancel,
+  isLoading,
+  isGeneratingSlug,
+  isNew
+}: ArticleEditorProps) {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">
+            {isNew ? "Create New Article" : "Edit Article"}
+          </h2>
+          <p className="text-slate-600">
+            Fill in the details below to {isNew ? "create" : "update"} your article
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button onClick={onSubmit} disabled={isLoading}>
+            {isLoading ? (
+              <>
+                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <Save className="w-4 h-4 mr-2" />
+                {formData.status === 'published' ? 'Publish' : 'Save Draft'}
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      <Tabs defaultValue="content" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="content">Content</TabsTrigger>
+          <TabsTrigger value="seo">SEO</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="content" className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 space-y-4">
+              <Card>
+                <CardContent className="p-4 space-y-4">
+                  <div>
+                    <Label htmlFor="title">Title</Label>
+                    <Input
+                      id="title"
+                      value={formData.title}
+                      onChange={(e) => onTitleChange(e.target.value)}
+                      placeholder="Enter article title"
+                      className="mt-1"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="slug">URL Slug</Label>
+                    <div className="flex gap-2 mt-1">
+                      <div className="flex-1 flex items-center">
+                        <span className="text-sm text-slate-500 mr-2">/{formData.category}/</span>
+                        <Input
+                          id="slug"
+                          value={formData.slug}
+                          onChange={(e) => setFormData((prev: any) => ({ ...prev, slug: e.target.value }))}
+                          placeholder="url-slug"
+                          className="flex-1"
+                        />
+                      </div>
+                      <Button 
+                        variant="outline" 
+                        onClick={onGenerateSlug}
+                        disabled={isGeneratingSlug || !formData.title}
+                      >
+                        {isGeneratingSlug ? (
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-4 h-4" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="content">Content</Label>
+                    <div className="mt-1 border rounded-md">
+                      <RichTextEditor
+                        content={formData.content}
+                        onChange={(content) => setFormData((prev: any) => ({ ...prev, content }))}
+                      />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Publishing</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <Label htmlFor="status">Status</Label>
+                    <Select 
+                      value={formData.status} 
+                      onValueChange={(value: "draft" | "published") => 
+                        setFormData((prev: any) => ({ ...prev, status: value }))
+                      }
+                    >
+                      <SelectTrigger className="mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="draft">Draft</SelectItem>
+                        <SelectItem value="published">Published</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="category">Category</Label>
+                    <Select 
+                      value={formData.category} 
+                      onValueChange={(value: "blog" | "help") => 
+                        setFormData((prev: any) => ({ ...prev, category: value }))
+                      }
+                    >
+                      <SelectTrigger className="mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="blog">Blog Post</SelectItem>
+                        <SelectItem value="help">Help Article</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Excerpt</CardTitle>
+                  <CardDescription>
+                    A short summary displayed in article listings
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Textarea
+                    value={formData.excerpt}
+                    onChange={(e) => setFormData((prev: any) => ({ ...prev, excerpt: e.target.value }))}
+                    placeholder="Brief description of the article..."
+                    rows={3}
+                  />
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Featured Image</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Input
+                    value={formData.featuredImage}
+                    onChange={(e) => setFormData((prev: any) => ({ ...prev, featuredImage: e.target.value }))}
+                    placeholder="Image URL"
+                  />
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="seo" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Search Engine Optimization</CardTitle>
+              <CardDescription>
+                Customize how this article appears in search results
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label htmlFor="metaTitle">Meta Title</Label>
+                <Input
+                  id="metaTitle"
+                  value={formData.metaTitle}
+                  onChange={(e) => setFormData((prev: any) => ({ ...prev, metaTitle: e.target.value }))}
+                  placeholder={formData.title || "Article title"}
+                  className="mt-1"
+                />
+                <p className="text-xs text-slate-500 mt-1">
+                  {formData.metaTitle.length || formData.title.length}/60 characters
+                </p>
+              </div>
+
+              <div>
+                <Label htmlFor="metaDescription">Meta Description</Label>
+                <Textarea
+                  id="metaDescription"
+                  value={formData.metaDescription}
+                  onChange={(e) => setFormData((prev: any) => ({ ...prev, metaDescription: e.target.value }))}
+                  placeholder={formData.excerpt || "Brief description for search engines..."}
+                  rows={3}
+                  className="mt-1"
+                />
+                <p className="text-xs text-slate-500 mt-1">
+                  {formData.metaDescription.length || formData.excerpt.length}/160 characters
+                </p>
+              </div>
+
+              <div className="bg-slate-100 rounded-lg p-4">
+                <p className="text-sm font-medium text-blue-600 mb-1">
+                  {formData.metaTitle || formData.title || "Article Title"}
+                </p>
+                <p className="text-xs text-green-700 mb-1">
+                  yoursite.com/{formData.category}/{formData.slug || "url-slug"}
+                </p>
+                <p className="text-xs text-slate-600 line-clamp-2">
+                  {formData.metaDescription || formData.excerpt || "No description available. Add a meta description to improve your search results appearance."}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
