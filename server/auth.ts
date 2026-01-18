@@ -569,6 +569,19 @@ export function requireAdmin(req: AuthenticatedRequest, res: Response, next: Nex
   next();
 }
 
+// Middleware to check if user has CMS access (admin or editor)
+export function requireCmsAccess(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ message: 'Authentication required' });
+  }
+  
+  if (req.user.role !== 'admin' && req.user.role !== 'editor') {
+    return res.status(403).json({ message: 'CMS access required. You need admin or editor privileges.' });
+  }
+  
+  next();
+}
+
 // Clean up expired sessions and password reset tokens periodically
 setInterval(async () => {
   try {

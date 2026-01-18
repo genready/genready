@@ -12,6 +12,10 @@ import Auth from "@/pages/auth";
 import ForgotPassword from "@/pages/forgot-password";
 import ResetPassword from "@/pages/reset-password";
 import Profile from "@/pages/profile";
+import Cms from "@/pages/cms";
+import BlogList from "@/pages/blog-list";
+import HelpList from "@/pages/help-list";
+import ArticlePage from "@/pages/article";
 
 function Router() {
   return (
@@ -26,6 +30,11 @@ function Router() {
       <Route path="/settings" component={Settings} />
       <Route path="/admin" component={Admin} />
       <Route path="/profile" component={Profile} />
+      <Route path="/cms" component={Cms} />
+      <Route path="/blog" component={BlogList} />
+      <Route path="/blog/:slug" component={ArticlePage} />
+      <Route path="/help" component={HelpList} />
+      <Route path="/help/:slug" component={ArticlePage} />
       <Route component={NotFound} />
     </Switch>
   );

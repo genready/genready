@@ -361,3 +361,37 @@ export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSc
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type RequestPasswordReset = z.infer<typeof requestPasswordResetSchema>;
 export type ResetPassword = z.infer<typeof resetPasswordSchema>;
+
+// CMS Articles schema for Help pages and Blog posts
+export const articles = pgTable("articles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  slug: text("slug").notNull().unique(),
+  content: text("content").notNull(), // Rich text HTML content
+  excerpt: text("excerpt"), // Short description for SEO and previews
+  category: varchar("category", { length: 20 }).notNull(), // 'blog' or 'help'
+  status: varchar("status", { length: 20 }).notNull().default("draft"), // 'draft' or 'published'
+  authorId: varchar("author_id").references(() => users.id, { onDelete: "set null" }),
+  featuredImage: text("featured_image"), // URL or path to featured image
+  metaTitle: text("meta_title"), // SEO meta title
+  metaDescription: text("meta_description"), // SEO meta description
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
+});
+
+export const insertArticleSchema = createInsertSchema(articles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateArticleSchema = createInsertSchema(articles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).partial();
+
+export type InsertArticle = z.infer<typeof insertArticleSchema>;
+export type UpdateArticle = z.infer<typeof updateArticleSchema>;
+export type Article = typeof articles.$inferSelect;

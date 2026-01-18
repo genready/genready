@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LoginButtons } from "@/components/login-buttons";
-import { Settings, User, LogOut, Brain, Shield, Menu } from "lucide-react";
+import { Settings, User, LogOut, Brain, Shield, Menu, FileText, BookOpen, HelpCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
@@ -19,7 +19,7 @@ interface HeaderProps {
 
 export function Header({ hideLogo = false, showMobileMenuButton = false, onMobileMenuClick }: HeaderProps) {
   const [location] = useLocation();
-  const { user, isAuthenticated, isAdmin } = useAuth();
+  const { user, isAuthenticated, isAdmin, hasCmsAccess } = useAuth();
   const logout = useLogout();
   const { getContent } = useContent("global");
   const [logoError, setLogoError] = useState(false);
@@ -79,6 +79,26 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
           <div className={`flex items-center space-x-6 ${hideLogo ? 'ml-auto' : ''}`}>
             {/* Main Navigation */}
             <nav className="hidden md:flex items-center space-x-6">
+              <Link href="/blog" className={`font-medium transition-colors flex items-center space-x-1 ${
+                location === '/blog' || location.startsWith('/blog/') ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+              }`}>
+                <BookOpen className="w-4 h-4" />
+                <span>Blog</span>
+              </Link>
+              <Link href="/help" className={`font-medium transition-colors flex items-center space-x-1 ${
+                location === '/help' || location.startsWith('/help/') ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+              }`}>
+                <HelpCircle className="w-4 h-4" />
+                <span>Help</span>
+              </Link>
+              {hasCmsAccess && (
+                <Link href="/cms" className={`font-medium transition-colors flex items-center space-x-1 ${
+                  location === '/cms' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+                }`}>
+                  <FileText className="w-4 h-4" />
+                  <span>CMS</span>
+                </Link>
+              )}
               {isAdmin && (
                 <Link href="/admin" className={`font-medium transition-colors flex items-center space-x-1 ${
                   location === '/admin' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
@@ -119,6 +139,12 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
                     <User className="mr-2 h-4 w-4" />
                     <span>Profile</span>
                   </DropdownMenuItem>
+                  {hasCmsAccess && (
+                    <DropdownMenuItem onClick={() => window.location.href = '/cms'} data-testid="dropdown-cms">
+                      <FileText className="mr-2 h-4 w-4" />
+                      <span>Content Management</span>
+                    </DropdownMenuItem>
+                  )}
                   {isAdmin && (
                     <DropdownMenuItem onClick={() => window.location.href = '/admin'} data-testid="dropdown-admin">
                       <Shield className="mr-2 h-4 w-4" />

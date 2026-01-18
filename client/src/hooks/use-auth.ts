@@ -25,7 +25,9 @@ export function useAuth() {
     user,
     isLoading,
     isAuthenticated: !!user,
-    isAdmin: user?.role === 'admin'
+    isAdmin: user?.role === 'admin',
+    isEditor: user?.role === 'editor',
+    hasCmsAccess: user?.role === 'admin' || user?.role === 'editor'
   };
 }
 

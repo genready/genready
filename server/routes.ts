@@ -2,12 +2,12 @@ import type { Express } from "express";
 import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAnalysisReportSchema, insertContentConfigSchema, insertAppSettingSchema } from "@shared/schema";
+import { insertAnalysisReportSchema, insertContentConfigSchema, insertAppSettingSchema, insertArticleSchema, updateArticleSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import robotsUrlRouter from "./routes/robotsUrl";
 import securityAdminRouter from "./routes/securityAdmin";
 import { aiService, AIProviderConfig } from "./services/ai";
-import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, type AuthenticatedRequest } from "./auth";
+import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, requireCmsAccess, type AuthenticatedRequest } from "./auth";
 import { z } from "zod";
 import { validateURL, logSuspiciousURL } from "./utils/urlSecurity";
 import rateLimit from 'express-rate-limit';
@@ -951,6 +951,195 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       res.status(500).json({ message: "Failed to change password" });
+    }
+  });
+
+  // CMS Articles Routes
+
+  // Get all articles (admin/editor - includes drafts)
+  app.get("/api/cms/articles", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
+    try {
+      const { category, status, limit, offset } = req.query;
+      
+      const result = await storage.getArticles({
+        category: typeof category === 'string' ? category : undefined,
+        status: typeof status === 'string' ? status : undefined,
+        limit: limit ? parseInt(limit as string) : 20,
+        offset: offset ? parseInt(offset as string) : 0
+      });
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching articles:", error);
+      res.status(500).json({ message: "Failed to fetch articles" });
+    }
+  });
+
+  // Get a single article by ID (admin/editor)
+  app.get("/api/cms/articles/:id", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const article = await storage.getArticle(id);
+      
+      if (!article) {
+        return res.status(404).json({ message: "Article not found" });
+      }
+      
+      res.json(article);
+    } catch (error) {
+      console.error("Error fetching article:", error);
+      res.status(500).json({ message: "Failed to fetch article" });
+    }
+  });
+
+  // Generate a unique slug from title
+  app.post("/api/cms/articles/generate-slug", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
+    try {
+      const { title } = req.body;
+      
+      if (!title || typeof title !== 'string') {
+        return res.status(400).json({ message: "Title is required" });
+      }
+      
+      const slug = await storage.generateUniqueSlug(title);
+      res.json({ slug });
+    } catch (error) {
+      console.error("Error generating slug:", error);
+      res.status(500).json({ message: "Failed to generate slug" });
+    }
+  });
+
+  // Create a new article (admin/editor)
+  app.post("/api/cms/articles", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const articleData = insertArticleSchema.parse(req.body);
+      
+      // Set the author to the current user
+      const article = await storage.createArticle({
+        ...articleData,
+        authorId: authReq.user!.id,
+        publishedAt: articleData.status === 'published' ? new Date() : null
+      });
+      
+      res.json({
+        message: "Article created successfully",
+        article
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Invalid article data", 
+          errors: error.errors 
+        });
+      }
+      
+      console.error("Error creating article:", error);
+      res.status(500).json({ message: "Failed to create article" });
+    }
+  });
+
+  // Update an article (admin/editor)
+  app.patch("/api/cms/articles/:id", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = updateArticleSchema.parse(req.body);
+      
+      // Check if article exists
+      const existingArticle = await storage.getArticle(id);
+      if (!existingArticle) {
+        return res.status(404).json({ message: "Article not found" });
+      }
+      
+      // Set publishedAt when transitioning to published
+      if (updates.status === 'published' && existingArticle.status !== 'published') {
+        updates.publishedAt = new Date();
+      }
+      
+      const article = await storage.updateArticle(id, updates);
+      
+      res.json({
+        message: "Article updated successfully",
+        article
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Invalid article data", 
+          errors: error.errors 
+        });
+      }
+      
+      console.error("Error updating article:", error);
+      res.status(500).json({ message: "Failed to update article" });
+    }
+  });
+
+  // Delete an article (admin/editor)
+  app.delete("/api/cms/articles/:id", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      // Check if article exists
+      const article = await storage.getArticle(id);
+      if (!article) {
+        return res.status(404).json({ message: "Article not found" });
+      }
+      
+      await storage.deleteArticle(id);
+      
+      res.json({ message: "Article deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting article:", error);
+      res.status(500).json({ message: "Failed to delete article" });
+    }
+  });
+
+  // Public article routes (no auth required)
+
+  // Get published articles for public display
+  app.get("/api/articles", async (req, res) => {
+    try {
+      const { category, limit, offset } = req.query;
+      
+      const result = await storage.getArticles({
+        category: typeof category === 'string' ? category : undefined,
+        status: 'published', // Only return published articles
+        limit: limit ? parseInt(limit as string) : 20,
+        offset: offset ? parseInt(offset as string) : 0
+      });
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching public articles:", error);
+      res.status(500).json({ message: "Failed to fetch articles" });
+    }
+  });
+
+  // Get a published article by category and slug
+  app.get("/api/articles/:category/:slug", async (req, res) => {
+    try {
+      const { category, slug } = req.params;
+      
+      if (!['blog', 'help'].includes(category)) {
+        return res.status(400).json({ message: "Invalid category" });
+      }
+      
+      const article = await storage.getArticleBySlug(category, slug);
+      
+      if (!article) {
+        return res.status(404).json({ message: "Article not found" });
+      }
+      
+      // Only return published articles to public
+      if (article.status !== 'published') {
+        return res.status(404).json({ message: "Article not found" });
+      }
+      
+      res.json(article);
+    } catch (error) {
+      console.error("Error fetching article by slug:", error);
+      res.status(500).json({ message: "Failed to fetch article" });
     }
   });
 

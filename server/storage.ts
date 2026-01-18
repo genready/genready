@@ -1,4 +1,4 @@
-import { analysisReports, contentConfig, users, sessions, aiPrompts, appSettings, passwordResetTokens, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken } from "@shared/schema";
+import { analysisReports, contentConfig, users, sessions, aiPrompts, appSettings, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, sql, desc, or, and, isNull } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -79,6 +79,14 @@ export interface IStorage {
   markPasswordResetTokenAsUsed(token: string): Promise<void>;
   deleteExpiredPasswordResetTokens(): Promise<void>;
 
+  // Article methods for CMS
+  getArticles(params?: { category?: string; status?: string; limit?: number; offset?: number }): Promise<{ articles: Article[]; total: number }>;
+  getArticle(id: string): Promise<Article | undefined>;
+  getArticleBySlug(category: string, slug: string): Promise<Article | undefined>;
+  createArticle(article: InsertArticle): Promise<Article>;
+  updateArticle(id: string, updates: UpdateArticle): Promise<Article>;
+  deleteArticle(id: string): Promise<void>;
+  generateUniqueSlug(baseSlug: string): Promise<string>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -582,6 +590,108 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(passwordResetTokens)
       .where(sql`${passwordResetTokens.expiresAt} < NOW()`);
+  }
+
+  // Article methods for CMS
+  async getArticles(params?: { category?: string; status?: string; limit?: number; offset?: number }): Promise<{ articles: Article[]; total: number }> {
+    const { category, status, limit = 20, offset = 0 } = params || {};
+    
+    // Build where conditions
+    const conditions = [];
+    if (category) {
+      conditions.push(eq(articles.category, category));
+    }
+    if (status) {
+      conditions.push(eq(articles.status, status));
+    }
+    
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    
+    // Get total count
+    const countResult = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(articles)
+      .where(whereClause);
+    const total = countResult[0]?.count || 0;
+    
+    // Get paginated articles
+    const articleList = await db
+      .select()
+      .from(articles)
+      .where(whereClause)
+      .orderBy(desc(articles.createdAt))
+      .limit(limit)
+      .offset(offset);
+    
+    return { articles: articleList, total };
+  }
+
+  async getArticle(id: string): Promise<Article | undefined> {
+    const [article] = await db
+      .select()
+      .from(articles)
+      .where(eq(articles.id, id));
+    return article || undefined;
+  }
+
+  async getArticleBySlug(category: string, slug: string): Promise<Article | undefined> {
+    const [article] = await db
+      .select()
+      .from(articles)
+      .where(and(eq(articles.category, category), eq(articles.slug, slug)));
+    return article || undefined;
+  }
+
+  async createArticle(article: InsertArticle): Promise<Article> {
+    const [created] = await db
+      .insert(articles)
+      .values(article)
+      .returning();
+    return created;
+  }
+
+  async updateArticle(id: string, updates: UpdateArticle): Promise<Article> {
+    const [updated] = await db
+      .update(articles)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(articles.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteArticle(id: string): Promise<void> {
+    await db
+      .delete(articles)
+      .where(eq(articles.id, id));
+  }
+
+  async generateUniqueSlug(baseSlug: string): Promise<string> {
+    // Normalize the slug
+    let slug = baseSlug
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    
+    // Check if slug exists
+    const existing = await db
+      .select({ slug: articles.slug })
+      .from(articles)
+      .where(sql`${articles.slug} LIKE ${slug + '%'}`);
+    
+    if (existing.length === 0) {
+      return slug;
+    }
+    
+    // Find a unique suffix
+    const existingSlugs = new Set(existing.map(a => a.slug));
+    let counter = 1;
+    let uniqueSlug = slug;
+    while (existingSlugs.has(uniqueSlug)) {
+      uniqueSlug = `${slug}-${counter}`;
+      counter++;
+    }
+    
+    return uniqueSlug;
   }
 }
 
