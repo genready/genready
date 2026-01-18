@@ -20,7 +20,7 @@ import { Footer } from "@/components/footer";
 interface ContentConfig {
   id: string;
   pageName: string;
-  elementKey: string;
+  sectionKey: string;
   content: string;
   contentType: 'text' | 'html';
   createdAt: string;
@@ -66,7 +66,7 @@ function AdminContent() {
   
   const [newContent, setNewContent] = useState({
     pageName: '',
-    elementKey: '',
+    sectionKey: '',
     content: '',
     contentType: 'text' as 'text' | 'html'
   });
@@ -158,10 +158,13 @@ function AdminContent() {
 
   // Content mutations
   const createContentMutation = useMutation({
-    mutationFn: (data: typeof newContent) => apiRequest('/api/admin/content', 'POST', data),
+    mutationFn: (data: typeof newContent) => apiRequest('/api/admin/content', 'POST', {
+      ...data,
+      id: crypto.randomUUID()
+    }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/content'] });
-      setNewContent({ pageName: '', elementKey: '', content: '', contentType: 'text' });
+      setNewContent({ pageName: '', sectionKey: '', content: '', contentType: 'text' });
       toast({ title: "Content created successfully" });
     },
     onError: (error: Error) => {
@@ -324,7 +327,7 @@ function AdminContent() {
   });
 
   const handleCreateContent = () => {
-    if (!newContent.pageName || !newContent.elementKey || !newContent.content) {
+    if (!newContent.pageName || !newContent.sectionKey || !newContent.content) {
       toast({ title: "Please fill in all fields", variant: "destructive" });
       return;
     }
@@ -1047,8 +1050,8 @@ function AdminContent() {
                     <Label>Element Key</Label>
                     <Input
                       placeholder="e.g., hero-title, description, cta-text"
-                      value={newContent.elementKey}
-                      onChange={(e) => setNewContent({ ...newContent, elementKey: e.target.value })}
+                      value={newContent.sectionKey}
+                      onChange={(e) => setNewContent({ ...newContent, sectionKey: e.target.value })}
                     />
                   </div>
                 </div>
@@ -1113,7 +1116,7 @@ function AdminContent() {
                           <div className="flex-1">
                             <div className="flex items-center space-x-2 mb-2">
                               <Badge variant="outline">{config.pageName}</Badge>
-                              <Badge variant="secondary">{config.elementKey}</Badge>
+                              <Badge variant="secondary">{config.sectionKey}</Badge>
                               <Badge variant={config.contentType === 'html' ? 'default' : 'outline'}>
                                 {config.contentType}
                               </Badge>

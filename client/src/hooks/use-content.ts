@@ -3,14 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 interface ContentConfig {
   id: string;
   pageName: string;
-  elementKey: string;
+  sectionKey: string;
   content: string;
   contentType: 'text' | 'html';
   createdAt: string;
   updatedAt: string;
 }
 
-export function useContent(pageName?: string, elementKey?: string) {
+export function useContent(pageName?: string, sectionKey?: string) {
   const { data: contentConfigs = [], isLoading } = useQuery<ContentConfig[]>({
     queryKey: ['/api/admin/content', pageName ? `?page=${pageName}` : ''],
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
@@ -19,7 +19,7 @@ export function useContent(pageName?: string, elementKey?: string) {
   // Helper to get specific content by key
   const getContent = (key: string, fallback = '') => {
     const config = contentConfigs.find(c => 
-      c.elementKey === key && (!pageName || c.pageName === pageName)
+      c.sectionKey === key && (!pageName || c.pageName === pageName)
     );
     return config?.content || fallback;
   };
@@ -27,7 +27,7 @@ export function useContent(pageName?: string, elementKey?: string) {
   // Helper to get content with HTML support
   const getHtmlContent = (key: string, fallback = '') => {
     const config = contentConfigs.find(c => 
-      c.elementKey === key && (!pageName || c.pageName === pageName)
+      c.sectionKey === key && (!pageName || c.pageName === pageName)
     );
     
     if (!config) return fallback;
