@@ -117,19 +117,6 @@ export const enhancedInsertAnalysisReportSchema = z.object({
   }).optional(),
 });
 
-// Enhanced content configuration schema
-export const enhancedInsertContentConfigSchema = z.object({
-  id: z.string()
-    .max(100)
-    .regex(/^[a-zA-Z0-9_-]+$/, 'ID can only contain alphanumeric characters, hyphens, and underscores'),
-  pageName: sanitizedTextValidator(100)
-    .refine(val => val.length > 0, 'Page name is required'),
-  sectionKey: sanitizedTextValidator(100)
-    .refine(val => val.length > 0, 'Section key is required'),
-  content: sanitizedRichTextValidator(10000), // Rich text with 10KB limit
-  contentType: z.enum(['text', 'heading', 'subheading', 'description', 'html', 'markdown']),
-});
-
 // Enhanced AI prompt schema with injection prevention
 export const enhancedInsertAIPromptSchema = z.object({
   name: z.string()
@@ -291,7 +278,6 @@ export default {
   
   // Content and analysis
   enhancedInsertAnalysisReportSchema,
-  enhancedInsertContentConfigSchema,
   enhancedInsertAIPromptSchema,
   enhancedInsertAppSettingSchema,
   enhancedInsertCommentSchema,

@@ -34,7 +34,6 @@ import {
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { useContent } from "@/hooks/use-content";
 import { useAuth } from "@/hooks/use-auth";
 import { calculateTotalAIReadinessScore } from "@/lib/scoring";
 import type { AnalysisReport } from "@shared/schema";
@@ -177,7 +176,6 @@ export function AnalysisSidebar({
 }: AnalysisSidebarProps) {
   const { jobId } = useParams();
   const { toast } = useToast();
-  const { getContent } = useContent("global");
   const { isAuthenticated, user } = useAuth();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoError, setLogoError] = useState(false);
@@ -363,7 +361,7 @@ export function AnalysisSidebar({
                 />
               )}
               <h1 className="text-lg font-bold text-slate-900">
-                {getContent("header.title", "Gen Ready")}
+                Gen Ready
               </h1>
             </Link>
             <Button
@@ -618,7 +616,7 @@ export function AnalysisSidebar({
             />
           )}
           <h1 className="text-lg font-bold text-slate-900">
-            {getContent("header.title", "Gen Ready")}
+            Gen Ready
           </h1>
         </Link>
         <div

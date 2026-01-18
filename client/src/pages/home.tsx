@@ -5,7 +5,6 @@ import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { useToast } from "@/hooks/use-toast";
 import { analyzeUrl } from "@/lib/api";
-import { useContent } from "@/hooks/use-content";
 import {
   Accordion,
   AccordionContent,
@@ -19,7 +18,6 @@ export default function Home() {
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [initialUrl, setInitialUrl] = useState("");
-  const { getContent } = useContent("home");
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -83,13 +81,10 @@ export default function Home() {
               transition={{ duration: 0.6 }}
             >
               <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-slate-900 mb-6 tracking-tight">
-                {getContent("hero.title", "Analyze Your Website's AI Readiness")}
+                Analyze Your Website's AI Readiness
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                {getContent(
-                  "hero.description",
-                  "Get comprehensive insights into your website's technical foundation, content quality, and AI optimization potential.",
-                )}
+                Get comprehensive insights into your website's technical foundation, content quality, and AI optimization potential.
               </p>
             </motion.div>
 

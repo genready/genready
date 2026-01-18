@@ -116,27 +116,6 @@ export const insertSessionSchema = createInsertSchema(sessions).pick({
 export type InsertSession = z.infer<typeof insertSessionSchema>;
 export type Session = typeof sessions.$inferSelect;
 
-// Content management schema for admin panel
-export const contentConfig = pgTable("content_config", {
-  id: varchar("id").primaryKey(),
-  pageName: text("page_name").notNull(),
-  sectionKey: text("section_key").notNull(),
-  content: text("content").notNull(),
-  contentType: varchar("content_type", { length: 50 }).notNull().default("text"), // text, heading, subheading, description
-  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
-
-export const insertContentConfigSchema = createInsertSchema(contentConfig).pick({
-  id: true,
-  pageName: true,
-  sectionKey: true,
-  content: true,
-  contentType: true,
-});
-
-export type InsertContentConfig = z.infer<typeof insertContentConfigSchema>;
-export type ContentConfig = typeof contentConfig.$inferSelect;
-
 // AI Analysis Prompts schema for different types of AI analysis
 export const aiPrompts = pgTable("ai_prompts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

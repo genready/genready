@@ -1,4 +1,4 @@
-import { analysisReports, contentConfig, users, sessions, aiPrompts, appSettings, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type ContentConfig, type InsertContentConfig, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
+import { analysisReports, users, sessions, aiPrompts, appSettings, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, sql, desc, or, and, isNull } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -55,11 +55,6 @@ export interface IStorage {
   getUserReports(params: { userId?: string; sessionId?: string; limit?: number; offset?: number }): Promise<{ reports: AnalysisReport[]; total: number }>;
   deleteReport(id: string, params: { userId?: string; sessionId?: string }): Promise<boolean>;
   transferSessionReportsToUser(sessionId: string, userId: string): Promise<number>;
-
-  // Content config methods
-  getContentConfig(pageName?: string): Promise<ContentConfig[]>;
-  upsertContentConfig(config: InsertContentConfig): Promise<ContentConfig>;
-  deleteContentConfig(id: string): Promise<void>;
 
   // AI Prompts methods
   getAIPrompts(): Promise<AIPrompt[]>;
@@ -460,38 +455,6 @@ export class DatabaseStorage implements IStorage {
       .returning({ id: analysisReports.id });
 
     return result.length;
-  }
-
-  async getContentConfig(pageName?: string): Promise<ContentConfig[]> {
-    if (pageName) {
-      return await db
-        .select()
-        .from(contentConfig)
-        .where(eq(contentConfig.pageName, pageName));
-    }
-    return await db.select().from(contentConfig);
-  }
-
-  async upsertContentConfig(config: InsertContentConfig): Promise<ContentConfig> {
-    const [upserted] = await db
-      .insert(contentConfig)
-      .values({ ...config, updatedAt: new Date() })
-      .onConflictDoUpdate({
-        target: contentConfig.id,
-        set: {
-          content: config.content,
-          contentType: config.contentType,
-          updatedAt: new Date()
-        }
-      })
-      .returning();
-    return upserted;
-  }
-
-  async deleteContentConfig(id: string): Promise<void> {
-    await db
-      .delete(contentConfig)
-      .where(eq(contentConfig.id, id));
   }
 
   // AI Prompts methods

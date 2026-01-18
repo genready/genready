@@ -1,6 +1,5 @@
 import { Link, useLocation } from "wouter";
 import { useAuth, useLogout } from "@/hooks/use-auth";
-import { useContent } from "@/hooks/use-content";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -21,7 +20,6 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
   const [location] = useLocation();
   const { user, isAuthenticated, isAdmin, hasCmsAccess } = useAuth();
   const logout = useLogout();
-  const { getContent } = useContent("global");
   const [logoError, setLogoError] = useState(false);
 
   const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
@@ -70,7 +68,7 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
                 />
               )}
               <h1 className="text-xl font-bold text-slate-900">
-                {getContent("header.title", "Gen Ready")}
+                Gen Ready
               </h1>
             </Link>
           )}
