@@ -9,6 +9,7 @@ import { User, LogOut, Shield, Menu, BookOpen, HelpCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
+import type { Article } from "@shared/schema";
 
 interface HeaderProps {
   hideLogo?: boolean;
@@ -25,6 +26,17 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
   const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
     queryKey: ['/api/logo'],
   });
+
+  const { data: blogData } = useQuery<{ articles: Article[]; total: number }>({
+    queryKey: ['/api/articles?category=blog'],
+  });
+
+  const { data: helpData } = useQuery<{ articles: Article[]; total: number }>({
+    queryKey: ['/api/articles?category=help'],
+  });
+
+  const hasBlogArticles = blogData && blogData.articles.length > 0;
+  const hasHelpArticles = helpData && helpData.articles.length > 0;
 
   useEffect(() => {
     setLogoError(false);
@@ -77,18 +89,22 @@ export function Header({ hideLogo = false, showMobileMenuButton = false, onMobil
           <div className={`flex items-center space-x-6 ${hideLogo ? 'ml-auto' : ''}`}>
             {/* Main Navigation */}
             <nav className="hidden md:flex items-center space-x-6">
-              <Link href="/blog" className={`font-medium transition-colors flex items-center space-x-1 ${
-                location === '/blog' || location.startsWith('/blog/') ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-              }`}>
-                <BookOpen className="w-4 h-4" />
-                <span>Blog</span>
-              </Link>
-              <Link href="/help" className={`font-medium transition-colors flex items-center space-x-1 ${
-                location === '/help' || location.startsWith('/help/') ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-              }`}>
-                <HelpCircle className="w-4 h-4" />
-                <span>Help</span>
-              </Link>
+              {hasBlogArticles && (
+                <Link href="/blog" className={`font-medium transition-colors flex items-center space-x-1 ${
+                  location === '/blog' || location.startsWith('/blog/') ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+                }`}>
+                  <BookOpen className="w-4 h-4" />
+                  <span>Blog</span>
+                </Link>
+              )}
+              {hasHelpArticles && (
+                <Link href="/help" className={`font-medium transition-colors flex items-center space-x-1 ${
+                  location === '/help' || location.startsWith('/help/') ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
+                }`}>
+                  <HelpCircle className="w-4 h-4" />
+                  <span>Help</span>
+                </Link>
+              )}
               {hasCmsAccess && (
                 <Link href="/admin" className={`font-medium transition-colors flex items-center space-x-1 ${
                   location === '/admin' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
