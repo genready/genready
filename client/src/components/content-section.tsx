@@ -472,15 +472,10 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                 const hasMore = sortedStats.length > 8;
                                 return (
                                 <div className="mt-3 pt-3 border-t border-slate-200">
-                                  <div className="flex items-center justify-between mb-2">
+                                  <div className="mb-2">
                                     <p className="text-sm font-medium text-slate-700">
-                                      Found Statistics ({sortedStats.length}):
+                                      Found {sortedStats.length} Statistics: {sortedStats.length - hiddenCount} visible{hiddenCount > 0 && `, ${hiddenCount} likely hidden from AI`}
                                     </p>
-                                    {hiddenCount > 0 && (
-                                      <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
-                                        {hiddenCount} hidden
-                                      </span>
-                                    )}
                                   </div>
                                   <ul className="space-y-1 list-disc list-inside">
                                     {sortedStats.slice(0, displayLimit).map((stat, idx) => {
@@ -537,15 +532,10 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                               const hasMore = sortedQuotes.length > 5;
                               return (
                               <div className="mt-3 pt-3 border-t border-slate-200">
-                                <div className="flex items-center justify-between mb-2">
+                                <div className="mb-2">
                                   <p className="text-sm font-medium text-slate-700">
-                                    Found Quotes ({sortedQuotes.length}):
+                                    Found {sortedQuotes.length} Quotes: {sortedQuotes.length - hiddenCount} visible{hiddenCount > 0 && `, ${hiddenCount} likely hidden from AI`}
                                   </p>
-                                  {hiddenCount > 0 && (
-                                    <span className="text-xs text-amber-600 bg-amber-50 px-2 py-0.5 rounded">
-                                      {hiddenCount} hidden
-                                    </span>
-                                  )}
                                 </div>
                                 <ul className="space-y-1 list-disc list-inside">
                                   {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
