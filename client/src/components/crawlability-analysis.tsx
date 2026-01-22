@@ -2,10 +2,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/status-badge";
-import { Shield, FileText, Map, Code2, CheckCircle, AlertTriangle, XCircle, Brain } from "lucide-react";
+import { Shield, FileText, Map as MapIcon, Code2, CheckCircle, AlertTriangle, XCircle, Brain } from "lucide-react";
 import { 
   getSimplifiedAnalysis, 
-  type DetectedSchema 
+  type DetectedSchema
 } from "@/lib/schema-utils";
 
 interface AnalysisResult {
@@ -61,6 +61,28 @@ function getStatusIcon(status: 'Pass' | 'Warn' | 'Fail') {
 }
 
 
+const SUPPORTIVE_SCHEMA_TYPES = [
+  'BreadcrumbList',
+  'HowTo',
+  'FAQPage',
+  'VideoObject',
+  'ItemList',
+  'CollectionPage',
+  'SiteNavigationElement',
+  'SearchAction'
+];
+
+const SUPPORTIVE_DISPLAY_NAMES: Record<string, string> = {
+  'BreadcrumbList': 'Breadcrumbs',
+  'HowTo': 'How-To',
+  'FAQPage': 'FAQ',
+  'VideoObject': 'Video',
+  'ItemList': 'Item List',
+  'CollectionPage': 'Collection',
+  'SiteNavigationElement': 'Navigation',
+  'SearchAction': 'Search'
+};
+
 function SimplifiedSchemaSection({ 
   detectedSchemas, 
   pageType 
@@ -68,7 +90,12 @@ function SimplifiedSchemaSection({
   detectedSchemas: DetectedSchema[]; 
   pageType: string;
 }) {
-  const { healthCheck, gapCheck } = getSimplifiedAnalysis(detectedSchemas, pageType);
+  const { healthCheck, gapCheck, heroEntity } = getSimplifiedAnalysis(detectedSchemas, pageType);
+  
+  const supportiveSchemas = detectedSchemas
+    .filter(s => s.type && SUPPORTIVE_SCHEMA_TYPES.includes(s.type) && s.type !== heroEntity?.type)
+    .map(s => s.type!)
+    .filter((type, index, arr) => arr.indexOf(type) === index);
   
   const getStatusBadge = () => {
     if (healthCheck.status === 'critical') {
@@ -102,6 +129,16 @@ function SimplifiedSchemaSection({
               <span className="text-xs text-slate-500">Page Type Match</span>
             </div>
             <p className="text-sm font-medium text-slate-900">{gapCheck.message}</p>
+            {supportiveSchemas.length > 0 && (
+              <div className="mt-2 flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-slate-500">Also found:</span>
+                {supportiveSchemas.map((type) => (
+                  <Badge key={type} variant="secondary" className="text-xs">
+                    {SUPPORTIVE_DISPLAY_NAMES[type] || type}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -215,7 +252,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown' }: Crawlabilit
             </div>
             <div className="flex-1">
               <div className="flex items-center space-x-2 mb-1">
-                <Map className="w-4 h-4 text-slate-500" />
+                <MapIcon className="w-4 h-4 text-slate-500" />
                 <span className="font-medium text-slate-900">XML Sitemap</span>
                 <StatusBadge status={report.sitemapAnalysis.status} />
               </div>
