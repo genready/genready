@@ -72,18 +72,18 @@ export function ContentViewTabs({
       const items = match
         .split('\n')
         .filter(line => line.trim())
-        .map(line => `<li class="ml-6 mb-0">${line.replace(/^[-*] /, '')}</li>`)
+        .map(line => `<li class="ml-4">${line.replace(/^[-*] /, '')}</li>`)
         .join('\n');
-      return `<ul class="list-disc pl-6 my-2 space-y-0.5">\n${items}\n</ul>`;
+      return `<ul class="list-disc pl-4 my-1">\n${items}\n</ul>`;
     });
 
     html = html.replace(/((?:^\d+\. .+$\n?)+)/gm, (match) => {
       const items = match
         .split('\n')
         .filter(line => line.trim())
-        .map(line => `<li class="ml-6 mb-0">${line.replace(/^\d+\. /, '')}</li>`)
+        .map(line => `<li class="ml-4">${line.replace(/^\d+\. /, '')}</li>`)
         .join('\n');
-      return `<ol class="list-decimal pl-6 my-2 space-y-0.5">\n${items}\n</ol>`;
+      return `<ol class="list-decimal pl-4 my-1">\n${items}\n</ol>`;
     });
 
     html = html
