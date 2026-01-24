@@ -285,6 +285,8 @@ const getMetricFeedback = (
 export function ContentSection({ report, contentScoreData }: ContentSectionProps) {
   const [expandedQuotes, setExpandedQuotes] = useState(false);
   const [expandedStats, setExpandedStats] = useState(false);
+  const [statsCollapsed, setStatsCollapsed] = useState(true);
+  const [quotesCollapsed, setQuotesCollapsed] = useState(true);
   
   return (
     <Card id="content-section" className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden scroll-mt-20">
@@ -472,11 +474,20 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                 const hasMore = sortedStats.length > 8;
                                 return (
                                 <div className="mt-3 pt-3 border-t border-slate-200">
-                                  <div className="mb-2">
+                                  <button 
+                                    onClick={() => setStatsCollapsed(!statsCollapsed)}
+                                    className="w-full flex items-center justify-between mb-2 hover:bg-slate-50 rounded p-1 -m-1 transition-colors"
+                                  >
                                     <p className="text-sm font-medium text-slate-700">
                                       Found {sortedStats.length} Statistics: {sortedStats.length - hiddenCount} visible{hiddenCount > 0 && `, ${hiddenCount} likely hidden from AI`}
                                     </p>
-                                  </div>
+                                    {statsCollapsed ? (
+                                      <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                                    ) : (
+                                      <ChevronUp className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                                    )}
+                                  </button>
+                                  {!statsCollapsed && (
                                   <ul className="space-y-1 list-disc list-inside">
                                     {sortedStats.slice(0, displayLimit).map((stat, idx) => {
                                       const statText = getStatisticText(stat);
@@ -519,6 +530,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       </li>
                                     )}
                                   </ul>
+                                  )}
                                 </div>
                               );
                               })()}
@@ -532,11 +544,20 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                               const hasMore = sortedQuotes.length > 5;
                               return (
                               <div className="mt-3 pt-3 border-t border-slate-200">
-                                <div className="mb-2">
+                                <button 
+                                  onClick={() => setQuotesCollapsed(!quotesCollapsed)}
+                                  className="w-full flex items-center justify-between mb-2 hover:bg-slate-50 rounded p-1 -m-1 transition-colors"
+                                >
                                   <p className="text-sm font-medium text-slate-700">
                                     Found {sortedQuotes.length} Quotes: {sortedQuotes.length - hiddenCount} visible{hiddenCount > 0 && `, ${hiddenCount} likely hidden from AI`}
                                   </p>
-                                </div>
+                                  {quotesCollapsed ? (
+                                    <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                                  ) : (
+                                    <ChevronUp className="w-4 h-4 text-slate-500 flex-shrink-0" />
+                                  )}
+                                </button>
+                                {!quotesCollapsed && (
                                 <ul className="space-y-1 list-disc list-inside">
                                   {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
@@ -585,6 +606,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     </li>
                                   )}
                                 </ul>
+                                )}
                               </div>
                               );
                             })()}
