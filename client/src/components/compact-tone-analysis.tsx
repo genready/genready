@@ -75,9 +75,9 @@ export function CompactToneAnalysis({ data }: CompactToneAnalysisProps) {
           <div className="flex items-center space-x-2 text-xs">
             <Users className="w-3 h-3 text-slate-500" />
             <span className="text-slate-600">
-              {targetAudience.segment}
+              <span className="font-semibold text-slate-900">Target audience:</span> {targetAudience.segment}
               {targetAudience.knowledge_level && (
-                <span className="text-slate-500"> • {targetAudience.knowledge_level}</span>
+                <span className="text-slate-500 font-medium"> • Knowledge: {targetAudience.knowledge_level}</span>
               )}
             </span>
           </div>
