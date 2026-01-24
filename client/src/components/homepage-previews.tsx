@@ -629,7 +629,7 @@ Contact us today to get started...`;
             <div className="mt-3 p-2 bg-slate-50 rounded-lg">
               <div className="flex items-center gap-3 text-[10px] text-slate-600">
                 <div>
-                  <span className="font-medium">Markdown:</span>{' '}
+                  <span className="font-medium">Visible content:</span>{' '}
                   <span className="text-emerald-600">1,247 words</span>
                 </div>
               </div>
