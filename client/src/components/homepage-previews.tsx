@@ -249,7 +249,7 @@ export function ContentAnalysisPreview() {
             <li className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Hidden content alerts</strong> - Content AI cannot see
+                <strong className="text-slate-800">Hidden content alerts</strong> - spot content that AI crawler won't see
               </span>
             </li>
           </ul>
