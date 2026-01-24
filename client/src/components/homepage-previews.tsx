@@ -519,7 +519,7 @@ export function CrawlabilityPreview() {
 }
 
 export function AIViewPreview() {
-  const [activeView, setActiveView] = useState<'screenshot' | 'markdown'>('screenshot');
+  const [activeView, setActiveView] = useState<'markdown' | 'html'>('markdown');
 
   const demoMarkdown = `# Welcome to Our Website
 
@@ -538,6 +538,24 @@ in AI search results.
 > - Industry Expert
 
 Contact us today to get started...`;
+
+  const demoHtml = `<html>
+<head>
+  <title>Welcome to Our Website</title>
+</head>
+<body>
+  <header>
+    <nav>...</nav>
+  </header>
+  <main>
+    <h1>Welcome to Our Website</h1>
+    <section>
+      <h2>About Our Services</h2>
+      <p>We provide comprehensive...</p>
+    </section>
+  </main>
+</body>
+</html>`;
 
   return (
     <motion.div 
@@ -596,15 +614,6 @@ Contact us today to get started...`;
               </div>
               <div className="flex gap-1">
                 <Button
-                  variant={activeView === 'screenshot' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setActiveView('screenshot')}
-                  className="h-7 px-2 text-xs"
-                >
-                  <Image className="w-3 h-3 mr-1" />
-                  Screenshot
-                </Button>
-                <Button
                   variant={activeView === 'markdown' ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setActiveView('markdown')}
@@ -613,25 +622,29 @@ Contact us today to get started...`;
                   <FileText className="w-3 h-3 mr-1" />
                   Markdown
                 </Button>
+                <Button
+                  variant={activeView === 'html' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setActiveView('html')}
+                  className="h-7 px-2 text-xs"
+                >
+                  <Code2 className="w-3 h-3 mr-1" />
+                  HTML
+                </Button>
               </div>
             </div>
             
             <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 h-48">
-              {activeView === 'screenshot' ? (
-                <div className="h-full flex items-center justify-center p-3">
-                  <div className="w-full h-full bg-gradient-to-br from-blue-100 to-violet-100 rounded border border-slate-200 flex items-center justify-center">
-                    <div className="text-center">
-                      <div className="w-12 h-12 mx-auto mb-2 bg-white rounded-lg shadow-sm flex items-center justify-center">
-                        <Image className="w-6 h-6 text-slate-400" />
-                      </div>
-                      <p className="text-xs text-slate-500">Website Screenshot</p>
-                    </div>
-                  </div>
+              {activeView === 'markdown' ? (
+                <div className="h-full overflow-y-auto p-3">
+                  <pre className="whitespace-pre-wrap text-[9px] leading-relaxed font-mono text-slate-700">
+                    {demoMarkdown}
+                  </pre>
                 </div>
               ) : (
                 <div className="h-full overflow-y-auto p-3">
                   <pre className="whitespace-pre-wrap text-[9px] leading-relaxed font-mono text-slate-700">
-                    {demoMarkdown}
+                    {demoHtml}
                   </pre>
                 </div>
               )}
@@ -640,12 +653,12 @@ Contact us today to get started...`;
             <div className="mt-3 p-2 bg-slate-50 rounded-lg">
               <div className="flex items-center gap-3 text-[10px] text-slate-600">
                 <div>
-                  <span className="font-medium">Screenshot:</span>{' '}
-                  <span className="text-emerald-600">Available</span>
-                </div>
-                <div>
                   <span className="font-medium">Markdown:</span>{' '}
                   <span className="text-emerald-600">1,247 words</span>
+                </div>
+                <div>
+                  <span className="font-medium">HTML:</span>{' '}
+                  <span className="text-emerald-600">2.4 KB</span>
                 </div>
               </div>
             </div>
