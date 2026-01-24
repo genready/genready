@@ -93,7 +93,7 @@ export function AIReadinessPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Color-coded indicators</strong> - Quickly identify areas needing attention
+                <strong className="text-slate-800">Actionable recommendations</strong> - understand what you need to do to improve your page
               </span>
             </li>
           </ul>
