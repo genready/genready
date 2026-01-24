@@ -579,12 +579,6 @@ Contact us today to get started...`;
                 <strong className="text-slate-800">Side-by-side comparison</strong> - Spot the differences
               </span>
             </li>
-            <li className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-slate-800">Content visibility check</strong> - Is anything hidden?
-              </span>
-            </li>
           </ul>
         </div>
         <div className="bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
