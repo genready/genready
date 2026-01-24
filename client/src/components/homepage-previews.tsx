@@ -243,7 +243,7 @@ export function ContentAnalysisPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Statistics detection</strong> - Data points AI can cite
+                <strong className="text-slate-800">Statistics and quotes detection</strong> - Data points AI can cite
               </span>
             </li>
             <li className="flex items-start gap-3">
