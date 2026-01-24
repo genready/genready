@@ -478,7 +478,7 @@ export function CrawlabilityPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">HTTPS security</strong> - Essential for AI trust
+                <strong className="text-slate-800">Schema.org markup</strong> - Structured data for AI understanding
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -491,12 +491,6 @@ export function CrawlabilityPreview() {
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
                 <strong className="text-slate-800">Sitemap availability</strong> - Help AI discover your pages
-              </span>
-            </li>
-            <li className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-slate-800">Schema.org markup</strong> - Structured data for AI understanding
               </span>
             </li>
           </ul>
