@@ -495,9 +495,12 @@ export default function Report() {
               report.cleanedHtml) && (
               <Card className="mb-10 mt-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
                 <CardContent className="p-8 md:p-10">
-                  <h3 className="text-lg sm:text-xl font-semibold text-slate-900 mb-6">
+                  <h3 className="text-lg sm:text-xl font-semibold text-slate-900 mb-2">
                     How AI sees your site
                   </h3>
+                  <p className="text-sm text-slate-500 mb-6">
+                    This is how AI crawlers likely filter and index your page. By stripping away visual styling and complex layouts, we can see exactly what content is visible to large language models.
+                  </p>
 
                   {report.aiPromptResults &&
                     (report.aiPromptResults as any).semantic_summary
