@@ -52,16 +52,13 @@ export function ContentViewTabs({
   };
 
   const formatMarkdownToHtml = (markdown: string): string => {
-    return markdown
+    let html = markdown
       .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
       .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
       .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
       .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, "<em>$1</em>")
-      .replace(/^- (.+)$/gm, "<li>$1</li>")
-      .replace(/^\* (.+)$/gm, "<li>$1</li>")
-      .replace(/^(\d+)\. (.+)$/gm, "<li>$1. $2</li>")
       .replace(
         /\[(.+?)\]\((.+?)\)/g,
         '<a href="$2" class="text-blue-600 no-underline hover:underline">$1</a>',
@@ -69,9 +66,31 @@ export function ContentViewTabs({
       .replace(
         /^> (.+)$/gm,
         '<blockquote class="border-l-4 border-blue-200 pl-4 text-slate-600 italic">$1</blockquote>',
-      )
+      );
+
+    html = html.replace(/((?:^[-*] .+$\n?)+)/gm, (match) => {
+      const items = match
+        .split('\n')
+        .filter(line => line.trim())
+        .map(line => `<li class="ml-6 mb-1.5">${line.replace(/^[-*] /, '')}</li>`)
+        .join('\n');
+      return `<ul class="list-disc pl-6 my-3">\n${items}\n</ul>`;
+    });
+
+    html = html.replace(/((?:^\d+\. .+$\n?)+)/gm, (match) => {
+      const items = match
+        .split('\n')
+        .filter(line => line.trim())
+        .map(line => `<li class="ml-6 mb-1.5">${line.replace(/^\d+\. /, '')}</li>`)
+        .join('\n');
+      return `<ol class="list-decimal pl-6 my-3">\n${items}\n</ol>`;
+    });
+
+    html = html
       .replace(/\n\n/g, "</p><p class='mb-3'>")
       .replace(/\n/g, "<br>");
+
+    return html;
   };
 
   return (
