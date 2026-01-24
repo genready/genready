@@ -135,6 +135,15 @@ export function ContentViewTabs({
         </TabsContent>
       )}
 
+      <div className="mt-4 p-3 bg-slate-50 rounded-lg">
+        <div className="flex items-center gap-3 text-sm text-slate-600">
+          <div>
+            <span className="font-medium">Visible content:</span>{' '}
+            <span className="text-emerald-600">{readabilityMarkdown.split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words</span>
+          </div>
+        </div>
+      </div>
+
       <div className="flex justify-end gap-2 mt-4">
         <Button
           variant="outline"
