@@ -57,8 +57,9 @@ export function ContentViewTabs({
       .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
       .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
       .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
-      .replace(/^\*\*(.+?)\*\*/gm, "<strong>$1</strong>")
-      .replace(/^\*(.+?)\*/gm, "<em>$1</em>")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, "<em>$1</em>")
+      .replace(/^- (.+)$/gm, "<li>$1</li>")
       .replace(/^\* (.+)$/gm, "<li>$1</li>")
       .replace(/^(\d+)\. (.+)$/gm, "<li>$1. $2</li>")
       .replace(
