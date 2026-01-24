@@ -570,7 +570,7 @@ Contact us today to get started...`;
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Markdown conversion</strong> - What AI reads
+                <strong className="text-slate-800">Markdown conversion</strong> - What AI likes to read
               </span>
             </li>
             <li className="flex items-start gap-3">
