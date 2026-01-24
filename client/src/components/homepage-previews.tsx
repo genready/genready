@@ -638,10 +638,6 @@ Contact us today to get started...`;
                   <span className="font-medium">Markdown:</span>{' '}
                   <span className="text-emerald-600">1,247 words</span>
                 </div>
-                <div>
-                  <span className="font-medium">HTML:</span>{' '}
-                  <span className="text-emerald-600">2.4 KB</span>
-                </div>
               </div>
             </div>
           </div>
