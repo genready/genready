@@ -293,7 +293,7 @@ export function ReadabilityPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Grade level analysis</strong> - Education level required to understand
+                <strong className="text-slate-800">Tone of voice analysis</strong> - is it suitable for your target audience?
               </span>
             </li>
             <li className="flex items-start gap-3">
