@@ -564,7 +564,7 @@ Contact us today to get started...`;
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Visual screenshot</strong> - What humans see
+                <strong className="text-slate-800">Content visibility check</strong> - is there hidden text that AI can't see?
               </span>
             </li>
             <li className="flex items-start gap-3">
