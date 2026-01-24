@@ -302,12 +302,6 @@ export function ReadabilityPreview() {
                 <strong className="text-slate-800">Sentence complexity</strong> - Passive voice and sentence length
               </span>
             </li>
-            <li className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-slate-800">Complex word detection</strong> - Vocabulary accessibility
-              </span>
-            </li>
           </ul>
         </div>
         <div className="bg-gradient-to-br from-blue-50 to-sky-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
