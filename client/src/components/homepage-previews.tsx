@@ -247,12 +247,6 @@ export function ContentAnalysisPreview() {
               </span>
             </li>
             <li className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-slate-800">Expert quotes</strong> - Authority signals for AI
-              </span>
-            </li>
-            <li className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0" />
               <span>
                 <strong className="text-slate-800">Hidden content alerts</strong> - Content AI cannot see
