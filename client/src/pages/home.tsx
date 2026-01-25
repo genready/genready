@@ -177,27 +177,6 @@ export default function Home() {
                 </div>
               </motion.div>
 
-              {/* Benefit 3 */}
-              <motion.div 
-                className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
-                variants={fadeInUp}
-                data-testid="benefit-competitive"
-              >
-                <div className="flex items-start gap-5">
-                  <div className="w-14 h-14 bg-gradient-to-br from-violet-400 to-violet-600 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg shadow-violet-500/30 group-hover:scale-110 transition-transform duration-300">
-                    <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                    </svg>
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-xl font-bold text-slate-900 mb-2">Stay Ahead of Competitors</h3>
-                    <p className="text-slate-600 leading-relaxed">
-                      Most websites aren't optimized for AI search yet. Get a first-mover advantage by implementing our actionable recommendations before your competitors catch on.
-                    </p>
-                  </div>
-                </div>
-              </motion.div>
-
               {/* Benefit 4 */}
               <motion.div 
                 className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
