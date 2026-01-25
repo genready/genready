@@ -109,6 +109,36 @@ export default function Home() {
           </div>
         </section>
 
+        {/* How it works Section */}
+        <section className="py-20 md:py-28 bg-slate-50">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <motion.div 
+              className="text-center mb-16"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+            >
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
+                How it works?
+              </h2>
+              <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+                When you submit a URL, our AI-powered tool performs a
+                comprehensive analysis to assess how well your website is
+                optimized for AI search engines and language models.
+              </p>
+            </motion.div>
+
+            <div className="space-y-12 md:space-y-16">
+              <AIReadinessPreview />
+              <ContentAnalysisPreview />
+              <ReadabilityPreview />
+              <CrawlabilityPreview />
+              <AIViewPreview />
+            </div>
+          </div>
+        </section>
+
         {/* Benefits Section */}
         <section className="py-20 md:py-28 bg-gradient-to-br from-slate-50 via-blue-50/30 to-violet-50/20">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -219,36 +249,6 @@ export default function Home() {
                 </div>
               </motion.div>
             </motion.div>
-          </div>
-        </section>
-
-        {/* How it works Section */}
-        <section className="py-20 md:py-28 bg-slate-50">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div 
-              className="text-center mb-16"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5 }}
-            >
-              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
-                How it works?
-              </h2>
-              <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                When you submit a URL, our AI-powered tool performs a
-                comprehensive analysis to assess how well your website is
-                optimized for AI search engines and language models.
-              </p>
-            </motion.div>
-
-            <div className="space-y-12 md:space-y-16">
-              <AIReadinessPreview />
-              <ContentAnalysisPreview />
-              <ReadabilityPreview />
-              <CrawlabilityPreview />
-              <AIViewPreview />
-            </div>
           </div>
         </section>
 
