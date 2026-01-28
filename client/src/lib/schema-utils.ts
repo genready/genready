@@ -309,12 +309,12 @@ export function calculateHealthCheck(
     };
   }
   
-  if (!hasSchemas && hasExpectedSchema) {
+  if (!hasSchemas) {
     return {
       status: 'needs-work',
-      isValid: true,
+      isValid: false,
       isReadable: false,
-      statusText: 'Schema is Valid but Missing Main Entity.',
+      statusText: 'No Schema Markup Found.',
       emoji: '🟡',
       color: 'text-amber-600',
       bgColor: 'bg-amber-50',
@@ -375,8 +375,8 @@ export function calculateGapCheck(
     const expectedName = SCHEMA_DISPLAY_NAMES[expectedSchemas[0]] || expectedSchemas[0];
     return {
       matches: false,
-      message: `Mismatch: This looks like a ${expectedName} page, but ${expectedName} schema is missing.`,
-      icon: '❌'
+      message: `Missing: This looks like a ${expectedName} page. Consider adding ${expectedName} schema.`,
+      icon: '📋'
     };
   }
   
