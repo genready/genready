@@ -344,7 +344,24 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
           llmTxtUrl,
         };
       }
-      llmTxtContent = cached.content?.toLowerCase() || null;
+      // Validate cached content is not HTML (in case of old cached data before validation was added)
+      const cachedContent = cached.content?.toLowerCase() || null;
+      if (cachedContent) {
+        const trimmedCached = cachedContent.trim();
+        if (trimmedCached.startsWith('<!doctype') || 
+            trimmedCached.startsWith('<html') || 
+            trimmedCached.startsWith('<head') ||
+            trimmedCached.includes('</html>')) {
+          console.log(`Cached llm.txt for ${hostname} contains HTML, invalidating cache`);
+          hostCache.set(hostname, 'llm.txt', null, 'not_found');
+          return {
+            isPresent: false,
+            blocksLLMs: false,
+            llmTxtUrl,
+          };
+        }
+      }
+      llmTxtContent = cachedContent;
     } else {
       const response = await fetchWithTimeout(llmTxtUrl, {}, 3000);
 
@@ -357,7 +374,38 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
         };
       }
 
-      llmTxtContent = await response.text().then(text => text.toLowerCase());
+      // Check content-type to avoid soft-404 HTML pages
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('text/html')) {
+        // Server returned an HTML page instead of a text file (soft 404)
+        console.log(`llm.txt for ${hostname} returned HTML content-type, treating as not found`);
+        hostCache.set(hostname, 'llm.txt', null, 'not_found');
+        return {
+          isPresent: false,
+          blocksLLMs: false,
+          llmTxtUrl,
+        };
+      }
+
+      const rawContent = await response.text();
+      
+      // Additional check: if the content looks like HTML, treat as not found
+      // This catches cases where content-type header is wrong or missing
+      const trimmedContent = rawContent.trim().toLowerCase();
+      if (trimmedContent.startsWith('<!doctype') || 
+          trimmedContent.startsWith('<html') || 
+          trimmedContent.startsWith('<head') ||
+          trimmedContent.includes('</html>')) {
+        console.log(`llm.txt for ${hostname} contains HTML content, treating as not found`);
+        hostCache.set(hostname, 'llm.txt', null, 'not_found');
+        return {
+          isPresent: false,
+          blocksLLMs: false,
+          llmTxtUrl,
+        };
+      }
+
+      llmTxtContent = rawContent.toLowerCase();
       hostCache.set(hostname, 'llm.txt', llmTxtContent, 'success');
     }
 
