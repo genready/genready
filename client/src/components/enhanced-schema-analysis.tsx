@@ -4,8 +4,10 @@ import {
   CheckCircle, 
   AlertTriangle, 
   AlertCircle,
-  Code
+  Code,
+  ExternalLink
 } from "lucide-react";
+import { Link } from "wouter";
 import { 
   getSimplifiedAnalysis, 
   type DetectedSchema,
@@ -85,7 +87,15 @@ function TrafficLightHealthCheck({ healthCheck }: { healthCheck: HealthCheck }) 
           </p>
           <p className="text-sm text-slate-500 mt-1">
             {healthCheck.status === 'critical' && 'Syntax is broken — Google cannot read this schema.'}
-            {healthCheck.status === 'needs-work' && 'Valid code, but missing the main entity or critical fields.'}
+            {healthCheck.status === 'needs-work' && !healthCheck.isValid && (
+              <>
+                Add schema markup to help search engines understand your content.{' '}
+                <Link href="/help/schema-markup-guide" className="text-primary hover:underline inline-flex items-center gap-1">
+                  Learn how <ExternalLink className="w-3 h-3" />
+                </Link>
+              </>
+            )}
+            {healthCheck.status === 'needs-work' && healthCheck.isValid && 'Valid code, but missing the main entity or critical fields.'}
             {healthCheck.status === 'healthy' && 'Valid code with main entity found and no critical errors.'}
           </p>
         </div>
