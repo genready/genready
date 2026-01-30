@@ -120,7 +120,14 @@ function SimplifiedSchemaSection({
           <span className="font-medium text-slate-900">Schema Health Check</span>
           {getStatusBadge()}
         </div>
-        <p className="text-sm text-slate-600 mb-2">{healthCheck.statusText}</p>
+        <p className="text-sm text-slate-600 mb-2">
+          {healthCheck.statusText}
+          {!healthCheck.isValid && (
+            <span>
+              {' '}<a href="/help/schema-markup-guide" className="text-primary font-medium hover:underline">Learn how to add it</a>
+            </span>
+          )}
+        </p>
         
         {gapCheck && (
           <div className="mt-3 p-3 bg-slate-50 rounded-lg">
