@@ -124,7 +124,7 @@ function SimplifiedSchemaSection({
           {healthCheck.statusText}
           {!healthCheck.isValid && (
             <span>
-              {' '}<a href="/help/schema-markup-guide" className="text-primary font-medium hover:underline">Learn how to add it</a>
+              {' '}<a href="/help/schema-markup-guide" className="text-primary font-medium hover:underline">Learn more</a>
             </span>
           )}
         </p>
