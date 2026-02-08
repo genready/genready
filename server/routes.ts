@@ -86,7 +86,7 @@ const analyzeLimiter = (req: any, res: any, next: any) => {
   }
 };
 
-export async function registerRoutes(app: Express): Promise<Server> {
+export async function registerRoutes(app: Express, existingServer?: Server): Promise<Server> {
   // Initialize security services
   await initializeSecurity();
   
@@ -1089,6 +1089,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  const httpServer = createServer(app);
+  const httpServer = existingServer || createServer(app);
   return httpServer;
 }

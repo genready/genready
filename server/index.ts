@@ -1,3 +1,12 @@
+process.on('uncaughtException', (err) => {
+  console.error('UNCAUGHT EXCEPTION:', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('UNHANDLED REJECTION:', reason);
+});
+
+console.log(`[startup] Process starting, NODE_ENV=${process.env.NODE_ENV}, PID=${process.pid}`);
+
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import helmet from "helmet";
@@ -49,11 +58,12 @@ app.use(helmet({
     },
   } : false,
   crossOriginEmbedderPolicy: false,
-  hsts: {
-    maxAge: 31536000, // 1 year
-    includeSubDomains: true,
-    preload: true
-  },
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  hsts: process.env.NODE_ENV === 'production' ? {
+    maxAge: 31536000,
+    includeSubDomains: false,
+    preload: false
+  } : false,
   noSniff: true,
   originAgentCluster: true,
   permittedCrossDomainPolicies: false,
@@ -174,7 +184,7 @@ app.use((req: any, res: Response, next: NextFunction) => {
     res.cookie('sessionId', sessionId, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+      sameSite: 'lax',
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/'
     });
@@ -200,9 +210,9 @@ const csrfProtection = doubleCsrf({
     }
     return req.cookies.sessionId;
   },
-  cookieName: process.env.NODE_ENV === 'production' ? "__Host-x-csrf-token" : "x-csrf-token",
+  cookieName: "x-csrf-token",
   cookieOptions: {
-    sameSite: process.env.NODE_ENV === 'production' ? "strict" : "lax", // Stricter in production
+    sameSite: "lax",
     secure: process.env.NODE_ENV === 'production',
     httpOnly: true,
     path: '/',
@@ -324,17 +334,31 @@ async function initializeDatabase(): Promise<boolean> {
   }
 }
 
+import { createServer } from "http";
+
 (async () => {
+  const port = parseInt(process.env.PORT || '5000', 10);
+  const server = createServer(app);
+
+  server.listen({
+    port,
+    host: "0.0.0.0",
+  }, () => {
+    log(`Server listening on port ${port}, initializing...`);
+  }).on('error', (err: any) => {
+    console.error("Server failed to start:", err);
+    process.exit(1);
+  });
+
   // Initialize database
   const dbInitialized = await initializeDatabase();
   if (!dbInitialized) {
     console.warn("Database initialization incomplete, but continuing...");
   }
 
-  // Register routes
-  let server;
+  // Register routes (passes existing server)
   try {
-    server = await registerRoutes(app);
+    await registerRoutes(app, server);
     console.log("Routes registered successfully");
   } catch (error) {
     console.error("Error registering routes:", error);
@@ -366,16 +390,5 @@ async function initializeDatabase(): Promise<boolean> {
     process.exit(1);
   }
 
-  // Start the server
-  const port = parseInt(process.env.PORT || '5000', 10);
-  server.listen({
-    port,
-    host: "0.0.0.0",
-    reusePort: true,
-  }, () => {
-    log(`Server started successfully on port ${port}`);
-  }).on('error', (err: any) => {
-    console.error("Server failed to start:", err);
-    process.exit(1);
-  });
+  log(`Server fully initialized on port ${port}`);
 })();
