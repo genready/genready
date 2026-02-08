@@ -96,7 +96,11 @@ const getAllowedOrigins = (): string[] => {
   if (process.env.REPLIT_APP_DOMAIN) {
     return [
       `https://${process.env.REPLIT_APP_DOMAIN}`,
-      `http://${process.env.REPLIT_APP_DOMAIN}`
+      `http://${process.env.REPLIT_APP_DOMAIN}`,
+      'https://genready.ai',
+      'http://genready.ai',
+      'https://www.genready.ai',
+      'http://www.genready.ai'
     ];
   }
   

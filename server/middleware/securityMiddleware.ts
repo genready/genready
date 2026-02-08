@@ -48,6 +48,7 @@ const shouldBypassSecurity = (req: Request): boolean => {
   // 3. Health check endpoints ONLY (no user-agent based bypass - too easy to spoof)
   // These paths are safe to bypass as they don't contain sensitive data
   const healthCheckPaths = [
+    '/',
     '/health',
     '/api/health',
     '/api/status',
