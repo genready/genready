@@ -24,6 +24,15 @@ function log(message: string, source = "express") {
 // Enable trust proxy for Replit environment (required for rate limiting)
 app.set('trust proxy', 1); // Trust first proxy (Replit's reverse proxy)
 
+// Health check endpoint - must be before all security middleware
+// Required for Replit autoscale deployments to verify the app is alive
+app.get('/health', (_req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+app.get('/_health', (_req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
 // Security: Enhanced Helmet configuration for production-ready security
 app.use(helmet({
   contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {
@@ -33,14 +42,13 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "https:"],
       connectSrc: ["'self'", "https://challenges.cloudflare.com"],
-      fontSrc: ["'self'"],
+      fontSrc: ["'self'", "https:", "data:"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
       frameSrc: ["https://challenges.cloudflare.com"],
-      upgradeInsecureRequests: [],
     },
   } : false,
-  crossOriginEmbedderPolicy: process.env.NODE_ENV === 'production',
+  crossOriginEmbedderPolicy: false,
   hsts: {
     maxAge: 31536000, // 1 year
     includeSubDomains: true,
@@ -56,7 +64,7 @@ app.use(helmet({
 // Security: Rate limiting to prevent brute force attacks
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 100 : 1000, // More permissive in development
+  max: process.env.NODE_ENV === 'production' ? 500 : 1000, // More permissive in development
   message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
