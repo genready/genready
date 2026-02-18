@@ -618,7 +618,12 @@ async function extractQuotesFromHTML(
     });
 
     // 3. Extract from elements with class or id containing "quote"
-    $('[class*="quote"], [id*="quote"]').each((_: number, elem: any) => {
+    $('[class*="quote"], [id*="quote"]').filter((_: number, elem: any) => {
+      const classes = ($(elem).attr('class') || '').toLowerCase();
+      const id = ($(elem).attr('id') || '').toLowerCase();
+      const excludePatterns = /(request[_-]?quote|quote[_-]?form|quote[_-]?btn|quote[_-]?button|get[_-]?a?[_-]?quote|insurance[_-]?quote|price[_-]?quote|quote[_-]?request)/;
+      return !excludePatterns.test(classes) && !excludePatterns.test(id);
+    }).each((_: number, elem: any) => {
       const quoteText = $(elem).text().trim();
       if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
         seen.add(quoteText);
@@ -702,10 +707,6 @@ async function extractQuotesFromHTML(
       /"([^"]{30,500})"/g,
       // Smart quotes
       /“([^”]{30,500})”/g,
-      // Single quotes (careful with contractions)
-      /'([^']{30,500})'/g,
-      // Smart single quotes
-      /‘([^’]{30,500})’/g,
     ];
 
     for (const elem of paragraphs) {
@@ -735,7 +736,7 @@ async function extractQuotesFromHTML(
               match.index! + match[0].length + 100,
             );
             const attributionMatch = afterQuote.match(
-              /^\s*[-—–]?\s*([A-Z][^,.\n]{2,50})/,
+              /^\s*[-—–]\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*(?:\s*,\s*[^,\n]{2,40})?)/,
             );
             if (attributionMatch) {
               attribution = attributionMatch[1].trim();
@@ -787,6 +788,9 @@ async function extractQuotesFromHTML(
             attribution = match[1].trim();
             quoteText = match[2].trim();
           }
+
+          const genericLabels = /^(note|warning|tip|example|important|caution|info|update|edit|see|source|related|reference|definition|syntax|usage|output|input|error|result|step|rule|summary)$/i;
+          if (genericLabels.test(attribution.trim())) continue;
 
           if (!seen.has(quoteText) && quoteText.length > 30) {
             seen.add(quoteText);
@@ -935,7 +939,8 @@ async function extractStatisticsFromHTML(
           const stat = match[0].trim();
           const key = getStatKey("percentage", stat);
 
-          if (!statisticsMap.has(key) && context.length > 20) {
+          const trivialPercentage = /100\s*%\s*(guarantee|satisfaction|free|refund|money[- ]?back|secure|safe|natural|organic|pure|authentic|cotton|juice)/i;
+          if (!statisticsMap.has(key) && context.length > 20 && !trivialPercentage.test(context)) {
             statisticsMap.set(key, {
               statistic: stat,
               context: context,
@@ -1076,7 +1081,7 @@ async function extractStatisticsFromHTML(
 
       // 5. Ratios and fractions
       const ratioPatterns = [
-        /(\d+)\s*(?:out of|of|\/)\s*(\d+)/gi,
+        /(\d+)\s*(?:out of|of)\s*(\d+)/gi,
         /(\d+):(\d+)\s*ratio/gi,
         /(one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|third)\s+(?:of|in)\s+(?:every\s+)?(\d+|every|all)/gi,
       ];
@@ -1086,6 +1091,10 @@ async function extractStatisticsFromHTML(
         while ((match = pattern.exec(text)) !== null) {
           if (isOverlapping(match.index!, match.index! + match[0].length))
             continue;
+
+          const beforeRatio = text.slice(Math.max(0, match.index! - 20), match.index!).toLowerCase();
+          const paginationPrefix = /(page|step|part|item|slide|chapter|section|episode|result)\s*$/i;
+          if (paginationPrefix.test(beforeRatio)) continue;
 
           const startIdx = Math.max(0, match.index! - 100);
           const endIdx = Math.min(
@@ -1113,7 +1122,7 @@ async function extractStatisticsFromHTML(
 
       // 6. Large numbers with context
       const largeNumberPatterns = [
-        /(\d{1,3}(?:,\d{3})+|\d+)\s+(users?|customers?|employees?|people|visitors?|downloads?|views?|clicks?|sales?|units?|items?|products?)/gi,
+        /(\d{1,3}(?:,\d{3})+|\d{2,})\s+(users?|customers?|employees?|people|visitors?|downloads?|views?|clicks?|sales?|units?|items?|products?)/gi,
         /(millions?|billions?|thousands?)\s+of\s+(\w+)/gi,
         /(\d+(?:\.\d+)?)\s*(million|billion|thousand|k|m|b)\s+(\w+)/gi,
       ];
@@ -1201,7 +1210,8 @@ async function extractStatisticsFromHTML(
           const context = cleanContext(text.slice(startIdx, endIdx));
           const key = getStatKey("temporal", match[0]);
 
-          if (!statisticsMap.has(key) && context.length > 20) {
+          const hasQuantitativeContext = /(\d+%|\$\d|\d+\s*(million|billion|thousand|users?|customers?|increase|decrease|growth|revenue|sales|profit))/i.test(context);
+          if (!statisticsMap.has(key) && context.length > 20 && hasQuantitativeContext) {
             statisticsMap.set(key, {
               statistic: match[0].trim(),
               context: context,
@@ -1323,7 +1333,7 @@ async function extractStatisticsFromHTML(
 
       // 12. Distance and size metrics
       const distancePatterns = [
-        /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km|meters?|m|feet|ft|inches?|in|yards?|yd)/gi,
+        /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km|meters?\b|feet|ft\b|inches|yards?|yd\b)/gi,
         /(\d+(?:\.\d+)?)\s*(GB|MB|KB|TB|gigabytes?|megabytes?|kilobytes?|terabytes?)/gi,
         /(\d+(?:\.\d+)?)\s*(square|sq\.?)\s*(feet|meters?|miles?|kilometers?)/gi,
       ];
@@ -1407,7 +1417,10 @@ async function extractStatisticsFromHTML(
         for (const cell of cells) {
           const cellText = cleanContext($(cell).text());
           // Look for cells with numbers
-          if (cellText.match(/\d+/) && cellText.length < 100) {
+          const isJustYear = /^\d{4}$/.test(cellText.trim());
+          const isJustSmallNumber = /^\d{1,2}$/.test(cellText.trim());
+          const isPagination = /^(page|prev|next|\d+\s*of\s*\d+)$/i.test(cellText.trim());
+          if (cellText.match(/\d+/) && cellText.length < 100 && !isJustYear && !isJustSmallNumber && !isPagination) {
             const rowText = cleanContext($(row).text());
             if (rowText.length > 10) {
               const key = getStatKey("tabular", cellText, headers);
