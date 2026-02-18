@@ -1356,10 +1356,11 @@ async function extractStatisticsFromHTML(
         }
       }
 
-      // 13. Frequency patterns
+      // 13. Frequency patterns (require numeric context to avoid false positives like "daily newsletter")
       const frequencyPatterns = [
         /(once|twice|thrice|\d+\s*times?)\s*(per|a|every)\s*(day|week|month|year|hour|minute)/gi,
-        /(daily|weekly|monthly|yearly|hourly|annually|quarterly)/gi,
+        /\d+[\s,]*(?:times?\s+)?(daily|weekly|monthly|yearly|hourly|annually|quarterly)/gi,
+        /(daily|weekly|monthly|yearly|hourly|annually|quarterly)\s+\d/gi,
         /every\s+(\d+)\s*(days?|weeks?|months?|years?|hours?|minutes?)/gi,
       ];
 

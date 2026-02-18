@@ -417,19 +417,19 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       };
     }
 
-    // Check for common blocking indicators in llm.txt
-    const blockingIndicators = [
-      'disallow',
-      'block',
-      'no crawl',
-      'no index',
-      'forbidden',
-      'restricted',
-      'opt-out'
+    const blockingPatterns = [
+      /^disallow\s*:/mi,
+      /^block\s*:/mi,
+      /^no[- ]?crawl\s*:/mi,
+      /^no[- ]?index\s*:/mi,
+      /^forbidden\s*:/mi,
+      /^opt[- ]?out\s*:/mi,
+      /^access[- ]?denied\s*:/mi,
+      /^user-agent\s*:.*\bdisallow\b/mi,
     ];
 
-    const blocksLLMs = blockingIndicators.some(indicator =>
-      llmTxtContent!.includes(indicator)
+    const blocksLLMs = blockingPatterns.some(pattern =>
+      pattern.test(llmTxtContent!)
     );
 
     return {

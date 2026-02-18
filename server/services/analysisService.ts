@@ -230,7 +230,7 @@ async function analyzeRobotsTxt(url: string) {
       
       return {
         accessible: true,
-        allows_crawling: !robotsContent.includes('Disallow: /'),
+        allows_crawling: !hasRootDisallow(robotsContent),
         sitemap_references: sitemapReferences.map(ref => ref.replace(/Sitemap:\s*/i, '').trim()),
       };
     }
@@ -255,7 +255,7 @@ async function analyzeRobotsTxt(url: string) {
     
     return {
       accessible: true,
-      allows_crawling: !robotsContent.includes('Disallow: /'),
+      allows_crawling: !hasRootDisallow(robotsContent),
       sitemap_references: sitemapReferences.map(ref => ref.replace(/Sitemap:\s*/i, '').trim()),
     };
   } catch (error) {
@@ -572,14 +572,31 @@ function estimatePassiveVoice(text: string): number {
   return Math.min(100, (totalMatches / sentences.length) * 100);
 }
 
+function hasRootDisallow(robotsContent: string): boolean {
+  const lines = robotsContent.split('\n');
+  for (const line of lines) {
+    const stripped = line.replace(/#.*$/, '').trim().toLowerCase();
+    if (/^disallow\s*:\s*\/(\*)?$/.test(stripped)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function checkHeadingHierarchy($: cheerio.CheerioAPI): boolean {
   const headings = $('h1, h2, h3, h4, h5, h6').toArray();
+  
+  if (headings.length === 0) return true;
+  
+  const firstLevel = parseInt(headings[0].tagName.charAt(1));
+  if (firstLevel !== 1) return false;
+  
   let previousLevel = 0;
   
   for (const heading of headings) {
     const currentLevel = parseInt(heading.tagName.charAt(1));
     if (currentLevel > previousLevel + 1) {
-      return false; // Heading level skipped
+      return false;
     }
     previousLevel = currentLevel;
   }
