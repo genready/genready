@@ -253,11 +253,6 @@ export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) 
     return next();
   }
   
-  // Also skip if CSRF is disabled via environment variable
-  if (process.env.DISABLE_CSRF === 'true') {
-    return next();
-  }
-  
   // Use the built-in protection
   csrfProtection.doubleCsrfProtection(req, res, next);
 };
