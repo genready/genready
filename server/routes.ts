@@ -550,8 +550,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     } catch (error) {
       console.error("Error testing AI provider:", error);
       res.status(500).json({ 
-        message: "AI provider test failed", 
-        error: error instanceof Error ? error.message : "Unknown error",
+        message: "AI provider test failed",
         provider: aiService.getCurrentProviderName()
       });
     }
@@ -821,7 +820,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     } catch (error) {
       console.error("Error performing semantic analysis:", error);
       res.status(500).json({ 
-        message: error instanceof Error ? error.message : "Failed to perform semantic analysis" 
+        message: "Failed to perform semantic analysis"
       });
     }
   });

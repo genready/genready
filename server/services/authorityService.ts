@@ -70,7 +70,7 @@ export async function fetchAuthorityScores(url: string): Promise<AuthorityScores
       domain_authority: null,
       page_authority: null,
       spam_score: null,
-      error: error instanceof Error ? error.message : 'Failed to fetch authority scores',
+      error: 'Failed to fetch authority scores',
     };
   }
 }

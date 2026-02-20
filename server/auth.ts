@@ -262,7 +262,7 @@ export function setupAuth(app: Express) {
         return res.status(400).json({ message: firstError?.message || 'Validation failed' });
       }
       if (error instanceof Error && error.message.includes('validation')) {
-        return res.status(400).json({ message: error.message });
+        return res.status(400).json({ message: 'Validation failed' });
       }
       res.status(500).json({ message: 'Registration failed' });
     }

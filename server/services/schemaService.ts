@@ -185,7 +185,7 @@ export async function analyzeSchemaMarkup(url: string, html: string): Promise<Sc
     return {
       schema_types_found: [],
       structured_data_present: false,
-      schema_errors: [`Analysis error: ${error instanceof Error ? error.message : 'Unknown error'}`],
+      schema_errors: ['Schema analysis encountered an error'],
       schema_warnings: [],
       detailed_schemas: [],
       total_schemas_count: 0,
@@ -222,7 +222,7 @@ function analyzeJsonLdSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         format: 'json-ld',
         valid: false,
         properties: [],
-        errors: [`JSON parsing error: ${error instanceof Error ? error.message : 'Unknown error'}`],
+        errors: ['Invalid JSON-LD structured data'],
         warnings: [],
         requiredPropertiesMissing: [],
         validationScore: 0,
