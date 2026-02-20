@@ -57,7 +57,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Word Count",
     description: "Optimal content length for comprehensive coverage",
-    weight: 0.4,
+    weight: 0.6,
     calculate: (report) => {
       const wordCount =
         (report.deterministicData as any)?.helpful_content_signals
@@ -74,7 +74,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Statistics",
     description: "Quantity and quality of data points and statistics",
-    weight: 0.2,
+    weight: 0.1,
     calculate: (report) => {
       try {
         const statsData = report.aiPromptResults?.stats?.result;
@@ -103,7 +103,7 @@ export const contentMetrics: ContentMetric[] = [
   {
     name: "Quotes",
     description: "Relevant quotes and citations from the content",
-    weight: 0.2,
+    weight: 0.1,
     calculate: (report) => {
       try {
         const quotesData = report.aiPromptResults?.quotes?.result;
