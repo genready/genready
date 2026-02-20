@@ -11,6 +11,11 @@ import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, 
 import { z } from "zod";
 import { validateURL, logSuspiciousURL } from "./utils/urlSecurity";
 import rateLimit from 'express-rate-limit';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidUUID(value: string): boolean {
+  return UUID_REGEX.test(value);
+}
 // Import new validation and security middleware
 import { createRequestValidationStack, requestSizeLimit, deepValidation } from "./middleware/requestLimits";
 import { createSanitizationMiddleware, securityHeadersMiddleware } from "./utils/sanitization";
@@ -202,6 +207,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
+      if (!isValidUUID(jobId)) {
+        return res.status(400).json({ message: "Invalid report ID format" });
+      }
       
       // Pass user context for RLS (undefined for anonymous users)
       const userContext = authReq.user ? {
@@ -254,6 +262,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
+      if (!isValidUUID(jobId)) {
+        return res.status(400).json({ message: "Invalid report ID format" });
+      }
       const sessionId = req.headers['x-session-id'] as string | undefined;
       
       // Must have either a logged-in user or a session ID
@@ -282,6 +293,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
+      if (!isValidUUID(jobId)) {
+        return res.status(400).json({ message: "Invalid report ID format" });
+      }
       
       const userContext = authReq.user ? {
         userId: authReq.user.id,
@@ -313,6 +327,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
+      if (!isValidUUID(jobId)) {
+        return res.status(400).json({ message: "Invalid report ID format" });
+      }
       
       const userContext = authReq.user ? {
         userId: authReq.user.id,
@@ -343,6 +360,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
+      if (!isValidUUID(jobId)) {
+        return res.status(400).json({ message: "Invalid report ID format" });
+      }
       
       const userContext = authReq.user ? {
         userId: authReq.user.id,
@@ -374,6 +394,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     try {
       const authReq = req as AuthenticatedRequest;
       const { jobId } = req.params;
+      if (!isValidUUID(jobId)) {
+        return res.status(400).json({ message: "Invalid report ID format" });
+      }
       const positions = req.body;
       
       const userContext = authReq.user ? {
@@ -689,6 +712,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.put("/api/admin/prompts/:id", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { id } = req.params;
+      if (!isValidUUID(id)) {
+        return res.status(400).json({ message: "Invalid prompt ID format" });
+      }
       const updates = req.body;
       
       const updatedPrompt = await aiService.updateAIPrompt(id, updates);
@@ -707,6 +733,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.delete("/api/admin/prompts/:id", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { id } = req.params;
+      if (!isValidUUID(id)) {
+        return res.status(400).json({ message: "Invalid prompt ID format" });
+      }
       
       await aiService.deleteAIPrompt(id);
       
@@ -759,6 +788,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
       
       // If jobId is provided, fetch content from existing analysis
       if (jobId) {
+        if (typeof jobId !== 'string' || !isValidUUID(jobId)) {
+          return res.status(400).json({ message: "Invalid report ID format" });
+        }
         const userContext = authReq.user ? {
           userId: authReq.user.id,
           role: authReq.user.role
@@ -931,6 +963,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.get("/api/cms/articles/:id", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
     try {
       const { id } = req.params;
+      if (!isValidUUID(id)) {
+        return res.status(400).json({ message: "Invalid article ID format" });
+      }
       const article = await storage.getArticle(id);
       
       if (!article) {
@@ -995,6 +1030,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.patch("/api/cms/articles/:id", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
     try {
       const { id } = req.params;
+      if (!isValidUUID(id)) {
+        return res.status(400).json({ message: "Invalid article ID format" });
+      }
       const updates = updateArticleSchema.parse(req.body);
       
       // Check if article exists
@@ -1031,6 +1069,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.delete("/api/cms/articles/:id", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
     try {
       const { id } = req.params;
+      if (!isValidUUID(id)) {
+        return res.status(400).json({ message: "Invalid article ID format" });
+      }
       
       // Check if article exists
       const article = await storage.getArticle(id);
