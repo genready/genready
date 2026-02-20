@@ -119,6 +119,7 @@ function SettingsContent() {
       const response = await fetch('/api/ai/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ text: testText })
       });
       if (!response.ok) {

@@ -503,8 +503,8 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     }
   });
 
-  // Test AI provider endpoint (useful for debugging)
-  app.post("/api/ai/test", async (req, res) => {
+  // Test AI provider endpoint (admin only)
+  app.post("/api/ai/test", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
       const { text } = req.body;
       
