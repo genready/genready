@@ -234,8 +234,7 @@ app.get('/api/csrf-token', (req: Request, res: Response) => {
     res.json({ csrfToken: token });
   } catch (error) {
     console.error('Error generating CSRF token:', error);
-    // In production, still provide a token even if there's an issue
-    res.json({ csrfToken: randomBytes(32).toString('hex') });
+    res.status(500).json({ error: 'Failed to generate CSRF token' });
   }
 });
 
