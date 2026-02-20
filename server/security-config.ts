@@ -17,10 +17,10 @@ export function validateSecurityConfig(): SecurityConfig {
   // JWT Secret validation
   let jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) {
-    jwtSecret = "generated-jwt-secret-" + randomBytes(16).toString('hex');
     if (isProduction) {
-      warnings.push("JWT_SECRET not set, using generated secret (sessions will not persist across restarts)");
+      errors.push("JWT_SECRET must be set in production");
     } else {
+      jwtSecret = "generated-jwt-secret-" + randomBytes(16).toString('hex');
       warnings.push("Using generated JWT secret for development");
     }
   } else if (jwtSecret.length < 32) {
@@ -30,10 +30,10 @@ export function validateSecurityConfig(): SecurityConfig {
   // CSRF Secret validation
   let csrfSecret = process.env.CSRF_SECRET;
   if (!csrfSecret) {
-    csrfSecret = "generated-csrf-secret-" + randomBytes(16).toString('hex');
     if (isProduction) {
-      warnings.push("CSRF_SECRET not set, using generated secret");
+      errors.push("CSRF_SECRET must be set in production");
     } else {
+      csrfSecret = "generated-csrf-secret-" + randomBytes(16).toString('hex');
       warnings.push("Using generated CSRF secret for development");
     }
   }
@@ -41,10 +41,10 @@ export function validateSecurityConfig(): SecurityConfig {
   // Session Secret validation  
   let sessionSecret = process.env.SESSION_SECRET;
   if (!sessionSecret) {
-    sessionSecret = "generated-session-secret-" + randomBytes(16).toString('hex');
     if (isProduction) {
-      warnings.push("SESSION_SECRET not set, using generated secret");
+      errors.push("SESSION_SECRET must be set in production");
     } else {
+      sessionSecret = "generated-session-secret-" + randomBytes(16).toString('hex');
       warnings.push("Using generated session secret for development");
     }
   }
