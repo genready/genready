@@ -177,14 +177,15 @@ app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 
 // Session identifier middleware - ensure each client has a unique session ID
+const isProduction = process.env.NODE_ENV === 'production';
 app.use((req: any, res: Response, next: NextFunction) => {
   if (!req.cookies.sessionId) {
     // Generate a unique session identifier for new clients
     const sessionId = randomBytes(32).toString('hex');
     res.cookie('sessionId', sessionId, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: isProduction,
+      sameSite: isProduction ? 'strict' as const : 'lax' as const,
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/'
     });
@@ -212,8 +213,8 @@ const csrfProtection = doubleCsrf({
   },
   cookieName: "x-csrf-token",
   cookieOptions: {
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: isProduction ? "strict" : "lax",
+    secure: isProduction,
     httpOnly: true,
     path: '/',
   },

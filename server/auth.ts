@@ -44,6 +44,31 @@ function getJWTSecret(): string {
 
 const JWT_SECRET = getJWTSecret();
 
+const isProduction = process.env.NODE_ENV === 'production';
+
+export const AUTH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? 'strict' as const : 'lax' as const,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+  path: '/',
+};
+
+export const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? 'strict' as const : 'lax' as const,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+  path: '/',
+};
+
+export const CLEAR_AUTH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? 'strict' as const : 'lax' as const,
+  path: '/',
+};
+
 // Google OAuth configuration
 if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
   console.warn("⚠️  Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.");
@@ -129,15 +154,7 @@ export function setupAuth(app: Express) {
           expiresAt
         });
 
-        // Set cookie with enhanced security options
-        res.cookie('auth-token', token, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
-          maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-          path: '/',
-          domain: process.env.COOKIE_DOMAIN || undefined // Allow setting custom domain in production
-        });
+        res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
 
         // Redirect to admin if admin, otherwise to home
         const redirectUrl = user.role === 'admin' ? '/admin' : '/';
@@ -159,7 +176,7 @@ export function setupAuth(app: Express) {
         await storage.deleteSession(token);
         
         // Clear cookie
-        res.clearCookie('auth-token');
+        res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       }
       
       res.json({ message: 'Logged out successfully' });
@@ -243,13 +260,7 @@ export function setupAuth(app: Express) {
         }
       }
 
-      // Set cookie
-      res.cookie('auth-token', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000
-      });
+      res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
 
       // Return user without password
       const { password, ...userResponse } = user;
@@ -332,13 +343,7 @@ export function setupAuth(app: Express) {
         }
       }
 
-      // Set cookie
-      res.cookie('auth-token', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000
-      });
+      res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
 
       // Return user without password
       const { password, ...userResponse } = user;
@@ -482,14 +487,14 @@ export async function authenticateToken(req: AuthenticatedRequest, res: Response
     // Check if session exists and is valid
     const session = await storage.getSession(token);
     if (!session) {
-      res.clearCookie('auth-token');
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       return res.status(401).json({ message: 'Invalid session' });
     }
 
     // Check if session is expired
     if (new Date() > session.expiresAt) {
       await storage.deleteSession(token);
-      res.clearCookie('auth-token');
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       return res.status(401).json({ message: 'Session expired' });
     }
 
@@ -497,7 +502,7 @@ export async function authenticateToken(req: AuthenticatedRequest, res: Response
     const user = await storage.getUser(decoded.userId);
     if (!user) {
       await storage.deleteSession(token);
-      res.clearCookie('auth-token');
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       return res.status(401).json({ message: 'User not found' });
     }
 
@@ -505,7 +510,7 @@ export async function authenticateToken(req: AuthenticatedRequest, res: Response
     next();
   } catch (error) {
     console.error('Token authentication error:', error);
-    res.clearCookie('auth-token');
+    res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
     return res.status(401).json({ message: 'Invalid authentication token' });
   }
 }
@@ -526,14 +531,14 @@ export async function optionalAuthenticateToken(req: AuthenticatedRequest, res: 
     // Check if session exists and is valid
     const session = await storage.getSession(token);
     if (!session) {
-      res.clearCookie('auth-token');
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       return next(); // Continue without user
     }
 
     // Check if session is expired
     if (new Date() > session.expiresAt) {
       await storage.deleteSession(token);
-      res.clearCookie('auth-token');
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       return next(); // Continue without user
     }
 
@@ -541,7 +546,7 @@ export async function optionalAuthenticateToken(req: AuthenticatedRequest, res: 
     const user = await storage.getUser(decoded.userId);
     if (!user) {
       await storage.deleteSession(token);
-      res.clearCookie('auth-token');
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       return next(); // Continue without user
     }
 
@@ -551,7 +556,7 @@ export async function optionalAuthenticateToken(req: AuthenticatedRequest, res: 
   } catch (error) {
     // On any error, just continue without user (anonymous access)
     console.debug('Optional auth error (continuing as anonymous):', error);
-    res.clearCookie('auth-token');
+    res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
     next();
   }
 }

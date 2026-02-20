@@ -182,7 +182,24 @@ const EXCLUDED_PATHS = [
   'yarn.lock',
   'pnpm-lock.yaml',
   '.secretsignore',
-  // Note: scripts/ is NOT excluded - use .secretsignore for specific files if needed
+];
+
+const DANGEROUS_FILENAMES = [
+  /cookies.*\.txt$/i,
+  /\.pem$/,
+  /\.key$/,
+  /\.p12$/,
+  /\.pfx$/,
+  /id_rsa$/,
+  /id_ed25519$/,
+  /\.keystore$/,
+  /\.jks$/,
+  /\.env\.local$/,
+  /\.env\.production$/,
+  /\.env\.[^.]+\.local$/,
+  /htpasswd$/,
+  /credentials\.json$/i,
+  /service[_-]?account.*\.json$/i,
 ];
 
 function calculateEntropy(str) {
@@ -403,6 +420,20 @@ function main() {
   console.log(`Scanning ${files.length} file(s)...\n`);
   
   const allFindings = [];
+  
+  files.forEach(file => {
+    const basename = path.basename(file);
+    if (DANGEROUS_FILENAMES.some(pattern => pattern.test(basename) || pattern.test(file))) {
+      allFindings.push({
+        file,
+        line: 0,
+        type: 'Dangerous File',
+        severity: 'critical',
+        snippet: `File "${basename}" may contain credentials and should not be committed`,
+      });
+    }
+  });
+
   files.forEach(file => {
     const findings = scanFile(file);
     allFindings.push(...findings);

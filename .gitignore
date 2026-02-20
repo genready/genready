@@ -4,4 +4,17 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+
+# Credential and sensitive files
 cookies*.txt
+*.pem
+*.key
+*.p12
+*.pfx
+*.env.local
+*.env.production
+.env.*.local
+id_rsa
+id_ed25519
+*.keystore
+*.jks
