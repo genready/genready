@@ -142,7 +142,7 @@ app.use((req, res, next) => {
       allowedOrigins.some(allowed => {
         // Support wildcard subdomains (e.g., *.example.com)
         if (allowed.includes('*')) {
-          const regex = new RegExp('^' + allowed.replace('*', '.*').replace(/\./g, '\\.') + '$');
+          const regex = new RegExp('^' + allowed.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
           return regex.test(origin);
         }
         return allowed === origin;
