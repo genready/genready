@@ -485,6 +485,12 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
       
       aiService.setProviderConfig(config);
       
+      await storage.upsertAppSetting({
+        id: "ai_provider_config",
+        value: JSON.stringify(config),
+        description: "AI provider configuration (provider, model, temperature, etc.)"
+      });
+      
       res.json({ 
         message: "AI provider configuration updated successfully",
         config: aiService.getProviderConfig(),

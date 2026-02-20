@@ -4,19 +4,42 @@ import { storage } from '../../storage';
 
 export class AIService {
   private factory: AIProviderFactory;
+  private initialized: Promise<void>;
 
   constructor() {
     this.factory = AIProviderFactory.getInstance();
     
-    // Auto-configure the best available provider on startup
+    this.initialized = this.initialize();
+  }
+
+  private async initialize(): Promise<void> {
+    try {
+      const setting = await storage.getAppSetting("ai_provider_config");
+      if (setting) {
+        const config = JSON.parse(setting.value) as AIProviderConfig;
+        if (config.provider && ['openai', 'anthropic', 'gemini', 'groq', 'mock'].includes(config.provider)) {
+          this.factory.setConfig(config);
+          console.log(`AI Service loaded persisted config: provider=${config.provider}`);
+          return;
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to load persisted AI provider config, using auto-detection:", error);
+    }
+    
     const configuredProvider = this.factory.autoConfigureBestProvider();
     console.log(`AI Service initialized with provider: ${configuredProvider}`);
+  }
+
+  async ensureInitialized(): Promise<void> {
+    await this.initialized;
   }
 
   /**
    * Analyze content using the currently configured AI provider
    */
   async analyzeContent(textContent: string, url?: string, metadata?: Record<string, any>): Promise<AIAnalysisResult> {
+    await this.ensureInitialized();
     const provider = this.factory.getCurrentProvider();
     
     if (!provider.isConfigured()) {
@@ -98,7 +121,7 @@ export class AIService {
    * Perform semantic analysis on content using a custom prompt
    */
   async performSemanticAnalysis(textContent: string, promptName: string = 'semantic_summary'): Promise<string> {
-    // Get the prompt from database
+    await this.ensureInitialized();
     const promptData = await storage.getAIPrompt(promptName);
     if (!promptData || promptData.isActive !== 'true') {
       throw new Error(`Prompt ${promptName} not found or inactive`);
