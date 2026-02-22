@@ -6,6 +6,7 @@ vite.config.ts.*
 *.tar.gz
 
 # Credential and sensitive files
+.env
 cookies*.txt
 *.pem
 *.key

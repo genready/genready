@@ -30,8 +30,10 @@ function log(message: string, source = "express") {
   console.log(`${formattedTime} [${source}] ${message}`);
 }
 
-// Enable trust proxy for Replit environment (required for rate limiting)
-app.set('trust proxy', 1); // Trust first proxy (Replit's reverse proxy)
+// Enable trust proxy - configurable per environment
+// Set TRUST_PROXY env var to customize (e.g., "1", "loopback", "uniquelocal", specific IP)
+const trustProxy = process.env.TRUST_PROXY || (process.env.NODE_ENV === 'production' ? 'loopback' : 1);
+app.set('trust proxy', trustProxy);
 
 // Health check endpoint - must be before all security middleware
 // Required for Replit autoscale deployments to verify the app is alive

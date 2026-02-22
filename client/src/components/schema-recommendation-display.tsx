@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import DOMPurify from 'dompurify';
 
 interface SchemaRecommendationDisplayProps {
   recommendation: string;
@@ -58,7 +59,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
             <div 
               key={`header-${index}`} 
               className="font-semibold text-sm text-slate-900 mt-4 mb-2"
-              dangerouslySetInnerHTML={{ __html: formattedLine }}
+              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(formattedLine) }}
             />
           );
           return;
@@ -72,7 +73,7 @@ export function SchemaRecommendationDisplay({ recommendation }: SchemaRecommenda
             <div 
               key={`section-${index}`} 
               className="text-sm text-slate-800 mt-3 mb-1"
-              dangerouslySetInnerHTML={{ __html: formattedLine }}
+              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(formattedLine) }}
             />
           );
           return;

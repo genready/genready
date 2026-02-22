@@ -28,7 +28,7 @@ function getJWTSecret(): string {
     if (process.env.NODE_ENV === 'production') {
       throw new Error("JWT_SECRET must be set in production environment!");
     } else {
-      const devSecret = "dev-only-secret-do-not-use-in-production-" + Math.random().toString(36);
+      const devSecret = "dev-only-secret-" + randomBytes(32).toString('hex');
       console.warn("⚠️  WARNING: Using weak JWT secret for development only. This MUST be changed for production!");
       return devSecret;
     }
