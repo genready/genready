@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, jsonb, timestamp, uuid } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, jsonb, timestamp, uuid, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -25,7 +25,11 @@ export const analysisReports = pgTable("analysis_reports", {
   contentLastUpdatedDate: text("content_last_updated_date"), // Store article last updated date
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
+}, (table) => [
+  index("idx_analysis_reports_user_id").on(table.userId),
+  index("idx_analysis_reports_session_id").on(table.sessionId),
+  index("idx_analysis_reports_created_at").on(table.createdAt),
+]);
 
 export const insertAnalysisReportSchema = createInsertSchema(analysisReports).pick({
   userId: true,
@@ -153,7 +157,9 @@ export const ipBlocks = pgTable("ip_blocks", {
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
+}, (table) => [
+  index("idx_ip_blocks_is_blocked").on(table.isBlocked),
+]);
 
 export const insertIpBlockSchema = createInsertSchema(ipBlocks).pick({
   ipAddress: true,
@@ -189,7 +195,13 @@ export const securityLogs = pgTable("security_logs", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   resolvedBy: varchar("resolved_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`)
-});
+}, (table) => [
+  index("idx_security_logs_event_type").on(table.eventType),
+  index("idx_security_logs_severity").on(table.severity),
+  index("idx_security_logs_ip_address").on(table.ipAddress),
+  index("idx_security_logs_created_at").on(table.createdAt),
+  index("idx_security_logs_user_id").on(table.userId),
+]);
 
 export const insertSecurityLogSchema = createInsertSchema(securityLogs).pick({
   eventType: true,
@@ -269,22 +281,6 @@ export const insertSecurityAlertSchema = createInsertSchema(securityAlerts).pick
 export type InsertSecurityAlert = z.infer<typeof insertSecurityAlertSchema>;
 export type SecurityAlert = typeof securityAlerts.$inferSelect;
 
-// Schema for analysis results, including detected schemas
-export const analysisResults = pgTable("analysis_results", {
-  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-  reportId: uuid("report_id").notNull().references(() => analysisReports.id, { onDelete: "cascade" }),
-  detectedSchemas: jsonb("detected_schemas"),
-  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
-
-export const insertAnalysisResultSchema = createInsertSchema(analysisResults).pick({
-  reportId: true,
-  detectedSchemas: true,
-});
-
-export type InsertAnalysisResult = z.infer<typeof insertAnalysisResultSchema>;
-export type AnalysisResult = typeof analysisResults.$inferSelect;
 
 // Application settings schema for admin-configurable settings
 export const appSettings = pgTable("app_settings", {

@@ -10,7 +10,6 @@ async function disableForceRLS() {
   try {
     // Remove FORCE RLS (allows neondb_owner to bypass policies as intended)
     await client.query("ALTER TABLE analysis_reports NO FORCE ROW LEVEL SECURITY");
-    await client.query("ALTER TABLE analysis_results NO FORCE ROW LEVEL SECURITY");
     
     console.log("✅ FORCE ROW LEVEL SECURITY disabled");
     console.log("\n📝 What this means:");

@@ -4,8 +4,6 @@
 -- Remove FORCE ROW LEVEL SECURITY temporarily
 -- This allows neondb_owner to bypass RLS until app_user role is used
 ALTER TABLE analysis_reports NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE analysis_results NO FORCE ROW LEVEL SECURITY;
-
 -- Add policy for anonymous users to create public reports
 DROP POLICY IF EXISTS "Anonymous users can create public reports" ON analysis_reports;
 CREATE POLICY "Anonymous users can create public reports"

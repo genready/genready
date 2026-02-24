@@ -3,8 +3,6 @@
 
 -- 1. Remove FORCE ROW LEVEL SECURITY (allows proper policy evaluation)
 ALTER TABLE analysis_reports NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE analysis_results NO FORCE ROW LEVEL SECURITY;
-
 -- 2. Add policy for anonymous users to create public reports
 DROP POLICY IF EXISTS "Anonymous users can create public reports" ON analysis_reports;
 CREATE POLICY "Anonymous users can create public reports"
@@ -34,7 +32,7 @@ SELECT
   tablename,
   rowsecurity as rls_enabled
 FROM pg_tables
-WHERE tablename IN ('analysis_reports', 'analysis_results');
+WHERE tablename IN ('analysis_reports');
 
 SELECT 
   'Policies' as check_type,

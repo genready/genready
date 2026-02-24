@@ -47,30 +47,6 @@ CREATE POLICY "Public reports can be viewed by anyone"
 ON analysis_reports FOR SELECT
 USING (user_id IS NULL);
 
--- Enable RLS on analysis_results table (inherits access through report relationship)
-ALTER TABLE analysis_results ENABLE ROW LEVEL SECURITY;
-
--- Drop existing policies if they exist
-DROP POLICY IF EXISTS "Users can manage results for their reports" ON analysis_results;
-DROP POLICY IF EXISTS "Admins can manage all results" ON analysis_results;
-
--- Policy: Users can manage results for their own reports
-CREATE POLICY "Users can manage results for their reports"
-ON analysis_results FOR ALL
-USING (EXISTS (
-  SELECT 1 FROM analysis_reports 
-  WHERE analysis_reports.id = analysis_results.report_id 
-  AND (
-    analysis_reports.user_id = current_setting('app.user_id', true)::varchar
-    OR analysis_reports.user_id IS NULL
-  )
-));
-
--- Policy: Admins can manage all results
-CREATE POLICY "Admins can manage all results"
-ON analysis_results FOR ALL
-USING (current_setting('app.user_role', true) = 'admin');
-
 -- Function to set current user context for RLS
 CREATE OR REPLACE FUNCTION set_current_user_context(p_user_id VARCHAR, p_user_role VARCHAR)
 RETURNS void AS $$
