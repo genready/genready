@@ -58,7 +58,7 @@ export class IpBlockService {
         .where(eq(ipBlocks.ipAddress, ipAddress))
         .limit(1);
 
-      if (!ipBlock || ipBlock.isBlocked !== 'true') {
+      if (!ipBlock || !ipBlock.isBlocked) {
         return { isBlocked: false };
       }
 
@@ -117,7 +117,7 @@ export class IpBlockService {
             violations: JSON.stringify([violation]),
             firstViolationAt: now,
             lastViolationAt: now,
-            violationCount: '1',
+            violationCount: 1,
             severity: severity
           })
           .returning();
@@ -133,7 +133,7 @@ export class IpBlockService {
         // Keep only last 100 violations
         const recentViolations = violations.slice(-100);
         
-        const violationCount = parseInt(ipBlock.violationCount || '0') + 1;
+        const violationCount = (ipBlock.violationCount || 0) + 1;
         
         // Calculate severity score
         const severityScore = this.calculateSeverityScore(recentViolations);
@@ -145,17 +145,17 @@ export class IpBlockService {
         const updates: Partial<IpBlock> = {
           violations: JSON.stringify(recentViolations) as any,
           lastViolationAt: now,
-          violationCount: violationCount.toString(),
+          violationCount: violationCount,
           severity: overallSeverity,
           updatedAt: now
         };
         
-        if (shouldBlock && ipBlock.isBlocked !== 'true') {
+        if (shouldBlock && !ipBlock.isBlocked) {
           const blockDuration = severity === 'critical' 
             ? this.config.blockDuration.permanent 
             : this.config.blockDuration.temporary;
             
-          updates.isBlocked = 'true';
+          updates.isBlocked = true;
           updates.blockedAt = now;
           updates.blockedUntil = blockDuration ? new Date(now.getTime() + blockDuration * 60 * 60 * 1000) : null;
           updates.blockedReason = `Auto-blocked: Too many ${severity} violations (${violationCount} total)`;
@@ -171,7 +171,7 @@ export class IpBlockService {
       }
 
       return {
-        blocked: ipBlock.isBlocked === 'true',
+        blocked: ipBlock.isBlocked,
         ipBlock
       };
     } catch (error) {
@@ -255,7 +255,7 @@ export class IpBlockService {
         const [updatedIpBlock] = await db
           .update(ipBlocks)
           .set({
-            isBlocked: 'true',
+            isBlocked: true,
             blockedAt: now,
             blockedUntil,
             blockedReason: reason,
@@ -272,7 +272,7 @@ export class IpBlockService {
           .insert(ipBlocks)
           .values({
             ipAddress,
-            isBlocked: 'true',
+            isBlocked: true,
             blockedAt: now,
             blockedUntil,
             blockedReason: reason,
@@ -295,7 +295,7 @@ export class IpBlockService {
       await db
         .update(ipBlocks)
         .set({
-          isBlocked: 'false',
+          isBlocked: false,
           blockedAt: null,
           blockedUntil: null,
           blockedReason: null,
@@ -315,7 +315,7 @@ export class IpBlockService {
       const query = db
         .select()
         .from(ipBlocks)
-        .where(eq(ipBlocks.isBlocked, 'true'));
+        .where(eq(ipBlocks.isBlocked, true));
       
       const blockedIps = await query;
       
@@ -371,7 +371,7 @@ export class IpBlockService {
             .update(ipBlocks)
             .set({
               violations: JSON.stringify(recentViolations) as any,
-              violationCount: recentViolations.length.toString(),
+              violationCount: recentViolations.length,
               updatedAt: new Date()
             })
             .where(eq(ipBlocks.id, ipRecord.id));
@@ -413,7 +413,7 @@ export class IpBlockService {
       };
       
       allRecords.forEach(record => {
-        if (record.isBlocked === 'true') {
+        if (record.isBlocked) {
           if (record.blockedUntil && new Date(record.blockedUntil) > now) {
             stats.totalBlocked++;
             stats.temporaryBlocks++;

@@ -20,7 +20,7 @@ async function cleanupExpiredPasswordResetTokens(): Promise<number> {
     .where(
       or(
         lt(passwordResetTokens.expiresAt, now),
-        eq(passwordResetTokens.used, "true")
+        eq(passwordResetTokens.used, true)
       )
     )
     .returning({ id: passwordResetTokens.id });

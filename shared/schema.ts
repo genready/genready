@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, jsonb, timestamp, uuid, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, jsonb, timestamp, uuid, index, boolean, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -126,7 +126,7 @@ export const aiPrompts = pgTable("ai_prompts", {
   name: text("name").notNull().unique(), // e.g., "semantic_summary", "technical_analysis", etc.
   description: text("description").notNull(), // Description of what this prompt does
   prompt: text("prompt").notNull(), // The actual prompt template
-  isActive: varchar("is_active", { length: 10 }).notNull().default("true"), // active/inactive
+  isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });
@@ -145,14 +145,14 @@ export type AIPrompt = typeof aiPrompts.$inferSelect;
 export const ipBlocks = pgTable("ip_blocks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   ipAddress: varchar("ip_address", { length: 45 }).notNull().unique(), // Supports IPv6
-  isBlocked: varchar("is_blocked", { length: 5 }).notNull().default("false"),
-  violations: jsonb("violations").default(sql`'[]'::jsonb`), // Array of violation records
+  isBlocked: boolean("is_blocked").notNull().default(false),
+  violations: jsonb("violations").default(sql`'[]'::jsonb`),
   firstViolationAt: timestamp("first_violation_at", { withTimezone: true }),
   lastViolationAt: timestamp("last_violation_at", { withTimezone: true }),
   blockedAt: timestamp("blocked_at", { withTimezone: true }),
   blockedUntil: timestamp("blocked_until", { withTimezone: true }),
   blockedReason: text("blocked_reason"),
-  violationCount: varchar("violation_count", { length: 10 }).notNull().default("0"),
+  violationCount: integer("violation_count").notNull().default(0),
   severity: varchar("severity", { length: 20 }).default("low"), // low, medium, high, critical
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
@@ -190,8 +190,8 @@ export const securityLogs = pgTable("security_logs", {
   errorMessage: text("error_message"),
   metadata: jsonb("metadata"), // Additional context
   attackPattern: text("attack_pattern"), // Detected attack pattern
-  threatScore: varchar("threat_score", { length: 10 }), // 0-100 threat score
-  isResolved: varchar("is_resolved", { length: 5 }).notNull().default("false"),
+  threatScore: integer("threat_score"),
+  isResolved: boolean("is_resolved").notNull().default(false),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   resolvedBy: varchar("resolved_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`)
@@ -231,9 +231,9 @@ export const attackPatterns = pgTable("attack_patterns", {
   pattern: text("pattern").notNull(), // Regex or string pattern
   description: text("description"),
   severity: varchar("severity", { length: 20 }).notNull().default("medium"),
-  threatScore: varchar("threat_score", { length: 10 }).notNull().default("50"), // Base threat score
-  isActive: varchar("is_active", { length: 5 }).notNull().default("true"),
-  detectionCount: varchar("detection_count", { length: 20 }).notNull().default("0"),
+  threatScore: integer("threat_score").notNull().default(50),
+  isActive: boolean("is_active").notNull().default(true),
+  detectionCount: integer("detection_count").notNull().default(0),
   lastDetectedAt: timestamp("last_detected_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
@@ -259,11 +259,11 @@ export const securityAlerts = pgTable("security_alerts", {
   alertType: varchar("alert_type", { length: 50 }).notNull(), // threshold, pattern, frequency
   condition: jsonb("condition").notNull(), // Alert trigger conditions
   severity: varchar("severity", { length: 20 }).notNull().default("medium"),
-  isActive: varchar("is_active", { length: 5 }).notNull().default("true"),
-  notificationChannels: jsonb("notification_channels").default(sql`'[]'::jsonb`), // email, webhook, etc.
-  cooldownMinutes: varchar("cooldown_minutes", { length: 10 }).default("60"),
+  isActive: boolean("is_active").notNull().default(true),
+  notificationChannels: jsonb("notification_channels").default(sql`'[]'::jsonb`),
+  cooldownMinutes: integer("cooldown_minutes").default(60),
   lastTriggeredAt: timestamp("last_triggered_at", { withTimezone: true }),
-  triggerCount: varchar("trigger_count", { length: 20 }).notNull().default("0"),
+  triggerCount: integer("trigger_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 });
@@ -305,7 +305,7 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   token: text("token").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  used: varchar("used", { length: 10 }).notNull().default("false"),
+  used: boolean("used").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`)
 });
 

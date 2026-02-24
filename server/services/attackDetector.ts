@@ -25,8 +25,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\b(UNION|union)\\s+(ALL\\s+)?SELECT\\b',
     description: 'SQL UNION SELECT injection attempt',
     severity: 'critical',
-    threatScore: '100',
-    isActive: 'true'
+    threatScore: 100,
+    isActive: true
   },
   {
     name: 'SQL_DROP_TABLE',
@@ -34,8 +34,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\b(DROP|drop)\\s+(TABLE|DATABASE|SCHEMA)\\b',
     description: 'SQL DROP statement injection',
     severity: 'critical',
-    threatScore: '100',
-    isActive: 'true'
+    threatScore: 100,
+    isActive: true
   },
   {
     name: 'SQL_DROP_SIMPLE',
@@ -43,8 +43,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '(DROP\\s+TABLE|drop\\s+table)',
     description: 'Simple DROP TABLE pattern',
     severity: 'critical',
-    threatScore: '100',
-    isActive: 'true'
+    threatScore: 100,
+    isActive: true
   },
   {
     name: 'SQL_COMMENT_BYPASS',
@@ -52,8 +52,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '(--\\s|--$|#\\s|#$|/\\*.*?\\*/)',
     description: 'SQL comment injection for bypass',
     severity: 'high',
-    threatScore: '80',
-    isActive: 'true'
+    threatScore: 80,
+    isActive: true
   },
   {
     name: 'SQL_TIME_BASED',
@@ -61,8 +61,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\b(SLEEP|WAITFOR|BENCHMARK|pg_sleep)\\s*\\(',
     description: 'Time-based SQL injection',
     severity: 'high',
-    threatScore: '90',
-    isActive: 'true'
+    threatScore: 90,
+    isActive: true
   },
   
   // XSS patterns - Made more specific to reduce false positives
@@ -72,28 +72,26 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '<\\s*script[^>]*>.*?</\\s*script\\s*>',
     description: 'Script tag XSS attempt',
     severity: 'critical',
-    threatScore: '95',
-    isActive: 'true'
+    threatScore: 95,
+    isActive: true
   },
   {
     name: 'XSS_EVENT_HANDLER',
     category: 'xss',
-    // More specific pattern - requires on* event handler with actual JS code
     pattern: '\\bon(click|load|error|mouseover|submit|keyup|change)\\s*=\\s*["\'][^"\']*\\(',
     description: 'Event handler XSS attempt',
     severity: 'high',
-    threatScore: '85',
-    isActive: 'true'
+    threatScore: 85,
+    isActive: true
   },
   {
     name: 'XSS_JAVASCRIPT_PROTOCOL',
     category: 'xss',
-    // More specific - requires javascript: followed by code
     pattern: 'javascript\\s*:\\s*[^\\s]+',
     description: 'JavaScript protocol XSS',
     severity: 'high',
-    threatScore: '85',
-    isActive: 'true'
+    threatScore: 85,
+    isActive: true
   },
   {
     name: 'XSS_DATA_URI',
@@ -101,8 +99,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: 'data:\\s*text/html',
     description: 'Data URI XSS attempt',
     severity: 'high',
-    threatScore: '80',
-    isActive: 'true'
+    threatScore: 80,
+    isActive: true
   },
   
   // Path Traversal patterns
@@ -112,8 +110,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\.\\.[\\\\/]',
     description: 'Basic path traversal attempt',
     severity: 'high',
-    threatScore: '75',
-    isActive: 'true'
+    threatScore: 75,
+    isActive: true
   },
   {
     name: 'PATH_TRAVERSAL_ENCODED',
@@ -121,8 +119,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '(%2e%2e|%252e%252e)',
     description: 'Encoded path traversal',
     severity: 'high',
-    threatScore: '80',
-    isActive: 'true'
+    threatScore: 80,
+    isActive: true
   },
   {
     name: 'PATH_ETC_PASSWD',
@@ -130,8 +128,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '(etc/passwd|etc/shadow|.htaccess|web\\.config)',
     description: 'Sensitive file access attempt',
     severity: 'critical',
-    threatScore: '100',
-    isActive: 'true'
+    threatScore: 100,
+    isActive: true
   },
   
   // Command Injection patterns
@@ -141,8 +139,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '[;|&`]\\s*(ls|cat|wget|curl|rm|chmod)',
     description: 'Command injection attempt',
     severity: 'critical',
-    threatScore: '100',
-    isActive: 'true'
+    threatScore: 100,
+    isActive: true
   },
   {
     name: 'CMD_INJECTION_BACKTICK',
@@ -150,8 +148,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '`[^`]+`',
     description: 'Backtick command execution',
     severity: 'high',
-    threatScore: '90',
-    isActive: 'true'
+    threatScore: 90,
+    isActive: true
   },
   
   // XXE patterns
@@ -161,8 +159,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '<!DOCTYPE[^>]+\\bSYSTEM\\b',
     description: 'XXE DOCTYPE with SYSTEM',
     severity: 'high',
-    threatScore: '85',
-    isActive: 'true'
+    threatScore: 85,
+    isActive: true
   },
   {
     name: 'XXE_ENTITY',
@@ -170,8 +168,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '<!ENTITY[^>]+>',
     description: 'XXE ENTITY declaration',
     severity: 'high',
-    threatScore: '85',
-    isActive: 'true'
+    threatScore: 85,
+    isActive: true
   },
   
   // LDAP Injection patterns
@@ -181,8 +179,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\(\\|\\(.*?=.*?\\)\\)|\\(\\&\\(.*?=.*?\\)\\)',
     description: 'LDAP injection filter bypass',
     severity: 'high',
-    threatScore: '80',
-    isActive: 'true'
+    threatScore: 80,
+    isActive: true
   },
   
   // NoSQL Injection patterns
@@ -192,19 +190,19 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\$\\b(gt|lt|gte|lte|ne|eq|regex|where|exists)\\b',
     description: 'NoSQL operator injection',
     severity: 'high',
-    threatScore: '85',
-    isActive: 'true'
+    threatScore: 85,
+    isActive: true
   },
   
   // CSRF patterns
   {
     name: 'CSRF_REFERRER_MISMATCH',
     category: 'csrf',
-    pattern: '^$', // This will be checked programmatically
+    pattern: '^$',
     description: 'Missing or mismatched referrer',
     severity: 'medium',
-    threatScore: '50',
-    isActive: 'true'
+    threatScore: 50,
+    isActive: true
   },
   
   // File Upload patterns
@@ -214,8 +212,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\.(php[0-9]?|phtml|phar)$',
     description: 'PHP file upload attempt',
     severity: 'critical',
-    threatScore: '95',
-    isActive: 'true'
+    threatScore: 95,
+    isActive: true
   },
   {
     name: 'FILE_UPLOAD_EXECUTABLE',
@@ -223,8 +221,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     pattern: '\\.(exe|dll|bat|cmd|com|ps1|vbs|jar)$',
     description: 'Executable file upload',
     severity: 'high',
-    threatScore: '90',
-    isActive: 'true'
+    threatScore: 90,
+    isActive: true
   }
 ];
 
@@ -266,7 +264,7 @@ export class AttackDetector {
       const patterns = await db
         .select()
         .from(attackPatterns)
-        .where(eq(attackPatterns.isActive, 'true'));
+        .where(eq(attackPatterns.isActive, true));
       
       this.patterns.clear();
       patterns.forEach(pattern => {
@@ -323,7 +321,7 @@ export class AttackDetector {
             name: pattern.name,
             category: pattern.category,
             severity: pattern.severity as 'low' | 'medium' | 'high' | 'critical',
-            threatScore: parseInt(pattern.threatScore || '50')
+            threatScore: pattern.threatScore ?? 50
           });
           
           // Update detection count
@@ -345,7 +343,7 @@ export class AttackDetector {
               name: csrfPattern.name,
               category: csrfPattern.category,
               severity: csrfPattern.severity as 'low' | 'medium' | 'high' | 'critical',
-              threatScore: parseInt(csrfPattern.threatScore || '50')
+              threatScore: csrfPattern.threatScore ?? 50
             });
           }
         }
@@ -403,11 +401,11 @@ export class AttackDetector {
         .limit(1);
       
       if (pattern) {
-        const currentCount = parseInt(pattern.detectionCount || '0');
+        const currentCount = pattern.detectionCount ?? 0;
         await db
           .update(attackPatterns)
           .set({
-            detectionCount: (currentCount + 1).toString(),
+            detectionCount: currentCount + 1,
             lastDetectedAt: new Date(),
             updatedAt: new Date()
           })
@@ -557,14 +555,14 @@ export class AttackDetector {
       
       const stats = {
         totalPatterns: allPatterns.length,
-        activePatterns: allPatterns.filter(p => p.isActive === 'true').length,
+        activePatterns: allPatterns.filter(p => p.isActive).length,
         detectionsByCategory: {} as Record<string, number>,
         topDetectedPatterns: [] as Array<{ name: string; count: number }>
       };
       
       // Count by category and get top detected
       allPatterns.forEach(pattern => {
-        const count = parseInt(pattern.detectionCount || '0');
+        const count = pattern.detectionCount ?? 0;
         
         // Count by category
         stats.detectionsByCategory[pattern.category] = 
@@ -573,7 +571,7 @@ export class AttackDetector {
       
       // Get top detected patterns
       stats.topDetectedPatterns = allPatterns
-        .map(p => ({ name: p.name, count: parseInt(p.detectionCount || '0') }))
+        .map(p => ({ name: p.name, count: p.detectionCount ?? 0 }))
         .sort((a, b) => b.count - a.count)
         .slice(0, 10);
       

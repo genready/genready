@@ -306,7 +306,7 @@ async function initializeDatabase(): Promise<boolean> {
         name: "semantic_summary",
         description: "Summarizes webpage content in one short, simple sentence",
         prompt: "Analyze the following webpage content and provide a single, short, simple sentence that summarizes what this content is about. Be concise and clear.\n\nContent:\n{{content}}\n\nSummary:",
-        isActive: "true"
+        isActive: true
       });
       console.log("Created default semantic_summary prompt");
     }
@@ -318,7 +318,7 @@ async function initializeDatabase(): Promise<boolean> {
         name: "page_description",
         description: "Generates a 1-2 sentence description of what the page is about",
         prompt: "Read the following webpage content and generate a concise 1-2 sentence description of what this page is about. Focus on the main topic and purpose of the page. Be clear and informative.\n\nContent:\n{{content}}\n\nPage Description:",
-        isActive: "true"
+        isActive: true
       });
       console.log("Created default page_description prompt");
     }

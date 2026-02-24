@@ -113,7 +113,7 @@ function AdminContent() {
     name: "",
     description: "",
     prompt: "",
-    isActive: "true"
+    isActive: true as boolean
   });
   const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
   const [editedPrompts, setEditedPrompts] = useState<Record<string, any>>({});
@@ -329,7 +329,7 @@ function AdminContent() {
     mutationFn: (data: typeof newPrompt) => apiRequest('/api/admin/prompts', 'POST', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/prompts'] });
-      setNewPrompt({ name: "", description: "", prompt: "", isActive: "true" });
+      setNewPrompt({ name: "", description: "", prompt: "", isActive: true as boolean });
       toast({ title: "Prompt created successfully" });
     },
     onError: (error: Error) => {
@@ -949,8 +949,8 @@ function AdminContent() {
                       <input
                         type="checkbox"
                         id="prompt-active"
-                        checked={newPrompt.isActive === "true"}
-                        onChange={(e) => setNewPrompt({ ...newPrompt, isActive: e.target.checked ? "true" : "false" })}
+                        checked={newPrompt.isActive === true}
+                        onChange={(e) => setNewPrompt({ ...newPrompt, isActive: e.target.checked })}
                         className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                       />
                       <Label htmlFor="prompt-active">Active</Label>
@@ -981,8 +981,8 @@ function AdminContent() {
                               <p className="text-sm text-slate-600">{prompt.description}</p>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Badge variant={prompt.isActive === "true" ? "default" : "secondary"}>
-                                {prompt.isActive === "true" ? "Active" : "Inactive"}
+                              <Badge variant={prompt.isActive ? "default" : "secondary"}>
+                                {prompt.isActive ? "Active" : "Inactive"}
                               </Badge>
                               <Button
                                 variant="outline"
@@ -1059,12 +1059,12 @@ function AdminContent() {
                                 <input
                                   type="checkbox"
                                   id={`prompt-active-${prompt.id}`}
-                                  checked={editedPrompts[prompt.id]?.isActive === "true"}
+                                  checked={editedPrompts[prompt.id]?.isActive === true}
                                   onChange={(e) => setEditedPrompts({
                                     ...editedPrompts,
                                     [prompt.id]: {
                                       ...editedPrompts[prompt.id],
-                                      isActive: e.target.checked ? "true" : "false"
+                                      isActive: e.target.checked
                                     }
                                   })}
                                   className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
@@ -1115,7 +1115,7 @@ function AdminContent() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {promptsData?.filter(p => p.isActive === "true").map((prompt) => (
+                        {promptsData?.filter(p => p.isActive).map((prompt) => (
                           <SelectItem key={prompt.name} value={prompt.name}>
                             {prompt.name} - {prompt.description}
                           </SelectItem>

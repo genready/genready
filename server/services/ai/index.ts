@@ -123,7 +123,7 @@ export class AIService {
   async performSemanticAnalysis(textContent: string, promptName: string = 'semantic_summary'): Promise<string> {
     await this.ensureInitialized();
     const promptData = await storage.getAIPrompt(promptName);
-    if (!promptData || promptData.isActive !== 'true') {
+    if (!promptData || !promptData.isActive) {
       throw new Error(`Prompt ${promptName} not found or inactive`);
     }
 

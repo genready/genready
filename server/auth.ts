@@ -443,7 +443,7 @@ export function setupAuth(app: Express) {
       }
 
       // Check if token has been used
-      if (resetToken.used === "true") {
+      if (resetToken.used) {
         return res.status(400).json({ message: 'Reset token has already been used' });
       }
 

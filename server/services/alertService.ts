@@ -61,12 +61,12 @@ export class AlertService {
           metric: 'severity'
         },
         severity: 'critical',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' },
           { type: 'database' }
         ],
-        cooldownMinutes: '5'
+        cooldownMinutes: 5
       },
       {
         name: 'High Rate of Failed Logins',
@@ -78,12 +78,12 @@ export class AlertService {
           timeWindow: 5
         },
         severity: 'high',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' },
           { type: 'database' }
         ],
-        cooldownMinutes: '30'
+        cooldownMinutes: 30
       },
       {
         name: 'Brute Force Attack',
@@ -95,12 +95,12 @@ export class AlertService {
           timeWindow: 10
         },
         severity: 'critical',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' },
           { type: 'database' }
         ],
-        cooldownMinutes: '60'
+        cooldownMinutes: 60
       },
       {
         name: 'Multiple Attack Types from Same IP',
@@ -123,12 +123,12 @@ export class AlertService {
           ]
         },
         severity: 'critical',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' },
           { type: 'database' }
         ],
-        cooldownMinutes: '30'
+        cooldownMinutes: 30
       },
       {
         name: 'SQL Injection Campaign',
@@ -140,12 +140,12 @@ export class AlertService {
           timeWindow: 5
         },
         severity: 'critical',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' },
           { type: 'database' }
         ],
-        cooldownMinutes: '60'
+        cooldownMinutes: 60
       },
       {
         name: 'XSS Attack Wave',
@@ -157,12 +157,12 @@ export class AlertService {
           timeWindow: 5
         },
         severity: 'critical',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' },
           { type: 'database' }
         ],
-        cooldownMinutes: '60'
+        cooldownMinutes: 60
       },
       {
         name: 'Unusual Traffic Spike',
@@ -174,11 +174,11 @@ export class AlertService {
           timeWindow: 1
         },
         severity: 'medium',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' }
         ],
-        cooldownMinutes: '15'
+        cooldownMinutes: 15
       },
       {
         name: 'High Error Rate',
@@ -190,12 +190,12 @@ export class AlertService {
           timeWindow: 5
         },
         severity: 'high',
-        isActive: 'true',
+        isActive: true,
         notificationChannels: [
           { type: 'console' },
           { type: 'database' }
         ],
-        cooldownMinutes: '30'
+        cooldownMinutes: 30
       }
     ];
 
@@ -226,7 +226,7 @@ export class AlertService {
       const alerts = await db
         .select()
         .from(securityAlerts)
-        .where(eq(securityAlerts.isActive, 'true'));
+        .where(eq(securityAlerts.isActive, true));
 
       this.alerts.clear();
       alerts.forEach(alert => {
@@ -263,7 +263,7 @@ export class AlertService {
       try {
         // Check cooldown
         if (alert.lastTriggeredAt) {
-          const cooldownMs = parseInt(alert.cooldownMinutes || '60') * 60 * 1000;
+          const cooldownMs = (alert.cooldownMinutes ?? 60) * 60 * 1000;
           const lastTriggered = new Date(alert.lastTriggeredAt);
           if (now.getTime() - lastTriggered.getTime() < cooldownMs) {
             continue; // Skip this alert, still in cooldown
@@ -425,7 +425,7 @@ export class AlertService {
       case 'total_threat_score':
         // Sum of all threat scores in time window
         const logs = await securityLogger.getRecentLogs(1000, { sinceDate: startTime });
-        return logs.reduce((sum, log) => sum + (parseInt(log.threatScore || '0')), 0);
+        return logs.reduce((sum, log) => sum + (log.threatScore ?? 0), 0);
       
       default:
         return 0;
@@ -540,13 +540,13 @@ export class AlertService {
         .limit(1);
       
       if (alert) {
-        const triggerCount = parseInt(alert.triggerCount || '0') + 1;
+        const triggerCount = (alert.triggerCount ?? 0) + 1;
         
         await db
           .update(securityAlerts)
           .set({
             lastTriggeredAt: new Date(),
-            triggerCount: triggerCount.toString(),
+            triggerCount: triggerCount,
             updatedAt: new Date()
           })
           .where(eq(securityAlerts.id, alertId));
@@ -555,7 +555,7 @@ export class AlertService {
         const cachedAlert = this.alerts.get(alertId);
         if (cachedAlert) {
           cachedAlert.lastTriggeredAt = new Date();
-          cachedAlert.triggerCount = triggerCount.toString();
+          cachedAlert.triggerCount = triggerCount;
         }
       }
     } catch (error) {
@@ -627,7 +627,7 @@ export class AlertService {
       
       const stats = {
         totalAlerts: allAlerts.length,
-        activeAlerts: allAlerts.filter(a => a.isActive === 'true').length,
+        activeAlerts: allAlerts.filter(a => a.isActive).length,
         recentTriggers: [] as Array<{ name: string; lastTriggered: Date; count: number }>,
         alertsBySeverity: {
           low: 0,
@@ -645,7 +645,7 @@ export class AlertService {
           stats.recentTriggers.push({
             name: alert.name,
             lastTriggered: new Date(alert.lastTriggeredAt),
-            count: parseInt(alert.triggerCount || '0')
+            count: alert.triggerCount ?? 0
           });
         }
       });

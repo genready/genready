@@ -189,8 +189,8 @@ const attackPatternSchema = z.object({
   pattern: z.string(),
   description: z.string().optional(),
   severity: z.enum(['low', 'medium', 'high', 'critical']),
-  threatScore: z.string(),
-  isActive: z.enum(['true', 'false']).optional()
+  threatScore: z.number(),
+  isActive: z.boolean().optional()
 });
 
 router.post("/patterns", async (req, res) => {
@@ -245,9 +245,9 @@ const alertSchema = z.object({
   alertType: z.string(),
   condition: z.any(), // Complex object - required
   severity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
-  isActive: z.enum(['true', 'false']).optional(),
+  isActive: z.boolean().optional(),
   notificationChannels: z.array(z.any()).optional(),
-  cooldownMinutes: z.string().optional()
+  cooldownMinutes: z.number().optional()
 });
 
 router.post("/alerts", async (req, res) => {

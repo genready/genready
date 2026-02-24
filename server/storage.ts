@@ -545,7 +545,7 @@ export class DatabaseStorage implements IStorage {
   async markPasswordResetTokenAsUsed(token: string): Promise<void> {
     await db
       .update(passwordResetTokens)
-      .set({ used: "true" })
+      .set({ used: true })
       .where(eq(passwordResetTokens.token, token));
   }
 

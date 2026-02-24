@@ -131,7 +131,7 @@ export const enhancedInsertAIPromptSchema = z.object({
       // Check for injection attempts in prompts
       return !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(prompt);
     }, 'Prompt contains suspicious patterns'),
-  isActive: z.enum(['true', 'false']).transform(val => val === 'true'),
+  isActive: z.boolean(),
   parameters: z.object({
     temperature: z.number().min(0).max(2).optional(),
     maxTokens: z.number().min(1).max(4000).optional(),

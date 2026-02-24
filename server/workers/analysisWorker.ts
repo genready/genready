@@ -1487,7 +1487,7 @@ async function runAIPrompts(
   try {
     // Get all active AI prompts from the database
     const prompts = await storage.getAIPrompts();
-    const activePrompts = prompts.filter((p) => p.isActive === "true");
+    const activePrompts = prompts.filter((p) => p.isActive);
 
     if (activePrompts.length === 0) {
       console.log("No active AI prompts found");

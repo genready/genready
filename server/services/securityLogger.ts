@@ -207,7 +207,7 @@ export class SecurityLogger {
         errorMessage: event.errorMessage,
         metadata: event.metadata,
         attackPattern: event.attackPattern,
-        threatScore: event.threatScore?.toString()
+        threatScore: event.threatScore
       }));
 
       await db.insert(securityLogs).values(logsToInsert);
@@ -363,8 +363,8 @@ export class SecurityLogger {
         }
         
         // Sum threat scores
-        if (log.threatScore) {
-          totalThreatScore += parseInt(log.threatScore);
+        if (log.threatScore != null) {
+          totalThreatScore += log.threatScore;
           threatScoreCount++;
         }
       });
@@ -404,7 +404,7 @@ export class SecurityLogger {
       await db
         .update(securityLogs)
         .set({
-          isResolved: 'true',
+          isResolved: true,
           resolvedAt: new Date(),
           resolvedBy
         })
@@ -425,7 +425,7 @@ export class SecurityLogger {
         .from(securityLogs)
         .where(and(
           gte(securityLogs.createdAt, cutoffDate),
-          eq(securityLogs.isResolved, 'true')
+          eq(securityLogs.isResolved, true)
         ));
       
       if (logsToDelete.length > 0) {
@@ -434,7 +434,7 @@ export class SecurityLogger {
           .delete(securityLogs)
           .where(and(
             gte(securityLogs.createdAt, cutoffDate),
-            eq(securityLogs.isResolved, 'true')
+            eq(securityLogs.isResolved, true)
           ));
       }
       

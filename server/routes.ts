@@ -694,7 +694,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
         name,
         description,
         prompt,
-        isActive: isActive !== undefined ? isActive : "true"
+        isActive: isActive !== undefined ? isActive : true
       });
 
       res.json({
