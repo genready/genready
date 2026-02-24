@@ -448,10 +448,10 @@ export default function Report() {
                       className="border border-slate-100 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
                       style={{ height: `${SCREENSHOT_HEIGHT}px` }}
                     >
-                      {report.screenshotData ? (
+                      {(report.screenshotUrl || report.screenshotData) ? (
                         <div className="h-full flex items-center justify-center p-5">
                           <img
-                            src={report.screenshotData}
+                            src={report.screenshotUrl || report.screenshotData || ''}
                             alt={`Screenshot of ${report.url}`}
                             className="max-w-full max-h-full object-contain rounded-xl border border-slate-200 shadow-lg"
                             data-testid="img-screenshot"

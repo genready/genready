@@ -13,7 +13,7 @@ export function AIView({ report }: AIViewProps) {
   const [activeView, setActiveView] = useState<'screenshot' | 'markdown'>('screenshot');
 
   // Check if we have the necessary data
-  const hasScreenshot = report.screenshotData;
+  const hasScreenshot = report.screenshotUrl || report.screenshotData;
   const hasMarkdown = report.markdownContent;
 
   if (!hasScreenshot && !hasMarkdown) {
@@ -75,7 +75,7 @@ export function AIView({ report }: AIViewProps) {
               {hasScreenshot ? (
                 <div className="h-full flex items-center justify-center p-4">
                   <img
-                    src={report.screenshotData || ''}
+                    src={report.screenshotUrl || report.screenshotData || ''}
                     alt={`Screenshot of ${report.url}`}
                     className="max-w-full max-h-full object-contain rounded border border-slate-200 shadow-sm"
                   />

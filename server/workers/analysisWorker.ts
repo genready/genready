@@ -5,6 +5,8 @@ import { JSDOM } from "jsdom";
 import TurndownService from "turndown";
 import { AIService } from "../services/ai";
 import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout";
+import fs from "fs/promises";
+import path from "path";
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -450,8 +452,15 @@ async function captureScreenshot(url: string): Promise<string | null> {
 
     // Extract base64 image data from the response
     if (result.image) {
-      // The image field contains data URL format like "data:image/jpeg;base64,..."
-      return result.image;
+      // Save the image to disk and return a URL instead of storing the base64 in the DB
+      const dataUrl: string = result.image;
+      const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, "");
+      const buffer = Buffer.from(base64Data, "base64");
+      const filename = `screenshot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const screenshotsDir = path.join(process.cwd(), "attached_assets", "uploads", "screenshots");
+      await fs.mkdir(screenshotsDir, { recursive: true });
+      await fs.writeFile(path.join(screenshotsDir, filename), buffer);
+      return `/attached_assets/uploads/screenshots/${filename}`;
     } else {
       throw new Error("No screenshot data returned from API");
     }
@@ -1933,11 +1942,11 @@ async function processAnalysisJob(jobId: string) {
     console.log("Starting parallel screenshot capture...");
     const screenshotStartTime = Date.now();
     const screenshotPromise = captureScreenshot(report.url)
-      .then(async (screenshotData) => {
-        if (screenshotData) {
+      .then(async (screenshotUrl) => {
+        if (screenshotUrl) {
           const screenshotDuration = Date.now() - screenshotStartTime;
-          await storage.updateAnalysisReport(jobId, { screenshotData });
-          console.log(`Screenshot captured and saved in ${screenshotDuration}ms for job ${jobId}`);
+          await storage.updateAnalysisReport(jobId, { screenshotUrl });
+          console.log(`Screenshot saved to disk in ${screenshotDuration}ms for job ${jobId}`);
         } else {
           console.log(`Screenshot capture returned null for job ${jobId}`);
         }
@@ -2112,7 +2121,6 @@ async function processAnalysisJob(jobId: string) {
       status: "analyzing_ai",
       deterministicData: deterministicDataWithTiming,
       extractedText,
-      screenshotData: null, // Will be populated in background
       aiPromptResults,
       cleanedHtml,
       readabilityMarkdown,

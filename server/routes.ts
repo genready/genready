@@ -111,8 +111,10 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   // Ensure uploads directories exist at startup
   const uploadsPath = path.join(process.cwd(), 'attached_assets', 'uploads');
   const avatarsPath = path.join(uploadsPath, 'avatars');
+  const screenshotsPath = path.join(uploadsPath, 'screenshots');
   await fs.mkdir(uploadsPath, { recursive: true });
   await fs.mkdir(avatarsPath, { recursive: true });
+  await fs.mkdir(screenshotsPath, { recursive: true });
   
   // Serve static files from uploads directory with proper cache headers
   app.use('/attached_assets/uploads', express.static(uploadsPath, {
