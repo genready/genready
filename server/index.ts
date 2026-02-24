@@ -351,6 +351,10 @@ import { createServer } from "http";
     console.warn("Database initialization incomplete, but continuing...");
   }
 
+  // Start scheduled cleanup for expired sessions and tokens
+  const { startCleanupScheduler } = await import("./cleanup");
+  startCleanupScheduler();
+
   // Register routes (passes existing server)
   try {
     await registerRoutes(app, server);
