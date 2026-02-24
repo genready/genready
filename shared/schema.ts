@@ -30,6 +30,8 @@ export const analysisReports = pgTable("analysis_reports", {
   index("idx_analysis_reports_user_id").on(table.userId),
   index("idx_analysis_reports_session_id").on(table.sessionId),
   index("idx_analysis_reports_created_at").on(table.createdAt),
+  index("idx_analysis_reports_user_id_created_at").on(table.userId, table.createdAt),
+  index("idx_analysis_reports_session_id_user_id").on(table.sessionId, table.userId),
 ]);
 
 export const insertAnalysisReportSchema = createInsertSchema(analysisReports).pick({
@@ -110,7 +112,10 @@ export const sessions = pgTable("sessions", {
   token: text("token").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`)
-});
+}, (table) => [
+  index("idx_sessions_expires_at").on(table.expiresAt),
+  index("idx_sessions_user_id").on(table.userId),
+]);
 
 export const insertSessionSchema = createInsertSchema(sessions).pick({
   userId: true,
@@ -160,6 +165,7 @@ export const ipBlocks = pgTable("ip_blocks", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 }, (table) => [
   index("idx_ip_blocks_is_blocked").on(table.isBlocked),
+  index("idx_ip_blocks_last_violation_at").on(table.lastViolationAt),
 ]);
 
 export const insertIpBlockSchema = createInsertSchema(ipBlocks).pick({
@@ -202,6 +208,8 @@ export const securityLogs = pgTable("security_logs", {
   index("idx_security_logs_ip_address").on(table.ipAddress),
   index("idx_security_logs_created_at").on(table.createdAt),
   index("idx_security_logs_user_id").on(table.userId),
+  index("idx_security_logs_is_resolved").on(table.isResolved),
+  index("idx_security_logs_severity_created_at").on(table.severity, table.createdAt),
 ]);
 
 export const insertSecurityLogSchema = createInsertSchema(securityLogs).pick({
@@ -238,7 +246,10 @@ export const attackPatterns = pgTable("attack_patterns", {
   lastDetectedAt: timestamp("last_detected_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
+}, (table) => [
+  index("idx_attack_patterns_is_active").on(table.isActive),
+  index("idx_attack_patterns_category").on(table.category),
+]);
 
 export const insertAttackPatternSchema = createInsertSchema(attackPatterns).pick({
   name: true,
@@ -308,7 +319,10 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   used: boolean("used").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`)
-});
+}, (table) => [
+  index("idx_password_reset_tokens_expires_at").on(table.expiresAt),
+  index("idx_password_reset_tokens_user_id").on(table.userId),
+]);
 
 export const insertPasswordResetTokenSchema = createInsertSchema(passwordResetTokens).pick({
   userId: true,
@@ -354,7 +368,11 @@ export const articles = pgTable("articles", {
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
+}, (table) => [
+  index("idx_articles_category_status").on(table.category, table.status),
+  index("idx_articles_published_at").on(table.publishedAt),
+  index("idx_articles_author_id").on(table.authorId),
+]);
 
 export const insertArticleSchema = createInsertSchema(articles).omit({
   id: true,

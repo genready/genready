@@ -1,8 +1,10 @@
 import { db } from "./db";
 import { sessions, passwordResetTokens } from "@shared/schema";
 import { lt, eq, or } from "drizzle-orm";
+import { storage } from "./storage";
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Run every hour
+const SECURITY_LOG_RETENTION_DAYS = 90;
 
 async function cleanupExpiredSessions(): Promise<number> {
   const now = new Date();
@@ -31,10 +33,11 @@ async function runCleanup() {
   try {
     const sessionsRemoved = await cleanupExpiredSessions();
     const tokensRemoved = await cleanupExpiredPasswordResetTokens();
+    const securityLogsRemoved = await storage.deleteOldSecurityLogs(SECURITY_LOG_RETENTION_DAYS);
 
-    if (sessionsRemoved > 0 || tokensRemoved > 0) {
+    if (sessionsRemoved > 0 || tokensRemoved > 0 || securityLogsRemoved > 0) {
       console.log(
-        `[cleanup] Removed ${sessionsRemoved} expired sessions, ${tokensRemoved} expired/used password reset tokens`
+        `[cleanup] Removed ${sessionsRemoved} expired sessions, ${tokensRemoved} expired/used password reset tokens, ${securityLogsRemoved} old security logs`
       );
     }
   } catch (error) {
