@@ -20,6 +20,7 @@ import { useReportScores } from "@/hooks/use-report-scores";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useDebugTiming } from "@/hooks/use-debug-timing";
+import { ScoreHistoryChart } from "@/components/score-history-chart";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -476,6 +477,10 @@ export default function Report() {
                 </div>
               </CardContent>
             </Card>
+
+            {report.url && jobId && (
+              <ScoreHistoryChart url={report.url} currentReportId={jobId} />
+            )}
 
             {renderAIPromptResults("after-scores")}
 

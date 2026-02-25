@@ -259,6 +259,29 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     }
   });
 
+  // Get score history for a URL scoped to the current user/session
+  app.get("/api/history", optionalAuthenticateToken as any, async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const sessionId = req.headers['x-session-id'] as string | undefined;
+      const url = req.query.url as string | undefined;
+
+      if (!url) {
+        return res.status(400).json({ message: "url query parameter is required" });
+      }
+
+      if (!authReq.user?.id && !sessionId) {
+        return res.status(400).json({ message: "Authentication or session ID required" });
+      }
+
+      const reports = await storage.getReportsByUrl(url, authReq.user?.id, sessionId);
+      res.json(reports);
+    } catch (error) {
+      console.error("Error fetching URL history:", error);
+      res.status(500).json({ message: "Failed to fetch history" });
+    }
+  });
+
   // Delete an analysis report (must own the report)
   app.delete("/api/report/:jobId", optionalAuthenticateToken as any, async (req, res) => {
     try {

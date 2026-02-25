@@ -84,6 +84,9 @@ export interface IStorage {
   deleteArticle(id: string): Promise<void>;
   generateUniqueSlug(baseSlug: string): Promise<string>;
 
+  // URL history — returns completed reports for a given URL, scoped to the user/session
+  getReportsByUrl(url: string, userId?: string, sessionId?: string): Promise<AnalysisReport[]>;
+
   // Security log retention
   deleteOldSecurityLogs(olderThanDays?: number): Promise<number>;
 }
@@ -605,6 +608,48 @@ export class DatabaseStorage implements IStorage {
     }
     
     return uniqueSlug;
+  }
+
+  async getReportsByUrl(url: string, userId?: string, sessionId?: string): Promise<AnalysisReport[]> {
+    if (!userId && !sessionId) {
+      return [];
+    }
+
+    let ownerCondition;
+    if (userId) {
+      ownerCondition = eq(analysisReports.userId, userId);
+    } else {
+      ownerCondition = and(
+        eq(analysisReports.sessionId, sessionId!),
+        isNull(analysisReports.userId)
+      );
+    }
+
+    const reports = await db
+      .select({
+        id: analysisReports.id,
+        userId: analysisReports.userId,
+        sessionId: analysisReports.sessionId,
+        url: analysisReports.url,
+        status: analysisReports.status,
+        errorMessage: analysisReports.errorMessage,
+        finalScores: analysisReports.finalScores,
+        screenshotUrl: analysisReports.screenshotUrl,
+        contentAuthor: analysisReports.contentAuthor,
+        contentPublishedDate: analysisReports.contentPublishedDate,
+        contentLastUpdatedDate: analysisReports.contentLastUpdatedDate,
+        createdAt: analysisReports.createdAt,
+        updatedAt: analysisReports.updatedAt,
+      })
+      .from(analysisReports)
+      .where(and(
+        eq(analysisReports.url, url),
+        eq(analysisReports.status, 'complete'),
+        ownerCondition
+      ))
+      .orderBy(analysisReports.createdAt);
+
+    return reports as unknown as AnalysisReport[];
   }
 
   async deleteOldSecurityLogs(olderThanDays = 90): Promise<number> {

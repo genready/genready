@@ -1,0 +1,222 @@
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import { Card, CardContent } from "@/components/ui/card";
+import { getSessionId } from "@/lib/session";
+import type { AnalysisReport } from "@shared/schema";
+
+interface ScoreHistoryChartProps {
+  url: string;
+  currentReportId: string;
+}
+
+interface HistoryDataPoint {
+  date: string;
+  fullDate: string;
+  id: string;
+  overall: number;
+  content: number;
+  eeat: number;
+  crawlability: number;
+  readability: number;
+}
+
+const SCORE_LINES = [
+  { key: "overall", label: "Overall", color: "#6366f1" },
+  { key: "content", label: "Content", color: "#3b82f6" },
+  { key: "eeat", label: "E-EAT", color: "#10b981" },
+  { key: "crawlability", label: "Crawlability", color: "#f59e0b" },
+  { key: "readability", label: "Readability", color: "#f43f5e" },
+];
+
+function formatDate(dateStr: string | null | undefined): { short: string; full: string } {
+  if (!dateStr) return { short: "Unknown", full: "Unknown" };
+  const d = new Date(dateStr);
+  return {
+    short: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    full: d.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  };
+}
+
+interface CustomDotProps {
+  cx?: number;
+  cy?: number;
+  payload?: HistoryDataPoint;
+  currentReportId: string;
+  color: string;
+  onNavigate: (id: string) => void;
+}
+
+function CustomDot({ cx, cy, payload, currentReportId, color, onNavigate }: CustomDotProps) {
+  if (cx === undefined || cy === undefined || !payload) return null;
+  const isCurrent = payload.id === currentReportId;
+  const r = isCurrent ? 7 : 4;
+  return (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={r}
+      fill={isCurrent ? "#fff" : color}
+      stroke={color}
+      strokeWidth={isCurrent ? 3 : 1.5}
+      style={{ cursor: "pointer" }}
+      onClick={() => onNavigate(payload.id)}
+    />
+  );
+}
+
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number; color: string }>;
+  label?: string;
+  dataPoints?: HistoryDataPoint[];
+}
+
+function CustomTooltip({ active, payload, label, dataPoints }: CustomTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  const point = dataPoints?.find((d) => d.date === label);
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-3 text-sm">
+      <p className="font-semibold text-slate-700 mb-2">{point?.fullDate || label}</p>
+      {payload.map((entry) => (
+        <div key={entry.name} className="flex items-center gap-2 text-slate-600">
+          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: entry.color }} />
+          <span className="w-24">{entry.name}</span>
+          <span className="font-semibold text-slate-800">{entry.value}</span>
+        </div>
+      ))}
+      <p className="text-xs text-slate-400 mt-2">Click a dot to view that report</p>
+    </div>
+  );
+}
+
+export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartProps) {
+  const [, setLocation] = useLocation();
+
+  const { data: reports, isLoading } = useQuery<AnalysisReport[]>({
+    queryKey: ["/api/history", url],
+    queryFn: async () => {
+      const res = await fetch(`/api/history?url=${encodeURIComponent(url)}`, {
+        credentials: "include",
+        headers: { "X-Session-Id": getSessionId() },
+      });
+      if (!res.ok) throw new Error("Failed to fetch history");
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+
+  if (isLoading) {
+    return (
+      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+        <CardContent className="p-8 md:p-10 flex items-center justify-center h-40">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!reports || reports.length < 2) return null;
+
+  const dataPoints: HistoryDataPoint[] = reports.map((r) => {
+    const scores = (r.finalScores as any) || {};
+    const { short, full } = formatDate(r.createdAt as unknown as string);
+    return {
+      date: short,
+      fullDate: full,
+      id: r.id,
+      overall: Math.round(scores.overall_score ?? 0),
+      content: Math.round(scores.content_score ?? 0),
+      eeat: Math.round(scores.eeat_score ?? 0),
+      crawlability: Math.round(scores.crawlability_score ?? 0),
+      readability: Math.round(scores.readability_score ?? 0),
+    };
+  });
+
+  const handleNavigate = (id: string) => {
+    if (id !== currentReportId) {
+      setLocation(`/report/${id}`);
+    }
+  };
+
+  const hostLabel = (() => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
+  })();
+
+  return (
+    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+      <CardContent className="p-8 md:p-10">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
+            <p className="text-sm text-slate-500 mt-0.5">
+              {hostLabel} &mdash; {reports.length} analyses
+            </p>
+          </div>
+        </div>
+
+        <ResponsiveContainer width="100%" height={280}>
+          <LineChart data={dataPoints} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+            <XAxis
+              dataKey="date"
+              tick={{ fontSize: 12, fill: "#94a3b8" }}
+              axisLine={{ stroke: "#e2e8f0" }}
+              tickLine={false}
+            />
+            <YAxis
+              domain={[0, 100]}
+              tick={{ fontSize: 12, fill: "#94a3b8" }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip content={<CustomTooltip dataPoints={dataPoints} />} />
+            <Legend
+              wrapperStyle={{ fontSize: "13px", paddingTop: "16px" }}
+              iconType="circle"
+              iconSize={8}
+            />
+            {SCORE_LINES.map(({ key, label, color }) => (
+              <Line
+                key={key}
+                type="monotone"
+                dataKey={key}
+                name={label}
+                stroke={color}
+                strokeWidth={2}
+                dot={(props: any) => (
+                  <CustomDot
+                    {...props}
+                    currentReportId={currentReportId}
+                    color={color}
+                    onNavigate={handleNavigate}
+                  />
+                )}
+                activeDot={false}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
+  );
+}
