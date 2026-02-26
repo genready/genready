@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -7,7 +8,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
 } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
@@ -53,33 +53,6 @@ function formatDate(dateStr: string | null | undefined): { short: string; full: 
   };
 }
 
-interface CustomDotProps {
-  cx?: number;
-  cy?: number;
-  payload?: HistoryDataPoint;
-  currentReportId: string;
-  color: string;
-  onNavigate: (id: string) => void;
-}
-
-function CustomDot({ cx, cy, payload, currentReportId, color, onNavigate }: CustomDotProps) {
-  if (cx === undefined || cy === undefined || !payload) return null;
-  const isCurrent = payload.id === currentReportId;
-  const r = isCurrent ? 7 : 4;
-  return (
-    <circle
-      cx={cx}
-      cy={cy}
-      r={r}
-      fill={isCurrent ? "#fff" : color}
-      stroke={color}
-      strokeWidth={isCurrent ? 3 : 1.5}
-      style={{ cursor: "pointer" }}
-      onClick={() => onNavigate(payload.id)}
-    />
-  );
-}
-
 interface CustomTooltipProps {
   active?: boolean;
   payload?: Array<{ name: string; value: number; color: string }>;
@@ -107,6 +80,7 @@ function CustomTooltip({ active, payload, label, dataPoints }: CustomTooltipProp
 
 export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartProps) {
   const [, setLocation] = useLocation();
+  const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
   const { data: reports, isLoading } = useQuery<AnalysisReport[]>({
     queryKey: ["/api/history", url],
@@ -154,6 +128,18 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
     }
   };
 
+  const toggleLine = (key: string) => {
+    setHiddenLines((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
   const hostLabel = (() => {
     try {
       return new URL(url).hostname;
@@ -165,12 +151,35 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
   return (
     <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
       <CardContent className="p-8 md:p-10">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div>
             <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
             <p className="text-sm text-slate-500 mt-0.5">
               {hostLabel} &mdash; {reports.length} analyses
             </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {SCORE_LINES.map(({ key, label, color }) => {
+              const isHidden = hiddenLines.has(key);
+              return (
+                <button
+                  key={key}
+                  onClick={() => toggleLine(key)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                    isHidden
+                      ? "border-slate-200 bg-white text-slate-400"
+                      : "border-transparent text-white"
+                  }`}
+                  style={isHidden ? {} : { backgroundColor: color }}
+                >
+                  <span
+                    className="w-2 h-2 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: isHidden ? "#cbd5e1" : "#fff" }}
+                  />
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -190,12 +199,7 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
               tickLine={false}
             />
             <Tooltip content={<CustomTooltip dataPoints={dataPoints} />} />
-            <Legend
-              wrapperStyle={{ fontSize: "13px", paddingTop: "16px" }}
-              iconType="circle"
-              iconSize={8}
-            />
-            {SCORE_LINES.map(({ key, label, color }) => (
+            {SCORE_LINES.filter(({ key }) => !hiddenLines.has(key)).map(({ key, label, color }) => (
               <Line
                 key={key}
                 type="monotone"
@@ -203,14 +207,25 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                 name={label}
                 stroke={color}
                 strokeWidth={2}
-                dot={(props: any) => (
-                  <CustomDot
-                    {...props}
-                    currentReportId={currentReportId}
-                    color={color}
-                    onNavigate={handleNavigate}
-                  />
-                )}
+                dot={(props: any) => {
+                  const { cx, cy, payload, index } = props;
+                  if (cx == null || cy == null || !payload) return <g key={`dot-${key}-${index}`} />;
+                  const isCurrent = payload.id === currentReportId;
+                  const r = isCurrent ? 7 : 4;
+                  return (
+                    <circle
+                      key={`dot-${key}-${index}`}
+                      cx={cx}
+                      cy={cy}
+                      r={r}
+                      fill={isCurrent ? "#fff" : color}
+                      stroke={color}
+                      strokeWidth={isCurrent ? 3 : 1.5}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => handleNavigate(payload.id)}
+                    />
+                  );
+                }}
                 activeDot={false}
               />
             ))}

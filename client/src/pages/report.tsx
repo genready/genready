@@ -478,10 +478,6 @@ export default function Report() {
               </CardContent>
             </Card>
 
-            {report.url && jobId && (
-              <ScoreHistoryChart url={report.url} currentReportId={jobId} />
-            )}
-
             {renderAIPromptResults("after-scores")}
 
             {renderAIPromptResults("after-ai-view")}
@@ -549,6 +545,10 @@ export default function Report() {
             {renderAIPromptResults("after-analysis")}
 
             {renderAIPromptResults("bottom")}
+
+            {report.url && jobId && (
+              <ScoreHistoryChart url={report.url} currentReportId={jobId} />
+            )}
           </>
         ) : (
           <>
