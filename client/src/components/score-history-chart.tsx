@@ -151,36 +151,11 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
   return (
     <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
       <CardContent className="p-8 md:p-10">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-          <div>
-            <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
-            <p className="text-sm text-slate-500 mt-0.5">
-              {hostLabel} &mdash; {reports.length} analyses
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {SCORE_LINES.map(({ key, label, color }) => {
-              const isHidden = hiddenLines.has(key);
-              return (
-                <button
-                  key={key}
-                  onClick={() => toggleLine(key)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-                    isHidden
-                      ? "border-slate-200 bg-white text-slate-400"
-                      : "border-transparent text-white"
-                  }`}
-                  style={isHidden ? {} : { backgroundColor: color }}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: isHidden ? "#cbd5e1" : "#fff" }}
-                  />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+        <div className="mb-6">
+          <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
+          <p className="text-sm text-slate-500 mt-0.5">
+            {hostLabel} &mdash; {reports.length} analyses
+          </p>
         </div>
 
         <ResponsiveContainer width="100%" height={280}>
@@ -231,6 +206,30 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
             ))}
           </LineChart>
         </ResponsiveContainer>
+
+        <div className="flex flex-wrap gap-2 mt-5">
+          {SCORE_LINES.map(({ key, label, color }) => {
+            const isHidden = hiddenLines.has(key);
+            return (
+              <button
+                key={key}
+                onClick={() => toggleLine(key)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                  isHidden
+                    ? "border-slate-200 bg-white text-slate-400"
+                    : "border-transparent text-white"
+                }`}
+                style={isHidden ? {} : { backgroundColor: color }}
+              >
+                <span
+                  className="w-2 h-2 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: isHidden ? "#cbd5e1" : "#fff" }}
+                />
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </CardContent>
     </Card>
   );
