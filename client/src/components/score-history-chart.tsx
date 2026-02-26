@@ -182,6 +182,7 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                 name={label}
                 stroke={color}
                 strokeWidth={2}
+                animationDuration={200}
                 dot={(props: any) => {
                   const { cx, cy, payload, index } = props;
                   if (cx == null || cy == null || !payload) return <g key={`dot-${key}-${index}`} />;
