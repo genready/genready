@@ -2108,9 +2108,58 @@ async function processAnalysisJob(jobId: string) {
       ...deterministicResults, // Deterministic results override AI results for quotes and stats
     };
 
+    // Detect JavaScript-rendered (client-side-only) pages using a multi-signal scoring system.
+    // The goal is to catch true SPAs while minimizing false positives for SSR frameworks
+    // (Next.js SSR, Nuxt SSR, etc.) that still serve full content to plain HTTP crawlers.
+    let jsRenderScore = 0;
+
+    // Primary false-positive guard: if we extracted 200+ words, the server IS serving
+    // readable content — no warning needed regardless of what JS framework is used.
+    const isJavascriptRendered = (() => {
+      if (wordCount >= 200) return false;
+
+      // Strong signals (+3): unambiguous client-side-only markers
+      if (pageHtml.includes('data-reactroot')) jsRenderScore += 3;
+      if (pageHtml.includes('ng-version=')) jsRenderScore += 3;
+      if (pageHtml.includes('__webpack_require__') || pageHtml.includes('webpackChunkName')) jsRenderScore += 3;
+      if (pageHtml.includes('id="__nuxt"') || pageHtml.includes("id='__nuxt'")) jsRenderScore += 3;
+      // __NEXT_DATA__ without substantial SSR content is a strong SPA signal
+      if (pageHtml.includes('__NEXT_DATA__') && wordCount < 50) jsRenderScore += 3;
+
+      // Medium signals (+2): common in SPAs but not exclusive
+      if (pageHtml.includes('id="root"') || pageHtml.includes("id='root'")) jsRenderScore += 2;
+      if (pageHtml.includes('id="app"') || pageHtml.includes("id='app'")) jsRenderScore += 2;
+      if (pageHtml.includes('id="__next"') || pageHtml.includes("id='__next'")) jsRenderScore += 2;
+      if (/src=["'][^"']*chunk\.js["']/i.test(pageHtml) || /src=["'][^"']*bundle\.js["']/i.test(pageHtml)) jsRenderScore += 2;
+      // Classic SPA noscript fallback
+      if (/<noscript[^>]*>[\s\S]{0,200}(enable javascript|javascript is required|javascript to run)/i.test(pageHtml)) jsRenderScore += 2;
+      // High script-to-paragraph ratio
+      const scriptCount = (pageHtml.match(/<script/gi) || []).length;
+      const paragraphCount = (pageHtml.match(/<p[\s>]/gi) || []).length;
+      if (scriptCount > 10 && paragraphCount < 3) jsRenderScore += 2;
+
+      // Weak signals (+1): generic, many non-SPA sites use these too
+      if (/src=["'][^"']*main\.js["']/i.test(pageHtml) || /src=["'][^"']*app\.js["']/i.test(pageHtml)) jsRenderScore += 1;
+      // Body with only a couple of empty wrapper divs
+      const bodyMatch = pageHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      if (bodyMatch) {
+        const bodyContent = bodyMatch[1].replace(/<script[\s\S]*?<\/script>/gi, '').trim();
+        const divCount = (bodyContent.match(/<div/gi) || []).length;
+        const textLength = bodyContent.replace(/<[^>]+>/g, '').trim().length;
+        if (divCount <= 2 && textLength < 50) jsRenderScore += 1;
+      }
+
+      // Counter-signal: server is rendering actual content paragraphs
+      const contentParagraphs = (pageHtml.match(/<p[\s>][^<]{20,}/gi) || []).length;
+      if (contentParagraphs >= 3) jsRenderScore -= 3;
+
+      return jsRenderScore >= 3;
+    })();
+
     // Add stage timing to deterministic data for debug logging
     const deterministicDataWithTiming = {
       ...deterministicData,
+      isJavascriptRendered,
       _stageTiming: { ...stages, "Parallel Processing (Total)": parallelDuration },
       _analysisStartTime: startTime,
     };

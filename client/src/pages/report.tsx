@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
+import { AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
@@ -344,6 +345,22 @@ export default function Report() {
                 </div>
               </div>
             </div>
+
+            {(report?.deterministicData as any)?.isJavascriptRendered && (
+              <div className="mb-6 flex gap-3 items-start rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+                <div className="text-sm text-amber-800">
+                  <span className="font-semibold">JavaScript-rendered page detected.</span>{" "}
+                  This page appears to load its content via client-side JavaScript. AI crawlers and bots that rely on plain HTTP fetching cannot read its content, significantly reducing its AI discoverability.{" "}
+                  <a
+                    href="/docs/javascript-rendering"
+                    className="inline-flex items-center gap-0.5 font-medium underline underline-offset-2 hover:text-amber-900"
+                  >
+                    Read more &rarr;
+                  </a>
+                </div>
+              </div>
+            )}
 
             <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
               <CardContent className="p-8 md:p-10">
