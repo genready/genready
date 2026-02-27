@@ -80,8 +80,9 @@ function formatUrl(url: string): string {
 
 function getOverallScore(report: AnalysisReport): number | null {
   if (report.status !== "complete") return null;
-  const saved = (report.finalScores as any)?.overall;
-  if (typeof saved === "number") return saved;
+  const scores = report.finalScores as any;
+  if (typeof scores?.overall === "number") return scores.overall;
+  if (typeof scores?.overall_score === "number") return Math.round(scores.overall_score);
   try {
     return calculateTotalAIReadinessScore(report);
   } catch {

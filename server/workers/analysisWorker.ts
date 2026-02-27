@@ -7,6 +7,7 @@ import { AIService } from "../services/ai";
 import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout";
 import fs from "fs/promises";
 import path from "path";
+import { calculateTotalAIReadinessScore } from "@shared/scoring";
 
 // Simple in-memory job queue for this implementation
 // In production, you'd use a proper queue like Bull or Agenda
@@ -2233,12 +2234,26 @@ async function processAnalysisJob(jobId: string) {
       _analysisEndTime: Date.now(),
     };
 
+    // Compute the client-equivalent overall score using the same formula the report page uses,
+    // so the sidebar can display it accurately without needing the full deterministicData.
+    const reportForScoring = {
+      url: report.url,
+      deterministicData: finalDeterministicData,
+      aiPromptResults,
+      contentAuthor,
+      contentPublishedDate,
+      contentLastUpdatedDate,
+      llmData,
+    };
+    const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
+    const finalScoresWithOverall = { ...finalScores, overall: clientOverallScore };
+
     // Update status to complete with all data
     await storage.updateAnalysisReport(jobId, {
       status: "complete",
       deterministicData: finalDeterministicData,
       llmData,
-      finalScores,
+      finalScores: finalScoresWithOverall,
       aiPromptResults, // Include AI prompt results in final update
     });
 

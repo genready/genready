@@ -4,6 +4,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAnalysisReportSchema, insertAppSettingSchema, insertArticleSchema, updateArticleSchema } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
+import { calculateTotalAIReadinessScore } from "@shared/scoring";
 import robotsUrlRouter from "./routes/robotsUrl";
 import securityAdminRouter from "./routes/securityAdmin";
 import { aiService, AIProviderConfig } from "./services/ai";
@@ -223,6 +224,19 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
       
       if (!report) {
         return res.status(404).json({ message: "Analysis report not found" });
+      }
+
+      // Lazily backfill finalScores.overall for older reports that don't have it yet.
+      // This ensures the sidebar can display the correct score without re-running analysis.
+      if (report.status === "complete" && (report.finalScores as any)?.overall === undefined) {
+        try {
+          const overall = calculateTotalAIReadinessScore(report);
+          const updatedScores = { ...(report.finalScores as any) ?? {}, overall };
+          await storage.updateAnalysisReport(jobId, { finalScores: updatedScores });
+          (report.finalScores as any) = updatedScores;
+        } catch {
+          // Non-critical: score backfill failure should not break the response
+        }
       }
       
       res.json(report);
