@@ -8,7 +8,7 @@ export function Footer() {
           <div className="flex items-center space-x-3">
             <img src={logoImage} alt="Gen Ready" className="w-6 h-6" />
             <span className="text-slate-600 text-sm">
-              Gen Ready © 2025
+              Gen Ready © 2026
             </span>
           </div>
           <div className="flex items-center space-x-6 text-sm text-slate-500">
