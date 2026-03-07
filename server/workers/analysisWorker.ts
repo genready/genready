@@ -9,6 +9,7 @@ import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout
 import fs from "fs/promises";
 import path from "path";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
+import { workerLogger } from "../utils/logger";
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 // The DB status field is the source of truth for job state across instances
@@ -62,9 +63,9 @@ export async function cleanupStaleReports(): Promise<void> {
       RETURNING id
     `);
     const count = result.rowCount ?? 0;
-    console.log(`[startup] Cleaned up ${count} stale analysis report(s) stuck in 'processing'`);
+    workerLogger.info({ count }, `Cleaned up ${count} stale analysis report(s) stuck in 'processing'`);
   } catch (error) {
-    console.error('[startup] Error cleaning up stale reports:', error);
+    workerLogger.error({ err: (error as any)?.message }, 'Error cleaning up stale reports');
   }
 }
 
@@ -1692,7 +1693,7 @@ async function runAIPrompts(
 
 export async function startAnalysisWorker(jobId: string): Promise<void> {
   if (activeJobs.has(jobId)) {
-    console.log(`[worker] Job ${jobId} is already active on this instance`);
+    workerLogger.debug({ jobId }, 'Job is already active on this instance');
     return;
   }
 
@@ -1701,8 +1702,9 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
     const activeCount = await getActiveJobCountFromDB(jobId);
 
     if (activeCount >= MAX_CONCURRENT_JOBS) {
-      console.log(
-        `[worker] Queueing job ${jobId} (${activeCount}/${MAX_CONCURRENT_JOBS} active globally)`,
+      workerLogger.info(
+        { jobId, activeCount, max: MAX_CONCURRENT_JOBS },
+        'Queueing job — max concurrent reached',
       );
       await pool.query(
         `UPDATE analysis_reports SET status = 'queued' WHERE id = $1`,
@@ -1711,17 +1713,18 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
       return;
     }
 
-    console.log(
-      `[worker] Starting job ${jobId} immediately (${activeCount + 1}/${MAX_CONCURRENT_JOBS} globally)`,
+    workerLogger.info(
+      { jobId, activeCount: activeCount + 1, max: MAX_CONCURRENT_JOBS },
+      'Starting job immediately',
     );
     activeJobs.set(jobId, true);
     processAnalysisJob(jobId).finally(() => {
       activeJobs.delete(jobId);
-      console.log(`[worker] Job ${jobId} finished (${activeJobs.size} active on this instance)`);
+      workerLogger.info({ jobId, remaining: activeJobs.size }, 'Job finished');
       processQueuedJobs().catch(console.error);
     });
   } catch (error) {
-    console.error(`[worker] Error starting analysis worker for ${jobId}:`, error);
+    workerLogger.error({ jobId, err: (error as any)?.message }, 'Error starting analysis worker');
     // Fallback: start anyway if DB check fails
     if (!activeJobs.has(jobId)) {
       activeJobs.set(jobId, true);

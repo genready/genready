@@ -2,6 +2,7 @@ import { Pool, neonConfig } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import ws from "ws";
 import * as schema from "@shared/schema";
+import { dbLogger } from './utils/logger';
 
 // Configure WebSocket for Neon serverless with error handling
 neonConfig.webSocketConstructor = ws;
@@ -24,20 +25,91 @@ export const pool = new Pool({
 
 export const db = drizzle({ client: pool, schema });
 
-// Enhanced error handling for pool
+// Pool event handlers
 pool.on('error', (err) => {
-  console.warn('Database pool error (non-fatal):', err.message);
+  dbLogger.warn({ err: err.message }, 'Database pool error (non-fatal)');
 });
 
-// Test database connection function
+pool.on('connect', () => {
+  dbLogger.debug('New database connection established');
+});
+
+// ─── Retry logic ────────────────────────────────────────────────────────────
+
+/** Delays that indicate transient Neon / Postgres errors worth retrying */
+const TRANSIENT_ERROR_CODES = new Set([
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  'CONNECTION_TERMINATED',
+  '08006', // connection_failure
+  '08001', // sqlclient_unable_to_establish_sqlconnection
+  '53300', // too_many_connections
+  '57P01', // admin_shutdown
+  '57P02', // crash_shutdown
+  '57P03', // cannot_connect_now
+]);
+
+function isTransient(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as any;
+  if (TRANSIENT_ERROR_CODES.has(e.code)) return true;
+  const msg: string = (e.message || '').toLowerCase();
+  return (
+    msg.includes('connection reset') ||
+    msg.includes('timeout') ||
+    msg.includes('too many connections') ||
+    msg.includes('connection terminated')
+  );
+}
+
+const RETRY_DELAYS_MS = [100, 500, 2000];
+
+/**
+ * Execute a database operation with exponential-backoff retry for transient
+ * Neon/Postgres failures.
+ *
+ * @param operation  Async function that performs the DB work.
+ * @param label      Human-readable label used in log messages.
+ */
+export async function queryWithRetry<T>(
+  operation: () => Promise<T>,
+  label = 'db query'
+): Promise<T> {
+  let lastErr: unknown;
+
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastErr = err;
+      if (!isTransient(err) || attempt === RETRY_DELAYS_MS.length) {
+        throw err;
+      }
+      const delayMs = RETRY_DELAYS_MS[attempt];
+      dbLogger.warn(
+        { label, attempt: attempt + 1, delayMs, err: (err as any)?.message },
+        `Transient DB error — retrying in ${delayMs}ms`
+      );
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+  }
+
+  throw lastErr; // unreachable, but satisfies TS
+}
+
+// ─── Connection test ─────────────────────────────────────────────────────────
+
+/** Test database connectivity; returns true on success, false on failure. */
 export async function testDatabaseConnection(): Promise<boolean> {
   try {
     const client = await pool.connect();
     await client.query('SELECT 1');
     client.release();
+    dbLogger.info('Database connection test passed');
     return true;
   } catch (error) {
-    console.warn('Database connection test failed:', error);
+    dbLogger.warn({ err: (error as any)?.message }, 'Database connection test failed');
     return false;
   }
 }

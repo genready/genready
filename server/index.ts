@@ -7,6 +7,9 @@ process.on('unhandledRejection', (reason) => {
 
 console.log(`[startup] Process starting, NODE_ENV=${process.env.NODE_ENV}, PID=${process.pid}`);
 
+// Structured logger — imported after env check so NODE_ENV is set
+import { appLogger } from './utils/logger';
+
 import express, { type Request, Response, NextFunction } from "express";
 import path from "path";
 import { registerRoutes } from "./routes";
@@ -397,8 +400,10 @@ process.on('SIGINT',  () => { gracefulShutdown('SIGINT').catch(console.error); }
     port,
     host: "0.0.0.0",
   }, () => {
+    appLogger.info({ port }, `Server listening on port ${port}, initializing...`);
     log(`Server listening on port ${port}, initializing...`);
   }).on('error', (err: any) => {
+    appLogger.error({ err: err.message }, 'Server failed to start');
     console.error("Server failed to start:", err);
     process.exit(1);
   });

@@ -21,7 +21,7 @@ function isValidUUID(value: string): boolean {
 // Import new validation and security middleware
 import { createRequestValidationStack, requestSizeLimit, deepValidation } from "./middleware/requestLimits";
 import { createSanitizationMiddleware, securityHeadersMiddleware } from "./utils/sanitization";
-import { securityLoggingMiddleware, logValidationFailure } from "./utils/securityLogger";
+import { securityLoggingMiddleware, logValidationFailure } from "./services/securityLogger";
 import { createValidationMiddleware } from "./utils/validation";
 // import { enhancedInsertAnalysisReportSchema, enhancedInsertAppSettingSchema } from "@shared/enhancedSchemas";
 import { 

@@ -3,6 +3,7 @@ import { ipBlockService } from '../services/ipBlockService';
 import { securityLogger } from '../services/securityLogger';
 import { attackDetector } from '../services/attackDetector';
 import { alertService } from '../services/alertService';
+import { securityLog } from '../utils/logger';
 
 // Static asset extensions and path prefixes that should bypass attack detection
 const STATIC_ASSET_EXTENSIONS = /\.(png|jpg|jpeg|gif|svg|webp|ico|css|js|mjs|woff|woff2|ttf|eot|map|txt|xml|json|webmanifest)$/i;
@@ -449,22 +450,22 @@ export const createSecurityMiddlewareStack = () => {
 // Initialize security services
 export const initializeSecurity = async () => {
   try {
-    console.log('Initializing security services...');
+    securityLog.info('Initializing security services...');
     
     // Attack patterns are initialized in-memory on startup (no DB needed)
     
     // Alert service initializes itself
     
-    console.log('Security services initialized successfully');
+    securityLog.info('Security services initialized successfully');
   } catch (error) {
-    console.error('Error initializing security services:', error);
+    securityLog.error({ err: (error as any)?.message }, 'Error initializing security services');
   }
 };
 
 // Cleanup function for graceful shutdown
 export const shutdownSecurity = async () => {
   try {
-    console.log('Shutting down security services...');
+    securityLog.info('Shutting down security services...');
     
     // Flush security logs
     await securityLogger.shutdown();
@@ -472,8 +473,8 @@ export const shutdownSecurity = async () => {
     // Stop alert monitoring
     await alertService.shutdown();
     
-    console.log('Security services shut down successfully');
+    securityLog.info('Security services shut down successfully');
   } catch (error) {
-    console.error('Error shutting down security services:', error);
+    securityLog.error({ err: (error as any)?.message }, 'Error shutting down security services');
   }
 };

@@ -1,6 +1,7 @@
 import { securityLogs, type SecurityLog, type InsertSecurityLog } from "@shared/schema";
 import { db } from "../db";
 import { eq, desc, and, gte, or, inArray } from "drizzle-orm";
+import { securityLog as log } from "../utils/logger";
 
 export type SecurityEventType = 
   | 'login_failure'
@@ -109,7 +110,7 @@ export class SecurityLogger {
         await this.flush();
       }
     } catch (error) {
-      console.error('Error logging security event:', error);
+      log.error({ err: (error as any)?.message }, 'Error logging security event');
     }
   }
 
@@ -212,7 +213,7 @@ export class SecurityLogger {
 
       await db.insert(securityLogs).values(logsToInsert);
     } catch (error) {
-      console.error('Error flushing security logs to database:', error);
+      log.error({ err: (error as any)?.message }, 'Error flushing security logs to database');
       // Re-add logs to queue on failure
       this.logQueue.unshift(...logsToFlush);
     }
@@ -308,7 +309,7 @@ export class SecurityLogger {
       
       return logs;
     } catch (error) {
-      console.error('Error fetching security logs:', error);
+      log.error({ err: (error as any)?.message }, 'Error fetching security logs');
       return [];
     }
   }
@@ -386,7 +387,7 @@ export class SecurityLogger {
       
       return stats;
     } catch (error) {
-      console.error('Error getting security statistics:', error);
+      log.error({ err: (error as any)?.message }, 'Error getting security statistics');
       return {
         totalEvents: 0,
         eventsBySeverity: { info: 0, warning: 0, error: 0, critical: 0 },
@@ -410,7 +411,7 @@ export class SecurityLogger {
         })
         .where(inArray(securityLogs.id, logIds));
     } catch (error) {
-      console.error('Error marking logs as resolved:', error);
+      log.error({ err: (error as any)?.message }, 'Error marking logs as resolved');
     }
   }
 
@@ -440,7 +441,7 @@ export class SecurityLogger {
       
       return logsToDelete.length;
     } catch (error) {
-      console.error('Error cleaning up old logs:', error);
+      log.error({ err: (error as any)?.message }, 'Error cleaning up old logs');
       return 0;
     }
   }
@@ -454,3 +455,73 @@ export class SecurityLogger {
 
 // Export singleton instance
 export const securityLogger = new SecurityLogger();
+// ============================================================
+// Compatibility exports (consolidated from utils/securityLogger.ts)
+// These bridge the utils-style API into the services logger
+// ============================================================
+
+import crypto from 'crypto';
+import { Request, Response, NextFunction } from 'express';
+
+/**
+ * Express middleware for automatic high-risk request logging.
+ * Replaces the equivalent from utils/securityLogger.ts.
+ */
+export const securityLoggingMiddleware = (
+  req: Request & { user?: any },
+  _res: Response,
+  next: NextFunction
+): void => {
+  const requestId = crypto.randomUUID();
+  (req as any).securityContext = {
+    requestId,
+    startTime: Date.now(),
+  };
+
+  const highRiskPaths = [
+    '/api/auth/login',
+    '/api/auth/register',
+    '/api/admin',
+    '/api/auth/reset-password',
+  ];
+  if (highRiskPaths.some(p => req.path.startsWith(p))) {
+    securityLogger.log({
+      eventType: 'suspicious_activity',
+      severity: 'info',
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+      requestMethod: req.method,
+      requestPath: req.path,
+      metadata: { requestId, note: 'high-risk endpoint accessed' },
+    }).catch(() => {});
+  }
+
+  next();
+};
+
+/**
+ * Log an input validation failure.
+ * Replaces logValidationFailure from utils/securityLogger.ts.
+ */
+export const logValidationFailure = (
+  type: string,
+  field: string,
+  value: unknown,
+  ip?: string,
+  userId?: string
+): void => {
+  const sanitizedValue =
+    typeof value === 'string' && value.length > 100
+      ? value.substring(0, 100) + '...'
+      : typeof value === 'object'
+      ? '[Object]'
+      : value;
+
+  securityLogger.log({
+    eventType: 'invalid_input',
+    severity: 'warning',
+    ipAddress: ip,
+    userId,
+    metadata: { field, type, value: sanitizedValue },
+  }).catch(() => {});
+};
