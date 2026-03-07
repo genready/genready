@@ -203,7 +203,7 @@ export class SecurityLogger {
         requestPath: event.requestPath,
         requestBody: event.requestBody ? this.sanitizeRequestBody(event.requestBody) : null,
         requestHeaders: event.requestHeaders ? this.sanitizeHeaders(event.requestHeaders) : null,
-        responseStatus: event.responseStatus?.toString(),
+        responseStatus: event.responseStatus,
         errorMessage: event.errorMessage,
         metadata: event.metadata,
         attackPattern: event.attackPattern,

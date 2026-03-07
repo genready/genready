@@ -1,5 +1,4 @@
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
-import { storage } from '../storage';
 
 export interface AuthorityScores {
   domain_authority: number | null;
@@ -9,9 +8,8 @@ export interface AuthorityScores {
 }
 
 export async function fetchAuthorityScores(url: string): Promise<AuthorityScores> {
-  // Check if authority scores are enabled in admin settings
-  const setting = await storage.getAppSetting('authority_scores_enabled');
-  const isEnabled = setting?.value === 'true';
+  // Check if authority scores are enabled via environment variable
+  const isEnabled = process.env.AUTHORITY_SCORES_ENABLED === 'true';
   
   if (!isEnabled) {
     return {

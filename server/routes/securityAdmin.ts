@@ -195,7 +195,8 @@ const attackPatternSchema = z.object({
 
 router.post("/patterns", async (req, res) => {
   try {
-    const pattern = attackPatternSchema.parse(req.body);
+    const parsed = attackPatternSchema.parse(req.body);
+    const pattern = { ...parsed, description: parsed.description ?? null, isActive: parsed.isActive ?? true };
     const newPattern = await attackDetector.addPattern(pattern);
     
     res.json({

@@ -193,7 +193,7 @@ export const securityLogs = pgTable("security_logs", {
   requestPath: text("request_path"),
   requestBody: jsonb("request_body"), // Sanitized request body
   requestHeaders: jsonb("request_headers"), // Sanitized headers
-  responseStatus: varchar("response_status", { length: 10 }),
+  responseStatus: integer("response_status"),
   errorMessage: text("error_message"),
   metadata: jsonb("metadata"), // Additional context
   attackPattern: text("attack_pattern"), // Detected attack pattern
@@ -232,84 +232,18 @@ export const insertSecurityLogSchema = createInsertSchema(securityLogs).pick({
 export type InsertSecurityLog = z.infer<typeof insertSecurityLogSchema>;
 export type SecurityLog = typeof securityLogs.$inferSelect;
 
-// Security: Attack patterns table for pattern-based detection
-export const attackPatterns = pgTable("attack_patterns", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  name: varchar("name", { length: 100 }).notNull().unique(),
-  category: varchar("category", { length: 50 }).notNull(), // sql_injection, xss, csrf, path_traversal, etc.
-  pattern: text("pattern").notNull(), // Regex or string pattern
-  description: text("description"),
-  severity: varchar("severity", { length: 20 }).notNull().default("medium"),
-  threatScore: integer("threat_score").notNull().default(50),
-  isActive: boolean("is_active").notNull().default(true),
-  detectionCount: integer("detection_count").notNull().default(0),
-  lastDetectedAt: timestamp("last_detected_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-}, (table) => [
-  index("idx_attack_patterns_is_active").on(table.isActive),
-  index("idx_attack_patterns_category").on(table.category),
-]);
-
-export const insertAttackPatternSchema = createInsertSchema(attackPatterns).pick({
-  name: true,
-  category: true,
-  pattern: true,
-  description: true,
-  severity: true,
-  threatScore: true,
-  isActive: true,
-});
-
-export type InsertAttackPattern = z.infer<typeof insertAttackPatternSchema>;
-export type AttackPattern = typeof attackPatterns.$inferSelect;
-
-// Security: Alert configurations for automated notifications
-export const securityAlerts = pgTable("security_alerts", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  name: varchar("name", { length: 100 }).notNull(),
-  alertType: varchar("alert_type", { length: 50 }).notNull(), // threshold, pattern, frequency
-  condition: jsonb("condition").notNull(), // Alert trigger conditions
-  severity: varchar("severity", { length: 20 }).notNull().default("medium"),
-  isActive: boolean("is_active").notNull().default(true),
-  notificationChannels: jsonb("notification_channels").default(sql`'[]'::jsonb`),
-  cooldownMinutes: integer("cooldown_minutes").default(60),
-  lastTriggeredAt: timestamp("last_triggered_at", { withTimezone: true }),
-  triggerCount: integer("trigger_count").notNull().default(0),
-  createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
-
-export const insertSecurityAlertSchema = createInsertSchema(securityAlerts).pick({
-  name: true,
-  alertType: true,
-  condition: true,
-  severity: true,
-  isActive: true,
-  notificationChannels: true,
-  cooldownMinutes: true,
-});
-
-export type InsertSecurityAlert = z.infer<typeof insertSecurityAlertSchema>;
-export type SecurityAlert = typeof securityAlerts.$inferSelect;
-
-
-// Application settings schema for admin-configurable settings
-export const appSettings = pgTable("app_settings", {
-  id: varchar("id").primaryKey(), // Setting key, e.g., "authority_scores_enabled"
-  value: text("value").notNull(), // Setting value (stored as string, parsed as needed)
-  description: text("description"), // Description of what this setting does
-  updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
-});
-
-export const insertAppSettingSchema = createInsertSchema(appSettings).pick({
-  id: true,
-  value: true,
-  description: true,
-});
-
-export type InsertAppSetting = z.infer<typeof insertAppSettingSchema>;
-export type AppSetting = typeof appSettings.$inferSelect;
+// Application settings — in-memory only (table dropped; config from .env)
+export type AppSetting = {
+  id: string;
+  value: string;
+  description: string | null;
+  updatedAt: Date | null;
+};
+export type InsertAppSetting = {
+  id: string;
+  value: string;
+  description?: string | null;
+};
 
 // Password reset tokens schema
 export const passwordResetTokens = pgTable("password_reset_tokens", {

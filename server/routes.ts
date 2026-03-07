@@ -2,7 +2,8 @@ import type { Express } from "express";
 import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAnalysisReportSchema, insertAppSettingSchema, insertArticleSchema, updateArticleSchema } from "@shared/schema";
+import { insertAnalysisReportSchema, insertArticleSchema, updateArticleSchema } from "@shared/schema";
+import type { InsertAppSetting } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
 import robotsUrlRouter from "./routes/robotsUrl";
@@ -628,7 +629,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   // Create or update an app setting
   app.post("/api/admin/settings", authenticateToken as any, requireAdmin as any, async (req, res) => {
     try {
-      const setting = insertAppSettingSchema.parse(req.body);
+      const { id, value, description } = req.body;
+      if (!id || !value) throw new z.ZodError([{ code: 'custom', path: ['id'], message: 'id and value required' }]);
+      const setting: InsertAppSetting = { id, value, description };
       
       const upsertedSetting = await storage.upsertAppSetting(setting);
       

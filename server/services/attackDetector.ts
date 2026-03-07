@@ -1,8 +1,6 @@
-import { attackPatterns, type AttackPattern, type InsertAttackPattern } from "@shared/schema";
-import { db } from "../db";
-import { eq, and, inArray } from "drizzle-orm";
 import { ipBlockService } from "./ipBlockService";
 import { securityLogger, type SecurityEventType } from "./securityLogger";
+import { randomUUID } from "crypto";
 
 interface DetectionResult {
   detected: boolean;
@@ -16,7 +14,25 @@ interface DetectionResult {
   recommendedAction: 'allow' | 'monitor' | 'block';
 }
 
-// Common attack patterns
+// Local type for attack pattern data (in-memory only)
+export interface AttackPatternData {
+  id: string;
+  name: string;
+  category: string;
+  pattern: string;
+  description: string | null;
+  severity: string;
+  threatScore: number;
+  isActive: boolean;
+  detectionCount: number;
+  lastDetectedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type InsertAttackPattern = Omit<AttackPatternData, 'id' | 'detectionCount' | 'lastDetectedAt' | 'createdAt' | 'updatedAt'>;
+
+// Common attack patterns (in-memory constants)
 const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   // SQL Injection patterns
   {
@@ -227,54 +243,27 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
 ];
 
 export class AttackDetector {
-  private patterns: Map<string, AttackPattern> = new Map();
-  private patternsLoaded: boolean = false;
+  private patterns: Map<string, AttackPatternData> = new Map();
 
   constructor() {
-    // Load patterns on initialization
-    this.loadPatterns().catch(console.error);
+    // Load in-memory patterns on initialization
+    this.loadDefaultPatterns();
   }
 
-  // Initialize default patterns in database
-  async initializeDefaultPatterns(): Promise<void> {
-    try {
-      for (const pattern of DEFAULT_PATTERNS) {
-        // Check if pattern exists
-        const [existing] = await db
-          .select()
-          .from(attackPatterns)
-          .where(eq(attackPatterns.name, pattern.name))
-          .limit(1);
-        
-        if (!existing) {
-          await db.insert(attackPatterns).values(pattern);
-        }
-      }
-      
-      // Reload patterns
-      await this.loadPatterns();
-    } catch (error) {
-      console.error('Error initializing default patterns:', error);
-    }
-  }
-
-  // Load patterns from database
-  async loadPatterns(): Promise<void> {
-    try {
-      const patterns = await db
-        .select()
-        .from(attackPatterns)
-        .where(eq(attackPatterns.isActive, true));
-      
-      this.patterns.clear();
-      patterns.forEach(pattern => {
-        this.patterns.set(pattern.name, pattern);
+  // Load default patterns into memory
+  private loadDefaultPatterns(): void {
+    const now = new Date();
+    DEFAULT_PATTERNS.forEach(p => {
+      const id = randomUUID();
+      this.patterns.set(id, {
+        ...p,
+        id,
+        detectionCount: 0,
+        lastDetectedAt: null,
+        createdAt: now,
+        updatedAt: now
       });
-      
-      this.patternsLoaded = true;
-    } catch (error) {
-      console.error('Error loading attack patterns:', error);
-    }
+    });
   }
 
   // Detect attacks in request
@@ -288,16 +277,12 @@ export class AttackDetector {
       userAgent?: string;
     }
   ): Promise<DetectionResult> {
-    // Ensure patterns are loaded
-    if (!this.patternsLoaded) {
-      await this.loadPatterns();
-    }
-
     const detectedPatterns: Array<{
       name: string;
       category: string;
       severity: 'low' | 'medium' | 'high' | 'critical';
       threatScore: number;
+      id: string;
     }> = [];
 
     // Convert all data to strings for pattern matching
@@ -313,22 +298,25 @@ export class AttackDetector {
     const combinedData = dataToCheck.join(' ');
     
     // Check each pattern
-    for (const [name, pattern] of Array.from(this.patterns.entries())) {
+    for (const [id, pattern] of Array.from(this.patterns.entries())) {
+      if (!pattern.isActive) continue;
       try {
         const regex = new RegExp(pattern.pattern, 'gi');
         if (regex.test(combinedData)) {
           detectedPatterns.push({
+            id,
             name: pattern.name,
             category: pattern.category,
             severity: pattern.severity as 'low' | 'medium' | 'high' | 'critical',
-            threatScore: pattern.threatScore ?? 50
+            threatScore: pattern.threatScore
           });
           
-          // Update detection count
-          await this.updateDetectionCount(pattern.id);
+          // Update in-memory detection count
+          pattern.detectionCount++;
+          pattern.lastDetectedAt = new Date();
         }
       } catch (error) {
-        console.error(`Error checking pattern ${name}:`, error);
+        console.error(`Error checking pattern ${pattern.name}:`, error);
       }
     }
     
@@ -337,13 +325,15 @@ export class AttackDetector {
       // Check for CSRF (missing referer on state-changing requests)
       if (requestData.headers.method && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(requestData.headers.method)) {
         if (!requestData.headers.referer || !requestData.headers.origin) {
-          const csrfPattern = this.patterns.get('CSRF_REFERRER_MISMATCH');
-          if (csrfPattern) {
+          // Find CSRF pattern by name
+          const csrfEntry = Array.from(this.patterns.values()).find(p => p.name === 'CSRF_REFERRER_MISMATCH');
+          if (csrfEntry) {
             detectedPatterns.push({
-              name: csrfPattern.name,
-              category: csrfPattern.category,
-              severity: csrfPattern.severity as 'low' | 'medium' | 'high' | 'critical',
-              threatScore: csrfPattern.threatScore ?? 50
+              id: csrfEntry.id,
+              name: csrfEntry.name,
+              category: csrfEntry.category,
+              severity: csrfEntry.severity as 'low' | 'medium' | 'high' | 'critical',
+              threatScore: csrfEntry.threatScore
             });
           }
         }
@@ -361,22 +351,15 @@ export class AttackDetector {
     const highPatterns = detectedPatterns.filter(p => p.severity === 'high');
     
     // Use environment variables for thresholds, with defaults
-    const blockThreshold = parseInt(process.env.THREAT_SCORE_BLOCK || '300'); // Lowered from 500
-    const monitorThreshold = parseInt(process.env.THREAT_SCORE_MONITOR || '150'); // Lowered from 300
+    const blockThreshold = parseInt(process.env.THREAT_SCORE_BLOCK || '300');
+    const monitorThreshold = parseInt(process.env.THREAT_SCORE_MONITOR || '150');
     
-    // Balanced approach: Block severe attacks while avoiding false positives
-    // Block conditions (any of these):
-    // 1. Two or more critical patterns (definite attack)
-    // 2. One critical + one high pattern (likely attack)
-    // 3. Total threat score exceeds block threshold
-    // 4. Four or more high severity patterns
     if (criticalPatterns.length >= 2 || 
         (criticalPatterns.length === 1 && highPatterns.length >= 1) ||
         totalThreatScore >= blockThreshold ||
         highPatterns.length >= 4) {
       recommendedAction = 'block';
     }
-    // Monitor suspicious but not conclusive patterns
     else if (totalThreatScore >= monitorThreshold || 
              highPatterns.length >= 2 ||
              criticalPatterns.length === 1) {
@@ -385,35 +368,10 @@ export class AttackDetector {
     
     return {
       detected: detectedPatterns.length > 0,
-      patterns: detectedPatterns,
+      patterns: detectedPatterns.map(({ id: _id, ...rest }) => rest),
       totalThreatScore,
       recommendedAction
     };
-  }
-
-  // Update pattern detection count
-  private async updateDetectionCount(patternId: string): Promise<void> {
-    try {
-      const [pattern] = await db
-        .select()
-        .from(attackPatterns)
-        .where(eq(attackPatterns.id, patternId))
-        .limit(1);
-      
-      if (pattern) {
-        const currentCount = pattern.detectionCount ?? 0;
-        await db
-          .update(attackPatterns)
-          .set({
-            detectionCount: currentCount + 1,
-            lastDetectedAt: new Date(),
-            updatedAt: new Date()
-          })
-          .where(eq(attackPatterns.id, patternId));
-      }
-    } catch (error) {
-      console.error('Error updating detection count:', error);
-    }
   }
 
   // Process detected attack
@@ -472,7 +430,7 @@ export class AttackDetector {
       command_injection: 'command_injection',
       xxe: 'xxe_attempt',
       ldap_injection: 'ldap_injection',
-      nosql_injection: 'sql_injection', // Using sql_injection for NoSQL too
+      nosql_injection: 'sql_injection',
       file_upload: 'file_upload'
     };
     
@@ -506,85 +464,58 @@ export class AttackDetector {
     return highest as 'low' | 'medium' | 'high' | 'critical';
   }
 
-  // Add custom pattern
-  async addPattern(pattern: InsertAttackPattern): Promise<AttackPattern> {
-    try {
-      const [newPattern] = await db
-        .insert(attackPatterns)
-        .values(pattern)
-        .returning();
-      
-      // Reload patterns
-      await this.loadPatterns();
-      
-      return newPattern;
-    } catch (error) {
-      console.error('Error adding pattern:', error);
-      throw error;
-    }
+  // Add custom pattern (in-memory only)
+  async addPattern(pattern: InsertAttackPattern): Promise<AttackPatternData> {
+    const now = new Date();
+    const id = randomUUID();
+    const newPattern: AttackPatternData = {
+      ...pattern,
+      id,
+      detectionCount: 0,
+      lastDetectedAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+    this.patterns.set(id, newPattern);
+    return newPattern;
   }
 
-  // Update pattern
+  // Update pattern (in-memory only)
   async updatePattern(id: string, updates: Partial<InsertAttackPattern>): Promise<void> {
-    try {
-      await db
-        .update(attackPatterns)
-        .set({
-          ...updates,
-          updatedAt: new Date()
-        })
-        .where(eq(attackPatterns.id, id));
-      
-      // Reload patterns
-      await this.loadPatterns();
-    } catch (error) {
-      console.error('Error updating pattern:', error);
-      throw error;
+    const existing = this.patterns.get(id);
+    if (existing) {
+      Object.assign(existing, updates, { updatedAt: new Date() });
     }
   }
 
-  // Get pattern statistics
+  // Get pattern statistics (in-memory)
   async getStatistics(): Promise<{
     totalPatterns: number;
     activePatterns: number;
     detectionsByCategory: Record<string, number>;
     topDetectedPatterns: Array<{ name: string; count: number }>;
   }> {
-    try {
-      const allPatterns = await db.select().from(attackPatterns);
-      
-      const stats = {
-        totalPatterns: allPatterns.length,
-        activePatterns: allPatterns.filter(p => p.isActive).length,
-        detectionsByCategory: {} as Record<string, number>,
-        topDetectedPatterns: [] as Array<{ name: string; count: number }>
-      };
-      
-      // Count by category and get top detected
-      allPatterns.forEach(pattern => {
-        const count = pattern.detectionCount ?? 0;
-        
-        // Count by category
-        stats.detectionsByCategory[pattern.category] = 
-          (stats.detectionsByCategory[pattern.category] || 0) + count;
-      });
-      
-      // Get top detected patterns
-      stats.topDetectedPatterns = allPatterns
-        .map(p => ({ name: p.name, count: p.detectionCount ?? 0 }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 10);
-      
-      return stats;
-    } catch (error) {
-      console.error('Error getting pattern statistics:', error);
-      return {
-        totalPatterns: 0,
-        activePatterns: 0,
-        detectionsByCategory: {},
-        topDetectedPatterns: []
-      };
-    }
+    const allPatterns = Array.from(this.patterns.values());
+    
+    const stats = {
+      totalPatterns: allPatterns.length,
+      activePatterns: allPatterns.filter(p => p.isActive).length,
+      detectionsByCategory: {} as Record<string, number>,
+      topDetectedPatterns: [] as Array<{ name: string; count: number }>
+    };
+    
+    allPatterns.forEach(pattern => {
+      const count = pattern.detectionCount;
+      stats.detectionsByCategory[pattern.category] = 
+        (stats.detectionsByCategory[pattern.category] || 0) + count;
+    });
+    
+    stats.topDetectedPatterns = allPatterns
+      .map(p => ({ name: p.name, count: p.detectionCount }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+    
+    return stats;
   }
 }
 

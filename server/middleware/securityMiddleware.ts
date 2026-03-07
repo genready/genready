@@ -451,8 +451,7 @@ export const initializeSecurity = async () => {
   try {
     console.log('Initializing security services...');
     
-    // Initialize attack patterns
-    await attackDetector.initializeDefaultPatterns();
+    // Attack patterns are initialized in-memory on startup (no DB needed)
     
     // Alert service initializes itself
     

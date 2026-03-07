@@ -1,7 +1,5 @@
-import { securityAlerts, type SecurityAlert, type InsertSecurityAlert } from "@shared/schema";
-import { db } from "../db";
-import { eq, and, gte } from "drizzle-orm";
 import { securityLogger } from "./securityLogger";
+import { randomUUID } from "crypto";
 
 interface AlertCondition {
   type: 'threshold' | 'pattern' | 'frequency' | 'combination';
@@ -32,209 +30,199 @@ interface AlertTrigger {
   timestamp: Date;
 }
 
+// Local in-memory type for security alerts
+export interface SecurityAlertData {
+  id: string;
+  name: string;
+  alertType: string;
+  condition: AlertCondition;
+  severity: string;
+  isActive: boolean;
+  notificationChannels: NotificationChannel[];
+  cooldownMinutes: number;
+  lastTriggeredAt: Date | null;
+  triggerCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type InsertSecurityAlert = Omit<SecurityAlertData, 'id' | 'lastTriggeredAt' | 'triggerCount' | 'createdAt' | 'updatedAt'>;
+
+// Default alert configurations (in-memory constants)
+const DEFAULT_ALERTS: InsertSecurityAlert[] = [
+  {
+    name: 'Critical Attack Detected',
+    alertType: 'pattern',
+    condition: {
+      type: 'pattern',
+      pattern: 'critical',
+      metric: 'severity'
+    },
+    severity: 'critical',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' },
+      { type: 'database' }
+    ],
+    cooldownMinutes: 5
+  },
+  {
+    name: 'High Rate of Failed Logins',
+    alertType: 'frequency',
+    condition: {
+      type: 'frequency',
+      metric: 'login_failure',
+      frequency: 10,
+      timeWindow: 5
+    },
+    severity: 'high',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' },
+      { type: 'database' }
+    ],
+    cooldownMinutes: 30
+  },
+  {
+    name: 'Brute Force Attack',
+    alertType: 'frequency',
+    condition: {
+      type: 'frequency',
+      metric: 'login_failure',
+      frequency: 20,
+      timeWindow: 10
+    },
+    severity: 'critical',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' },
+      { type: 'database' }
+    ],
+    cooldownMinutes: 60
+  },
+  {
+    name: 'Multiple Attack Types from Same IP',
+    alertType: 'combination',
+    condition: {
+      type: 'combination',
+      operator: 'and',
+      conditions: [
+        {
+          type: 'frequency',
+          metric: 'unique_attack_types',
+          frequency: 3,
+          timeWindow: 10
+        },
+        {
+          type: 'threshold',
+          metric: 'total_threat_score',
+          threshold: 200
+        }
+      ]
+    },
+    severity: 'critical',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' },
+      { type: 'database' }
+    ],
+    cooldownMinutes: 30
+  },
+  {
+    name: 'SQL Injection Campaign',
+    alertType: 'frequency',
+    condition: {
+      type: 'frequency',
+      metric: 'sql_injection',
+      frequency: 5,
+      timeWindow: 5
+    },
+    severity: 'critical',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' },
+      { type: 'database' }
+    ],
+    cooldownMinutes: 60
+  },
+  {
+    name: 'XSS Attack Wave',
+    alertType: 'frequency',
+    condition: {
+      type: 'frequency',
+      metric: 'xss_attempt',
+      frequency: 5,
+      timeWindow: 5
+    },
+    severity: 'critical',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' },
+      { type: 'database' }
+    ],
+    cooldownMinutes: 60
+  },
+  {
+    name: 'Unusual Traffic Spike',
+    alertType: 'threshold',
+    condition: {
+      type: 'threshold',
+      metric: 'request_rate',
+      threshold: 1000,
+      timeWindow: 1
+    },
+    severity: 'medium',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' }
+    ],
+    cooldownMinutes: 15
+  },
+  {
+    name: 'High Error Rate',
+    alertType: 'threshold',
+    condition: {
+      type: 'threshold',
+      metric: 'error_rate',
+      threshold: 50,
+      timeWindow: 5
+    },
+    severity: 'high',
+    isActive: true,
+    notificationChannels: [
+      { type: 'console' },
+      { type: 'database' }
+    ],
+    cooldownMinutes: 30
+  }
+];
+
 export class AlertService {
-  private alerts: Map<string, SecurityAlert> = new Map();
+  private alerts: Map<string, SecurityAlertData> = new Map();
   private lastCheckTime: Date = new Date();
   private checkInterval: NodeJS.Timeout | null = null;
   private readonly checkIntervalMs = 60000; // 1 minute
 
   constructor() {
-    // Load alerts and start monitoring
-    this.initialize().catch(console.error);
-  }
-
-  async initialize(): Promise<void> {
-    await this.loadAlerts();
+    // Initialize with default alerts and start monitoring
+    this.loadDefaultAlerts();
     this.startMonitoring();
-    await this.initializeDefaultAlerts();
   }
 
-  // Initialize default security alerts
-  async initializeDefaultAlerts(): Promise<void> {
-    const defaultAlerts: InsertSecurityAlert[] = [
-      {
-        name: 'Critical Attack Detected',
-        alertType: 'pattern',
-        condition: {
-          type: 'pattern',
-          pattern: 'critical',
-          metric: 'severity'
-        },
-        severity: 'critical',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' },
-          { type: 'database' }
-        ],
-        cooldownMinutes: 5
-      },
-      {
-        name: 'High Rate of Failed Logins',
-        alertType: 'frequency',
-        condition: {
-          type: 'frequency',
-          metric: 'login_failure',
-          frequency: 10,
-          timeWindow: 5
-        },
-        severity: 'high',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' },
-          { type: 'database' }
-        ],
-        cooldownMinutes: 30
-      },
-      {
-        name: 'Brute Force Attack',
-        alertType: 'frequency',
-        condition: {
-          type: 'frequency',
-          metric: 'login_failure',
-          frequency: 20,
-          timeWindow: 10
-        },
-        severity: 'critical',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' },
-          { type: 'database' }
-        ],
-        cooldownMinutes: 60
-      },
-      {
-        name: 'Multiple Attack Types from Same IP',
-        alertType: 'combination',
-        condition: {
-          type: 'combination',
-          operator: 'and',
-          conditions: [
-            {
-              type: 'frequency',
-              metric: 'unique_attack_types',
-              frequency: 3,
-              timeWindow: 10
-            },
-            {
-              type: 'threshold',
-              metric: 'total_threat_score',
-              threshold: 200
-            }
-          ]
-        },
-        severity: 'critical',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' },
-          { type: 'database' }
-        ],
-        cooldownMinutes: 30
-      },
-      {
-        name: 'SQL Injection Campaign',
-        alertType: 'frequency',
-        condition: {
-          type: 'frequency',
-          metric: 'sql_injection',
-          frequency: 5,
-          timeWindow: 5
-        },
-        severity: 'critical',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' },
-          { type: 'database' }
-        ],
-        cooldownMinutes: 60
-      },
-      {
-        name: 'XSS Attack Wave',
-        alertType: 'frequency',
-        condition: {
-          type: 'frequency',
-          metric: 'xss_attempt',
-          frequency: 5,
-          timeWindow: 5
-        },
-        severity: 'critical',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' },
-          { type: 'database' }
-        ],
-        cooldownMinutes: 60
-      },
-      {
-        name: 'Unusual Traffic Spike',
-        alertType: 'threshold',
-        condition: {
-          type: 'threshold',
-          metric: 'request_rate',
-          threshold: 1000,
-          timeWindow: 1
-        },
-        severity: 'medium',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' }
-        ],
-        cooldownMinutes: 15
-      },
-      {
-        name: 'High Error Rate',
-        alertType: 'threshold',
-        condition: {
-          type: 'threshold',
-          metric: 'error_rate',
-          threshold: 50,
-          timeWindow: 5
-        },
-        severity: 'high',
-        isActive: true,
-        notificationChannels: [
-          { type: 'console' },
-          { type: 'database' }
-        ],
-        cooldownMinutes: 30
-      }
-    ];
-
-    for (const alert of defaultAlerts) {
-      try {
-        // Check if alert already exists
-        const [existing] = await db
-          .select()
-          .from(securityAlerts)
-          .where(eq(securityAlerts.name, alert.name))
-          .limit(1);
-
-        if (!existing) {
-          await db.insert(securityAlerts).values(alert);
-        }
-      } catch (error) {
-        console.error(`Error creating default alert ${alert.name}:`, error);
-      }
-    }
-
-    // Reload alerts
-    await this.loadAlerts();
-  }
-
-  // Load alerts from database
-  async loadAlerts(): Promise<void> {
-    try {
-      const alerts = await db
-        .select()
-        .from(securityAlerts)
-        .where(eq(securityAlerts.isActive, true));
-
-      this.alerts.clear();
-      alerts.forEach(alert => {
-        this.alerts.set(alert.id, alert);
+  // Load default alerts into memory
+  private loadDefaultAlerts(): void {
+    const now = new Date();
+    DEFAULT_ALERTS.forEach(alertDef => {
+      const id = randomUUID();
+      this.alerts.set(id, {
+        ...alertDef,
+        id,
+        lastTriggeredAt: null,
+        triggerCount: 0,
+        createdAt: now,
+        updatedAt: now
       });
-    } catch (error) {
-      console.error('Error loading alerts:', error);
-    }
+    });
   }
 
   // Start monitoring for alerts
@@ -260,10 +248,11 @@ export class AlertService {
     const triggeredAlerts: AlertTrigger[] = [];
 
     for (const [id, alert] of Array.from(this.alerts.entries())) {
+      if (!alert.isActive) continue;
       try {
         // Check cooldown
         if (alert.lastTriggeredAt) {
-          const cooldownMs = (alert.cooldownMinutes ?? 60) * 60 * 1000;
+          const cooldownMs = alert.cooldownMinutes * 60 * 1000;
           const lastTriggered = new Date(alert.lastTriggeredAt);
           if (now.getTime() - lastTriggered.getTime() < cooldownMs) {
             continue; // Skip this alert, still in cooldown
@@ -271,8 +260,7 @@ export class AlertService {
         }
 
         // Check alert condition
-        const condition = alert.condition as AlertCondition;
-        const triggered = await this.evaluateCondition(condition, this.lastCheckTime, now);
+        const triggered = await this.evaluateCondition(alert.condition, this.lastCheckTime, now);
 
         if (triggered) {
           triggeredAlerts.push({
@@ -280,12 +268,14 @@ export class AlertService {
             alertName: alert.name,
             severity: alert.severity as 'low' | 'medium' | 'high' | 'critical',
             message: `Security alert triggered: ${alert.name}`,
-            details: condition,
+            details: alert.condition,
             timestamp: now
           });
 
-          // Update alert trigger info
-          await this.updateAlertTrigger(alert.id);
+          // Update alert trigger info in memory
+          alert.lastTriggeredAt = now;
+          alert.triggerCount++;
+          alert.updatedAt = now;
         }
       } catch (error) {
         console.error(`Error checking alert ${alert.name}:`, error);
@@ -422,10 +412,11 @@ export class AlertService {
       case 'average_threat_score':
         return stats.averageThreatScore;
       
-      case 'total_threat_score':
+      case 'total_threat_score': {
         // Sum of all threat scores in time window
         const logs = await securityLogger.getRecentLogs(1000, { sinceDate: startTime });
         return logs.reduce((sum, log) => sum + (log.threatScore ?? 0), 0);
+      }
       
       default:
         return 0;
@@ -448,13 +439,15 @@ export class AlertService {
       case 'xss_attempt':
         return logs.filter(l => l.eventType === 'xss_attempt').length;
       
-      case 'unique_attack_types':
+      case 'unique_attack_types': {
         const uniqueTypes = new Set(logs.map(l => l.eventType));
         return uniqueTypes.size;
+      }
       
-      case 'unique_ips':
+      case 'unique_ips': {
         const uniqueIps = new Set(logs.filter(l => l.ipAddress).map(l => l.ipAddress));
         return uniqueIps.size;
+      }
       
       default:
         // Count events matching the metric as event type
@@ -473,7 +466,7 @@ export class AlertService {
     console.log(`Details:`, trigger.details);
 
     // Send notifications through configured channels
-    const channels = (alert.notificationChannels as NotificationChannel[]) || [];
+    const channels = alert.notificationChannels || [];
     
     for (const channel of channels) {
       await this.sendNotification(channel, trigger);
@@ -513,15 +506,12 @@ export class AlertService {
           break;
         
         case 'email':
-          // Email notification would be implemented here
           console.log(`[EMAIL ALERT] Would send to ${channel.config?.email}: ${trigger.alertName}`);
           break;
         
         case 'webhook':
-          // Webhook notification would be implemented here
           if (channel.config?.webhookUrl) {
             console.log(`[WEBHOOK ALERT] Would POST to ${channel.config.webhookUrl}`, trigger);
-            // In production, you would make an actual HTTP request here
           }
           break;
       }
@@ -530,140 +520,73 @@ export class AlertService {
     }
   }
 
-  // Update alert trigger information
-  private async updateAlertTrigger(alertId: string): Promise<void> {
-    try {
-      const [alert] = await db
-        .select()
-        .from(securityAlerts)
-        .where(eq(securityAlerts.id, alertId))
-        .limit(1);
-      
-      if (alert) {
-        const triggerCount = (alert.triggerCount ?? 0) + 1;
-        
-        await db
-          .update(securityAlerts)
-          .set({
-            lastTriggeredAt: new Date(),
-            triggerCount: triggerCount,
-            updatedAt: new Date()
-          })
-          .where(eq(securityAlerts.id, alertId));
-        
-        // Update local cache
-        const cachedAlert = this.alerts.get(alertId);
-        if (cachedAlert) {
-          cachedAlert.lastTriggeredAt = new Date();
-          cachedAlert.triggerCount = triggerCount;
-        }
-      }
-    } catch (error) {
-      console.error('Error updating alert trigger:', error);
-    }
+  // Create custom alert (in-memory only)
+  async createAlert(alert: InsertSecurityAlert): Promise<SecurityAlertData> {
+    const now = new Date();
+    const id = randomUUID();
+    const newAlert: SecurityAlertData = {
+      ...alert,
+      id,
+      lastTriggeredAt: null,
+      triggerCount: 0,
+      createdAt: now,
+      updatedAt: now
+    };
+    this.alerts.set(id, newAlert);
+    return newAlert;
   }
 
-  // Create custom alert
-  async createAlert(alert: InsertSecurityAlert): Promise<SecurityAlert> {
-    try {
-      const [newAlert] = await db
-        .insert(securityAlerts)
-        .values(alert)
-        .returning();
-      
-      // Reload alerts
-      await this.loadAlerts();
-      
-      return newAlert;
-    } catch (error) {
-      console.error('Error creating alert:', error);
-      throw error;
-    }
-  }
-
-  // Update alert
+  // Update alert (in-memory only)
   async updateAlert(id: string, updates: Partial<InsertSecurityAlert>): Promise<void> {
-    try {
-      await db
-        .update(securityAlerts)
-        .set({
-          ...updates,
-          updatedAt: new Date()
-        })
-        .where(eq(securityAlerts.id, id));
-      
-      // Reload alerts
-      await this.loadAlerts();
-    } catch (error) {
-      console.error('Error updating alert:', error);
-      throw error;
+    const existing = this.alerts.get(id);
+    if (existing) {
+      Object.assign(existing, updates, { updatedAt: new Date() });
     }
   }
 
-  // Delete alert
+  // Delete alert (in-memory only)
   async deleteAlert(id: string): Promise<void> {
-    try {
-      await db
-        .delete(securityAlerts)
-        .where(eq(securityAlerts.id, id));
-      
-      // Remove from cache
-      this.alerts.delete(id);
-    } catch (error) {
-      console.error('Error deleting alert:', error);
-      throw error;
-    }
+    this.alerts.delete(id);
   }
 
-  // Get alert statistics
+  // Get alert statistics (in-memory)
   async getStatistics(): Promise<{
     totalAlerts: number;
     activeAlerts: number;
     recentTriggers: Array<{ name: string; lastTriggered: Date; count: number }>;
     alertsBySeverity: Record<string, number>;
   }> {
-    try {
-      const allAlerts = await db.select().from(securityAlerts);
+    const allAlerts = Array.from(this.alerts.values());
+    
+    const stats = {
+      totalAlerts: allAlerts.length,
+      activeAlerts: allAlerts.filter(a => a.isActive).length,
+      recentTriggers: [] as Array<{ name: string; lastTriggered: Date; count: number }>,
+      alertsBySeverity: {
+        low: 0,
+        medium: 0,
+        high: 0,
+        critical: 0
+      } as Record<string, number>
+    };
+    
+    allAlerts.forEach(alert => {
+      stats.alertsBySeverity[alert.severity] = (stats.alertsBySeverity[alert.severity] || 0) + 1;
       
-      const stats = {
-        totalAlerts: allAlerts.length,
-        activeAlerts: allAlerts.filter(a => a.isActive).length,
-        recentTriggers: [] as Array<{ name: string; lastTriggered: Date; count: number }>,
-        alertsBySeverity: {
-          low: 0,
-          medium: 0,
-          high: 0,
-          critical: 0
-        } as Record<string, number>
-      };
-      
-      // Count by severity and get recent triggers
-      allAlerts.forEach(alert => {
-        stats.alertsBySeverity[alert.severity]++;
-        
-        if (alert.lastTriggeredAt) {
-          stats.recentTriggers.push({
-            name: alert.name,
-            lastTriggered: new Date(alert.lastTriggeredAt),
-            count: alert.triggerCount ?? 0
-          });
-        }
-      });
-      
-      // Sort by most recent
-      stats.recentTriggers.sort((a, b) => b.lastTriggered.getTime() - a.lastTriggered.getTime());
-      stats.recentTriggers = stats.recentTriggers.slice(0, 10);
-      
-      return stats;
-    } catch (error) {
-      console.error('Error getting alert statistics:', error);
-      return {
-        totalAlerts: 0,
-        activeAlerts: 0,
-        recentTriggers: [],
-        alertsBySeverity: { low: 0, medium: 0, high: 0, critical: 0 }
-      };
-    }
+      if (alert.lastTriggeredAt) {
+        stats.recentTriggers.push({
+          name: alert.name,
+          lastTriggered: new Date(alert.lastTriggeredAt),
+          count: alert.triggerCount
+        });
+      }
+    });
+    
+    // Sort by most recent
+    stats.recentTriggers.sort((a, b) => b.lastTriggered.getTime() - a.lastTriggered.getTime());
+    stats.recentTriggers = stats.recentTriggers.slice(0, 10);
+    
+    return stats;
   }
 
   // Manual alert trigger (for testing)
@@ -683,7 +606,9 @@ export class AlertService {
     };
 
     await this.processAlert(trigger);
-    await this.updateAlertTrigger(alertId);
+    alert.lastTriggeredAt = new Date();
+    alert.triggerCount++;
+    alert.updatedAt = new Date();
   }
 
   // Shutdown the service

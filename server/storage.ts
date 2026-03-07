@@ -1,4 +1,4 @@
-import { analysisReports, users, sessions, aiPrompts, appSettings, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
+import { analysisReports, users, sessions, aiPrompts, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
 import { db, pool } from "./db";
 import type { PoolClient } from "@neondatabase/serverless";
 import { eq, sql, desc, or, and, isNull, lt } from "drizzle-orm";
@@ -450,33 +450,28 @@ export class DatabaseStorage implements IStorage {
       .where(eq(aiPrompts.id, id));
   }
 
-  // App Settings methods
+  // App Settings methods — in-memory only (app_settings table dropped; config from .env)
+  private _appSettings: Map<string, AppSetting> = new Map();
+
   async getAppSetting(id: string): Promise<AppSetting | undefined> {
-    const [setting] = await db
-      .select()
-      .from(appSettings)
-      .where(eq(appSettings.id, id));
-    return setting || undefined;
+    return this._appSettings.get(id);
   }
 
   async getAllAppSettings(): Promise<AppSetting[]> {
-    return await db.select().from(appSettings);
+    return Array.from(this._appSettings.values());
   }
 
   async upsertAppSetting(setting: InsertAppSetting): Promise<AppSetting> {
-    const [upserted] = await db
-      .insert(appSettings)
-      .values({ ...setting, updatedAt: new Date() })
-      .onConflictDoUpdate({
-        target: appSettings.id,
-        set: {
-          value: setting.value,
-          description: setting.description,
-          updatedAt: new Date()
-        }
-      })
-      .returning();
-    return upserted;
+    const now = new Date();
+    const existing = this._appSettings.get(setting.id);
+    const updated: AppSetting = {
+      id: setting.id,
+      value: setting.value,
+      description: setting.description ?? existing?.description ?? null,
+      updatedAt: now
+    };
+    this._appSettings.set(setting.id, updated);
+    return updated;
   }
 
   // Password Reset methods
