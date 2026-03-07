@@ -77,6 +77,11 @@ app.use(helmet({
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: process.env.NODE_ENV === 'production' ? 1000 : 2000, // Generous for legitimate users behind reverse proxy
+  skip: (req) => {
+    // Don't count lightweight auth/status checks toward the limit
+    const skipPaths = ['/api/auth/user', '/api/logo', '/health', '/api/health'];
+    return skipPaths.includes(req.path);
+  },
   message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
