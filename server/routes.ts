@@ -3,6 +3,7 @@ import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAnalysisReportSchema, insertArticleSchema, updateArticleSchema } from "@shared/schema";
+import { marked } from "marked";
 import type { InsertAppSetting } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
@@ -980,6 +981,87 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   });
 
   // CMS Articles Routes
+
+  // Internal key middleware for Den → GenReady pipeline
+  const requireInternalKey = (req: any, res: any, next: any) => {
+    const key = req.headers.authorization?.replace('Bearer ', '');
+    if (!key || key !== process.env.INTERNAL_API_KEY) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    next();
+  };
+
+  // Publish article from Den (internal endpoint, not user JWT)
+  app.post("/api/cms/articles/publish-from-den", requireInternalKey, async (req, res) => {
+    try {
+      const { denId, title, content, excerpt, tags, coverImage, subcategory, genreadyId } = req.body;
+
+      if (!title || !content) {
+        return res.status(400).json({ message: 'title and content are required' });
+      }
+
+      // Convert Markdown to HTML
+      const htmlContent = await marked(content);
+
+      // Generate unique slug from title
+      const baseSlug = title
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      const slug = await storage.generateUniqueSlug(baseSlug);
+
+      // Build article payload
+      const articlePayload = {
+        title,
+        slug,
+        content: htmlContent,
+        excerpt: excerpt || '',
+        category: 'blog' as const,
+        status: 'published' as const,
+        featuredImage: coverImage || null,
+        metaTitle: title,
+        // Store subcategory and tags in metaDescription as structured info
+        metaDescription: JSON.stringify({ subcategory: subcategory || '', tags: tags || [], denId }),
+        publishedAt: new Date(),
+        authorId: null,
+      };
+
+      let article;
+      if (genreadyId) {
+        // Update existing article (don't regenerate slug to avoid breaking URLs)
+        const existing = await storage.getArticle(genreadyId);
+        if (!existing) {
+          return res.status(404).json({ message: 'Article not found' });
+        }
+        article = await storage.updateArticle(genreadyId, {
+          title,
+          content: htmlContent,
+          excerpt: excerpt || '',
+          featuredImage: coverImage || null,
+          metaTitle: title,
+          metaDescription: JSON.stringify({ subcategory: subcategory || '', tags: tags || [], denId }),
+          status: 'published',
+          publishedAt: new Date(),
+        });
+      } else {
+        article = await storage.createArticle(articlePayload);
+      }
+
+      return res.json({
+        success: true,
+        article: {
+          id: article.id,
+          slug: article.slug,
+          url: '/blog/' + article.slug,
+        }
+      });
+    } catch (error) {
+      console.error('Error in publish-from-den:', error);
+      return res.status(500).json({ message: 'Failed to publish article' });
+    }
+  });
 
   // Get all articles (admin/editor - includes drafts)
   app.get("/api/cms/articles", authenticateToken as any, requireCmsAccess as any, async (req, res) => {
