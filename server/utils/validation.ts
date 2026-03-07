@@ -251,7 +251,7 @@ export const fileValidator = (allowedTypes: string[], maxSize: number) =>
       .max(255, 'Filename too long')
       .refine((name) => {
         // Check for path traversal attempts
-        return !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL.test(name) &&
+        return !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL().test(name) &&
                !name.includes('\0'); // Null byte injection
       }, 'Invalid filename'),
     mimetype: z.string()
@@ -356,11 +356,11 @@ export const integerValidator = (min?: number, max?: number) => {
 };
 
 export const floatValidator = (min?: number, max?: number, precision?: number) => {
-  let validator = z.number();
-  if (min !== undefined) validator = validator.min(min, `Must be at least ${min}`);
-  if (max !== undefined) validator = validator.max(max, `Cannot exceed ${max}`);
+  let validator: z.ZodTypeAny = z.number();
+  if (min !== undefined) validator = (validator as z.ZodNumber).min(min, `Must be at least ${min}`);
+  if (max !== undefined) validator = (validator as z.ZodNumber).max(max, `Cannot exceed ${max}`);
   if (precision !== undefined) {
-    validator = validator.transform((val) => Math.round(val * Math.pow(10, precision)) / Math.pow(10, precision));
+    validator = (validator as z.ZodNumber).transform((val) => Math.round(val * Math.pow(10, precision)) / Math.pow(10, precision));
   }
   return validator;
 };

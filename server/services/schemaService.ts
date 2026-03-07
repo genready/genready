@@ -813,4 +813,4 @@ function extractRdfaData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
   return results;
 }
 
-export { PageType, PageTypeDetectionResult, DetectedSchema, SchemaScoreBreakdown, SchemaRecommendation };
+

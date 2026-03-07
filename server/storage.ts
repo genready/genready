@@ -1,5 +1,6 @@
 import { analysisReports, users, sessions, aiPrompts, appSettings, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
 import { db, pool } from "./db";
+import type { PoolClient } from "@neondatabase/serverless";
 import { eq, sql, desc, or, and, isNull, lt } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { securityLogs } from "@shared/schema";
@@ -105,7 +106,7 @@ export class DatabaseStorage implements IStorage {
   // and therefore see the session-level configuration variables.
   private async withRlsContext<T>(
     userContext: UserContext,
-    queryFn: (client: Awaited<ReturnType<typeof pool.connect>>) => Promise<T>
+    queryFn: (client: PoolClient) => Promise<T>
   ): Promise<T> {
     const client = await pool.connect();
     try {
