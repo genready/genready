@@ -12,12 +12,13 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-// Create pool with improved configuration to avoid connection issues
+// Create pool with configuration optimized for production cluster deployment
 export const pool = new Pool({ 
   connectionString: process.env.DATABASE_URL,
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000,
-  max: 3, // Reduce max connections to avoid issues
+  max: 10,
+  min: 2,
   allowExitOnIdle: true
 });
 

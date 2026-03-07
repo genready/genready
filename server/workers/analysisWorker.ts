@@ -1,4 +1,5 @@
 import { storage } from "../storage";
+import { pool } from "../db";
 import { performDeterministicAnalysis } from "../services/analysisService";
 import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
@@ -9,8 +10,8 @@ import fs from "fs/promises";
 import path from "path";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
 
-// Simple in-memory job queue for this implementation
-// In production, you'd use a proper queue like Bull or Agenda
+// In-memory tracking of jobs THIS INSTANCE is actively working on
+// The DB status field is the source of truth for job state across instances
 const activeJobs = new Map<string, boolean>();
 
 /**
@@ -32,26 +33,90 @@ async function sanitizeRawHtmlForExtraction(html: string): Promise<string> {
   
   return $.html();
 }
-const MAX_CONCURRENT_JOBS = 3; // Limit concurrent jobs to prevent overwhelming the system
-const pendingJobs: string[] = []; // Queue for jobs waiting to be processed
+const MAX_CONCURRENT_JOBS = 3; // Limit concurrent jobs to prevent overwhelming the system (shared across all instances via DB)
 
-// Helper to check if we can start a new job
-function canStartNewJob(): boolean {
-  return activeJobs.size < MAX_CONCURRENT_JOBS;
+// ── Exported helpers for graceful shutdown ──────────────────────────────────
+
+export function hasActiveJobs(): boolean {
+  return activeJobs.size > 0;
 }
 
-// Helper to process pending jobs
-async function processPendingJobs() {
-  while (pendingJobs.length > 0 && canStartNewJob()) {
-    const jobId = pendingJobs.shift();
-    if (jobId && !activeJobs.has(jobId)) {
-      activeJobs.set(jobId, true);
-      processAnalysisJob(jobId).finally(() => {
-        activeJobs.delete(jobId);
-        // After job completes, try to process more pending jobs
-        processPendingJobs();
+export async function waitForJobCompletion(timeoutMs: number = 30000): Promise<void> {
+  const start = Date.now();
+  while (activeJobs.size > 0 && (Date.now() - start) < timeoutMs) {
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  if (activeJobs.size > 0) {
+    console.warn(`[shutdown] Timed out waiting for ${activeJobs.size} active jobs to complete`);
+  }
+}
+
+// ── Startup: clean up reports stuck in 'processing' state ───────────────────
+
+export async function cleanupStaleReports(): Promise<void> {
+  try {
+    const result = await pool.query(`
+      UPDATE analysis_reports
+      SET status = 'failed', error_message = 'Analysis interrupted by server restart'
+      WHERE status = 'processing' AND created_at < NOW() - INTERVAL '10 minutes'
+      RETURNING id
+    `);
+    const count = result.rowCount ?? 0;
+    console.log(`[startup] Cleaned up ${count} stale analysis report(s) stuck in 'processing'`);
+  } catch (error) {
+    console.error('[startup] Error cleaning up stale reports:', error);
+  }
+}
+
+// ── DB-based concurrency helpers ────────────────────────────────────────────
+
+async function getActiveJobCountFromDB(excludeId?: string): Promise<number> {
+  try {
+    const result = await pool.query(
+      `SELECT COUNT(*) AS count FROM analysis_reports
+       WHERE status = 'processing'
+         AND created_at > NOW() - INTERVAL '10 minutes'
+         ${excludeId ? 'AND id != $1' : ''}`,
+      excludeId ? [excludeId] : []
+    );
+    return parseInt(result.rows[0]?.count ?? '0', 10);
+  } catch {
+    return 0;
+  }
+}
+
+async function processQueuedJobs(): Promise<void> {
+  try {
+    const activeCount = await getActiveJobCountFromDB();
+    if (activeCount >= MAX_CONCURRENT_JOBS) return;
+
+    const slots = MAX_CONCURRENT_JOBS - activeCount;
+    const result = await pool.query(
+      `SELECT id FROM analysis_reports
+       WHERE status = 'queued'
+       ORDER BY created_at ASC
+       LIMIT $1`,
+      [slots]
+    );
+
+    for (const row of result.rows) {
+      if (activeJobs.has(row.id)) continue;
+      // Atomically claim the queued job — only one instance will succeed
+      const updated = await pool.query(
+        `UPDATE analysis_reports SET status = 'processing'
+         WHERE id = $1 AND status = 'queued'
+         RETURNING id`,
+        [row.id]
+      );
+      if ((updated.rowCount ?? 0) === 0) continue; // Another instance claimed it
+      activeJobs.set(row.id, true);
+      processAnalysisJob(row.id).finally(() => {
+        activeJobs.delete(row.id);
+        processQueuedJobs().catch(console.error);
       });
     }
+  } catch (error) {
+    console.error('[worker] Error processing queued jobs:', error);
   }
 }
 
@@ -401,9 +466,10 @@ export function extractBasicContent(html: string): string {
 }
 
 /**
- * Capture screenshot of a webpage using site-shot.com API
+ * Capture screenshot of a webpage using site-shot.com API.
+ * Saves to /uploads/screenshots/{reportId}.png on disk and returns the public URL path.
  */
-async function captureScreenshot(url: string): Promise<string | null> {
+async function captureScreenshot(url: string, reportId: string): Promise<string | null> {
   try {
     const apiKey = process.env.SITESHOT_API_KEY;
     if (!apiKey) {
@@ -417,7 +483,7 @@ async function captureScreenshot(url: string): Promise<string | null> {
       userkey: apiKey,
       width: "1200",
       height: "800",
-      format: "jpeg",
+      format: "png",
       scaled_width: "480",
       response_type: "json",
       delay_time: "3000",
@@ -451,17 +517,16 @@ async function captureScreenshot(url: string): Promise<string | null> {
       throw new Error(`Site-shot API error: ${result.error}`);
     }
 
-    // Extract base64 image data from the response
+    // Save screenshot as a file using the report ID as filename
     if (result.image) {
-      // Save the image to disk and return a URL instead of storing the base64 in the DB
       const dataUrl: string = result.image;
       const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, "");
       const buffer = Buffer.from(base64Data, "base64");
-      const filename = `screenshot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
-      const screenshotsDir = path.join(process.cwd(), "attached_assets", "uploads", "screenshots");
+      const screenshotsDir = path.join(process.cwd(), "uploads", "screenshots");
       await fs.mkdir(screenshotsDir, { recursive: true });
-      await fs.writeFile(path.join(screenshotsDir, filename), buffer);
-      return `/attached_assets/uploads/screenshots/${filename}`;
+      const filePath = path.join(screenshotsDir, `${reportId}.png`);
+      await fs.writeFile(filePath, buffer);
+      return `/uploads/screenshots/${reportId}.png`;
     } else {
       throw new Error("No screenshot data returned from API");
     }
@@ -1625,33 +1690,46 @@ async function runAIPrompts(
   }
 }
 
-export function startAnalysisWorker(jobId: string) {
-  // Check if job is already active or pending
-  if (activeJobs.has(jobId) || pendingJobs.includes(jobId)) {
-    console.log(`Job ${jobId} is already active or pending`);
+export async function startAnalysisWorker(jobId: string): Promise<void> {
+  if (activeJobs.has(jobId)) {
+    console.log(`[worker] Job ${jobId} is already active on this instance`);
     return;
   }
 
-  // If we can start a new job immediately, do so
-  if (canStartNewJob()) {
+  try {
+    // Count active jobs across ALL instances using DB as source of truth
+    const activeCount = await getActiveJobCountFromDB(jobId);
+
+    if (activeCount >= MAX_CONCURRENT_JOBS) {
+      console.log(
+        `[worker] Queueing job ${jobId} (${activeCount}/${MAX_CONCURRENT_JOBS} active globally)`,
+      );
+      await pool.query(
+        `UPDATE analysis_reports SET status = 'queued' WHERE id = $1`,
+        [jobId]
+      );
+      return;
+    }
+
     console.log(
-      `Starting job ${jobId} immediately (${activeJobs.size + 1}/${MAX_CONCURRENT_JOBS} active)`,
+      `[worker] Starting job ${jobId} immediately (${activeCount + 1}/${MAX_CONCURRENT_JOBS} globally)`,
     );
     activeJobs.set(jobId, true);
     processAnalysisJob(jobId).finally(() => {
       activeJobs.delete(jobId);
-      console.log(
-        `Job ${jobId} completed (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length} pending)`,
-      );
-      // After job completes, try to process more pending jobs
-      processPendingJobs();
+      console.log(`[worker] Job ${jobId} finished (${activeJobs.size} active on this instance)`);
+      processQueuedJobs().catch(console.error);
     });
-  } else {
-    // Otherwise, add to pending queue
-    console.log(
-      `Queueing job ${jobId} (${activeJobs.size}/${MAX_CONCURRENT_JOBS} active, ${pendingJobs.length + 1} pending)`,
-    );
-    pendingJobs.push(jobId);
+  } catch (error) {
+    console.error(`[worker] Error starting analysis worker for ${jobId}:`, error);
+    // Fallback: start anyway if DB check fails
+    if (!activeJobs.has(jobId)) {
+      activeJobs.set(jobId, true);
+      processAnalysisJob(jobId).finally(() => {
+        activeJobs.delete(jobId);
+        processQueuedJobs().catch(console.error);
+      });
+    }
   }
 }
 
@@ -1942,7 +2020,7 @@ async function processAnalysisJob(jobId: string) {
     // This is non-blocking and will update the report when done
     console.log("Starting parallel screenshot capture...");
     const screenshotStartTime = Date.now();
-    const screenshotPromise = captureScreenshot(report.url)
+    const screenshotPromise = captureScreenshot(report.url, jobId)
       .then(async (screenshotUrl) => {
         if (screenshotUrl) {
           const screenshotDuration = Date.now() - screenshotStartTime;

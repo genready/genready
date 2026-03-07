@@ -8,6 +8,7 @@ process.on('unhandledRejection', (reason) => {
 console.log(`[startup] Process starting, NODE_ENV=${process.env.NODE_ENV}, PID=${process.pid}`);
 
 import express, { type Request, Response, NextFunction } from "express";
+import path from "path";
 import { registerRoutes } from "./routes";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -337,10 +338,60 @@ async function initializeDatabase(): Promise<boolean> {
 }
 
 import { createServer } from "http";
+import type { Server } from "http";
+
+// Module-level server reference for graceful shutdown
+let httpServer: Server | null = null;
+
+async function gracefulShutdown(signal: string): Promise<void> {
+  console.log(`[shutdown] Received ${signal}, starting graceful shutdown...`);
+
+  // Stop accepting new connections
+  if (httpServer) {
+    httpServer.close(() => {
+      console.log('[shutdown] HTTP server closed, no new requests accepted');
+    });
+  }
+
+  try {
+    // Wait for active analysis jobs to complete (up to 30 seconds)
+    const { hasActiveJobs, waitForJobCompletion } = await import("./workers/analysisWorker");
+    if (hasActiveJobs()) {
+      console.log('[shutdown] Waiting for active analysis jobs to complete (max 30s)...');
+      await waitForJobCompletion(30000);
+    } else {
+      console.log('[shutdown] No active jobs, proceeding...');
+    }
+  } catch (err) {
+    console.error('[shutdown] Error waiting for jobs:', err);
+  }
+
+  try {
+    const { shutdownSecurity } = await import("./middleware/securityMiddleware");
+    await shutdownSecurity();
+  } catch (err) {
+    console.error('[shutdown] Error shutting down security services:', err);
+  }
+
+  try {
+    const { pool } = await import("./db");
+    await pool.end();
+    console.log('[shutdown] Database pool closed');
+  } catch (err) {
+    console.error('[shutdown] Error closing database pool:', err);
+  }
+
+  console.log('[shutdown] Graceful shutdown complete');
+  process.exit(0);
+}
+
+process.on('SIGTERM', () => { gracefulShutdown('SIGTERM').catch(console.error); });
+process.on('SIGINT',  () => { gracefulShutdown('SIGINT').catch(console.error); });
 
 (async () => {
   const port = parseInt(process.env.PORT || '5000', 10);
   const server = createServer(app);
+  httpServer = server;
 
   server.listen({
     port,
@@ -358,9 +409,21 @@ import { createServer } from "http";
     console.warn("Database initialization incomplete, but continuing...");
   }
 
+  // Clean up stale reports stuck in 'processing' from a previous crashed instance
+  try {
+    const { cleanupStaleReports } = await import("./workers/analysisWorker");
+    await cleanupStaleReports();
+  } catch (err) {
+    console.warn("[startup] Stale report cleanup failed (non-fatal):", err);
+  }
+
   // Start scheduled cleanup for expired sessions and tokens
   const { startCleanupScheduler } = await import("./cleanup");
   startCleanupScheduler();
+
+  // Serve uploaded files (screenshots, etc.) from /uploads/
+  const uploadsDir = path.join(process.cwd(), "uploads");
+  app.use("/uploads", express.static(uploadsDir));
 
   // Register routes (passes existing server)
   try {
