@@ -76,7 +76,7 @@ app.use(helmet({
 // Security: Rate limiting to prevent brute force attacks
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 500 : 1000, // More permissive in development
+  max: process.env.NODE_ENV === 'production' ? 1000 : 2000, // Generous for legitimate users behind reverse proxy
   message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
@@ -90,7 +90,7 @@ app.use(limiter);
 // Stricter rate limiting for auth endpoints
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 5 : 50, // More permissive in development
+  max: process.env.NODE_ENV === 'production' ? 20 : 50, // 20 auth attempts per 15 min (login/register only)
   message: 'Too many authentication attempts, please try again later.',
   skipSuccessfulRequests: true,
   validate: { trustProxy: false }
