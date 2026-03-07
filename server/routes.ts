@@ -1000,6 +1000,27 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
         return res.status(400).json({ message: 'title and content are required' });
       }
 
+      // Sync article images from Den to GenReady uploads
+      try {
+        const fs = await import('fs');
+        const path = await import('path');
+        const denUploads = '/home/petko/den/public/uploads/articles';
+        const genreadyUploads = path.join(process.cwd(), 'uploads', 'articles');
+        fs.mkdirSync(genreadyUploads, { recursive: true });
+        // Copy any images referenced in the content
+        const imgRefs = content.match(/\/uploads\/articles\/[^\s"')]+/g) || [];
+        for (const ref of imgRefs) {
+          const filename = path.basename(ref);
+          const src = path.join(denUploads, filename);
+          const dest = path.join(genreadyUploads, filename);
+          if (fs.existsSync(src) && !fs.existsSync(dest)) {
+            fs.copyFileSync(src, dest);
+          }
+        }
+      } catch (syncErr) {
+        console.warn('Image sync from Den failed (non-fatal):', syncErr);
+      }
+
       // Convert Markdown to HTML
       const htmlContent = await marked(content);
 
