@@ -49,8 +49,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'SQL_COMMENT_BYPASS',
     category: 'sql_injection',
-    pattern: '(--\\s|--$|#\\s|#$|/\\*.*?\\*/)',
-    description: 'SQL comment injection for bypass',
+    pattern: '(\'\\s*--\\s|"\\s*--\\s|\\)\\s*--\\s|/\\*[^*]*\\*/)',
+    description: 'SQL comment injection for bypass (after quote or paren)',
     severity: 'high',
     threatScore: 80,
     isActive: true

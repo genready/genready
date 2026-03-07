@@ -4,6 +4,18 @@ import { securityLogger } from '../services/securityLogger';
 import { attackDetector } from '../services/attackDetector';
 import { alertService } from '../services/alertService';
 
+// Static asset extensions and path prefixes that should bypass attack detection
+const STATIC_ASSET_EXTENSIONS = /\.(png|jpg|jpeg|gif|svg|webp|ico|css|js|mjs|woff|woff2|ttf|eot|map|txt|xml|json|webmanifest)$/i;
+const STATIC_ASSET_PREFIXES = ['/assets/', '/attached_assets/', '/uploads/', '/static/', '/fonts/', '/_next/'];
+
+const isStaticAssetPath = (path: string): boolean => {
+  if (STATIC_ASSET_EXTENSIONS.test(path)) return true;
+  return STATIC_ASSET_PREFIXES.some(prefix => path.startsWith(prefix));
+};
+
+// Paths where 401 responses are normal (auth check endpoints, login attempts)
+const AUTH_CHECK_PATHS = ['/api/auth/user', '/api/auth/session', '/api/auth/me', '/api/auth/login'];
+
 // Whitelisted IPs that bypass security checks (Replit health checks, monitoring, etc.)
 const getWhitelistedIps = (): Set<string> => {
   const defaultWhitelist = [
@@ -60,6 +72,11 @@ const shouldBypassSecurity = (req: Request): boolean => {
   ];
   
   if (healthCheckPaths.includes(req.path)) {
+    return true;
+  }
+  
+  // 4. Static assets — no attack detection needed for images, CSS, JS, fonts
+  if (isStaticAssetPath(req.path)) {
     return true;
   }
   
@@ -280,8 +297,18 @@ export const securityLoggingMiddleware = async (req: Request, res: Response, nex
     
     const responseTime = Date.now() - startTime;
     
-    // Log suspicious status codes
+    // Log suspicious status codes (skip expected auth check 401s and static asset 404s)
     if (res.statusCode >= 400) {
+      // Skip 401 on auth check endpoints — this is normal "not logged in" behavior
+      if (res.statusCode === 401 && AUTH_CHECK_PATHS.includes(req.path)) {
+        return originalSend.call(this, data);
+      }
+      
+      // Skip 404 on static assets — missing images/files are not security events
+      if (res.statusCode === 404 && isStaticAssetPath(req.path)) {
+        return originalSend.call(this, data);
+      }
+      
       const severity = res.statusCode >= 500 ? 'error' : 'warning';
       
       securityLogger.log({
