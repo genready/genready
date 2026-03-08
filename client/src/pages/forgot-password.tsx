@@ -14,6 +14,7 @@ export default function ForgotPasswordPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [email, setEmail] = useState('');
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileRef = useRef<TurnstileInstance>(null);
 
@@ -108,7 +109,7 @@ export default function ForgotPasswordPage() {
               <div className="flex justify-center">
                 <Turnstile
                   ref={turnstileRef}
-                  siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                  siteKey={turnstileSiteKey}
                   onSuccess={(token) => setTurnstileToken(token)}
                   onError={() => setTurnstileToken('')}
                   onExpire={() => setTurnstileToken('')}

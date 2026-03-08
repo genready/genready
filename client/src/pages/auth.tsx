@@ -62,7 +62,7 @@ export default function AuthPage() {
   const showLogin = isLoginPage || (!isLoginPage && !isRegisterPage);
   
   // Check if Turnstile is properly configured (key exists and is not empty/placeholder)
-  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
   const isTurnstileConfigured = siteKey && siteKey.length > 10 && !siteKey.includes('your-') && !siteKey.includes('placeholder');
   
   const [registerData, setRegisterData] = useState<RegisterData>({
@@ -283,6 +283,7 @@ export default function AuthPage() {
                     <Input
                       id="login-password"
                       type="password"
+                      autoComplete="current-password"
                       placeholder="Enter your password"
                       value={loginData.password}
                       onChange={(e) => {
@@ -411,6 +412,7 @@ export default function AuthPage() {
                     <Input
                       id="register-password"
                       type="password"
+                      autoComplete="new-password"
                       placeholder="Create a password"
                       value={registerData.password}
                       onChange={(e) => {

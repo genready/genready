@@ -45,6 +45,7 @@ export interface IStorage {
   createSession(session: InsertSession): Promise<Session>;
   getSession(token: string): Promise<Session | undefined>;
   deleteSession(token: string): Promise<void>;
+  deleteSessionsByUserId(userId: string): Promise<void>;
   deleteExpiredSessions(): Promise<void>;
 
   // Analysis report methods with user context for RLS
@@ -74,6 +75,7 @@ export interface IStorage {
   createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenAsUsed(token: string): Promise<void>;
+  invalidatePasswordResetTokensForUser(userId: string): Promise<void>;
   deleteExpiredPasswordResetTokens(): Promise<void>;
 
   // Article methods for CMS
@@ -210,6 +212,12 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(sessions)
       .where(eq(sessions.token, token));
+  }
+
+  async deleteSessionsByUserId(userId: string): Promise<void> {
+    await db
+      .delete(sessions)
+      .where(eq(sessions.userId, userId));
   }
 
   async deleteExpiredSessions(): Promise<void> {
@@ -496,6 +504,16 @@ export class DatabaseStorage implements IStorage {
       .update(passwordResetTokens)
       .set({ used: true })
       .where(eq(passwordResetTokens.token, token));
+  }
+
+  async invalidatePasswordResetTokensForUser(userId: string): Promise<void> {
+    await db
+      .update(passwordResetTokens)
+      .set({ used: true })
+      .where(and(
+        eq(passwordResetTokens.userId, userId),
+        eq(passwordResetTokens.used, false)
+      ));
   }
 
   async deleteExpiredPasswordResetTokens(): Promise<void> {

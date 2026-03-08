@@ -11,6 +11,107 @@ import { verifyTurnstileToken } from "./turnstile";
 import { randomBytes } from "crypto";
 import { z } from "zod";
 
+const PASSWORD_RESET_SUCCESS_MESSAGE = 'If an account with that email exists, a password reset link has been sent.';
+
+function getAppBaseUrl(req?: Request): string {
+  const configuredBaseUrl = process.env.APP_BASE_URL?.trim();
+  if (configuredBaseUrl) {
+    return configuredBaseUrl.replace(/\/$/, '');
+  }
+
+  const host = req?.get('host');
+  const protocol = req?.protocol || 'http';
+  if (host) {
+    return `${protocol}://${host}`;
+  }
+
+  return 'http://localhost:5000';
+}
+
+async function sendTransactionalEmail(payload: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<void> {
+  const resendApiKey = process.env.RESEND_API_KEY;
+  const fromEmail = process.env.MAIL_FROM;
+
+  if (!resendApiKey || !fromEmail) {
+    console.warn('Transactional email not sent: RESEND_API_KEY or MAIL_FROM is not configured.');
+    return;
+  }
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${resendApiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: fromEmail,
+      to: [payload.to],
+      subject: payload.subject,
+      html: payload.html,
+      text: payload.text,
+    }),
+  });
+
+  if (!response.ok) {
+    const responseText = await response.text();
+    throw new Error(`Resend API error (${response.status}): ${responseText}`);
+  }
+}
+
+async function sendPasswordResetEmail(to: string, resetUrl: string): Promise<void> {
+  await sendTransactionalEmail({
+    to,
+    subject: 'Reset your GenReady password',
+    html: `
+      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+        <h2 style="margin-bottom: 12px;">Reset your password</h2>
+        <p style="margin-top: 0;">We received a request to reset your GenReady password.</p>
+        <p>
+          <a href="${resetUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+            Reset Password
+          </a>
+        </p>
+        <p style="font-size: 14px; color: #4b5563;">
+          This link expires in 1 hour and can only be used once.
+        </p>
+        <p style="font-size: 14px; color: #4b5563;">
+          If you didn’t request this, you can safely ignore this email.
+        </p>
+        <p style="font-size: 12px; color: #6b7280;">${resetUrl}</p>
+      </div>
+    `,
+    text: `Reset your GenReady password\n\nOpen this link: ${resetUrl}\n\nThis link expires in 1 hour and can only be used once.\nIf you didn’t request this, you can ignore this email.`,
+  });
+}
+
+async function sendWelcomeEmail(to: string, name?: string): Promise<void> {
+  const safeName = name?.trim() || 'there';
+  await sendTransactionalEmail({
+    to,
+    subject: 'Welcome to GenReady 🚀',
+    html: `
+      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+        <h2 style="margin-bottom: 12px;">Welcome to GenReady</h2>
+        <p style="margin-top: 0;">Hi ${safeName},</p>
+        <p>Thanks for signing up. Your account is ready.</p>
+        <p>Start your first analysis to see how AI-ready your website is.</p>
+        <p>
+          <a href="https://genready.ai" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+            Analyze your first website
+          </a>
+        </p>
+        <p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>
+      </div>
+    `,
+    text: `Welcome to GenReady\n\nHi ${safeName},\n\nThanks for signing up. Your account is ready.\nStart your first analysis: https://genready.ai\n\nNeed help? support@genready.ai`,
+  });
+}
+
 // Extend Request interface for TypeScript
 export interface AuthenticatedRequest extends Omit<Request, 'user'> {
   user?: User;
@@ -99,7 +200,9 @@ export function setupAuth(app: Express) {
         // Check if user already exists
         let user = await storage.getUserByGoogleId(googleId);
         
-        if (!user) {
+        let isNewGoogleUser = false;
+
+      if (!user) {
           // Check if user exists with same email (migration case)
           user = await storage.getUserByEmail(email);
           
@@ -116,6 +219,15 @@ export function setupAuth(app: Express) {
               avatar,
               role: 'user'
             });
+            isNewGoogleUser = true;
+          }
+        }
+
+        if (isNewGoogleUser) {
+          try {
+            await sendWelcomeEmail(user.email, user.name || undefined);
+          } catch (emailError) {
+            console.error('Failed to send welcome email (Google signup):', emailError);
           }
         }
 
@@ -262,6 +374,12 @@ export function setupAuth(app: Express) {
 
       res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
 
+      try {
+        await sendWelcomeEmail(user.email, user.name || user.username || undefined);
+      } catch (emailError) {
+        console.error('Failed to send welcome email (password signup):', emailError);
+      }
+
       // Return user without password
       const { password, ...userResponse } = user;
       res.json({ user: userResponse, message: 'Registration successful', transferredReports });
@@ -386,18 +504,21 @@ export function setupAuth(app: Express) {
       
       // Always return success to prevent email enumeration
       if (!user) {
-        return res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 
       // Only send reset email for users with passwords (not OAuth-only users)
       if (!user.password) {
-        return res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 
       // Generate reset token
       const resetToken = randomBytes(32).toString('hex');
       const expiresAt = new Date();
       expiresAt.setHours(expiresAt.getHours() + 1); // Token valid for 1 hour
+
+      // Invalidate previous unused tokens for this user before issuing a new one
+      await storage.invalidatePasswordResetTokensForUser(user.id);
 
       // Save reset token
       await storage.createPasswordResetToken({
@@ -406,12 +527,20 @@ export function setupAuth(app: Express) {
         expiresAt
       });
 
-      // In a production app, you would send an email here
-      // For now, we'll just log it (in development) or return success
-      console.log(`Password reset token for ${user.email}: ${resetToken}`);
-      console.log(`Reset URL: ${process.env.REPLIT_DOMAINS || 'http://localhost:5000'}/reset-password?token=${resetToken}`);
+      const resetUrl = `${getAppBaseUrl(req)}/reset-password?token=${resetToken}`;
 
-      res.json({ message: 'If an account with that email exists, a password reset link has been sent.' });
+      // Send reset email when configured, otherwise log URL for local/dev testing
+      try {
+        await sendPasswordResetEmail(user.email, resetUrl);
+      } catch (emailError) {
+        console.error('Failed to send password reset email:', emailError);
+      }
+
+      if (process.env.NODE_ENV !== 'production') {
+        console.log(`Password reset URL for ${user.email}: ${resetUrl}`);
+      }
+
+      res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
 
     } catch (error) {
       console.error('Password reset request error:', error);
@@ -453,16 +582,14 @@ export function setupAuth(app: Express) {
       // Update user password
       await storage.updateUser(resetToken.userId, { password: hashedPassword });
 
-      // Mark token as used
+      // Mark this token as used and invalidate all other outstanding reset tokens
       await storage.markPasswordResetTokenAsUsed(resetData.token);
+      await storage.invalidatePasswordResetTokensForUser(resetToken.userId);
 
       // Invalidate all existing sessions for this user
-      const user = await storage.getUser(resetToken.userId);
-      if (user) {
-        // This would require a new method to delete all sessions for a user
-        // For now, we'll just mark the token as used
-      }
+      await storage.deleteSessionsByUserId(resetToken.userId);
 
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       res.json({ message: 'Password reset successful. You can now log in with your new password.' });
 
     } catch (error) {

@@ -15,6 +15,7 @@ export default function ResetPasswordPage() {
   const searchParams = useSearch();
   const { toast } = useToast();
   const [password, setPassword] = useState('');
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
   const [confirmPassword, setConfirmPassword] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [token, setToken] = useState('');
@@ -122,6 +123,7 @@ export default function ResetPasswordPage() {
                 <Input
                   id="password"
                   type="password"
+                  autoComplete="new-password"
                   placeholder="Enter new password (min 8 characters)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -138,6 +140,7 @@ export default function ResetPasswordPage() {
                 <Input
                   id="confirm-password"
                   type="password"
+                  autoComplete="new-password"
                   placeholder="Confirm new password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -149,7 +152,7 @@ export default function ResetPasswordPage() {
               <div className="flex justify-center">
                 <Turnstile
                   ref={turnstileRef}
-                  siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                  siteKey={turnstileSiteKey}
                   onSuccess={(token) => setTurnstileToken(token)}
                   onError={() => setTurnstileToken('')}
                   onExpire={() => setTurnstileToken('')}

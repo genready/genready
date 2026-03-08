@@ -53,10 +53,10 @@ app.use(helmet({
   contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com", "https://analytics.hdrobots.com"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "https://challenges.cloudflare.com"],
+      connectSrc: ["'self'", "https://challenges.cloudflare.com", "https://analytics.hdrobots.com"],
       fontSrc: ["'self'", "https:", "data:"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
@@ -118,19 +118,6 @@ const getAllowedOrigins = (): string[] => {
   // Development defaults
   if (process.env.NODE_ENV === 'development') {
     return ['http://localhost:5000', 'http://localhost:5173', 'http://localhost:3000'];
-  }
-  
-  // Production: Try to auto-detect from common domain patterns if not explicitly set
-  // This allows the app to work on custom domains without manual configuration
-  if (process.env.REPLIT_APP_DOMAIN) {
-    return [
-      `https://${process.env.REPLIT_APP_DOMAIN}`,
-      `http://${process.env.REPLIT_APP_DOMAIN}`,
-      'https://genready.ai',
-      'http://genready.ai',
-      'https://www.genready.ai',
-      'http://www.genready.ai'
-    ];
   }
   
   // Empty array means same-origin only (no CORS)
@@ -282,6 +269,15 @@ app.use((req, res, next) => {
   res.on("finish", () => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
+      const isNoisyAuthUser401 =
+        process.env.NODE_ENV === 'production' &&
+        path === '/api/auth/user' &&
+        res.statusCode === 401;
+
+      if (isNoisyAuthUser401) {
+        return;
+      }
+
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
