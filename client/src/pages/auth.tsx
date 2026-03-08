@@ -2,12 +2,12 @@ import { useState, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { InlineMessage } from "@/components/ui/inline-message";
 import { LogIn, UserPlus, Brain } from "lucide-react";
 import { Link } from "wouter";
 import { Turnstile, TurnstileInstance } from "@marsidev/react-turnstile";
@@ -55,8 +55,9 @@ export default function AuthPage() {
   const [, setLocation] = useLocation();
   const [isLoginPage] = useRoute("/auth/login");
   const [isRegisterPage] = useRoute("/auth/register");
-  const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [registerSuccess, setRegisterSuccess] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
   
   // Default to login if no specific route
   const showLogin = isLoginPage || (!isLoginPage && !isRegisterPage);
@@ -92,21 +93,20 @@ export default function AuthPage() {
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
-      toast({ 
-        title: "Registration successful!", 
-        description: "Welcome to Gen Ready." 
-      });
-      
+      setRegisterSuccess(true);
+
       // Reset Turnstile
       setRegisterTurnstileToken('');
       registerTurnstileRef.current?.reset();
-      
-      // Redirect based on user role
-      if (data.user?.role === 'admin') {
-        setLocation('/admin');
-      } else {
-        setLocation('/');
-      }
+
+      // Short delay so user sees the success message before redirect
+      setTimeout(() => {
+        if (data.user?.role === 'admin') {
+          setLocation('/admin');
+        } else {
+          setLocation('/');
+        }
+      }, 1500);
     },
     onError: (error: Error) => {
       const fieldErrors = parseErrorToField(error.message);
@@ -126,21 +126,20 @@ export default function AuthPage() {
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
-      toast({ 
-        title: "Login successful!", 
-        description: "Welcome back." 
-      });
-      
+      setLoginSuccess(true);
+
       // Reset Turnstile
       setLoginTurnstileToken('');
       loginTurnstileRef.current?.reset();
-      
-      // Redirect based on user role
-      if (data.user?.role === 'admin') {
-        setLocation('/admin');
-      } else {
-        setLocation('/');
-      }
+
+      // Short delay so user sees the welcome back message
+      setTimeout(() => {
+        if (data.user?.role === 'admin') {
+          setLocation('/admin');
+        } else {
+          setLocation('/');
+        }
+      }, 1000);
     },
     onError: (error: Error) => {
       const fieldErrors = parseErrorToField(error.message);
@@ -299,6 +298,14 @@ export default function AuthPage() {
                     )}
                   </div>
                   
+                  {loginSuccess && (
+                    <InlineMessage
+                      variant="success"
+                      title="Welcome back!"
+                      message="Login successful. Redirecting…"
+                    />
+                  )}
+
                   {loginErrors.general && (
                     <p className="text-sm text-red-600">{loginErrors.general}</p>
                   )}
@@ -429,6 +436,14 @@ export default function AuthPage() {
                     )}
                   </div>
                   
+                  {registerSuccess && (
+                    <InlineMessage
+                      variant="success"
+                      title="Account created!"
+                      message="Welcome to GenReady. Redirecting…"
+                    />
+                  )}
+
                   {registerErrors.general && (
                     <p className="text-sm text-red-600">{registerErrors.general}</p>
                   )}

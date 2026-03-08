@@ -1,10 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "@/hooks/use-auth";
-import { useToast } from "@/hooks/use-toast";
 import { useAvatarUpload } from "@/hooks/use-avatar-upload";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -25,6 +24,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { InlineMessage } from "@/components/ui/inline-message";
 import { Camera, Mail, User, Shield, Key, Loader2, Check, LucideIcon } from "lucide-react";
 import { SiGoogle as GoogleIcon } from "react-icons/si";
 
@@ -72,7 +72,9 @@ type PasswordFormValues = z.infer<typeof passwordSchema>;
 export default function Profile() {
   const [, setLocation] = useLocation();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-  const { toast } = useToast();
+  const [passwordChangeStatus, setPasswordChangeStatus] = useState<
+    { variant: 'success' | 'error'; message: string } | null
+  >(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadAvatarMutation = useAvatarUpload();
 
@@ -98,16 +100,17 @@ export default function Profile() {
     },
     onSuccess: () => {
       form.reset();
-      toast({
-        title: "Password changed",
-        description: "Your password has been updated successfully.",
+      setPasswordChangeStatus({
+        variant: 'success',
+        message: 'Your password has been updated successfully.',
       });
     },
     onError: (error: Error) => {
-      toast({
-        title: "Password change failed",
-        description: error.message.includes(":") ? error.message.split(":")[1].trim() : error.message,
-        variant: "destructive",
+      setPasswordChangeStatus({
+        variant: 'error',
+        message: error.message.includes(':')
+          ? error.message.split(':')[1].trim()
+          : error.message,
       });
     },
   });
@@ -336,6 +339,14 @@ export default function Profile() {
                         </>
                       )}
                     </Button>
+
+                    {passwordChangeStatus && (
+                      <InlineMessage
+                        variant={passwordChangeStatus.variant}
+                        message={passwordChangeStatus.message}
+                        onDismiss={() => setPasswordChangeStatus(null)}
+                      />
+                    )}
                   </form>
                 </Form>
               </CardContent>

@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, TrendingDown } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
@@ -346,21 +346,107 @@ export default function Report() {
               </div>
             </div>
 
-            {(report?.deterministicData as any)?.isJavascriptRendered && (
-              <div className="mb-6 flex gap-3 items-start rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
-                <div className="text-sm text-amber-800">
-                  <span className="font-semibold">JavaScript-rendered page detected.</span>{" "}
-                  This page appears to load its content via client-side JavaScript. AI crawlers and bots that rely on plain HTTP fetching cannot read its content, significantly reducing its AI discoverability.{" "}
-                  <a
-                    href="/docs/javascript-rendering"
-                    className="inline-flex items-center gap-0.5 font-medium underline underline-offset-2 hover:text-amber-900"
-                  >
-                    Read more &rarr;
-                  </a>
+            {(report?.deterministicData as any)?.isJavascriptRendered && (() => {
+              const gap = (report?.deterministicData as any)?.jsVisibilityGap;
+              const hasGap = gap && typeof gap.staticWordCount === 'number';
+              const severityConfig = {
+                critical: { border: 'border-red-200', bg: 'bg-red-50', badge: 'bg-red-100 text-red-700 border-red-200', icon: 'text-red-500', label: 'Critical AI Visibility Gap' },
+                medium:   { border: 'border-orange-200', bg: 'bg-orange-50', badge: 'bg-orange-100 text-orange-700 border-orange-200', icon: 'text-orange-500', label: 'Significant AI Visibility Gap' },
+                low:      { border: 'border-amber-200', bg: 'bg-amber-50', badge: 'bg-amber-100 text-amber-700 border-amber-200', icon: 'text-amber-500', label: 'Partial AI Visibility Gap' },
+              };
+              const sev = severityConfig[gap?.severity as keyof typeof severityConfig] ?? severityConfig.medium;
+
+              return (
+                <div className={`mb-6 rounded-xl border ${sev.border} ${sev.bg} overflow-hidden`}>
+                  {/* Header */}
+                  <div className="flex items-start gap-3 px-5 py-4">
+                    <AlertTriangle className={`mt-0.5 h-5 w-5 shrink-0 ${sev.icon}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className="font-semibold text-slate-900">JavaScript-rendered page detected</span>
+                        {hasGap && (
+                          <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border ${sev.badge}`}>
+                            <TrendingDown className="h-3 w-3" />
+                            {sev.label}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Explanation */}
+                      <div className="text-sm text-slate-700 space-y-2">
+                        <p>
+                          AI bots (like ChatGPT, Perplexity, or Claude) crawl millions of pages a day. To save money and time, they often use <strong>"lightweight" crawlers</strong> that look at the raw HTML immediately.
+                        </p>
+                        <p>
+                          If your site relies on JavaScript to show text, these AI bots see an empty shell. They don't "wait" for your content to load. <strong>If the AI can't see your text in the raw HTML, your website effectively doesn't exist to them.</strong>
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Note: Only a small number of AI crawlers (like Google's AI crawler) can render JavaScript. Most cannot.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Visibility Gap Comparison */}
+                  {hasGap && (
+                    <div className="border-t border-slate-200 bg-white/60 px-5 py-4">
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">AI Visibility Gap</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                        {/* Static / Bot view */}
+                        <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3">
+                          <div className="flex items-center gap-2 mb-1">
+                            <EyeOff className="h-4 w-4 text-red-400" />
+                            <span className="text-xs font-semibold text-red-700">Standard AI Bot View</span>
+                          </div>
+                          <div className="text-2xl font-bold text-red-700">
+                            {gap.staticWordCount.toLocaleString()} <span className="text-sm font-normal">words</span>
+                          </div>
+                          {gap.staticSnippet && (
+                            <p className="mt-2 text-xs text-red-600 italic line-clamp-2">
+                              "{gap.staticSnippet.slice(0, 120)}{gap.staticSnippet.length > 120 ? '…' : ''}"
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Browser / Full view */}
+                        <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3">
+                          <div className="flex items-center gap-2 mb-1">
+                            <Eye className="h-4 w-4 text-emerald-500" />
+                            <span className="text-xs font-semibold text-emerald-700">
+                              {gap.renderedWithBrowser ? 'Headless Browser View' : 'Estimated Full View'}
+                            </span>
+                          </div>
+                          <div className="text-2xl font-bold text-emerald-700">
+                            {gap.renderedWordCount.toLocaleString()} <span className="text-sm font-normal">words</span>
+                          </div>
+                          {!gap.renderedWithBrowser && (
+                            <p className="mt-2 text-xs text-emerald-600">
+                              Estimated from framework detection. Enable headless rendering for exact count.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Gap result */}
+                      <div className={`rounded-lg border px-4 py-3 flex items-center gap-3 ${sev.border} ${sev.bg}`}>
+                        <TrendingDown className={`h-5 w-5 flex-shrink-0 ${sev.icon}`} />
+                        <div>
+                          <span className="font-bold text-slate-900 text-lg">⚠️ {gap.missingPercent}% Data Loss</span>
+                          <p className="text-sm text-slate-700 mt-0.5">
+                            AI bots are missing <strong>{gap.missingPercent}%</strong> of your content. Only <strong>{100 - gap.missingPercent}%</strong> of your words are visible to most AI crawlers.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Fix advice */}
+                      <div className="mt-3 text-xs text-slate-500">
+                        <span className="font-semibold text-slate-600">How to fix it:</span> Use Server-Side Rendering (SSR) or Static Site Generation (SSG) so all content is in the raw HTML. Frameworks like Next.js, Nuxt, Astro, and Gatsby all support this.
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
               <CardContent className="p-8 md:p-10">

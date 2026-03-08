@@ -10,6 +10,7 @@ import fs from "fs/promises";
 import path from "path";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
 import { workerLogger } from "../utils/logger";
+import { renderWithBrowser } from "../services/browserRenderer";
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 // The DB status field is the source of truth for job state across instances
@@ -1753,7 +1754,7 @@ async function processAnalysisJob(jobId: string) {
       status: "analyzing",
     });
 
-    // Fetch HTML once and reuse it throughout the process
+    // ── PASS 1: Plain HTTP fetch (fast, mimics AI crawler behaviour) ──────────
     console.log("Fetching HTML content once for all processing...");
     const startFetch = Date.now();
     const response = await fetchWithTimeout(
@@ -1766,17 +1767,65 @@ async function processAnalysisJob(jobId: string) {
       },
       15000,
     );
-    const pageHtml = await response.text();
+    const staticHtml = await response.text();
     const fetchDuration = Date.now() - startFetch;
     stages["Fetch HTML"] = fetchDuration;
     console.log(
-      `HTML fetched in ${fetchDuration}ms, size: ${pageHtml.length} bytes`,
+      `HTML fetched in ${fetchDuration}ms, size: ${staticHtml.length} bytes`,
     );
 
+    // Capture the "AI bot view" word count and snippet from static HTML
+    const staticExtracted = await extractReadableContent(staticHtml, report.url);
+    const staticText = staticExtracted.text || '';
+    const staticWordCount = staticText.trim().split(/\s+/).filter((w: string) => w.length > 0).length;
+    const staticSnippet = staticText.trim().slice(0, 300) || '(no readable content found)';
+
+    // Quick JS-rendering pre-check (Gate 1 only — no content quality needed yet)
+    const quickJsCheck = (() => {
+      const h = staticHtml;
+      const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"');
+      const hasReact     = h.includes('data-reactroot') || h.includes('id="root"') || h.includes("id='root'");
+      const hasVue       = h.includes('id="__nuxt"') || h.includes('id="app"') || h.includes('data-v-app');
+      const hasAngular   = h.includes('ng-version=');
+      const hasWebpack   = h.includes('__webpack_require__') || h.includes('webpackChunkName');
+      const hasNoscript  = /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(h);
+      const hasMarker    = hasNextJs || hasReact || hasVue || hasAngular || hasWebpack || hasNoscript;
+      return hasMarker && staticWordCount < 200;
+    })();
+
+    // ── PASS 2: Headless browser fetch (only when JS rendering detected) ──────
+    let pageHtml = staticHtml;
+    let renderedWordCount: number | null = null;
+    let renderedWithBrowser = false;
+    let browserRenderError: string | undefined;
+
+    if (quickJsCheck) {
+      console.log(`[browserRenderer] JS-rendered page detected (${staticWordCount} static words) — attempting headless render`);
+      await storage.updateAnalysisReport(jobId, { status: "analyzing" });
+
+      const renderResult = await renderWithBrowser(report.url);
+
+      if (renderResult.error === 'PLAYWRIGHT_DISABLED') {
+        console.log('[browserRenderer] Playwright disabled — continuing with static HTML');
+      } else if (renderResult.html && renderResult.wordCount > staticWordCount) {
+        pageHtml = renderResult.html;
+        renderedWordCount = renderResult.wordCount;
+        renderedWithBrowser = true;
+        stages["Browser Render"] = 0; // timing already inside renderWithBrowser
+        console.log(`[browserRenderer] Rendered HTML: ${renderResult.wordCount} words (vs ${staticWordCount} static)`);
+      } else {
+        browserRenderError = renderResult.error || 'Browser render returned no improvement';
+        console.warn('[browserRenderer] Browser render did not improve content — using static HTML');
+      }
+    }
+
     // Extract readable content using Mozilla Readability (same technology as Firefox Reader Mode)
+    // Uses browser-rendered HTML if available, static HTML otherwise
     console.log("Extracting content with Mozilla Readability...");
     const startReadability = Date.now();
-    const extractedContent = await extractReadableContent(pageHtml, report.url);
+    const extractedContent = renderedWithBrowser
+      ? await extractReadableContent(pageHtml, report.url)
+      : staticExtracted; // reuse the already-extracted static content
     const readabilityDuration = Date.now() - startReadability;
     stages["Mozilla Readability"] = readabilityDuration;
 
@@ -2268,10 +2317,30 @@ async function processAnalysisJob(jobId: string) {
       return true;
     })();
 
+    // Calculate JS visibility gap (what AI bots miss)
+    const jsVisibilityGap = (() => {
+      if (!isJavascriptRendered) return null;
+      const rendered = renderedWordCount ?? wordCount;
+      if (rendered === 0) return null;
+      const missingPct = Math.round(Math.max(0, 1 - staticWordCount / rendered) * 100);
+      const severity: 'low' | 'medium' | 'critical' =
+        missingPct >= 70 ? 'critical' : missingPct >= 30 ? 'medium' : 'low';
+      return {
+        staticWordCount,
+        renderedWordCount: rendered,
+        missingPercent: missingPct,
+        severity,
+        staticSnippet: staticSnippet.slice(0, 300),
+        renderedWithBrowser,
+        browserRenderError,
+      };
+    })();
+
     // Add stage timing to deterministic data for debug logging
     const deterministicDataWithTiming = {
       ...deterministicData,
       isJavascriptRendered,
+      jsVisibilityGap,
       _stageTiming: { ...stages, "Parallel Processing (Total)": parallelDuration },
       _analysisStartTime: startTime,
     };
@@ -2295,7 +2364,7 @@ async function processAnalysisJob(jobId: string) {
 
     // Calculate final scores based on deterministic analysis only (no llmData)
     const startScoring = Date.now();
-    const finalScores = calculateFinalScores(deterministicData, llmData);
+    const finalScores = calculateFinalScores(deterministicData, llmData, jsVisibilityGap);
     stages["Score Calculation"] = Date.now() - startScoring;
 
     const totalTime = Date.now() - startTime;
@@ -2372,7 +2441,7 @@ async function processAnalysisJob(jobId: string) {
   }
 }
 
-function calculateFinalScores(deterministicData: any, llmData: any) {
+function calculateFinalScores(deterministicData: any, llmData: any, jsVisibilityGap?: any) {
   // Calculate weighted scores based on deterministic analysis
   // When llmData is null/disabled, we use deterministic-only scoring
   
@@ -2383,7 +2452,7 @@ function calculateFinalScores(deterministicData: any, llmData: any) {
   const eeatScore = llmData?.llm_eeat_assessment?.overall_score || 0;
 
   // Crawlability score is already 0-100
-  const crawlabilityScore =
+  let crawlabilityScore: number =
     deterministicData.crawlability_analysis?.overallScore || 0;
 
   // Calculate readability score from metrics (normalized to 0-100)
@@ -2432,6 +2501,22 @@ function calculateFinalScores(deterministicData: any, llmData: any) {
     overallScore = Math.round(
       contentScore * 0.75 + readabilityScore * 0.15 + crawlabilityScore * 0.1,
     );
+  }
+
+  // JS rendering visibility penalty:
+  // A page that AI bots can't read should have its crawlability and overall
+  // scores reflect the actual visibility gap — not the "ideal" content quality.
+  // We scale proportionally: 20% floor credit (content exists) + 80% by visibility ratio.
+  if (jsVisibilityGap && jsVisibilityGap.renderedWordCount > 0) {
+    const visibilityRatio = Math.min(1, jsVisibilityGap.staticWordCount / jsVisibilityGap.renderedWordCount);
+    const visibilityMultiplier = 0.2 + 0.8 * visibilityRatio;
+    overallScore = Math.round(overallScore * visibilityMultiplier);
+
+    // Crawlability penalty — JS rendering is a direct crawlability failure
+    const crawlPenaltyFactor = jsVisibilityGap.severity === 'critical' ? 0.35
+      : jsVisibilityGap.severity === 'medium' ? 0.60
+      : 0.80;
+    crawlabilityScore = Math.round(crawlabilityScore * crawlPenaltyFactor);
   }
 
   return {
