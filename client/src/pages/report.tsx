@@ -409,34 +409,45 @@ export default function Report() {
                         </div>
 
                         {/* Browser / Full view */}
-                        <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3">
+                        <div className={`rounded-lg border px-4 py-3 ${gap.renderedWordCount != null ? 'border-emerald-100 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
                           <div className="flex items-center gap-2 mb-1">
-                            <Eye className="h-4 w-4 text-emerald-500" />
-                            <span className="text-xs font-semibold text-emerald-700">
-                              {gap.renderedWithBrowser ? 'Headless Browser View' : 'Estimated Full View'}
+                            <Eye className={`h-4 w-4 ${gap.renderedWordCount != null ? 'text-emerald-500' : 'text-slate-400'}`} />
+                            <span className={`text-xs font-semibold ${gap.renderedWordCount != null ? 'text-emerald-700' : 'text-slate-500'}`}>
+                              {gap.renderedWithBrowser ? 'Headless Browser View' : 'Full Rendered View'}
                             </span>
                           </div>
-                          <div className="text-2xl font-bold text-emerald-700">
-                            {gap.renderedWordCount.toLocaleString()} <span className="text-sm font-normal">words</span>
-                          </div>
-                          {!gap.renderedWithBrowser && (
-                            <p className="mt-2 text-xs text-emerald-600">
-                              Estimated from framework detection. Enable headless rendering for exact count.
-                            </p>
+                          {gap.renderedWordCount != null ? (
+                            <div className="text-2xl font-bold text-emerald-700">
+                              {gap.renderedWordCount.toLocaleString()} <span className="text-sm font-normal">words</span>
+                            </div>
+                          ) : (
+                            <div className="mt-1">
+                              <span className="text-sm font-medium text-slate-500">Not measured yet</span>
+                              <p className="mt-1 text-xs text-slate-400">Enable headless rendering to see the full content count.</p>
+                            </div>
                           )}
                         </div>
                       </div>
 
                       {/* Gap result */}
-                      <div className={`rounded-lg border px-4 py-3 flex items-center gap-3 ${sev.border} ${sev.bg}`}>
-                        <TrendingDown className={`h-5 w-5 flex-shrink-0 ${sev.icon}`} />
-                        <div>
-                          <span className="font-bold text-slate-900 text-lg">⚠️ {gap.missingPercent}% Data Loss</span>
-                          <p className="text-sm text-slate-700 mt-0.5">
-                            AI bots are missing <strong>{gap.missingPercent}%</strong> of your content. Only <strong>{100 - gap.missingPercent}%</strong> of your words are visible to most AI crawlers.
+                      {gap.missingPercent != null ? (
+                        <div className={`rounded-lg border px-4 py-3 flex items-center gap-3 ${sev.border} ${sev.bg}`}>
+                          <TrendingDown className={`h-5 w-5 flex-shrink-0 ${sev.icon}`} />
+                          <div>
+                            <span className="font-bold text-slate-900 text-lg">⚠️ {gap.missingPercent}% Data Loss</span>
+                            <p className="text-sm text-slate-700 mt-0.5">
+                              AI bots are missing <strong>{gap.missingPercent}%</strong> of your content. Only <strong>{100 - gap.missingPercent}%</strong> of your words are visible to most AI crawlers.
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-amber-100 bg-amber-50 px-4 py-3 flex items-start gap-3">
+                          <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
+                          <p className="text-sm text-amber-800">
+                            <strong>Data loss % unknown.</strong> The AI bot raw view shows <strong>{gap.staticWordCount} words</strong>. Enable headless browser rendering to measure what's being missed.
                           </p>
                         </div>
-                      </div>
+                      )}
 
                       {/* Fix advice */}
                       <div className="mt-3 text-xs text-slate-500">

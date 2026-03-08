@@ -1774,13 +1774,36 @@ async function processAnalysisJob(jobId: string) {
       `HTML fetched in ${fetchDuration}ms, size: ${staticHtml.length} bytes`,
     );
 
-    // Capture the "AI bot view" word count and snippet from static HTML
-    const staticExtracted = await extractReadableContent(staticHtml, report.url);
-    const staticText = staticExtracted.text || '';
-    const staticWordCount = staticText.trim().split(/\s+/).filter((w: string) => w.length > 0).length;
-    const staticSnippet = staticText.trim().slice(0, 300) || '(no readable content found)';
+    // Compute raw visible word count from static HTML (what any bot gets from plain HTTP).
+    // Use tag-stripped text — NOT Readability. Readability fails on non-article pages
+    // (dashboards, topic listings, SPAs with SSR) and returns very low word counts even
+    // when the HTML actually has thousands of visible words.
+    const rawStaticWordCount = (() => {
+      let t = staticHtml
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return t.split(' ').filter((w: string) => w.length > 1).length;
+    })();
+    const rawStaticSnippet = (() => {
+      let t = staticHtml
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return t.slice(0, 300) || '(no readable content in raw HTML)';
+    })();
 
-    // Quick JS-rendering pre-check (Gate 1 only — no content quality needed yet)
+    // Readability extraction for content quality analysis (separate from bot-view metrics)
+    const staticExtracted = await extractReadableContent(staticHtml, report.url);
+
+    // Quick JS-rendering pre-check:
+    // Gate 1: framework markers present
+    // Gate 2: raw stripped word count is LOW (< 200) — meaning the HTML truly has little content
+    //         (not a Readability failure on a rich SSR page)
     const quickJsCheck = (() => {
       const h = staticHtml;
       const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"');
@@ -1790,7 +1813,8 @@ async function processAnalysisJob(jobId: string) {
       const hasWebpack   = h.includes('__webpack_require__') || h.includes('webpackChunkName');
       const hasNoscript  = /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(h);
       const hasMarker    = hasNextJs || hasReact || hasVue || hasAngular || hasWebpack || hasNoscript;
-      return hasMarker && staticWordCount < 200;
+      // Use raw count — Readability can fail on non-article pages giving false positives
+      return hasMarker && rawStaticWordCount < 300;
     })();
 
     // ── PASS 2: Headless browser fetch (only when JS rendering detected) ──────
@@ -1800,19 +1824,19 @@ async function processAnalysisJob(jobId: string) {
     let browserRenderError: string | undefined;
 
     if (quickJsCheck) {
-      console.log(`[browserRenderer] JS-rendered page detected (${staticWordCount} static words) — attempting headless render`);
+      console.log(`[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`);
       await storage.updateAnalysisReport(jobId, { status: "analyzing" });
 
       const renderResult = await renderWithBrowser(report.url);
 
       if (renderResult.error === 'PLAYWRIGHT_DISABLED') {
         console.log('[browserRenderer] Playwright disabled — continuing with static HTML');
-      } else if (renderResult.html && renderResult.wordCount > staticWordCount) {
+      } else if (renderResult.html && renderResult.wordCount > rawStaticWordCount) {
         pageHtml = renderResult.html;
         renderedWordCount = renderResult.wordCount;
         renderedWithBrowser = true;
         stages["Browser Render"] = 0; // timing already inside renderWithBrowser
-        console.log(`[browserRenderer] Rendered HTML: ${renderResult.wordCount} words (vs ${staticWordCount} static)`);
+        console.log(`[browserRenderer] Rendered HTML: ${renderResult.wordCount} words (vs ${rawStaticWordCount} static)`);
       } else {
         browserRenderError = renderResult.error || 'Browser render returned no improvement';
         console.warn('[browserRenderer] Browser render did not improve content — using static HTML');
@@ -2295,6 +2319,12 @@ async function processAnalysisJob(jobId: string) {
 
       // ── GATE 2: evaluate content quality ────────────────────────────────────
 
+      // If the raw stripped HTML already has substantial visible text (500+ words)
+      // then the server is doing SSR/SSG and real content is in the HTML.
+      // Readability may still fail to parse non-article layouts (dashboards, topic
+      // lists, etc.) and return low counts — we should not flag those as JS-rendered.
+      if (rawStaticWordCount >= 500) return false;
+
       // 500+ Readability words = the server is delivering substantial readable
       // content to plain HTTP crawlers, regardless of the framework used.
       if (wordCount >= 500) return false;
@@ -2318,21 +2348,38 @@ async function processAnalysisJob(jobId: string) {
     })();
 
     // Calculate JS visibility gap (what AI bots miss)
+    // Uses raw word counts (not Readability) for a fair apples-to-apples comparison:
+    //   staticCount  = raw stripped HTML word count (what a plain HTTP bot reads)
+    //   renderedCount = Playwright innerText word count (what a real browser renders)
+    // When Playwright is disabled, renderedWordCount stays null and we skip the gap display.
     const jsVisibilityGap = (() => {
       if (!isJavascriptRendered) return null;
-      const rendered = renderedWordCount ?? wordCount;
-      if (rendered === 0) return null;
-      const missingPct = Math.round(Math.max(0, 1 - staticWordCount / rendered) * 100);
+      if (renderedWordCount === null) {
+        // Playwright not enabled — show the raw static count so the user knows
+        // what bots see, but don't fabricate a rendered count
+        return {
+          staticWordCount: rawStaticWordCount,
+          renderedWordCount: null as null,
+          missingPercent: null as null,
+          severity: 'unknown' as const,
+          staticSnippet: rawStaticSnippet.slice(0, 300),
+          renderedWithBrowser: false,
+          browserRenderError: browserRenderError ?? 'Headless rendering not enabled',
+          playwrightDisabled: true,
+        };
+      }
+      const missingPct = Math.round(Math.max(0, 1 - rawStaticWordCount / renderedWordCount) * 100);
       const severity: 'low' | 'medium' | 'critical' =
         missingPct >= 70 ? 'critical' : missingPct >= 30 ? 'medium' : 'low';
       return {
-        staticWordCount,
-        renderedWordCount: rendered,
+        staticWordCount: rawStaticWordCount,
+        renderedWordCount,
         missingPercent: missingPct,
         severity,
-        staticSnippet: staticSnippet.slice(0, 300),
+        staticSnippet: rawStaticSnippet.slice(0, 300),
         renderedWithBrowser,
         browserRenderError,
+        playwrightDisabled: false,
       };
     })();
 
@@ -2507,7 +2554,7 @@ function calculateFinalScores(deterministicData: any, llmData: any, jsVisibility
   // A page that AI bots can't read should have its crawlability and overall
   // scores reflect the actual visibility gap — not the "ideal" content quality.
   // We scale proportionally: 20% floor credit (content exists) + 80% by visibility ratio.
-  if (jsVisibilityGap && jsVisibilityGap.renderedWordCount > 0) {
+  if (jsVisibilityGap && jsVisibilityGap.renderedWordCount != null && jsVisibilityGap.renderedWordCount > 0) {
     const visibilityRatio = Math.min(1, jsVisibilityGap.staticWordCount / jsVisibilityGap.renderedWordCount);
     const visibilityMultiplier = 0.2 + 0.8 * visibilityRatio;
     overallScore = Math.round(overallScore * visibilityMultiplier);
@@ -2517,6 +2564,10 @@ function calculateFinalScores(deterministicData: any, llmData: any, jsVisibility
       : jsVisibilityGap.severity === 'medium' ? 0.60
       : 0.80;
     crawlabilityScore = Math.round(crawlabilityScore * crawlPenaltyFactor);
+  } else if (jsVisibilityGap?.playwrightDisabled && jsVisibilityGap.staticWordCount < 100) {
+    // Playwright disabled but static content is clearly thin — apply conservative penalty
+    overallScore = Math.round(overallScore * 0.5);
+    crawlabilityScore = Math.round(crawlabilityScore * 0.5);
   }
 
   return {
