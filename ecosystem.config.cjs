@@ -28,7 +28,27 @@ function loadEnv(envPath) {
 const dotenv = loadEnv(path.join(__dirname, '.env'));
 
 module.exports = {
-  apps: [{
+  apps: [
+  {
+    // ── Trafilatura extraction sidecar (Python) ────────────────────────────
+    // Simulates Camp A AI crawler extraction (GPTBot, ClaudeBot, PerplexityBot)
+    // genready falls back to Readability automatically if this service is down
+    name: 'extractor',
+    script: '/home/petko/extractor-venv/bin/uvicorn',
+    args: 'scripts.extractor:app --host 127.0.0.1 --port 5001 --workers 1',
+    cwd: '/home/petko/genready-ai',
+    interpreter: 'none',
+    autorestart: true,
+    max_restarts: 20,
+    restart_delay: 2000,
+    max_memory_restart: '300M',
+    log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+    error_file: '/home/petko/genready-ai/logs/extractor-error.log',
+    out_file: '/home/petko/genready-ai/logs/extractor-out.log',
+    merge_logs: true,
+    watch: false,
+  },
+  {
     name: 'genready',
     script: 'dist/index.js',
     cwd: '/home/petko/genready-ai',
@@ -57,3 +77,4 @@ module.exports = {
     watch: false,
   }]
 };
+

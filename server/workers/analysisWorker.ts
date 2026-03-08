@@ -11,6 +11,7 @@ import path from "path";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
 import { workerLogger } from "../utils/logger";
 import { renderWithBrowser } from "../services/browserRenderer";
+import { extractContent } from "../services/extractorService";
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 // The DB status field is the source of truth for job state across instances
@@ -210,6 +211,14 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
  * Same technology that powers Firefox Reader Mode - the most reliable extraction method
  * Returns both text and HTML content along with metadata
  */
+/**
+ * Extract readable content from HTML.
+ *
+ * PRIMARY:   trafilatura Python sidecar — most accurate simulation of
+ *            how Camp A AI crawlers (GPTBot, ClaudeBot, PerplexityBot) work.
+ * FALLBACK:  Mozilla Readability — silent emergency only, fires when the
+ *            Python sidecar is down. Logs a warning but never crashes analysis.
+ */
 export async function extractReadableContent(
   html: string,
   url: string,
@@ -219,170 +228,109 @@ export async function extractReadableContent(
   author: string | null;
   publishedDate: string | null;
   lastUpdatedDate: string | null;
+  _extractionMethod?: string;
 }> {
   if (!html || html.trim().length === 0) {
-    console.warn("Empty HTML provided to extractReadableContent");
+    console.warn("[extraction] Empty HTML provided");
+    return { text: "", cleanedHtml: null, author: null, publishedDate: null, lastUpdatedDate: null };
+  }
+
+  // ── PRIMARY: trafilatura sidecar ─────────────────────────────────────────
+  const trafilaturaResult = await extractContent(html, url);
+
+  if (trafilaturaResult.success) {
+    const r = trafilaturaResult.result;
+    let textWithMeta = r.text;
+    // Prepend metadata as structured text (same format as before for downstream compatibility)
+    let metaPrefix = '';
+    if (r.title)         metaPrefix += `# ${r.title}\n\n`;
+    if (r.author)        metaPrefix += `By: ${r.author}\n\n`;
+    if (r.publishedDate) metaPrefix += `Published: ${r.publishedDate}\n\n`;
+    if (metaPrefix)      textWithMeta = metaPrefix + textWithMeta;
+
     return {
-      text: "",
-      cleanedHtml: null,
-      author: null,
-      publishedDate: null,
-      lastUpdatedDate: null,
+      text: cleanTextContent(textWithMeta),
+      cleanedHtml: r.html || null,
+      author: r.author,
+      publishedDate: r.publishedDate,
+      lastUpdatedDate: r.lastUpdatedDate,
+      _extractionMethod: r.extractionMethod,
     };
   }
 
+  // ── EMERGENCY FALLBACK: Mozilla Readability ───────────────────────────────
+  // Only reaches here when the trafilatura sidecar is down / circuit open.
+  console.warn(`[extraction] Trafilatura unavailable — using Readability fallback. Reason: ${trafilaturaResult.error}`);
+
   try {
-    // Create a JSDOM document from the HTML
     const dom = new JSDOM(html, { url });
     const document = dom.window.document;
 
-    // Configure and use Mozilla's Readability to extract the main article content
-    // Readability is extremely robust and handles most edge cases automatically
     const reader = new Readability(document, {
       debug: false,
-      maxElemsToParse: 0, // No limit, parse everything
-      nbTopCandidates: 20, // Consider top 5 candidates for article content
-      charThreshold: 300, // Minimum content length threshold
-      classesToPreserve: [
-        "caption",
-        "credit",
-        "author",
-        "byline",
-        "date",
-        "time",
-      ],
+      maxElemsToParse: 0,
+      nbTopCandidates: 20,
+      charThreshold: 100,
+      classesToPreserve: ["caption", "credit", "author", "byline", "date", "time"],
     });
 
     const article = reader.parse();
 
     if (article && article.textContent) {
-      // Extract author (byline contains author information)
       const author = article.byline || null;
+      let publishedDate: string | null = article.publishedTime || null;
+      let lastUpdatedDate: string | null = null;
 
-      // Extract publication date from the article object or document metadata
-      let publishedDate = article.publishedTime || null;
-
-      // Extract last updated/modified date
-      let lastUpdatedDate = null;
-
-      // If not found, try to extract from meta tags
       if (!publishedDate) {
-        const publishedDateSelectors = [
-          'meta[property="article:published_time"]',
-          'meta[name="publish_date"]',
-          'meta[name="publication_date"]',
-          'meta[property="article:published"]',
-          "time[datetime]",
-          'meta[name="date"]',
-          'meta[itemprop="datePublished"]',
-        ];
-
-        for (const selector of publishedDateSelectors) {
-          const element = document.querySelector(selector);
-          if (element) {
-            publishedDate =
-              element.getAttribute("content") ||
-              element.getAttribute("datetime") ||
-              null;
-            if (publishedDate) break;
-          }
+        for (const sel of [
+          'meta[property="article:published_time"]', 'meta[name="publish_date"]',
+          'meta[name="publication_date"]', 'time[datetime]', 'meta[itemprop="datePublished"]',
+        ]) {
+          const el = document.querySelector(sel);
+          if (el) { publishedDate = el.getAttribute("content") || el.getAttribute("datetime") || null; if (publishedDate) break; }
         }
       }
-
-      // Extract last updated date from various meta tags
-      const lastUpdatedSelectors = [
-        'meta[property="article:modified_time"]',
-        'meta[name="last-modified"]',
-        'meta[name="updated"]',
-        'meta[name="dateModified"]',
-        'meta[itemprop="dateModified"]',
-        'meta[property="og:updated_time"]',
-        'meta[name="article:modified"]',
-        'time[datetime][class*="updated"]',
-        'time[datetime][class*="modified"]',
-      ];
-
-      for (const selector of lastUpdatedSelectors) {
-        const element = document.querySelector(selector);
-        if (element) {
-          lastUpdatedDate =
-            element.getAttribute("content") ||
-            element.getAttribute("datetime") ||
-            null;
-          if (lastUpdatedDate) break;
-        }
+      for (const sel of [
+        'meta[property="article:modified_time"]', 'meta[name="last-modified"]',
+        'meta[itemprop="dateModified"]', 'meta[property="og:updated_time"]',
+      ]) {
+        const el = document.querySelector(sel);
+        if (el) { lastUpdatedDate = el.getAttribute("content") || el.getAttribute("datetime") || null; if (lastUpdatedDate) break; }
       }
 
-      // Build text content with metadata in a structured format
-      let textWithMetadata = "";
-      if (article.title) {
-        textWithMetadata += `# ${article.title}\n\n`;
-      }
-      if (article.byline) {
-        textWithMetadata += `By: ${article.byline}\n\n`;
-      }
-      if (publishedDate) {
-        textWithMetadata += `Published: ${publishedDate}\n\n`;
-      }
-      if (lastUpdatedDate && lastUpdatedDate !== publishedDate) {
-        textWithMetadata += `Updated: ${lastUpdatedDate}\n\n`;
-      }
-      // Use Readability's extracted content directly - it's already optimized
-      textWithMetadata += article.textContent;
+      let textWithMeta = '';
+      if (article.title)   textWithMeta += `# ${article.title}\n\n`;
+      if (article.byline)  textWithMeta += `By: ${article.byline}\n\n`;
+      if (publishedDate)   textWithMeta += `Published: ${publishedDate}\n\n`;
+      textWithMeta += article.textContent;
 
-      // Build clean HTML content with metadata
-      // Readability already provides clean, semantic HTML
-      let htmlWithMetadata = "";
+      let htmlWithMeta = '';
       if (article.content) {
-        // Add metadata as semantic HTML elements
-        if (article.title) {
-          htmlWithMetadata += `<h1>${article.title}</h1>\n`;
-        }
-        if (article.byline) {
-          htmlWithMetadata += `<p class="byline">By: ${article.byline}</p>\n`;
-        }
-        if (publishedDate) {
-          htmlWithMetadata += `<p class="published-date">Published: ${publishedDate}</p>\n`;
-        }
-        if (lastUpdatedDate && lastUpdatedDate !== publishedDate) {
-          htmlWithMetadata += `<p class="updated-date">Updated: ${lastUpdatedDate}</p>\n`;
-        }
-        // Readability's content is already cleaned of scripts, styles, and non-content elements
-        htmlWithMetadata += article.content;
+        if (article.title)  htmlWithMeta += `<h1>${article.title}</h1>\n`;
+        if (article.byline) htmlWithMeta += `<p class="byline">By: ${article.byline}</p>\n`;
+        htmlWithMeta += article.content;
       }
 
-      // Return both text and cleaned HTML content with metadata
       return {
-        text: cleanTextContent(textWithMetadata),
-        cleanedHtml: htmlWithMetadata || null,
-        author,
-        publishedDate,
-        lastUpdatedDate,
+        text: cleanTextContent(textWithMeta),
+        cleanedHtml: htmlWithMeta || null,
+        author, publishedDate, lastUpdatedDate,
+        _extractionMethod: 'readability-emergency',
       };
     }
 
-    // Fallback: When Readability cannot parse (rare with severely malformed HTML)
-    // Use our basic extraction as a last resort to get some content
-    console.log(
-      "Readability could not parse article, using fallback extraction",
-    );
-    const fallbackText = extractBasicContent(html);
-    return {
-      text: fallbackText || "",
-      cleanedHtml: null,
-      author: null,
-      publishedDate: null,
-      lastUpdatedDate: null,
-    };
-  } catch (error) {
-    console.warn("Readability extraction failed in worker:", error);
-    // Fallback to basic extraction
+    // Last resort: basic tag-strip
     return {
       text: extractBasicContent(html),
-      cleanedHtml: null,
-      author: null,
-      publishedDate: null,
-      lastUpdatedDate: null,
+      cleanedHtml: null, author: null, publishedDate: null, lastUpdatedDate: null,
+      _extractionMethod: 'basic-fallback',
+    };
+  } catch (err) {
+    console.warn("[extraction] Readability fallback also failed:", err);
+    return {
+      text: extractBasicContent(html),
+      cleanedHtml: null, author: null, publishedDate: null, lastUpdatedDate: null,
+      _extractionMethod: 'basic-fallback',
     };
   }
 }
