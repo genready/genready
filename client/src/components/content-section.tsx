@@ -3,13 +3,22 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { StatusBadge, MetricStatus } from "@/components/status-badge";
-import { Home, ChevronDown, ChevronUp } from "lucide-react";
+import { Home, ChevronDown, ChevronUp, HelpCircle } from "lucide-react";
 import {
   contentMetrics,
   ContentScoreResult,
 } from "@/lib/scoring";
 import { parseStatistics, parseQuotes, getStatisticText, getQuoteText, getQuoteAuthor } from "@/lib/parsing";
-import { useHelpPanel } from "@/components/ui/help-panel";
+import { useHelpPanel, type HelpArticleId } from "@/components/ui/help-panel";
+
+// Maps each content metric name to the most relevant help article
+const METRIC_HELP_ARTICLE: Record<string, HelpArticleId> = {
+  'Word Count':  'word-count',
+  'Statistics':  'quotes-and-stats',
+  'Quotes':      'quotes-and-stats',
+  'Author':      'author-signals',
+  'Recency':     'content-recency',
+};
 
 interface ContentSectionProps {
   report: any;
@@ -448,6 +457,16 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                             >
                               {score.toFixed(1)}/10
                             </span>
+                            {METRIC_HELP_ARTICLE[metric.name] && (
+                              <button
+                                onClick={() => openHelp(METRIC_HELP_ARTICLE[metric.name])}
+                                className="flex-shrink-0 text-slate-300 hover:text-blue-500 transition-colors"
+                                aria-label={`Learn more about ${metric.name}`}
+                                title={`What is the ${metric.name} score?`}
+                              >
+                                <HelpCircle className="w-4 h-4" />
+                              </button>
+                            )}
                           </>
                         )}
                       </div>

@@ -20,7 +20,10 @@ export type HelpArticleId =
   | 'ai-crawlers-explained'
   | 'quotes-and-stats'
   | 'javascript-rendering'
-  | 'structured-data';
+  | 'structured-data'
+  | 'author-signals'
+  | 'content-recency'
+  | 'word-count';
 
 interface HelpArticle {
   id: HelpArticleId;
@@ -364,6 +367,191 @@ const articles: Record<HelpArticleId, HelpArticle> = {
               </tbody>
             </table>
           </div>
+        </section>
+      </div>
+    ),
+  },
+
+  'word-count': {
+    id: 'word-count',
+    title: 'Why Word Count Affects Your AI Readiness Score',
+    readTime: '3 min read',
+    content: (
+      <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-2">It's not about stuffing words — it's about depth</h3>
+          <p>
+            AI systems prefer to cite sources that <strong>thoroughly cover a topic</strong>. A 200-word page
+            about "how to bake sourdough" gives an AI very little to work with. A 1,200-word page with
+            step-by-step instructions, ingredient ratios, and troubleshooting tips gives it everything it needs
+            to quote you confidently.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-3">The scoring curve</h3>
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">Word Count</th>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">Score</th>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">What it signals</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr><td className="px-3 py-2">&lt; 300</td><td className="px-3 py-2 text-red-600 font-medium">1–3/10</td><td className="px-3 py-2">Too thin — AI skips or doesn't cite</td></tr>
+                <tr><td className="px-3 py-2">300–600</td><td className="px-3 py-2 text-amber-600 font-medium">3–6/10</td><td className="px-3 py-2">Minimal — covers basics</td></tr>
+                <tr><td className="px-3 py-2">600–1,500</td><td className="px-3 py-2 text-amber-600 font-medium">6–9/10</td><td className="px-3 py-2">Good — solid article or guide</td></tr>
+                <tr><td className="px-3 py-2">1,500–3,000</td><td className="px-3 py-2 text-emerald-600 font-medium">9–10/10</td><td className="px-3 py-2">Excellent — comprehensive coverage</td></tr>
+                <tr><td className="px-3 py-2">&gt; 3,000</td><td className="px-3 py-2 text-slate-600 font-medium">8–10/10</td><td className="px-3 py-2">Great but watch for padding</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-2">Important: this counts only what AI bots see</h3>
+          <p>
+            The word count shown here is what the AI crawler actually extracted — the main content after
+            stripping navigation, sidebars, and footers. Your total page may have more words, but they don't
+            all count toward AI coverage.
+          </p>
+        </section>
+        <section className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h3 className="font-semibold text-blue-900 mb-2">💡 Quick win</h3>
+          <p className="text-blue-800">
+            If you're under 600 words, focus on expanding the main article body — not sidebars or footer text.
+            Add examples, answer follow-up questions readers might have, and include a FAQ section at the bottom.
+          </p>
+        </section>
+      </div>
+    ),
+  },
+
+  'author-signals': {
+    id: 'author-signals',
+    title: 'Why Authorship Matters for AI Visibility',
+    readTime: '3 min read',
+    content: (
+      <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-2">AI asks: "Who said this?"</h3>
+          <p>
+            When an AI decides whether to cite your content, one of its key signals is
+            <strong> who wrote it</strong>. Anonymous content carries less weight than content tied to
+            a named expert. This maps directly to Google's E-E-A-T framework (Experience, Expertise,
+            Authoritativeness, Trustworthiness) — which AI systems have adopted as a quality signal.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-3">What a complete author signal looks like</h3>
+          <div className="space-y-3">
+            <div className="border border-red-200 bg-red-50 rounded-lg p-3">
+              <p className="font-semibold text-red-800 mb-1 text-xs">❌ Weak — almost no trust signal</p>
+              <p className="text-xs text-slate-600 font-mono">By Admin | March 2024</p>
+            </div>
+            <div className="border border-amber-200 bg-amber-50 rounded-lg p-3">
+              <p className="font-semibold text-amber-800 mb-1 text-xs">⚠️ Basic — minimal trust</p>
+              <p className="text-xs text-slate-600 font-mono">By Jane Smith</p>
+            </div>
+            <div className="border border-emerald-200 bg-emerald-50 rounded-lg p-3">
+              <p className="font-semibold text-emerald-800 mb-1 text-xs">✅ Strong — high trust signal</p>
+              <p className="text-xs text-slate-600 font-mono">
+                By Jane Smith, Senior UX Researcher at Acme Corp.<br/>
+                Jane has 10 years of experience in human-computer interaction.<br/>
+                [Author bio page link] [LinkedIn link]
+              </p>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-3">The checklist</h3>
+          <div className="space-y-2">
+            {[
+              'Add the author\'s real full name (not "Admin" or "Staff")',
+              'Link to an author bio page with credentials',
+              'Include a short bio directly on the page (2–3 sentences)',
+              'Add a professional photo — AI can\'t see it but readers trust it, which improves dwell time',
+              'Link to the author\'s LinkedIn or professional social profile',
+              'Use structured data (Person schema) to formally declare authorship',
+            ].map((item, i) => (
+              <div key={i} className="flex gap-2">
+                <span className="text-emerald-500 font-bold flex-shrink-0">✓</span>
+                <p>{item}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+          <h3 className="font-semibold text-amber-900 mb-2">⚠️ Homepages are different</h3>
+          <p className="text-amber-800">
+            Author signals are not evaluated for homepages — they represent your organisation, not an individual author.
+            This metric only applies to blog posts, guides, and other editorial content.
+          </p>
+        </section>
+      </div>
+    ),
+  },
+
+  'content-recency': {
+    id: 'content-recency',
+    title: 'Content Freshness: Why AI Prefers Up-to-Date Pages',
+    readTime: '2 min read',
+    content: (
+      <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-2">AI cares about "when" as much as "what"</h3>
+          <p>
+            AI systems answering user questions want to give accurate, current information. A page about
+            "best AI tools in 2021" published three years ago is likely outdated. AI systems use
+            <strong> publication and modification dates</strong> as a quality filter — fresh content gets
+            preferred for most topics.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-3">How freshness is scored</h3>
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">Last updated</th>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">Score</th>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">AI treatment</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr><td className="px-3 py-2">Within 30 days</td><td className="px-3 py-2 text-emerald-600 font-medium">10/10</td><td className="px-3 py-2">Actively preferred for current topics</td></tr>
+                <tr><td className="px-3 py-2">1–3 months</td><td className="px-3 py-2 text-emerald-600 font-medium">8.5/10</td><td className="px-3 py-2">Still current for most topics</td></tr>
+                <tr><td className="px-3 py-2">3–6 months</td><td className="px-3 py-2 text-amber-600 font-medium">7/10</td><td className="px-3 py-2">Acceptable for evergreen topics</td></tr>
+                <tr><td className="px-3 py-2">6–12 months</td><td className="px-3 py-2 text-amber-600 font-medium">5/10</td><td className="px-3 py-2">May be deprioritised for fast-moving fields</td></tr>
+                <tr><td className="px-3 py-2">1–2 years</td><td className="px-3 py-2 text-red-600 font-medium">3/10</td><td className="px-3 py-2">Likely outdated — AI may skip</td></tr>
+                <tr><td className="px-3 py-2">&gt; 2 years</td><td className="px-3 py-2 text-red-600 font-medium">1/10</td><td className="px-3 py-2">High risk of being ignored</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-2">How to signal freshness to AI</h3>
+          <div className="space-y-2">
+            {[
+              { tip: 'Add <time datetime="2024-03-01"> tags around your publish date', label: 'HTML date tag' },
+              { tip: 'Use the article:published_time and article:modified_time Open Graph meta tags', label: 'Meta tags' },
+              { tip: 'Add datePublished and dateModified to your Article JSON-LD structured data', label: 'Structured data' },
+              { tip: 'Review and update old articles — even minor updates reset the "modified" date', label: 'Content maintenance' },
+            ].map(({ tip, label }, i) => (
+              <div key={i} className="flex gap-3">
+                <span className="flex-shrink-0 px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs font-semibold rounded">{label}</span>
+                <p className="text-slate-700">{tip}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h3 className="font-semibold text-blue-900 mb-2">💡 No date found?</h3>
+          <p className="text-blue-800">
+            If we couldn't detect a date on your page, AI crawlers can't either. Adding a visible
+            "Published: March 2024" line with a proper HTML <code className="bg-blue-100 px-1 rounded">time</code> tag
+            is one of the quickest improvements you can make.
+          </p>
         </section>
       </div>
     ),
