@@ -77,23 +77,46 @@ export const contentMetrics: ContentMetric[] = [
     weight: 0.1,
     calculate: (report) => {
       try {
-        const statsData = report.aiPromptResults?.stats?.result;
-        if (!statsData) return 1;
+        const statsObj = report.aiPromptResults?.stats;
+        if (!statsObj) return 1;
 
-        const parsed =
-          typeof statsData === "string" ? JSON.parse(statsData) : statsData;
-        const statistics = Array.isArray(parsed)
-          ? parsed
-          : parsed.statistics || [];
-        const count = statistics.length;
+        // ── Three-tier visibility scoring ──────────────────────────────────
+        // effectiveCount: full items count 1.0, low-visibility count 0.25, invisible 0.0
+        // visibilityMultiplier: penalty when a high proportion is JS-only (invisible)
+        //
+        // Example: 3 full + 4 low + 5 invisible
+        //   effectiveCount = 3 + (4×0.25) + 0 = 4.0
+        //   invisibleRatio = 5/12 → multiplier = max(0.5, 1 - 0.42×0.5) = 0.79
+        //   final score ≈ scoreByCount(4.0) × 0.79
+        const breakdown = statsObj.visibilityBreakdown;
+        let effectiveCount: number;
+        let visibilityMultiplier: number;
 
-        if (count === 0) return 1;
-        if (count === 1) return 5;
-        if (count === 2) return 6.5;
-        if (count === 3) return 8;
-        if (count <= 10) return 8 + (count - 3) * 0.2;
-        if (count <= 20) return 9.4 + (count - 10) * 0.04;
-        return Math.min(10, 9.8 + (count - 20) * 0.01);
+        if (breakdown) {
+          effectiveCount       = breakdown.effectiveCount       ?? breakdown.full ?? 0;
+          visibilityMultiplier = breakdown.visibilityMultiplier ?? 1;
+        } else {
+          // Legacy data — fall back to cleanedCount (full-visibility only)
+          const statsData = statsObj.result;
+          if (!statsData) return 1;
+          const parsed = typeof statsData === "string" ? JSON.parse(statsData) : statsData;
+          const statistics = Array.isArray(parsed) ? parsed : parsed.statistics || [];
+          effectiveCount = statistics.length;
+          visibilityMultiplier = 1;
+        }
+
+        const scoreByCount = (n: number): number => {
+          if (n <= 0)    return 1;
+          if (n < 1)     return 1 + n * 4;       // partial credit for 0.25 items
+          if (n === 1)   return 5;
+          if (n <= 2)    return 5 + (n - 1) * 1.5;
+          if (n <= 3)    return 6.5 + (n - 2) * 1.5;
+          if (n <= 10)   return 8 + (n - 3) * 0.2;
+          if (n <= 20)   return 9.4 + (n - 10) * 0.04;
+          return Math.min(10, 9.8 + (n - 20) * 0.01);
+        };
+
+        return Math.max(1, Math.min(10, scoreByCount(effectiveCount) * visibilityMultiplier));
       } catch (e) {
         console.error("Error calculating statistics score:", e);
         return 1;
@@ -106,21 +129,39 @@ export const contentMetrics: ContentMetric[] = [
     weight: 0.1,
     calculate: (report) => {
       try {
-        const quotesData = report.aiPromptResults?.quotes?.result;
-        if (!quotesData) return 1;
+        const quotesObj = report.aiPromptResults?.quotes;
+        if (!quotesObj) return 1;
 
-        const parsed =
-          typeof quotesData === "string" ? JSON.parse(quotesData) : quotesData;
-        const quotes = Array.isArray(parsed) ? parsed : parsed.quotes || [];
-        const count = quotes.length;
+        // ── Three-tier visibility scoring (same model as Statistics) ───────
+        const breakdown = quotesObj.visibilityBreakdown;
+        let effectiveCount: number;
+        let visibilityMultiplier: number;
 
-        if (count === 0) return 1;
-        if (count === 1) return 5;
-        if (count === 2) return 6.5;
-        if (count === 3) return 8;
-        if (count <= 8) return 8 + (count - 3) * 0.25;
-        if (count <= 15) return 9.25 + (count - 8) * 0.08;
-        return Math.min(10, 9.81 + (count - 15) * 0.02);
+        if (breakdown) {
+          effectiveCount       = breakdown.effectiveCount       ?? breakdown.full ?? 0;
+          visibilityMultiplier = breakdown.visibilityMultiplier ?? 1;
+        } else {
+          // Legacy data
+          const quotesData = quotesObj.result;
+          if (!quotesData) return 1;
+          const parsed = typeof quotesData === "string" ? JSON.parse(quotesData) : quotesData;
+          const quotes = Array.isArray(parsed) ? parsed : parsed.quotes || [];
+          effectiveCount = quotes.length;
+          visibilityMultiplier = 1;
+        }
+
+        const scoreByCount = (n: number): number => {
+          if (n <= 0)    return 1;
+          if (n < 1)     return 1 + n * 4;
+          if (n === 1)   return 5;
+          if (n <= 2)    return 5 + (n - 1) * 1.5;
+          if (n <= 3)    return 6.5 + (n - 2) * 1.5;
+          if (n <= 8)    return 8 + (n - 3) * 0.25;
+          if (n <= 15)   return 9.25 + (n - 8) * 0.08;
+          return Math.min(10, 9.81 + (n - 15) * 0.02);
+        };
+
+        return Math.max(1, Math.min(10, scoreByCount(effectiveCount) * visibilityMultiplier));
       } catch (e) {
         console.error("Error calculating quotes score:", e);
         return 1;

@@ -2120,48 +2120,113 @@ async function processAnalysisJob(jobId: string) {
     const quotesStatsTask = async () => {
       const start = Date.now();
       let deterministicResults: Record<string, any> = {};
-      
-      console.log("Extracting quotes and statistics from raw HTML...");
-      const sanitizedRawHtml = await sanitizeRawHtmlForExtraction(pageHtml);
-      const rawQuotes = await extractQuotesFromHTML(sanitizedRawHtml);
-      const rawStatistics = await extractStatisticsFromHTML(sanitizedRawHtml);
-      console.log(`Found ${rawQuotes.length} quotes and ${rawStatistics.length} stats in raw HTML`);
 
+      // ── Three-tier visibility classification ────────────────────────────────
+      //
+      //  TIER 1 — "full"      : found in trafilatura cleanedHtml (main content body).
+      //                         Camp A AI crawlers (GPTBot, ClaudeBot) WILL see this.
+      //
+      //  TIER 2 — "low"       : found in static raw HTML but NOT in cleanedHtml.
+      //                         In-HTML but outside main content (sidebars, footers,
+      //                         testimonial widgets). Bots that don't strip boilerplate
+      //                         may see it; trafilatura-style extractors won't.
+      //
+      //  TIER 3 — "invisible" : found in browser-rendered HTML but NOT in static HTML.
+      //                         Loaded purely by JavaScript; invisible to ALL static
+      //                         crawlers. Only detected when Playwright is enabled.
+      //
+      // Score impact: full=1.0, low=0.25, invisible=0.0 contribution weight.
+
+      console.log("Extracting quotes and statistics from raw HTML...");
+
+      // Rendered HTML (may equal staticHtml if browser render wasn't used)
+      const sanitizedRenderedHtml = await sanitizeRawHtmlForExtraction(pageHtml);
+      const renderedQuotes = await extractQuotesFromHTML(sanitizedRenderedHtml);
+      const renderedStats  = await extractStatisticsFromHTML(sanitizedRenderedHtml);
+
+      // Static HTML — always the plain HTTP response (used to detect invisible tier)
+      let staticOnlyQuotes: typeof renderedQuotes = [];
+      let staticOnlyStats:  typeof renderedStats  = [];
+      if (renderedWithBrowser) {
+        // Only meaningful when pageHtml ≠ staticHtml
+        const sanitizedStaticHtml = await sanitizeRawHtmlForExtraction(staticHtml);
+        staticOnlyQuotes = await extractQuotesFromHTML(sanitizedStaticHtml);
+        staticOnlyStats  = await extractStatisticsFromHTML(sanitizedStaticHtml);
+      } else {
+        // pageHtml === staticHtml — no separate extraction needed
+        staticOnlyQuotes = renderedQuotes;
+        staticOnlyStats  = renderedStats;
+      }
+
+      const staticQuoteKeys = new Set(staticOnlyQuotes.map(getQuoteKey).filter(k => k));
+      const staticStatKeys  = new Set(staticOnlyStats.map(getStatKey).filter(k => k));
+
+      // Invisible = in browser-rendered HTML but absent from static HTML
+      const invisibleQuotes = renderedWithBrowser
+        ? renderedQuotes.filter(q => { const k = getQuoteKey(q); return k && !staticQuoteKeys.has(k); })
+        : [];
+      const invisibleStats = renderedWithBrowser
+        ? renderedStats.filter(s => { const k = getStatKey(s); return k && !staticStatKeys.has(k); })
+        : [];
+
+      console.log(`Found ${renderedQuotes.length} rendered quotes (${invisibleQuotes.length} invisible), ${renderedStats.length} rendered stats (${invisibleStats.length} invisible)`);
+
+      // Cleaned HTML (trafilatura main content)
       let cleanedQuotes: Array<{ text: string; context: string; attribution?: string }> = [];
       let cleanedStatistics: Array<{ statistic: string; context: string; type: string }> = [];
-      
       if (cleanedHtml) {
-        console.log("Extracting quotes and statistics from cleaned HTML...");
-        cleanedQuotes = await extractQuotesFromHTML(cleanedHtml);
+        cleanedQuotes     = await extractQuotesFromHTML(cleanedHtml);
         cleanedStatistics = await extractStatisticsFromHTML(cleanedHtml);
-        console.log(`Found ${cleanedQuotes.length} quotes and ${cleanedStatistics.length} stats in cleaned HTML`);
+        console.log(`Found ${cleanedQuotes.length} quotes and ${cleanedStatistics.length} stats in cleaned HTML (trafilatura)`);
       }
 
       const cleanedQuoteKeys = new Set(cleanedQuotes.map(getQuoteKey).filter(k => k));
-      const cleanedStatKeys = new Set(cleanedStatistics.map(getStatKey).filter(k => k));
-      
-      const rawOnlyQuotes = rawQuotes.filter(q => {
-        const key = getQuoteKey(q);
-        return key && !cleanedQuoteKeys.has(key);
-      });
-      const rawOnlyStats = rawStatistics.filter(s => {
-        const key = getStatKey(s);
-        return key && !cleanedStatKeys.has(key);
-      });
-      
-      console.log(`Found ${rawOnlyQuotes.length} raw-only quotes and ${rawOnlyStats.length} raw-only stats`);
+      const cleanedStatKeys  = new Set(cleanedStatistics.map(getStatKey).filter(k => k));
+      const invisibleQuoteKeys = new Set(invisibleQuotes.map(getQuoteKey).filter(k => k));
+      const invisibleStatKeys  = new Set(invisibleStats.map(getStatKey).filter(k => k));
 
+      // Low-visibility = in static HTML but not in cleanedHtml and not invisible
+      const lowQuotes = staticOnlyQuotes.filter(q => {
+        const k = getQuoteKey(q);
+        return k && !cleanedQuoteKeys.has(k) && !invisibleQuoteKeys.has(k);
+      });
+      const lowStats = staticOnlyStats.filter(s => {
+        const k = getStatKey(s);
+        return k && !cleanedStatKeys.has(k) && !invisibleStatKeys.has(k);
+      });
+
+      console.log(`Visibility: quotes — ${cleanedQuotes.length} full / ${lowQuotes.length} low / ${invisibleQuotes.length} invisible`);
+      console.log(`Visibility: stats  — ${cleanedStatistics.length} full / ${lowStats.length} low / ${invisibleStats.length} invisible`);
+
+      // Build unified lists with three-tier visibleToAI flag
       const allQuotesWithVisibility = [
-        ...cleanedQuotes.map(q => ({ ...q, visibleToAI: true })),
-        ...rawOnlyQuotes.map(q => ({ ...q, visibleToAI: false })),
+        ...cleanedQuotes.map(q     => ({ ...q, visibleToAI: 'full'      as const })),
+        ...lowQuotes.map(q         => ({ ...q, visibleToAI: 'low'       as const })),
+        ...invisibleQuotes.map(q   => ({ ...q, visibleToAI: 'invisible' as const })),
       ];
-      
       const allStatsWithVisibility = [
-        ...cleanedStatistics.map(s => ({ ...s, visibleToAI: true })),
-        ...rawOnlyStats.map(s => ({ ...s, visibleToAI: false })),
+        ...cleanedStatistics.map(s => ({ ...s, visibleToAI: 'full'      as const })),
+        ...lowStats.map(s          => ({ ...s, visibleToAI: 'low'       as const })),
+        ...invisibleStats.map(s    => ({ ...s, visibleToAI: 'invisible' as const })),
       ];
 
-      if (cleanedQuotes.length > 0 || rawQuotes.length > 0) {
+      // effectiveCount drives scoring: full counts 1.0, low counts 0.25, invisible 0.0
+      const quotesEffective  = cleanedQuotes.length + lowQuotes.length * 0.25;
+      const statsEffective   = cleanedStatistics.length + lowStats.length * 0.25;
+
+      // visibilityMultiplier: penalises scores when a high proportion is invisible (JS-only)
+      // Invisible items represent a genuine AI-readiness failure — content that NO static
+      // crawler can see. Low-visibility items are deprioritised but accessible.
+      const quoteTotal = cleanedQuotes.length + lowQuotes.length + invisibleQuotes.length;
+      const statTotal  = cleanedStatistics.length + lowStats.length + invisibleStats.length;
+
+      const quotesInvisibleRatio = quoteTotal > 0 ? invisibleQuotes.length / quoteTotal : 0;
+      const statsInvisibleRatio  = statTotal  > 0 ? invisibleStats.length  / statTotal  : 0;
+      // Penalty: up to 50% reduction when all items are invisible
+      const quotesVisibilityMultiplier = Math.max(0.5, 1 - quotesInvisibleRatio * 0.5);
+      const statsVisibilityMultiplier  = Math.max(0.5, 1 - statsInvisibleRatio  * 0.5);
+
+      if (cleanedQuotes.length > 0 || renderedQuotes.length > 0) {
         deterministicResults["quotes"] = {
           id: "deterministic_quotes",
           name: "quotes",
@@ -2170,14 +2235,20 @@ async function processAnalysisJob(jobId: string) {
           allItems: JSON.stringify(allQuotesWithVisibility, null, 2),
           timestamp: new Date().toISOString(),
           provider: "deterministic",
-          rawCount: rawQuotes.length,
+          rawCount: renderedQuotes.length,
           cleanedCount: cleanedQuotes.length,
-          missedCount: rawOnlyQuotes.length,
+          missedCount: lowQuotes.length + invisibleQuotes.length,
+          visibilityBreakdown: {
+            full: cleanedQuotes.length,
+            low: lowQuotes.length,
+            invisible: invisibleQuotes.length,
+            effectiveCount: quotesEffective,
+            visibilityMultiplier: quotesVisibilityMultiplier,
+          },
         };
-        console.log(`Extracted ${cleanedQuotes.length} visible quotes, ${rawOnlyQuotes.length} raw-only quotes`);
       }
 
-      if (cleanedStatistics.length > 0 || rawStatistics.length > 0) {
+      if (cleanedStatistics.length > 0 || renderedStats.length > 0) {
         deterministicResults["stats"] = {
           id: "deterministic_stats",
           name: "stats",
@@ -2186,11 +2257,17 @@ async function processAnalysisJob(jobId: string) {
           allItems: JSON.stringify(allStatsWithVisibility, null, 2),
           timestamp: new Date().toISOString(),
           provider: "deterministic",
-          rawCount: rawStatistics.length,
+          rawCount: renderedStats.length,
           cleanedCount: cleanedStatistics.length,
-          missedCount: rawOnlyStats.length,
+          missedCount: lowStats.length + invisibleStats.length,
+          visibilityBreakdown: {
+            full: cleanedStatistics.length,
+            low: lowStats.length,
+            invisible: invisibleStats.length,
+            effectiveCount: statsEffective,
+            visibilityMultiplier: statsVisibilityMultiplier,
+          },
         };
-        console.log(`Extracted ${cleanedStatistics.length} visible statistics, ${rawOnlyStats.length} raw-only statistics`);
       }
       
       stages["Quotes & Stats Extraction"] = Date.now() - start;

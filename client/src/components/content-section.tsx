@@ -364,7 +364,8 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                 } else {
                   statisticsList = parseStatistics(statsObj?.result);
                 }
-                count = statsObj?.cleanedCount ?? statisticsList.filter((s: any) => s.visibleToAI !== false).length;
+                const bd = statsObj?.visibilityBreakdown;
+                count = bd?.full ?? statsObj?.cleanedCount ?? statisticsList.filter((s: any) => s.visibleToAI === 'full' || s.visibleToAI === true).length;
                 rawCount = statsObj?.rawCount ?? null;
                 missedCount = statsObj?.missedCount ?? null;
               } else if (metric.name === "Quotes") {
@@ -375,16 +376,30 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                 } else {
                   quotesList = parseQuotes(quotesObj?.result);
                 }
-                count = quotesObj?.cleanedCount ?? quotesList.filter((q: any) => q.visibleToAI !== false).length;
+                const bd = quotesObj?.visibilityBreakdown;
+                count = bd?.full ?? quotesObj?.cleanedCount ?? quotesList.filter((q: any) => q.visibleToAI === 'full' || q.visibleToAI === true).length;
                 rawCount = quotesObj?.rawCount ?? null;
                 missedCount = quotesObj?.missedCount ?? null;
               }
 
-              const hiddenCount = metric.name === "Statistics" 
-                ? statisticsList.filter((s: any) => s.visibleToAI === false).length
+              // Three-tier visibility counts
+              const lowCount = metric.name === "Statistics"
+                ? statisticsList.filter((s: any) => s.visibleToAI === 'low').length
                 : metric.name === "Quotes"
-                ? quotesList.filter((q: any) => q.visibleToAI === false).length
+                ? quotesList.filter((q: any) => q.visibleToAI === 'low').length
                 : 0;
+              const invisibleCount = metric.name === "Statistics"
+                ? statisticsList.filter((s: any) => s.visibleToAI === 'invisible').length
+                : metric.name === "Quotes"
+                ? quotesList.filter((q: any) => q.visibleToAI === 'invisible').length
+                : 0;
+              // Legacy support: items with visibleToAI === false map to "low"
+              const hiddenCount = lowCount + invisibleCount
+                + (metric.name === "Statistics"
+                  ? statisticsList.filter((s: any) => s.visibleToAI === false).length
+                  : metric.name === "Quotes"
+                  ? quotesList.filter((q: any) => q.visibleToAI === false).length
+                  : 0);
 
               const feedback = isExcluded
                 ? null
@@ -466,10 +481,12 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
 
                             {metric.name === "Statistics" &&
                               statisticsList.length > 0 && (() => {
-                                const sortedStats = [...statisticsList].sort((a, b) => 
-                                  (a.visibleToAI === false ? 1 : 0) - (b.visibleToAI === false ? 1 : 0)
-                                );
-                                const hiddenCount = sortedStats.filter(s => s.visibleToAI === false).length;
+                                // Sort: full → low → invisible
+                                const tierOrder = (v: any) => v === 'invisible' ? 3 : v === 'low' ? 2 : v === false ? 2 : 1;
+                                const sortedStats = [...statisticsList].sort((a, b) => tierOrder(a.visibleToAI) - tierOrder(b.visibleToAI));
+                                const fullCount = sortedStats.filter(s => s.visibleToAI === 'full' || s.visibleToAI === true).length;
+                                const lowCnt    = sortedStats.filter(s => s.visibleToAI === 'low' || s.visibleToAI === false).length;
+                                const invCnt    = sortedStats.filter(s => s.visibleToAI === 'invisible').length;
                                 const displayLimit = expandedStats ? sortedStats.length : 8;
                                 const hasMore = sortedStats.length > 8;
                                 return (
@@ -479,7 +496,9 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     className="w-full flex items-center justify-between mb-2 hover:bg-slate-50 rounded p-1 -m-1 transition-colors"
                                   >
                                     <p className="text-sm font-medium text-slate-700">
-                                      Found {sortedStats.length} Statistics: {sortedStats.length - hiddenCount} visible{hiddenCount > 0 && `, ${hiddenCount} likely hidden from AI`}
+                                      Found {sortedStats.length} Statistics: {fullCount} visible
+                                      {lowCnt > 0 && <span className="text-amber-600">, {lowCnt} outside main content</span>}
+                                      {invCnt > 0 && <span className="text-red-600">, {invCnt} invisible to AI</span>}
                                     </p>
                                     {statsCollapsed ? (
                                       <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
@@ -492,18 +511,18 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     {sortedStats.slice(0, displayLimit).map((stat, idx) => {
                                       const statText = getStatisticText(stat);
                                       const contextText = stat.context || "";
-                                      const isNotVisible = stat.visibleToAI === false;
+                                      const tier = stat.visibleToAI;
                                       return (
-                                        <li
-                                          key={idx}
-                                          className="text-sm text-slate-700"
-                                        >
-                                          <span>
-                                            {contextText || statText}
-                                          </span>
-                                          {isNotVisible && (
-                                            <span className="ml-2 text-xs font-medium text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">
-                                              Hidden
+                                        <li key={idx} className="text-sm text-slate-700">
+                                          <span>{contextText || statText}</span>
+                                          {(tier === 'low' || tier === false) && (
+                                            <span className="ml-2 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                              Outside main content
+                                            </span>
+                                          )}
+                                          {tier === 'invisible' && (
+                                            <span className="ml-2 text-xs font-medium text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                              Invisible to AI
                                             </span>
                                           )}
                                         </li>
@@ -516,15 +535,9 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                           className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1 mt-1"
                                         >
                                           {expandedStats ? (
-                                            <>
-                                              <ChevronUp className="w-4 h-4" />
-                                              Show less
-                                            </>
+                                            <><ChevronUp className="w-4 h-4" />Show less</>
                                           ) : (
-                                            <>
-                                              <ChevronDown className="w-4 h-4" />
-                                              Show all {sortedStats.length} statistics
-                                            </>
+                                            <><ChevronDown className="w-4 h-4" />Show all {sortedStats.length} statistics</>
                                           )}
                                         </button>
                                       </li>
@@ -536,10 +549,11 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                               })()}
 
                             {metric.name === "Quotes" && quotesList.length > 0 && (() => {
-                              const sortedQuotes = [...quotesList].sort((a, b) => 
-                                (a.visibleToAI === false ? 1 : 0) - (b.visibleToAI === false ? 1 : 0)
-                              );
-                              const hiddenCount = sortedQuotes.filter(q => q.visibleToAI === false).length;
+                              const tierOrder = (v: any) => v === 'invisible' ? 3 : v === 'low' ? 2 : v === false ? 2 : 1;
+                              const sortedQuotes = [...quotesList].sort((a, b) => tierOrder(a.visibleToAI) - tierOrder(b.visibleToAI));
+                              const fullCnt = sortedQuotes.filter(q => q.visibleToAI === 'full' || q.visibleToAI === true).length;
+                              const lowCnt  = sortedQuotes.filter(q => q.visibleToAI === 'low' || q.visibleToAI === false).length;
+                              const invCnt  = sortedQuotes.filter(q => q.visibleToAI === 'invisible').length;
                               const displayLimit = expandedQuotes ? sortedQuotes.length : 5;
                               const hasMore = sortedQuotes.length > 5;
                               return (
@@ -549,7 +563,9 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                   className="w-full flex items-center justify-between mb-2 hover:bg-slate-50 rounded p-1 -m-1 transition-colors"
                                 >
                                   <p className="text-sm font-medium text-slate-700">
-                                    Found {sortedQuotes.length} Quotes: {sortedQuotes.length - hiddenCount} visible{hiddenCount > 0 && `, ${hiddenCount} likely hidden from AI`}
+                                    Found {sortedQuotes.length} Quotes: {fullCnt} visible
+                                    {lowCnt > 0 && <span className="text-amber-600">, {lowCnt} outside main content</span>}
+                                    {invCnt > 0 && <span className="text-red-600">, {invCnt} invisible to AI</span>}
                                   </p>
                                   {quotesCollapsed ? (
                                     <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
@@ -562,24 +578,23 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                   {sortedQuotes.slice(0, displayLimit).map((quote, idx) => {
                                     const quoteText = getQuoteText(quote);
                                     const author = getQuoteAuthor(quote);
-                                    const isNotVisible = quote.visibleToAI === false;
+                                    const tier = quote.visibleToAI;
                                     return quoteText ? (
-                                      <li
-                                        key={idx}
-                                        className="text-sm text-slate-700"
-                                      >
+                                      <li key={idx} className="text-sm text-slate-700">
                                         <span className="italic">
-                                          "{quoteText.substring(0, 100)}
-                                          {quoteText.length > 100 ? "..." : ""}"
+                                          "{quoteText.substring(0, 100)}{quoteText.length > 100 ? "..." : ""}"
                                         </span>
                                         {author && (
-                                          <span className="text-slate-500 ml-1">
-                                            — {author}
+                                          <span className="text-slate-500 ml-1">— {author}</span>
+                                        )}
+                                        {(tier === 'low' || tier === false) && (
+                                          <span className="ml-2 not-italic text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                            Outside main content
                                           </span>
                                         )}
-                                        {isNotVisible && (
-                                          <span className="ml-2 not-italic text-xs font-medium text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">
-                                            Hidden
+                                        {tier === 'invisible' && (
+                                          <span className="ml-2 not-italic text-xs font-medium text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                            Invisible to AI
                                           </span>
                                         )}
                                       </li>
