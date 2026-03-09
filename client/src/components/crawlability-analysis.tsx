@@ -7,6 +7,7 @@ import {
   getSimplifiedAnalysis, 
   type DetectedSchema
 } from "@/lib/schema-utils";
+import { useHelpPanel } from "@/components/ui/help-panel";
 
 interface AnalysisResult {
   status: 'Pass' | 'Warn' | 'Fail';
@@ -91,6 +92,7 @@ function SimplifiedSchemaSection({
   pageType: string;
 }) {
   const { healthCheck, gapCheck, heroEntity } = getSimplifiedAnalysis(detectedSchemas, pageType);
+  const { openHelp } = useHelpPanel();
   
   const supportiveSchemas = detectedSchemas
     .filter(s => s.type && SUPPORTIVE_SCHEMA_TYPES.includes(s.type) && s.type !== heroEntity?.type)
@@ -124,7 +126,7 @@ function SimplifiedSchemaSection({
           {healthCheck.statusText}
           {!healthCheck.isValid && (
             <span>
-              {' '}<a href="/help/schema-markup-guide" className="text-primary font-medium hover:underline">Learn more</a>
+              {' '}<button onClick={() => openHelp('structured-data')} className="text-primary font-medium hover:underline">Learn more</button>
             </span>
           )}
         </p>

@@ -9,6 +9,7 @@ import {
   ContentScoreResult,
 } from "@/lib/scoring";
 import { parseStatistics, parseQuotes, getStatisticText, getQuoteText, getQuoteAuthor } from "@/lib/parsing";
+import { useHelpPanel } from "@/components/ui/help-panel";
 
 interface ContentSectionProps {
   report: any;
@@ -287,6 +288,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const [expandedStats, setExpandedStats] = useState(false);
   const [statsCollapsed, setStatsCollapsed] = useState(true);
   const [quotesCollapsed, setQuotesCollapsed] = useState(true);
+  const { openHelp } = useHelpPanel();
   
   return (
     <Card id="content-section" className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden scroll-mt-20">
@@ -467,14 +469,22 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                               <p className="text-xs sm:text-sm text-slate-700">
                                 {feedback.message} {feedback.impact}
                                 {hiddenCount > 0 && (
-                                  <a 
-                                    href="https://genready.ai/hidden-content" 
-                                    target="_blank" 
-                                    rel="noopener noreferrer"
-                                    className="ml-1 text-blue-600 hover:text-blue-800 underline"
+                                  <button
+                                    onClick={() => openHelp(
+                                      invisibleCount > 0 ? 'javascript-rendering' : 'quotes-and-stats'
+                                    )}
+                                    className="ml-1 text-blue-600 hover:text-blue-800 underline text-xs sm:text-sm"
                                   >
                                     Learn more
-                                  </a>
+                                  </button>
+                                )}
+                                {hiddenCount === 0 && (metric.name === 'Quotes' || metric.name === 'Statistics') && (
+                                  <button
+                                    onClick={() => openHelp('quotes-and-stats')}
+                                    className="ml-1 text-blue-500 hover:text-blue-700 text-xs"
+                                  >
+                                    Why this matters
+                                  </button>
                                 )}
                               </p>
                             </div>
@@ -495,10 +505,18 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     onClick={() => setStatsCollapsed(!statsCollapsed)}
                                     className="w-full flex items-center justify-between mb-2 hover:bg-slate-50 rounded p-1 -m-1 transition-colors"
                                   >
-                                    <p className="text-sm font-medium text-slate-700">
+                                    <p className="text-sm font-medium text-slate-700 flex items-center flex-wrap gap-x-1">
                                       Found {sortedStats.length} Statistics: {fullCount} visible
                                       {lowCnt > 0 && <span className="text-amber-600">, {lowCnt} outside main content</span>}
                                       {invCnt > 0 && <span className="text-red-600">, {invCnt} invisible to AI</span>}
+                                      {(lowCnt > 0 || invCnt > 0) && (
+                                        <button
+                                          onClick={(e) => { e.stopPropagation(); openHelp(invCnt > 0 ? 'javascript-rendering' : 'content-visibility'); }}
+                                          className="text-xs text-blue-500 hover:text-blue-700 underline font-normal"
+                                        >
+                                          Why?
+                                        </button>
+                                      )}
                                     </p>
                                     {statsCollapsed ? (
                                       <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />
@@ -562,10 +580,18 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                   onClick={() => setQuotesCollapsed(!quotesCollapsed)}
                                   className="w-full flex items-center justify-between mb-2 hover:bg-slate-50 rounded p-1 -m-1 transition-colors"
                                 >
-                                  <p className="text-sm font-medium text-slate-700">
+                                  <p className="text-sm font-medium text-slate-700 flex items-center flex-wrap gap-x-1">
                                     Found {sortedQuotes.length} Quotes: {fullCnt} visible
                                     {lowCnt > 0 && <span className="text-amber-600">, {lowCnt} outside main content</span>}
                                     {invCnt > 0 && <span className="text-red-600">, {invCnt} invisible to AI</span>}
+                                    {(lowCnt > 0 || invCnt > 0) && (
+                                      <button
+                                        onClick={(e) => { e.stopPropagation(); openHelp(invCnt > 0 ? 'javascript-rendering' : 'quotes-and-stats'); }}
+                                        className="text-xs text-blue-500 hover:text-blue-700 underline font-normal"
+                                      >
+                                        Why?
+                                      </button>
+                                    )}
                                   </p>
                                   {quotesCollapsed ? (
                                     <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0" />

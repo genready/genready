@@ -22,6 +22,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useDebugTiming } from "@/hooks/use-debug-timing";
 import { ScoreHistoryChart } from "@/components/score-history-chart";
+import { HelpPanelProvider } from "@/components/ui/help-panel";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -198,6 +199,7 @@ export default function Report() {
   };
 
   return (
+    <HelpPanelProvider>
     <div className="flex min-h-screen bg-slate-50">
       {isComplete && (
         <AnalysisSidebar
@@ -681,5 +683,6 @@ export default function Report() {
         </main>
       </div>
     </div>
+    </HelpPanelProvider>
   );
 }
