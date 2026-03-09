@@ -240,17 +240,26 @@ export async function extractReadableContent(
 
   if (trafilaturaResult.success) {
     const r = trafilaturaResult.result;
-    let textWithMeta = r.text;
-    // Prepend metadata as structured text (same format as before for downstream compatibility)
-    let metaPrefix = '';
-    if (r.title)         metaPrefix += `# ${r.title}\n\n`;
-    if (r.author)        metaPrefix += `By: ${r.author}\n\n`;
-    if (r.publishedDate) metaPrefix += `Published: ${r.publishedDate}\n\n`;
-    if (metaPrefix)      textWithMeta = metaPrefix + textWithMeta;
+
+    // Build structured HTML with metadata prepended as semantic elements.
+    // trafilatura now returns properly formatted HTML (h1/h2/ul/p/table),
+    // which flows through Turndown to produce the same structured markdown
+    // output that Readability used to generate.
+    let structuredHtml = '';
+    if (r.title)         structuredHtml += `<h1>${r.title}</h1>\n`;
+    if (r.author)        structuredHtml += `<p class="byline">By: ${r.author}</p>\n`;
+    if (r.publishedDate) structuredHtml += `<p class="published-date">Published: ${r.publishedDate}</p>\n`;
+    structuredHtml += (r.html || '');
+
+    // Derive plain text from structured HTML for word counting + AI analysis
+    const plainText = structuredHtml
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
     return {
-      text: cleanTextContent(textWithMeta),
-      cleanedHtml: r.html || null,
+      text: cleanTextContent(plainText),
+      cleanedHtml: structuredHtml || null,
       author: r.author,
       publishedDate: r.publishedDate,
       lastUpdatedDate: r.lastUpdatedDate,

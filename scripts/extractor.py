@@ -56,23 +56,13 @@ app = FastAPI(title="GenReady Extractor", lifespan=lifespan)
 # ── Helpers ────────────────────────────────────────────────────────────────
 
 def html_to_text(html_str: str) -> str:
-    """Strip HTML tags to plain text for word counting."""
+    """Strip HTML tags to plain text (for word counting and AI prompt)."""
     text = re.sub(r"<[^>]+>", " ", html_str or "")
     return re.sub(r"\s+", " ", text).strip()
 
 
 def count_words(text: str) -> int:
     return len([w for w in (text or "").split() if len(w) > 1])
-
-
-def text_to_html(text: str) -> str:
-    """Wrap plain text paragraphs in <p> tags for downstream HTML processing."""
-    if not text:
-        return ""
-    paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
-    if not paragraphs:
-        paragraphs = [text.strip()]
-    return "\n".join(f"<p>{p}</p>" for p in paragraphs)
 
 
 def extract_metadata(html: str, url: str) -> dict:
@@ -104,14 +94,7 @@ def extract(req: ExtractRequest):
         raise HTTPException(status_code=400, detail="html is required")
 
     method = "trafilatura"
-
-    # ── Primary extraction: favor_recall to match AI indexing bot behavior ──
-    # favor_recall=True: gets MORE content (matches what AI bots want to index)
-    # include_tables=True: tables contain data AI bots care about (pricing, comparisons)
-    # no_fallback=False: use trafilatura's internal fallback for edge cases
-    # deduplicate=True: remove repeated boilerplate trafilatura accidentally captures
-    extracted_text = trafilatura.extract(
-        req.html,
+    extract_kwargs = dict(
         url=req.url or None,
         favor_recall=True,
         include_tables=True,
@@ -120,21 +103,24 @@ def extract(req: ExtractRequest):
         deduplicate=True,
     )
 
-    # ── Internal fallback: if primary returned nothing, try with no dedup ──
-    if not extracted_text or count_words(extracted_text) < 20:
-        method = "trafilatura-fallback"
-        extracted_text = trafilatura.extract(
-            req.html,
-            url=req.url or None,
-            favor_recall=True,
-            include_tables=True,
-            include_comments=False,
-            no_fallback=False,
-            deduplicate=False,
-        )
+    # ── Primary: HTML output preserves headings, lists, paragraphs ───────────
+    # This is the key difference vs plain text — structure flows through to
+    # the downstream Turndown markdown conversion, producing formatted output.
+    html_out = trafilatura.extract(req.html, output_format="html", **extract_kwargs)
 
-    text = extracted_text or ""
-    html_out = text_to_html(text)
+    # ── Derive plain text from the structured HTML (for word counting + AI) ──
+    text = html_to_text(html_out) if html_out else ""
+
+    # ── Internal fallback: retry without deduplication if result is thin ─────
+    if not html_out or count_words(text) < 20:
+        method = "trafilatura-fallback"
+        html_out = trafilatura.extract(
+            req.html, output_format="html",
+            **{**extract_kwargs, "deduplicate": False}
+        )
+        text = html_to_text(html_out) if html_out else ""
+
+    html_out = html_out or ""
     word_count = count_words(text)
     meta = extract_metadata(req.html, req.url)
 
