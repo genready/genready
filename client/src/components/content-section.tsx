@@ -530,7 +530,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                       {(lowCnt > 0 || invCnt > 0) && (
                                         <button
                                           onClick={(e) => { e.stopPropagation(); openHelp(invCnt > 0 ? 'javascript-rendering' : 'content-visibility'); }}
-                                          className="text-xs text-blue-500 hover:text-blue-700 underline font-normal"
+                                          className="text-sm text-blue-500 hover:text-blue-700 underline font-normal"
                                         >
                                           Why?
                                         </button>
@@ -605,7 +605,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                     {(lowCnt > 0 || invCnt > 0) && (
                                       <button
                                         onClick={(e) => { e.stopPropagation(); openHelp(invCnt > 0 ? 'javascript-rendering' : 'quotes-and-stats'); }}
-                                        className="text-xs text-blue-500 hover:text-blue-700 underline font-normal"
+                                        className="text-sm text-blue-500 hover:text-blue-700 underline font-normal"
                                       >
                                         Why?
                                       </button>
