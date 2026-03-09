@@ -460,7 +460,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                             {METRIC_HELP_ARTICLE[metric.name] && (
                               <button
                                 onClick={() => openHelp(METRIC_HELP_ARTICLE[metric.name])}
-                                className="flex-shrink-0 text-slate-300 hover:text-blue-500 transition-colors"
+                                className="flex-shrink-0 text-blue-400 hover:text-blue-600 transition-colors"
                                 aria-label={`Learn more about ${metric.name}`}
                                 title={`What is the ${metric.name} score?`}
                               >
@@ -487,7 +487,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                             <div>
                               <p className="text-xs sm:text-sm text-slate-700">
                                 {feedback.message} {feedback.impact}
-                                {hiddenCount > 0 && (
+                                {hiddenCount > 0 ? (
                                   <button
                                     onClick={() => openHelp(
                                       invisibleCount > 0 ? 'javascript-rendering' : 'quotes-and-stats'
@@ -496,15 +496,14 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                                   >
                                     Learn more
                                   </button>
-                                )}
-                                {hiddenCount === 0 && (metric.name === 'Quotes' || metric.name === 'Statistics') && (
+                                ) : METRIC_HELP_ARTICLE[metric.name] ? (
                                   <button
-                                    onClick={() => openHelp('quotes-and-stats')}
-                                    className="ml-1 text-blue-500 hover:text-blue-700 text-xs"
+                                    onClick={() => openHelp(METRIC_HELP_ARTICLE[metric.name])}
+                                    className="ml-1 text-blue-500 hover:text-blue-700 underline text-xs sm:text-sm"
                                   >
-                                    Why this matters
+                                    Learn more
                                   </button>
-                                )}
+                                ) : null}
                               </p>
                             </div>
 
