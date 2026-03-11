@@ -1766,20 +1766,10 @@ async function processAnalysisJob(jobId: string) {
     })();
 
     // Pre-check to decide whether to spend resources on a headless browser render.
-    // Uses staticReadabilityWordCount (main content from Readability) to decide,
-    // NOT rawStaticWordCount (which includes nav/footer/sidebar and overcounts).
-    const quickJsCheck = (() => {
-      if (!hasSPAMarkers) return false;
-      // 500+ Readability words from static HTML = SSR is delivering real content
-      if (staticReadabilityWordCount >= 500) return false;
-      // 200-499 Readability words: check for quality paragraphs (real sentences, not UI chrome)
-      if (staticReadabilityWordCount >= 200) {
-        const qualityParagraphs = (staticHtml.match(/<p[^>]*>([^<]{80,})/gi) || []).length;
-        if (qualityParagraphs >= 5) return false;
-      }
-      // Under 200 Readability words or insufficient quality paragraphs — render it
-      return true;
-    })();
+    // If SPA framework markers are detected, always render with Playwright.
+    // SSR sites (e.g. angular.dev, react.dev) can produce 500+ static words via
+    // Trafilatura but still need browser rendering for full content extraction.
+    const quickJsCheck = hasSPAMarkers;
 
     // ── PASS 2: Headless browser fetch (only when JS rendering detected) ──────
     let pageHtml = staticHtml;
@@ -2369,37 +2359,10 @@ async function processAnalysisJob(jobId: string) {
     //       contain 40+ characters of text (real sentences, not nav snippets), SSR
     //       is working and we don't warn. Otherwise we do.
     //     • <200 words   → flag it — a crawler would find almost nothing useful.
-    const isJavascriptRendered = (() => {
-      // ── GATE 1: reuse pre-computed SPA/framework markers ───────────────────
-      if (!hasSPAMarkers) return false;
-
-      // ── GATE 2: evaluate static content quality ─────────────────────────────
-      // Use staticReadabilityWordCount (main content from Readability on static HTML),
-      // NOT rawStaticWordCount which includes nav/footer/sidebar text and overcounts.
-
-      // 500+ Readability words from STATIC HTML = the server is delivering substantial
-      // readable content to plain HTTP crawlers, regardless of the framework used.
-      // NOTE: we use staticReadabilityWordCount (from the original HTTP response) here,
-      // not wordCount (which may reflect browser-rendered content after Playwright).
-      if (staticReadabilityWordCount >= 500) return false;
-
-      // 200–499 static Readability words: present but potentially just navigation / UI chrome.
-      // Count paragraphs whose text content is ≥80 chars — long enough to be a
-      // real prose sentence, not a marketing tagline or UI label.
-      // IMPORTANT: match text AFTER the closing ">" to avoid counting long CSS
-      // class names in attributes as content. Use staticHtml for the paragraph check.
-      if (staticReadabilityWordCount >= 200) {
-        const qualityParagraphs = (staticHtml.match(/<p[^>]*>([^<]{80,})/gi) || []).length;
-        // 5+ quality paragraphs → real SSR article content (blog posts, docs, etc.)
-        if (qualityParagraphs >= 5) return false;
-        // Fewer than 5 full-sentence paragraphs despite 200+ Readability words
-        // means the words came from nav items, short labels, or UI fragments — SPA.
-        return true;
-      }
-
-      // Under 200 Readability words with a framework marker = JS-rendered
-      return true;
-    })();
+    // If SPA framework markers are present, classify as JS-rendered regardless
+    // of static word count. SSR frameworks deliver HTML but the full experience
+    // (and often additional content) requires JS execution.
+    const isJavascriptRendered = hasSPAMarkers;
 
     // Calculate JS visibility gap (what AI bots miss)
     // Uses Readability-extracted word counts (main content only) for a meaningful comparison:
