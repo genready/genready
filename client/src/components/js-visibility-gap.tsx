@@ -172,7 +172,7 @@ export function JsVisibilityGap({ gap }: JsVisibilityGapProps) {
                 <div className="flex items-center gap-2 px-3 py-2 bg-slate-800 border-b border-slate-700">
                   <Code className="w-3.5 h-3.5 text-red-400" />
                   <span className="text-xs font-mono text-red-400">AI Bot — Raw HTML</span>
-                  <span className="ml-auto text-xs font-mono text-slate-500">{gap.staticWordCount} words (total page text)</span>
+                  <span className="ml-auto text-xs font-mono text-slate-500">{gap.staticWordCount} words (main content)</span>
                 </div>
                 <div className="p-3 max-h-32 overflow-hidden relative">
                   <p className="text-xs font-mono text-slate-400 leading-relaxed whitespace-pre-wrap break-all">

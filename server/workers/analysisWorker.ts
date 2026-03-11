@@ -1850,6 +1850,11 @@ async function processAnalysisJob(jobId: string) {
     // Guard against undefined/null extractedText
     const safeExtractedText = extractedText || '';
     const wordCount = safeExtractedText.trim().split(/\s+/).filter(w => w.length > 0).length;
+
+    // Readability word count from rendered HTML (main content only).
+    // When browser-rendered, extractedContent comes from rendered HTML → wordCount is rendered Readability.
+    // When not rendered, fall back to staticReadabilityWordCount.
+    const renderedReadabilityWordCount = renderedWithBrowser ? wordCount : staticReadabilityWordCount;
     // Strip <script> and <style> blocks before body-level heuristics so that
     // inline JS strings like console.error("key doesn't exist!") don't trigger
     // false-positive 404/403 detections.
@@ -2383,18 +2388,19 @@ async function processAnalysisJob(jobId: string) {
     })();
 
     // Calculate JS visibility gap (what AI bots miss)
-    // Uses raw word counts (not Readability) for a fair apples-to-apples comparison:
-    //   staticCount  = raw stripped HTML word count (what a plain HTTP bot reads)
-    //   renderedCount = Playwright innerText word count (what a real browser renders)
+    // Uses Readability-extracted word counts (main content only) for a meaningful comparison:
+    //   staticWordCount   = Readability word count from static HTML (what AI bots extract)
+    //   renderedWordCount = Readability word count from rendered HTML (what browsers see)
+    // This compares main content only, excluding nav/footer/sidebar chrome.
     // When Playwright is disabled, renderedWordCount stays null and we skip the gap display.
     const jsVisibilityGap = (() => {
       if (!isJavascriptRendered) return null;
       if (renderedWordCount === null) {
-        // Playwright not enabled or had an error — show the raw static count so the user
+        // Playwright not enabled or had an error — show the static Readability count so the user
         // knows what bots see, but don't fabricate a rendered count
         const isActuallyDisabled = browserRenderError === 'PLAYWRIGHT_DISABLED';
         return {
-          staticWordCount: rawStaticWordCount,
+          staticWordCount: staticReadabilityWordCount,
           renderedWordCount: null as null,
           missingPercent: null as null,
           severity: 'unknown' as const,
@@ -2404,12 +2410,16 @@ async function processAnalysisJob(jobId: string) {
           playwrightDisabled: isActuallyDisabled,
         };
       }
-      const missingPct = Math.round(Math.max(0, 1 - rawStaticWordCount / renderedWordCount) * 100);
+      const effectiveRendered = renderedReadabilityWordCount;
+      const effectiveStatic = staticReadabilityWordCount;
+      const missingPct = effectiveRendered > 0
+        ? Math.round(Math.max(0, 1 - effectiveStatic / effectiveRendered) * 100)
+        : 0;
       const severity: 'low' | 'medium' | 'critical' =
         missingPct >= 70 ? 'critical' : missingPct >= 30 ? 'medium' : 'low';
       return {
-        staticWordCount: rawStaticWordCount,
-        renderedWordCount,
+        staticWordCount: effectiveStatic,
+        renderedWordCount: effectiveRendered,
         missingPercent: missingPct,
         severity,
         staticSnippet: rawStaticSnippet.slice(0, 300),
