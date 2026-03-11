@@ -1746,6 +1746,11 @@ async function processAnalysisJob(jobId: string) {
 
     // Readability extraction for content quality analysis (separate from bot-view metrics)
     const staticExtracted = await extractReadableContent(staticHtml, report.url);
+    // Static Readability word count — measures main content from static HTML only.
+    // Unlike rawStaticWordCount (which includes nav, footer, sidebar text), this reflects
+    // what Readability considers the "article" content from the plain HTTP response.
+    const staticReadabilityText = (staticExtracted.text || '').trim();
+    const staticReadabilityWordCount = staticReadabilityText.split(/\s+/).filter((w: string) => w.length > 0).length;
 
     // Shared framework-marker detection used by both the pre-check and the final classification
     const hasSPAMarkers = (() => {
@@ -1761,18 +1766,18 @@ async function processAnalysisJob(jobId: string) {
     })();
 
     // Pre-check to decide whether to spend resources on a headless browser render.
-    // Uses the same logic as the final isJavascriptRendered classification to avoid
-    // wasted renders on pages that would later pass the SSR quality gates.
+    // Uses staticReadabilityWordCount (main content from Readability) to decide,
+    // NOT rawStaticWordCount (which includes nav/footer/sidebar and overcounts).
     const quickJsCheck = (() => {
       if (!hasSPAMarkers) return false;
-      // If raw HTML already has substantial text, SSR is working — skip render
-      if (rawStaticWordCount >= 500) return false;
-      // 200-499 words: check for quality paragraphs (real sentences, not UI chrome)
-      if (rawStaticWordCount >= 200) {
+      // 500+ Readability words from static HTML = SSR is delivering real content
+      if (staticReadabilityWordCount >= 500) return false;
+      // 200-499 Readability words: check for quality paragraphs (real sentences, not UI chrome)
+      if (staticReadabilityWordCount >= 200) {
         const qualityParagraphs = (staticHtml.match(/<p[^>]*>([^<]{80,})/gi) || []).length;
         if (qualityParagraphs >= 5) return false;
       }
-      // Under 200 words or insufficient quality paragraphs — render it
+      // Under 200 Readability words or insufficient quality paragraphs — render it
       return true;
     })();
 
@@ -2333,25 +2338,23 @@ async function processAnalysisJob(jobId: string) {
       // ── GATE 1: reuse pre-computed SPA/framework markers ───────────────────
       if (!hasSPAMarkers) return false;
 
-      // ── GATE 2: evaluate content quality ────────────────────────────────────
+      // ── GATE 2: evaluate static content quality ─────────────────────────────
+      // Use staticReadabilityWordCount (main content from Readability on static HTML),
+      // NOT rawStaticWordCount which includes nav/footer/sidebar text and overcounts.
 
-      // If the raw stripped HTML already has substantial visible text (500+ words)
-      // then the server is doing SSR/SSG and real content is in the HTML.
-      // Readability may still fail to parse non-article layouts (dashboards, topic
-      // lists, etc.) and return low counts — we should not flag those as JS-rendered.
-      if (rawStaticWordCount >= 500) return false;
+      // 500+ Readability words from STATIC HTML = the server is delivering substantial
+      // readable content to plain HTTP crawlers, regardless of the framework used.
+      // NOTE: we use staticReadabilityWordCount (from the original HTTP response) here,
+      // not wordCount (which may reflect browser-rendered content after Playwright).
+      if (staticReadabilityWordCount >= 500) return false;
 
-      // 500+ Readability words = the server is delivering substantial readable
-      // content to plain HTTP crawlers, regardless of the framework used.
-      if (wordCount >= 500) return false;
-
-      // 200–499 words: present but potentially just navigation / UI chrome.
+      // 200–499 static Readability words: present but potentially just navigation / UI chrome.
       // Count paragraphs whose text content is ≥80 chars — long enough to be a
       // real prose sentence, not a marketing tagline or UI label.
       // IMPORTANT: match text AFTER the closing ">" to avoid counting long CSS
-      // class names in attributes as content.
-      if (wordCount >= 200) {
-        const qualityParagraphs = (pageHtml.match(/<p[^>]*>([^<]{80,})/gi) || []).length;
+      // class names in attributes as content. Use staticHtml for the paragraph check.
+      if (staticReadabilityWordCount >= 200) {
+        const qualityParagraphs = (staticHtml.match(/<p[^>]*>([^<]{80,})/gi) || []).length;
         // 5+ quality paragraphs → real SSR article content (blog posts, docs, etc.)
         if (qualityParagraphs >= 5) return false;
         // Fewer than 5 full-sentence paragraphs despite 200+ Readability words
