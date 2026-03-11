@@ -167,8 +167,79 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
         timeout: GOTO_TIMEOUT_MS,
       });
 
-      // Extra settle time for lazy-loaded components
-      await page.waitForTimeout(800);
+      // --- Scroll + DOM stabilization (max 10s) ---
+      const scrollStart = Date.now();
+      const SCROLL_STABILIZE_TIMEOUT = 10_000;
+
+      try {
+        await Promise.race([
+          (async () => {
+            // 1. Scroll to bottom incrementally to trigger lazy loading
+            const viewportHeight = await page.evaluate(() => window.innerHeight);
+            const totalHeight = await page.evaluate(() => document.body.scrollHeight);
+            let scrolled = 0;
+            let step = 0;
+
+            while (scrolled < totalHeight) {
+              scrolled += viewportHeight;
+              await page.evaluate((y: number) => window.scrollTo(0, y), scrolled);
+              step++;
+              await page.waitForTimeout(250);
+
+              // Re-check height — page may have grown (infinite scroll)
+              const newHeight = await page.evaluate(() => document.body.scrollHeight);
+              if (newHeight > totalHeight && (Date.now() - scrollStart) < SCROLL_STABILIZE_TIMEOUT - 2000) {
+                // Page grew but we still have time budget — keep going
+              }
+              if (scrolled >= newHeight) break;
+              if (Date.now() - scrollStart > SCROLL_STABILIZE_TIMEOUT - 2000) break; // leave 2s for stabilization
+            }
+
+            console.log(`[browserRenderer] Scrolled ${step} steps (${scrolled}px) for ${url} in ${Date.now() - scrollStart}ms`);
+
+            // 2. Wait for DOM to stabilize (no mutations for 1s)
+            const stabilizeStart = Date.now();
+            await page.evaluate(() => {
+              return new Promise<void>((resolve) => {
+                let timer: any;
+                const observer = new MutationObserver(() => {
+                  clearTimeout(timer);
+                  timer = setTimeout(() => {
+                    observer.disconnect();
+                    resolve();
+                  }, 1000);
+                });
+                observer.observe(document.body, {
+                  childList: true, subtree: true, characterData: true,
+                });
+                timer = setTimeout(() => {
+                  observer.disconnect();
+                  resolve();
+                }, 1000);
+              });
+            });
+            console.log(`[browserRenderer] DOM stabilized in ${Date.now() - stabilizeStart}ms for ${url}`);
+
+            // 3. Scroll back to top
+            await page.evaluate(() => window.scrollTo(0, 0));
+          })(),
+          // Hard cap for the entire scroll+stabilize phase
+          new Promise<void>((_, reject) =>
+            setTimeout(() => reject(new Error('scroll-stabilize-timeout')), SCROLL_STABILIZE_TIMEOUT),
+          ),
+        ]);
+      } catch (e: any) {
+        if (e?.message === 'scroll-stabilize-timeout') {
+          console.warn(`[browserRenderer] Scroll+stabilize hit ${SCROLL_STABILIZE_TIMEOUT}ms cap for ${url}`);
+          // Scroll back to top even on timeout
+          try { await page.evaluate(() => window.scrollTo(0, 0)); } catch {}
+        } else {
+          throw e; // re-throw unexpected errors
+        }
+      }
+
+      console.log(`[browserRenderer] Total scroll+stabilize: ${Date.now() - scrollStart}ms for ${url}`);
+      // --- End scroll + DOM stabilization ---
 
       const html = await page.content();
       const textContent = await page.evaluate(() => document.body?.innerText || '');
