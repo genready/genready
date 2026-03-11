@@ -166,7 +166,7 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
     
     // Helpful content signals
     const contentSignals = {
-      word_count: textContent.split(/\s+/).length,
+      word_count: textContent.split(/\s+/).filter((w: string) => w.length > 0).length,
       paragraphs_count: $('p').length,
       lists_count: $('ul, ol').length,
       table_count: $('table').length,
@@ -468,8 +468,11 @@ function countSyllables(word: string): number {
     'different': 3, 'another': 3, 'together': 3, 'important': 3, 'wonderful': 3,
     'however': 3, 'created': 3, 'following': 3, 'company': 3, 'possible': 3,
     'everything': 3, 'anything': 3, 'everyone': 3, 'becoming': 3,
+    // Three-syllable words often miscounted
+    'beautiful': 3, 'area': 3, 'idea': 3, 'realize': 3, 'create': 2,
+    'interesting': 4, 'family': 3, 'finally': 3,
     // Four or more syllable words
-    'beautiful': 4, 'information': 4, 'technology': 4, 'algorithm': 4,
+    'information': 4, 'technology': 4, 'algorithm': 4,
     'America': 4, 'community': 4, 'especially': 4, 'immediate': 4,
     'education': 4, 'necessary': 4, 'situation': 4, 'operation': 4,
     'experience': 4, 'development': 4, 'environment': 4,
@@ -549,27 +552,59 @@ function countSyllables(word: string): number {
 }
 
 function estimatePassiveVoice(text: string): number {
-  // More comprehensive passive voice detection
+  // Common predicate adjectives that look like passive voice but aren't.
+  // "was excited" is NOT passive; "was excited by the news" IS passive,
+  // but the simple heuristic can't reliably distinguish them, so we
+  // exclude the most common false positives entirely.
+  const predicateAdjectives = new Set([
+    'interested', 'excited', 'bored', 'confused', 'surprised', 'amazed',
+    'pleased', 'disappointed', 'concerned', 'worried', 'tired', 'exhausted',
+    'annoyed', 'frustrated', 'satisfied', 'convinced', 'determined',
+    'frightened', 'terrified', 'embarrassed', 'overwhelmed', 'delighted',
+    'amused', 'relaxed', 'stressed', 'depressed', 'motivated', 'inspired',
+    'educated', 'experienced', 'complicated', 'dedicated', 'related',
+    'married', 'divorced', 'retired', 'dressed', 'undressed', 'located',
+    'situated', 'supposed', 'prepared', 'organized', 'finished', 'done',
+    'gone', 'lost', 'broken', 'closed', 'open', 'opened', 'crowded',
+    'known', 'born', 'grown', 'based', 'limited', 'required', 'involved',
+    'associated', 'committed', 'connected', 'engaged', 'focused',
+    'qualified', 'skilled', 'talented', 'blessed', 'cursed',
+  ]);
+
   const passivePatterns = [
-    /\b(is|are|was|were|being|been|be)\s+\w*ed\b/gi,          // simple past participle
-    /\b(is|are|was|were|being|been|be)\s+\w*en\b/gi,          // irregular past participles
-    /\b(is|are|was|were|being|been|be)\s+(taken|given|written|spoken|broken|chosen|frozen|stolen)/gi,
-    /\b(has|have|had)\s+been\s+\w*ed\b/gi,                    // perfect passive
-    /\b(has|have|had)\s+been\s+\w*en\b/gi,                    // perfect passive irregular
-    /\b(will|would|can|could|may|might|must|should)\s+be\s+\w*ed\b/gi, // modal passive
-    /\b(will|would|can|could|may|might|must|should)\s+be\s+\w*en\b/gi  // modal passive irregular
+    /\b(is|are|was|were|being|been|be)\s+(\w+ed)\b/gi,        // simple past participle
+    /\b(is|are|was|were|being|been|be)\s+(\w+en)\b/gi,        // irregular past participles
+    /\b(is|are|was|were|being|been|be)\s+(taken|given|written|spoken|chosen|frozen|stolen|shown|drawn|thrown|worn|torn|sworn|borne)\b/gi,
+    /\b(has|have|had)\s+been\s+(\w+ed)\b/gi,                  // perfect passive
+    /\b(has|have|had)\s+been\s+(\w+en)\b/gi,                  // perfect passive irregular
+    /\b(will|would|can|could|may|might|must|should)\s+be\s+(\w+ed)\b/gi, // modal passive
+    /\b(will|would|can|could|may|might|must|should)\s+be\s+(\w+en)\b/gi  // modal passive irregular
   ];
-  
-  let totalMatches = 0;
-  passivePatterns.forEach(pattern => {
-    const matches = text.match(pattern) || [];
-    totalMatches += matches.length;
-  });
-  
-  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 3);
+
+  const sentences = text.split(/[.!?\n]+/).filter(s => s.trim().length > 3);
   if (sentences.length === 0) return 0;
-  
-  return Math.min(100, (totalMatches / sentences.length) * 100);
+
+  // Count unique sentences that contain at least one passive construction
+  let passiveSentenceCount = 0;
+  for (const sentence of sentences) {
+    let hasPassive = false;
+    for (const pattern of passivePatterns) {
+      pattern.lastIndex = 0; // reset regex state
+      let match;
+      while ((match = pattern.exec(sentence)) !== null) {
+        // The participle is in the last capture group
+        const participle = match[match.length - 1]?.toLowerCase();
+        if (participle && !predicateAdjectives.has(participle)) {
+          hasPassive = true;
+          break;
+        }
+      }
+      if (hasPassive) break;
+    }
+    if (hasPassive) passiveSentenceCount++;
+  }
+
+  return Math.min(100, (passiveSentenceCount / sentences.length) * 100);
 }
 
 function hasRootDisallow(robotsContent: string): boolean {

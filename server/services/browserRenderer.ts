@@ -22,6 +22,7 @@ let browserInstance: any = null;
 let pageCount = 0;
 let inflightPages = 0;
 let pageQueue: Array<() => void> = [];
+let browserStarting: Promise<any> | null = null;
 
 const MAX_PAGES = parseInt(process.env.PLAYWRIGHT_MAX_PAGES || '2', 10);
 const PAGE_LIMIT = parseInt(process.env.PLAYWRIGHT_PAGE_LIMIT || '100', 10);
@@ -61,21 +62,30 @@ async function getBrowser(): Promise<any> {
 
   if (browserInstance) return browserInstance;
 
-  const { chromium } = await import('playwright-chromium');
-  browserInstance = await chromium.launch({
-    headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-      '--no-zygote',
-      '--single-process',
-    ],
-  });
-  pageCount = 0;
-  console.log('[browserRenderer] Chromium launched');
-  return browserInstance;
+  // Prevent multiple concurrent browser launches (race condition during restart)
+  if (browserStarting) return browserStarting;
+
+  browserStarting = (async () => {
+    try {
+      const { chromium } = await import('playwright-chromium');
+      browserInstance = await chromium.launch({
+        headless: true,
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-gpu',
+        ],
+      });
+      pageCount = 0;
+      console.log('[browserRenderer] Chromium launched');
+      return browserInstance;
+    } finally {
+      browserStarting = null;
+    }
+  })();
+
+  return browserStarting;
 }
 
 async function forceBrowserKill(): Promise<void> {

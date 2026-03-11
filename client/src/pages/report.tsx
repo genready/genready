@@ -10,11 +10,12 @@ import { AIPromptResults } from "@/components/ai-prompt-results";
 import { ContentSection } from "@/components/content-section";
 import { ContentViewTabs } from "@/components/content-view-tabs";
 import { AnalysisSidebar } from "@/components/analysis-sidebar";
+import { JsVisibilityGap } from "@/components/js-visibility-gap";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
-import { AlertTriangle, Eye, EyeOff, TrendingDown } from "lucide-react";
+
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
@@ -45,13 +46,16 @@ export default function Report() {
     setSidebarCollapsed(false);
   }, [isMobile]);
 
+  // Lightweight status polling — only fetches status + finalScores (tiny payload)
   const {
-    data: report,
-    isLoading,
-    refetch,
+    data: statusData,
   } = useQuery({
-    queryKey: ["/api/report", jobId],
-    queryFn: () => getAnalysisReport(jobId!),
+    queryKey: ["/api/report/status", jobId],
+    queryFn: async () => {
+      const res = await fetch(`/api/report/${jobId}/status`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch status");
+      return res.json();
+    },
     enabled: !!jobId,
     refetchInterval: (data) => {
       return data &&
@@ -60,6 +64,20 @@ export default function Report() {
         ? false
         : 3000;
     },
+  });
+
+  // Full report — only fetched once status is terminal (complete/failed)
+  const isTerminal = statusData?.status === "complete" || statusData?.status === "failed";
+  const {
+    data: report,
+    isLoading,
+    refetch,
+  } = useQuery({
+    queryKey: ["/api/report", jobId],
+    queryFn: () => getAnalysisReport(jobId!),
+    enabled: !!jobId && isTerminal,
+    // Don't refetch — we only need the full report once
+    refetchInterval: false,
   });
 
   const scores = useReportScores(report);
@@ -158,12 +176,27 @@ export default function Report() {
     }
   }, [(report as any)?.status, refetch]);
 
-  if (isLoading || !report) {
+  // Show loading while we don't have even status data, or while waiting for full report after completion
+  const currentStatus = (report as any)?.status || statusData?.status;
+  if (!currentStatus || (isTerminal && !report)) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-slate-600">Loading analysis report...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // While analysis is still running, show a progress state
+  if (!isTerminal && !report) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-slate-600">Analyzing {statusData?.url || 'your page'}...</p>
+          <p className="text-slate-400 text-sm mt-1">This usually takes 15–30 seconds</p>
         </div>
       </div>
     );
@@ -348,118 +381,10 @@ export default function Report() {
               </div>
             </div>
 
-            {(report?.deterministicData as any)?.isJavascriptRendered && (() => {
-              const gap = (report?.deterministicData as any)?.jsVisibilityGap;
-              const hasGap = gap && typeof gap.staticWordCount === 'number';
-              const severityConfig = {
-                critical: { border: 'border-red-200', bg: 'bg-red-50', badge: 'bg-red-100 text-red-700 border-red-200', icon: 'text-red-500', label: 'Critical AI Visibility Gap' },
-                medium:   { border: 'border-orange-200', bg: 'bg-orange-50', badge: 'bg-orange-100 text-orange-700 border-orange-200', icon: 'text-orange-500', label: 'Significant AI Visibility Gap' },
-                low:      { border: 'border-amber-200', bg: 'bg-amber-50', badge: 'bg-amber-100 text-amber-700 border-amber-200', icon: 'text-amber-500', label: 'Partial AI Visibility Gap' },
-              };
-              const sev = severityConfig[gap?.severity as keyof typeof severityConfig] ?? severityConfig.medium;
-
-              return (
-                <div className={`mb-6 rounded-xl border ${sev.border} ${sev.bg} overflow-hidden`}>
-                  {/* Header */}
-                  <div className="flex items-start gap-3 px-5 py-4">
-                    <AlertTriangle className={`mt-0.5 h-5 w-5 shrink-0 ${sev.icon}`} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 mb-2">
-                        <span className="font-semibold text-slate-900">JavaScript-rendered page detected</span>
-                        {hasGap && (
-                          <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border ${sev.badge}`}>
-                            <TrendingDown className="h-3 w-3" />
-                            {sev.label}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Explanation */}
-                      <div className="text-sm text-slate-700 space-y-2">
-                        <p>
-                          AI bots (like ChatGPT, Perplexity, or Claude) crawl millions of pages a day. To save money and time, they often use <strong>"lightweight" crawlers</strong> that look at the raw HTML immediately.
-                        </p>
-                        <p>
-                          If your site relies on JavaScript to show text, these AI bots see an empty shell. They don't "wait" for your content to load. <strong>If the AI can't see your text in the raw HTML, your website effectively doesn't exist to them.</strong>
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Note: Only a small number of AI crawlers (like Google's AI crawler) can render JavaScript. Most cannot.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Visibility Gap Comparison */}
-                  {hasGap && (
-                    <div className="border-t border-slate-200 bg-white/60 px-5 py-4">
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">AI Visibility Gap</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-                        {/* Static / Bot view */}
-                        <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3">
-                          <div className="flex items-center gap-2 mb-1">
-                            <EyeOff className="h-4 w-4 text-red-400" />
-                            <span className="text-xs font-semibold text-red-700">Standard AI Bot View</span>
-                          </div>
-                          <div className="text-2xl font-bold text-red-700">
-                            {gap.staticWordCount.toLocaleString()} <span className="text-sm font-normal">words</span>
-                          </div>
-                          {gap.staticSnippet && (
-                            <p className="mt-2 text-xs text-red-600 italic line-clamp-2">
-                              "{gap.staticSnippet.slice(0, 120)}{gap.staticSnippet.length > 120 ? '…' : ''}"
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Browser / Full view */}
-                        <div className={`rounded-lg border px-4 py-3 ${gap.renderedWordCount != null ? 'border-emerald-100 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
-                          <div className="flex items-center gap-2 mb-1">
-                            <Eye className={`h-4 w-4 ${gap.renderedWordCount != null ? 'text-emerald-500' : 'text-slate-400'}`} />
-                            <span className={`text-xs font-semibold ${gap.renderedWordCount != null ? 'text-emerald-700' : 'text-slate-500'}`}>
-                              {gap.renderedWithBrowser ? 'Headless Browser View' : 'Full Rendered View'}
-                            </span>
-                          </div>
-                          {gap.renderedWordCount != null ? (
-                            <div className="text-2xl font-bold text-emerald-700">
-                              {gap.renderedWordCount.toLocaleString()} <span className="text-sm font-normal">words</span>
-                            </div>
-                          ) : (
-                            <div className="mt-1">
-                              <span className="text-sm font-medium text-slate-500">Not measured yet</span>
-                              <p className="mt-1 text-xs text-slate-400">Enable headless rendering to see the full content count.</p>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Gap result */}
-                      {gap.missingPercent != null ? (
-                        <div className={`rounded-lg border px-4 py-3 flex items-center gap-3 ${sev.border} ${sev.bg}`}>
-                          <TrendingDown className={`h-5 w-5 flex-shrink-0 ${sev.icon}`} />
-                          <div>
-                            <span className="font-bold text-slate-900 text-lg">⚠️ {gap.missingPercent}% Data Loss</span>
-                            <p className="text-sm text-slate-700 mt-0.5">
-                              AI bots are missing <strong>{gap.missingPercent}%</strong> of your content. Only <strong>{100 - gap.missingPercent}%</strong> of your words are visible to most AI crawlers.
-                            </p>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="rounded-lg border border-amber-100 bg-amber-50 px-4 py-3 flex items-start gap-3">
-                          <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
-                          <p className="text-sm text-amber-800">
-                            <strong>Data loss % unknown.</strong> The AI bot raw view shows <strong>{gap.staticWordCount} words</strong>. Enable headless browser rendering to measure what's being missed.
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Fix advice */}
-                      <div className="mt-3 text-xs text-slate-500">
-                        <span className="font-semibold text-slate-600">How to fix it:</span> Use Server-Side Rendering (SSR) or Static Site Generation (SSG) so all content is in the raw HTML. Frameworks like Next.js, Nuxt, Astro, and Gatsby all support this.
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+            {(report?.deterministicData as any)?.isJavascriptRendered &&
+              (report?.deterministicData as any)?.jsVisibilityGap && (
+                <JsVisibilityGap gap={(report.deterministicData as any).jsVisibilityGap} />
+            )}
 
             <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
               <CardContent className="p-8 md:p-10">
@@ -648,6 +573,7 @@ export default function Report() {
                     <ContentViewTabs
                       readabilityMarkdown={report.readabilityMarkdown}
                       cleanedHtml={report.cleanedHtml}
+                      serverWordCount={(report.deterministicData as any)?.helpful_content_signals?.word_count}
                     />
                   ) : (
                     <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">

@@ -7,11 +7,13 @@ import { Copy, Check, ExternalLink } from "lucide-react";
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
   cleanedHtml?: string | null;
+  serverWordCount?: number;
 }
 
 export function ContentViewTabs({
   readabilityMarkdown,
   cleanedHtml,
+  serverWordCount,
 }: ContentViewTabsProps) {
   const [activeTab, setActiveTab] = useState<string>("formatted");
   const [copied, setCopied] = useState(false);
@@ -159,8 +161,9 @@ export function ContentViewTabs({
       <div className="mt-4 p-3 bg-slate-50 rounded-lg">
         <div className="flex items-center gap-3 text-sm text-slate-600">
           <div>
-            <span className="font-medium">Visible content:</span>{' '}
-            <span className="text-emerald-600">{readabilityMarkdown.split(/\s+/).filter(word => word.length > 0).length.toLocaleString()} words</span>
+            <span className="font-medium">Main content:</span>{' '}
+            <span className="text-emerald-600">{(serverWordCount ?? readabilityMarkdown.split(/\s+/).filter(word => word.length > 0).length).toLocaleString()} words</span>
+            <span className="text-slate-400 ml-1">(excluding navigation, footer, sidebars)</span>
           </div>
         </div>
       </div>
