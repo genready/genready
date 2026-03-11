@@ -61,11 +61,11 @@ export async function cleanupStaleReports(): Promise<void> {
     const result = await pool.query(`
       UPDATE analysis_reports
       SET status = 'failed', error_message = 'Analysis interrupted by server restart'
-      WHERE status = 'processing' AND created_at < NOW() - INTERVAL '10 minutes'
+      WHERE status IN ('processing', 'analyzing', 'analyzing_ai') AND created_at < NOW() - INTERVAL '10 minutes'
       RETURNING id
     `);
     const count = result.rowCount ?? 0;
-    workerLogger.info({ count }, `Cleaned up ${count} stale analysis report(s) stuck in 'processing'`);
+    workerLogger.info({ count }, `Cleaned up ${count} stale analysis report(s) stuck in active states`);
   } catch (error) {
     workerLogger.error({ err: (error as any)?.message }, 'Error cleaning up stale reports');
   }

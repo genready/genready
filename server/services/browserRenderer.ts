@@ -6,7 +6,9 @@
  *   PLAYWRIGHT_ENABLED=true          enable headless rendering (default: false)
  *   PLAYWRIGHT_MAX_PAGES=2           max concurrent page slots (default: 2)
  *   PLAYWRIGHT_PAGE_LIMIT=100        restart browser after N pages (default: 100)
- *   PLAYWRIGHT_TIMEOUT_MS=45000      page load timeout ms (default: 45000)
+ *   PLAYWRIGHT_TIMEOUT_MS=30000      page.goto() timeout ms (default: 30000)
+ *   PLAYWRIGHT_RENDER_TIMEOUT_MS=45000  overall render timeout ms (default: 45000)
+ *   PLAYWRIGHT_ACQUIRE_TIMEOUT_MS=15000 page slot wait timeout ms (default: 15000)
  */
 
 export interface BrowserRenderResult {
@@ -23,14 +25,42 @@ let pageQueue: Array<() => void> = [];
 
 const MAX_PAGES = parseInt(process.env.PLAYWRIGHT_MAX_PAGES || '2', 10);
 const PAGE_LIMIT = parseInt(process.env.PLAYWRIGHT_PAGE_LIMIT || '100', 10);
-const TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_TIMEOUT_MS || '45000', 10);
+const GOTO_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_TIMEOUT_MS || '30000', 10);
+const RENDER_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_RENDER_TIMEOUT_MS || '45000', 10);
+const ACQUIRE_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_ACQUIRE_TIMEOUT_MS || '15000', 10);
 
 function isEnabled(): boolean {
   return process.env.PLAYWRIGHT_ENABLED === 'true';
 }
 
+/** Race a promise against a timeout. Rejects with a TimeoutError on expiry. */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timeout: ${label} exceeded ${ms}ms`)), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
 async function getBrowser(): Promise<any> {
+  if (browserInstance) {
+    // Health check: verify the browser process is still alive
+    try {
+      // Playwright exposes isConnected() on browser instances
+      if (typeof browserInstance.isConnected === 'function' && !browserInstance.isConnected()) {
+        console.warn('[browserRenderer] Browser disconnected — restarting');
+        browserInstance = null;
+      }
+    } catch {
+      console.warn('[browserRenderer] Browser health check failed — restarting');
+      browserInstance = null;
+    }
+  }
+
   if (browserInstance) return browserInstance;
+
   const { chromium } = await import('playwright-chromium');
   browserInstance = await chromium.launch({
     headless: true,
@@ -48,106 +78,148 @@ async function getBrowser(): Promise<any> {
   return browserInstance;
 }
 
-async function restartBrowser(): Promise<void> {
-  if (browserInstance) {
-    try { await browserInstance.close(); } catch {}
-    browserInstance = null;
+async function forceBrowserKill(): Promise<void> {
+  const old = browserInstance;
+  browserInstance = null;
+  pageCount = 0;
+  if (old) {
+    try { await withTimeout(old.close(), 5000, 'browser.close'); } catch {}
   }
+  // Kill any orphaned Chromium processes spawned by Playwright
+  try {
+    const { execSync } = await import('child_process');
+    execSync('pkill -f "chrome-headless-shell.*playwright" 2>/dev/null || true', { timeout: 3000 });
+  } catch {}
+}
+
+async function restartBrowser(): Promise<void> {
+  await forceBrowserKill();
   await getBrowser();
 }
 
 async function acquirePage(): Promise<() => void> {
-  return new Promise((resolve) => {
-    const tryAcquire = () => {
-      if (inflightPages < MAX_PAGES) {
-        inflightPages++;
-        resolve(() => {
-          inflightPages--;
-          if (pageQueue.length > 0) {
-            const next = pageQueue.shift()!;
-            next();
-          }
-        });
-      } else {
-        pageQueue.push(tryAcquire);
-      }
-    };
-    tryAcquire();
-  });
+  return withTimeout(
+    new Promise<() => void>((resolve) => {
+      const tryAcquire = () => {
+        if (inflightPages < MAX_PAGES) {
+          inflightPages++;
+          resolve(() => {
+            inflightPages--;
+            if (pageQueue.length > 0) {
+              const next = pageQueue.shift()!;
+              next();
+            }
+          });
+        } else {
+          pageQueue.push(tryAcquire);
+        }
+      };
+      tryAcquire();
+    }),
+    ACQUIRE_TIMEOUT_MS,
+    'acquirePage',
+  );
 }
 
 function extractWordCount(text: string): number {
   return text.trim().split(/\s+/).filter(w => w.length > 0).length;
 }
 
-function extractStaticSnippet(html: string, maxChars = 200): string {
-  // Strip tags, collapse whitespace, grab first meaningful text
-  const text = html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return text.slice(0, maxChars) || '(empty)';
-}
 
 export async function renderWithBrowser(url: string): Promise<BrowserRenderResult> {
   if (!isEnabled()) {
     return { html: '', wordCount: 0, timedOut: false, error: 'PLAYWRIGHT_DISABLED' };
   }
 
-  const releasePage = await acquirePage();
-  let page: any = null;
+  let releasePage: (() => void) | null = null;
+  let context: any = null;
 
   try {
-    const browser = await getBrowser();
-    const context = await browser.newContext({
-      userAgent: 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)',
-      viewport: { width: 1280, height: 800 },
-    });
-
-    page = await context.newPage();
-
-    await page.goto(url, {
-      waitUntil: 'networkidle',
-      timeout: TIMEOUT_MS,
-    });
-
-    // Extra settle time for lazy-loaded components
-    await page.waitForTimeout(800);
-
-    const html = await page.content();
-    const textContent = await page.evaluate(() => document.body?.innerText || '');
-    const wordCount = extractWordCount(textContent);
-
-    await context.close();
-    pageCount++;
-
-    if (pageCount >= PAGE_LIMIT) {
-      console.log(`[browserRenderer] Page limit (${PAGE_LIMIT}) reached — restarting browser`);
-      await restartBrowser();
-    }
-
-    return { html, wordCount, timedOut: false };
+    releasePage = await acquirePage();
   } catch (err: any) {
-    const isTimeout = err?.message?.includes('Timeout') || err?.message?.includes('timeout');
-    console.warn(`[browserRenderer] Render failed for ${url}:`, err?.message?.slice(0, 120));
+    console.warn(`[browserRenderer] Could not acquire page slot for ${url}:`, err?.message);
+    return { html: '', wordCount: 0, timedOut: true, error: err?.message?.slice(0, 200) };
+  }
 
-    try { if (page) await page.close(); } catch {}
+  // Wrap the entire render operation in an overall timeout
+  const renderPromise = (async (): Promise<BrowserRenderResult> => {
+    try {
+      const browser = await getBrowser();
+      context = await browser.newContext({
+        userAgent: 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)',
+        viewport: { width: 1280, height: 800 },
+      });
 
-    // Attempt browser restart on crash
-    if (!isTimeout) {
-      try { await restartBrowser(); } catch {}
+      const page = await context.newPage();
+
+      await page.goto(url, {
+        waitUntil: 'networkidle',
+        timeout: GOTO_TIMEOUT_MS,
+      });
+
+      // Extra settle time for lazy-loaded components
+      await page.waitForTimeout(800);
+
+      const html = await page.content();
+      const textContent = await page.evaluate(() => document.body?.innerText || '');
+      const wordCount = extractWordCount(textContent);
+
+      // Close context with a timeout to avoid hanging on dead browsers
+      try { await withTimeout(context.close(), 5000, 'context.close'); } catch {}
+      context = null;
+      pageCount++;
+
+      if (pageCount >= PAGE_LIMIT) {
+        console.log(`[browserRenderer] Page limit (${PAGE_LIMIT}) reached — restarting browser`);
+        await restartBrowser();
+      }
+
+      return { html, wordCount, timedOut: false };
+    } catch (err: any) {
+      const msg = err?.message || '';
+      const isTimeout = msg.includes('Timeout') || msg.includes('timeout');
+      const isClosed = msg.includes('Target page, context or browser has been closed') ||
+                       msg.includes('Target closed') || msg.includes('Browser has been closed');
+      console.warn(`[browserRenderer] Render failed for ${url}:`, msg.slice(0, 150));
+
+      // Clean up context with timeout — never block on a dead browser
+      if (context) {
+        try { await withTimeout(context.close(), 3000, 'context.close-cleanup'); } catch {}
+        context = null;
+      }
+
+      // Restart browser on crash/closed errors to avoid poisoning subsequent renders
+      if (isClosed || !isTimeout) {
+        console.warn('[browserRenderer] Browser appears crashed — force-killing and restarting');
+        await forceBrowserKill();
+      }
+
+      return {
+        html: '',
+        wordCount: 0,
+        timedOut: isTimeout,
+        error: msg.slice(0, 200),
+      };
     }
+  })();
 
-    return {
-      html: '',
-      wordCount: 0,
-      timedOut: isTimeout,
-      error: err?.message?.slice(0, 200),
-    };
+  try {
+    return await withTimeout(renderPromise, RENDER_TIMEOUT_MS, `overall render of ${url}`);
+  } catch (err: any) {
+    // Overall timeout fired — the browser is likely hung. Force-kill everything.
+    console.error(`[browserRenderer] OVERALL TIMEOUT (${RENDER_TIMEOUT_MS}ms) hit for ${url} — force-killing browser`);
+    if (context) {
+      try { await withTimeout(context.close(), 2000, 'context.close-emergency'); } catch {}
+    }
+    await forceBrowserKill();
+    // Drain any stuck page queue waiters
+    while (pageQueue.length > 0) {
+      const next = pageQueue.shift()!;
+      next();
+    }
+    return { html: '', wordCount: 0, timedOut: true, error: `Overall render timeout (${RENDER_TIMEOUT_MS}ms)` };
   } finally {
-    releasePage();
+    if (releasePage) releasePage();
   }
 }
 
