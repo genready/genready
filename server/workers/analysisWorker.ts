@@ -1735,43 +1735,45 @@ async function processAnalysisJob(jobId: string) {
     // Use tag-stripped text — NOT Readability. Readability fails on non-article pages
     // (dashboards, topic listings, SPAs with SSR) and returns very low word counts even
     // when the HTML actually has thousands of visible words.
-    const rawStaticWordCount = (() => {
-      let t = staticHtml
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      return t.split(' ').filter((w: string) => w.length > 1).length;
-    })();
-    const rawStaticSnippet = (() => {
-      let t = staticHtml
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      return t.slice(0, 300) || '(no readable content in raw HTML)';
-    })();
+    const rawStaticText = staticHtml
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const rawStaticWordCount = rawStaticText.split(' ').filter((w: string) => w.length > 1).length;
+    const rawStaticSnippet = rawStaticText.slice(0, 300) || '(no readable content in raw HTML)';
 
     // Readability extraction for content quality analysis (separate from bot-view metrics)
     const staticExtracted = await extractReadableContent(staticHtml, report.url);
 
-    // Quick JS-rendering pre-check:
-    // Gate 1: framework markers present
-    // Gate 2: raw stripped word count is LOW (< 200) — meaning the HTML truly has little content
-    //         (not a Readability failure on a rich SSR page)
-    const quickJsCheck = (() => {
+    // Shared framework-marker detection used by both the pre-check and the final classification
+    const hasSPAMarkers = (() => {
       const h = staticHtml;
-      const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"');
+      const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"') || h.includes("id='__next'");
       const hasReact     = h.includes('data-reactroot') || h.includes('id="root"') || h.includes("id='root'");
-      const hasVue       = h.includes('id="__nuxt"') || h.includes('id="app"') || h.includes('data-v-app');
+      const hasVue       = h.includes('id="__nuxt"') || h.includes("id='__nuxt'") || h.includes('id="app"') || h.includes("id='app'") || h.includes('data-v-app');
       const hasAngular   = h.includes('ng-version=');
       const hasWebpack   = h.includes('__webpack_require__') || h.includes('webpackChunkName');
+      const hasBundleOrChunk = /src=["'][^"']*(?:chunk|bundle)\.js["']/i.test(h);
       const hasNoscript  = /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(h);
-      const hasMarker    = hasNextJs || hasReact || hasVue || hasAngular || hasWebpack || hasNoscript;
-      // Use raw count — Readability can fail on non-article pages giving false positives
-      return hasMarker && rawStaticWordCount < 300;
+      return hasNextJs || hasReact || hasVue || hasAngular || hasWebpack || hasBundleOrChunk || hasNoscript;
+    })();
+
+    // Pre-check to decide whether to spend resources on a headless browser render.
+    // Uses the same logic as the final isJavascriptRendered classification to avoid
+    // wasted renders on pages that would later pass the SSR quality gates.
+    const quickJsCheck = (() => {
+      if (!hasSPAMarkers) return false;
+      // If raw HTML already has substantial text, SSR is working — skip render
+      if (rawStaticWordCount >= 500) return false;
+      // 200-499 words: check for quality paragraphs (real sentences, not UI chrome)
+      if (rawStaticWordCount >= 200) {
+        const qualityParagraphs = (staticHtml.match(/<p[^>]*>([^<]{80,})/gi) || []).length;
+        if (qualityParagraphs >= 5) return false;
+      }
+      // Under 200 words or insufficient quality paragraphs — render it
+      return true;
     })();
 
     // ── PASS 2: Headless browser fetch (only when JS rendering detected) ──────
@@ -1788,6 +1790,10 @@ async function processAnalysisJob(jobId: string) {
 
       if (renderResult.error === 'PLAYWRIGHT_DISABLED') {
         console.log('[browserRenderer] Playwright disabled — continuing with static HTML');
+        browserRenderError = 'PLAYWRIGHT_DISABLED';
+      } else if (renderResult.error) {
+        browserRenderError = renderResult.error;
+        console.warn(`[browserRenderer] Browser render error: ${renderResult.error}`);
       } else if (renderResult.html && renderResult.wordCount > rawStaticWordCount) {
         pageHtml = renderResult.html;
         renderedWordCount = renderResult.wordCount;
@@ -1795,8 +1801,12 @@ async function processAnalysisJob(jobId: string) {
         stages["Browser Render"] = 0; // timing already inside renderWithBrowser
         console.log(`[browserRenderer] Rendered HTML: ${renderResult.wordCount} words (vs ${rawStaticWordCount} static)`);
       } else {
-        browserRenderError = renderResult.error || 'Browser render returned no improvement';
-        console.warn('[browserRenderer] Browser render did not improve content — using static HTML');
+        // Browser rendered successfully but found similar/less content — SSR is working.
+        // Still record the rendered word count so the gap visualization works.
+        renderedWordCount = renderResult.wordCount || rawStaticWordCount;
+        renderedWithBrowser = true;
+        stages["Browser Render"] = 0;
+        console.log(`[browserRenderer] Rendered ${renderResult.wordCount} words (vs ${rawStaticWordCount} static) — SSR content is adequate`);
       }
     }
 
@@ -2314,42 +2324,8 @@ async function processAnalysisJob(jobId: string) {
     //       is working and we don't warn. Otherwise we do.
     //     • <200 words   → flag it — a crawler would find almost nothing useful.
     const isJavascriptRendered = (() => {
-      // ── GATE 1: look for SPA/framework markers ─────────────────────────────
-      const hasNextJs =
-        pageHtml.includes('__NEXT_DATA__') ||
-        pageHtml.includes('id="__next"') ||
-        pageHtml.includes("id='__next'");
-
-      const hasReact =
-        pageHtml.includes('data-reactroot') ||
-        pageHtml.includes('id="root"') ||
-        pageHtml.includes("id='root'");
-
-      const hasVueOrNuxt =
-        pageHtml.includes('id="__nuxt"') ||
-        pageHtml.includes("id='__nuxt'") ||
-        pageHtml.includes('id="app"') ||
-        pageHtml.includes("id='app'") ||
-        pageHtml.includes('data-v-app');
-
-      const hasAngular = pageHtml.includes('ng-version=');
-
-      const hasWebpack =
-        pageHtml.includes('__webpack_require__') ||
-        pageHtml.includes('webpackChunkName');
-
-      const hasBundleOrChunk =
-        /src=["'][^"']*(?:chunk|bundle)\.js["']/i.test(pageHtml);
-
-      const hasNoscriptWarning =
-        /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(pageHtml);
-
-      const hasSPAMarker =
-        hasNextJs || hasReact || hasVueOrNuxt || hasAngular ||
-        hasWebpack || hasBundleOrChunk || hasNoscriptWarning;
-
-      // No recognised framework → definitely not a SPA, skip entirely
-      if (!hasSPAMarker) return false;
+      // ── GATE 1: reuse pre-computed SPA/framework markers ───────────────────
+      if (!hasSPAMarkers) return false;
 
       // ── GATE 2: evaluate content quality ────────────────────────────────────
 
@@ -2389,8 +2365,9 @@ async function processAnalysisJob(jobId: string) {
     const jsVisibilityGap = (() => {
       if (!isJavascriptRendered) return null;
       if (renderedWordCount === null) {
-        // Playwright not enabled — show the raw static count so the user knows
-        // what bots see, but don't fabricate a rendered count
+        // Playwright not enabled or had an error — show the raw static count so the user
+        // knows what bots see, but don't fabricate a rendered count
+        const isActuallyDisabled = browserRenderError === 'PLAYWRIGHT_DISABLED';
         return {
           staticWordCount: rawStaticWordCount,
           renderedWordCount: null as null,
@@ -2399,7 +2376,7 @@ async function processAnalysisJob(jobId: string) {
           staticSnippet: rawStaticSnippet.slice(0, 300),
           renderedWithBrowser: false,
           browserRenderError: browserRenderError ?? 'Headless rendering not enabled',
-          playwrightDisabled: true,
+          playwrightDisabled: isActuallyDisabled,
         };
       }
       const missingPct = Math.round(Math.max(0, 1 - rawStaticWordCount / renderedWordCount) * 100);
@@ -2435,6 +2412,7 @@ async function processAnalysisJob(jobId: string) {
       aiPromptResults,
       cleanedHtml,
       readabilityMarkdown,
+      markdownContent: readabilityMarkdown,
       contentAuthor,
       contentPublishedDate,
       contentLastUpdatedDate,
@@ -2536,11 +2514,40 @@ function calculateFinalScores(deterministicData: any, llmData: any, jsVisibility
   let crawlabilityScore: number =
     deterministicData.crawlability_analysis?.overallScore || 0;
 
-  // Calculate readability score from metrics (normalized to 0-100)
-  const readabilityMetrics = deterministicData.readability_metrics || {};
-  const fleschScore = readabilityMetrics.flesch_reading_ease || 0;
-  // Flesch score can go from 0-100+ (higher is better/easier to read)
-  const readabilityScore = Math.min(100, Math.max(0, fleschScore));
+  // Calculate composite readability score (normalized to 0-100)
+  // Mirrors the frontend calculateReadabilityScore() logic for consistency
+  const readabilityScore = (() => {
+    const metrics = deterministicData.readability_metrics || {};
+    const flesch = metrics.flesch_reading_ease || 0;
+    const passive = metrics.passive_voice_percentage || 0;
+    const avgSentLen = metrics.avg_sentence_length || 0;
+    const complexPct = metrics.complex_words_percentage || 0;
+
+    // Flesch: ideal range 60-75 for web content (weight 0.35)
+    let fleschNorm: number;
+    if (flesch >= 60 && flesch <= 75) fleschNorm = 10;
+    else if (flesch > 75) fleschNorm = Math.max(6, 10 - (flesch - 75) * 0.12);
+    else if (flesch >= 45) fleschNorm = 7 + ((flesch - 45) / 15) * 3;
+    else if (flesch >= 30) fleschNorm = 4 + ((flesch - 30) / 15) * 3;
+    else fleschNorm = Math.max(0, (flesch / 30) * 4);
+
+    // Passive voice: ≤10% ideal (weight 0.20)
+    const passiveNorm = Math.max(0, 10 - (passive / 15) * 10);
+
+    // Sentence length: ≤18 ideal (weight 0.20)
+    let sentNorm = 10;
+    if (avgSentLen <= 18) sentNorm = 10;
+    else if (avgSentLen <= 25) sentNorm = 9;
+    else if (avgSentLen <= 30) sentNorm = 8;
+    else if (avgSentLen <= 35) sentNorm = 6;
+    else sentNorm = Math.max(0, 4 - (avgSentLen - 35) / 10);
+
+    // Complex words: lower is better (weight 0.25)
+    const complexNorm = Math.max(0, 10 - (complexPct / 35) * 10);
+
+    const composite = fleschNorm * 0.35 + passiveNorm * 0.20 + sentNorm * 0.20 + complexNorm * 0.25;
+    return Math.min(100, Math.max(0, composite * 10)); // scale 0-10 → 0-100
+  })();
 
   // Check crawlability conditions for LLM access
   const crawlabilityAnalysis = deterministicData.crawlability_analysis;
