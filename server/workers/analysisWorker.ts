@@ -1799,19 +1799,35 @@ async function processAnalysisJob(jobId: string) {
       } else if (renderResult.error) {
         browserRenderError = renderResult.error;
         console.warn(`[browserRenderer] Browser render error: ${renderResult.error}`);
-      } else if (renderResult.html && renderResult.wordCount > rawStaticWordCount) {
-        pageHtml = renderResult.html;
-        renderedWordCount = renderResult.wordCount;
-        renderedWithBrowser = true;
-        stages["Browser Render"] = 0; // timing already inside renderWithBrowser
-        console.log(`[browserRenderer] Rendered HTML: ${renderResult.wordCount} words (vs ${rawStaticWordCount} static)`);
-      } else {
-        // Browser rendered successfully but found similar/less content — SSR is working.
-        // Still record the rendered word count so the gap visualization works.
-        renderedWordCount = renderResult.wordCount || rawStaticWordCount;
-        renderedWithBrowser = true;
-        stages["Browser Render"] = 0;
-        console.log(`[browserRenderer] Rendered ${renderResult.wordCount} words (vs ${rawStaticWordCount} static) — SSR content is adequate`);
+      } else if (renderResult.html) {
+        // Compute rendered word count using the SAME tag-stripping method as rawStaticWordCount
+        // so the JS visibility gap comparison is apples-to-apples.
+        // Previously we used Playwright's innerText word count (renderResult.wordCount),
+        // but that uses a different extraction method than the static side's tag-stripping,
+        // causing the static count to sometimes EXCEED the rendered count even when JS
+        // adds content (tag-stripping is noisier and counts hidden/attribute text differently).
+        const rawRenderedText = renderResult.html
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<style[\s\S]*?<\/style>/gi, '')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const rawRenderedWordCount = rawRenderedText.split(' ').filter((w: string) => w.length > 1).length;
+
+        if (rawRenderedWordCount > rawStaticWordCount) {
+          pageHtml = renderResult.html;
+          renderedWordCount = rawRenderedWordCount;
+          renderedWithBrowser = true;
+          stages["Browser Render"] = 0; // timing already inside renderWithBrowser
+          console.log(`[browserRenderer] Rendered HTML: ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static)`);
+        } else {
+          // Browser rendered successfully but found similar/less content — SSR is working.
+          // Still record the rendered word count so the gap visualization works.
+          renderedWordCount = rawRenderedWordCount || rawStaticWordCount;
+          renderedWithBrowser = true;
+          stages["Browser Render"] = 0;
+          console.log(`[browserRenderer] Rendered ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static) — SSR content is adequate`);
+        }
       }
     }
 
