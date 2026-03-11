@@ -31,6 +31,11 @@
 
 set -euo pipefail
 
+# ── Ensure pg_dump is on PATH (Homebrew libpq) ──────────────────────────────
+if ! command -v pg_dump &>/dev/null; then
+  export PATH="/home/linuxbrew/.linuxbrew/opt/libpq/bin:$PATH"
+fi
+
 ENV_FILE="/home/petko/genready-ai/.env"
 BACKUP_DIR="/home/petko/backups/genready"
 KEEP_DAYS=7  # Number of daily backups to retain

@@ -15,6 +15,9 @@ import Profile from "@/pages/profile";
 import BlogList from "@/pages/blog-list";
 import HelpList from "@/pages/help-list";
 import ArticlePage from "@/pages/article";
+import Support from "@/pages/support";
+import Privacy from "@/pages/privacy";
+import Terms from "@/pages/terms";
 
 function Router() {
   return (
@@ -33,6 +36,9 @@ function Router() {
       <Route path="/blog/:slug" component={ArticlePage} />
       <Route path="/help" component={HelpList} />
       <Route path="/help/:slug" component={ArticlePage} />
+      <Route path="/support" component={Support} />
+      <Route path="/privacy" component={Privacy} />
+      <Route path="/terms" component={Terms} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -60,7 +60,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 function ReadTimeBadge({ minutes }: { minutes: number }) {
   return (
-    <span className="flex items-center gap-1 text-slate-400 text-xs">
+    <span className="flex items-center gap-1 text-slate-600 text-xs">
       <Clock className="w-3 h-3" />
       {minutes} min read
     </span>
@@ -95,14 +95,14 @@ function HeroCard({ article }: { article: Article }) {
             <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8 text-white">
               <div className="flex items-center gap-3 mb-3">
                 <CategoryBadge category={category} />
-                <span className="text-white/60 text-xs">{date}</span>
+                <span className="text-white/85 text-xs">{date}</span>
                 <ReadTimeBadge minutes={mins} />
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold leading-snug mb-2 group-hover:underline decoration-1">
                 {article.title}
               </h2>
               {article.excerpt && (
-                <p className="text-white/80 text-sm line-clamp-2 max-w-2xl">{article.excerpt}</p>
+                <p className="text-white/90 text-sm line-clamp-2 max-w-2xl">{article.excerpt}</p>
               )}
               <div className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-white">
                 Read article <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -114,14 +114,14 @@ function HeroCard({ article }: { article: Article }) {
           <div className="bg-gradient-to-br from-slate-800 to-slate-900 p-8 sm:p-12 text-white">
             <div className="flex items-center gap-3 mb-4">
               <CategoryBadge category={category} />
-              <span className="text-white/50 text-xs">{date}</span>
+              <span className="text-white/85 text-xs">{date}</span>
               <ReadTimeBadge minutes={mins} />
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold leading-snug mb-3 group-hover:underline decoration-1">
               {article.title}
             </h2>
             {article.excerpt && (
-              <p className="text-white/70 text-base line-clamp-3 max-w-2xl mb-5">{article.excerpt}</p>
+              <p className="text-white/90 text-base line-clamp-3 max-w-2xl mb-5">{article.excerpt}</p>
             )}
             <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
               Read article <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -159,10 +159,10 @@ function BlogCard({ article }: { article: Article }) {
             {article.title}
           </h3>
           {article.excerpt && (
-            <p className="text-sm text-slate-500 line-clamp-3 flex-1 mb-4">{article.excerpt}</p>
+            <p className="text-sm text-slate-700 line-clamp-3 flex-1 mb-4">{article.excerpt}</p>
           )}
           <div className="flex items-center justify-between mt-auto pt-3 border-t border-slate-100">
-            <span className="text-xs text-slate-400">{date}</span>
+            <span className="text-xs text-slate-600">{date}</span>
             <ReadTimeBadge minutes={mins} />
           </div>
         </div>
@@ -209,13 +209,13 @@ export default function BlogList() {
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12">
           <div className="flex items-center gap-3 mb-2">
-            <BookOpen className="w-6 h-6 text-blue-500" />
-            <span className="text-sm font-semibold text-blue-500 uppercase tracking-wide">Blog</span>
+            <BookOpen className="w-6 h-6 text-blue-700" />
+            <span className="text-sm font-semibold text-blue-700 uppercase tracking-wide">Blog</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">
             Insights & Guides
           </h1>
-          <p className="text-slate-500 max-w-xl">
+          <p className="text-slate-700 max-w-xl">
             Practical advice on AI content visibility, crawler behaviour, and how to improve your GenReady score.
           </p>
         </div>
@@ -225,7 +225,7 @@ export default function BlogList() {
 
         {/* ── Category filter tabs ─────────────────────────────────────────── */}
         {!isLoading && categories.length > 1 && (
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-2 flex-wrap mb-4">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -244,21 +244,21 @@ export default function BlogList() {
 
         {/* ── Loading ──────────────────────────────────────────────────────── */}
         {isLoading && (
-          <div className="text-center py-20 text-slate-400">
-            <div className="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <div className="text-center py-20 text-slate-600">
+            <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
             Loading posts…
           </div>
         )}
 
         {/* ── Empty ────────────────────────────────────────────────────────── */}
         {!isLoading && filtered.length === 0 && (
-          <div className="text-center py-20 text-slate-400">
-            <BookOpen className="w-10 h-10 mx-auto mb-3 text-slate-300" />
-            <p className="font-medium text-slate-600">
+          <div className="text-center py-20 text-slate-600">
+            <BookOpen className="w-10 h-10 mx-auto mb-3 text-slate-400" />
+            <p className="font-medium text-slate-700">
               {activeCategory === 'All' ? 'No posts published yet.' : `No posts in "${activeCategory}" yet.`}
             </p>
             {activeCategory !== 'All' && (
-              <button onClick={() => setActiveCategory('All')} className="mt-2 text-sm text-blue-500 hover:underline">
+              <button onClick={() => setActiveCategory('All')} className="mt-2 text-sm text-blue-700 hover:underline">
                 View all posts
               </button>
             )}

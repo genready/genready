@@ -342,7 +342,24 @@ export const calculateReadabilityScore = (data: any, report: any): number => {
   let weightSum = 0;
 
   const fleschScore = metrics.flesch_reading_ease || 0;
-  const fleschNormalized = Math.min(10, Math.max(0, (fleschScore / 50) * 10));
+  // Ideal Flesch range for web content: 60-70 (plain English, broad audience).
+  // Score peaks at 65, tapers down for overly simple (<40) or overly complex (>80) text.
+  let fleschNormalized: number;
+  if (fleschScore >= 60 && fleschScore <= 75) {
+    fleschNormalized = 10; // sweet spot
+  } else if (fleschScore > 75) {
+    // Too simple — slight penalty (still accessible, just less authoritative)
+    fleschNormalized = Math.max(6, 10 - (fleschScore - 75) * 0.12);
+  } else if (fleschScore >= 45) {
+    // Fairly difficult but acceptable for specialized content
+    fleschNormalized = 7 + ((fleschScore - 45) / 15) * 3;
+  } else if (fleschScore >= 30) {
+    // Difficult — significant penalty
+    fleschNormalized = 4 + ((fleschScore - 30) / 15) * 3;
+  } else {
+    // Very difficult / nearly unreadable
+    fleschNormalized = Math.max(0, (fleschScore / 30) * 4);
+  }
   totalScore += fleschNormalized * 0.3;
   weightSum += 0.3;
 

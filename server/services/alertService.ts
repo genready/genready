@@ -201,7 +201,7 @@ export class AlertService {
   private alerts: Map<string, SecurityAlertData> = new Map();
   private lastCheckTime: Date = new Date();
   private checkInterval: NodeJS.Timeout | null = null;
-  private readonly checkIntervalMs = 60000; // 1 minute
+  private readonly checkIntervalMs = 300000; // 5 minutes
 
   constructor() {
     // Initialize with default alerts and start monitoring

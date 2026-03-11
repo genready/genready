@@ -50,6 +50,7 @@ export interface IStorage {
 
   // Analysis report methods with user context for RLS
   createAnalysisReport(report: InsertAnalysisReport, userContext?: UserContext): Promise<AnalysisReport>;
+  getAnalysisReportStatus(id: string, userContext?: UserContext): Promise<Pick<AnalysisReport, 'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'> | undefined>;
   getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined>;
   updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport>;
   getRecentAnalysisReports(limit: number, userContext?: UserContext): Promise<AnalysisReport[]>;
@@ -244,6 +245,32 @@ export class DatabaseStorage implements IStorage {
       .values(report)
       .returning();
     return created;
+  }
+
+  async getAnalysisReportStatus(id: string, userContext?: UserContext): Promise<Pick<AnalysisReport, 'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'> | undefined> {
+    if (userContext) {
+      return this.withRlsContext(userContext, async (client) => {
+        const result = await client.query(
+          'SELECT id, status, error_message, final_scores, url, created_at, updated_at FROM analysis_reports WHERE id = $1',
+          [id]
+        );
+        return result.rows[0] ? convertRowToCamelCase(result.rows[0]) : undefined;
+      });
+    }
+
+    const [report] = await db
+      .select({
+        id: analysisReports.id,
+        status: analysisReports.status,
+        errorMessage: analysisReports.errorMessage,
+        finalScores: analysisReports.finalScores,
+        url: analysisReports.url,
+        createdAt: analysisReports.createdAt,
+        updatedAt: analysisReports.updatedAt,
+      })
+      .from(analysisReports)
+      .where(eq(analysisReports.id, id));
+    return report || undefined;
   }
 
   async getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined> {

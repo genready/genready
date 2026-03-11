@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 
 export function Footer() {
@@ -11,10 +12,10 @@ export function Footer() {
               Gen Ready © 2026
             </span>
           </div>
-          <div className="flex items-center space-x-6 text-sm text-slate-500">
-            <a href="#" className="hover:text-slate-700">Privacy</a>
-            <a href="#" className="hover:text-slate-700">Terms</a>
-            <a href="#" className="hover:text-slate-700">Support</a>
+          <div className="flex items-center space-x-6 text-sm text-slate-600">
+            <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
+            <Link href="/terms" className="hover:text-slate-800">Terms</Link>
+            <Link href="/support" className="hover:text-slate-800">Support</Link>
           </div>
         </div>
       </div>

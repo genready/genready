@@ -1,0 +1,228 @@
+import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
+import { ChevronRight } from "lucide-react";
+import { Link } from "wouter";
+
+export default function Privacy() {
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <Header />
+
+      <div className="bg-white border-b border-slate-200">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+          <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
+            <Link href="/" className="hover:text-slate-700 transition-colors">Home</Link>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
+            <span className="text-slate-800 font-medium">Privacy Policy</span>
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
+          <p className="text-slate-600 text-sm">Last updated: March 10, 2026</p>
+        </div>
+      </div>
+
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 flex-1 w-full">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-10">
+          <div className="prose prose-slate max-w-none prose-headings:font-semibold prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-h3:text-base prose-h3:mt-6 prose-p:leading-relaxed prose-li:leading-relaxed prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline">
+
+            <p>
+              This Privacy Policy explains how <strong>Super Easy EOOD</strong> ("we", "us", "our"),
+              a company registered in Bulgaria, collects, uses, and protects your personal data when
+              you use <strong>GenReady</strong> (<a href="https://genready.ai">genready.ai</a>).
+            </p>
+            <p>
+              We take your privacy seriously. We collect only what we need, we don't sell your data,
+              and we give you full control over your information.
+            </p>
+
+            <h2>1. Who we are</h2>
+            <table>
+              <tbody>
+                <tr><td><strong>Company</strong></td><td>Super Easy EOOD</td></tr>
+                <tr><td><strong>Country</strong></td><td>Bulgaria</td></tr>
+                <tr><td><strong>Owner</strong></td><td>Kristiyan Lukanov</td></tr>
+                <tr><td><strong>Contact</strong></td><td><a href="mailto:kris@genready.ai">kris@genready.ai</a></td></tr>
+              </tbody>
+            </table>
+            <p>
+              For the purposes of the EU General Data Protection Regulation (GDPR), Super Easy EOOD
+              is the data controller for the personal data described in this policy.
+            </p>
+
+            <h2>2. What data we collect</h2>
+
+            <h3>2.1 Account information</h3>
+            <p>When you create an account, we collect:</p>
+            <ul>
+              <li><strong>Email address</strong> — to identify your account and send service-related communications</li>
+              <li><strong>Username</strong> — to personalize your experience</li>
+              <li><strong>Password</strong> (hashed) — if you register with email/password</li>
+              <li><strong>Google account ID</strong> — if you sign in with Google OAuth</li>
+              <li><strong>Profile avatar</strong> — if you upload one</li>
+            </ul>
+
+            <h3>2.2 Scan and analysis data</h3>
+            <p>When you scan a website, we collect and store:</p>
+            <ul>
+              <li>The <strong>URL</strong> you submitted for analysis</li>
+              <li><strong>Extracted text and HTML content</strong> from the scanned page</li>
+              <li><strong>Analysis results</strong>, including AI readiness scores, recommendations, and metadata (author, publish date, schema markup)</li>
+              <li><strong>Page screenshot</strong> captured during analysis</li>
+            </ul>
+            <p>This data is stored in your account so you can review your scan history and track improvements over time.</p>
+
+            <h3>2.3 Support messages</h3>
+            <p>
+              When you submit a support ticket, we collect your name, email address, and the content
+              of your message. This is sent to us via email and used solely to respond to your inquiry.
+            </p>
+
+            <h3>2.4 Analytics</h3>
+            <p>
+              We use <strong>Umami</strong>, a privacy-focused, cookie-less analytics tool that we
+              self-host. It collects anonymous, aggregated usage data such as page views, referral
+              sources, and device types. <strong>No cookies are set</strong>, no personal data is collected,
+              and no data is shared with third parties. Individual visitors cannot be identified.
+            </p>
+
+            <h3>2.5 Security data</h3>
+            <p>
+              To protect the service from abuse, we may log IP addresses in connection with rate
+              limiting and automated attack detection. This data is used solely for security purposes.
+            </p>
+
+            <h2>3. How we use your data</h2>
+            <p>We use your personal data to:</p>
+            <ul>
+              <li><strong>Provide the service</strong> — run scans, generate reports, and display your history</li>
+              <li><strong>Authenticate you</strong> — verify your identity when you log in</li>
+              <li><strong>Communicate with you</strong> — respond to support requests and send essential service notifications (e.g. password resets)</li>
+              <li><strong>Protect the service</strong> — detect and prevent abuse, fraud, and security threats</li>
+              <li><strong>Improve the service</strong> — understand usage patterns through anonymous analytics</li>
+            </ul>
+            <p>
+              We do <strong>not</strong> use your data for advertising, profiling, or automated
+              decision-making that produces legal effects.
+            </p>
+
+            <h2>4. Legal basis for processing (GDPR)</h2>
+            <p>We process your personal data under the following legal bases:</p>
+            <ul>
+              <li><strong>Contract performance</strong> (Art. 6(1)(b)) — processing necessary to provide the service you signed up for</li>
+              <li><strong>Legitimate interest</strong> (Art. 6(1)(f)) — security, fraud prevention, and service improvement through anonymous analytics</li>
+              <li><strong>Consent</strong> (Art. 6(1)(a)) — where you voluntarily provide data, such as when submitting a support ticket</li>
+            </ul>
+
+            <h2>5. Third-party services</h2>
+            <p>We use the following third-party services to operate GenReady:</p>
+            <table>
+              <thead>
+                <tr><th>Service</th><th>Purpose</th><th>Data shared</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Hetzner</strong> (EU company, US servers)</td><td>Hosting infrastructure</td><td>All data is stored on Hetzner servers</td></tr>
+                <tr><td><strong>Neon</strong></td><td>Managed PostgreSQL database</td><td>Account data, scan results</td></tr>
+                <tr><td><strong>Google OAuth</strong></td><td>Social sign-in</td><td>Google account ID (only if you choose Google sign-in)</td></tr>
+                <tr><td><strong>Cloudflare Turnstile</strong></td><td>Bot protection (CAPTCHA)</td><td>Browser signals for verification</td></tr>
+                <tr><td><strong>Resend</strong></td><td>Transactional email</td><td>Email address (for password resets and support replies)</td></tr>
+                <tr><td><strong>AI providers</strong> (OpenAI, Anthropic, Google, Groq)</td><td>Content analysis</td><td>Extracted page text (for analysis only, not stored by providers for training)</td></tr>
+              </tbody>
+            </table>
+            <p>We do not sell, rent, or trade your personal data to anyone.</p>
+
+            <h2>6. International data transfers</h2>
+            <p>
+              Our servers are hosted in the <strong>United States</strong> by <strong>Hetzner</strong>,
+              a European company headquartered in Germany. Some third-party services may also process
+              data outside the European Economic Area (EEA).
+            </p>
+            <p>
+              Where data is transferred outside the EEA, we rely on:
+            </p>
+            <ul>
+              <li>The EU-U.S. Data Privacy Framework (where applicable)</li>
+              <li>Standard Contractual Clauses (SCCs) approved by the European Commission</li>
+              <li>Adequacy decisions by the European Commission</li>
+            </ul>
+
+            <h2>7. Data retention</h2>
+            <p>
+              We retain your personal data <strong>indefinitely for as long as your account is active</strong>.
+              When you delete your account, we delete all associated personal data, including scan
+              reports and analysis history.
+            </p>
+            <p>
+              Security logs (IP-based rate limiting data) are retained for up to 90 days and then
+              automatically purged.
+            </p>
+
+            <h2>8. Your rights</h2>
+            <p>Under the GDPR, you have the right to:</p>
+            <ul>
+              <li><strong>Access</strong> — request a copy of the personal data we hold about you</li>
+              <li><strong>Rectification</strong> — ask us to correct inaccurate data</li>
+              <li><strong>Erasure</strong> ("right to be forgotten") — ask us to delete your data</li>
+              <li><strong>Portability</strong> — receive your data in a structured, machine-readable format</li>
+              <li><strong>Restriction</strong> — ask us to limit how we process your data</li>
+              <li><strong>Objection</strong> — object to processing based on legitimate interest</li>
+              <li><strong>Withdraw consent</strong> — where processing is based on consent, you can withdraw it at any time</li>
+            </ul>
+            <p>
+              To exercise any of these rights, email us at{" "}
+              <a href="mailto:kris@genready.ai">kris@genready.ai</a>. We will respond within 30 days.
+            </p>
+            <p>
+              You also have the right to lodge a complaint with a supervisory authority. In Bulgaria,
+              this is the <strong>Commission for Personal Data Protection</strong> (CPDP) at{" "}
+              <a href="https://www.cpdp.bg" target="_blank" rel="noopener noreferrer">cpdp.bg</a>.
+            </p>
+
+            <h2>9. Cookies</h2>
+            <p>
+              GenReady uses a single <strong>essential cookie</strong> (<code>auth-token</code>) to
+              keep you logged in. This is a strictly necessary cookie and does not require consent
+              under GDPR.
+            </p>
+            <p>
+              We do <strong>not</strong> use tracking cookies, advertising cookies, or any
+              third-party cookies. Our analytics solution (Umami) is fully cookie-less.
+            </p>
+
+            <h2>10. Age requirement</h2>
+            <p>
+              GenReady is not intended for use by anyone under the age of <strong>16</strong>. We do
+              not knowingly collect personal data from children. If you believe a child under 16 has
+              provided us with personal data, please contact us and we will promptly delete it.
+            </p>
+
+            <h2>11. Security</h2>
+            <p>
+              We implement appropriate technical and organizational measures to protect your data,
+              including encrypted connections (HTTPS/TLS), hashed passwords, rate limiting, and
+              automated attack detection. However, no method of electronic transmission or storage
+              is 100% secure.
+            </p>
+
+            <h2>12. Changes to this policy</h2>
+            <p>
+              We may update this Privacy Policy from time to time. If we make significant changes,
+              we will notify you by posting a notice on the site or sending you an email. The "Last
+              updated" date at the top reflects the latest revision.
+            </p>
+
+            <h2>13. Contact</h2>
+            <p>
+              If you have any questions about this Privacy Policy or how we handle your data, contact us:
+            </p>
+            <ul>
+              <li><strong>Email:</strong> <a href="mailto:kris@genready.ai">kris@genready.ai</a></li>
+              <li><strong>Support page:</strong> <a href="/support">genready.ai/support</a></li>
+            </ul>
+
+          </div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

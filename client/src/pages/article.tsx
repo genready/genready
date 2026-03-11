@@ -96,7 +96,7 @@ function calcReadTime(html: string): number {
 
 // ── Share buttons ─────────────────────────────────────────────────────────────
 
-function ShareButtons({ title, compact = false }: { title: string; compact?: boolean }) {
+function ShareButtons({ title, compact = false, dark = false }: { title: string; compact?: boolean; dark?: boolean }) {
   const [copied, setCopied] = useState(false);
   const url = window.location.href;
   const encoded = encodeURIComponent(url);
@@ -112,7 +112,7 @@ function ShareButtons({ title, compact = false }: { title: string; compact?: boo
   if (compact) {
     return (
       <div className="flex items-center gap-2">
-        <span className="text-xs text-slate-400 font-medium flex items-center gap-1"><Share2 className="w-3 h-3" /> Share</span>
+        <span className="text-xs text-slate-600 font-medium flex items-center gap-1"><Share2 className="w-3 h-3" /> Share</span>
         <a href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`} target="_blank" rel="noopener noreferrer"
           className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#1DA1F2] transition-colors" title="Share on X / Twitter">
           <Twitter className="w-3.5 h-3.5" />
@@ -129,19 +129,23 @@ function ShareButtons({ title, compact = false }: { title: string; compact?: boo
     );
   }
 
+  const btnBase = dark
+    ? 'border-slate-500 text-white'
+    : 'border-slate-200 text-slate-600';
+
   return (
     <div className="flex items-center gap-3">
       <a href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`} target="_blank" rel="noopener noreferrer"
-        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-[#1DA1F2] hover:text-[#1DA1F2] hover:bg-blue-50 transition-all">
+        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#1DA1F2] hover:text-[#1DA1F2] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}>
         <Twitter className="w-4 h-4" /> Share on X
       </a>
       <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`} target="_blank" rel="noopener noreferrer"
-        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-[#0077B5] hover:text-[#0077B5] hover:bg-blue-50 transition-all">
+        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#0077B5] hover:text-[#0077B5] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}>
         <Linkedin className="w-4 h-4" /> LinkedIn
       </a>
       <button onClick={copyLink}
-        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-emerald-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all">
-        {copied ? <><Check className="w-4 h-4 text-emerald-500" /> Copied!</> : <><Link2 className="w-4 h-4" /> Copy link</>}
+        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-emerald-400 ${dark ? 'hover:text-emerald-400 hover:bg-white/10' : 'hover:text-emerald-600 hover:bg-emerald-50'}`}>
+        {copied ? <><Check className={`w-4 h-4 ${dark ? 'text-emerald-400' : 'text-emerald-500'}`} /> Copied!</> : <><Link2 className="w-4 h-4" /> Copy link</>}
       </button>
     </div>
   );
@@ -157,9 +161,9 @@ function AuthorCard() {
           <User className="w-6 h-6 text-white" />
         </div>
         <div>
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1">Written by</p>
+          <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1">Written by</p>
           <h3 className="font-bold text-slate-900 text-base">GenReady Team</h3>
-          <p className="text-sm text-slate-500 mt-1 leading-relaxed">
+          <p className="text-sm text-slate-700 mt-1 leading-relaxed">
             We help website owners understand how AI crawlers see their content — and how to improve it.
             Follow us for practical AI readiness tips.
           </p>
@@ -378,7 +382,7 @@ export default function ArticlePage() {
 
               <div className="p-6 sm:p-8 lg:p-10">
                 {/* Meta */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 mb-4">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 mb-4">
                   {isHelp ? <HelpCircle className="w-3.5 h-3.5" /> : <BookOpen className="w-3.5 h-3.5" />}
                   <span className="capitalize font-medium">{isHelp ? 'Help Center' : 'Blog'}</span>
                   <span>•</span>
@@ -405,14 +409,14 @@ export default function ArticlePage() {
                 {/* Share row — blog only, compact version under title */}
                 {!isHelp && (
                   <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-100">
-                    <span className="text-xs text-slate-400">Share this article</span>
+                    <span className="text-xs text-slate-600">Share this article</span>
                     <ShareButtons title={article.title} compact />
                   </div>
                 )}
 
                 {/* Excerpt */}
                 {article.excerpt && (
-                  <p className="text-base text-slate-500 mb-8 pb-8 border-b border-slate-100 leading-relaxed">
+                  <p className="text-base text-slate-700 mb-8 pb-8 border-b border-slate-100 leading-relaxed">
                     {article.excerpt}
                   </p>
                 )}
@@ -474,7 +478,7 @@ export default function ArticlePage() {
                     </div>
                   </>
                 ) : (
-                  <div className="text-sm text-slate-500">
+                  <div className="text-sm text-slate-700">
                     {feedback === 'up' ? (
                       <span>👍 Glad it helped! <Link href="/help" className="text-blue-600 hover:underline">Browse more articles →</Link></span>
                     ) : (
@@ -487,10 +491,10 @@ export default function ArticlePage() {
               /* Blog: Enjoyed this? Share it */
               <div className="mt-6 bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl p-6 text-white shadow-sm">
                 <p className="font-semibold text-base mb-1">Found this useful?</p>
-                <p className="text-slate-400 text-sm mb-5">
+                <p className="text-slate-300 text-sm mb-5">
                   Share it with someone who's trying to improve their AI visibility.
                 </p>
-                <ShareButtons title={article.title} />
+                <ShareButtons title={article.title} dark />
               </div>
             )}
 
@@ -501,53 +505,7 @@ export default function ArticlePage() {
               </div>
             )}
 
-            {/* ── Related articles ─────────────────────────────────────────── */}
-            {isHelp && relatedArticles.length > 0 && (
-              <div className="mt-6">
-                <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-3">
-                  Related articles
-                </h2>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {relatedArticles.map((rel) => (
-                    <Link key={rel.id} href={`/help/${rel.slug}`}>
-                      <div className="group bg-white border border-slate-200 rounded-xl p-4 hover:border-blue-300 hover:shadow-sm transition-all cursor-pointer">
-                        <p className="text-sm font-medium text-slate-800 group-hover:text-blue-600 transition-colors mb-1 leading-snug">
-                          {rel.title}
-                        </p>
-                        {rel.excerpt && (
-                          <p className="text-xs text-slate-500 line-clamp-2">{rel.excerpt}</p>
-                        )}
-                        <div className="flex items-center gap-1 text-blue-500 text-xs font-medium mt-2">
-                          Read <ChevronRight className="w-3 h-3" />
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
 
-            {/* ── Related blog posts ────────────────────────────────────────── */}
-            {!isHelp && (() => {
-              const otherPosts = allArticles.filter(a => a.slug !== slug).slice(0, 2);
-              if (!otherPosts.length) return null;
-              return (
-                <div className="mt-6">
-                  <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-3">More from the blog</h2>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {otherPosts.map((rel) => (
-                      <Link key={rel.id} href={`/blog/${rel.slug}`}>
-                        <div className="group bg-white border border-slate-200 rounded-xl p-4 hover:border-blue-300 hover:shadow-sm transition-all cursor-pointer">
-                          <p className="text-sm font-medium text-slate-800 group-hover:text-blue-600 transition-colors mb-1 leading-snug">{rel.title}</p>
-                          {rel.excerpt && <p className="text-xs text-slate-500 line-clamp-2">{rel.excerpt}</p>}
-                          <div className="flex items-center gap-1 text-blue-500 text-xs font-medium mt-2">Read <ChevronRight className="w-3 h-3" /></div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
 
             {/* Back link */}
             <div className="mt-6">
@@ -560,17 +518,65 @@ export default function ArticlePage() {
             </div>
           </div>
 
-          {/* ── ToC sidebar (desktop only) ────────────────────────────────── */}
-          {isHelp && headings.length > 1 && (
-            <aside className="hidden lg:block w-56 xl:w-64 flex-shrink-0">
-              <div className="sticky top-8">
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3 flex items-center gap-2">
-                  <List className="w-3.5 h-3.5" /> On this page
-                </p>
-                <TocList headings={headings} activeId={activeId} />
-              </div>
-            </aside>
-          )}
+          {/* ── Sidebar (desktop only) ────────────────────────────────────── */}
+          <aside className="hidden lg:block w-56 xl:w-64 flex-shrink-0">
+            <div className="sticky top-8 space-y-6">
+
+              {/* Table of Contents */}
+              {headings.length > 1 && (
+                <div>
+                  <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-3 flex items-center gap-2">
+                    <List className="w-3.5 h-3.5" /> On this page
+                  </p>
+                  <TocList headings={headings} activeId={activeId} />
+                </div>
+              )}
+
+              {/* Related Articles */}
+              {(() => {
+                const related = relatedSlugs.length > 0
+                  ? relatedSlugs.map((s) => bySlug[s]).filter(Boolean).slice(0, 3)
+                  : allArticles.filter((a) => a.slug !== slug).slice(0, 3);
+                if (!related.length) return null;
+                const basePath = isHelp ? '/help' : '/blog';
+                return (
+                  <div>
+                    {headings.length > 1 && <div className="border-t border-slate-200 mb-6" />}
+                    <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-3 flex items-center gap-2">
+                      <BookOpen className="w-3.5 h-3.5" /> Related articles
+                    </p>
+                    <div className="space-y-3">
+                      {related.map((rel) => (
+                        <Link key={rel.id} href={`${basePath}/${rel.slug}`}>
+                          <div className="group cursor-pointer">
+                            {rel.featuredImage && (
+                              <div className="aspect-video rounded-lg overflow-hidden bg-slate-100 mb-2">
+                                <img
+                                  src={rel.featuredImage}
+                                  alt={rel.title}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                />
+                              </div>
+                            )}
+                            <p className="text-xs font-medium text-slate-700 group-hover:text-blue-600 transition-colors leading-snug">
+                              {rel.title}
+                            </p>
+                            {rel.excerpt && (
+                              <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-snug">{rel.excerpt}</p>
+                            )}
+                            <div className="flex items-center gap-1 text-blue-700 text-xs font-medium mt-1.5">
+                              Read <ChevronRight className="w-3 h-3" />
+                            </div>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+            </div>
+          </aside>
         </div>
       </main>
 
@@ -602,7 +608,7 @@ function TocList({ headings, activeId }: { headings: Heading[]; activeId: string
               ${level === 3 ? 'pl-4' : 'pl-0'}
               ${active
                 ? 'text-blue-600 font-semibold'
-                : 'text-slate-500 hover:text-slate-800'
+                : 'text-slate-600 hover:text-slate-900'
               }`}
           >
             {active && <span className="inline-block w-1 h-1 rounded-full bg-blue-500 mr-1.5 mb-0.5" />}

@@ -75,19 +75,24 @@ export class SecurityLogger {
   private logQueue: SecurityEvent[] = [];
   private flushInterval: NodeJS.Timeout | null = null;
   private readonly maxQueueSize = 100;
-  private readonly flushIntervalMs = 5000; // 5 seconds
+  private readonly flushIntervalMs = 30000; // 30 seconds
+  private consecutiveFailures = 0;
+  private readonly maxBackoffMs = 300_000; // 5 minutes max backoff
 
   constructor() {
     // Start auto-flush interval
     this.startAutoFlush();
   }
 
-  // Start auto-flush interval
+  // Start auto-flush interval with exponential backoff on repeated failures
   private startAutoFlush() {
     if (!this.flushInterval) {
+      const intervalMs = this.consecutiveFailures > 0
+        ? Math.min(this.flushIntervalMs * Math.pow(2, this.consecutiveFailures), this.maxBackoffMs)
+        : this.flushIntervalMs;
       this.flushInterval = setInterval(() => {
         this.flush().catch(console.error);
-      }, this.flushIntervalMs);
+      }, intervalMs);
     }
   }
 
@@ -212,10 +217,31 @@ export class SecurityLogger {
       }));
 
       await db.insert(securityLogs).values(logsToInsert);
+      // Reset backoff on success
+      if (this.consecutiveFailures > 0) {
+        this.consecutiveFailures = 0;
+        this.stopAutoFlush();
+        this.startAutoFlush();
+        log.info('Security logger: DB connection restored, backoff reset');
+      }
     } catch (error) {
-      log.error({ err: (error as any)?.message }, 'Error flushing security logs to database');
-      // Re-add logs to queue on failure
-      this.logQueue.unshift(...logsToFlush);
+      this.consecutiveFailures++;
+      const errMsg = (error as any)?.message || '';
+      // Only log every Nth failure to avoid log spam
+      if (this.consecutiveFailures <= 3 || this.consecutiveFailures % 20 === 0) {
+        log.error({ err: errMsg, failures: this.consecutiveFailures }, 'Error flushing security logs to database');
+      }
+      // On quota/connection errors, drop the logs instead of re-queuing endlessly
+      if (errMsg.includes('exceeded') || errMsg.includes('quota') || this.consecutiveFailures > 10) {
+        // Drop the logs — re-queuing just creates a growing memory leak
+        log.warn({ dropped: logsToFlush.length, failures: this.consecutiveFailures }, 'Dropping security logs due to persistent DB failure');
+      } else {
+        // Transient error — re-add to queue
+        this.logQueue.unshift(...logsToFlush);
+      }
+      // Restart interval with backoff
+      this.stopAutoFlush();
+      this.startAutoFlush();
     }
   }
 
@@ -324,68 +350,60 @@ export class SecurityLogger {
     averageThreatScore: number;
   }> {
     try {
-      let query = db.select().from(securityLogs);
-      
-      if (sinceDate) {
-        query = query.where(gte(securityLogs.createdAt, sinceDate)) as any;
-      }
-      
-      const logs = await query;
-      
-      const stats = {
-        totalEvents: logs.length,
-        eventsBySeverity: { info: 0, warning: 0, error: 0, critical: 0 } as Record<SeverityLevel, number>,
-        eventsByType: {} as Record<string, number>,
-        topIpAddresses: [] as Array<{ ipAddress: string; count: number }>,
-        topUsers: [] as Array<{ userId: string; count: number }>,
-        averageThreatScore: 0
+      const dateFilter = sinceDate
+        ? sql`WHERE created_at >= ${sinceDate}`
+        : sql``;
+
+      // Single aggregation query instead of fetching all rows
+      const [totals] = await db.execute(sql`
+        SELECT
+          count(*)::int AS total_events,
+          count(*) FILTER (WHERE severity = 'info')::int AS info_count,
+          count(*) FILTER (WHERE severity = 'warning')::int AS warning_count,
+          count(*) FILTER (WHERE severity = 'error')::int AS error_count,
+          count(*) FILTER (WHERE severity = 'critical')::int AS critical_count,
+          coalesce(avg(threat_score) FILTER (WHERE threat_score IS NOT NULL), 0)::float AS avg_threat_score
+        FROM security_logs ${dateFilter}
+      `) as any;
+
+      // Event types — small grouped result
+      const typeRows = await db.execute(sql`
+        SELECT event_type, count(*)::int AS cnt
+        FROM security_logs ${dateFilter}
+        GROUP BY event_type
+      `) as any;
+      const eventsByType: Record<string, number> = {};
+      for (const r of typeRows) eventsByType[r.event_type] = r.cnt;
+
+      // Top IPs — max 10 rows
+      const ipRows = await db.execute(sql`
+        SELECT ip_address, count(*)::int AS cnt
+        FROM security_logs ${dateFilter}
+        WHERE ip_address IS NOT NULL
+        GROUP BY ip_address ORDER BY cnt DESC LIMIT 10
+      `) as any;
+
+      // Top users — max 10 rows
+      const userRows = await db.execute(sql`
+        SELECT user_id, count(*)::int AS cnt
+        FROM security_logs ${dateFilter}
+        WHERE user_id IS NOT NULL
+        GROUP BY user_id ORDER BY cnt DESC LIMIT 10
+      `) as any;
+
+      return {
+        totalEvents: totals?.total_events || 0,
+        eventsBySeverity: {
+          info: totals?.info_count || 0,
+          warning: totals?.warning_count || 0,
+          error: totals?.error_count || 0,
+          critical: totals?.critical_count || 0,
+        },
+        eventsByType,
+        topIpAddresses: (ipRows || []).map((r: any) => ({ ipAddress: r.ip_address, count: r.cnt })),
+        topUsers: (userRows || []).map((r: any) => ({ userId: r.user_id, count: r.cnt })),
+        averageThreatScore: totals?.avg_threat_score || 0,
       };
-      
-      const ipCounts: Record<string, number> = {};
-      const userCounts: Record<string, number> = {};
-      let totalThreatScore = 0;
-      let threatScoreCount = 0;
-      
-      logs.forEach(log => {
-        // Count by severity
-        stats.eventsBySeverity[log.severity as SeverityLevel]++;
-        
-        // Count by type
-        stats.eventsByType[log.eventType] = (stats.eventsByType[log.eventType] || 0) + 1;
-        
-        // Count by IP
-        if (log.ipAddress) {
-          ipCounts[log.ipAddress] = (ipCounts[log.ipAddress] || 0) + 1;
-        }
-        
-        // Count by user
-        if (log.userId) {
-          userCounts[log.userId] = (userCounts[log.userId] || 0) + 1;
-        }
-        
-        // Sum threat scores
-        if (log.threatScore != null) {
-          totalThreatScore += log.threatScore;
-          threatScoreCount++;
-        }
-      });
-      
-      // Get top IPs
-      stats.topIpAddresses = Object.entries(ipCounts)
-        .sort(([, a], [, b]) => b - a)
-        .slice(0, 10)
-        .map(([ipAddress, count]) => ({ ipAddress, count }));
-      
-      // Get top users
-      stats.topUsers = Object.entries(userCounts)
-        .sort(([, a], [, b]) => b - a)
-        .slice(0, 10)
-        .map(([userId, count]) => ({ userId, count }));
-      
-      // Calculate average threat score
-      stats.averageThreatScore = threatScoreCount > 0 ? totalThreatScore / threatScoreCount : 0;
-      
-      return stats;
     } catch (error) {
       log.error({ err: (error as any)?.message }, 'Error getting security statistics');
       return {
