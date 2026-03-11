@@ -1829,7 +1829,13 @@ async function processAnalysisJob(jobId: string) {
     // Guard against undefined/null extractedText
     const safeExtractedText = extractedText || '';
     const wordCount = safeExtractedText.trim().split(/\s+/).filter(w => w.length > 0).length;
-    const htmlLower = pageHtml.toLowerCase();
+    // Strip <script> and <style> blocks before body-level heuristics so that
+    // inline JS strings like console.error("key doesn't exist!") don't trigger
+    // false-positive 404/403 detections.
+    const htmlLower = pageHtml
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .toLowerCase();
     
     // Content thresholds
     // "Minimal content" = truly empty/blocked pages (< 50 chars or < 10 words)
