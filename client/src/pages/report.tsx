@@ -10,7 +10,7 @@ import { AIPromptResults } from "@/components/ai-prompt-results";
 import { ContentSection } from "@/components/content-section";
 import { ContentViewTabs } from "@/components/content-view-tabs";
 import { AnalysisSidebar } from "@/components/analysis-sidebar";
-import { JsVisibilityGap } from "@/components/js-visibility-gap";
+import { AiBotAccess } from "@/components/js-visibility-gap";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -381,10 +381,11 @@ export default function Report() {
               </div>
             </div>
 
-            {(report?.deterministicData as any)?.isJavascriptRendered &&
-              (report?.deterministicData as any)?.jsVisibilityGap && (
-                <JsVisibilityGap gap={(report.deterministicData as any).jsVisibilityGap} />
-            )}
+            <AiBotAccess
+              gap={(report?.deterministicData as any)?.jsVisibilityGap ?? null}
+              isJavascriptRendered={!!(report?.deterministicData as any)?.isJavascriptRendered}
+              detectedFramework={(report?.deterministicData as any)?.detectedFramework ?? null}
+            />
 
             <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
               <CardContent className="p-8 md:p-10">

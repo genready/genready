@@ -1753,7 +1753,7 @@ async function processAnalysisJob(jobId: string) {
     const staticReadabilityWordCount = staticReadabilityText.split(/\s+/).filter((w: string) => w.length > 0).length;
 
     // Shared framework-marker detection used by both the pre-check and the final classification
-    const hasSPAMarkers = (() => {
+    const frameworkDetection = (() => {
       const h = staticHtml;
       const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"') || h.includes("id='__next'");
       const hasReact     = h.includes('data-reactroot') || h.includes('id="root"') || h.includes("id='root'");
@@ -1762,8 +1762,19 @@ async function processAnalysisJob(jobId: string) {
       const hasWebpack   = h.includes('__webpack_require__') || h.includes('webpackChunkName');
       const hasBundleOrChunk = /src=["'][^"']*(?:chunk|bundle)\.js["']/i.test(h);
       const hasNoscript  = /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(h);
-      return hasNextJs || hasReact || hasVue || hasAngular || hasWebpack || hasBundleOrChunk || hasNoscript;
+      const hasSPAMarkers = hasNextJs || hasReact || hasVue || hasAngular || hasWebpack || hasBundleOrChunk || hasNoscript;
+      const detectedFramework: string | null = hasNextJs ? 'Next.js'
+        : hasAngular ? 'Angular'
+        : hasVue ? 'Vue/Nuxt'
+        : hasReact ? 'React'
+        : hasWebpack ? 'a JavaScript framework'
+        : hasBundleOrChunk ? 'a JavaScript framework'
+        : hasNoscript ? 'a JavaScript framework'
+        : null;
+      return { hasSPAMarkers, detectedFramework };
     })();
+    const hasSPAMarkers = frameworkDetection.hasSPAMarkers;
+    const detectedFramework = frameworkDetection.detectedFramework;
 
     // Pre-check to decide whether to spend resources on a headless browser render.
     // If SPA framework markers are detected, always render with Playwright.
@@ -2385,6 +2396,7 @@ async function processAnalysisJob(jobId: string) {
           renderedWithBrowser: false,
           browserRenderError: browserRenderError ?? 'Headless rendering not enabled',
           playwrightDisabled: isActuallyDisabled,
+          detectedFramework,
         };
       }
       const effectiveRendered = renderedReadabilityWordCount;
@@ -2403,6 +2415,7 @@ async function processAnalysisJob(jobId: string) {
         renderedWithBrowser,
         browserRenderError,
         playwrightDisabled: false,
+        detectedFramework,
       };
     })();
 
@@ -2411,6 +2424,7 @@ async function processAnalysisJob(jobId: string) {
       ...deterministicData,
       isJavascriptRendered,
       jsVisibilityGap,
+      detectedFramework,
       _stageTiming: { ...stages, "Parallel Processing (Total)": parallelDuration },
       _analysisStartTime: startTime,
     };
@@ -2612,15 +2626,19 @@ function calculateFinalScores(deterministicData: any, llmData: any, jsVisibility
   // scores reflect the actual visibility gap — not the "ideal" content quality.
   // We scale proportionally: 20% floor credit (content exists) + 80% by visibility ratio.
   if (jsVisibilityGap && jsVisibilityGap.renderedWordCount != null && jsVisibilityGap.renderedWordCount > 0) {
-    const visibilityRatio = Math.min(1, jsVisibilityGap.staticWordCount / jsVisibilityGap.renderedWordCount);
-    const visibilityMultiplier = 0.2 + 0.8 * visibilityRatio;
-    overallScore = Math.round(overallScore * visibilityMultiplier);
+    const missingPct = jsVisibilityGap.missingPercent ?? 0;
+    // Tier 2: gap < 10% — SSR is working, no penalty
+    if (missingPct >= 10) {
+      const visibilityRatio = Math.min(1, jsVisibilityGap.staticWordCount / jsVisibilityGap.renderedWordCount);
+      const visibilityMultiplier = 0.2 + 0.8 * visibilityRatio;
+      overallScore = Math.round(overallScore * visibilityMultiplier);
 
-    // Crawlability penalty — JS rendering is a direct crawlability failure
-    const crawlPenaltyFactor = jsVisibilityGap.severity === 'critical' ? 0.35
-      : jsVisibilityGap.severity === 'medium' ? 0.60
-      : 0.80;
-    crawlabilityScore = Math.round(crawlabilityScore * crawlPenaltyFactor);
+      // Crawlability penalty — JS rendering is a direct crawlability failure
+      const crawlPenaltyFactor = jsVisibilityGap.severity === 'critical' ? 0.35
+        : jsVisibilityGap.severity === 'medium' ? 0.60
+        : 0.80;
+      crawlabilityScore = Math.round(crawlabilityScore * crawlPenaltyFactor);
+    }
   } else if (jsVisibilityGap?.playwrightDisabled && jsVisibilityGap.staticWordCount < 100) {
     // Playwright disabled but static content is clearly thin — apply conservative penalty
     overallScore = Math.round(overallScore * 0.5);
