@@ -573,8 +573,11 @@ export default function Report() {
                   {report.readabilityMarkdown ? (
                     <ContentViewTabs
                       readabilityMarkdown={report.readabilityMarkdown}
+                      readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
                       cleanedHtml={report.cleanedHtml}
                       serverWordCount={(report.deterministicData as any)?.helpful_content_signals?.word_count}
+                      staticWordCount={(report.deterministicData as any)?.jsVisibilityGap?.staticWordCount}
+                      hasJsGap={((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ?? 0) >= 10}
                     />
                   ) : (
                     <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">

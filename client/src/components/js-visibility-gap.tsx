@@ -147,6 +147,23 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
               </>
             )}
           </p>
+
+          {/* Concrete word count examples */}
+          {gap.renderedWordCount != null && (
+            <div className="mt-3 text-sm text-slate-700 space-y-1">
+              <p>
+                Fast Crawlers (GPTBot, ClaudeBot) see{" "}
+                <strong>{gap.staticWordCount.toLocaleString()} words</strong> of your content.
+              </p>
+              <p>
+                Deep Crawlers (Googlebot) see{" "}
+                <strong>{gap.renderedWordCount.toLocaleString()} words</strong> of your content.
+              </p>
+              <p className="font-semibold">
+                {missingPercent}% of your content is invisible to Fast Crawlers.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
