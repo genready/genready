@@ -588,6 +588,43 @@ export default function Report() {
 
             {renderAIPromptResults("bottom")}
 
+            {/* Debug: Content Views */}
+            {jobId && (
+              <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+                <CardContent className="p-6 md:p-8">
+                  <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-4">
+                    Debug: Content Views
+                  </h3>
+                  <p className="text-xs text-slate-400 mb-4">
+                    View the raw text extraction outputs used during analysis. Each opens in a new tab.
+                  </p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {[
+                      { type: 'raw-static', label: 'Raw Static', desc: 'Tag-stripped static HTML' },
+                      { type: 'raw-rendered', label: 'Raw Rendered', desc: 'Tag-stripped rendered HTML' },
+                      { type: 'readability-static', label: 'Readability Static', desc: 'Readability on static HTML' },
+                      { type: 'readability-rendered', label: 'Readability Rendered', desc: 'Readability on rendered HTML' },
+                    ].map(({ type, label, desc }) => (
+                      <a
+                        key={type}
+                        href={`/api/report/${jobId}/debug-content?type=${type}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group flex flex-col items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-center transition-all hover:border-blue-300 hover:bg-blue-50"
+                      >
+                        <span className="text-xs font-medium text-slate-700 group-hover:text-blue-700">
+                          {label}
+                        </span>
+                        <span className="text-[10px] text-slate-400 group-hover:text-blue-500 leading-tight">
+                          {desc}
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {report.url && jobId && (
               <ScoreHistoryChart url={report.url} currentReportId={jobId} />
             )}

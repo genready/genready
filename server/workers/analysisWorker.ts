@@ -1786,6 +1786,7 @@ async function processAnalysisJob(jobId: string) {
     let renderedWordCount: number | null = null;
     let renderedWithBrowser = false;
     let browserRenderError: string | undefined;
+    let rawRenderedTextForDebug: string | null = null; // captured for debug content views
 
     if (quickJsCheck) {
       console.log(`[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`);
@@ -1812,6 +1813,7 @@ async function processAnalysisJob(jobId: string) {
           .replace(/<[^>]+>/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
+        rawRenderedTextForDebug = rawRenderedText; // save for debug content views
         const rawRenderedWordCount = rawRenderedText.split(' ').filter((w: string) => w.length > 1).length;
 
         if (rawRenderedWordCount > rawStaticWordCount) {
@@ -2139,6 +2141,18 @@ async function processAnalysisJob(jobId: string) {
     }
     stages["HTML to Markdown"] = Date.now() - startMarkdown;
 
+    // Compute static readability markdown for debug content views
+    // When renderedWithBrowser is true, readabilityMarkdown is from rendered HTML,
+    // so we need a separate markdown from static Readability extraction
+    let readabilityStaticMarkdown: string | null = null;
+    if (renderedWithBrowser && staticExtracted.cleanedHtml) {
+      const cleanedStaticHtml = await removeCSSFromHTML(staticExtracted.cleanedHtml);
+      readabilityStaticMarkdown = await convertHtmlToMarkdown(cleanedStaticHtml);
+    } else {
+      // No browser rendering — static and rendered are the same
+      readabilityStaticMarkdown = readabilityMarkdown;
+    }
+
     // Run Quotes/Stats Extraction and AI Prompts in parallel for speed
     // Screenshot runs in background after analysis completes to avoid blocking
     console.log("Starting parallel processing: Quotes/Stats, AI Prompts...");
@@ -2451,6 +2465,10 @@ async function processAnalysisJob(jobId: string) {
       contentAuthor,
       contentPublishedDate,
       contentLastUpdatedDate,
+      rawStaticText,
+      rawRenderedText: rawRenderedTextForDebug,
+      readabilityStaticText: staticReadabilityText || null,
+      readabilityStaticMarkdown,
     });
 
     // Stage 2: AI Analysis - DISABLED (using deterministic-only scoring)

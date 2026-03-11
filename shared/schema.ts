@@ -24,6 +24,10 @@ export const analysisReports = pgTable("analysis_reports", {
   contentAuthor: text("content_author"), // Store article author extracted by Readability
   contentPublishedDate: text("content_published_date"), // Store article publish date
   contentLastUpdatedDate: text("content_last_updated_date"), // Store article last updated date
+  rawStaticText: text("raw_static_text"), // Tag-stripped plain text from static HTML
+  rawRenderedText: text("raw_rendered_text"), // Tag-stripped plain text from rendered HTML (null if not rendered)
+  readabilityStaticText: text("readability_static_text"), // Readability-extracted text from static HTML
+  readabilityStaticMarkdown: text("readability_static_markdown"), // Readability markdown from static HTML
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 }, (table) => [
