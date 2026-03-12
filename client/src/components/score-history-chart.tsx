@@ -9,6 +9,7 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  LabelList,
 } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
 import { getSessionId } from "@/lib/session";
@@ -156,7 +157,7 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
         </div>
 
         <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={dataPoints} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
+          <LineChart data={dataPoints} margin={{ top: 8, right: 88, left: -8, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
             <XAxis
               dataKey="date"
@@ -200,7 +201,28 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                   );
                 }}
                 activeDot={false}
-              />
+              >
+                <LabelList
+                  dataKey={key}
+                  content={(props: any) => {
+                    const { x, y, index } = props;
+                    if (index !== dataPoints.length - 1) return null;
+                    if (x == null || y == null) return null;
+                    return (
+                      <text
+                        x={Number(x) + 10}
+                        y={Number(y) + 4}
+                        fill={color}
+                        fontSize={11}
+                        fontWeight={600}
+                        style={{ pointerEvents: "none", userSelect: "none" }}
+                      >
+                        {label}
+                      </text>
+                    );
+                  }}
+                />
+              </Line>
             ))}
           </LineChart>
         </ResponsiveContainer>
