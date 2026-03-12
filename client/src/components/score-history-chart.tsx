@@ -9,7 +9,7 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  LabelList,
+  Customized,
 } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
 import { getSessionId } from "@/lib/session";
@@ -74,6 +74,78 @@ function CustomTooltip({ active, payload, label, dataPoints }: CustomTooltipProp
       ))}
       <p className="text-xs text-slate-400 mt-2">Click a dot to view that report</p>
     </div>
+  );
+}
+
+const LABEL_MIN_GAP = 15; // px between label baselines
+
+interface EndLineLabelsProps {
+  yAxisMap?: Record<string, any>;
+  xAxisMap?: Record<string, any>;
+  visibleLines: typeof SCORE_LINES;
+  dataPoints: HistoryDataPoint[];
+}
+
+function EndLineLabels({ yAxisMap, xAxisMap, visibleLines, dataPoints }: EndLineLabelsProps) {
+  if (!yAxisMap || !xAxisMap || !dataPoints.length) return null;
+
+  const yAxis = Object.values(yAxisMap)[0] as any;
+  const xAxis = Object.values(xAxisMap)[0] as any;
+  if (!yAxis?.scale || !xAxis) return null;
+
+  const lastPoint = dataPoints[dataPoints.length - 1];
+  const rightX = xAxis.x + xAxis.width + 10;
+
+  // Compute natural Y for each visible line using the real Recharts scale
+  const entries = visibleLines
+    .map(({ key, label, color }) => {
+      const value = (lastPoint[key as keyof HistoryDataPoint] as number) ?? 0;
+      const naturalY = yAxis.scale(value);
+      return { key, label, color, naturalY, adjustedY: naturalY };
+    })
+    .sort((a, b) => a.naturalY - b.naturalY); // top → bottom (lower Y = higher on screen)
+
+  // Push overlapping labels downward
+  for (let i = 1; i < entries.length; i++) {
+    const gap = entries[i].adjustedY - entries[i - 1].adjustedY;
+    if (gap < LABEL_MIN_GAP) {
+      entries[i].adjustedY = entries[i - 1].adjustedY + LABEL_MIN_GAP;
+    }
+  }
+
+  return (
+    <g>
+      {entries.map(({ key, label, color, naturalY, adjustedY }) => {
+        const hasOffset = Math.abs(adjustedY - naturalY) > 1;
+        return (
+          <g key={key}>
+            {/* Subtle leader line when label is nudged away from the data point */}
+            {hasOffset && (
+              <line
+                x1={rightX - 4}
+                y1={naturalY}
+                x2={rightX - 4}
+                y2={adjustedY}
+                stroke={color}
+                strokeWidth={1}
+                strokeOpacity={0.35}
+                strokeDasharray="2 2"
+              />
+            )}
+            <text
+              x={rightX}
+              y={adjustedY + 4}
+              fill={color}
+              fontSize={11}
+              fontWeight={600}
+              style={{ pointerEvents: "none", userSelect: "none" }}
+            >
+              {label}
+            </text>
+          </g>
+        );
+      })}
+    </g>
   );
 }
 
@@ -201,29 +273,18 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                   );
                 }}
                 activeDot={false}
-              >
-                <LabelList
-                  dataKey={key}
-                  content={(props: any) => {
-                    const { x, y, index } = props;
-                    if (index !== dataPoints.length - 1) return null;
-                    if (x == null || y == null) return null;
-                    return (
-                      <text
-                        x={Number(x) + 10}
-                        y={Number(y) + 4}
-                        fill={color}
-                        fontSize={11}
-                        fontWeight={600}
-                        style={{ pointerEvents: "none", userSelect: "none" }}
-                      >
-                        {label}
-                      </text>
-                    );
-                  }}
-                />
-              </Line>
+              />
             ))}
+            <Customized
+              component={(props: any) => (
+                <EndLineLabels
+                  yAxisMap={props.yAxisMap}
+                  xAxisMap={props.xAxisMap}
+                  visibleLines={SCORE_LINES.filter(({ key }) => !hiddenLines.has(key))}
+                  dataPoints={dataPoints}
+                />
+              )}
+            />
           </LineChart>
         </ResponsiveContainer>
 
