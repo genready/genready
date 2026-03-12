@@ -19,12 +19,32 @@ import {
   CrawlabilityPreview,
   AIViewPreview,
 } from "@/components/homepage-previews";
+import { setPageSEO } from "@/lib/seo";
+
+function HomeJsonLd() {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    'name': 'GenReady',
+    'url': 'https://genready.ai',
+    'description': 'AI Readiness Analyzer — Check your website\'s visibility to AI search engines like ChatGPT, Perplexity, and Google AI Overviews.',
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+}
 
 export default function Home() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [initialUrl, setInitialUrl] = useState("");
+
+  useEffect(() => {
+    setPageSEO({
+      title: "GenReady — AI Readiness Analyzer | Check Your Website's AI Visibility",
+      description: "Analyze your website's readiness for AI search engines like ChatGPT, Perplexity, and Google AI Overviews. Get actionable recommendations to improve your AI visibility and get cited more.",
+      path: '/',
+    });
+  }, []);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -71,6 +91,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
+      <HomeJsonLd />
       <Header />
 
       <main className="flex-1">

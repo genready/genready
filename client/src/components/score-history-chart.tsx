@@ -25,7 +25,6 @@ interface HistoryDataPoint {
   id: string;
   overall: number;
   content: number;
-  eeat: number;
   crawlability: number;
   readability: number;
 }
@@ -33,7 +32,6 @@ interface HistoryDataPoint {
 const SCORE_LINES = [
   { key: "overall", label: "Overall", color: "#6366f1" },
   { key: "content", label: "Content", color: "#3b82f6" },
-  { key: "eeat", label: "E-EAT", color: "#10b981" },
   { key: "crawlability", label: "Crawlability", color: "#f59e0b" },
   { key: "readability", label: "Readability", color: "#f43f5e" },
 ];
@@ -116,7 +114,6 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
       id: r.id,
       overall: Math.round(scores.overall_score ?? 0),
       content: Math.round(scores.content_score ?? 0),
-      eeat: Math.round(scores.eeat_score ?? 0),
       crawlability: Math.round(scores.crawlability_score ?? 0),
       readability: Math.round(scores.readability_score ?? 0),
     };

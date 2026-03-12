@@ -168,6 +168,10 @@ app.use((req, res, next) => {
   }
 });
 
+// Gzip/deflate compression for all responses
+import compression from "compression";
+app.use(compression());
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 

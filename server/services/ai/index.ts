@@ -120,7 +120,7 @@ export class AIService {
   /**
    * Perform semantic analysis on content using a custom prompt
    */
-  async performSemanticAnalysis(textContent: string, promptName: string = 'semantic_summary'): Promise<string> {
+  async performSemanticAnalysis(textContent: string, promptName: string = 'semantic_summary', options?: { temperature?: number }): Promise<string> {
     await this.ensureInitialized();
     const promptData = await storage.getAIPrompt(promptName);
     if (!promptData || !promptData.isActive) {
@@ -140,7 +140,7 @@ export class AIService {
 
     try {
       // Call the provider with the custom prompt
-      const result = await provider.generateCustomAnalysis(textContent, promptData.prompt);
+      const result = await provider.generateCustomAnalysis(textContent, promptData.prompt, options);
       return result;
     } catch (error) {
       console.error(`Semantic analysis failed with ${provider.name}:`, error);

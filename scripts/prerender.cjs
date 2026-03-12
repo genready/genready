@@ -1,0 +1,232 @@
+/**
+ * Build-time prerendering with Playwright.
+ * 
+ * Starts the built app on a temp port, visits every public page,
+ * saves the fully-rendered HTML to dist/prerendered/.
+ * 
+ * Usage:
+ *   node scripts/prerender.cjs                  # prerender all pages
+ *   node scripts/prerender.cjs --page /blog/foo # prerender a single page
+ */
+
+const { chromium } = require('playwright-chromium');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+// Load .env file so the spawned server has DATABASE_URL etc.
+const envPath = path.resolve(__dirname, '..', '.env');
+if (fs.existsSync(envPath)) {
+  const envContent = fs.readFileSync(envPath, 'utf-8');
+  for (const line of envContent.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    let val = trimmed.slice(eqIdx + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (!process.env[key]) process.env[key] = val;
+  }
+}
+
+const PRERENDER_PORT = 5099;
+const BASE_URL = `http://127.0.0.1:${PRERENDER_PORT}`;
+const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const PRERENDER_DIR = path.resolve(DIST_DIR, 'prerendered');
+const CANONICAL_BASE = 'https://genready.ai';
+const LOCALHOST_REGEX = new RegExp(`(href|content|url)="http://127\\.0\\.0\\.1:${PRERENDER_PORT}`, 'g');
+
+// Static pages to always prerender
+const STATIC_PAGES = [
+  '/',
+  '/blog',
+  '/help',
+  '/support',
+  '/privacy',
+  '/terms',
+];
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+function log(msg) {
+  const ts = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  console.log(`  [prerender] ${ts} ${msg}`);
+}
+
+/** Wait for the server to respond on the given port */
+async function waitForServer(url, timeoutMs = 30000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      await new Promise((resolve, reject) => {
+        const req = http.get(url, (res) => { res.resume(); resolve(); });
+        req.on('error', reject);
+        req.setTimeout(2000, () => { req.destroy(); reject(new Error('timeout')); });
+      });
+      return;
+    } catch {
+      await new Promise(r => setTimeout(r, 500));
+    }
+  }
+  throw new Error(`Server didn't start within ${timeoutMs}ms`);
+}
+
+/** Fetch article slugs from the API */
+async function fetchArticleSlugs(category) {
+  return new Promise((resolve, reject) => {
+    http.get(`${BASE_URL}/api/articles?category=${category}&limit=500`, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        try {
+          const { articles } = JSON.parse(data);
+          resolve(articles.map(a => a.slug));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    }).on('error', reject);
+  });
+}
+
+/** Render a page and save it */
+async function renderPage(context, urlPath) {
+  const page = await context.newPage();
+  try {
+    const url = `${BASE_URL}${urlPath}`;
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
+
+    // Wait for React to finish rendering (hydration, lazy components, framer-motion)
+    await page.waitForTimeout(600);
+
+    let html = await page.content();
+
+    // Fix localhost URLs to production domain
+    html = html.replace(LOCALHOST_REGEX, `$1="${CANONICAL_BASE}`);
+
+    // Add prerender marker
+    html = html.replace('</head>', '  <meta name="x-prerendered" content="true" />\n  </head>');
+
+    // Strip inline Vite HMR / dev scripts that shouldn't be in prerendered output
+    html = html.replace(/<script[^>]*data-vite[^>]*>[\s\S]*?<\/script>/gi, '');
+
+    // Remove data-reactroot attributes (unnecessary in static HTML)
+    html = html.replace(/ data-reactroot=""/g, '');
+
+    // Determine file path
+    const safePath = urlPath === '/' ? '/index' : urlPath;
+    const filePath = path.join(PRERENDER_DIR, safePath + '.html');
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, html, 'utf-8');
+
+    const sizeKb = (Buffer.byteLength(html) / 1024).toFixed(1);
+    log(`✓ ${urlPath} (${sizeKb} KB)`);
+    return true;
+  } catch (err) {
+    log(`✗ ${urlPath} — ${err.message}`);
+    return false;
+  } finally {
+    await page.close();
+  }
+}
+
+// ── Main ────────────────────────────────────────────────────────────────────
+
+async function main() {
+  const startTime = Date.now();
+  const args = process.argv.slice(2);
+  const singlePage = args.indexOf('--page') !== -1 ? args[args.indexOf('--page') + 1] : null;
+
+  // Clean prerender output dir (only for full builds)
+  if (!singlePage && fs.existsSync(PRERENDER_DIR)) {
+    fs.rmSync(PRERENDER_DIR, { recursive: true });
+  }
+  fs.mkdirSync(PRERENDER_DIR, { recursive: true });
+
+  // Start the built app on the temp port
+  log('Starting app on port ' + PRERENDER_PORT + '...');
+  const serverProcess = require('child_process').spawn('node', ['dist/index.js'], {
+    cwd: path.resolve(__dirname, '..'),
+    env: { ...process.env, PORT: String(PRERENDER_PORT), NODE_ENV: 'production' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  // Capture server output for debugging
+  let serverOutput = '';
+  serverProcess.stdout.on('data', d => serverOutput += d.toString());
+  serverProcess.stderr.on('data', d => serverOutput += d.toString());
+
+  try {
+    await waitForServer(`${BASE_URL}/health`);
+    log('Server ready.');
+
+    // Collect pages to render
+    let pages = [];
+    if (singlePage) {
+      pages = [singlePage];
+    } else {
+      pages = [...STATIC_PAGES];
+
+      // Fetch articles in parallel
+      const [blogSlugs, helpSlugs] = await Promise.all([
+        fetchArticleSlugs('blog').catch(e => { log(`Warning: blog fetch failed — ${e.message}`); return []; }),
+        fetchArticleSlugs('help').catch(e => { log(`Warning: help fetch failed — ${e.message}`); return []; }),
+      ]);
+
+      pages.push(...blogSlugs.map(s => `/blog/${s}`));
+      pages.push(...helpSlugs.map(s => `/help/${s}`));
+      log(`Found ${blogSlugs.length} blog + ${helpSlugs.length} help articles`);
+    }
+
+    log(`Prerendering ${pages.length} pages...`);
+
+    // Launch browser — single context shared across pages (shares cookies, cache, etc.)
+    const browser = await chromium.launch({
+      headless: true,
+      args: ['--disable-gpu', '--disable-dev-shm-usage', '--no-sandbox'],
+    });
+    const context = await browser.newContext({
+      // Block unnecessary resources to speed up rendering
+      userAgent: 'GenReadyPrerenderer/1.0',
+    });
+
+    // Block images, fonts, and media during prerendering (we only need the HTML)
+    await context.route(/\.(png|jpg|jpeg|gif|webp|svg|woff2?|ttf|eot|mp4|mp3)(\?.*)?$/i, route => route.abort());
+
+    // Render pages concurrently (4 at a time — single browser context is more efficient)
+    let succeeded = 0;
+    let failed = 0;
+    const concurrency = 4;
+    for (let i = 0; i < pages.length; i += concurrency) {
+      const batch = pages.slice(i, i + concurrency);
+      const results = await Promise.all(batch.map(p => renderPage(context, p)));
+      succeeded += results.filter(Boolean).length;
+      failed += results.filter(r => !r).length;
+    }
+
+    await browser.close();
+
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    log(`Done! ${succeeded} succeeded, ${failed} failed (${elapsed}s total)`);
+
+    if (failed > 0) {
+      process.exit(1);
+    }
+
+  } catch (err) {
+    console.error('Prerender failed:', err.message);
+    if (serverOutput) {
+      console.error('Server output:\n', serverOutput.slice(-500));
+    }
+    process.exit(1);
+  } finally {
+    serverProcess.kill('SIGTERM');
+    await new Promise(r => setTimeout(r, 1000));
+    if (!serverProcess.killed) serverProcess.kill('SIGKILL');
+  }
+}
+
+main();

@@ -44,7 +44,7 @@ export class GeminiProvider extends BaseAIProvider {
       const response = await this.client.models.generateContent({
         model: this.model,
         config: {
-          systemInstruction: "You are an expert SEO and content quality analyst. Analyze website content and provide structured assessments focusing on E-A-T signals, content clarity, and optimization opportunities. Always respond with valid JSON in the exact format requested.",
+          systemInstruction: "You are an expert SEO and content quality analyst. Analyze website content and provide structured assessments focusing on content clarity, helpfulness, and optimization opportunities. Always respond with valid JSON in the exact format requested.",
           responseMimeType: "application/json",
           responseSchema: {
             type: "object",
@@ -57,18 +57,6 @@ export class GeminiProvider extends BaseAIProvider {
                   explanation: { type: "string" }
                 },
                 required: ["score", "explanation"]
-              },
-              llm_eeat_assessment: {
-                type: "object",
-                properties: {
-                  expertise_score: { type: "number" },
-                  experience_score: { type: "number" },
-                  authoritativeness_score: { type: "number" },
-                  trustworthiness_score: { type: "number" },
-                  overall_score: { type: "number" },
-                  explanation: { type: "string" }
-                },
-                required: ["expertise_score", "experience_score", "authoritativeness_score", "trustworthiness_score", "overall_score", "explanation"]
               },
               llm_helpful_content_assessment: {
                 type: "object",
@@ -83,7 +71,7 @@ export class GeminiProvider extends BaseAIProvider {
                 items: { type: "string" }
               }
             },
-            required: ["llm_inferred_site_type", "llm_clarity_assessment", "llm_eeat_assessment", "llm_helpful_content_assessment", "content_optimization_suggestions"]
+            required: ["llm_inferred_site_type", "llm_clarity_assessment", "llm_helpful_content_assessment", "content_optimization_suggestions"]
           },
           temperature: this.temperature
         },
@@ -111,7 +99,7 @@ export class GeminiProvider extends BaseAIProvider {
     if (temperature !== undefined) this.temperature = temperature;
   }
 
-  async generateCustomAnalysis(textContent: string, prompt: string): Promise<string> {
+  async generateCustomAnalysis(textContent: string, prompt: string, options?: { temperature?: number }): Promise<string> {
     if (!this.isConfigured()) {
       throw new Error('Gemini API key not configured');
     }
@@ -124,6 +112,7 @@ export class GeminiProvider extends BaseAIProvider {
         model: this.model,
         config: {
           systemInstruction: "You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested.",
+          temperature: options?.temperature ?? this.temperature,
         },
         contents: [
           {

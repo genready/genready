@@ -193,9 +193,8 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
   const calculateAIContentScore = (llmData: any): number => {
     if (!llmData) return 0;
     const clarityScore = llmData.llm_clarity_assessment?.score || 0;
-    const eeatScore = llmData.llm_eeat_assessment?.overall_score || 0;
     const helpfulScore = llmData.llm_helpful_content_assessment?.score || 0;
-    return (clarityScore + eeatScore + helpfulScore) / 3;
+    return (clarityScore + helpfulScore) / 2;
   };
 
 
@@ -552,6 +551,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         <CrawlabilityAnalysis 
           data={deterministicData.crawlability_analysis} 
           pageType={deterministicData?.enhanced_schema_analysis?.likelyPageType}
+          jsVisibilityGap={deterministicData?.jsVisibilityGap ?? null}
         />
       )}
     </div>

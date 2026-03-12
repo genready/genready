@@ -7,6 +7,7 @@ import { ArrowLeft, Calendar, HelpCircle, ChevronRight, BookOpen,
   Check, Share2, User } from "lucide-react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { setCanonical } from "@/lib/seo";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -42,9 +43,11 @@ interface Heading {
 // Each slug maps to the slugs most related to it
 
 const RELATED: Record<string, string[]> = {
+  'how-to-fix-javascript-rendering-for-ai-crawlers': ['javascript-rendering-and-ai-crawlers', 'why-some-content-is-invisible-to-ai'],
+  'fixing-javascript-rendering-for-ai-visibility': ['javascript-rendering-and-ai-crawlers', 'how-to-fix-javascript-rendering-for-ai-crawlers'],
   'why-some-content-is-invisible-to-ai':        ['how-ai-crawlers-read-your-website', 'javascript-rendering-and-ai-crawlers'],
   'how-ai-crawlers-read-your-website':          ['why-some-content-is-invisible-to-ai', 'quotes-and-statistics-ai-visibility'],
-  'javascript-rendering-and-ai-crawlers':       ['why-some-content-is-invisible-to-ai', 'why-word-count-affects-ai-readiness'],
+  'javascript-rendering-and-ai-crawlers':       ['how-to-fix-javascript-rendering-for-ai-crawlers', 'why-some-content-is-invisible-to-ai'],
   'quotes-and-statistics-ai-visibility':        ['why-word-count-affects-ai-readiness', 'why-some-content-is-invisible-to-ai'],
   'why-word-count-affects-ai-readiness':        ['quotes-and-statistics-ai-visibility', 'how-ai-crawlers-read-your-website'],
   'why-authorship-matters-for-ai-visibility':   ['content-freshness-and-ai-readiness', 'quotes-and-statistics-ai-visibility'],
@@ -182,6 +185,7 @@ function AuthorCard() {
 // ── SEO helpers ───────────────────────────────────────────────────────────────
 
 function ArticleJsonLd({ article }: { article: Article }) {
+  const category = window.location.pathname.startsWith('/help') ? 'help' : 'blog';
   const data = {
     '@context': 'https://schema.org',
     '@type': article.category === 'blog' ? 'BlogPosting' : 'Article',
@@ -192,7 +196,21 @@ function ArticleJsonLd({ article }: { article: Article }) {
     dateModified: article.updatedAt,
     author: { '@type': 'Organization', name: 'GenReady' },
     publisher: { '@type': 'Organization', name: 'GenReady' },
-    mainEntityOfPage: { '@type': 'WebPage', '@id': window.location.href },
+    mainEntityOfPage: { '@type': 'WebPage', '@id': `https://genready.ai/${category}/${article.slug}` },
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+}
+
+function BreadcrumbJsonLd({ article }: { article: Article }) {
+  const isHelp = window.location.pathname.startsWith('/help');
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    'itemListElement': [
+      { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://genready.ai' },
+      { '@type': 'ListItem', 'position': 2, 'name': isHelp ? 'Help Center' : 'Blog', 'item': `https://genready.ai/${isHelp ? 'help' : 'blog'}` },
+      { '@type': 'ListItem', 'position': 3, 'name': article.title },
+    ],
   };
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
 }
@@ -201,7 +219,9 @@ function ArticleMeta({ article }: { article: Article }) {
   useEffect(() => {
     const title = article.metaTitle || article.title;
     const desc = article.metaDescription || article.excerpt || '';
+    const category = window.location.pathname.startsWith('/help') ? 'help' : 'blog';
     document.title = title;
+    setCanonical(`/${category}/${article.slug}`);
     const upsert = (attr: string, value: string, key = 'name') => {
       let el = document.querySelector(`meta[${key}="${attr}"]`) as HTMLMetaElement | null;
       if (!el) { el = document.createElement('meta'); el.setAttribute(key, attr); document.head.appendChild(el); }
@@ -210,6 +230,8 @@ function ArticleMeta({ article }: { article: Article }) {
     upsert('description', desc);
     upsert('og:title', title, 'property');
     upsert('og:description', desc, 'property');
+    upsert('og:url', `https://genready.ai/${category}/${article.slug}`, 'property');
+    upsert('og:type', 'article', 'property');
     upsert('twitter:card', 'summary_large_image');
     upsert('twitter:title', title);
     upsert('twitter:description', desc);
@@ -334,6 +356,7 @@ export default function ArticlePage() {
     <div className="min-h-screen bg-slate-50">
       <ArticleMeta article={article} />
       <ArticleJsonLd article={article} />
+      <BreadcrumbJsonLd article={article} />
 
       {/* Reading progress bar */}
       <div className="fixed top-0 left-0 right-0 z-50 h-0.5 bg-slate-100">

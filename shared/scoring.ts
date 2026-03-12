@@ -4,6 +4,7 @@ export interface ContentMetric {
   weight: number;
   calculate: (report: any) => number;
   excludeForHomepage?: boolean;
+  excludeForPageTypes?: string[];
 }
 
 export interface ContentScoreResult {
@@ -173,6 +174,13 @@ export const contentMetrics: ContentMetric[] = [
     description: "Author information and credibility signals",
     weight: 0.1,
     excludeForHomepage: true,
+    excludeForPageTypes: [
+      'Product', 'CategoryPage', 'CollectionPage', 'SearchResultsPage',
+      'ContactPage', 'CheckoutPage', 'HomePage', 'LandingPage',
+      'LocalBusiness', 'Organization', 'FAQPage', 'Service',
+      'SoftwareApplication', 'MobileApplication', 'WebApplication',
+      'RealEstateListing', 'Vehicle', 'JobPosting', 'Event',
+    ],
     calculate: (report) => {
       const hasAuthor =
         report.contentAuthor && report.contentAuthor.trim().length > 0;
@@ -262,13 +270,15 @@ export const calculateDetailedContentScore = (
 
   const url = report.url || "";
   const isHomepageUrl = isHomepage(url);
+  const pageType: string = (report.deterministicData as any)?.enhanced_schema_analysis?.likelyPageType || '';
 
-  const activeMetrics = contentMetrics.filter((metric) => {
-    if (isHomepageUrl && metric.excludeForHomepage) {
-      return false;
-    }
-    return true;
-  });
+  const isExcluded = (metric: ContentMetric): boolean => {
+    if (isHomepageUrl && metric.excludeForHomepage) return true;
+    if (pageType && metric.excludeForPageTypes?.includes(pageType)) return true;
+    return false;
+  };
+
+  const activeMetrics = contentMetrics.filter((metric) => !isExcluded(metric));
 
   const activeTotalWeight = activeMetrics.reduce(
     (sum, metric) => sum + metric.weight,
@@ -286,13 +296,12 @@ export const calculateDetailedContentScore = (
     totalWeight += adjustedWeight;
   });
 
-  if (isHomepageUrl) {
-    contentMetrics.forEach((metric) => {
-      if (metric.excludeForHomepage) {
-        breakdown[metric.name] = -1;
-      }
-    });
-  }
+  // Mark excluded metrics with -1 so UI can show them as N/A
+  contentMetrics.forEach((metric) => {
+    if (isExcluded(metric)) {
+      breakdown[metric.name] = -1;
+    }
+  });
 
   const overall = totalWeight > 0 ? weightedSum : 0;
 
@@ -302,9 +311,8 @@ export const calculateDetailedContentScore = (
 export const calculateAIContentScore = (llmData: any): number => {
   if (!llmData) return 0;
   const clarityScore = llmData.llm_clarity_assessment?.score || 0;
-  const eeatScore = llmData.llm_eeat_assessment?.overall_score || 0;
   const helpfulScore = llmData.llm_helpful_content_assessment?.score || 0;
-  return (clarityScore + eeatScore + helpfulScore) / 3;
+  return (clarityScore + helpfulScore) / 2;
 };
 
 export const calculateToneAudienceAlignment = (report: any): number => {

@@ -197,28 +197,34 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
 
             console.log(`[browserRenderer] Scrolled ${step} steps (${scrolled}px) for ${url} in ${Date.now() - scrollStart}ms`);
 
-            // 2. Wait for DOM to stabilize (no mutations for 1s)
+            // 2. Wait for visible content to stabilize (innerText length stops changing)
+            // This is more reliable than MutationObserver for detecting when all
+            // JS-rendered content has actually appeared in the DOM.
             const stabilizeStart = Date.now();
             await page.evaluate(() => {
               return new Promise<void>((resolve) => {
-                let timer: any;
-                const observer = new MutationObserver(() => {
-                  clearTimeout(timer);
-                  timer = setTimeout(() => {
-                    observer.disconnect();
-                    resolve();
-                  }, 1000);
-                });
-                observer.observe(document.body, {
-                  childList: true, subtree: true, characterData: true,
-                });
-                timer = setTimeout(() => {
-                  observer.disconnect();
-                  resolve();
-                }, 1000);
+                let lastLength = document.body.innerText.length;
+                let stableCount = 0;
+                const STABLE_THRESHOLD = 3; // 3 consecutive checks with no change
+                const CHECK_INTERVAL = 200; // ms between checks
+                const MAX_WAIT = 5000; // hard cap
+                const start = Date.now();
+                const check = () => {
+                  if (Date.now() - start > MAX_WAIT) { resolve(); return; }
+                  const currentLength = document.body.innerText.length;
+                  if (currentLength === lastLength) {
+                    stableCount++;
+                    if (stableCount >= STABLE_THRESHOLD) { resolve(); return; }
+                  } else {
+                    stableCount = 0;
+                    lastLength = currentLength;
+                  }
+                  setTimeout(check, CHECK_INTERVAL);
+                };
+                setTimeout(check, CHECK_INTERVAL);
               });
             });
-            console.log(`[browserRenderer] DOM stabilized in ${Date.now() - stabilizeStart}ms for ${url}`);
+            console.log(`[browserRenderer] Content stabilized in ${Date.now() - stabilizeStart}ms for ${url}`);
 
             // 3. Scroll back to top
             await page.evaluate(() => window.scrollTo(0, 0));

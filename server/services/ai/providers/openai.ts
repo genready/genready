@@ -77,7 +77,7 @@ export class OpenAIProvider extends BaseAIProvider {
     if (maxTokens !== undefined) this.maxTokens = maxTokens;
   }
 
-  async generateCustomAnalysis(textContent: string, prompt: string): Promise<string> {
+  async generateCustomAnalysis(textContent: string, prompt: string, options?: { temperature?: number }): Promise<string> {
     if (!this.isConfigured()) {
       throw new Error('OpenAI API key not configured');
     }
@@ -98,7 +98,7 @@ export class OpenAIProvider extends BaseAIProvider {
             content: finalPrompt
           }
         ],
-        temperature: this.temperature,
+        temperature: options?.temperature ?? this.temperature,
         max_tokens: 500 // Use less tokens for simple summaries
       });
 

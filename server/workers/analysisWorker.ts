@@ -8,10 +8,107 @@ import { AIService } from "../services/ai";
 import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout";
 import fs from "fs/promises";
 import path from "path";
+import crypto from "crypto";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
 import { workerLogger } from "../utils/logger";
 import { renderWithBrowser } from "../services/browserRenderer";
 import { extractContent } from "../services/extractorService";
+
+// ── Content hash for cache deduplication ──────────────────────────────────
+
+/** How long a cached result is considered valid */
+const CACHE_TTL_HOURS = parseInt(process.env.ANALYSIS_CACHE_TTL_HOURS || '24', 10);
+
+/**
+ * Compute a SHA-256 hash of the static HTML after stripping volatile parts
+ * (scripts, styles, nonce/csrf/session attributes, timestamps in meta tags).
+ * Two fetches of an unchanged page should produce the same hash.
+ */
+function computeContentHash(html: string): string {
+  const stripped = html
+    // Remove script and style blocks entirely (they contain build hashes, nonces, etc.)
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    // Remove HTML comments
+    .replace(/<!--[\s\S]*?-->/g, '')
+    // Remove nonce, csrf, session, token attributes
+    .replace(/\s(?:nonce|csrf|data-csrf|data-token|data-session[-\w]*)="[^"]*"/gi, '')
+    .replace(/\s(?:nonce|csrf|data-csrf|data-token|data-session[-\w]*)='[^']*'/gi, '')
+    // Remove all inline style attributes (dynamic injection frameworks vary these)
+    .replace(/\sstyle="[^"]*"/gi, '')
+    .replace(/\sstyle='[^']*'/gi, '')
+    // Normalize dynamic numeric values (counters, stats, prices, etc.)
+    // Replace standalone numbers/metrics that vary per request
+    .replace(/>\s*[\d,.]+[KkMmBbTt]?\s*</g, '>0<')
+    .replace(/>\s*\$[\d,.]+\s*</g, '>$0<')
+    .replace(/>\s*[\d,.]+%\s*</g, '>0%<')
+    // Normalize data attributes with numeric or timestamp values
+    .replace(/data-[\w-]+="[\d.,:T\-Z+]+"/gi, 'data-x="0"')
+    // Collapse whitespace so minor formatting differences don't affect the hash
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return crypto.createHash('sha256').update(stripped).digest('hex');
+}
+
+/**
+ * Look for a recent completed analysis of the same URL with the same content hash.
+ * Returns the report ID if found, null otherwise.
+ */
+async function findCachedAnalysis(url: string, contentHash: string): Promise<string | null> {
+  try {
+    const result = await pool.query(
+      `SELECT id FROM analysis_reports
+       WHERE url = $1 AND content_hash = $2 AND status = 'complete'
+       AND created_at > NOW() - INTERVAL '${CACHE_TTL_HOURS} hours'
+       ORDER BY created_at DESC LIMIT 1`,
+      [url, contentHash]
+    );
+    return result.rows.length > 0 ? result.rows[0].id : null;
+  } catch (err) {
+    console.warn('[cache] Error checking for cached analysis:', err);
+    return null;
+  }
+}
+
+/**
+ * Clone all result fields from a cached report into the new report.
+ */
+async function cloneCachedResult(sourceId: string, targetId: string): Promise<boolean> {
+  try {
+    const result = await pool.query(
+      `UPDATE analysis_reports t SET
+        status = 'complete',
+        deterministic_data = s.deterministic_data,
+        llm_data = s.llm_data,
+        final_scores = s.final_scores,
+        extracted_text = s.extracted_text,
+        markdown_content = s.markdown_content,
+        screenshot_url = s.screenshot_url,
+        ai_prompt_results = s.ai_prompt_results,
+        ai_prompt_positions = s.ai_prompt_positions,
+        cleaned_html = s.cleaned_html,
+        readability_markdown = s.readability_markdown,
+        content_author = s.content_author,
+        content_published_date = s.content_published_date,
+        content_last_updated_date = s.content_last_updated_date,
+        raw_static_text = s.raw_static_text,
+        raw_rendered_text = s.raw_rendered_text,
+        readability_static_text = s.readability_static_text,
+        readability_static_markdown = s.readability_static_markdown,
+        content_hash = s.content_hash,
+        updated_at = NOW()
+      FROM analysis_reports s
+      WHERE t.id = $1 AND s.id = $2
+      RETURNING t.id`,
+      [targetId, sourceId]
+    );
+    return (result.rowCount ?? 0) > 0;
+  } catch (err) {
+    console.error('[cache] Error cloning cached result:', err);
+    return false;
+  }
+}
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 // The DB status field is the source of truth for job state across instances
@@ -1731,6 +1828,18 @@ async function processAnalysisJob(jobId: string) {
       `HTML fetched in ${fetchDuration}ms, size: ${staticHtml.length} bytes`,
     );
 
+    // ── Cache deduplication: skip re-analysis if page hasn't changed ──────
+    const contentHash = computeContentHash(staticHtml);
+    const cachedReportId = await findCachedAnalysis(report.url, contentHash);
+    if (cachedReportId && cachedReportId !== jobId) {
+      const cloned = await cloneCachedResult(cachedReportId, jobId);
+      if (cloned) {
+        console.log(`[cache] Page unchanged — cloned results from ${cachedReportId} into ${jobId} (hash: ${contentHash.slice(0, 12)}…)`);
+        return;
+      }
+      console.warn(`[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`);
+    }
+
     // Compute raw visible word count from static HTML (what any bot gets from plain HTTP).
     // Use tag-stripped text — NOT Readability. Readability fails on non-article pages
     // (dashboards, topic listings, SPAs with SSR) and returns very low word counts even
@@ -1787,7 +1896,7 @@ async function processAnalysisJob(jobId: string) {
     let renderedWordCount: number | null = null;
     let renderedWithBrowser = false;
     let browserRenderError: string | undefined;
-    let rawRenderedTextForDebug: string | null = null; // captured for debug content views
+    let rawRenderedWordCount: number = 0; // word count from rendered HTML (when available)
 
     if (quickJsCheck) {
       console.log(`[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`);
@@ -1814,8 +1923,7 @@ async function processAnalysisJob(jobId: string) {
           .replace(/<[^>]+>/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
-        rawRenderedTextForDebug = rawRenderedText; // save for debug content views
-        const rawRenderedWordCount = rawRenderedText.split(' ').filter((w: string) => w.length > 1).length;
+        rawRenderedWordCount = rawRenderedText.split(' ').filter((w: string) => w.length > 1).length;
 
         if (rawRenderedWordCount > rawStaticWordCount) {
           pageHtml = renderResult.html;
@@ -2442,9 +2550,6 @@ async function processAnalysisJob(jobId: string) {
       contentAuthor,
       contentPublishedDate,
       contentLastUpdatedDate,
-      rawStaticText,
-      rawRenderedText: rawRenderedTextForDebug,
-      readabilityStaticText: staticReadabilityText || null,
       readabilityStaticMarkdown,
     });
 
@@ -2487,13 +2592,14 @@ async function processAnalysisJob(jobId: string) {
     const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
     const finalScoresWithOverall = { ...finalScores, overall: clientOverallScore };
 
-    // Update status to complete with all data
+    // Update status to complete with all data (including content hash for cache dedup)
     await storage.updateAnalysisReport(jobId, {
       status: "complete",
       deterministicData: finalDeterministicData,
       llmData,
       finalScores: finalScoresWithOverall,
       aiPromptResults, // Include AI prompt results in final update
+      contentHash,
     });
 
     console.log(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
@@ -2538,7 +2644,6 @@ function calculateFinalScores(deterministicData: any, llmData: any, jsVisibility
   const contentScore = llmData?.llm_helpful_content_assessment?.score 
     ? llmData.llm_helpful_content_assessment.score * 10 
     : 0;
-  const eeatScore = llmData?.llm_eeat_assessment?.overall_score || 0;
 
   // Crawlability score is already 0-100
   let crawlabilityScore: number =
@@ -2648,7 +2753,6 @@ function calculateFinalScores(deterministicData: any, llmData: any, jsVisibility
   return {
     overall_score: Math.round(overallScore * 10) / 10,
     content_score: Math.round(contentScore * 10) / 10,
-    eeat_score: Math.round(eeatScore * 10) / 10,
     crawlability_score: Math.round(crawlabilityScore * 10) / 10,
     readability_score: Math.round(readabilityScore * 10) / 10,
   };

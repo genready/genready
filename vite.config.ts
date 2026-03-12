@@ -1,9 +1,15 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { compression } from "vite-plugin-compression2";
 import path from "path";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // Pre-compress assets at build time (gzip + brotli)
+    compression({ algorithm: "gzip", exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
+    compression({ algorithm: "brotliCompress", exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),

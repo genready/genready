@@ -8,7 +8,9 @@ import type { InsertAppSetting } from "@shared/schema";
 import { startAnalysisWorker } from "./workers/analysisWorker";
 import { calculateTotalAIReadinessScore } from "@shared/scoring";
 import robotsUrlRouter from "./routes/robotsUrl";
+import { prerenderArticle } from "./utils/prerender";
 import securityAdminRouter from "./routes/securityAdmin";
+import sitemapRouter from "./routes/sitemap";
 import { aiService, AIProviderConfig } from "./services/ai";
 import { setupAuth, authenticateToken, optionalAuthenticateToken, requireAdmin, requireCmsAccess, type AuthenticatedRequest } from "./auth";
 import { z } from "zod";
@@ -460,107 +462,6 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
       res.status(500).json({ message: "Failed to fetch cleaned HTML" });
     }
   });
-
-
-  // Debug content views — returns the 4 different text extraction outputs for a report
-  app.get("/api/report/:jobId/debug-content", optionalAuthenticateToken as any, async (req, res) => {
-    try {
-      const authReq = req as AuthenticatedRequest;
-      const { jobId } = req.params;
-      const type = req.query.type as string;
-      
-      if (!isValidUUID(jobId)) {
-        return res.status(400).json({ message: "Invalid report ID format" });
-      }
-      
-      const validTypes = ['raw-static', 'raw-rendered', 'readability-static', 'readability-rendered'];
-      if (!type || !validTypes.includes(type)) {
-        return res.status(400).json({ message: `Invalid type. Must be one of: ${validTypes.join(', ')}` });
-      }
-      
-      const userContext = authReq.user ? {
-        userId: authReq.user.id,
-        role: authReq.user.role
-      } : undefined;
-      
-      const report = await storage.getAnalysisReport(jobId, userContext);
-      
-      if (!report) {
-        return res.status(404).json({ message: "Analysis report not found" });
-      }
-      
-      let content: string | null = null;
-      let label = '';
-      
-      switch (type) {
-        case 'raw-static':
-          content = (report as any).rawStaticText || null;
-          label = 'Raw Tag-Stripped Static HTML';
-          // Fallback: compute on-the-fly from cleanedHtml is not useful here since cleanedHtml is Readability output
-          break;
-        case 'raw-rendered':
-          content = (report as any).rawRenderedText || null;
-          label = 'Raw Tag-Stripped Rendered HTML';
-          break;
-        case 'readability-static':
-          content = (report as any).readabilityStaticMarkdown || (report as any).readabilityStaticText || null;
-          label = 'Readability-Extracted Static HTML';
-          break;
-        case 'readability-rendered':
-          content = report.readabilityMarkdown || report.extractedText || null;
-          label = 'Readability-Extracted Rendered HTML';
-          break;
-      }
-      
-      if (!content) {
-        // For raw-rendered, give a helpful message
-        if (type === 'raw-rendered') {
-          return res.status(404).json({ message: "Not available — page was not browser-rendered, or this report predates debug content storage." });
-        }
-        return res.status(404).json({ message: `${label} not available for this report. Re-run the analysis to generate debug content.` });
-      }
-      
-      const wordCount = content.trim().split(/\s+/).filter((w: string) => w.length > 0).length;
-      
-      // Return as a simple HTML page with word count
-      const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>${label} — ${report.url}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 900px; margin: 0 auto; padding: 2rem; background: #f8fafc; color: #1e293b; }
-    .header { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
-    .header h1 { font-size: 1.1rem; margin: 0 0 0.5rem; color: #334155; }
-    .header .meta { font-size: 0.85rem; color: #64748b; }
-    .header .meta span { background: #f1f5f9; padding: 2px 8px; border-radius: 4px; margin-right: 8px; }
-    .content { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; }
-    pre { white-space: pre-wrap; word-wrap: break-word; font-family: 'SF Mono', Menlo, monospace; font-size: 0.85rem; line-height: 1.6; margin: 0; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <h1>${label}</h1>
-    <div class="meta">
-      <span>${wordCount.toLocaleString()} words</span>
-      <span>${content.length.toLocaleString()} chars</span>
-      <span>${report.url}</span>
-    </div>
-  </div>
-  <div class="content">
-    <pre>${content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>
-  </div>
-</body>
-</html>`;
-      
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.send(html);
-    } catch (error) {
-      console.error("Error fetching debug content:", error);
-      res.status(500).json({ message: "Failed to fetch debug content" });
-    }
-  });
-
   // Update AI prompt positions for a report (requires authentication)
   app.patch("/api/report/:jobId/positions", authenticateToken as any, async (req, res) => {
     try {
@@ -999,6 +900,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     }
   });
 
+  // Sitemap and robots.txt (must be before static file serving)
+  app.use(sitemapRouter);
+
   // Add robots.txt URL utility endpoint
   app.use("/api", robotsUrlRouter);
   
@@ -1201,6 +1105,11 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
         article = await storage.createArticle(articlePayload);
       }
 
+      // Prerender the newly published article
+      if (article) {
+        prerenderArticle(article.category || 'blog', article.slug);
+      }
+
       return res.json({
         success: true,
         article: {
@@ -1283,6 +1192,11 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
         authorId: authReq.user!.id,
         publishedAt: articleData.status === 'published' ? new Date() : null
       });
+
+      // Prerender if published immediately
+      if (article.status === 'published') {
+        prerenderArticle(article.category, article.slug);
+      }
       
       res.json({
         message: "Article created successfully",
@@ -1317,11 +1231,17 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
       }
       
       // Set publishedAt when transitioning to published
-      if (updates.status === 'published' && existingArticle.status !== 'published') {
+      const isNewlyPublished = updates.status === 'published' && existingArticle.status !== 'published';
+      if (isNewlyPublished) {
         updates.publishedAt = new Date();
       }
       
       const article = await storage.updateArticle(id, updates);
+
+      // Prerender only when first published (not on edits)
+      if (isNewlyPublished && article) {
+        prerenderArticle(article.category, article.slug);
+      }
       
       res.json({
         message: "Article updated successfully",

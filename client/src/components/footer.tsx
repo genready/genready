@@ -4,19 +4,44 @@ import logoImage from "@assets/genready-ai-logo-150px_1764620632963.png";
 export function Footer() {
   return (
     <footer className="bg-white border-t border-slate-200 mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <img src={logoImage} alt="Gen Ready" className="w-6 h-6" />
-            <span className="text-slate-600 text-sm">
-              Gen Ready © 2026
-            </span>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-8">
+          {/* Brand */}
+          <div className="col-span-2 md:col-span-1">
+            <Link href="/" className="flex items-center space-x-2 mb-3">
+              <img src={logoImage} alt="GenReady" className="w-6 h-6" />
+              <span className="font-bold text-slate-900">GenReady</span>
+            </Link>
+            <p className="text-sm text-slate-500 leading-relaxed">
+              Check your website's AI readiness and get cited by AI search engines.
+            </p>
           </div>
-          <div className="flex items-center space-x-6 text-sm text-slate-600">
-            <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
-            <Link href="/terms" className="hover:text-slate-800">Terms</Link>
-            <Link href="/support" className="hover:text-slate-800">Support</Link>
+
+          {/* Product */}
+          <div>
+            <h4 className="text-sm font-semibold text-slate-900 mb-3">Product</h4>
+            <ul className="space-y-2 text-sm">
+              <li><Link href="/" className="text-slate-600 hover:text-slate-900 transition-colors">Analyze Your Site</Link></li>
+              <li><Link href="/blog" className="text-slate-600 hover:text-slate-900 transition-colors">Blog</Link></li>
+              <li><Link href="/help" className="text-slate-600 hover:text-slate-900 transition-colors">Help Center</Link></li>
+            </ul>
           </div>
+
+          {/* Company */}
+          <div>
+            <h4 className="text-sm font-semibold text-slate-900 mb-3">Company</h4>
+            <ul className="space-y-2 text-sm">
+              <li><Link href="/support" className="text-slate-600 hover:text-slate-900 transition-colors">Support</Link></li>
+              <li><Link href="/privacy" className="text-slate-600 hover:text-slate-900 transition-colors">Privacy Policy</Link></li>
+              <li><Link href="/terms" className="text-slate-600 hover:text-slate-900 transition-colors">Terms of Service</Link></li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-100 pt-6 flex items-center justify-between">
+          <span className="text-slate-500 text-sm">
+            © {new Date().getFullYear()} GenReady. All rights reserved.
+          </span>
         </div>
       </div>
     </footer>

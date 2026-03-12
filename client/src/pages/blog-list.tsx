@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Calendar, BookOpen, Clock, ChevronRight, ArrowRight } from "lucide-react";
+import { setPageSEO } from "@/lib/seo";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 
@@ -175,6 +176,14 @@ function BlogCard({ article }: { article: Article }) {
 
 export default function BlogList() {
   const [activeCategory, setActiveCategory] = useState('All');
+
+  useEffect(() => {
+    setPageSEO({
+      title: 'Blog — GenReady | AI Readiness Insights & Guides',
+      description: 'Practical advice on AI content visibility, crawler behaviour, structured data, and how to get your website cited by ChatGPT, Perplexity, and Google AI Overviews.',
+      path: '/blog',
+    });
+  }, []);
 
   const { data, isLoading } = useQuery<ArticlesResponse>({
     queryKey: ['/api/articles', 'blog'],

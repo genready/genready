@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { setPageSEO } from "@/lib/seo";
 import {
   Search, HelpCircle, ChevronRight, Globe, FileText,
   Shield, Mail, BookOpen, Star
@@ -77,6 +78,14 @@ const FEATURED_SLUGS = [
 
 export default function HelpList() {
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    setPageSEO({
+      title: 'Help Center — GenReady | AI Readiness Analyzer',
+      description: 'Get help with GenReady\'s AI readiness analysis. Learn how to interpret your scores, improve AI visibility, and optimize for AI search engines.',
+      path: '/help',
+    });
+  }, []);
 
   const { data, isLoading } = useQuery<ArticlesResponse>({
     queryKey: ['/api/articles', 'help'],

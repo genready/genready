@@ -21,9 +21,7 @@ export class MockAIProvider extends BaseAIProvider {
     
     // Adjust scores based on content characteristics
     const clarityScore = hasStructure ? 8.2 : 6.5;
-    const expertiseScore = contentLength > 2000 ? 8.5 : 7.0;
-    const trustScore = hasContactInfo ? 8.0 : 6.5;
-    
+
     const mockResult = {
       llm_inferred_site_type: this.inferSiteType(input.textContent),
       llm_clarity_assessment: {
@@ -31,16 +29,6 @@ export class MockAIProvider extends BaseAIProvider {
         explanation: hasStructure 
           ? "Content is well-structured with clear headings and logical flow. Language is accessible while maintaining professional tone."
           : "Content could benefit from better structure and clearer headings for improved readability."
-      },
-      llm_eeat_assessment: {
-        expertise_score: expertiseScore,
-        experience_score: 7.8,
-        authoritativeness_score: 8.0,
-        trustworthiness_score: trustScore,
-        overall_score: (expertiseScore + 7.8 + 8.0 + trustScore) / 4,
-        explanation: hasContactInfo
-          ? "Strong demonstration of subject matter expertise with good credential indicators. Contact information enhances trustworthiness."
-          : "Good demonstration of expertise. Could benefit from more author bio information and contact details."
       },
       llm_helpful_content_assessment: {
         score: 8.5,
@@ -106,7 +94,7 @@ export class MockAIProvider extends BaseAIProvider {
     return suggestions.slice(0, 5); // Limit to 5 suggestions
   }
 
-  async generateCustomAnalysis(textContent: string, prompt: string): Promise<string> {
+  async generateCustomAnalysis(textContent: string, prompt: string, options?: { temperature?: number }): Promise<string> {
     // Simulate processing time
     await new Promise(resolve => setTimeout(resolve, 1000));
     

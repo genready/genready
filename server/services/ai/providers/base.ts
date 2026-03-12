@@ -17,14 +17,6 @@ export abstract class BaseAIProvider implements AIProvider {
         score: Math.max(0, Math.min(10, result.llm_clarity_assessment?.score || 0)),
         explanation: result.llm_clarity_assessment?.explanation || "No assessment available"
       },
-      llm_eeat_assessment: {
-        expertise_score: Math.max(0, Math.min(10, result.llm_eeat_assessment?.expertise_score || 0)),
-        experience_score: Math.max(0, Math.min(10, result.llm_eeat_assessment?.experience_score || 0)),
-        authoritativeness_score: Math.max(0, Math.min(10, result.llm_eeat_assessment?.authoritativeness_score || 0)),
-        trustworthiness_score: Math.max(0, Math.min(10, result.llm_eeat_assessment?.trustworthiness_score || 0)),
-        overall_score: Math.max(0, Math.min(10, result.llm_eeat_assessment?.overall_score || 0)),
-        explanation: result.llm_eeat_assessment?.explanation || "No assessment available"
-      },
       llm_helpful_content_assessment: {
         score: Math.max(0, Math.min(10, result.llm_helpful_content_assessment?.score || 0)),
         explanation: result.llm_helpful_content_assessment?.explanation || "No assessment available"
@@ -53,14 +45,6 @@ Please provide your analysis in this exact JSON structure:
     "score": number between 0-10,
     "explanation": "Brief explanation of content clarity"
   },
-  "llm_eeat_assessment": {
-    "expertise_score": number between 0-10,
-    "experience_score": number between 0-10,
-    "authoritativeness_score": number between 0-10,
-    "trustworthiness_score": number between 0-10,
-    "overall_score": number between 0-10,
-    "explanation": "Brief explanation of E-A-T assessment"
-  },
   "llm_helpful_content_assessment": {
     "score": number between 0-10,
     "explanation": "Brief explanation of content helpfulness"
@@ -69,7 +53,6 @@ Please provide your analysis in this exact JSON structure:
 }
 
 Focus on:
-- E-A-T signals (Expertise, Authoritativeness, Trustworthiness)
 - Content clarity and structure
 - User value and helpfulness
 - Technical content quality
@@ -80,5 +63,5 @@ Focus on:
    * Generate a custom analysis using a user-provided prompt
    * Subclasses must implement this to handle custom prompts
    */
-  abstract generateCustomAnalysis(textContent: string, prompt: string): Promise<string>;
+  abstract generateCustomAnalysis(textContent: string, prompt: string, options?: { temperature?: number }): Promise<string>;
 }
