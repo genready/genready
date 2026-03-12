@@ -1,4 +1,5 @@
 import { analysisReports, users, sessions, aiPrompts, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
+import { calculateDetailedContentScore, calculateTotalAIReadinessScore } from "@shared/scoring";
 import { db, pool } from "./db";
 import type { PoolClient } from "@neondatabase/serverless";
 import { eq, sql, desc, or, and, isNull, lt } from "drizzle-orm";
@@ -676,6 +677,9 @@ export class DatabaseStorage implements IStorage {
         errorMessage: analysisReports.errorMessage,
         finalScores: analysisReports.finalScores,
         screenshotUrl: analysisReports.screenshotUrl,
+        deterministicData: analysisReports.deterministicData,
+        llmData: analysisReports.llmData,
+        aiPromptResults: analysisReports.aiPromptResults,
         contentAuthor: analysisReports.contentAuthor,
         contentPublishedDate: analysisReports.contentPublishedDate,
         contentLastUpdatedDate: analysisReports.contentLastUpdatedDate,
@@ -690,7 +694,31 @@ export class DatabaseStorage implements IStorage {
       ))
       .orderBy(analysisReports.createdAt);
 
-    return reports as unknown as AnalysisReport[];
+    // Patch content_score from the deterministic scoring formula so the Score
+    // History chart always matches what the report page shows — including for
+    // older reports that stored content_score: 0 when LLM analysis was disabled.
+    const patched = (reports as unknown as AnalysisReport[]).map((r) => {
+      const scores = (r.finalScores as any) || {};
+      if (scores.content_score != null && scores.content_score > 0) return r;
+      try {
+        const reportForScoring = {
+          url: r.url,
+          deterministicData: r.deterministicData,
+          aiPromptResults: r.aiPromptResults,
+          contentAuthor: r.contentAuthor,
+          contentPublishedDate: r.contentPublishedDate,
+          contentLastUpdatedDate: r.contentLastUpdatedDate,
+          llmData: r.llmData,
+        };
+        const contentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+        const overall = calculateTotalAIReadinessScore(reportForScoring);
+        return { ...r, finalScores: { ...scores, content_score: contentScore, overall } };
+      } catch {
+        return r;
+      }
+    });
+
+    return patched;
   }
 
   async deleteOldSecurityLogs(olderThanDays = 90): Promise<number> {

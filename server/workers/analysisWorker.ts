@@ -1835,6 +1835,31 @@ async function processAnalysisJob(jobId: string) {
       const cloned = await cloneCachedResult(cachedReportId, jobId);
       if (cloned) {
         console.log(`[cache] Page unchanged — cloned results from ${cachedReportId} into ${jobId} (hash: ${contentHash.slice(0, 12)}…)`);
+        // Recompute content_score from the cloned deterministicData so the
+        // Score History chart always reflects the real score (not the stale 0
+        // that old cached reports stored before this fix).
+        try {
+          const clonedReport = await storage.getAnalysisReport(jobId);
+          if (clonedReport) {
+            const reportForScoring = {
+              url: clonedReport.url,
+              deterministicData: clonedReport.deterministicData,
+              aiPromptResults: clonedReport.aiPromptResults,
+              contentAuthor: clonedReport.contentAuthor,
+              contentPublishedDate: clonedReport.contentPublishedDate,
+              contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
+              llmData: clonedReport.llmData,
+            };
+            const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+            const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
+            const existingScores = (clonedReport.finalScores as any) || {};
+            await storage.updateAnalysisReport(jobId, {
+              finalScores: { ...existingScores, content_score: clientContentScore, overall: clientOverallScore },
+            });
+          }
+        } catch (err) {
+          console.warn('[cache] Could not patch content_score on cloned report:', err);
+        }
         return;
       }
       console.warn(`[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`);
