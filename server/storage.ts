@@ -252,7 +252,7 @@ export class DatabaseStorage implements IStorage {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
         const result = await client.query(
-          'SELECT id, status, error_message, final_scores, url, created_at, updated_at FROM analysis_reports WHERE id = $1',
+          'SELECT id, status, error_message, final_scores, url, current_stage, created_at, updated_at FROM analysis_reports WHERE id = $1',
           [id]
         );
         return result.rows[0] ? convertRowToCamelCase(result.rows[0]) : undefined;
@@ -266,6 +266,7 @@ export class DatabaseStorage implements IStorage {
         errorMessage: analysisReports.errorMessage,
         finalScores: analysisReports.finalScores,
         url: analysisReports.url,
+        currentStage: analysisReports.currentStage,
         createdAt: analysisReports.createdAt,
         updatedAt: analysisReports.updatedAt,
       })

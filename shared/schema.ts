@@ -26,6 +26,7 @@ export const analysisReports = pgTable("analysis_reports", {
   contentLastUpdatedDate: text("content_last_updated_date"), // Store article last updated date
   readabilityStaticMarkdown: text("readability_static_markdown"), // Readability markdown from static HTML (used for Fast Crawler view)
   contentHash: text("content_hash"), // SHA-256 hash of stripped static HTML for cache dedup
+  currentStage: text("current_stage"), // Live sub-stage label shown in the progress tracker; cleared on completion
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
 }, (table) => [

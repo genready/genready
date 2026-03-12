@@ -1803,12 +1803,11 @@ async function processAnalysisJob(jobId: string) {
       return;
     }
 
-    // Update status to show we're starting
-    await storage.updateAnalysisReport(jobId, {
-      status: "analyzing",
-    });
-
     // ── PASS 1: Plain HTTP fetch (fast, mimics AI crawler behaviour) ──────────
+    await storage.updateAnalysisReport(jobId, {
+      status: "fetching",
+      currentStage: "Fetching page...",
+    });
     console.log("Fetching HTML content once for all processing...");
     const startFetch = Date.now();
     const response = await fetchWithTimeout(
@@ -1835,6 +1834,7 @@ async function processAnalysisJob(jobId: string) {
       const cloned = await cloneCachedResult(cachedReportId, jobId);
       if (cloned) {
         console.log(`[cache] Page unchanged — cloned results from ${cachedReportId} into ${jobId} (hash: ${contentHash.slice(0, 12)}…)`);
+        await storage.updateAnalysisReport(jobId, { currentStage: null });
         // Recompute content_score from the cloned deterministicData so the
         // Score History chart always reflects the real score (not the stale 0
         // that old cached reports stored before this fix).
@@ -1854,7 +1854,7 @@ async function processAnalysisJob(jobId: string) {
             const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
             const existingScores = (clonedReport.finalScores as any) || {};
             await storage.updateAnalysisReport(jobId, {
-              finalScores: { ...existingScores, content_score: clientContentScore, overall: clientOverallScore },
+              finalScores: { ...existingScores, content_score: clientContentScore, overall: clientOverallScore, _fromCache: true },
             });
           }
         } catch (err) {
@@ -1925,7 +1925,7 @@ async function processAnalysisJob(jobId: string) {
 
     if (quickJsCheck) {
       console.log(`[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`);
-      await storage.updateAnalysisReport(jobId, { status: "analyzing" });
+      await storage.updateAnalysisReport(jobId, { status: "rendering", currentStage: "Rendering JavaScript..." });
 
       const renderResult = await renderWithBrowser(report.url);
 
@@ -2246,6 +2246,7 @@ async function processAnalysisJob(jobId: string) {
       });
 
     // Stage 1: Deterministic Analysis (pass the already fetched HTML and extracted text)
+    await storage.updateAnalysisReport(jobId, { status: "processing", currentStage: "Parsing content structure..." });
     console.log("Performing deterministic analysis with cached HTML...");
     const startDeterministic = Date.now();
     const deterministicData = await performDeterministicAnalysis(
@@ -2289,6 +2290,7 @@ async function processAnalysisJob(jobId: string) {
 
     // Run Quotes/Stats Extraction and AI Prompts in parallel for speed
     // Screenshot runs in background after analysis completes to avoid blocking
+    await storage.updateAnalysisReport(jobId, { currentStage: "Scoring & extracting signals..." });
     console.log("Starting parallel processing: Quotes/Stats, AI Prompts...");
     const startParallel = Date.now();
 
@@ -2623,6 +2625,7 @@ async function processAnalysisJob(jobId: string) {
     // Update status to complete with all data (including content hash for cache dedup)
     await storage.updateAnalysisReport(jobId, {
       status: "complete",
+      currentStage: null,
       deterministicData: finalDeterministicData,
       llmData,
       finalScores: finalScoresWithOverall,
