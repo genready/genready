@@ -26,15 +26,6 @@ type Step = {
 
 const STEPS: Step[] = [
   {
-    id: "validation",
-    title: "URL Validation",
-    description: "Verified website is accessible",
-    icon: Globe,
-    color: "from-emerald-400 to-emerald-600 shadow-emerald-500/30",
-    activeStatuses: [],
-    completeStatuses: ["fetching", "rendering", "processing", "analyzing", "analyzing_ai", "complete"],
-  },
-  {
     id: "fetching",
     title: "Fetching & Rendering",
     description: "Downloading page and processing JavaScript",
