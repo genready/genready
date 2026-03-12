@@ -32,6 +32,13 @@ function HomeJsonLd() {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
 }
 
+// When a page was prerendered, Framer Motion would flash content (reset to
+// initial state → animate) because the prerendered HTML already has elements
+// in their final visible state. Skip entrance animations in that case.
+const isPrerendered =
+  typeof document !== "undefined" &&
+  !!document.querySelector('meta[name="x-prerendered"]');
+
 export default function Home() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -104,7 +111,7 @@ export default function Home() {
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div 
               className="text-center mb-10"
-              initial={{ opacity: 0, y: 30 }}
+              initial={isPrerendered ? false : { opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
             >
@@ -117,7 +124,7 @@ export default function Home() {
             </motion.div>
 
             <motion.div 
-              initial={{ opacity: 0, y: 20 }}
+              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.2 }}
             >
