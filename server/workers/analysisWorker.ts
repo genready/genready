@@ -9,7 +9,7 @@ import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { calculateTotalAIReadinessScore } from "@shared/scoring";
+import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from "@shared/scoring";
 import { workerLogger } from "../utils/logger";
 import { renderWithBrowser } from "../services/browserRenderer";
 import { extractContent } from "../services/extractorService";
@@ -2590,7 +2590,10 @@ async function processAnalysisJob(jobId: string) {
       llmData,
     };
     const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-    const finalScoresWithOverall = { ...finalScores, overall: clientOverallScore };
+    // Use the same deterministic content score the report page uses, so the
+    // Score History chart stays in sync with what users actually see.
+    const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+    const finalScoresWithOverall = { ...finalScores, overall: clientOverallScore, content_score: clientContentScore };
 
     // Update status to complete with all data (including content hash for cache dedup)
     await storage.updateAnalysisReport(jobId, {
