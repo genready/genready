@@ -180,23 +180,25 @@ export default function Report() {
   const currentStatus = (report as any)?.status || statusData?.status;
   if (!currentStatus || (isTerminal && !report)) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-slate-600">Loading analysis report...</p>
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <Header />
+        <div className="flex-1 flex items-center justify-center px-4 py-12">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+            <p className="text-slate-600">Loading analysis report...</p>
+          </div>
         </div>
       </div>
     );
   }
 
-  // While analysis is still running, show a progress state
-  if (!isTerminal && !report) {
+  // While analysis is still running, show the full progress tracker
+  if (!isTerminal) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-slate-600">Analyzing {statusData?.url || 'your page'}...</p>
-          <p className="text-slate-400 text-sm mt-1">This usually takes 15–30 seconds</p>
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <Header />
+        <div className="flex-1 flex items-center justify-center px-4 py-12">
+          <ProgressTracker report={statusData as any} />
         </div>
       </div>
     );
