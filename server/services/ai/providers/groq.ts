@@ -87,12 +87,17 @@ export class GroqProvider extends BaseAIProvider {
       // Replace placeholders in the prompt with actual content
       const finalPrompt = prompt.replace('{{content}}', textContent);
 
+      // Use JSON mode when the prompt asks for JSON output — prevents markdown fences
+      const wantsJson = /return.*json|respond.*json|json.*format|output.*json/i.test(finalPrompt);
+
       const response = await this.client.chat.completions.create({
         model: this.model,
         messages: [
           {
             role: "system",
-            content: "You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested."
+            content: wantsJson
+              ? "You are a helpful AI assistant that analyzes content. Respond with valid JSON only — no markdown, no code fences, no extra text."
+              : "You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested."
           },
           {
             role: "user",
@@ -100,7 +105,8 @@ export class GroqProvider extends BaseAIProvider {
           }
         ],
         temperature: options?.temperature ?? this.temperature,
-        max_tokens: 500 // Use less tokens for simple summaries
+        max_tokens: 1000,
+        ...(wantsJson ? { response_format: { type: "json_object" as const } } : {}),
       });
 
       const content = response.choices[0]?.message?.content;
@@ -108,7 +114,9 @@ export class GroqProvider extends BaseAIProvider {
         throw new Error('No response received from Groq');
       }
 
-      return content;
+      // Strip markdown code fences as a safety net (some models ignore response_format)
+      const cleaned = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+      return cleaned;
     } catch (error) {
       if (error instanceof Error) {
         throw new Error(`Groq custom analysis failed: ${error.message}`);

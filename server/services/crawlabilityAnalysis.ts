@@ -3,12 +3,40 @@ import { XMLParser } from 'fast-xml-parser';
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
+import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
+import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 
 // Data structure interfaces as specified
 interface AnalysisResult {
   status: 'Pass' | 'Warn' | 'Fail';
   message: string;
   recommendation: string | null;
+}
+
+export interface AiDirectives {
+  noai: boolean;
+  noimageai: boolean;
+  noindex: boolean;
+  raw: string[];
+}
+
+export interface HtmlSizeAnalysis {
+  bytes: number;
+  domElements: number;
+  status: 'Pass' | 'Warn' | 'Fail';
+}
+
+export interface PaywallDetection {
+  detected: boolean;
+  signals: string[];
+  status: 'Pass' | 'Fail';
+}
+
+export interface GateResult {
+  triggered: boolean;
+  level: 'fatal' | 'severe' | 'major' | null;
+  cap: number;
+  reason: string | null;
 }
 
 export interface CrawlabilityReport {
@@ -30,12 +58,35 @@ export interface CrawlabilityReport {
   schemaAnalysis: AnalysisResult & {
     detectedSchemas: { type: string; isValid: boolean; format?: string }[];
   };
-  overallScore: number; // A score from 0 to 100
+  // New Phase 1 fields
+  wafAnalysis: WafDetectionResult;
+  ttfbMs: number;
+  aiDirectives: AiDirectives;
+  htmlSizeAnalysis: HtmlSizeAnalysis;
+  paywallDetection: PaywallDetection;
+  altTextScore: number;  // 0-3 points
+  internalLinkScore: number;  // 0 or 2 points
+  rawScore: number;
+  gate: GateResult;
+  overallScore: number; // Final score after gate caps (0-100)
   summary: string;
 }
 
+/** Extra data passed into analyzeCrawlability from the worker/service layer */
+export interface CrawlabilityExtraData {
+  responseHeaders?: Headers | Record<string, string>;
+  ttfbMs?: number;
+  normalStatusCode?: number;
+  altTextCoverage?: number;  // 0-100 percentage
+  internalLinkCount?: number;
+}
+
 // Main orchestrator function
-export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: string): Promise<CrawlabilityReport> {
+export async function analyzeCrawlability(
+  targetUrl: string,
+  preloadedHtml?: string,
+  extraData?: CrawlabilityExtraData,
+): Promise<CrawlabilityReport> {
   try {
     const url = new URL(targetUrl);
 
@@ -65,14 +116,19 @@ export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: str
     // Run synchronous check first
     const httpsAnalysis = checkHttps(url);
     
+    // Compute HTML-based signals synchronously (cheerio is already loaded)
+    const $ = cheerio.load(htmlContent);
+    const aiDirectives = analyzeAiDirectives($, extraData?.responseHeaders);
+    const htmlSizeAnalysis = analyzeHtmlSize(htmlContent, $);
+    const paywallDetection = detectPaywall($);
+    
     // Run ALL independent async operations in parallel for better performance
-    // robots.txt returns both analysis AND content to avoid duplicate fetches
-    const [robotsResult, llmTxtResult, schemaAnalysis, sitemapAnalysis] = await Promise.all([
+    const [robotsResult, llmTxtResult, schemaAnalysis, sitemapAnalysis, wafAnalysis] = await Promise.all([
       analyzeRobotsTxt(url),
       analyzeLlmTxt(url),
       analyzeSchema(htmlContent, targetUrl),
-      // Start sitemap analysis in parallel - it will use default location if no robots.txt sitemap directive
       analyzeSitemap(url, undefined),
+      detectWafBlocking(targetUrl, extraData?.normalStatusCode ?? 200),
     ]);
     
     // Extract robots analysis and content from combined result
@@ -80,10 +136,8 @@ export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: str
     const robotsContent = robotsResult.content;
     
     // If robots.txt had sitemap directive and initial sitemap analysis failed, retry with robots content
-    // This is a rare edge case - most sites have sitemap at default location
     let finalSitemapAnalysis = sitemapAnalysis;
     if (!sitemapAnalysis.isAccessibleAndValid && robotsContent) {
-      // Check if robots.txt has a sitemap directive pointing elsewhere
       const sitemapMatch = robotsContent.match(/Sitemap:\s*(.+)/i);
       if (sitemapMatch && sitemapMatch[1].trim() !== `${url.protocol}//${url.host}/sitemap.xml`) {
         finalSitemapAnalysis = await analyzeSitemap(url, robotsContent);
@@ -93,25 +147,41 @@ export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: str
     // Create llm.txt analysis result
     const llmTxtAnalysis = createLlmTxtAnalysisResult(llmTxtResult);
 
-    // 3. Assemble report without scores first
-    const reportWithoutScores = {
+    // TTFB from extra data (measured in the worker)
+    const ttfbMs = extraData?.ttfbMs ?? 0;
+
+    // Alt text & internal link scores from structural analysis
+    const altTextScore = computeAltTextScore(extraData?.altTextCoverage ?? 0);
+    const internalLinkScore = (extraData?.internalLinkCount ?? 0) > 0 ? 2 : 0;
+
+    // 3. Assemble report without final score
+    const reportWithoutScore = {
       httpsAnalysis,
       robotsAnalysis,
       llmTxtAnalysis,
       sitemapAnalysis: finalSitemapAnalysis,
       schemaAnalysis,
+      wafAnalysis,
+      ttfbMs,
+      aiDirectives,
+      htmlSizeAnalysis,
+      paywallDetection,
+      altTextScore,
+      internalLinkScore,
     };
 
-    // 4. Call the scoring function
-    const overallScore = calculateCrawlabilityScore(reportWithoutScores);
+    // 4. Calculate raw score + gate system
+    const { rawScore, gate, finalScore } = calculateCrawlabilityScore(reportWithoutScore);
 
-    // 5. Generate summary based on score
-    const summary = generateSummary(overallScore);
+    // 5. Generate summary based on final score
+    const summary = generateSummary(finalScore);
 
     // 6. Return the final CrawlabilityReport object
     return {
-      ...reportWithoutScores,
-      overallScore,
+      ...reportWithoutScore,
+      rawScore,
+      gate,
+      overallScore: finalScore,
       summary,
     };
   } catch (error) {
@@ -123,6 +193,12 @@ export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: str
       message: 'Analysis failed due to an unexpected error.',
       recommendation: 'Please try again or contact support if the issue persists.',
     };
+
+    const defaultWaf: WafDetectionResult = { status: 'Pass', message: 'Not tested', blockedUserAgents: [], responseCode: 0 };
+    const defaultAiDirectives: AiDirectives = { noai: false, noimageai: false, noindex: false, raw: [] };
+    const defaultHtmlSize: HtmlSizeAnalysis = { bytes: 0, domElements: 0, status: 'Pass' };
+    const defaultPaywall: PaywallDetection = { detected: false, signals: [], status: 'Pass' };
+    const defaultGate: GateResult = { triggered: false, level: null, cap: 100, reason: null };
 
     return {
       httpsAnalysis: errorResult,
@@ -147,6 +223,15 @@ export async function analyzeCrawlability(targetUrl: string, preloadedHtml?: str
         ...errorResult,
         detectedSchemas: [],
       },
+      wafAnalysis: defaultWaf,
+      ttfbMs: 0,
+      aiDirectives: defaultAiDirectives,
+      htmlSizeAnalysis: defaultHtmlSize,
+      paywallDetection: defaultPaywall,
+      altTextScore: 0,
+      internalLinkScore: 0,
+      rawScore: 0,
+      gate: defaultGate,
       overallScore: 0,
       summary: 'Analysis could not be completed due to technical errors.',
     };
@@ -170,21 +255,7 @@ function checkHttps(url: URL): AnalysisResult {
   }
 }
 
-// Helper function to get robots.txt content
-async function getRobotsContent(domainUrl: URL): Promise<string | null> {
-  try {
-    const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
-    const response = await fetchWithTimeout(robotsUrl, {}, 3000);
 
-    if (response.ok) {
-      return await response.text();
-    }
-  } catch (error) {
-    console.warn('Failed to fetch robots.txt:', error);
-  }
-
-  return null;
-}
 
 // Helper function to check if robots.txt blocks all agents universally
 function isUniversallyBlocked(robotsContent: string): boolean {
@@ -456,50 +527,9 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<{ analysis: Crawlabilit
   const hostname = domainUrl.hostname;
 
   try {
-    // Check cache first to avoid duplicate fetches
-    const cached = hostCache.get(hostname, 'robots.txt');
-    let robotsContent: string | null = null;
-    
-    if (cached) {
-      console.log(`Using cached robots.txt for ${hostname} (crawlability)`);
-      if (cached.status === 'not_found' || cached.status === 'error') {
-        return {
-          analysis: {
-            status: 'Pass',
-            message: 'robots.txt not found, which is acceptable. All agents are allowed by default.',
-            recommendation: null,
-            isAccessible: false,
-            blockedGenerativeAgents: [],
-            robotsUrl,
-          },
-          content: null,
-        };
-      }
-      robotsContent = cached.content;
-    } else {
-      // Not in cache, fetch it
-      const response = await fetchWithTimeout(robotsUrl, {}, 3000);
+    const { content: robotsContent, status } = await fetchRobotsTxt(hostname, `${domainUrl.protocol}//${domainUrl.host}`);
 
-      if (!response.ok) {
-        hostCache.set(hostname, 'robots.txt', null, 'not_found');
-        return {
-          analysis: {
-            status: 'Pass',
-            message: 'robots.txt not found, which is acceptable. All agents are allowed by default.',
-            recommendation: null,
-            isAccessible: false,
-            blockedGenerativeAgents: [],
-            robotsUrl,
-          },
-          content: null,
-        };
-      }
-
-      robotsContent = await response.text();
-      hostCache.set(hostname, 'robots.txt', robotsContent, 'success');
-    }
-    
-    if (!robotsContent) {
+    if (status !== 'success' || !robotsContent) {
       return {
         analysis: {
           status: 'Pass',
@@ -603,54 +633,28 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
     };
   }
 
-  // Use full sitemap URL as cache key to support non-default sitemap locations
-  // This ensures different sitemap URLs get cached separately
-  const cacheKey = `sitemap:${sitemapUrl}`;
   const hostname = domainUrl.hostname;
 
   try {
-    // Check cache first using the full sitemap URL as key
-    const cached = hostCache.get(hostname, cacheKey);
-    let sitemapContent: string | null = null;
-    
-    if (cached) {
-      console.log(`Using cached sitemap for ${sitemapUrl}`);
-      if (cached.status === 'not_found') {
-        return {
-          status: 'Fail',
-          message: 'Sitemap found but could not be accessed (404 or other error).',
-          recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
-          sitemapUrl,
-          isAccessibleAndValid: false,
-        };
-      }
-      if (cached.status === 'error') {
-        return {
-          status: 'Fail',
-          message: 'Could not analyze sitemap due to technical error.',
-          recommendation: 'Please ensure your sitemap.xml file is accessible and properly formatted.',
-          sitemapUrl,
-          isAccessibleAndValid: false,
-        };
-      }
-      sitemapContent = cached.content;
-    } else {
-      // Attempt to fetch the sitemap content
-      const response = await fetchWithTimeout(sitemapUrl, {}, 3000);
+    const { content: sitemapContent, status } = await fetchSitemap(hostname, sitemapUrl);
 
-      if (!response.ok) {
-        hostCache.set(hostname, cacheKey, null, 'not_found');
-        return {
-          status: 'Fail',
-          message: 'Sitemap found but could not be accessed (404 or other error).',
-          recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
-          sitemapUrl,
-          isAccessibleAndValid: false,
-        };
-      }
-
-      sitemapContent = await response.text();
-      hostCache.set(hostname, cacheKey, sitemapContent, 'success');
+    if (status === 'not_found') {
+      return {
+        status: 'Fail',
+        message: 'Sitemap found but could not be accessed (404 or other error).',
+        recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
+        sitemapUrl,
+        isAccessibleAndValid: false,
+      };
+    }
+    if (status === 'error') {
+      return {
+        status: 'Fail',
+        message: 'Could not analyze sitemap due to technical error.',
+        recommendation: 'Please ensure your sitemap.xml file is accessible and properly formatted.',
+        sitemapUrl,
+        isAccessibleAndValid: false,
+      };
     }
 
     if (!sitemapContent) {
@@ -686,7 +690,6 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
     }
   } catch (error) {
     console.error('Error analyzing sitemap:', error);
-    hostCache.set(hostname, cacheKey, null, 'error');
     return {
       status: 'Fail',
       message: 'Could not analyze sitemap due to technical error.',
@@ -1199,67 +1202,266 @@ function extractSchemaTypeFromUrl(url: string): string | null {
   return match ? match[1] : null;
 }
 
-// 4. Scoring Mechanism
-function calculateCrawlabilityScore(report: Omit<CrawlabilityReport, 'overallScore' | 'summary'>): number {
+// ── New signal analysis functions ─────────────────────────────────────────────
+
+/** Step 1.3 — AI Meta Directives */
+function analyzeAiDirectives(
+  $: cheerio.CheerioAPI,
+  responseHeaders?: Headers | Record<string, string>,
+): AiDirectives {
+  const raw: string[] = [];
+  let noai = false;
+  let noimageai = false;
+  let noindex = false;
+
+  // Check <meta name="robots"> tags
+  $('meta[name="robots"]').each((_, el) => {
+    const content = $(el).attr('content') || '';
+    raw.push(`meta robots: ${content}`);
+    const lower = content.toLowerCase();
+    if (lower.includes('noai')) noai = true;
+    if (lower.includes('noimageai')) noimageai = true;
+    if (lower.includes('noindex')) noindex = true;
+  });
+
+  // Check X-Robots-Tag HTTP response header
+  if (responseHeaders) {
+    let xRobotsTag: string | null = null;
+    if (responseHeaders instanceof Headers) {
+      xRobotsTag = responseHeaders.get('x-robots-tag');
+    } else if (typeof responseHeaders === 'object') {
+      xRobotsTag = (responseHeaders as Record<string, string>)['x-robots-tag'] ?? null;
+    }
+    if (xRobotsTag) {
+      raw.push(`X-Robots-Tag: ${xRobotsTag}`);
+      const lower = xRobotsTag.toLowerCase();
+      if (lower.includes('noai')) noai = true;
+      if (lower.includes('noimageai')) noimageai = true;
+      if (lower.includes('noindex')) noindex = true;
+    }
+  }
+
+  return { noai, noimageai, noindex, raw };
+}
+
+/** Step 1.4 — HTML Payload Size / DOM Bloat */
+function analyzeHtmlSize(html: string, $: cheerio.CheerioAPI): HtmlSizeAnalysis {
+  const bytes = Buffer.byteLength(html, 'utf8');
+  const domElements = $('*').length;
+  const kb = bytes / 1024;
+
+  let status: 'Pass' | 'Warn' | 'Fail';
+  if (kb < 100) {
+    status = 'Pass';
+  } else if (kb < 200) {
+    status = 'Warn';
+  } else {
+    status = 'Fail';
+  }
+
+  return { bytes, domElements, status };
+}
+
+/** Step 1.5 — Paywall Detection */
+function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
+  const signals: string[] = [];
+
+  // CSS classes/IDs containing paywall-related terms
+  const paywallSelectors = [
+    '[class*="paywall"]', '[id*="paywall"]',
+    '[class*="subscribe-wall"]', '[id*="subscribe-wall"]',
+    '[class*="login-required"]', '[id*="login-required"]',
+    '[class*="premium-content"]', '[id*="premium-content"]',
+    '[class*="subscriber-only"]', '[id*="subscriber-only"]',
+  ];
+  for (const sel of paywallSelectors) {
+    if ($(sel).length > 0) {
+      signals.push(`Found element matching: ${sel}`);
+    }
+  }
+
+  // Schema.org isAccessibleForFree: false
+  $('script[type="application/ld+json"]').each((_, el) => {
+    try {
+      const data = JSON.parse($(el).html() || '');
+      const checkObj = (obj: any) => {
+        if (obj && obj.isAccessibleForFree === false) {
+          signals.push('Schema.org isAccessibleForFree: false');
+        }
+      };
+      if (Array.isArray(data)) data.forEach(checkObj);
+      else checkObj(data);
+      if (data?.['@graph']) (data['@graph'] as any[]).forEach(checkObj);
+    } catch { /* invalid JSON-LD */ }
+  });
+
+  // noarchive meta tag (common paywall pattern)
+  const robotsContent = $('meta[name="robots"]').attr('content') || '';
+  if (robotsContent.toLowerCase().includes('noarchive')) {
+    signals.push('meta robots contains noarchive');
+  }
+
+  // Content truncation patterns
+  const bodyText = $('body').text().toLowerCase();
+  const truncationPatterns = [
+    'subscribe to continue', 'sign in to read', 'members only',
+    'subscribe to read', 'log in to continue reading',
+    'this content is for subscribers', 'premium subscribers only',
+    'unlock this article', 'become a member to read',
+  ];
+  for (const pattern of truncationPatterns) {
+    if (bodyText.includes(pattern)) {
+      signals.push(`Content truncation text: "${pattern}"`);
+    }
+  }
+
+  const detected = signals.length > 0;
+  return {
+    detected,
+    signals,
+    status: detected ? 'Fail' : 'Pass',
+  };
+}
+
+/** Step 1.6 — Alt text coverage → score (0-3 pts) */
+function computeAltTextScore(coveragePercent: number): number {
+  if (coveragePercent >= 90) return 3;
+  if (coveragePercent >= 60) return 2;
+  if (coveragePercent >= 30) return 1;
+  return 0;
+}
+
+// ── Scoring Mechanism (Phase 1 redesign) ─────────────────────────────────────
+
+type ScoreableReport = Omit<CrawlabilityReport, 'overallScore' | 'summary' | 'rawScore' | 'gate'>;
+
+function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number; gate: GateResult; finalScore: number } {
   let score = 0;
 
-  // HTTPS (Weight: 28% - reduced to make room for llm.txt)
-  if (report.httpsAnalysis.status === 'Pass') {
-    score += 28;
-  }
-  // Fail: 0 points (already initialized to 0)
+  // HTTPS — 18 pts
+  if (report.httpsAnalysis.status === 'Pass') score += 18;
 
-  // Robots.txt (Weight: 28% - reduced to make room for llm.txt)
-  switch (report.robotsAnalysis.status) {
-    case 'Pass':
-      score += 28;
-      break;
-    case 'Warn':
-      score += 9;
-      break;
-    // Fail: 0 points
-  }
+  // robots.txt (AI agent access) — 18 pts
+  if (report.robotsAnalysis.status === 'Pass') score += 18;
+  else if (report.robotsAnalysis.status === 'Warn') score += 6;
 
-  // LLM.txt Analysis (Weight: 5% - NEW)
-  switch (report.llmTxtAnalysis.status) {
-    case 'Pass':
-      score += 5;
-      break;
-    case 'Warn':
-      score += 2;
-      break;
-    // Fail: 0 points
-  }
+  // WAF / Bot Blocking — 15 pts
+  if (report.wafAnalysis.status === 'Pass') score += 15;
+  else if (report.wafAnalysis.status === 'Warn') score += 7;
 
-  // Sitemap (Weight: 16% - reduced from 19%)
-  if (report.sitemapAnalysis.status === 'Pass') {
-    score += 16;
-  } else if (report.sitemapAnalysis.sitemapUrl) {
-    // Give a few points just for trying if a URL was found but invalid
-    score += 4;
-  }
-  // Fail with no URL: 0 points
+  // TTFB / Latency — 10 pts
+  const ttfb = report.ttfbMs;
+  if (ttfb > 0 && ttfb < 500) score += 10;
+  else if (ttfb >= 500 && ttfb < 1000) score += 7;
+  else if (ttfb >= 1000 && ttfb < 1500) score += 4;
+  // >1500ms or 0 (unknown) → 0 pts
 
-  // Schema Markup (Weight: 28% - increased from 25% by taking 3% from sitemap)
-  // JSON-LD gets a bonus score
-  let schemaScore = 0;
-  if (report.schemaAnalysis.status === 'Pass') {
-    schemaScore = 28; // Increased from 25
-    // Check if JSON-LD is present and contributes to the 'Pass' status
-    const hasJsonLd = report.schemaAnalysis.detectedSchemas.some(schema => schema.format === 'json-ld');
-    if (hasJsonLd) {
-      schemaScore += 2; // Bonus for JSON-LD
+  // XML Sitemap — 10 pts
+  if (report.sitemapAnalysis.status === 'Pass') score += 10;
+  else if (report.sitemapAnalysis.sitemapUrl) score += 3;
+
+  // AI Meta Directives — 8 pts
+  if (!report.aiDirectives.noai && !report.aiDirectives.noimageai && !report.aiDirectives.noindex) {
+    score += 8;
+  } else if (report.aiDirectives.noimageai && !report.aiDirectives.noai && !report.aiDirectives.noindex) {
+    score += 4; // noimageai only → partial
+  }
+  // noai or noindex → 0
+
+  // HTML Payload Size — 7 pts (continuous formula)
+  const kb = report.htmlSizeAnalysis.bytes / 1024;
+  let htmlSizeScore: number;
+  if (kb < 100) {
+    htmlSizeScore = 100;
+  } else if (kb <= 500) {
+    htmlSizeScore = 100 - ((kb - 100) * 0.1);
+  } else {
+    htmlSizeScore = 60 - ((kb - 500) * 0.15);
+  }
+  htmlSizeScore = Math.max(0, htmlSizeScore);
+  // Map 0-100 → 0-7 pts
+  score += Math.round((htmlSizeScore / 100) * 7 * 100) / 100;
+
+  // Paywall Detection — 5 pts
+  if (report.paywallDetection.status === 'Pass') score += 5;
+
+  // llm.txt — 4 pts
+  if (report.llmTxtAnalysis.status === 'Pass') score += 4;
+  else if (report.llmTxtAnalysis.status === 'Warn') score += 2;
+
+  // Alt Text Coverage — 0-3 pts
+  score += report.altTextScore;
+
+  // Internal Link Presence — 2 pts
+  score += report.internalLinkScore;
+
+  // NOTE: Schema Markup is NOT scored here (moving to Content pillar in Phase 2)
+
+  const rawScore = Math.min(100, Math.max(0, score));
+
+  // ── Gate System ────────────────────────────────────────────────────────
+  let lowestCap = 100;
+  let gateLevel: GateResult['level'] = null;
+  let gateReason: string | null = null;
+
+  // Fatal (cap at 10): WAF blocks AI bots OR robots.txt blocks ALL crawlers
+  if (report.wafAnalysis.status === 'Fail') {
+    if (lowestCap > 10) {
+      lowestCap = 10;
+      gateLevel = 'fatal';
+      gateReason = 'WAF blocks all tested AI bots';
     }
-  } else if (report.schemaAnalysis.status === 'Warn') {
-    schemaScore = 14; // Increased from 12
-    const hasJsonLd = report.schemaAnalysis.detectedSchemas.some(schema => schema.format === 'json-ld');
-    if (hasJsonLd) {
-      schemaScore += 2; // Bonus for JSON-LD in Warn state
+  }
+  if (report.robotsAnalysis.status === 'Fail') {
+    if (lowestCap > 10) {
+      lowestCap = 10;
+      gateLevel = 'fatal';
+      gateReason = 'robots.txt blocks all crawlers';
     }
   }
-  score += schemaScore;
 
-  return Math.min(100, Math.max(0, score));
+  // Severe (cap at 30): AI meta noai/noindex, paywall detected, HTTPS missing
+  if (report.aiDirectives.noai || report.aiDirectives.noindex) {
+    if (lowestCap > 30) {
+      lowestCap = 30;
+      gateLevel = 'severe';
+      gateReason = report.aiDirectives.noai ? 'AI meta directive: noai' : 'AI meta directive: noindex';
+    }
+  }
+  if (report.paywallDetection.detected) {
+    if (lowestCap > 30) {
+      lowestCap = 30;
+      gateLevel = 'severe';
+      gateReason = 'Paywall detected';
+    }
+  }
+  if (report.httpsAnalysis.status === 'Fail') {
+    if (lowestCap > 30) {
+      lowestCap = 30;
+      gateLevel = 'severe';
+      gateReason = 'HTTPS missing';
+    }
+  }
+
+  // Major (cap at 50): robots.txt blocks SOME AI agents
+  if (report.robotsAnalysis.status === 'Warn' && report.robotsAnalysis.blockedGenerativeAgents.length > 0) {
+    if (lowestCap > 50) {
+      lowestCap = 50;
+      gateLevel = 'major';
+      gateReason = `robots.txt blocks some AI agents: ${report.robotsAnalysis.blockedGenerativeAgents.join(', ')}`;
+    }
+  }
+
+  const gate: GateResult = {
+    triggered: lowestCap < 100,
+    level: gateLevel,
+    cap: lowestCap,
+    reason: gateReason,
+  };
+
+  const finalScore = Math.min(rawScore, lowestCap);
+
+  return { rawScore, gate, finalScore };
 }
 
 // Generate summary based on score
@@ -1268,7 +1470,9 @@ function generateSummary(score: number): string {
     return 'Excellent crawlability! Your site is well-optimized for AI agents and search engines.';
   } else if (score >= 60) {
     return 'Good crawlability with room for improvement. Address the identified issues to enhance AI agent accessibility.';
+  } else if (score >= 30) {
+    return 'Significant crawlability issues detected. AI agents may have difficulty accessing your content.';
   } else {
-    return 'Needs improvement. Several critical issues are preventing optimal crawlability by AI agents and search engines.';
+    return 'Critical crawlability failures. AI agents are likely blocked from accessing your content.';
   }
 }

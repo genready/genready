@@ -1,6 +1,7 @@
 node_modules
 dist
 .DS_Store
+*.db
 uploads/
 server/public
 vite.config.ts.*

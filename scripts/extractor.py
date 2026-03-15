@@ -96,7 +96,8 @@ def extract(req: ExtractRequest):
     method = "trafilatura"
     extract_kwargs = dict(
         url=req.url or None,
-        favor_recall=True,
+        favor_recall=False,
+        favor_precision=True,
         include_tables=True,
         include_comments=False,
         no_fallback=False,

@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
+
+const isPrerenderedPage =
+  typeof document !== "undefined" &&
+  !!document.querySelector('meta[name="x-prerendered"]');
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -13,7 +17,6 @@ import {
   CheckCircle, 
   AlertTriangle,
   Eye,
-  Image,
   Brain
 } from "lucide-react";
 
@@ -21,7 +24,6 @@ const DEMO_VALUES = {
   aiReadiness: {
     overall: 78,
     content: 7.1,
-    readability: 8.2,
     crawlability: 85,
   },
   content: {
@@ -32,14 +34,6 @@ const DEMO_VALUES = {
     statsScore: 7.1,
     quotesFound: 2,
     quotesScore: 6.5,
-  },
-  readability: {
-    score: 82,
-    readingEase: 68.5,
-    passiveVoice: 8.2,
-    avgSentenceLength: 18.4,
-    complexWords: 12.3,
-    gradeLevel: 7.8,
   },
   crawlability: {
     https: { status: "Pass" as const, message: "Site uses HTTPS encryption" },
@@ -59,7 +53,7 @@ export function AIReadinessPreview() {
   return (
     <motion.div 
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={{ opacity: 0, y: 30 }}
+      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5 }}
@@ -87,7 +81,7 @@ export function AIReadinessPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Breakdown by category</strong> - Content, readability, and crawlability
+                <strong className="text-slate-800">Breakdown by category</strong> - Content and crawlability
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -141,16 +135,6 @@ export function AIReadinessPreview() {
                 </div>
                 <div className="flex-1 text-center p-2">
                   <CircularProgress
-                    value={DEMO_VALUES.aiReadiness.readability * 10}
-                    label=""
-                    color={getScoreColor(DEMO_VALUES.aiReadiness.readability * 10)}
-                    size="xs"
-                    showLabel={false}
-                  />
-                  <p className="mt-2 text-xs font-medium text-slate-600">Readability</p>
-                </div>
-                <div className="flex-1 text-center p-2">
-                  <CircularProgress
                     value={DEMO_VALUES.aiReadiness.crawlability}
                     label=""
                     color={getScoreColor(DEMO_VALUES.aiReadiness.crawlability)}
@@ -172,7 +156,7 @@ export function ContentAnalysisPreview() {
   return (
     <motion.div 
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={{ opacity: 0, y: 30 }}
+      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5 }}
@@ -259,124 +243,6 @@ export function ContentAnalysisPreview() {
   );
 }
 
-export function ReadabilityPreview() {
-  return (
-    <motion.div 
-      className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={{ opacity: 0, y: 30 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
-      transition={{ duration: 0.5 }}
-    >
-      <div className="grid md:grid-cols-2 gap-0">
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center">
-          <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/30">
-              <svg className="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
-              </svg>
-            </div>
-            <h3 className="text-xl md:text-2xl font-bold text-slate-900">
-              Readability Metrics
-            </h3>
-          </div>
-          <p className="text-slate-600 mb-5 leading-relaxed">
-            Measure how easily AI and humans can understand your content with detailed readability analysis.
-          </p>
-          <ul className="space-y-3 text-slate-600">
-            <li className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-slate-800">Flesch Reading Ease</strong> - Industry-standard readability score
-              </span>
-            </li>
-            <li className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-slate-800">Tone of voice analysis</strong> - is it suitable for your target audience?
-              </span>
-            </li>
-            <li className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-              <span>
-                <strong className="text-slate-800">Sentence complexity</strong> - Passive voice and sentence length
-              </span>
-            </li>
-          </ul>
-        </div>
-        <div className="bg-gradient-to-br from-blue-50 to-sky-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
-            <div className="flex items-center gap-2 mb-4">
-              <CircularProgress
-                value={DEMO_VALUES.readability.score}
-                label=""
-                color="emerald"
-                size="xs"
-                showLabel={false}
-              />
-              <h4 className="text-sm font-semibold text-slate-900">Readability</h4>
-            </div>
-            
-            <div className="p-3 bg-blue-50 rounded-lg mb-4">
-              <p className="text-xs text-slate-700 leading-relaxed">
-                Your web page has a reading ease of {DEMO_VALUES.readability.readingEase.toFixed(1)} out of 100. It should be easily understood by 13 to 14 year olds.
-              </p>
-            </div>
-            
-            <div className="p-3 bg-slate-50 rounded-lg">
-              <h5 className="text-xs font-semibold text-slate-900 mb-2">Readability Metrics</h5>
-              <div className="space-y-2">
-                <div className="flex items-center space-x-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  <div className="flex-1 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-600">Reading Ease</span>
-                    <span className="text-[10px] font-medium text-slate-900">{DEMO_VALUES.readability.readingEase.toFixed(1)}/100</span>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  <div className="flex-1 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-600">Passive Voice</span>
-                    <span className="text-[10px] font-medium text-slate-900">{DEMO_VALUES.readability.passiveVoice.toFixed(1)}%</span>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  <div className="flex-1 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-600">Avg Sentence Length</span>
-                    <span className="text-[10px] font-medium text-slate-900">{DEMO_VALUES.readability.avgSentenceLength.toFixed(1)} words</span>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  <div className="flex-1 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-600">Complex Words</span>
-                    <span className="text-[10px] font-medium text-slate-900">{DEMO_VALUES.readability.complexWords.toFixed(1)}%</span>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  <div className="flex-1 flex items-center justify-between">
-                    <span className="text-[10px] text-slate-600">Grade Level</span>
-                    <span className="text-[10px] font-medium text-slate-900">{DEMO_VALUES.readability.gradeLevel.toFixed(1)}</span>
-                  </div>
-                </div>
-                <div className="border-t pt-2 mt-2 flex items-center space-x-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                  <div className="flex-1 flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-slate-900">Total Score</span>
-                    <span className="text-[10px] font-bold text-blue-600">{DEMO_VALUES.readability.score}/100</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
 export function CrawlabilityPreview() {
   const getStatusIcon = (status: 'Pass' | 'Warn' | 'Fail') => {
     switch (status) {
@@ -392,7 +258,7 @@ export function CrawlabilityPreview() {
   return (
     <motion.div 
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={{ opacity: 0, y: 30 }}
+      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5 }}
@@ -514,7 +380,7 @@ in AI search results.
 ### Key Features
 - Technical SEO analysis
 - Content quality assessment  
-- Readability optimization
+- Content optimization
 
 > "AI search is the future of discovery"
 > - Industry Expert
@@ -542,7 +408,7 @@ Contact us today to get started...`;
   return (
     <motion.div 
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={{ opacity: 0, y: 30 }}
+      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5 }}

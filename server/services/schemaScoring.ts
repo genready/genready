@@ -4,43 +4,7 @@ import {
   checkSchemaPageTypeMatch,
   RecommendationPriority
 } from './googleRichResultRequirements';
-
-export type PageType = 
-  | 'Product'
-  | 'Article'
-  | 'BlogPosting'
-  | 'NewsArticle'
-  | 'Recipe'
-  | 'JobPosting'
-  | 'Event'
-  | 'Course'
-  | 'HowTo'
-  | 'FAQPage'
-  | 'VideoObject'
-  | 'Review'
-  | 'LocalBusiness'
-  | 'Organization'
-  | 'Person'
-  | 'SoftwareApplication'
-  | 'MobileApplication'
-  | 'WebApplication'
-  | 'Service'
-  | 'RealEstateListing'
-  | 'Vehicle'
-  | 'Book'
-  | 'Movie'
-  | 'MusicAlbum'
-  | 'Podcast'
-  | 'CategoryPage'
-  | 'CollectionPage'
-  | 'SearchResultsPage'
-  | 'ContactPage'
-  | 'AboutPage'
-  | 'ProfilePage'
-  | 'CheckoutPage'
-  | 'HomePage'
-  | 'LandingPage'
-  | 'Unknown';
+import { PageType } from './pageTypeDetection';
 
 export interface SchemaScoreBreakdown {
   syntaxScore: number;

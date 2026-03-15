@@ -48,6 +48,19 @@ class HostResourceCache {
     });
   }
 
+  /**
+   * Clear all cached entries for a specific hostname.
+   * Used when re-running crawlability checks to ensure fresh robots.txt/sitemap data.
+   */
+  clearHost(hostname: string): void {
+    const prefix = `${hostname}:`;
+    for (const key of Array.from(this.cache.keys())) {
+      if (key.startsWith(prefix)) {
+        this.cache.delete(key);
+      }
+    }
+  }
+
   clear(): void {
     this.cache.clear();
   }

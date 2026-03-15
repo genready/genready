@@ -170,6 +170,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       // --- Scroll + DOM stabilization (max 10s) ---
       const scrollStart = Date.now();
       const SCROLL_STABILIZE_TIMEOUT = 10_000;
+      const MAX_SCROLL_STEPS = 20; // guard against infinite-scroll pages
 
       try {
         await Promise.race([
@@ -192,6 +193,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
                 // Page grew but we still have time budget — keep going
               }
               if (scrolled >= newHeight) break;
+              if (step >= MAX_SCROLL_STEPS) break; // cap scroll depth on infinite-scroll pages
               if (Date.now() - scrollStart > SCROLL_STABILIZE_TIMEOUT - 2000) break; // leave 2s for stabilization
             }
 

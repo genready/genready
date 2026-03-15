@@ -27,14 +27,12 @@ interface HistoryDataPoint {
   overall: number;
   content: number;
   crawlability: number;
-  readability: number;
 }
 
 const SCORE_LINES = [
   { key: "overall", label: "Overall", color: "#6366f1" },
   { key: "content", label: "Content", color: "#3b82f6" },
   { key: "crawlability", label: "Crawlability", color: "#f59e0b" },
-  { key: "readability", label: "Readability", color: "#f43f5e" },
 ];
 
 function formatDate(dateStr: string | null | undefined): { short: string; full: string } {
@@ -185,10 +183,10 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
       date: short,
       fullDate: full,
       id: r.id,
-      overall: Math.round(scores.overall_score ?? 0),
+      overall: Math.round(scores.overall ?? scores.overall_score ?? 0),
       content: Math.round(scores.content_score ?? 0),
       crawlability: Math.round(scores.crawlability_score ?? 0),
-      readability: Math.round(scores.readability_score ?? 0),
+
     };
   });
 
@@ -233,13 +231,13 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 12, fill: "#94a3b8" }}
+              tick={{ fontSize: 14, fill: "#94a3b8" }}
               axisLine={{ stroke: "#e2e8f0" }}
               tickLine={false}
             />
             <YAxis
               domain={[0, 100]}
-              tick={{ fontSize: 12, fill: "#94a3b8" }}
+              tick={{ fontSize: 14, fill: "#94a3b8" }}
               axisLine={false}
               tickLine={false}
             />

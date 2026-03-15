@@ -333,6 +333,37 @@ async function initializeDatabase(): Promise<boolean> {
       });
       console.log("Created default page_description prompt");
     }
+
+    // Initialize tone_analysis prompt — drives the tone alignment multiplier in readability scoring
+    const tonePrompt = await storage.getAIPrompt("tone_analysis");
+    if (!tonePrompt) {
+      await storage.createAIPrompt({
+        name: "tone_analysis",
+        description: "Assesses whether the page tone and complexity matches its intended audience",
+        prompt: `Analyze the tone and audience alignment of the following webpage content. Return a JSON object with this exact structure:
+{
+  "audience_tone_analysis": {
+    "detected_tone": "<formal|conversational|technical|promotional|educational>",
+    "target_audience": "<general public|professionals|developers|beginners|experts>",
+    "complexity_level": "<simple|moderate|complex>",
+    "suitability_assessment": "<excellent|good|fair|poor> — one word only",
+    "reasoning": "<one sentence explaining the assessment>"
+  }
+}
+
+Rules:
+- suitability_assessment must be exactly one of: excellent, good, fair, poor
+- "excellent" = tone perfectly matches a clear target audience and serves their needs
+- "good" = tone is appropriate with minor issues
+- "fair" = tone is inconsistent or slightly mismatched
+- "poor" = tone is clearly mismatched or confusing for the intended audience
+
+Content:
+{{content}}`,
+        isActive: true
+      });
+      console.log("Created tone_analysis prompt");
+    }
     return true;
   } catch (error) {
     console.warn("Database initialization failed:", (error as Error).message);

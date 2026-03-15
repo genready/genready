@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import {
   calculateDetailedContentScore,
-  calculateReadabilityScore,
   calculateTotalAIReadinessScore,
   getReadinessDescription,
   ContentScoreResult,
@@ -10,7 +9,6 @@ import {
 
 interface ReportScores {
   contentScore: ContentScoreResult;
-  readabilityScore: number;
   crawlabilityScore: number;
   totalAIReadinessScore: number;
   readinessDescription: ReadinessDescription;
@@ -20,8 +18,7 @@ export function useReportScores(report: any): ReportScores {
   return useMemo(() => {
     if (!report) {
       return {
-        contentScore: { overall: 0, breakdown: {}, isHomepageOptimized: false },
-        readabilityScore: 0,
+        contentScore: { overall: 0, breakdown: {}, isHomepageOptimized: false, categories: {}, modifiers: { author: 0, tone: 0 } },
         crawlabilityScore: 0,
         totalAIReadinessScore: 0,
         readinessDescription: { text: "Fail", color: "text-red-600" },
@@ -29,10 +26,6 @@ export function useReportScores(report: any): ReportScores {
     }
 
     const contentScore = calculateDetailedContentScore(report);
-    const readabilityScore = calculateReadabilityScore(
-      report.deterministicData,
-      report,
-    );
     const crawlabilityScore =
       (report.deterministicData as any)?.crawlability_analysis?.overallScore ||
       0;
@@ -41,7 +34,6 @@ export function useReportScores(report: any): ReportScores {
 
     return {
       contentScore,
-      readabilityScore,
       crawlabilityScore,
       totalAIReadinessScore,
       readinessDescription,

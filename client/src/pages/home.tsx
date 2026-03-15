@@ -15,7 +15,6 @@ import { motion } from "framer-motion";
 import {
   AIReadinessPreview,
   ContentAnalysisPreview,
-  ReadabilityPreview,
   CrawlabilityPreview,
   AIViewPreview,
 } from "@/components/homepage-previews";
@@ -142,7 +141,7 @@ export default function Home() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div 
               className="text-center mb-16"
-              initial={{ opacity: 0, y: 20 }}
+              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -160,7 +159,6 @@ export default function Home() {
             <div className="space-y-12 md:space-y-16">
               <AIReadinessPreview />
               <ContentAnalysisPreview />
-              <ReadabilityPreview />
               <CrawlabilityPreview />
               <AIViewPreview />
             </div>
@@ -172,7 +170,7 @@ export default function Home() {
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div 
               className="text-center mb-16"
-              initial={{ opacity: 0, y: 20 }}
+              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -188,7 +186,7 @@ export default function Home() {
             <motion.div 
               className="space-y-6"
               variants={staggerContainer}
-              initial="initial"
+              initial={isPrerendered ? "animate" : "initial"}
               whileInView="animate"
               viewport={{ once: true, margin: "-50px" }}
             >
@@ -285,7 +283,7 @@ export default function Home() {
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div 
               className="text-center mb-12"
-              initial={{ opacity: 0, y: 20 }}
+              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -301,7 +299,7 @@ export default function Home() {
 
             <motion.div 
               className="bg-white rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-              initial={{ opacity: 0, y: 20 }}
+              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.1 }}

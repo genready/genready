@@ -450,24 +450,7 @@ export default function Report() {
 
                         <div 
                           className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
-                          onClick={() => document.getElementById('analysis-results')?.scrollIntoView({ behavior: 'smooth' })}
-                          data-testid="button-scroll-readability"
-                        >
-                          <CircularProgress
-                            value={scores.readabilityScore * 10}
-                            label=""
-                            color={getScoreColor(scores.readabilityScore * 10)}
-                            size="sm"
-                            showLabel={false}
-                          />
-                          <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
-                            Readability
-                          </p>
-                        </div>
-
-                        <div 
-                          className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
-                          onClick={() => document.getElementById('analysis-results')?.scrollIntoView({ behavior: 'smooth' })}
+                          onClick={() => document.getElementById('crawlability')?.scrollIntoView({ behavior: 'smooth' })}
                           data-testid="button-scroll-crawlability"
                         >
                           <CircularProgress
@@ -493,10 +476,10 @@ export default function Report() {
                       className="border border-slate-100 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
                       style={{ height: `${SCREENSHOT_HEIGHT}px` }}
                     >
-                      {(report.screenshotUrl || report.screenshotData) ? (
+                      {report.screenshotUrl ? (
                         <div className="h-full flex items-center justify-center p-5">
                           <img
-                            src={report.screenshotUrl || report.screenshotData || ''}
+                            src={report.screenshotUrl || ''}
                             alt={`Screenshot of ${report.url}`}
                             className="max-w-full max-h-full object-contain rounded-xl border border-slate-200 shadow-lg"
                             data-testid="img-screenshot"

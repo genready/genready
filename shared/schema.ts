@@ -15,8 +15,7 @@ export const analysisReports = pgTable("analysis_reports", {
   finalScores: jsonb("final_scores"),
   extractedText: text("extracted_text"), // Store the extracted text for readability analysis
   markdownContent: text("markdown_content"), // Store HTML converted to markdown
-  screenshotData: text("screenshot_data"), // Legacy: base64 data URL (kept for old reports)
-  screenshotUrl: text("screenshot_url"), // File-based screenshot URL (replaces screenshotData)
+  screenshotUrl: text("screenshot_url"), // File-based screenshot URL
   aiPromptResults: jsonb("ai_prompt_results"), // Store results from AI prompts
   aiPromptPositions: jsonb("ai_prompt_positions"), // Store display positions for AI prompt results
   cleanedHtml: text("cleaned_html"), // Store cleaned HTML from Readability

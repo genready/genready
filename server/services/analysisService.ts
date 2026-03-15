@@ -1,10 +1,11 @@
 import * as cheerio from 'cheerio';
 import { analyzeSchemaMarkup, performEnhancedSchemaAnalysis, EnhancedSchemaAnalysis } from './schemaService';
-import { analyzeCrawlability, CrawlabilityReport } from './crawlabilityAnalysis';
-import { fetchAuthorityScoresWithFallback, AuthorityScores } from './authorityService';
+import { analyzeCrawlability, CrawlabilityReport, CrawlabilityExtraData } from './crawlabilityAnalysis';
+import { AuthorityScores } from './authorityService';
 import { extractReadableContent, cleanTextContent } from '../workers/analysisWorker';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
+import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -21,7 +22,16 @@ export interface DeterministicAnalysisResult {
     https_enabled: boolean;
     canonical_tag_present: boolean;
     meta_description_present: boolean;
+    meta_description_length: number;
     title_tag_present: boolean;
+    og_completeness: {
+      has_og_title: boolean;
+      has_og_description: boolean;
+      has_og_image: boolean;
+      has_og_url: boolean;
+      has_og_type: boolean;
+      has_twitter_card: boolean;
+    };
   };
   readability_metrics: {
     flesch_reading_ease: number;
@@ -50,6 +60,15 @@ export interface DeterministicAnalysisResult {
       alt_text_coverage: number;
       video_count: number;
     };
+    semantic_elements: {
+      article_count: number;
+      section_count: number;
+      aside_count: number;
+      figure_count: number;
+      figcaption_count: number;
+      details_count: number;
+      summary_count: number;
+    };
   };
   schema_analysis: {
     schema_types_found: string[];
@@ -76,7 +95,12 @@ export interface DeterministicAnalysisResult {
   authority_scores: AuthorityScores;
 }
 
-export async function performDeterministicAnalysis(url: string, preloadedHtml?: string, preExtractedText?: string): Promise<DeterministicAnalysisResult> {
+export async function performDeterministicAnalysis(
+  url: string,
+  preloadedHtml?: string,
+  preExtractedText?: string,
+  crawlabilityExtra?: CrawlabilityExtraData,
+): Promise<DeterministicAnalysisResult> {
   try {
     // Use pre-fetched HTML if provided, otherwise fetch it
     let html: string;
@@ -101,11 +125,21 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
     const $ = cheerio.load(html);
     
     // Technical trust signals
+    const metaDescContent = $('meta[name="description"]').attr('content') || '';
     const technicalSignals = {
       https_enabled: url.startsWith('https://'),
       canonical_tag_present: $('link[rel="canonical"]').length > 0,
-      meta_description_present: $('meta[name="description"]').length > 0,
+      meta_description_present: metaDescContent.length > 0,
+      meta_description_length: metaDescContent.length,
       title_tag_present: $('title').length > 0,
+      og_completeness: {
+        has_og_title: $('meta[property="og:title"]').length > 0,
+        has_og_description: $('meta[property="og:description"]').length > 0,
+        has_og_image: $('meta[property="og:image"]').length > 0,
+        has_og_url: $('meta[property="og:url"]').length > 0,
+        has_og_type: $('meta[property="og:type"]').length > 0,
+        has_twitter_card: $('meta[name="twitter:card"]').length > 0,
+      },
     };
     
     // Use pre-extracted text if provided, otherwise extract it using Readability
@@ -142,6 +176,15 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
         alt_text_coverage: calculateAltTextCoverage($),
         video_count: $('video, iframe[src*="youtube"], iframe[src*="vimeo"]').length,
       },
+      semantic_elements: {
+        article_count: $('article').length,
+        section_count: $('section').length,
+        aside_count: $('aside').length,
+        figure_count: $('figure').length,
+        figcaption_count: $('figcaption').length,
+        details_count: $('details').length,
+        summary_count: $('summary').length,
+      },
     };
     
     // Schema analysis (basic + enhanced)
@@ -173,11 +216,18 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
       faq_sections: $('.faq, [class*="faq"], [id*="faq"]').length,
     };
     
+    // Enrich crawlability extra data with structural analysis values
+    const enrichedCrawlabilityExtra: CrawlabilityExtraData = {
+      ...crawlabilityExtra,
+      altTextCoverage: structuralAnalysis.multimedia_analysis.alt_text_coverage,
+      internalLinkCount: structuralAnalysis.link_analysis.internal_links,
+    };
+
     // Run all independent async operations in parallel for better performance
     const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis] = await Promise.all([
       analyzeRobotsTxt(url),
       analyzeSitemap(url),
-      analyzeCrawlability(url, html), // Pass pre-fetched HTML to avoid duplicate fetch
+      analyzeCrawlability(url, html, enrichedCrawlabilityExtra),
     ]);
     
     // Authority scores are disabled - return null values without API call
@@ -209,134 +259,36 @@ export async function performDeterministicAnalysis(url: string, preloadedHtml?: 
 }
 
 async function analyzeRobotsTxt(url: string) {
-  try {
-    const parsedUrl = new URL(url);
-    const hostname = parsedUrl.hostname;
-    
-    // Check cache first
-    const cached = hostCache.get(hostname, 'robots.txt');
-    if (cached) {
-      console.log(`Using cached robots.txt for ${hostname}`);
-      if (cached.status === 'not_found' || cached.status === 'error') {
-        return {
-          accessible: false,
-          allows_crawling: false,
-          sitemap_references: [],
-        };
-      }
-      
-      const robotsContent = cached.content || '';
-      const sitemapReferences = robotsContent.match(/Sitemap:\s*(.+)/gi) || [];
-      
-      return {
-        accessible: true,
-        allows_crawling: !hasRootDisallow(robotsContent),
-        sitemap_references: sitemapReferences.map(ref => ref.replace(/Sitemap:\s*/i, '').trim()),
-      };
-    }
-    
-    // Not in cache, fetch it
-    const robotsUrl = new URL('/robots.txt', url).toString();
-    const response = await fetchWithTimeout(robotsUrl, {}, 3000);
-    
-    if (!response.ok) {
-      hostCache.set(hostname, 'robots.txt', null, 'not_found');
-      return {
-        accessible: false,
-        allows_crawling: false,
-        sitemap_references: [],
-      };
-    }
-    
-    const robotsContent = await response.text();
-    hostCache.set(hostname, 'robots.txt', robotsContent, 'success');
-    
-    const sitemapReferences = robotsContent.match(/Sitemap:\s*(.+)/gi) || [];
-    
-    return {
-      accessible: true,
-      allows_crawling: !hasRootDisallow(robotsContent),
-      sitemap_references: sitemapReferences.map(ref => ref.replace(/Sitemap:\s*/i, '').trim()),
-    };
-  } catch (error) {
-    const hostname = new URL(url).hostname;
-    hostCache.set(hostname, 'robots.txt', null, 'error');
-    return {
-      accessible: false,
-      allows_crawling: false,
-      sitemap_references: [],
-    };
+  const { hostname } = new URL(url);
+  const { content, status } = await fetchRobotsTxt(hostname, url);
+
+  if (status !== 'success' || !content) {
+    return { accessible: false, allows_crawling: false, sitemap_references: [] };
   }
+
+  const sitemapReferences = content.match(/Sitemap:\s*(.+)/gi) || [];
+  return {
+    accessible: true,
+    allows_crawling: !hasRootDisallow(content),
+    sitemap_references: sitemapReferences.map(ref => ref.replace(/Sitemap:\s*/i, '').trim()),
+  };
 }
 
 async function analyzeSitemap(url: string) {
-  try {
-    const parsedUrl = new URL(url);
-    const hostname = parsedUrl.hostname;
-    
-    // Check cache first
-    const cached = hostCache.get(hostname, 'sitemap.xml');
-    if (cached) {
-      console.log(`Using cached sitemap.xml for ${hostname}`);
-      if (cached.status === 'not_found') {
-        return {
-          xml_sitemap_found: false,
-          sitemap_urls: [],
-          sitemap_errors: ['XML sitemap not found at standard location'],
-        };
-      }
-      if (cached.status === 'error') {
-        return {
-          xml_sitemap_found: false,
-          sitemap_urls: [],
-          sitemap_errors: ['Error accessing sitemap (cached)'],
-        };
-      }
-      
-      const sitemapContent = cached.content || '';
-      const $ = cheerio.load(sitemapContent, { xmlMode: true });
-      const urls = $('url loc').map((_, el) => $(el).text()).get();
-      
-      return {
-        xml_sitemap_found: true,
-        sitemap_urls: urls,
-        sitemap_errors: [],
-      };
-    }
-    
-    // Not in cache, fetch it
-    const sitemapUrl = new URL('/sitemap.xml', url).toString();
-    const response = await fetchWithTimeout(sitemapUrl, {}, 3000);
-    
-    if (!response.ok) {
-      hostCache.set(hostname, 'sitemap.xml', null, 'not_found');
-      return {
-        xml_sitemap_found: false,
-        sitemap_urls: [],
-        sitemap_errors: ['XML sitemap not found at standard location'],
-      };
-    }
-    
-    const sitemapContent = await response.text();
-    hostCache.set(hostname, 'sitemap.xml', sitemapContent, 'success');
-    
-    const $ = cheerio.load(sitemapContent, { xmlMode: true });
-    const urls = $('url loc').map((_, el) => $(el).text()).get();
-    
-    return {
-      xml_sitemap_found: true,
-      sitemap_urls: urls,
-      sitemap_errors: [],
-    };
-  } catch (error) {
-    const hostname = new URL(url).hostname;
-    hostCache.set(hostname, 'sitemap.xml', null, 'error');
-    return {
-      xml_sitemap_found: false,
-      sitemap_urls: [],
-      sitemap_errors: [`Error accessing sitemap: ${error}`],
-    };
+  const { hostname, protocol, host } = new URL(url);
+  const sitemapUrl = `${protocol}//${host}/sitemap.xml`;
+  const { content, status } = await fetchSitemap(hostname, sitemapUrl);
+
+  if (status === 'not_found') {
+    return { xml_sitemap_found: false, sitemap_urls: [], sitemap_errors: ['XML sitemap not found at standard location'] };
   }
+  if (status === 'error') {
+    return { xml_sitemap_found: false, sitemap_urls: [], sitemap_errors: ['Error accessing sitemap (cached)'] };
+  }
+
+  const $ = cheerio.load(content || '', { xmlMode: true });
+  const urls = $('url loc').map((_, el) => $(el).text()).get();
+  return { xml_sitemap_found: true, sitemap_urls: urls, sitemap_errors: [] };
 }
 
 // Content extraction functions have been moved to analysisWorker.ts
@@ -353,25 +305,35 @@ function calculateReadabilityMetrics(text: string) {
     };
   }
 
+  // ── Fix 2 & 3: Clean noise before any metric computation ──────────────────
+  // URLs, code, domain patterns, and numeric fragments distort sentence
+  // splitting and word counts. Replace with spaces (not empty string) so
+  // surrounding words don't accidentally merge.
+  const cleanedText = text
+    .replace(/```[\s\S]*?```/g, ' ')                             // fenced code blocks
+    .replace(/`[^`\n]+`/g, ' ')                                  // inline code
+    .replace(/https?:\/\/[^\s<>"')\]]+/gi, ' ')                  // full URLs
+    .replace(/www\.[a-z0-9-]+\.[a-z]{2,}[^\s]*/gi, ' ')         // www URLs
+    .replace(/\b[a-z0-9_-]+\.(com|org|net|io|ai|dev|app|ts|js|tsx|jsx|py|html|css|json|md)\b/gi, ' ') // file/domain refs
+    .replace(/\b\d+(?:\.\d+)+\b/g, ' ')                         // version numbers / IPs (1.2.3)
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 
-
-  // Improved sentence splitting that handles abbreviations, decimals, and line breaks
-  const sentences = text
-    .replace(/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|Inc|Corp|Ltd|etc|vs|ie|eg)\./gi, (match) => match.replace('.', '<!DOT!>'))
-    .replace(/\d+\.\d+/g, (match) => match.replace('.', '<!DOT!>'))
-    // Split on periods, exclamation marks, question marks, AND line breaks
+  // ── Sentence splitting (operates on cleaned text) ─────────────────────────
+  const sentences = cleanedText
+    .replace(/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|Inc|Corp|Ltd|etc|vs|i\.e|e\.g)\./gi, (m) => m.replace('.', '<!DOT!>'))
     .split(/[.!?\n]+/)
     .map(s => s.replace(/<!DOT!>/g, '.').trim())
-    .filter(s => s.length > 0 && /\w/.test(s)); // Accept any sentence with at least one word character
-  
-  // Better word extraction - keep track of original case for proper noun detection
-  const wordsWithCase = text
+    .filter(s => s.length > 0 && /\w/.test(s));
+
+  // ── Word extraction (from cleaned text, preserve case for proper-noun fix) ─
+  const wordsWithCase = cleanedText
     .replace(/[^\w\s'-]/g, ' ')
     .split(/\s+/)
-    .filter(word => word.length > 0 && /[a-z]/i.test(word));
-  
+    .filter(w => w.length > 0 && /[a-zA-Z]/.test(w));
+
   const words = wordsWithCase.map(w => w.toLowerCase());
-  
+
   if (sentences.length === 0 || words.length === 0) {
     return {
       flesch_reading_ease: 0,
@@ -382,57 +344,73 @@ function calculateReadabilityMetrics(text: string) {
     };
   }
 
+  // ── Fix 4: Minimum sample guard ───────────────────────────────────────────
+  // Fewer than 50 words → metrics are statistically unreliable. Return neutral
+  // values (mid-range) so very short pages aren't unfairly scored.
+  if (words.length < 50) {
+    return {
+      flesch_reading_ease: 55,   // "standard" range — neither penalised nor rewarded
+      flesch_kincaid_grade: 8,
+      avg_sentence_length: 18,   // ideal threshold — no penalty
+      complex_words_percentage: 10,
+      passive_voice_percentage: 10,
+      _insufficient_sample: true,
+    };
+  }
+
   const syllables = words.reduce((count, word) => count + countSyllables(word), 0);
-  
+
   const avgSentenceLength = words.length / sentences.length;
   const avgSyllablesPerWord = syllables / words.length;
-  
-  // Flesch Reading Ease - ensure reasonable bounds
-  let fleschScore = 206.835 - (1.015 * avgSentenceLength) - (84.6 * avgSyllablesPerWord);
-  
-  // Flesch-Kincaid Grade Level
-  let gradeLevel = (0.39 * avgSentenceLength) + (11.8 * avgSyllablesPerWord) - 15.59;
-  
-  // Complex words (3+ syllables) - but exclude common exceptions
-  const complexWords = words.filter((word, index) => {
-    const syllableCount = countSyllables(word);
-    // Don't count words with fewer than 3 syllables
-    if (syllableCount < 3) return false;
-    
-    // Check if it's a proper noun (using original case)
-    const originalWord = wordsWithCase[index];
-    if (/^[A-Z]/.test(originalWord)) return false;
-    
-    // Don't count contractions
-    if (word.includes("'")) return false;
-    
-    // Expanded list of common long but simple words
-    const simpleComplexWords = [
-      'beautiful', 'wonderful', 'different', 'important', 'interesting', 
-      'together', 'another', 'computer', 'telephone', 'remember', 
-      'understand', 'yesterday', 'tomorrow', 'everyone', 'everything',
-      'anything', 'anyone', 'somebody', 'everybody', 'nobody',
-      'however', 'whenever', 'wherever', 'whatever', 'whichever',
-      'afterwards', 'already', 'although', 'altogether', 'anywhere',
-      'because', 'before', 'behind', 'between', 'consider',
-      'continue', 'december', 'deliver', 'develop', 'eleven',
-      'imagine', 'improve', 'include', 'november', 'october',
-      'september', 'several', 'somebody', 'something', 'together',
-      'understand', 'underneath', 'vacation', 'whatever', 'whenever'
-    ];
-    if (simpleComplexWords.includes(word)) return false;
-    
+
+  const fleschScore = 206.835 - (1.015 * avgSentenceLength) - (84.6 * avgSyllablesPerWord);
+  const gradeLevel = (0.39 * avgSentenceLength) + (11.8 * avgSyllablesPerWord) - 15.59;
+
+  // ── Fix 5: Sentence-start-aware proper noun detection ─────────────────────
+  // Old approach: exclude ANY capitalised word → "Understand", "Configure" at
+  // sentence start were wrongly excluded from the complex-word count.
+  // New approach: build a Set of words that appear capitalised MID-sentence
+  // (i.e. not as the first token). Those are genuine proper nouns to exclude.
+  const properNouns = new Set<string>();
+  for (const sentence of sentences) {
+    const tokens = sentence.trim().split(/\s+/);
+    for (let i = 1; i < tokens.length; i++) {          // skip index 0 = sentence start
+      const t = tokens[i].replace(/[^a-zA-Z]/g, '');
+      if (t.length > 1 && /^[A-Z]/.test(t)) {
+        properNouns.add(t.toLowerCase());
+      }
+    }
+  }
+
+  const simpleComplexWords = new Set([
+    'beautiful', 'wonderful', 'different', 'important', 'interesting',
+    'together', 'another', 'computer', 'telephone', 'remember',
+    'understand', 'yesterday', 'tomorrow', 'everyone', 'everything',
+    'anything', 'anyone', 'somebody', 'everybody', 'nobody',
+    'however', 'whenever', 'wherever', 'whatever', 'whichever',
+    'afterwards', 'already', 'although', 'altogether', 'anywhere',
+    'because', 'before', 'behind', 'between', 'consider',
+    'continue', 'december', 'deliver', 'develop', 'eleven',
+    'imagine', 'improve', 'include', 'november', 'october',
+    'september', 'several', 'something', 'underneath', 'vacation',
+  ]);
+
+  const complexWordCount = words.filter((word) => {
+    if (countSyllables(word) < 3) return false;
+    if (word.includes("'")) return false;                 // contractions
+    if (properNouns.has(word)) return false;             // genuine proper nouns
+    if (simpleComplexWords.has(word)) return false;      // common long-but-easy words
     return true;
   }).length;
-  
-  const complexWordsPercentage = (complexWords / words.length) * 100;
-  
+
+  const complexWordsPercentage = (complexWordCount / words.length) * 100;
+
   return {
     flesch_reading_ease: Math.max(0, Math.min(100, fleschScore)),
     flesch_kincaid_grade: Math.max(0, gradeLevel),
     avg_sentence_length: parseFloat(avgSentenceLength.toFixed(1)),
     complex_words_percentage: parseFloat(complexWordsPercentage.toFixed(1)),
-    passive_voice_percentage: estimatePassiveVoice(text),
+    passive_voice_percentage: estimatePassiveVoice(cleanedText),  // also pass cleaned text to passive check
   };
 }
 
@@ -581,30 +559,36 @@ function estimatePassiveVoice(text: string): number {
     /\b(will|would|can|could|may|might|must|should)\s+be\s+(\w+en)\b/gi  // modal passive irregular
   ];
 
-  const sentences = text.split(/[.!?\n]+/).filter(s => s.trim().length > 3);
-  if (sentences.length === 0) return 0;
+  // Split on clause boundaries: sentence terminators AND internal clause markers
+  // (semicolons, colons, and conjunctions that introduce new clauses).
+  // This produces a clause-level denominator instead of a sentence-level one,
+  // so a 50-word sentence with one passive phrase is no longer treated the same
+  // as a fully passive sentence.
+  const clauses = text
+    .split(/[.!?\n]+/)
+    .flatMap(sentence => sentence.split(/[;:]|,\s*(?:and|but|or|nor|so|yet|because|although|while|whereas|since|unless|until|if|when|though)\s+/i))
+    .map(c => c.trim())
+    .filter(c => c.length > 3);
 
-  // Count unique sentences that contain at least one passive construction
-  let passiveSentenceCount = 0;
-  for (const sentence of sentences) {
-    let hasPassive = false;
+  if (clauses.length === 0) return 0;
+
+  // Count individual passive construction instances across all clauses.
+  // A single clause can contribute multiple passive matches (counted separately).
+  let passiveMatchCount = 0;
+  for (const clause of clauses) {
     for (const pattern of passivePatterns) {
-      pattern.lastIndex = 0; // reset regex state
+      pattern.lastIndex = 0;
       let match;
-      while ((match = pattern.exec(sentence)) !== null) {
-        // The participle is in the last capture group
+      while ((match = pattern.exec(clause)) !== null) {
         const participle = match[match.length - 1]?.toLowerCase();
         if (participle && !predicateAdjectives.has(participle)) {
-          hasPassive = true;
-          break;
+          passiveMatchCount++;
         }
       }
-      if (hasPassive) break;
     }
-    if (hasPassive) passiveSentenceCount++;
   }
 
-  return Math.min(100, (passiveSentenceCount / sentences.length) * 100);
+  return Math.min(100, (passiveMatchCount / clauses.length) * 100);
 }
 
 function hasRootDisallow(robotsContent: string): boolean {

@@ -1,56 +1,8 @@
 import * as cheerio from 'cheerio';
 import { getExpectedSchemaTypesForPageType, checkSchemaPageTypeMatch, RecommendationPriority } from './googleRichResultRequirements';
+import { PageType, PageTypeDetectionResult } from './pageTypeDetection';
 
-export type PageType = 
-  | 'Product'
-  | 'Article'
-  | 'BlogPosting'
-  | 'NewsArticle'
-  | 'Recipe'
-  | 'JobPosting'
-  | 'Event'
-  | 'Course'
-  | 'HowTo'
-  | 'FAQPage'
-  | 'VideoObject'
-  | 'Review'
-  | 'LocalBusiness'
-  | 'Organization'
-  | 'Person'
-  | 'SoftwareApplication'
-  | 'MobileApplication'
-  | 'WebApplication'
-  | 'Service'
-  | 'RealEstateListing'
-  | 'Vehicle'
-  | 'Book'
-  | 'Movie'
-  | 'MusicAlbum'
-  | 'Podcast'
-  | 'CategoryPage'
-  | 'CollectionPage'
-  | 'SearchResultsPage'
-  | 'ContactPage'
-  | 'AboutPage'
-  | 'ProfilePage'
-  | 'CheckoutPage'
-  | 'HomePage'
-  | 'LandingPage'
-  | 'Unknown';
-
-export interface PageTypeDetectionResult {
-  likelyPageType: PageType;
-  confidence: number;
-  reasoning: string;
-  alternativeTypes?: Array<{ type: PageType; confidence: number }>;
-  signals?: {
-    title: string;
-    h1: string;
-    ogType: string | null;
-    urlPatterns: string[];
-    contentIndicators: string[];
-  };
-}
+export type { PageType };
 
 export interface SchemaScoreBreakdown {
   syntaxScore: number;

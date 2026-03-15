@@ -5,6 +5,12 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      fontSize: {
+        // Bump minimum font size to 14px — text-xs was 12px (0.75rem), now 14px (0.875rem).
+        // All other sizes (text-sm=14px→16px bump cascade) are preserved relatively.
+        // text-sm and above are untouched so existing hierarchy is maintained.
+        'xs': ['0.875rem', { lineHeight: '1.25rem' }],  // 14px (was 12px/0.75rem)
+      },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",

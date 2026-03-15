@@ -12,10 +12,12 @@
 
 import { createContext, useContext, useState, useCallback, ReactNode } from "react";
 import { X, BookOpen, ExternalLink } from "lucide-react";
+import { metricHelpContent, type MetricHelp } from "@/lib/metric-help";
 
 // ── Article registry ───────────────────────────────────────────────────────
 
-export type HelpArticleId =
+/** Known rich-article IDs (full JSX content) */
+export type RichArticleId =
   | 'content-visibility'
   | 'ai-crawlers-explained'
   | 'quotes-and-stats'
@@ -23,7 +25,15 @@ export type HelpArticleId =
   | 'structured-data'
   | 'author-signals'
   | 'content-recency'
-  | 'word-count';
+  | 'word-count'
+  | 'waf-bot-blocking';
+
+/**
+ * HelpArticleId accepts both rich article IDs and metric-help keys.
+ * Rich articles have full JSX content; metric-help keys are rendered
+ * from the metricHelpContent registry automatically.
+ */
+export type HelpArticleId = RichArticleId | (string & {});
 
 interface HelpArticle {
   id: HelpArticleId;
@@ -34,7 +44,7 @@ interface HelpArticle {
 
 // ── Article content ────────────────────────────────────────────────────────
 
-const articles: Record<HelpArticleId, HelpArticle> = {
+const articles: Record<string, HelpArticle> = {
 
   'content-visibility': {
     id: 'content-visibility',
@@ -557,6 +567,104 @@ const articles: Record<HelpArticleId, HelpArticle> = {
     ),
   },
 
+  'waf-bot-blocking': {
+    id: 'waf-bot-blocking',
+    title: 'WAF & Bot Blocking: When Your Firewall Blocks AI',
+    readTime: '3 min read',
+    content: (
+      <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-2">What is WAF / Bot Blocking?</h3>
+          <p>
+            A <strong>Web Application Firewall (WAF)</strong> is a security layer that sits between your website
+            and the internet. Services like <strong>Cloudflare, Sucuri, AWS WAF, and Akamai</strong> protect your
+            site from attacks — but they can also block legitimate AI crawlers from accessing your content.
+          </p>
+          <p className="mt-2">
+            When a WAF detects an unfamiliar bot user agent, it may serve a CAPTCHA challenge, return a 403 Forbidden
+            error, or simply block the request entirely. AI crawlers can't solve CAPTCHAs — so your content
+            becomes invisible to them.
+          </p>
+        </section>
+
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-3">Why it matters for AI readiness</h3>
+          <div className="space-y-3">
+            <div className="border border-red-200 bg-red-50 rounded-lg p-3">
+              <p className="font-semibold text-red-800 mb-1 text-xs">❌ When AI crawlers are blocked</p>
+              <ul className="text-xs text-slate-700 space-y-1 list-disc list-inside">
+                <li>Your content won't appear in ChatGPT, Claude, or Perplexity answers</li>
+                <li>AI search engines can't index your pages</li>
+                <li>You lose potential traffic from AI-powered search</li>
+                <li>Your competitors who allow AI crawlers get cited instead</li>
+              </ul>
+            </div>
+            <div className="border border-emerald-200 bg-emerald-50 rounded-lg p-3">
+              <p className="font-semibold text-emerald-800 mb-1 text-xs">✅ When AI crawlers are allowed</p>
+              <ul className="text-xs text-slate-700 space-y-1 list-disc list-inside">
+                <li>Your content can be cited in AI-generated answers</li>
+                <li>AI search results link back to your site</li>
+                <li>You maintain visibility in the AI-powered web</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-3">How to fix it</h3>
+          <p className="mb-3">
+            Whitelist the following AI crawler user agents in your WAF or CDN settings:
+          </p>
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">User Agent</th>
+                  <th className="text-left px-3 py-2 font-semibold text-slate-600">Used by</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr><td className="px-3 py-2 font-mono">GPTBot</td><td className="px-3 py-2">ChatGPT / OpenAI</td></tr>
+                <tr><td className="px-3 py-2 font-mono">ChatGPT-User</td><td className="px-3 py-2">ChatGPT browsing</td></tr>
+                <tr><td className="px-3 py-2 font-mono">ClaudeBot</td><td className="px-3 py-2">Claude / Anthropic</td></tr>
+                <tr><td className="px-3 py-2 font-mono">PerplexityBot</td><td className="px-3 py-2">Perplexity AI</td></tr>
+                <tr><td className="px-3 py-2 font-mono">Google-Extended</td><td className="px-3 py-2">Google AI / Gemini</td></tr>
+                <tr><td className="px-3 py-2 font-mono">Bytespider</td><td className="px-3 py-2">TikTok / ByteDance AI</td></tr>
+                <tr><td className="px-3 py-2 font-mono">cohere-ai</td><td className="px-3 py-2">Cohere</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="font-semibold text-slate-900 text-base mb-3">Where to configure this</h3>
+          <div className="space-y-2">
+            {[
+              { provider: 'Cloudflare', tip: 'Go to Security → WAF → Custom Rules. Create an "Allow" rule matching these user agents.' },
+              { provider: 'Sucuri', tip: 'Go to Firewall → Whitelist. Add each bot user agent string.' },
+              { provider: 'AWS WAF', tip: 'Create a rule in your Web ACL to allow requests with these User-Agent headers.' },
+              { provider: 'Nginx/Apache', tip: 'Update your bot-blocking rules to exclude these user agents from deny lists.' },
+            ].map(({ provider, tip }) => (
+              <div key={provider} className="flex gap-3">
+                <span className="flex-shrink-0 px-1.5 py-0.5 bg-blue-100 text-blue-700 text-xs font-semibold rounded">{provider}</span>
+                <p className="text-slate-700">{tip}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <h3 className="font-semibold text-blue-900 mb-2">💡 Quick test</h3>
+          <p className="text-blue-800">
+            You can verify your WAF settings by checking if your site returns a 200 OK response (not 403 or a
+            CAPTCHA page) when accessed with an AI crawler's user agent string. GenReady does this automatically
+            during analysis.
+          </p>
+        </section>
+      </div>
+    ),
+  },
+
   'structured-data': {
     id: 'structured-data',
     title: 'Structured Data: Speaking AI\'s Language',
@@ -598,6 +706,32 @@ const articles: Record<HelpArticleId, HelpArticle> = {
   },
 };
 
+// ── Metric help → panel content renderer ───────────────────────────────────
+
+function MetricHelpContent({ help }: { help: MetricHelp }) {
+  return (
+    <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
+      <section>
+        <p className="font-medium text-slate-600 mb-3">{help.description}</p>
+        <p className="leading-relaxed">{help.details}</p>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * Resolve an article ID: first check rich articles, then metric-help content.
+ * Returns { article, metricHelp } — exactly one will be non-null if found.
+ */
+function resolveHelpContent(id: string): {
+  article: HelpArticle | null;
+  metricHelp: MetricHelp | null;
+} {
+  if (articles[id]) return { article: articles[id], metricHelp: null };
+  if (metricHelpContent[id]) return { article: null, metricHelp: metricHelpContent[id] };
+  return { article: null, metricHelp: null };
+}
+
 // ── Context ────────────────────────────────────────────────────────────────
 
 interface HelpPanelContextValue {
@@ -617,7 +751,7 @@ export function useHelpPanel() {
 // ── Provider ───────────────────────────────────────────────────────────────
 
 export function HelpPanelProvider({ children }: { children: ReactNode }) {
-  const [activeId, setActiveId] = useState<HelpArticleId | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   const openHelp = useCallback((id: HelpArticleId) => setActiveId(id), []);
   const closeHelp = useCallback(() => setActiveId(null), []);
@@ -636,10 +770,14 @@ function HelpPanel({
   activeId,
   onClose,
 }: {
-  activeId: HelpArticleId | null;
+  activeId: string | null;
   onClose: () => void;
 }) {
-  const article = activeId ? articles[activeId] : null;
+  const resolved = activeId ? resolveHelpContent(activeId) : { article: null, metricHelp: null };
+  const { article, metricHelp } = resolved;
+  const hasContent = article || metricHelp;
+  const title = article?.title ?? metricHelp?.title ?? 'Help';
+  const helpSlug = metricHelp?.helpSlug;
 
   return (
     <>
@@ -659,7 +797,7 @@ function HelpPanel({
           ${activeId ? 'translate-x-0' : 'translate-x-full'}`}
         role="dialog"
         aria-modal="true"
-        aria-label={article?.title || 'Help'}
+        aria-label={title}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50 flex-shrink-0">
@@ -686,6 +824,13 @@ function HelpPanel({
               </div>
               {article.content}
             </div>
+          ) : metricHelp ? (
+            <div className="px-5 py-5">
+              <div className="mb-5">
+                <h2 className="text-lg font-bold text-slate-900 leading-snug">{metricHelp.title}</h2>
+              </div>
+              <MetricHelpContent help={metricHelp} />
+            </div>
           ) : (
             <div className="flex items-center justify-center h-full text-slate-400 text-sm">
               No article selected
@@ -695,15 +840,27 @@ function HelpPanel({
 
         {/* Footer */}
         <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex-shrink-0">
-          <a
-            href="/help"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
-          >
-            <ExternalLink className="w-3 h-3" />
-            View all help articles
-          </a>
+          {helpSlug ? (
+            <a
+              href={`/help/${helpSlug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
+            >
+              <ExternalLink className="w-3 h-3" />
+              Read full article →
+            </a>
+          ) : (
+            <a
+              href="/help"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
+            >
+              <ExternalLink className="w-3 h-3" />
+              View all help articles
+            </a>
+          )}
         </div>
       </div>
     </>

@@ -274,7 +274,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
       
       // Strip heavy legacy fields from the response to save bandwidth
       // Keep readabilityMarkdown — needed by the "How AI sees your site" section
-      const { screenshotData, cleanedHtml, ...lightReport } = report as any;
+      const { cleanedHtml, ...lightReport } = report as any;
       res.json(lightReport);
     } catch (error) {
       console.error("Error fetching analysis report:", error);

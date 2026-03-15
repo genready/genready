@@ -1,14 +1,10 @@
-import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
-import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/status-badge";
-import { Shield, FileText, Map as MapIcon, Code2, CheckCircle, AlertTriangle, XCircle, Brain, Eye, ChevronDown, ChevronUp, Monitor, EyeOff, Zap, Search, Info, Server, Code } from "lucide-react";
-import { 
-  getSimplifiedAnalysis, 
-  type DetectedSchema
-} from "@/lib/schema-utils";
+import { CollapsibleMetric } from "@/components/ui/collapsible-metric";
+import { AlertTriangle, Code, Monitor, EyeOff } from "lucide-react";
 import { useHelpPanel } from "@/components/ui/help-panel";
+
+// ── Interfaces ────────────────────────────────────────────────────────────
 
 interface AnalysisResult {
   status: 'Pass' | 'Warn' | 'Fail';
@@ -36,12 +32,54 @@ interface SchemaAnalysisResult extends AnalysisResult {
   detectedSchemas: { type: string; isValid: boolean }[];
 }
 
+interface WafAnalysis {
+  status: 'Pass' | 'Warn' | 'Fail';
+  message: string;
+  blockedUserAgents: string[];
+  responseCode: number;
+}
+
+interface AiDirectives {
+  noai: boolean;
+  noimageai: boolean;
+  noindex: boolean;
+  raw: string[];
+}
+
+interface HtmlSizeAnalysis {
+  bytes: number;
+  domElements: number;
+  status: 'Pass' | 'Warn' | 'Fail';
+}
+
+interface PaywallDetection {
+  detected: boolean;
+  signals: string[];
+  status: 'Pass' | 'Fail';
+}
+
+interface GateResult {
+  triggered: boolean;
+  level: 'fatal' | 'severe' | 'major' | null;
+  cap: number;
+  reason: string | null;
+}
+
 interface CrawlabilityReport {
   httpsAnalysis: AnalysisResult;
   robotsAnalysis: RobotsAnalysisResult;
   sitemapAnalysis: SitemapAnalysisResult;
   schemaAnalysis: SchemaAnalysisResult;
-  llmTxtAnalysis: LLMTxtAnalysisResult; // Added llmTxtAnalysis
+  llmTxtAnalysis: LLMTxtAnalysisResult;
+  wafAnalysis?: WafAnalysis;
+  ttfbMs?: number;
+  aiDirectives?: AiDirectives;
+  htmlSizeAnalysis?: HtmlSizeAnalysis;
+  paywallDetection?: PaywallDetection;
+  altTextScore?: number;
+  internalLinkScore?: number;
+  gate?: GateResult;
+  rawScore?: number;
   overallScore: number;
   summary: string;
 }
@@ -61,464 +99,450 @@ interface CrawlabilityAnalysisProps {
   jsVisibilityGap?: JsVisibilityGapData | null;
 }
 
-function getStatusIcon(status: 'Pass' | 'Warn' | 'Fail') {
-  switch (status) {
-    case 'Pass':
-      return <CheckCircle className="w-5 h-5 text-emerald-600" />;
-    case 'Warn':
-      return <AlertTriangle className="w-5 h-5 text-amber-600" />;
-    case 'Fail':
-      return <XCircle className="w-5 h-5 text-red-600" />;
-  }
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function toBadge(status: 'Pass' | 'Warn' | 'Fail'): 'pass' | 'average' | 'fail' {
+  if (status === 'Pass') return 'pass';
+  if (status === 'Warn') return 'average';
+  return 'fail';
 }
 
+const SectionLabel = ({ children }: { children: React.ReactNode }) => (
+  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mt-3 mb-1">{children}</p>
+);
 
-const SUPPORTIVE_SCHEMA_TYPES = [
-  'BreadcrumbList',
-  'HowTo',
-  'FAQPage',
-  'VideoObject',
-  'ItemList',
-  'CollectionPage',
-  'SiteNavigationElement',
-  'SearchAction'
-];
+const Tip = ({ children }: { children: React.ReactNode }) => (
+  <li className="text-xs text-slate-600">{children}</li>
+);
 
-const SUPPORTIVE_DISPLAY_NAMES: Record<string, string> = {
-  'BreadcrumbList': 'Breadcrumbs',
-  'HowTo': 'How-To',
-  'FAQPage': 'FAQ',
-  'VideoObject': 'Video',
-  'ItemList': 'Item List',
-  'CollectionPage': 'Collection',
-  'SiteNavigationElement': 'Navigation',
-  'SearchAction': 'Search'
-};
+const Detail = ({ label, value }: { label: string; value: React.ReactNode }) => (
+  <div className="flex gap-1 text-xs text-slate-600">
+    <span className="text-slate-500">{label}:</span>
+    <span>{value}</span>
+  </div>
+);
 
-function SimplifiedSchemaSection({ 
-  detectedSchemas, 
-  pageType 
-}: { 
-  detectedSchemas: DetectedSchema[]; 
-  pageType: string;
-}) {
-  const { healthCheck, gapCheck, heroEntity } = getSimplifiedAnalysis(detectedSchemas, pageType);
-  const { openHelp } = useHelpPanel();
-  
-  const supportiveSchemas = detectedSchemas
-    .filter(s => s.type && SUPPORTIVE_SCHEMA_TYPES.includes(s.type) && s.type !== heroEntity?.type)
-    .map(s => s.type!)
-    .filter((type, index, arr) => arr.indexOf(type) === index);
-  
-  const getStatusBadge = () => {
-    if (healthCheck.status === 'critical') {
-      return <StatusBadge status="Fail" />;
-    }
-    if (healthCheck.status === 'needs-work') {
-      return <StatusBadge status="Warn" />;
-    }
-    return <StatusBadge status="Pass" />;
-  };
+const Recommendation = ({ children }: { children: React.ReactNode }) => (
+  <p className="text-sm text-blue-700 bg-blue-50 p-2 rounded mt-2">💡 {children}</p>
+);
 
-  return (
-    <div className="flex items-start space-x-3 p-4 border border-slate-200 rounded-lg">
-      <div className="flex-shrink-0 mt-0.5">
-        {healthCheck.status === 'healthy' && <CheckCircle className="w-5 h-5 text-emerald-600" />}
-        {healthCheck.status === 'needs-work' && <AlertTriangle className="w-5 h-5 text-amber-600" />}
-        {healthCheck.status === 'critical' && <XCircle className="w-5 h-5 text-red-600" />}
-      </div>
-      <div className="flex-1">
-        <div className="flex items-center gap-2 mb-1">
-          <Code2 className="w-4 h-4 text-slate-500" />
-          <span className="font-medium text-slate-900">Schema Health Check</span>
-          {getStatusBadge()}
-        </div>
-        <p className="text-sm text-slate-600 mb-2">
-          {healthCheck.statusText}
-          {!healthCheck.isValid && (
-            <span>
-              {' '}<button onClick={() => openHelp('structured-data')} className="text-primary font-medium hover:underline">Learn more</button>
-            </span>
-          )}
-        </p>
-        
-        {gapCheck && (
-          <div className="mt-3 p-3 bg-slate-50 rounded-lg">
-            <div className="flex items-center gap-2 mb-1">
-              <FileText className="w-4 h-4 text-slate-500" />
-              <span className="text-xs text-slate-500">Page Type Match</span>
-            </div>
-            <p className="text-sm font-medium text-slate-900">{gapCheck.message}</p>
-            {supportiveSchemas.length > 0 && (
-              <div className="mt-2 flex items-center gap-2 flex-wrap">
-                <span className="text-xs text-slate-500">Also found:</span>
-                {supportiveSchemas.map((type) => (
-                  <Badge key={type} variant="secondary" className="text-xs">
-                    {SUPPORTIVE_DISPLAY_NAMES[type] || type}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ─── AI Content Access row (replaces standalone JsVisibilityDetail) ─────────
-
-function AiContentVisibilityRow({ jsVisibilityGap, isJsRendered }: { jsVisibilityGap?: JsVisibilityGapData | null; isJsRendered: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const { openHelp } = useHelpPanel();
-  
-  const missingPercent = jsVisibilityGap?.missingPercent ?? null;
-  const hasGap = missingPercent != null && missingPercent >= 10;
-  const isCritical = missingPercent != null && missingPercent >= 30;
-  const visiblePercent = missingPercent != null ? 100 - missingPercent : 100;
-
-  // Determine status
-  let status: 'Pass' | 'Warn' | 'Fail';
-  let message: string;
-  let recommendation: string | null = null;
-
-  if (!isJsRendered || !jsVisibilityGap) {
-    // Static page — no JS framework, fully accessible
-    status = 'Pass';
-    message = 'Your content is delivered directly in HTML. All AI bots can read it without needing to run JavaScript.';
-  } else if (missingPercent == null) {
-    // JS detected but couldn't measure
-    status = 'Warn';
-    message = `Your site uses ${jsVisibilityGap.detectedFramework || 'a JavaScript framework'}. We couldn't fully measure how much content AI bots can see.`;
-    recommendation = 'Re-run the analysis or ensure your site responds to our test crawler.';
-  } else if (missingPercent < 10) {
-    // Good SSR
-    status = 'Pass';
-    message = `Your site uses ${jsVisibilityGap.detectedFramework || 'JavaScript'} but delivers content properly — AI bots can see all your content.`;
-  } else if (isCritical) {
-    status = 'Fail';
-    message = `${missingPercent}% of your content requires JavaScript to load. Most AI bots (GPTBot, ClaudeBot, PerplexityBot) cannot see it.`;
-    recommendation = 'Enable server-side rendering (SSR) or pre-render pages so AI bots receive the full content without JavaScript.';
-  } else {
-    status = 'Warn';
-    message = `${missingPercent}% of your content requires JavaScript. Some AI bots may not see it all.`;
-    recommendation = 'Consider server-side rendering to ensure all AI bots get your full content.';
-  }
-
-  return (
-    <div className="flex items-start gap-3 p-4 border border-slate-200 rounded-lg">
-      <div className="flex-shrink-0 mt-0.5">
-        {status === 'Pass' && <CheckCircle className="w-5 h-5 text-emerald-600" />}
-        {status === 'Warn' && <AlertTriangle className="w-5 h-5 text-amber-600" />}
-        {status === 'Fail' && <XCircle className="w-5 h-5 text-red-600" />}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          <Eye className="w-4 h-4 text-slate-500" />
-          <span className="font-medium text-slate-900">AI Content Visibility</span>
-          <StatusBadge status={status} />
-          <button
-            onClick={() => openHelp('content-visibility')}
-            className="text-slate-400 hover:text-slate-600 transition-colors"
-            title="What is AI content visibility?"
-          >
-            <Info className="w-4 h-4" />
-          </button>
-        </div>
-        <p className="text-sm text-slate-600 mb-2">
-          {message}{' '}
-          <button onClick={() => openHelp('content-visibility')} className="text-primary font-medium hover:underline">
-            Learn more
-          </button>
-        </p>
-        {recommendation && (
-          <p className="text-sm text-blue-700 bg-blue-50 p-2 rounded">
-            💡 {recommendation}
-          </p>
-        )}
-
-        {/* Expandable detail for pages with a real gap */}
-        {hasGap && jsVisibilityGap?.renderedWordCount != null && (
-          <div className="mt-3">
-            <button
-              onClick={() => setExpanded(!expanded)}
-              className="flex items-center gap-1.5 text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors"
-            >
-              {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              <span>View content visibility details</span>
-            </button>
-
-            {expanded && (
-              <div className="mt-3 space-y-4">
-                {/* Bar visualization */}
-                <div className="rounded-lg border border-slate-200 bg-white p-4">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-                    Content Visibility
-                  </p>
-
-                  {/* Browser bar */}
-                  <div className="mb-2">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                        <Monitor className="w-3.5 h-3.5" /> Browser view
-                      </span>
-                      <span className="text-xs font-bold text-emerald-700">
-                        {jsVisibilityGap.renderedWordCount!.toLocaleString()} words
-                      </span>
-                    </div>
-                    <div className="h-5 rounded-md bg-emerald-100 overflow-hidden relative">
-                      <div className="h-full bg-emerald-500 rounded-md" style={{ width: "100%" }} />
-                      <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white">
-                        100%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* AI bot bar */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="flex items-center gap-1.5 text-xs font-medium text-red-700">
-                        <EyeOff className="w-3.5 h-3.5" /> AI bot view
-                      </span>
-                      <span className="text-xs font-bold text-red-700">
-                        {jsVisibilityGap.staticWordCount.toLocaleString()} words
-                      </span>
-                    </div>
-                    <div className="h-5 rounded-md bg-red-100 overflow-hidden relative">
-                      <div
-                        className="h-full bg-red-500 rounded-md transition-all duration-700"
-                        style={{ width: `${visiblePercent}%` }}
-                      />
-                      <div
-                        className="absolute top-0 right-0 h-full flex items-center justify-center"
-                        style={{
-                          width: `${missingPercent}%`,
-                          backgroundImage:
-                            "repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(239,68,68,0.15) 3px, rgba(239,68,68,0.15) 6px)",
-                        }}
-                      >
-                        {(missingPercent ?? 0) >= 20 && (
-                          <span className="text-xs font-bold text-red-400">
-                            {missingPercent}% invisible
-                          </span>
-                        )}
-                      </div>
-                      <span className="absolute left-2 inset-y-0 flex items-center text-xs font-bold text-white">
-                        {visiblePercent}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Crawler type explainer */}
-                <div className="space-y-2">
-                  <div className="rounded-lg border border-blue-100 bg-blue-50 p-3">
-                    <div className="flex items-center gap-2 mb-1">
-                      <Zap className="h-4 w-4 text-blue-600" />
-                      <span className="text-sm font-semibold text-blue-900">Fast AI Crawlers</span>
-                      <span className="text-xs text-blue-600">GPTBot, ClaudeBot, PerplexityBot</span>
-                    </div>
-                    <p className="text-sm text-blue-800">
-                      Read your HTML directly — no JavaScript. Used by most AI services for indexing and citations.
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-purple-100 bg-purple-50 p-3">
-                    <div className="flex items-center gap-2 mb-1">
-                      <Search className="h-4 w-4 text-purple-600" />
-                      <span className="text-sm font-semibold text-purple-900">Deep Crawlers</span>
-                      <span className="text-xs text-purple-600">Googlebot, some research bots</span>
-                    </div>
-                    <p className="text-sm text-purple-800">
-                      Run JavaScript in a browser. Slower, more expensive — not all AI companies do this.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Fix links for critical */}
-                {isCritical && (
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Learn how to fix this</p>
-                    <a
-                      href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers"
-                      className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium"
-                    >
-                      <Code className="h-3.5 w-3.5 shrink-0" />
-                      Practical SSR &amp; Prerendering Guide →
-                    </a>
-                    <a
-                      href="/help/fixing-javascript-rendering-for-ai-visibility"
-                      className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium"
-                    >
-                      <Info className="h-3.5 w-3.5 shrink-0" />
-                      Quick overview: Fixing JS rendering for AI →
-                    </a>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ─── Bot Access Rules (merged robots.txt + llm.txt) ────────────────────────
-
-function BotAccessRulesRow({ 
-  robotsAnalysis, 
-  llmTxtAnalysis 
-}: { 
-  robotsAnalysis: RobotsAnalysisResult; 
-  llmTxtAnalysis: LLMTxtAnalysisResult;
-}) {
-  // Combined status: worst of the two
-  const combinedStatus: 'Pass' | 'Warn' | 'Fail' = 
-    robotsAnalysis.status === 'Fail' || llmTxtAnalysis.status === 'Fail' ? 'Fail'
-    : robotsAnalysis.status === 'Warn' || llmTxtAnalysis.status === 'Warn' ? 'Warn'
-    : 'Pass';
-
-  return (
-    <div className="flex items-start gap-3 p-4 border border-slate-200 rounded-lg">
-      <div className="flex-shrink-0 mt-0.5">
-        {combinedStatus === 'Pass' && <CheckCircle className="w-5 h-5 text-emerald-600" />}
-        {combinedStatus === 'Warn' && <AlertTriangle className="w-5 h-5 text-amber-600" />}
-        {combinedStatus === 'Fail' && <XCircle className="w-5 h-5 text-red-600" />}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          <FileText className="w-4 h-4 text-slate-500" />
-          <span className="font-medium text-slate-900">Bot Access Rules</span>
-          <StatusBadge status={combinedStatus} />
-        </div>
-
-        {/* robots.txt */}
-        <div className="mb-3">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">robots.txt</span>
-            <StatusBadge status={robotsAnalysis.status} />
-          </div>
-          <p className="text-sm text-slate-600">{robotsAnalysis.message}</p>
-          {robotsAnalysis.recommendation && (
-            <p className="text-sm text-blue-700 bg-blue-50 p-2 rounded mt-1">
-              💡 {robotsAnalysis.recommendation}
-            </p>
-          )}
-          {robotsAnalysis.blockedGenerativeAgents.length > 0 && (
-            <div className="mt-1 text-sm text-slate-600">
-              <strong>Blocked AI agents:</strong> {robotsAnalysis.blockedGenerativeAgents.join(', ')}
-            </div>
-          )}
-        </div>
-
-        {/* llm.txt */}
-        <div className="pt-3 border-t border-slate-100">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">llm.txt</span>
-            <StatusBadge status={llmTxtAnalysis.status} />
-          </div>
-          <p className="text-sm text-slate-600">{llmTxtAnalysis.message}</p>
-          {llmTxtAnalysis.recommendation && (
-            <p className="text-sm text-blue-700 bg-blue-50 p-2 rounded mt-1">
-              💡 {llmTxtAnalysis.recommendation}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
+// ── Main Component ────────────────────────────────────────────────────────
 
 export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityGap }: CrawlabilityAnalysisProps) {
   const report = data;
+  const { openHelp } = useHelpPanel();
+
+  // ── Derive statuses for each metric ─────────────────────────────────────
+
+  // 1. AI Content Visibility
+  const isJsRendered = !!jsVisibilityGap;
+  const missingPercent = jsVisibilityGap?.missingPercent ?? null;
+  const isCritical = missingPercent != null && missingPercent >= 30;
+  const hasAnyGap = missingPercent != null && missingPercent > 0;
+  const visiblePercent = missingPercent != null ? 100 - missingPercent : 100;
+
+  let visibilityStatus: 'pass' | 'average' | 'fail';
+  let visibilityMessage: string;
+  let visibilityRecommendation: string | null = null;
+
+  const framework = jsVisibilityGap?.detectedFramework || 'a JavaScript framework';
+
+  if (!isJsRendered || !jsVisibilityGap) {
+    visibilityStatus = 'pass';
+    visibilityMessage = 'Your content is delivered directly in HTML. All AI bots can read it without needing to run JavaScript.';
+  } else if (missingPercent == null) {
+    visibilityStatus = 'average';
+    visibilityMessage = `Your site appears to be built with ${framework}. JavaScript-rendered sites are often problematic for AI crawlers because most of them (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read the raw HTML your server sends. We couldn't fully measure how much of your content is visible without JavaScript.`;
+    visibilityRecommendation = 'Re-run the analysis or ensure your site responds to our test crawler.';
+  } else if (missingPercent < 10) {
+    visibilityStatus = 'pass';
+    visibilityMessage = `Your site is built with ${framework}, which typically poses a risk for AI visibility — most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript and can only read the raw HTML. However, your site handles this well. ${visiblePercent}% of your content is available in the initial HTML, meaning AI crawlers can see virtually all of it without needing to run JavaScript. This is likely thanks to server-side rendering (SSR) or static generation.`;
+  } else if (isCritical) {
+    visibilityStatus = 'fail';
+    visibilityMessage = `Your site is built with ${framework}. This is a significant issue: most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read the raw HTML your server sends. Currently, ${missingPercent}% of your content is invisible to these crawlers because it only loads after JavaScript runs in a browser. Only deep crawlers like Googlebot that run a headless browser can see your full content.`;
+    visibilityRecommendation = 'Enable server-side rendering (SSR) or pre-render pages so AI bots receive the full content in the initial HTML response.';
+  } else {
+    visibilityStatus = 'average';
+    visibilityMessage = `Your site is built with ${framework}. Most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read the raw HTML. Currently, ${missingPercent}% of your content requires JavaScript to appear, which means fast AI crawlers miss that portion. Only deep crawlers like Googlebot that run a headless browser can see everything.`;
+    visibilityRecommendation = 'Consider improving your server-side rendering to ensure all AI bots get your full content in the initial HTML.';
+  }
+
+  // 2. Bot Access Rules (robots.txt + llm.txt combined)
+  const botAccessStatus = toBadge(
+    report.robotsAnalysis.status === 'Fail' || report.llmTxtAnalysis.status === 'Fail' ? 'Fail'
+    : report.robotsAnalysis.status === 'Warn' || report.llmTxtAnalysis.status === 'Warn' ? 'Warn'
+    : 'Pass'
+  );
+
+  // 4. TTFB
+  const ttfb = report.ttfbMs;
+  const ttfbStatus: 'pass' | 'average' | 'fail' =
+    !ttfb || ttfb <= 0 ? 'pass'
+    : ttfb < 500 ? 'pass'
+    : ttfb < 1500 ? 'average'
+    : 'fail';
+
+  // 5. WAF
+  const wafStatus = report.wafAnalysis ? toBadge(report.wafAnalysis.status) : 'pass';
+
+  // 6. AI Directives
+  const hasDirectives = report.aiDirectives && (report.aiDirectives.noai || report.aiDirectives.noimageai || report.aiDirectives.noindex);
+  const directivesStatus: 'pass' | 'average' | 'fail' = hasDirectives ? 'average' : 'pass';
+
+  // 7. HTML Size
+  const htmlSizeStatus = report.htmlSizeAnalysis ? toBadge(report.htmlSizeAnalysis.status) : 'pass';
+
+  // 8. Paywall
+  const paywallStatus: 'pass' | 'average' | 'fail' = report.paywallDetection?.detected ? 'fail' : 'pass';
+
+  // 10. Internal Links
+  const linkScore = report.internalLinkScore ?? 3;
+  const linkStatus: 'pass' | 'average' | 'fail' = linkScore >= 2 ? 'pass' : 'average';
+
+  // ── Render ──────────────────────────────────────────────────────────────
 
   return (
     <Card id="crawlability" className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
-      <CardContent className="p-6 sm:p-8 md:p-10">
-        <div className="flex items-center gap-3 mb-6 sm:mb-8">
+      <CardContent className="p-0">
+        {/* Header */}
+        <div className="flex items-center gap-4 p-5 sm:p-6 pb-4">
           <CircularProgress
             value={report.overallScore}
-            label=""
-            color="blue"
+            label={`${report.overallScore}`}
             size="sm"
+            showLabel={false}
+            color="blue"
           />
-          <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-            Crawlability Analysis
-          </h3>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">Crawlability Analysis</h2>
+            <p className="text-xs text-slate-500">How accessible your content is to AI crawlers and bots</p>
+          </div>
         </div>
 
+        {/* Gate Warning */}
+        {report.gate?.triggered && (
+          <div className="mx-5 sm:mx-6 mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-red-800">
+                  Critical Issue: {report.gate.reason}
+                </p>
+                <p className="text-sm text-red-700 mt-1">
+                  Score capped at {report.gate.cap}/100 ({report.gate.level} severity)
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Summary */}
-        <div className="mb-6 p-4 bg-slate-50 rounded-lg">
+        <div className="mx-5 sm:mx-6 mb-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
           <p className="text-sm text-slate-700">{report.summary}</p>
         </div>
 
-        {/* Analysis Details */}
-        <div className="space-y-4">
+        {/* Divider */}
+        <div className="flex items-center gap-2 px-5 sm:px-6 mb-1">
+          <div className="flex-1 h-px bg-slate-200" />
+        </div>
+
+        {/* Metrics */}
+        <div>
           {/* 1. AI Content Visibility */}
-          <AiContentVisibilityRow jsVisibilityGap={jsVisibilityGap} isJsRendered={!!jsVisibilityGap} />
+          <CollapsibleMetric status={visibilityStatus} name="AI Content Visibility">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">{visibilityMessage}</p>
+            {visibilityRecommendation && <Recommendation>{visibilityRecommendation}</Recommendation>}
+
+            {/* Details for all JS-rendered sites */}
+            {isJsRendered && jsVisibilityGap && (
+              <>
+                <SectionLabel>Details</SectionLabel>
+                <div className="space-y-0.5">
+                  {jsVisibilityGap.detectedFramework && (
+                    <Detail label="Framework detected" value={jsVisibilityGap.detectedFramework} />
+                  )}
+                  <Detail label="Static HTML words" value={jsVisibilityGap.staticWordCount.toLocaleString()} />
+                  {jsVisibilityGap.renderedWordCount != null && (
+                    <Detail label="Rendered words (with JS)" value={jsVisibilityGap.renderedWordCount.toLocaleString()} />
+                  )}
+                  {missingPercent != null && (
+                    <Detail label="Content gap" value={`${missingPercent}%`} />
+                  )}
+                </div>
+
+                {/* Crawler comparison */}
+                <SectionLabel>Who sees what</SectionLabel>
+                <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                  {/* Fast AI crawlers bar */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                        <EyeOff className="w-3.5 h-3.5" /> Fast AI crawlers
+                        <span className="text-[10px] text-slate-400 font-normal">GPTBot, ClaudeBot, PerplexityBot</span>
+                      </span>
+                      <span className={`text-xs font-bold ${hasAnyGap ? 'text-amber-700' : 'text-emerald-700'}`}>
+                        {jsVisibilityGap.staticWordCount.toLocaleString()} words
+                      </span>
+                    </div>
+                    <div className="h-5 rounded-md bg-slate-100 overflow-hidden relative">
+                      <div
+                        className={`h-full rounded-md transition-all duration-700 ${isCritical ? 'bg-red-500' : hasAnyGap ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                        style={{ width: `${visiblePercent}%` }}
+                      />
+                      {hasAnyGap && missingPercent != null && (
+                        <div
+                          className="absolute top-0 right-0 h-full flex items-center justify-center"
+                          style={{
+                            width: `${missingPercent}%`,
+                            backgroundImage: isCritical
+                              ? "repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(239,68,68,0.15) 3px, rgba(239,68,68,0.15) 6px)"
+                              : "repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(245,158,11,0.15) 3px, rgba(245,158,11,0.15) 6px)",
+                          }}
+                        >
+                          {missingPercent >= 10 && (
+                            <span className={`text-xs font-bold ${isCritical ? 'text-red-400' : 'text-amber-400'}`}>{missingPercent}% hidden</span>
+                          )}
+                        </div>
+                      )}
+                      <span className={`absolute left-2 inset-y-0 flex items-center text-xs font-bold ${visiblePercent >= 15 ? 'text-white' : 'text-slate-700'}`}>
+                        {visiblePercent}%
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Read HTML directly — no JavaScript execution</p>
+                  </div>
+
+                  {/* Deep crawlers bar */}
+                  {jsVisibilityGap.renderedWordCount != null && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                          <Monitor className="w-3.5 h-3.5" /> Deep crawlers
+                          <span className="text-[10px] text-slate-400 font-normal">Googlebot, browsers</span>
+                        </span>
+                        <span className="text-xs font-bold text-emerald-700">
+                          {jsVisibilityGap.renderedWordCount.toLocaleString()} words
+                        </span>
+                      </div>
+                      <div className="h-5 rounded-md bg-emerald-100 overflow-hidden relative">
+                        <div className="h-full bg-emerald-500 rounded-md" style={{ width: "100%" }} />
+                        <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white">100%</span>
+                      </div>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Run JavaScript in a headless browser — slower, more expensive</p>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {isJsRendered && (
+              <>
+                <SectionLabel>{isCritical ? 'How to fix' : 'How to improve'}</SectionLabel>
+                <ul className="list-disc list-inside space-y-1">
+                  <Tip>Enable server-side rendering (SSR) or static site generation (SSG)</Tip>
+                  <Tip>Use pre-rendering services to generate static HTML for crawlers</Tip>
+                  <Tip>Test what AI bots see by disabling JavaScript in your browser</Tip>
+                  {isCritical && (
+                    <Tip>
+                      <a href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers" className="text-blue-600 hover:underline">Read our SSR &amp; Prerendering Guide →</a>
+                    </Tip>
+                  )}
+                </ul>
+              </>
+            )}
+          </CollapsibleMetric>
 
           {/* 2. XML Sitemap */}
-          <div className="flex items-start space-x-3 p-4 border border-slate-200 rounded-lg">
-            <div className="flex-shrink-0 mt-0.5">
-              {getStatusIcon(report.sitemapAnalysis.status)}
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center space-x-2 mb-1">
-                <MapIcon className="w-4 h-4 text-slate-500" />
-                <span className="font-medium text-slate-900">XML Sitemap</span>
-                <StatusBadge status={report.sitemapAnalysis.status} />
-              </div>
-              <p className="text-sm text-slate-600 mb-2">{report.sitemapAnalysis.message}</p>
+          <CollapsibleMetric status={toBadge(report.sitemapAnalysis.status)} name="XML Sitemap">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">{report.sitemapAnalysis.message}</p>
+            {report.sitemapAnalysis.sitemapUrl && (
+              <>
+                <SectionLabel>Details</SectionLabel>
+                <Detail label="Sitemap URL" value={
+                  <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono">{report.sitemapAnalysis.sitemapUrl}</code>
+                } />
+              </>
+            )}
+            {report.sitemapAnalysis.recommendation && <Recommendation>{report.sitemapAnalysis.recommendation}</Recommendation>}
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Create an XML sitemap listing all important pages</Tip>
+              <Tip>Submit your sitemap to Google Search Console</Tip>
+              <Tip>Keep the sitemap updated when adding or removing pages</Tip>
+            </ul>
+          </CollapsibleMetric>
 
-              {report.sitemapAnalysis.sitemapUrl && (
-                <div className="mb-2">
-                  <p className="text-xs text-slate-500 mb-1">Sitemap URL:</p>
-                  <code className="text-xs bg-slate-100 px-2 py-1 rounded font-mono">
-                    {report.sitemapAnalysis.sitemapUrl}
-                  </code>
-                </div>
-              )}
+          {/* 3. Bot Access Rules (robots.txt + llm.txt) */}
+          <CollapsibleMetric status={botAccessStatus} name="Bot Access Rules">
+            <SectionLabel>robots.txt</SectionLabel>
+            <p className="text-xs text-slate-600">{report.robotsAnalysis.message}</p>
+            {report.robotsAnalysis.recommendation && <Recommendation>{report.robotsAnalysis.recommendation}</Recommendation>}
+            {report.robotsAnalysis.blockedGenerativeAgents.length > 0 && (
+              <p className="text-xs text-red-700 mt-1"><strong>Blocked AI agents:</strong> {report.robotsAnalysis.blockedGenerativeAgents.join(', ')}</p>
+            )}
 
-              {report.sitemapAnalysis.recommendation && (
-                <p className="text-xs text-slate-500 bg-slate-100 p-2 rounded">
-                  <strong>Recommendation:</strong> {report.sitemapAnalysis.recommendation}
-                </p>
-              )}
-            </div>
-          </div>
+            <SectionLabel>llms.txt</SectionLabel>
+            <p className="text-xs text-slate-600">{report.llmTxtAnalysis.message}</p>
+            {report.llmTxtAnalysis.recommendation && <Recommendation>{report.llmTxtAnalysis.recommendation}</Recommendation>}
 
-          {/* 3. Schema Health Check */}
-          <SimplifiedSchemaSection 
-            detectedSchemas={report.schemaAnalysis.detectedSchemas as DetectedSchema[]}
-            pageType={pageType}
-          />
-
-          {/* 4. Bot Access Rules (merged robots.txt + llm.txt) */}
-          <BotAccessRulesRow 
-            robotsAnalysis={report.robotsAnalysis}
-            llmTxtAnalysis={report.llmTxtAnalysis}
-          />
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Ensure robots.txt allows GPTBot, ClaudeBot, and PerplexityBot</Tip>
+              <Tip>Consider adding an llms.txt file to guide AI agents</Tip>
+              <Tip>Review blocked user agents regularly as new AI crawlers emerge</Tip>
+            </ul>
+          </CollapsibleMetric>
 
           {/* 5. HTTPS Security */}
-          <div className="flex items-start space-x-3 p-4 border border-slate-200 rounded-lg">
-            <div className="flex-shrink-0 mt-0.5">
-              {getStatusIcon(report.httpsAnalysis.status)}
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center space-x-2 mb-1">
-                <Shield className="w-4 h-4 text-slate-500" />
-                <span className="font-medium text-slate-900">HTTPS Security</span>
-                <StatusBadge status={report.httpsAnalysis.status} />
-              </div>
-              <p className="text-sm text-slate-600 mb-2">{report.httpsAnalysis.message}</p>
-              {report.httpsAnalysis.recommendation && (
-                <p className="text-xs text-slate-500 bg-slate-100 p-2 rounded">
-                  <strong>Recommendation:</strong> {report.httpsAnalysis.recommendation}
-                </p>
-              )}
-            </div>
-          </div>
+          <CollapsibleMetric status={toBadge(report.httpsAnalysis.status)} name="HTTPS Security">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">{report.httpsAnalysis.message}</p>
+            {report.httpsAnalysis.recommendation && <Recommendation>{report.httpsAnalysis.recommendation}</Recommendation>}
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Enable HTTPS with a valid SSL/TLS certificate</Tip>
+              <Tip>Redirect all HTTP traffic to HTTPS</Tip>
+              <Tip>Use HSTS headers to enforce secure connections</Tip>
+            </ul>
+          </CollapsibleMetric>
 
+          {/* 6. WAF / Bot Blocking */}
+          <CollapsibleMetric status={wafStatus} name="WAF / Bot Blocking">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">
+              {report.wafAnalysis
+                ? (report.wafAnalysis.status === 'Pass'
+                  ? 'No WAF or bot blocking detected — AI crawlers can reach your content.'
+                  : report.wafAnalysis.message)
+                : 'No WAF or bot blocking detected.'}
+            </p>
+            {report.wafAnalysis?.blockedUserAgents && report.wafAnalysis.blockedUserAgents.length > 0 && (
+              <p className="text-xs text-red-700 mt-1"><strong>Blocked bots:</strong> {report.wafAnalysis.blockedUserAgents.join(', ')}</p>
+            )}
+            {report.wafAnalysis?.status === 'Fail' && (
+              <Recommendation>Configure your WAF to whitelist AI crawler user agents (GPTBot, ClaudeBot, PerplexityBot, Google-Extended).</Recommendation>
+            )}
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Whitelist known AI crawler user agents in your WAF rules</Tip>
+              <Tip>Test your pages with different bot user-agent strings</Tip>
+              <Tip>Monitor WAF logs for blocked legitimate crawlers</Tip>
+            </ul>
+          </CollapsibleMetric>
+
+          {/* 7. TTFB */}
+          <CollapsibleMetric status={ttfbStatus} name="Time to First Byte (TTFB)">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">
+              {ttfb && ttfb > 0
+                ? `${ttfb}ms — ${ttfb < 500 ? 'Fast response. AI crawlers will index quickly.' : ttfb < 1000 ? 'Acceptable speed. Some AI crawlers may timeout on slower connections.' : ttfb < 1500 ? 'Slow response. AI crawlers with tight timeouts may fail to fetch your page.' : 'Very slow. Most AI crawlers will likely timeout before receiving your content.'}`
+                : 'Could not measure TTFB for this page.'}
+            </p>
+            {ttfb && ttfb > 0 && (
+              <>
+                <SectionLabel>Details</SectionLabel>
+                <Detail label="Response time" value={`${ttfb}ms`} />
+              </>
+            )}
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Use a CDN to serve content closer to crawlers</Tip>
+              <Tip>Optimize server-side rendering and database queries</Tip>
+              <Tip>Enable HTTP/2 or HTTP/3 for faster connections</Tip>
+            </ul>
+          </CollapsibleMetric>
+
+          {/* 8. AI Meta Directives */}
+          <CollapsibleMetric status={directivesStatus} name="AI Meta Directives">
+            <SectionLabel>What we found</SectionLabel>
+            {hasDirectives ? (
+              <>
+                <p className="text-xs text-slate-600 mb-2">Your page contains meta directives that restrict AI usage:</p>
+                <div className="space-y-1">
+                  {report.aiDirectives!.noai && (
+                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noai</code> — AI systems are asked not to use this content</p>
+                  )}
+                  {report.aiDirectives!.noimageai && (
+                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noimageai</code> — AI image training restricted</p>
+                  )}
+                  {report.aiDirectives!.noindex && (
+                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noindex</code> — Page requests no search indexing</p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-slate-600">No restrictive AI meta directives detected. AI systems are free to use your content.</p>
+            )}
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Remove noai/noimageai tags if you want AI systems to cite your content</Tip>
+              <Tip>Use robots meta tags strategically — block only what you need to protect</Tip>
+            </ul>
+          </CollapsibleMetric>
+
+          {/* 9. HTML Payload Size */}
+          <CollapsibleMetric status={htmlSizeStatus} name="HTML Payload Size">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">
+              {report.htmlSizeAnalysis
+                ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) — ${report.htmlSizeAnalysis.status === 'Pass' ? 'Lightweight and efficient for AI crawlers.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Moderately large. Some AI crawlers may truncate the response.' : 'Very large payload. AI crawlers are likely to truncate or skip this page.'}`
+                : 'HTML size data not available.'}
+            </p>
+            {report.htmlSizeAnalysis && (
+              <>
+                <SectionLabel>Details</SectionLabel>
+                <div className="space-y-0.5">
+                  <Detail label="HTML size" value={`${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB`} />
+                  <Detail label="DOM elements" value={report.htmlSizeAnalysis.domElements.toLocaleString()} />
+                </div>
+              </>
+            )}
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Remove inline CSS/JS and unnecessary HTML comments</Tip>
+              <Tip>Lazy-load non-critical content below the fold</Tip>
+              <Tip>Reduce DOM complexity by simplifying nested layouts</Tip>
+            </ul>
+          </CollapsibleMetric>
+
+          {/* 10. Paywall Detection */}
+          <CollapsibleMetric status={paywallStatus} name="Paywall Detection">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">
+              {report.paywallDetection?.detected
+                ? 'Paywall detected — AI crawlers may not be able to access your full content.'
+                : 'No paywall detected. AI crawlers can access your full content.'}
+            </p>
+            {report.paywallDetection?.signals && report.paywallDetection.signals.length > 0 && (
+              <>
+                <SectionLabel>Details</SectionLabel>
+                <p className="text-xs text-slate-500"><strong>Signals:</strong> {report.paywallDetection.signals.join(', ')}</p>
+              </>
+            )}
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Provide free access to at least a meaningful excerpt</Tip>
+              <Tip>Use structured data to indicate paywalled content (isAccessibleForFree)</Tip>
+              <Tip>Consider a "first click free" or metered approach for AI crawlers</Tip>
+            </ul>
+          </CollapsibleMetric>
+
+          {/* 11. Internal Links */}
+          <CollapsibleMetric status={linkStatus} name="Internal Links">
+            <SectionLabel>What we found</SectionLabel>
+            <p className="text-xs text-slate-600">
+              {linkScore >= 2
+                ? 'Good internal linking — helps AI crawlers discover and understand related content on your site.'
+                : 'Few or no internal links. AI crawlers benefit from internal links to understand your site structure.'}
+            </p>
+            <SectionLabel>How to improve</SectionLabel>
+            <ul className="list-disc list-inside space-y-1">
+              <Tip>Link to related pages within your content naturally</Tip>
+              <Tip>Use descriptive anchor text instead of "click here"</Tip>
+              <Tip>Ensure important pages are reachable within 2-3 clicks from the homepage</Tip>
+            </ul>
+          </CollapsibleMetric>
         </div>
       </CardContent>
     </Card>

@@ -55,8 +55,17 @@ export function ToneAnalysisDisplay({ data }: ToneAnalysisProps) {
   // Extract tone data from various possible structures
   let tones: ToneItem[] = [];
   let overallTone = '';
-  
-  if (parsedData.tones) {
+
+  // Handle our audience_tone_analysis format (from tone_analysis prompt)
+  if (parsedData.audience_tone_analysis) {
+    const ata = parsedData.audience_tone_analysis;
+    overallTone = ata.detected_tone || '';
+    tones = [
+      ata.detected_tone && { tone: 'Detected Tone', name: ata.detected_tone, description: `Complexity: ${ata.complexity_level || 'unknown'}` },
+      ata.target_audience && { tone: 'Target Audience', name: ata.target_audience },
+      ata.suitability_assessment && { tone: 'Suitability', name: ata.suitability_assessment, description: ata.reasoning || '' },
+    ].filter(Boolean) as ToneItem[];
+  } else if (parsedData.tones) {
     tones = parsedData.tones;
   } else if (parsedData.tone_analysis) {
     tones = parsedData.tone_analysis;

@@ -3,6 +3,7 @@ import { pool } from "../db";
 import { performDeterministicAnalysis } from "../services/analysisService";
 import { Readability } from "@mozilla/readability";
 import { JSDOM } from "jsdom";
+import * as cheerio from "cheerio";
 import TurndownService from "turndown";
 import { AIService } from "../services/ai";
 import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout";
@@ -13,6 +14,10 @@ import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from "@
 import { workerLogger } from "../utils/logger";
 import { renderWithBrowser } from "../services/browserRenderer";
 import { extractContent } from "../services/extractorService";
+import { analyzeDensity } from "../services/densityService";
+import { analyzeCrawlability } from "../services/crawlabilityAnalysis";
+import { hostCache } from "../utils/hostCache";
+import nlp from "compromise";
 
 // ── Content hash for cache deduplication ──────────────────────────────────
 
@@ -57,12 +62,13 @@ function computeContentHash(html: string): string {
  */
 async function findCachedAnalysis(url: string, contentHash: string): Promise<string | null> {
   try {
+    const cacheAfter = new Date(Date.now() - CACHE_TTL_HOURS * 3600 * 1000);
     const result = await pool.query(
       `SELECT id FROM analysis_reports
        WHERE url = $1 AND content_hash = $2 AND status = 'complete'
-       AND created_at > NOW() - INTERVAL '${CACHE_TTL_HOURS} hours'
+       AND created_at > $3
        ORDER BY created_at DESC LIMIT 1`,
-      [url, contentHash]
+      [url, contentHash, cacheAfter]
     );
     return result.rows.length > 0 ? result.rows[0].id : null;
   } catch (err) {
@@ -92,9 +98,6 @@ async function cloneCachedResult(sourceId: string, targetId: string): Promise<bo
         content_author = s.content_author,
         content_published_date = s.content_published_date,
         content_last_updated_date = s.content_last_updated_date,
-        raw_static_text = s.raw_static_text,
-        raw_rendered_text = s.raw_rendered_text,
-        readability_static_text = s.readability_static_text,
         readability_static_markdown = s.readability_static_markdown,
         content_hash = s.content_hash,
         updated_at = NOW()
@@ -122,7 +125,6 @@ const activeJobs = new Map<string, boolean>();
 async function sanitizeRawHtmlForExtraction(html: string): Promise<string> {
   if (!html) return "";
   
-  const cheerio = await import("cheerio");
   const $ = cheerio.load(html);
   
   // Remove script and style elements (they never contain quotes/stats)
@@ -257,7 +259,6 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
 
     // Since we're working with Readability's clean HTML, we only need minimal cleanup
     // Readability has already removed scripts, styles, navigation, ads, etc.
-    const cheerio = await import("cheerio");
     const $ = cheerio.load(html);
 
     // Just ensure any remaining non-content elements are removed
@@ -268,6 +269,14 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
     // Remove any hidden elements that might have survived
     $('[style*="display:none"], [style*="display: none"]').remove();
     $(".hidden, .sr-only, .visually-hidden").remove();
+
+    // Remove boilerplate elements that extraction sometimes misses:
+    // cookie banners, consent dialogs, footer legalese, navigation
+    $("footer, nav, .cookie-banner, .cookie-consent, .cookie-notice, .consent-banner").remove();
+    $("[class*='cookie'], [class*='consent'], [class*='privacy-banner'], [class*='gdpr']").remove();
+    $("[id*='cookie'], [id*='consent'], [id*='privacy-banner'], [id*='gdpr']").remove();
+    $("[role='contentinfo'], [role='navigation'], [role='banner']").remove();
+    $(".footer, .site-footer, .page-footer").remove();
 
     // When working with Readability's output, we can directly use the HTML
     // Readability has already extracted the main content for us
@@ -288,8 +297,24 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
       .replace(/```js[\s\S]*?```/g, "") // Remove JS code blocks
       .replace(/```scss[\s\S]*?```/g, "") // Remove SCSS code blocks
       .replace(/```less[\s\S]*?```/g, "") // Remove LESS code blocks
+      .replace(/```tsx?[\s\S]*?```/g, "") // Remove TypeScript/TSX code blocks
+      .replace(/```jsx[\s\S]*?```/g, "") // Remove JSX code blocks
       .replace(/\n\s*\n\s*\n/g, "\n\n") // Clean up excessive whitespace
       .trim();
+
+    // Remove common cookie/privacy boilerplate text patterns
+    const boilerplatePatterns = [
+      /We (?:use|value) (?:cookies|your privacy)[\s\S]{0,1500}?(?:marketing purposes|identify you|Accept|Reject|cookie policy)\./gi,
+      /(?:The technical storage or access)[\s\S]{0,800}?(?:marketing purposes|identify you|anonymous statistical purposes)\./gi,
+      /(?:By clicking .?Accept.?)[\s\S]{0,500}?(?:cookies?|privacy policy)\./gi,
+      /(?:This (?:website|site) uses cookies)[\s\S]{0,800}?(?:Learn more|Accept|Reject|Got it)\b/gi,
+      /(?:Manage (?:consent|cookies?|preferences))[\s\S]{0,200}$/gi,
+    ];
+    for (const pattern of boilerplatePatterns) {
+      markdown = markdown.replace(pattern, '');
+    }
+
+    markdown = markdown.replace(/\n\s*\n\s*\n/g, "\n\n").trim();
 
     return markdown;
   } catch (error) {
@@ -446,7 +471,6 @@ export async function extractReadableContent(
  * Uses cheerio for lightweight HTML parsing
  */
 export function extractBasicContent(html: string): string {
-  const cheerio = require("cheerio");
   const $ = cheerio.load(html);
 
   // Remove scripts, styles, and other non-content elements
@@ -600,7 +624,6 @@ export async function removeCSSFromHTML(html: string): Promise<string> {
   if (!html || html.trim().length === 0) return "";
 
   try {
-    const cheerio = await import("cheerio");
     const $ = cheerio.load(html, {
       xmlMode: false,
     });
@@ -617,19 +640,32 @@ export async function removeCSSFromHTML(html: string): Promise<string> {
       const attrNames = Object.keys(attributes);
       if (attrNames.length === 0) return;
 
-      // Build array of attributes to remove in a single pass
+      // Build array of attributes to remove in a single pass.
+      //
+      // Rules:
+      //  - Always KEEP: id (anchor links, page type detection), aria-*, role,
+      //    href, src, alt, title, type, name, content, rel, itemprop, itemtype,
+      //    and semantic data-* attributes (component names, framework markers, etc.)
+      //  - Always REMOVE: class, style (CSS noise)
+      //  - Selectively REMOVE: tracking/analytics/UI-behaviour/volatile data-*
+      //    attributes that carry no structural meaning for analysis.
+      const trackingOrVolatileData = /^data-(analytics|gtm|ga-|ga_|track|tracking|event-|click|impression|view-|layer|push|toggle|dismiss|bs-|popper|tippy|tooltip|lazy|v-[a-f0-9]{4,}|react-[a-f0-9]{4,}|w-id|framer|mce-|intercom|segment|hubspot|drift|hotjar|heap|mixpanel|amplitude|fb-|facebook|pinterest|twitter-clid|session-|token-|csrf)/i;
+
       const attrsToRemove: string[] = [];
 
       for (const attr of attrNames) {
-        // Check for CSS-related attributes
-        if (
-          attr === "class" ||
-          attr === "id" ||
-          attr === "style" ||
-          attr.startsWith("data-")
-        ) {
+        if (attr === "class" || attr === "style") {
+          // Always strip CSS-only attributes
           attrsToRemove.push(attr);
+        } else if (attr.startsWith("data-")) {
+          // Strip known tracking / UI-behaviour / volatile data attributes.
+          // Keep everything else: data-reactroot, data-component, data-page-type,
+          // data-testid, data-controller, data-author, data-category, etc.
+          if (trackingOrVolatileData.test(attr)) {
+            attrsToRemove.push(attr);
+          }
         }
+        // id, aria-*, role, href, src, alt, and all other semantic attrs are kept
       }
 
       // Remove all identified attributes at once
@@ -701,7 +737,6 @@ async function extractQuotesFromHTML(
   const seen = new Set<string>();
 
   try {
-    const cheerio = await import("cheerio");
     const $ = cheerio.load(cleanedHtml);
 
     // 1. Extract from blockquote elements
@@ -1013,7 +1048,6 @@ async function extractStatisticsFromHTML(
   };
 
   try {
-    const cheerio = await import("cheerio");
     const $ = cheerio.load(cleanedHtml);
 
     // Get only leaf-level block elements to avoid duplicates from nested elements
@@ -1653,6 +1687,8 @@ async function runAIPrompts(
 
     console.log(`Running ${promptsToRun.length} AI prompts in parallel`);
     const aiService = new AIService();
+    await aiService.ensureInitialized();
+    aiService.setProviderConfig({ provider: 'groq', model: 'llama-3.3-70b-versatile' });
 
     // Run all prompts in parallel for better performance
     const promptResults = await Promise.allSettled(
@@ -1661,12 +1697,6 @@ async function runAIPrompts(
         console.log(`Starting prompt: ${prompt.name}`);
 
         try {
-          // Replace {{content}} placeholder with actual markdown content
-          const promptWithContent = prompt.prompt.replace(
-            "{{content}}",
-            markdownContent.substring(0, 50000),
-          );
-
           // Get a simple text response from the AI
           const result = await aiService.performSemanticAnalysis(
             markdownContent.substring(0, 50000),
@@ -1820,30 +1850,103 @@ async function processAnalysisJob(jobId: string) {
       },
       15000,
     );
+    // TTFB = time from request start to first byte of response (before body read)
+    const ttfbMs = Date.now() - startFetch;
     const staticHtml = await response.text();
     const fetchDuration = Date.now() - startFetch;
     stages["Fetch HTML"] = fetchDuration;
+    stages["TTFB"] = ttfbMs;
     console.log(
-      `HTML fetched in ${fetchDuration}ms, size: ${staticHtml.length} bytes`,
+      `HTML fetched in ${fetchDuration}ms (TTFB: ${ttfbMs}ms), size: ${staticHtml.length} bytes`,
     );
 
     // ── Cache deduplication: skip re-analysis if page hasn't changed ──────
+    // Content analysis (readability, AI prompts, quotes/stats) can be cached,
+    // but crawlability checks (robots.txt, sitemap, meta tags, headers) are
+    // ALWAYS re-run — the user may have fixed a crawlability issue without
+    // changing the page content itself.
     const contentHash = computeContentHash(staticHtml);
     const cachedReportId = await findCachedAnalysis(report.url, contentHash);
     if (cachedReportId && cachedReportId !== jobId) {
       const cloned = await cloneCachedResult(cachedReportId, jobId);
       if (cloned) {
-        console.log(`[cache] Page unchanged — cloned results from ${cachedReportId} into ${jobId} (hash: ${contentHash.slice(0, 12)}…)`);
-        await storage.updateAnalysisReport(jobId, { currentStage: null });
-        // Recompute content_score from the cloned deterministicData so the
-        // Score History chart always reflects the real score (not the stale 0
-        // that old cached reports stored before this fix).
+        console.log(`[cache] Page unchanged — cloned content results from ${cachedReportId} into ${jobId} (hash: ${contentHash.slice(0, 12)}…)`);
+        await storage.updateAnalysisReport(jobId, { currentStage: "Re-checking crawlability..." });
+
+        // Always re-run crawlability checks even when content is cached.
+        // Clear the host cache so robots.txt/sitemap are fetched fresh.
+        try {
+          const hostname = new URL(report.url).hostname;
+          hostCache.clearHost(hostname);
+          console.log(`[cache] Cleared host cache for ${hostname} — re-running crawlability checks`);
+        } catch (e) {
+          console.warn('[cache] Could not clear host cache:', e);
+        }
+
         try {
           const clonedReport = await storage.getAnalysisReport(jobId);
           if (clonedReport) {
+            // Re-run crawlability analysis with fresh network fetches
+            const freshCrawlability = await analyzeCrawlability(
+              report.url,
+              staticHtml,
+              {
+                ttfbMs,
+                responseHeaders: response.headers,
+                normalStatusCode: response.status,
+                altTextCoverage: (clonedReport.deterministicData as any)?.structural_analysis?.multimedia_analysis?.alt_text_coverage,
+                internalLinkCount: (clonedReport.deterministicData as any)?.structural_analysis?.link_analysis?.internal_links,
+              },
+            );
+            console.log(`[cache] Fresh crawlability score: ${freshCrawlability.overallScore} (was ${(clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 'unknown'})`);
+
+            // Also re-run robots.txt and sitemap analysis from analysisService
+            // (these are the top-level fields separate from crawlability_analysis)
+            const { hostname: host, protocol } = new URL(report.url);
+            const { fetchRobotsTxt: fetchRobots, fetchSitemap: fetchSmap } = await import('../utils/crawlFetchers');
+
+            const robotsFetch = await fetchRobots(host, report.url);
+            let freshRobotsTxtAnalysis;
+            if (robotsFetch.status !== 'success' || !robotsFetch.content) {
+              freshRobotsTxtAnalysis = { accessible: false, allows_crawling: false, sitemap_references: [] as string[] };
+            } else {
+              const sitemapRefs = robotsFetch.content.match(/Sitemap:\s*(.+)/gi) || [];
+              const hasRootDisallow = robotsFetch.content.split('\n').some((line: string) => {
+                const stripped = line.replace(/#.*$/, '').trim().toLowerCase();
+                return /^disallow\s*:\s*\/(\*)?$/.test(stripped);
+              });
+              freshRobotsTxtAnalysis = {
+                accessible: true,
+                allows_crawling: !hasRootDisallow,
+                sitemap_references: sitemapRefs.map((ref: string) => ref.replace(/Sitemap:\s*/i, '').trim()),
+              };
+            }
+
+            const sitemapUrl = `${protocol}//${new URL(report.url).host}/sitemap.xml`;
+            const smapFetch = await fetchSmap(host, sitemapUrl);
+            let freshSitemapAnalysis;
+            if (smapFetch.status === 'not_found') {
+              freshSitemapAnalysis = { xml_sitemap_found: false, sitemap_urls: [] as string[], sitemap_errors: ['XML sitemap not found at standard location'] };
+            } else if (smapFetch.status === 'error') {
+              freshSitemapAnalysis = { xml_sitemap_found: false, sitemap_urls: [] as string[], sitemap_errors: ['Error accessing sitemap'] };
+            } else {
+              const $sm = cheerio.load(smapFetch.content || '', { xmlMode: true });
+              const urls = $sm('url loc').map((_: any, el: any) => $sm(el).text()).get();
+              freshSitemapAnalysis = { xml_sitemap_found: true, sitemap_urls: urls, sitemap_errors: [] as string[] };
+            }
+
+            // Patch the deterministic data with fresh crawlability results
+            const patchedDeterministicData = {
+              ...(clonedReport.deterministicData as any),
+              crawlability_analysis: freshCrawlability,
+              robots_txt_analysis: freshRobotsTxtAnalysis,
+              sitemap_analysis: freshSitemapAnalysis,
+            };
+
+            // Recompute scores with fresh crawlability data
             const reportForScoring = {
               url: clonedReport.url,
-              deterministicData: clonedReport.deterministicData,
+              deterministicData: patchedDeterministicData,
               aiPromptResults: clonedReport.aiPromptResults,
               contentAuthor: clonedReport.contentAuthor,
               contentPublishedDate: clonedReport.contentPublishedDate,
@@ -1852,13 +1955,53 @@ async function processAnalysisJob(jobId: string) {
             };
             const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
             const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-            const existingScores = (clonedReport.finalScores as any) || {};
+            const clientCrawlabilityScore = Math.round((freshCrawlability.overallScore || 0) * 10) / 10;
+
             await storage.updateAnalysisReport(jobId, {
-              finalScores: { ...existingScores, content_score: clientContentScore, overall: clientOverallScore, _fromCache: true },
+              currentStage: null,
+              deterministicData: patchedDeterministicData,
+              finalScores: {
+                overall: clientOverallScore,
+                content_score: clientContentScore,
+                crawlability_score: clientCrawlabilityScore,
+                _fromCache: true,
+                _crawlabilityRefreshed: true,
+              },
             });
+            console.log(`[cache] Updated report ${jobId} with fresh crawlability (score: ${clientCrawlabilityScore}) and recomputed overall: ${clientOverallScore}`);
           }
         } catch (err) {
-          console.warn('[cache] Could not patch content_score on cloned report:', err);
+          console.warn('[cache] Could not refresh crawlability on cached report, falling back to cloned scores:', err);
+          // Fallback: at least set currentStage to null and compute scores from cloned data
+          try {
+            const clonedReport = await storage.getAnalysisReport(jobId);
+            if (clonedReport) {
+              const reportForScoring = {
+                url: clonedReport.url,
+                deterministicData: clonedReport.deterministicData,
+                aiPromptResults: clonedReport.aiPromptResults,
+                contentAuthor: clonedReport.contentAuthor,
+                contentPublishedDate: clonedReport.contentPublishedDate,
+                contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
+                llmData: clonedReport.llmData,
+              };
+              const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+              const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
+              const clientCrawlabilityScore = Math.round(((clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 0) * 10) / 10;
+              await storage.updateAnalysisReport(jobId, {
+                currentStage: null,
+                finalScores: {
+                  overall: clientOverallScore,
+                  content_score: clientContentScore,
+                  crawlability_score: clientCrawlabilityScore,
+                  _fromCache: true,
+                },
+              });
+            }
+          } catch (innerErr) {
+            console.warn('[cache] Could not patch scores on cloned report:', innerErr);
+            await storage.updateAnalysisReport(jobId, { currentStage: null });
+          }
         }
         return;
       }
@@ -2253,6 +2396,11 @@ async function processAnalysisJob(jobId: string) {
       report.url,
       pageHtml,
       extractedText,
+      {
+        ttfbMs,
+        responseHeaders: response.headers,
+        normalStatusCode: response.status,
+      },
     );
     const deterministicDuration = Date.now() - startDeterministic;
     stages["Deterministic Analysis"] = deterministicDuration;
@@ -2474,10 +2622,28 @@ async function processAnalysisJob(jobId: string) {
       return result;
     };
 
+    const vectorConsensusTask = async () => {
+      try {
+        // Extract title from raw HTML
+        const titleMatch = staticHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
+        const pageTitle = titleMatch ? titleMatch[1].trim() : '';
+        if (!pageTitle || !extractedText || extractedText.length < 100) {
+          return { vector_consensus: null };
+        }
+        const { calculateVectorConsensus } = await import('../services/embeddingService');
+        const result = await calculateVectorConsensus(pageTitle, extractedText);
+        return { vector_consensus: result };
+      } catch (err: any) {
+        console.warn('[vectorConsensus] Failed:', err?.message);
+        return { vector_consensus: null };
+      }
+    };
+
     // Execute quotes/stats and AI prompts in parallel (screenshot runs in background after completion)
-    const [deterministicResults, aiResults] = await Promise.all([
+    const [deterministicResults, aiResults, vectorConsensusResult] = await Promise.all([
       quotesStatsTask(),
       aiPromptsTask(),
+      vectorConsensusTask(),
     ]);
 
     const parallelDuration = Date.now() - startParallel;
@@ -2487,6 +2653,7 @@ async function processAnalysisJob(jobId: string) {
     const aiPromptResults = {
       ...aiResults,
       ...deterministicResults, // Deterministic results override AI results for quotes and stats
+      ...vectorConsensusResult, // adds vector_consensus key
     };
 
     // Detect JavaScript-rendered (client-side-only) pages.
@@ -2554,9 +2721,150 @@ async function processAnalysisJob(jobId: string) {
       };
     })();
 
+    // ── Phase 2: Compute content pillar signals ─────────────────────────────
+    const contentSignalsStart = Date.now();
+
+    // 1. Density signals (entity ratio + fluff penalty)
+    const densitySignals = analyzeDensity(safeExtractedText);
+
+    // 2. Factuality signals: body external link density
+    const factualitySignals = (() => {
+      const $f = cheerio.load(pageHtml);
+      // Count external links in content body only (exclude nav/header/footer/aside)
+      $f('nav, header, footer, aside').remove();
+      const contentArea = $f('main, article, [role="main"]');
+      const searchIn = contentArea.length > 0 ? contentArea : $f('body');
+      const baseDomain = (() => { try { return new URL(report.url).hostname; } catch { return ''; } })();
+      let bodyExternalLinks = 0;
+      searchIn.find('a[href]').each((_: number, el: any) => {
+        const href = $f(el).attr('href');
+        if (!href || href.startsWith('/') || href.startsWith('#')) return;
+        try {
+          if (new URL(href).hostname !== baseDomain) bodyExternalLinks++;
+        } catch {}
+      });
+      const totalTokens = densitySignals.totalTokens || 1;
+      const density = (bodyExternalLinks / totalTokens) * 1000;
+      return { body_external_links: bodyExternalLinks, body_external_link_density: density };
+    })();
+
+    // 3. Structural signals: table/list density + heading hierarchy violations
+    const structuralSignals = (() => {
+      const $s = cheerio.load(pageHtml);
+      // Table/List word density
+      const structuredText = $s('table, ul, ol').text();
+      const structuredWords = structuredText.split(/\s+/).filter((w: string) => w.length > 0).length;
+      const totalTokens = densitySignals.totalTokens || 1;
+      const tableListDensity = (structuredWords / totalTokens) * 100;
+
+      // Heading hierarchy violations
+      const headings = $s('h1, h2, h3, h4, h5, h6').toArray();
+      let violations = 0;
+      let prevLevel = 0;
+      const headingTexts: string[] = [];
+      const headingDetails: { level: number; text: string; issue?: string }[] = [];
+      for (const h of headings) {
+        const level = parseInt(h.tagName.charAt(1));
+        const hText = $s(h).text().trim();
+        const issue = prevLevel > 0 && level > prevLevel + 1 ? 'hierarchy_skip' : undefined;
+        if (prevLevel > 0 && level > prevLevel + 1) violations++;
+        prevLevel = level;
+        headingTexts.push(hText.toLowerCase());
+        headingDetails.push({ level, text: hText.substring(0, 80), issue });
+      }
+      // Count duplicate heading texts and collect them
+      const textCount = new Map<string, number>();
+      for (const t of headingTexts) {
+        if (t) textCount.set(t, (textCount.get(t) || 0) + 1);
+      }
+      let dupeCount = 0;
+      const duplicateHeadings: string[] = [];
+      for (const [text, count] of textCount) {
+        if (count > 1) {
+          dupeCount += count - 1;
+          duplicateHeadings.push(text);
+        }
+      }
+      // Mark duplicate headings in details
+      const dupeSet = new Set(duplicateHeadings);
+      for (const hd of headingDetails) {
+        if (dupeSet.has(hd.text.toLowerCase()) && !hd.issue) {
+          hd.issue = 'duplicate';
+        }
+      }
+
+      return {
+        table_list_density: Math.round(Math.min(tableListDensity, 100) * 100) / 100,
+        heading_hierarchy_violations: violations,
+        duplicate_heading_count: dupeCount,
+        duplicate_headings: duplicateHeadings.slice(0, 10), // top 10 for display
+        heading_details: headingDetails.slice(0, 30),
+      };
+    })();
+
+    // 4. Freshness signals: temporal word density
+    const freshnessSignals = (() => {
+      if (!safeExtractedText || safeExtractedText.length === 0) {
+        return { temporal_word_density: 0, temporal_references: 0 };
+      }
+
+      // Strip footer/copyright sections before analysis
+      let contentText = safeExtractedText;
+      const footerIdx = contentText.search(/(?:copyright|©|all rights reserved)\s*/i);
+      if (footerIdx > 0 && footerIdx > contentText.length * 0.5) {
+        contentText = contentText.substring(0, footerIdx);
+      }
+
+      // Remove URLs to avoid matching years inside them
+      contentText = contentText.replace(/https?:\/\/[^\s]+/gi, '');
+      // Remove version numbers (v2.0, 3.14.1, Node 22.6.1, HTTP/2)
+      contentText = contentText.replace(/\bv?\d+\.\d+(\.\d+)*/gi, '');
+      contentText = contentText.replace(/\b(HTTP|TLS|SSL|Node|Python|Ruby|Go|PHP|Java)\s*\/?\s*\d+(\.\d+)*/gi, '');
+
+      let temporalRefs = 0;
+      try {
+        const doc = nlp(contentText) as any;
+        temporalRefs += (doc.dates?.() || doc.match('#Date')).length;
+      } catch {}
+
+      // Recent years — deduplicate (count each unique year once)
+      const yearMatches = contentText.match(/\b(2024|2025|2026)\b/g);
+      if (yearMatches) {
+        const uniqueYears = new Set(yearMatches);
+        temporalRefs += uniqueYears.size;
+      }
+
+      // Recency words
+      const recencyMatches = contentText.match(/\b(recently|updated|latest|new|current|today|this year|this month)\b/gi);
+      if (recencyMatches) temporalRefs += recencyMatches.length;
+
+      const totalTokens = densitySignals.totalTokens || 1;
+      const density = (temporalRefs / totalTokens) * 1000;
+      return { temporal_word_density: Math.round(density * 100) / 100, temporal_references: temporalRefs };
+    })();
+
+    // 5. Uniqueness signals: TTR (Type-Token Ratio)
+    const uniquenessSignals = (() => {
+      const tokens = safeExtractedText.split(/\s+/).filter((w: string) => w.length > 0).map((w: string) => w.toLowerCase());
+      if (tokens.length === 0) return { ttr: 0, uniqueTokens: 0, totalTokens: 0 };
+      const uniqueTokens = new Set(tokens).size;
+      // Use root TTR (sqrt) to normalize for text length
+      const ttr = uniqueTokens / Math.sqrt(tokens.length);
+      // Normalize to 0-1 range (typical root TTR for web content: 10-45)
+      const normalizedTtr = Math.min(1, ttr / 45);
+      return { ttr: Math.round(normalizedTtr * 1000) / 1000, uniqueTokens, totalTokens: tokens.length };
+    })();
+
+    stages["Content Signals"] = Date.now() - contentSignalsStart;
+
     // Add stage timing to deterministic data for debug logging
     const deterministicDataWithTiming = {
       ...deterministicData,
+      density_signals: densitySignals,
+      factuality_signals: factualitySignals,
+      structural_signals: structuralSignals,
+      freshness_signals: freshnessSignals,
+      uniqueness_signals: uniquenessSignals,
       isJavascriptRendered,
       jsVisibilityGap,
       detectedFramework,
@@ -2580,13 +2888,29 @@ async function processAnalysisJob(jobId: string) {
       readabilityStaticMarkdown,
     });
 
-    // Stage 2: AI Analysis - DISABLED (using deterministic-only scoring)
-    const llmData = null;
+    // Stage 2: AI Analysis — content clarity + helpfulness assessment via Gemini Flash
+    let llmData = null;
+    try {
+      const aiForStage2 = new AIService();
+      await aiForStage2.ensureInitialized();
+      // Use Groq for Stage 2 — fast and cost-effective for content analysis
+      aiForStage2.setProviderConfig({ provider: 'groq', model: 'llama-3.3-70b-versatile' });
 
-    // Calculate final scores based on deterministic analysis only (no llmData)
-    const startScoring = Date.now();
-    const finalScores = calculateFinalScores(deterministicData, llmData, jsVisibilityGap);
-    stages["Score Calculation"] = Date.now() - startScoring;
+      const stage2Content = (readabilityMarkdown || extractedText || "").substring(0, 40000);
+      if (stage2Content.trim().length > 100) {
+        const stage2Start = Date.now();
+        const stage2Result = await Promise.race([
+          aiForStage2.analyzeContent(stage2Content, report.url),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 20000)), // 20s timeout
+        ]);
+        llmData = stage2Result;
+        stages["AI Stage 2"] = Date.now() - stage2Start;
+        console.log(`Stage 2 AI analysis completed in ${stages["AI Stage 2"]}ms`);
+      }
+    } catch (err: any) {
+      console.warn(`Stage 2 AI analysis failed (non-fatal): ${err?.message}`);
+      llmData = null;
+    }
 
     const totalTime = Date.now() - startTime;
     
@@ -2616,11 +2940,16 @@ async function processAnalysisJob(jobId: string) {
       contentLastUpdatedDate,
       llmData,
     };
+    // All four scores computed from shared/scoring.ts — single source of truth,
+    // matching exactly what the report page displays.
     const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-    // Use the same deterministic content score the report page uses, so the
-    // Score History chart stays in sync with what users actually see.
     const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
-    const finalScoresWithOverall = { ...finalScores, overall: clientOverallScore, content_score: clientContentScore };
+    const clientCrawlabilityScore = Math.round((finalDeterministicData.crawlability_analysis?.overallScore || 0) * 10) / 10;
+    const finalScoresWithOverall = {
+      overall: clientOverallScore,
+      content_score: clientContentScore,
+      crawlability_score: clientCrawlabilityScore,
+    };
 
     // Update status to complete with all data (including content hash for cache dedup)
     await storage.updateAnalysisReport(jobId, {
@@ -2665,126 +2994,4 @@ async function processAnalysisJob(jobId: string) {
       errorMessage,
     });
   }
-}
-
-function calculateFinalScores(deterministicData: any, llmData: any, jsVisibilityGap?: any) {
-  // Calculate weighted scores based on deterministic analysis
-  // When llmData is null/disabled, we use deterministic-only scoring
-  
-  // Content score from LLM (if available) or default to 0
-  const contentScore = llmData?.llm_helpful_content_assessment?.score 
-    ? llmData.llm_helpful_content_assessment.score * 10 
-    : 0;
-
-  // Crawlability score is already 0-100
-  let crawlabilityScore: number =
-    deterministicData.crawlability_analysis?.overallScore || 0;
-
-  // Calculate composite readability score (normalized to 0-100)
-  // Mirrors the frontend calculateReadabilityScore() logic for consistency
-  const readabilityScore = (() => {
-    const metrics = deterministicData.readability_metrics || {};
-    const flesch = metrics.flesch_reading_ease || 0;
-    const passive = metrics.passive_voice_percentage || 0;
-    const avgSentLen = metrics.avg_sentence_length || 0;
-    const complexPct = metrics.complex_words_percentage || 0;
-
-    // Flesch: ideal range 60-75 for web content (weight 0.35)
-    let fleschNorm: number;
-    if (flesch >= 60 && flesch <= 75) fleschNorm = 10;
-    else if (flesch > 75) fleschNorm = Math.max(6, 10 - (flesch - 75) * 0.12);
-    else if (flesch >= 45) fleschNorm = 7 + ((flesch - 45) / 15) * 3;
-    else if (flesch >= 30) fleschNorm = 4 + ((flesch - 30) / 15) * 3;
-    else fleschNorm = Math.max(0, (flesch / 30) * 4);
-
-    // Passive voice: ≤10% ideal (weight 0.20)
-    const passiveNorm = Math.max(0, 10 - (passive / 15) * 10);
-
-    // Sentence length: ≤18 ideal (weight 0.20)
-    let sentNorm = 10;
-    if (avgSentLen <= 18) sentNorm = 10;
-    else if (avgSentLen <= 25) sentNorm = 9;
-    else if (avgSentLen <= 30) sentNorm = 8;
-    else if (avgSentLen <= 35) sentNorm = 6;
-    else sentNorm = Math.max(0, 4 - (avgSentLen - 35) / 10);
-
-    // Complex words: lower is better (weight 0.25)
-    const complexNorm = Math.max(0, 10 - (complexPct / 35) * 10);
-
-    const composite = fleschNorm * 0.35 + passiveNorm * 0.20 + sentNorm * 0.20 + complexNorm * 0.25;
-    return Math.min(100, Math.max(0, composite * 10)); // scale 0-10 → 0-100
-  })();
-
-  // Check crawlability conditions for LLM access
-  const crawlabilityAnalysis = deterministicData.crawlability_analysis;
-
-  // Only penalize if HTTPS is explicitly failed (not if unknown/missing)
-  const httpsBlocked = crawlabilityAnalysis?.httpsAnalysis?.status === "Fail";
-
-  // Only check if generative agents are explicitly blocked (not overall robots status)
-  const robotsBlocked =
-    (crawlabilityAnalysis?.robotsAnalysis?.blockedGenerativeAgents?.length ||
-      0) > 0;
-  const llmTxtBlocked =
-    crawlabilityAnalysis?.llmTxtAnalysis?.blocksLLMs === true;
-
-  let overallScore;
-
-  // When llmData is disabled, use only readability and crawlability for scoring
-  if (!llmData) {
-    // Without AI content analysis, weight readability and crawlability more heavily
-    // Readability 60%, Crawlability 40%
-    const baseScore = readabilityScore * 0.6 + crawlabilityScore * 0.4;
-    
-    // Still apply penalty if LLMs are blocked
-    if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
-      overallScore = Math.round(baseScore * 0.3); // Apply 70% penalty
-    } else {
-      overallScore = Math.round(baseScore);
-    }
-  } else if (httpsBlocked || robotsBlocked || llmTxtBlocked) {
-    // If HTTPS is explicitly not implemented OR LLMs are explicitly blocked, significantly reduce the score
-    // Apply heavy penalty - reduce total score by 70%
-    const baseScore =
-      contentScore * 0.75 + readabilityScore * 0.15 + crawlabilityScore * 0.1;
-    overallScore = Math.round(baseScore * 0.3); // Apply 70% penalty, result is 0-100
-  } else {
-    // If LLMs can access and crawl the page, use the optimized weights
-    // Content Analysis 75%, Readability 15%, Crawlability 10%
-    // All scores are now normalized to 0-100 scale
-    overallScore = Math.round(
-      contentScore * 0.75 + readabilityScore * 0.15 + crawlabilityScore * 0.1,
-    );
-  }
-
-  // JS rendering visibility penalty:
-  // A page that AI bots can't read should have its crawlability and overall
-  // scores reflect the actual visibility gap — not the "ideal" content quality.
-  // We scale proportionally: 20% floor credit (content exists) + 80% by visibility ratio.
-  if (jsVisibilityGap && jsVisibilityGap.renderedWordCount != null && jsVisibilityGap.renderedWordCount > 0) {
-    const missingPct = jsVisibilityGap.missingPercent ?? 0;
-    // Tier 2: gap < 10% — SSR is working, no penalty
-    if (missingPct >= 10) {
-      const visibilityRatio = Math.min(1, jsVisibilityGap.staticWordCount / jsVisibilityGap.renderedWordCount);
-      const visibilityMultiplier = 0.2 + 0.8 * visibilityRatio;
-      overallScore = Math.round(overallScore * visibilityMultiplier);
-
-      // Crawlability penalty — JS rendering is a direct crawlability failure
-      const crawlPenaltyFactor = jsVisibilityGap.severity === 'critical' ? 0.35
-        : jsVisibilityGap.severity === 'medium' ? 0.60
-        : 0.80;
-      crawlabilityScore = Math.round(crawlabilityScore * crawlPenaltyFactor);
-    }
-  } else if (jsVisibilityGap?.playwrightDisabled && jsVisibilityGap.staticWordCount < 100) {
-    // Playwright disabled but static content is clearly thin — apply conservative penalty
-    overallScore = Math.round(overallScore * 0.5);
-    crawlabilityScore = Math.round(crawlabilityScore * 0.5);
-  }
-
-  return {
-    overall_score: Math.round(overallScore * 10) / 10,
-    content_score: Math.round(contentScore * 10) / 10,
-    crawlability_score: Math.round(crawlabilityScore * 10) / 10,
-    readability_score: Math.round(readabilityScore * 10) / 10,
-  };
 }

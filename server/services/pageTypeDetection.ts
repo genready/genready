@@ -467,8 +467,8 @@ export async function detectPageType(html: string, url: string, textContent?: st
     };
   }
 
-  // ── Priority 2: High-confidence heuristic (>=0.8) ──
-  if (heuristicResult.confidence >= 0.8) {
+  // ── Priority 2: High-confidence heuristic (>=0.7) ──
+  if (heuristicResult.confidence >= 0.7) {
     console.log(`[pageType] High-confidence heuristic: "${heuristicResult.type}" (${heuristicResult.confidence}) for ${url}`);
     return {
       likelyPageType: heuristicResult.type,

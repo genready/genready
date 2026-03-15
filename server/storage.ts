@@ -700,7 +700,19 @@ export class DatabaseStorage implements IStorage {
     // older reports that stored content_score: 0 when LLM analysis was disabled.
     const patched = (reports as unknown as AnalysisReport[]).map((r) => {
       const scores = (r.finalScores as any) || {};
-      if (scores.content_score != null && scores.content_score > 0) return r;
+
+      // Determine if this report needs any score backfill.
+      // Conditions:
+      //  - overall missing or 0 (old field was overall_score, or unified scoring wasn't applied)
+      //  - content_score missing or 0 (LLM was disabled when analyzed)
+      const needsOverall  = scores.overall == null || scores.overall === 0;
+      const needsContent  = scores.content_score == null || scores.content_score === 0;
+
+      // If scores look fully populated, also migrate legacy overall_score → overall
+      const hasLegacyOverall = scores.overall_score != null && scores.overall == null;
+
+      if (!needsOverall && !needsContent && !hasLegacyOverall) return r;
+
       try {
         const reportForScoring = {
           url: r.url,
@@ -711,9 +723,17 @@ export class DatabaseStorage implements IStorage {
           contentLastUpdatedDate: r.contentLastUpdatedDate,
           llmData: r.llmData,
         };
-        const contentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
-        const overall = calculateTotalAIReadinessScore(reportForScoring);
-        return { ...r, finalScores: { ...scores, content_score: contentScore, overall } };
+        const patchedScores = { ...scores };
+        if (needsContent) {
+          patchedScores.content_score = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+        }
+        if (needsOverall) {
+          patchedScores.overall = calculateTotalAIReadinessScore(reportForScoring);
+        }
+        if (hasLegacyOverall) {
+          patchedScores.overall = scores.overall_score;
+        }
+        return { ...r, finalScores: patchedScores };
       } catch {
         return r;
       }
