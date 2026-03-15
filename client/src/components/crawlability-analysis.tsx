@@ -249,7 +249,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
         {/* Metrics */}
         <div>
           {/* 1. AI Content Visibility */}
-          <CollapsibleMetric status={visibilityStatus} name="AI Content Visibility">
+          <CollapsibleMetric status={visibilityStatus} name="AI Content Visibility" onHelpClick={() => openHelp('crawl-ai-content-visibility')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{visibilityMessage}</p>
             {visibilityRecommendation && <Recommendation>{visibilityRecommendation}</Recommendation>}
@@ -353,7 +353,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 2. XML Sitemap */}
-          <CollapsibleMetric status={toBadge(report.sitemapAnalysis.status)} name="XML Sitemap">
+          <CollapsibleMetric status={toBadge(report.sitemapAnalysis.status)} name="XML Sitemap" onHelpClick={() => openHelp('crawl-xml-sitemap')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{report.sitemapAnalysis.message}</p>
             {report.sitemapAnalysis.sitemapUrl && (
@@ -374,7 +374,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 3. Bot Access Rules (robots.txt + llm.txt) */}
-          <CollapsibleMetric status={botAccessStatus} name="Bot Access Rules">
+          <CollapsibleMetric status={botAccessStatus} name="Bot Access Rules" onHelpClick={() => openHelp('crawl-bot-access-rules')}>
             <SectionLabel>robots.txt</SectionLabel>
             <p className="text-xs text-slate-600">{report.robotsAnalysis.message}</p>
             {report.robotsAnalysis.recommendation && <Recommendation>{report.robotsAnalysis.recommendation}</Recommendation>}
@@ -395,7 +395,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 5. HTTPS Security */}
-          <CollapsibleMetric status={toBadge(report.httpsAnalysis.status)} name="HTTPS Security">
+          <CollapsibleMetric status={toBadge(report.httpsAnalysis.status)} name="HTTPS Security" onHelpClick={() => openHelp('crawl-https-security')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{report.httpsAnalysis.message}</p>
             {report.httpsAnalysis.recommendation && <Recommendation>{report.httpsAnalysis.recommendation}</Recommendation>}
@@ -408,7 +408,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 6. WAF / Bot Blocking */}
-          <CollapsibleMetric status={wafStatus} name="WAF / Bot Blocking">
+          <CollapsibleMetric status={wafStatus} name="WAF / Bot Blocking" onHelpClick={() => openHelp('crawl-waf-bot-blocking')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.wafAnalysis
@@ -432,7 +432,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 7. TTFB */}
-          <CollapsibleMetric status={ttfbStatus} name="Time to First Byte (TTFB)">
+          <CollapsibleMetric status={ttfbStatus} name="Time to First Byte (TTFB)" onHelpClick={() => openHelp('crawl-ttfb')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {ttfb && ttfb > 0
@@ -454,7 +454,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 8. AI Meta Directives */}
-          <CollapsibleMetric status={directivesStatus} name="AI Meta Directives">
+          <CollapsibleMetric status={directivesStatus} name="AI Meta Directives" onHelpClick={() => openHelp('crawl-ai-meta-directives')}>
             <SectionLabel>What we found</SectionLabel>
             {hasDirectives ? (
               <>
@@ -482,7 +482,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 9. HTML Payload Size */}
-          <CollapsibleMetric status={htmlSizeStatus} name="HTML Payload Size">
+          <CollapsibleMetric status={htmlSizeStatus} name="HTML Payload Size" onHelpClick={() => openHelp('crawl-html-payload-size')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.htmlSizeAnalysis
@@ -507,7 +507,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 10. Paywall Detection */}
-          <CollapsibleMetric status={paywallStatus} name="Paywall Detection">
+          <CollapsibleMetric status={paywallStatus} name="Paywall Detection" onHelpClick={() => openHelp('crawl-paywall-detection')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.paywallDetection?.detected
@@ -529,7 +529,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 11. Internal Links */}
-          <CollapsibleMetric status={linkStatus} name="Internal Links">
+          <CollapsibleMetric status={linkStatus} name="Internal Links" onHelpClick={() => openHelp('crawl-internal-links')}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {linkScore >= 2

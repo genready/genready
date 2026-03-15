@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
-import { ChevronDown, Check, AlertTriangle, X } from "lucide-react";
+import { ChevronDown, Check, AlertTriangle, X, HelpCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface CollapsibleMetricProps {
@@ -9,6 +9,7 @@ interface CollapsibleMetricProps {
   rawValue?: string;
   children: React.ReactNode;
   defaultOpen?: boolean;
+  onHelpClick?: () => void;
 }
 
 const statusConfig: Record<'pass' | 'average' | 'fail', { className: string; label: string; icon: typeof Check }> = {
@@ -29,6 +30,7 @@ export function CollapsibleMetric({
   rawValue,
   children,
   defaultOpen = false,
+  onHelpClick,
 }: CollapsibleMetricProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,17 @@ export function CollapsibleMetric({
         <span className="flex-1 text-sm text-slate-800 text-left truncate">
           {name}{rawValue && <><span className="text-slate-400 mx-1.5">–</span><span className="text-slate-800">{rawValue}</span></>}
         </span>
+
+        {/* Help icon */}
+        {onHelpClick && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onHelpClick(); }}
+            className="flex-shrink-0 p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+            aria-label={`Learn more about ${name}`}
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         {/* Chevron — down when collapsed, up when expanded */}
         <ChevronDown
