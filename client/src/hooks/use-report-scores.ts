@@ -21,7 +21,7 @@ export function useReportScores(report: any): ReportScores {
         contentScore: { overall: 0, breakdown: {}, isHomepageOptimized: false, categories: {}, modifiers: { author: 0, tone: 0 } },
         crawlabilityScore: 0,
         totalAIReadinessScore: 0,
-        readinessDescription: { text: "Fail", color: "text-red-600" },
+        readinessDescription: { text: "Poor", color: "text-red-600" },
       };
     }
 

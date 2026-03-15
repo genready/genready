@@ -401,8 +401,7 @@ export const getCriticalCrawlabilityIssues = (report: any): CriticalCrawlability
 };
 
 export const getReadinessDescription = (score: number): ReadinessDescription => {
-  if (score >= 80) return { text: 'Pass', color: 'text-emerald-600' };
-  if (score >= 60) return { text: 'Fair', color: 'text-amber-600' };
-  if (score >= 40) return { text: 'Poor', color: 'text-orange-600' };
-  return { text: 'Fail', color: 'text-red-600' };
+  if (score >= 85) return { text: 'Excellent', color: 'text-emerald-600' };
+  if (score >= 50) return { text: 'Needs Work', color: 'text-amber-600' };
+  return { text: 'Poor', color: 'text-red-600' };
 };

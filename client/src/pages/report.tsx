@@ -24,6 +24,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useDebugTiming } from "@/hooks/use-debug-timing";
 import { ScoreHistoryChart } from "@/components/score-history-chart";
 import { HelpPanelProvider } from "@/components/ui/help-panel";
+import { buildHelpReportData } from "@/lib/help-report-data";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -228,13 +229,15 @@ export default function Report() {
   };
 
   const getScoreColor = (value: number) => {
-    if (value >= 90) return "emerald";
+    if (value >= 85) return "emerald";
     if (value >= 50) return "amber";
     return "red";
   };
 
+  const helpReportData = report ? buildHelpReportData(report) : undefined;
+
   return (
-    <HelpPanelProvider>
+    <HelpPanelProvider reportData={helpReportData}>
     <div className="flex min-h-screen bg-slate-50">
       {isComplete && (
         <AnalysisSidebar
@@ -417,11 +420,11 @@ export default function Report() {
                           </div>
                           <div className="flex items-center gap-2">
                             <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-                            <span className="text-slate-500">50-89</span>
+                            <span className="text-slate-500">50-84</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-                            <span className="text-slate-500">90-100</span>
+                            <span className="text-slate-500">85-100</span>
                           </div>
                         </div>
                       </div>
@@ -516,8 +519,6 @@ export default function Report() {
 
             {renderAIPromptResults("before-analysis")}
 
-            <AnalysisResults report={report} />
-
             {(report.readabilityMarkdown ||
               report.extractedText ||
               report.cleanedHtml) && (
@@ -573,12 +574,16 @@ export default function Report() {
               </Card>
             )}
 
+            <AnalysisResults report={report} />
+
             {renderAIPromptResults("after-analysis")}
 
             {renderAIPromptResults("bottom")}
 
             {report.url && jobId && (
-              <ScoreHistoryChart url={report.url} currentReportId={jobId} />
+              <div className="mt-12">
+                <ScoreHistoryChart url={report.url} currentReportId={jobId} />
+              </div>
             )}
           </>
         ) : (

@@ -13,13 +13,18 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
+// Pool size is env-configurable (Issue #11)
+const POOL_MAX = parseInt(process.env.DB_POOL_MAX || '20', 10);
+const POOL_MIN = parseInt(process.env.DB_POOL_MIN || '2', 10);
+const POOL_WARN_THRESHOLD = parseInt(process.env.DB_POOL_WARN_THRESHOLD || '3', 10);
+
 // Create pool with configuration optimized for production cluster deployment
 export const pool = new Pool({ 
   connectionString: process.env.DATABASE_URL,
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000,
-  max: 10,
-  min: 2,
+  max: POOL_MAX,
+  min: POOL_MIN,
   allowExitOnIdle: true
 });
 
@@ -32,6 +37,17 @@ pool.on('error', (err) => {
 
 pool.on('connect', () => {
   dbLogger.debug('New database connection established');
+  // Pool exhaustion monitoring (Issue #11)
+  const total = pool.totalCount;
+  const idle = pool.idleCount;
+  const waiting = pool.waitingCount;
+  const available = POOL_MAX - (total - idle);
+  if (available <= POOL_WARN_THRESHOLD) {
+    dbLogger.warn(
+      { total, idle, waiting, available, max: POOL_MAX },
+      `⚠️ DB pool near exhaustion: ${available} connections available (max=${POOL_MAX})`
+    );
+  }
 });
 
 // ─── Retry logic ────────────────────────────────────────────────────────────

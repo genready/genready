@@ -414,6 +414,37 @@ function calculateReadabilityMetrics(text: string) {
   };
 }
 
+// ── Issue #13: Hoisted to module scope to avoid re-allocation per word ────
+const SYLLABLE_SPECIAL_CASES: Record<string, number> = {
+  // Common one-syllable words that might be miscounted
+  'the': 1, 'be': 1, 'to': 1, 'of': 1, 'and': 1, 'in': 1, 'that': 1, 'have': 1,
+  'for': 1, 'with': 1, 'as': 1, 'you': 1, 'do': 1, 'at': 1, 'this': 1, 'but': 1,
+  'from': 1, 'they': 1, 'we': 1, 'say': 1, 'her': 1, 'she': 1, 'or': 1, 'an': 1,
+  'will': 1, 'my': 1, 'one': 1, 'all': 1, 'would': 1, 'there': 1, 'their': 1,
+  'are': 1, 'been': 1, 'has': 1, 'had': 1, 'were': 1, 'said': 1, 'each': 1,
+  'which': 1, 'them': 1, 'than': 1, 'some': 1, 'time': 1, 'these': 1,
+  // Two-syllable words
+  'being': 2, 'only': 2, 'very': 2, 'over': 2, 'about': 2, 'after': 2, 'many': 2,
+  'before': 2, 'any': 2, 'under': 2, 'never': 2, 'every': 2, 'even': 2,
+  'also': 2, 'people': 2, 'into': 2, 'year': 2, 'between': 2, 'because': 2,
+  'without': 2, 'against': 2, 'during': 2, 'always': 2, 'several': 2,
+  // Three-syllable words
+  'different': 3, 'another': 3, 'together': 3, 'important': 3, 'wonderful': 3,
+  'however': 3, 'created': 3, 'following': 3, 'company': 3, 'possible': 3,
+  'everything': 3, 'anything': 3, 'everyone': 3, 'becoming': 3,
+  // Three-syllable words often miscounted
+  'beautiful': 3, 'area': 3, 'idea': 3, 'realize': 3, 'create': 2,
+  'interesting': 4, 'family': 3, 'finally': 3,
+  // Four or more syllable words
+  'information': 4, 'technology': 4, 'algorithm': 4,
+  'America': 4, 'community': 4, 'especially': 4, 'immediate': 4,
+  'education': 4, 'necessary': 4, 'situation': 4, 'operation': 4,
+  'experience': 4, 'development': 4, 'environment': 4,
+  'understanding': 4, 'administration': 5, 'organization': 5,
+  'communication': 5, 'implementation': 5, 'documentation': 5,
+  'optimization': 5, 'recommendation': 5, 'responsibility': 6,
+};
+
 function countSyllables(word: string): number {
   if (!word || word.length === 0) return 0;
   
@@ -428,39 +459,8 @@ function countSyllables(word: string): number {
     return 1;
   }
   
-  // Special known words with irregular syllable counts
-  const specialCases: Record<string, number> = {
-    // Common one-syllable words that might be miscounted
-    'the': 1, 'be': 1, 'to': 1, 'of': 1, 'and': 1, 'in': 1, 'that': 1, 'have': 1,
-    'for': 1, 'with': 1, 'as': 1, 'you': 1, 'do': 1, 'at': 1, 'this': 1, 'but': 1,
-    'from': 1, 'they': 1, 'we': 1, 'say': 1, 'her': 1, 'she': 1, 'or': 1, 'an': 1,
-    'will': 1, 'my': 1, 'one': 1, 'all': 1, 'would': 1, 'there': 1, 'their': 1,
-    'are': 1, 'been': 1, 'has': 1, 'had': 1, 'were': 1, 'said': 1, 'each': 1,
-    'which': 1, 'them': 1, 'than': 1, 'some': 1, 'time': 1, 'these': 1,
-    // Two-syllable words
-    'being': 2, 'only': 2, 'very': 2, 'over': 2, 'about': 2, 'after': 2, 'many': 2,
-    'before': 2, 'any': 2, 'under': 2, 'never': 2, 'every': 2, 'even': 2,
-    'also': 2, 'people': 2, 'into': 2, 'year': 2, 'between': 2, 'because': 2,
-    'without': 2, 'against': 2, 'during': 2, 'always': 2, 'several': 2,
-    // Three-syllable words
-    'different': 3, 'another': 3, 'together': 3, 'important': 3, 'wonderful': 3,
-    'however': 3, 'created': 3, 'following': 3, 'company': 3, 'possible': 3,
-    'everything': 3, 'anything': 3, 'everyone': 3, 'becoming': 3,
-    // Three-syllable words often miscounted
-    'beautiful': 3, 'area': 3, 'idea': 3, 'realize': 3, 'create': 2,
-    'interesting': 4, 'family': 3, 'finally': 3,
-    // Four or more syllable words
-    'information': 4, 'technology': 4, 'algorithm': 4,
-    'America': 4, 'community': 4, 'especially': 4, 'immediate': 4,
-    'education': 4, 'necessary': 4, 'situation': 4, 'operation': 4,
-    'experience': 4, 'development': 4, 'environment': 4,
-    'understanding': 4, 'administration': 5, 'organization': 5,
-    'communication': 5, 'implementation': 5, 'documentation': 5,
-    'optimization': 5, 'recommendation': 5, 'responsibility': 6,
-  };
-  
-  if (specialCases[word]) {
-    return specialCases[word];
+  if (SYLLABLE_SPECIAL_CASES[word]) {
+    return SYLLABLE_SPECIAL_CASES[word];
   }
   
   // Count vowel runs (consecutive vowels count as one syllable)
@@ -529,25 +529,23 @@ function countSyllables(word: string): number {
   return Math.max(1, syllableCount);
 }
 
+// ── Issue #14: Hoisted to module scope to avoid re-allocation per call ────
+const PREDICATE_ADJECTIVES = new Set([
+  'interested', 'excited', 'bored', 'confused', 'surprised', 'amazed',
+  'pleased', 'disappointed', 'concerned', 'worried', 'tired', 'exhausted',
+  'annoyed', 'frustrated', 'satisfied', 'convinced', 'determined',
+  'frightened', 'terrified', 'embarrassed', 'overwhelmed', 'delighted',
+  'amused', 'relaxed', 'stressed', 'depressed', 'motivated', 'inspired',
+  'educated', 'experienced', 'complicated', 'dedicated', 'related',
+  'married', 'divorced', 'retired', 'dressed', 'undressed', 'located',
+  'situated', 'supposed', 'prepared', 'organized', 'finished', 'done',
+  'gone', 'lost', 'broken', 'closed', 'open', 'opened', 'crowded',
+  'known', 'born', 'grown', 'based', 'limited', 'required', 'involved',
+  'associated', 'committed', 'connected', 'engaged', 'focused',
+  'qualified', 'skilled', 'talented', 'blessed', 'cursed',
+]);
+
 function estimatePassiveVoice(text: string): number {
-  // Common predicate adjectives that look like passive voice but aren't.
-  // "was excited" is NOT passive; "was excited by the news" IS passive,
-  // but the simple heuristic can't reliably distinguish them, so we
-  // exclude the most common false positives entirely.
-  const predicateAdjectives = new Set([
-    'interested', 'excited', 'bored', 'confused', 'surprised', 'amazed',
-    'pleased', 'disappointed', 'concerned', 'worried', 'tired', 'exhausted',
-    'annoyed', 'frustrated', 'satisfied', 'convinced', 'determined',
-    'frightened', 'terrified', 'embarrassed', 'overwhelmed', 'delighted',
-    'amused', 'relaxed', 'stressed', 'depressed', 'motivated', 'inspired',
-    'educated', 'experienced', 'complicated', 'dedicated', 'related',
-    'married', 'divorced', 'retired', 'dressed', 'undressed', 'located',
-    'situated', 'supposed', 'prepared', 'organized', 'finished', 'done',
-    'gone', 'lost', 'broken', 'closed', 'open', 'opened', 'crowded',
-    'known', 'born', 'grown', 'based', 'limited', 'required', 'involved',
-    'associated', 'committed', 'connected', 'engaged', 'focused',
-    'qualified', 'skilled', 'talented', 'blessed', 'cursed',
-  ]);
 
   const passivePatterns = [
     /\b(is|are|was|were|being|been|be)\s+(\w+ed)\b/gi,        // simple past participle
@@ -581,7 +579,7 @@ function estimatePassiveVoice(text: string): number {
       let match;
       while ((match = pattern.exec(clause)) !== null) {
         const participle = match[match.length - 1]?.toLowerCase();
-        if (participle && !predicateAdjectives.has(participle)) {
+        if (participle && !PREDICATE_ADJECTIVES.has(participle)) {
           passiveMatchCount++;
         }
       }

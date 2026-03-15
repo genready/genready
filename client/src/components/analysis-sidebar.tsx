@@ -91,16 +91,14 @@ function getOverallScore(report: AnalysisReport): number | null {
 }
 
 function getScoreColor(score: number): string {
-  if (score >= 80) return "text-emerald-600 bg-emerald-50";
-  if (score >= 60) return "text-amber-600 bg-amber-50";
-  if (score >= 40) return "text-orange-600 bg-orange-50";
+  if (score >= 85) return "text-emerald-600 bg-emerald-50";
+  if (score >= 50) return "text-amber-600 bg-amber-50";
   return "text-red-600 bg-red-50";
 }
 
 function getScoreBorderColor(score: number): string {
-  if (score >= 80) return "border-l-emerald-500";
-  if (score >= 60) return "border-l-amber-500";
-  if (score >= 40) return "border-l-orange-500";
+  if (score >= 85) return "border-l-emerald-500";
+  if (score >= 50) return "border-l-amber-500";
   return "border-l-red-500";
 }
 

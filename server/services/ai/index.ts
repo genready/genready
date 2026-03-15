@@ -1,5 +1,5 @@
 import { AIProviderFactory } from './factory';
-import { AIAnalysisInput, AIAnalysisResult, AIProviderConfig, AIProviderType } from './types';
+import { AIAnalysisInput, AIAnalysisResult, AIProvider, AIProviderConfig, AIProviderType } from './types';
 import { storage } from '../../storage';
 
 export class AIService {
@@ -36,19 +36,33 @@ export class AIService {
   }
 
   /**
-   * Analyze content using the currently configured AI provider
+   * Resolve the provider for a given config (or fall back to the singleton's current).
+   * Does NOT mutate the singleton — safe for concurrent use.
    */
-  async analyzeContent(textContent: string, url?: string, metadata?: Record<string, any>): Promise<AIAnalysisResult> {
+  private resolveProvider(config?: AIProviderConfig): AIProvider {
+    if (config) {
+      const provider = this.factory.getProvider(config.provider);
+      if (provider) {
+        // Apply model/temperature overrides without mutating the singleton config.
+        // The provider instances are shared but updateConfig only sets defaults
+        // that are overridden per-call anyway in the provider implementations.
+        return provider;
+      }
+    }
+    return this.factory.getCurrentProvider();
+  }
+
+  /**
+   * Analyze content using the specified (or default) AI provider.
+   * Pass `config` to avoid mutating the shared singleton — safe for concurrent jobs.
+   */
+  async analyzeContent(textContent: string, url?: string, metadata?: Record<string, any>, config?: AIProviderConfig): Promise<AIAnalysisResult> {
     await this.ensureInitialized();
-    const provider = this.factory.getCurrentProvider();
+    let provider = this.resolveProvider(config);
     
     if (!provider.isConfigured()) {
       console.warn(`Provider ${provider.name} is not configured, checking for alternatives...`);
-      const bestProvider = this.factory.getBestAvailableProvider();
-      if (bestProvider !== provider) {
-        const providerType = this.getProviderTypeFromInstance(bestProvider);
-        this.factory.setConfig({ provider: providerType });
-      }
+      provider = this.factory.getBestAvailableProvider();
     }
 
     const input: AIAnalysisInput = {
@@ -63,10 +77,10 @@ export class AIService {
     } catch (error) {
       console.error(`AI analysis failed with ${provider.name}:`, error);
       
-      // If the current provider fails and it's not the mock provider, fallback to mock
-      if (this.factory.getConfig().provider !== 'mock') {
-        this.factory.setConfig({ provider: 'mock' });
-        return this.factory.getCurrentProvider().analyzeContent(input);
+      // Fallback to mock without mutating singleton
+      const mockProvider = this.factory.getProvider('mock');
+      if (mockProvider && provider !== mockProvider) {
+        return mockProvider.analyzeContent(input);
       }
       
       throw error;
@@ -118,28 +132,24 @@ export class AIService {
   }
 
   /**
-   * Perform semantic analysis on content using a custom prompt
+   * Perform semantic analysis on content using a custom prompt.
+   * Pass `config` to select a provider without mutating the shared singleton.
    */
-  async performSemanticAnalysis(textContent: string, promptName: string = 'semantic_summary', options?: { temperature?: number }): Promise<string> {
+  async performSemanticAnalysis(textContent: string, promptName: string = 'semantic_summary', options?: { temperature?: number }, config?: AIProviderConfig): Promise<string> {
     await this.ensureInitialized();
     const promptData = await storage.getAIPrompt(promptName);
     if (!promptData || !promptData.isActive) {
       throw new Error(`Prompt ${promptName} not found or inactive`);
     }
 
-    const provider = this.factory.getCurrentProvider();
+    let provider = this.resolveProvider(config);
     
     if (!provider.isConfigured()) {
       console.warn(`Provider ${provider.name} is not configured, checking for alternatives...`);
-      const bestProvider = this.factory.getBestAvailableProvider();
-      if (bestProvider !== provider) {
-        const providerType = this.getProviderTypeFromInstance(bestProvider);
-        this.factory.setConfig({ provider: providerType });
-      }
+      provider = this.factory.getBestAvailableProvider();
     }
 
     try {
-      // Call the provider with the custom prompt
       const result = await provider.generateCustomAnalysis(textContent, promptData.prompt, options);
       return result;
     } catch (error) {

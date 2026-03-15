@@ -45,7 +45,7 @@ const DEMO_VALUES = {
 
 export function AIReadinessPreview() {
   const getScoreColor = (value: number) => {
-    if (value >= 90) return "emerald";
+    if (value >= 85) return "emerald";
     if (value >= 50) return "amber";
     return "red";
   };

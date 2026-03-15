@@ -301,6 +301,7 @@ export const articles = pgTable("articles", {
   featuredImage: text("featured_image"), // URL or path to featured image
   metaTitle: text("meta_title"), // SEO meta title
   metaDescription: text("meta_description"), // SEO meta description
+  metricKey: varchar("metric_key", { length: 80 }), // Links a help article to a specific report metric
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`NOW()`)
@@ -308,6 +309,7 @@ export const articles = pgTable("articles", {
   index("idx_articles_category_status").on(table.category, table.status),
   index("idx_articles_published_at").on(table.publishedAt),
   index("idx_articles_author_id").on(table.authorId),
+  index("idx_articles_metric_key").on(table.metricKey),
 ]);
 
 export const insertArticleSchema = createInsertSchema(articles).omit({

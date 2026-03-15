@@ -1,5 +1,4 @@
 import { analysisReports, users, sessions, aiPrompts, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
-import { calculateDetailedContentScore, calculateTotalAIReadinessScore } from "@shared/scoring";
 import { db, pool } from "./db";
 import type { PoolClient } from "@neondatabase/serverless";
 import { eq, sql, desc, or, and, isNull, lt } from "drizzle-orm";
@@ -84,6 +83,7 @@ export interface IStorage {
   getArticles(params?: { category?: string; status?: string; limit?: number; offset?: number }): Promise<{ articles: Article[]; total: number }>;
   getArticle(id: string): Promise<Article | undefined>;
   getArticleBySlug(category: string, slug: string): Promise<Article | undefined>;
+  getArticleByMetricKey(metricKey: string): Promise<Article | undefined>;
   createArticle(article: InsertArticle): Promise<Article>;
   updateArticle(id: string, updates: UpdateArticle): Promise<Article>;
   deleteArticle(id: string): Promise<void>;
@@ -106,17 +106,18 @@ const ANALYSIS_REPORT_LIST_COLUMNS = `
 
 export class DatabaseStorage implements IStorage {
   // Execute a raw SQL callback with RLS user context set on a dedicated connection.
-  // The callback receives the pg PoolClient so that all queries run on the same connection
-  // and therefore see the session-level configuration variables.
+  // Combines BEGIN + set_config into a single round-trip, reducing from 4 to 2-3.
   private async withRlsContext<T>(
     userContext: UserContext,
     queryFn: (client: PoolClient) => Promise<T>
   ): Promise<T> {
     const client = await pool.connect();
     try {
-      await client.query('BEGIN');
-      await client.query('SELECT set_config($1, $2, false)', ['app.user_id', userContext.userId]);
-      await client.query('SELECT set_config($1, $2, false)', ['app.user_role', userContext.role]);
+      // Single round-trip: BEGIN + set both config vars
+      await client.query(
+        `BEGIN; SELECT set_config('app.user_id', $1, true), set_config('app.user_role', $2, true)`,
+        [userContext.userId, userContext.role]
+      );
       const result = await queryFn(client);
       await client.query('COMMIT');
       return result;
@@ -296,9 +297,15 @@ export class DatabaseStorage implements IStorage {
   async updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport> {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
+        // Convert camelCase keys to snake_case for SQL (Issue #12)
+        const camelToSnake = (s: string) => s.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
         const updateFields = Object.keys(updates).filter(key => key !== 'id');
-        const setClause = updateFields.map((field, index) => `${field} = $${index + 2}`).join(', ');
-        const values = [id, ...updateFields.map(field => (updates as any)[field])];
+        const setClause = updateFields.map((field, index) => `${camelToSnake(field)} = $${index + 2}`).join(', ');
+        const values = [id, ...updateFields.map(field => {
+          const val = (updates as any)[field];
+          // Serialize objects/arrays to JSON for jsonb columns
+          return val !== null && typeof val === 'object' && !(val instanceof Date) ? JSON.stringify(val) : val;
+        })];
         const query = `UPDATE analysis_reports SET ${setClause}, updated_at = NOW() WHERE id = $1 RETURNING *`;
         const result = await client.query(query, values);
         if (result.rows.length === 0) {
@@ -601,6 +608,14 @@ export class DatabaseStorage implements IStorage {
     return article || undefined;
   }
 
+  async getArticleByMetricKey(metricKey: string): Promise<Article | undefined> {
+    const [article] = await db
+      .select()
+      .from(articles)
+      .where(and(eq(articles.metricKey, metricKey), eq(articles.status, 'published')));
+    return article || undefined;
+  }
+
   async createArticle(article: InsertArticle): Promise<Article> {
     const [created] = await db
       .insert(articles)
@@ -695,51 +710,9 @@ export class DatabaseStorage implements IStorage {
       ))
       .orderBy(analysisReports.createdAt);
 
-    // Patch content_score from the deterministic scoring formula so the Score
-    // History chart always matches what the report page shows — including for
-    // older reports that stored content_score: 0 when LLM analysis was disabled.
-    const patched = (reports as unknown as AnalysisReport[]).map((r) => {
-      const scores = (r.finalScores as any) || {};
-
-      // Determine if this report needs any score backfill.
-      // Conditions:
-      //  - overall missing or 0 (old field was overall_score, or unified scoring wasn't applied)
-      //  - content_score missing or 0 (LLM was disabled when analyzed)
-      const needsOverall  = scores.overall == null || scores.overall === 0;
-      const needsContent  = scores.content_score == null || scores.content_score === 0;
-
-      // If scores look fully populated, also migrate legacy overall_score → overall
-      const hasLegacyOverall = scores.overall_score != null && scores.overall == null;
-
-      if (!needsOverall && !needsContent && !hasLegacyOverall) return r;
-
-      try {
-        const reportForScoring = {
-          url: r.url,
-          deterministicData: r.deterministicData,
-          aiPromptResults: r.aiPromptResults,
-          contentAuthor: r.contentAuthor,
-          contentPublishedDate: r.contentPublishedDate,
-          contentLastUpdatedDate: r.contentLastUpdatedDate,
-          llmData: r.llmData,
-        };
-        const patchedScores = { ...scores };
-        if (needsContent) {
-          patchedScores.content_score = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
-        }
-        if (needsOverall) {
-          patchedScores.overall = calculateTotalAIReadinessScore(reportForScoring);
-        }
-        if (hasLegacyOverall) {
-          patchedScores.overall = scores.overall_score;
-        }
-        return { ...r, finalScores: patchedScores };
-      } catch {
-        return r;
-      }
-    });
-
-    return patched;
+    // Scores are now computed at write-time and backfilled via scripts/backfill-scores.ts.
+    // No on-read recomputation needed.
+    return reports as unknown as AnalysisReport[];
   }
 
   async deleteOldSecurityLogs(olderThanDays = 90): Promise<number> {

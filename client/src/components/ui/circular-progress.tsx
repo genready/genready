@@ -84,13 +84,13 @@ export function CircularProgress({
   });
 
   const strokeColor = useTransform(springValue, (latest) => {
-    if (latest >= 90) return "#0cce6a";
+    if (latest >= 85) return "#0cce6a";
     if (latest >= 50) return "#ffa400";
     return "#ff4e43";
   });
 
   const getGradeColor = (score: number) => {
-    if (score >= 90) return { bg: "#0cce6a", text: "text-emerald-500" };
+    if (score >= 85) return { bg: "#0cce6a", text: "text-emerald-500" };
     if (score >= 50) return { bg: "#ffa400", text: "text-amber-500" };
     return { bg: "#ff4e43", text: "text-red-500" };
   };

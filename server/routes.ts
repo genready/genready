@@ -1331,6 +1331,30 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     }
   });
 
+  // Get a published help article by its metric key (for sidebar help panel)
+  app.get("/api/help/:metricKey", async (req, res) => {
+    try {
+      const { metricKey } = req.params;
+      const article = await storage.getArticleByMetricKey(metricKey);
+
+      if (!article) {
+        return res.status(404).json({ message: "Help article not found" });
+      }
+
+      // Return only what the sidebar needs — cache-friendly
+      res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+      res.json({
+        title: article.title,
+        slug: article.slug,
+        content: article.content,
+        excerpt: article.excerpt,
+      });
+    } catch (error) {
+      console.error("Error fetching help by metric key:", error);
+      res.status(500).json({ message: "Failed to fetch help article" });
+    }
+  });
+
   // ── Support ticket ────────────────────────────────────────────────────────
   app.post("/api/support", async (req, res) => {
     try {
