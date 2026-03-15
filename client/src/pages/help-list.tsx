@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { setPageSEO } from "@/lib/seo";
 import {
   Search, HelpCircle, ChevronRight, Globe, FileText,
-  Shield, Mail, BookOpen, Star
+  Shield, Mail, BookOpen, Star, Radar
 } from "lucide-react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
@@ -63,6 +63,26 @@ const TOPICS = [
     slugs: [
       'why-authorship-matters-for-ai-visibility',
       'content-freshness-and-ai-readiness',
+    ],
+  },
+  {
+    id: 'crawlability',
+    icon: Radar,
+    color: 'bg-orange-50 text-orange-600 border-orange-100',
+    iconBg: 'bg-orange-100',
+    title: 'Crawlability & Access',
+    description: 'How AI bots access your site — sitemaps, robots.txt, HTTPS, WAF, speed, and more',
+    slugs: [
+      'ai-content-visibility',
+      'xml-sitemap-crawlability',
+      'bot-access-rules',
+      'https-security',
+      'waf-bot-blocking',
+      'ttfb-response-time',
+      'ai-meta-directives',
+      'html-payload-size',
+      'paywall-detection',
+      'internal-links-crawlability',
     ],
   },
 ];
