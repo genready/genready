@@ -1,7 +1,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { CollapsibleMetric } from "@/components/ui/collapsible-metric";
-import { AlertTriangle, Code, Monitor, EyeOff } from "lucide-react";
+import { AlertTriangle, Code, Monitor, EyeOff, HelpCircle } from "lucide-react";
 import { useHelpPanel } from "@/components/ui/help-panel";
 
 // ── Interfaces ────────────────────────────────────────────────────────────
@@ -199,6 +199,20 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
   const linkScore = report.internalLinkScore ?? 3;
   const linkStatus: 'pass' | 'average' | 'fail' = linkScore >= 2 ? 'pass' : 'average';
 
+  // ── Help link helper ─────────────────────────────────────────────────────
+
+  function LearnMore({ metricKey }: { metricKey: string }) {
+    return (
+      <button
+        onClick={() => openHelp(metricKey)}
+        className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 mt-1"
+      >
+        <HelpCircle className="w-3 h-3" />
+        Learn more
+      </button>
+    );
+  }
+
   // ── Render ──────────────────────────────────────────────────────────────
 
   return (
@@ -249,7 +263,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
         {/* Metrics */}
         <div>
           {/* 1. AI Content Visibility */}
-          <CollapsibleMetric status={visibilityStatus} name="AI Content Visibility" onHelpClick={() => openHelp('crawl-ai-content-visibility')}>
+          <CollapsibleMetric status={visibilityStatus} name="AI Content Visibility">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{visibilityMessage}</p>
             {visibilityRecommendation && <Recommendation>{visibilityRecommendation}</Recommendation>}
@@ -350,10 +364,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
                 </ul>
               </>
             )}
+            <LearnMore metricKey="crawl-ai-content-visibility" />
           </CollapsibleMetric>
 
           {/* 2. XML Sitemap */}
-          <CollapsibleMetric status={toBadge(report.sitemapAnalysis.status)} name="XML Sitemap" onHelpClick={() => openHelp('crawl-xml-sitemap')}>
+          <CollapsibleMetric status={toBadge(report.sitemapAnalysis.status)} name="XML Sitemap">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{report.sitemapAnalysis.message}</p>
             {report.sitemapAnalysis.sitemapUrl && (
@@ -371,10 +386,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Submit your sitemap to Google Search Console</Tip>
               <Tip>Keep the sitemap updated when adding or removing pages</Tip>
             </ul>
+            <LearnMore metricKey="crawl-xml-sitemap" />
           </CollapsibleMetric>
 
           {/* 3. Bot Access Rules (robots.txt + llm.txt) */}
-          <CollapsibleMetric status={botAccessStatus} name="Bot Access Rules" onHelpClick={() => openHelp('crawl-bot-access-rules')}>
+          <CollapsibleMetric status={botAccessStatus} name="Bot Access Rules">
             <SectionLabel>robots.txt</SectionLabel>
             <p className="text-xs text-slate-600">{report.robotsAnalysis.message}</p>
             {report.robotsAnalysis.recommendation && <Recommendation>{report.robotsAnalysis.recommendation}</Recommendation>}
@@ -392,10 +408,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Consider adding an llms.txt file to guide AI agents</Tip>
               <Tip>Review blocked user agents regularly as new AI crawlers emerge</Tip>
             </ul>
+            <LearnMore metricKey="crawl-bot-access-rules" />
           </CollapsibleMetric>
 
           {/* 5. HTTPS Security */}
-          <CollapsibleMetric status={toBadge(report.httpsAnalysis.status)} name="HTTPS Security" onHelpClick={() => openHelp('crawl-https-security')}>
+          <CollapsibleMetric status={toBadge(report.httpsAnalysis.status)} name="HTTPS Security">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{report.httpsAnalysis.message}</p>
             {report.httpsAnalysis.recommendation && <Recommendation>{report.httpsAnalysis.recommendation}</Recommendation>}
@@ -405,10 +422,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Redirect all HTTP traffic to HTTPS</Tip>
               <Tip>Use HSTS headers to enforce secure connections</Tip>
             </ul>
+            <LearnMore metricKey="crawl-https-security" />
           </CollapsibleMetric>
 
           {/* 6. WAF / Bot Blocking */}
-          <CollapsibleMetric status={wafStatus} name="WAF / Bot Blocking" onHelpClick={() => openHelp('crawl-waf-bot-blocking')}>
+          <CollapsibleMetric status={wafStatus} name="WAF / Bot Blocking">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.wafAnalysis
@@ -429,10 +447,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Test your pages with different bot user-agent strings</Tip>
               <Tip>Monitor WAF logs for blocked legitimate crawlers</Tip>
             </ul>
+            <LearnMore metricKey="crawl-waf-bot-blocking" />
           </CollapsibleMetric>
 
           {/* 7. TTFB */}
-          <CollapsibleMetric status={ttfbStatus} name="Time to First Byte (TTFB)" onHelpClick={() => openHelp('crawl-ttfb')}>
+          <CollapsibleMetric status={ttfbStatus} name="Time to First Byte (TTFB)">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {ttfb && ttfb > 0
@@ -451,10 +470,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Optimize server-side rendering and database queries</Tip>
               <Tip>Enable HTTP/2 or HTTP/3 for faster connections</Tip>
             </ul>
+            <LearnMore metricKey="crawl-ttfb" />
           </CollapsibleMetric>
 
           {/* 8. AI Meta Directives */}
-          <CollapsibleMetric status={directivesStatus} name="AI Meta Directives" onHelpClick={() => openHelp('crawl-ai-meta-directives')}>
+          <CollapsibleMetric status={directivesStatus} name="AI Meta Directives">
             <SectionLabel>What we found</SectionLabel>
             {hasDirectives ? (
               <>
@@ -479,10 +499,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Remove noai/noimageai tags if you want AI systems to cite your content</Tip>
               <Tip>Use robots meta tags strategically — block only what you need to protect</Tip>
             </ul>
+            <LearnMore metricKey="crawl-ai-meta-directives" />
           </CollapsibleMetric>
 
           {/* 9. HTML Payload Size */}
-          <CollapsibleMetric status={htmlSizeStatus} name="HTML Payload Size" onHelpClick={() => openHelp('crawl-html-payload-size')}>
+          <CollapsibleMetric status={htmlSizeStatus} name="HTML Payload Size">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.htmlSizeAnalysis
@@ -504,10 +525,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Lazy-load non-critical content below the fold</Tip>
               <Tip>Reduce DOM complexity by simplifying nested layouts</Tip>
             </ul>
+            <LearnMore metricKey="crawl-html-payload-size" />
           </CollapsibleMetric>
 
           {/* 10. Paywall Detection */}
-          <CollapsibleMetric status={paywallStatus} name="Paywall Detection" onHelpClick={() => openHelp('crawl-paywall-detection')}>
+          <CollapsibleMetric status={paywallStatus} name="Paywall Detection">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.paywallDetection?.detected
@@ -526,10 +548,11 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Use structured data to indicate paywalled content (isAccessibleForFree)</Tip>
               <Tip>Consider a "first click free" or metered approach for AI crawlers</Tip>
             </ul>
+            <LearnMore metricKey="crawl-paywall-detection" />
           </CollapsibleMetric>
 
           {/* 11. Internal Links */}
-          <CollapsibleMetric status={linkStatus} name="Internal Links" onHelpClick={() => openHelp('crawl-internal-links')}>
+          <CollapsibleMetric status={linkStatus} name="Internal Links">
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {linkScore >= 2
@@ -542,6 +565,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
               <Tip>Use descriptive anchor text instead of "click here"</Tip>
               <Tip>Ensure important pages are reachable within 2-3 clicks from the homepage</Tip>
             </ul>
+            <LearnMore metricKey="crawl-internal-links" />
           </CollapsibleMetric>
         </div>
       </CardContent>
