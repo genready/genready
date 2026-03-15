@@ -818,6 +818,17 @@ async function processAnalysisJob(jobId: string) {
     const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
     const clientCrawlabilityScore = Math.round((finalDeterministicData.crawlability_analysis?.overallScore || 0) * 10) / 10;
 
+    // Wait for screenshot before marking complete (started in parallel earlier)
+    let finalScreenshotUrl: string | undefined;
+    try {
+      await screenshotPromise;
+      // Re-read the screenshot URL that was written by the promise handler
+      const freshReport = await storage.getAnalysisReport(jobId);
+      finalScreenshotUrl = freshReport?.screenshotUrl ?? undefined;
+    } catch {
+      // Screenshot is non-critical — proceed without it
+    }
+
     // Single combined write: all data + final scores + complete status
     await storage.updateAnalysisReport(jobId, {
       status: "complete", currentStage: null, deterministicData: finalDeterministicData,
@@ -826,6 +837,7 @@ async function processAnalysisJob(jobId: string) {
       contentLastUpdatedDate, readabilityStaticMarkdown,
       llmData, finalScores: { overall: clientOverallScore, content_score: clientContentScore, crawlability_score: clientCrawlabilityScore },
       aiPromptResults, contentHash,
+      ...(finalScreenshotUrl ? { screenshotUrl: finalScreenshotUrl } : {}),
     });
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
