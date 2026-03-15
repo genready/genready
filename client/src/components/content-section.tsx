@@ -232,9 +232,9 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     return (
       <button
         onClick={() => openHelp(metricName)}
-        className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 mt-1"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-3 py-1.5 mt-3 transition-colors"
       >
-        <HelpCircle className="w-3 h-3" />
+        <HelpCircle className="w-3.5 h-3.5" />
         Learn more
       </button>
     );
