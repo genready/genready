@@ -99,12 +99,4 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
 };
 
-// Map Content Intelligence card labels to metric help keys
-export const intelligenceMetricMap: Record<string, string> = {
-  'Entity Density': 'Entity-to-Token Ratio',
-  'Content Bloat': 'Fluff/Bloat Penalty',
-  'Outbound Citations': 'Outbound Citation Density',
-  'Last Updated': 'Metadata Freshness',
-  'Temporal References': 'Temporal Word Density',
-  'Vocabulary Diversity': 'Lexical Diversity (TTR)',
-};
+
