@@ -170,9 +170,10 @@ export class DatabaseStorage implements IStorage {
   ): Promise<T> {
     const client = await pool.connect();
     try {
-      // Single round-trip: BEGIN + set both config vars
+      // BEGIN transaction, then set RLS config vars
+      await client.query('BEGIN');
       await client.query(
-        `BEGIN; SELECT set_config('app.user_id', $1, true), set_config('app.user_role', $2, true)`,
+        `SELECT set_config('app.user_id', $1, true), set_config('app.user_role', $2, true)`,
         [userContext.userId, userContext.role],
       );
       const result = await queryFn(client);
