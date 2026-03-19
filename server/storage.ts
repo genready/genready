@@ -143,6 +143,8 @@ export interface IStorage {
   updateArticle(id: string, updates: UpdateArticle): Promise<Article>;
   deleteArticle(id: string): Promise<void>;
   generateUniqueSlug(baseSlug: string): Promise<string>;
+  getPopularArticles(category: string, limit?: number): Promise<Article[]>;
+  incrementArticleViewCount(category: string, slug: string): Promise<void>;
 
   // URL history — returns completed reports for a given URL, scoped to the user/session
   getReportsByUrl(url: string, userId?: string, sessionId?: string): Promise<AnalysisReport[]>;
@@ -700,6 +702,34 @@ export class DatabaseStorage implements IStorage {
     }
 
     return uniqueSlug;
+  }
+
+  async getPopularArticles(category: string, limit: number = 6): Promise<Article[]> {
+    return await db
+      .select()
+      .from(articles)
+      .where(
+        and(
+          eq(articles.category, category),
+          eq(articles.status, 'published'),
+          sql`${articles.viewCount} > 0`,
+        ),
+      )
+      .orderBy(desc(articles.viewCount))
+      .limit(limit);
+  }
+
+  async incrementArticleViewCount(category: string, slug: string): Promise<void> {
+    await db
+      .update(articles)
+      .set({ viewCount: sql`${articles.viewCount} + 1` })
+      .where(
+        and(
+          eq(articles.category, category),
+          eq(articles.slug, slug),
+          eq(articles.status, 'published'),
+        ),
+      );
   }
 
   async getReportsByUrl(

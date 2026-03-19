@@ -205,6 +205,10 @@ export default function Report() {
     );
   }
 
+  // After the early returns above, report is guaranteed to be defined
+  // (isTerminal is true and the !report guard already returned loading state)
+  if (!report) return null;
+
   const isComplete = (report as any).status === "complete";
   const isFailed = (report as any).status === "failed";
 

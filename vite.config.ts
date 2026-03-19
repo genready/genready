@@ -7,8 +7,8 @@ export default defineConfig({
   plugins: [
     react(),
     // Pre-compress assets at build time (gzip + brotli)
-    compression({ algorithm: "gzip", exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
-    compression({ algorithm: "brotliCompress", exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
+    compression({ algorithms: ["gzip"], exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
+    compression({ algorithms: ["brotliCompress"], exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
   ],
   resolve: {
     alias: {

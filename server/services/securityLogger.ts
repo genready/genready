@@ -1,6 +1,6 @@
 import { securityLogs, type SecurityLog, type InsertSecurityLog } from '@shared/schemas/security';
 import { db } from '../db';
-import { eq, desc, and, gte, or, inArray } from 'drizzle-orm';
+import { eq, desc, and, gte, or, inArray, sql } from 'drizzle-orm';
 import { securityLog as log } from '../utils/logger';
 
 export type SecurityEventType =

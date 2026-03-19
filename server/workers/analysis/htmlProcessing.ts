@@ -237,7 +237,7 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
   } catch (error) {
     workerLogger.warn({ err: error }, "Error removing CSS from HTML");
     // Return original HTML if processing fails
-    return html;
+    return typeof input === "string" ? input : "";
   }
 }
 

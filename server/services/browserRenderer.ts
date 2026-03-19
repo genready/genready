@@ -45,7 +45,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
-async function getBrowser(): Promise<any> {
+export async function getBrowser(): Promise<any> {
   if (browserInstance) {
     // Health check: verify the browser process is still alive
     try {

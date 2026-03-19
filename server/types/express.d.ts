@@ -1,0 +1,17 @@
+// Augment Express.User so that req.user matches the app's User type
+// This resolves type incompatibilities between ApiKeyAuthenticatedRequest and Express Request
+
+declare namespace Express {
+  interface User {
+    id: string;
+    name: string;
+    username: string | null;
+    password: string | null;
+    googleId: string | null;
+    email: string;
+    avatar: string | null;
+    role: string;
+    createdAt: Date;
+    updatedAt: Date;
+  }
+}
