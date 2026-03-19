@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
 import { User, LogOut, Shield, Menu, BookOpen, HelpCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { useUsage } from '@/hooks/use-usage';
 import { useState, useEffect } from 'react';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 import type { Article } from '@shared/schemas/articles';
@@ -31,6 +32,7 @@ export function Header({
   const [location] = useLocation();
   const { user, isAuthenticated, isAdmin, hasCmsAccess } = useAuth();
   const logout = useLogout();
+  const { data: usage } = useUsage();
   const [logoError, setLogoError] = useState(false);
 
   const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
@@ -124,6 +126,16 @@ export function Header({
                 </Link>
               )}
               <Link
+                href="/pricing"
+                className={`font-medium transition-colors ${
+                  location === '/pricing'
+                    ? 'text-blue-600'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Pricing
+              </Link>
+              <Link
                 href="/docs/api"
                 className={`font-medium transition-colors ${
                   location.startsWith('/docs/')
@@ -146,8 +158,20 @@ export function Header({
             </nav>
           </div>
 
-          {/* User Authentication */}
+          {/* Usage Indicator + User Authentication */}
           <div className="flex items-center space-x-6">
+            {usage && !usage.unlimited && (
+              <Link
+                href="/pricing"
+                className={`text-sm font-medium transition-colors ${
+                  usage.remaining === 0
+                    ? 'text-red-600 hover:text-red-700'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                {usage.remaining}/{usage.limit} free scans
+              </Link>
+            )}
             {isAuthenticated ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
