@@ -1,6 +1,6 @@
-import { ipBlocks, type IpBlock, type InsertIpBlock } from "@shared/schema";
-import { db } from "../db";
-import { eq, sql, and, or, gte, lte } from "drizzle-orm";
+import { ipBlocks, type IpBlock, type InsertIpBlock } from '@shared/schemas/security';
+import { db } from '../db';
+import { eq, sql, and, or, gte, lte } from 'drizzle-orm';
 
 interface ViolationRecord {
   timestamp: Date;
@@ -29,13 +29,13 @@ const DEFAULT_CONFIG: BlockingConfig = {
     low: parseInt(process.env.MAX_VIOLATIONS_LOW || '100'),
     medium: parseInt(process.env.MAX_VIOLATIONS_MEDIUM || '50'),
     high: parseInt(process.env.MAX_VIOLATIONS_HIGH || '20'),
-    critical: parseInt(process.env.MAX_VIOLATIONS_CRITICAL || '10')
+    critical: parseInt(process.env.MAX_VIOLATIONS_CRITICAL || '10'),
   },
   blockDuration: {
     temporary: parseInt(process.env.BLOCK_DURATION_TEMP || '24'), // hours
-    permanent: parseInt(process.env.BLOCK_DURATION_PERM || '720') // 30 days
+    permanent: parseInt(process.env.BLOCK_DURATION_PERM || '720'), // 30 days
   },
-  autoBlockThreshold: parseInt(process.env.AUTO_BLOCK_THRESHOLD || '1000')
+  autoBlockThreshold: parseInt(process.env.AUTO_BLOCK_THRESHOLD || '1000'),
 };
 
 export class IpBlockService {
@@ -75,7 +75,7 @@ export class IpBlockService {
       return {
         isBlocked: true,
         reason: ipBlock.blockedReason || 'IP has been blocked',
-        blockedUntil: ipBlock.blockedUntil ? new Date(ipBlock.blockedUntil) : undefined
+        blockedUntil: ipBlock.blockedUntil ? new Date(ipBlock.blockedUntil) : undefined,
       };
     } catch (error) {
       console.error('Error checking IP block status:', error);
@@ -86,17 +86,17 @@ export class IpBlockService {
 
   // Record a violation for an IP
   async recordViolation(
-    ipAddress: string, 
-    violationType: string, 
+    ipAddress: string,
+    violationType: string,
     severity: 'low' | 'medium' | 'high' | 'critical',
-    details?: any
+    details?: any,
   ): Promise<{ blocked: boolean; ipBlock: IpBlock }> {
     try {
       const violation: ViolationRecord = {
         timestamp: new Date(),
         type: violationType,
         severity,
-        details
+        details,
       };
 
       // Get or create IP record
@@ -118,61 +118,66 @@ export class IpBlockService {
             firstViolationAt: now,
             lastViolationAt: now,
             violationCount: 1,
-            severity: severity
+            severity: severity,
           })
           .returning();
-        
+
         ipBlock = newIpBlock;
       } else {
         // Update existing record
-        const violations = (typeof ipBlock.violations === 'string' 
-          ? JSON.parse(ipBlock.violations || '[]') 
-          : (ipBlock.violations as any) || []) as ViolationRecord[];
+        const violations = (
+          typeof ipBlock.violations === 'string'
+            ? JSON.parse(ipBlock.violations || '[]')
+            : (ipBlock.violations as any) || []
+        ) as ViolationRecord[];
         violations.push(violation);
-        
+
         // Keep only last 100 violations
         const recentViolations = violations.slice(-100);
-        
+
         const violationCount = (ipBlock.violationCount || 0) + 1;
-        
+
         // Calculate severity score
         const severityScore = this.calculateSeverityScore(recentViolations);
         const overallSeverity = this.determineOverallSeverity(severityScore);
-        
+
         // Check if should auto-block
         const shouldBlock = this.shouldAutoBlock(recentViolations, severityScore);
-        
+
         const updates: Partial<IpBlock> = {
           violations: JSON.stringify(recentViolations) as any,
           lastViolationAt: now,
           violationCount: violationCount,
           severity: overallSeverity,
-          updatedAt: now
+          updatedAt: now,
         };
-        
+
         if (shouldBlock && !ipBlock.isBlocked) {
-          const blockDuration = severity === 'critical' 
-            ? this.config.blockDuration.permanent 
-            : this.config.blockDuration.temporary;
-            
+          const blockDuration =
+            severity === 'critical'
+              ? this.config.blockDuration.permanent
+              : this.config.blockDuration.temporary;
+
           updates.isBlocked = true;
           updates.blockedAt = now;
-          updates.blockedUntil = blockDuration ? new Date(now.getTime() + blockDuration * 60 * 60 * 1000) : null;
+          updates.blockedUntil = blockDuration
+            ? new Date(now.getTime() + blockDuration * 60 * 60 * 1000)
+            : null;
           updates.blockedReason = `Auto-blocked: Too many ${severity} violations (${violationCount} total)`;
         }
-        
+
         const [updatedIpBlock] = await db
           .update(ipBlocks)
           .set(updates)
           .where(eq(ipBlocks.id, ipBlock.id))
           .returning();
-          
+
         ipBlock = updatedIpBlock;
       }
 
       return {
         blocked: ipBlock.isBlocked,
-        ipBlock
+        ipBlock,
       };
     } catch (error) {
       console.error('Error recording violation:', error);
@@ -186,23 +191,24 @@ export class IpBlockService {
       low: 10,
       medium: 25,
       high: 50,
-      critical: 100
+      critical: 100,
     };
 
     return violations.reduce((score, v) => {
       // Recent violations count more
-      const ageInHours = (new Date().getTime() - new Date(v.timestamp).getTime()) / (1000 * 60 * 60);
+      const ageInHours =
+        (new Date().getTime() - new Date(v.timestamp).getTime()) / (1000 * 60 * 60);
       const recencyMultiplier = ageInHours < 1 ? 2 : ageInHours < 24 ? 1.5 : 1;
-      
-      return score + (severityWeights[v.severity] * recencyMultiplier);
+
+      return score + severityWeights[v.severity] * recencyMultiplier;
     }, 0);
   }
 
   // Determine overall severity based on score - Higher thresholds to reduce false positives
   private determineOverallSeverity(score: number): 'low' | 'medium' | 'high' | 'critical' {
-    if (score >= 2000) return 'critical';  // Increased from 500
-    if (score >= 1000) return 'high';      // Increased from 200
-    if (score >= 500) return 'medium';     // Increased from 50
+    if (score >= 2000) return 'critical'; // Increased from 500
+    if (score >= 1000) return 'high'; // Increased from 200
+    if (score >= 500) return 'medium'; // Increased from 50
     return 'low';
   }
 
@@ -210,41 +216,41 @@ export class IpBlockService {
   private shouldAutoBlock(violations: ViolationRecord[], severityScore: number): boolean {
     // Count violations by severity in last 24 hours
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recentViolations = violations.filter(v => new Date(v.timestamp) > dayAgo);
-    
+    const recentViolations = violations.filter((v) => new Date(v.timestamp) > dayAgo);
+
     const counts = {
       low: 0,
       medium: 0,
       high: 0,
-      critical: 0
+      critical: 0,
     };
-    
-    recentViolations.forEach(v => {
+
+    recentViolations.forEach((v) => {
       counts[v.severity]++;
     });
-    
+
     // Check against max violations config
     if (counts.critical >= this.config.maxViolations.critical) return true;
     if (counts.high >= this.config.maxViolations.high) return true;
     if (counts.medium >= this.config.maxViolations.medium) return true;
     if (counts.low >= this.config.maxViolations.low) return true;
-    
+
     // Check overall severity score
     return severityScore >= this.config.autoBlockThreshold;
   }
 
   // Manually block an IP
   async blockIp(
-    ipAddress: string, 
-    reason: string, 
+    ipAddress: string,
+    reason: string,
     duration?: number, // hours, null for permanent
-    adminUserId?: string
+    adminUserId?: string,
   ): Promise<IpBlock> {
     try {
       const now = new Date();
       const blockedUntil = duration ? new Date(now.getTime() + duration * 60 * 60 * 1000) : null;
-      
-      let [ipBlock] = await db
+
+      const [ipBlock] = await db
         .select()
         .from(ipBlocks)
         .where(eq(ipBlocks.ipAddress, ipAddress))
@@ -260,11 +266,11 @@ export class IpBlockService {
             blockedUntil,
             blockedReason: reason,
             notes: adminUserId ? `Blocked by admin: ${adminUserId}` : ipBlock.notes,
-            updatedAt: now
+            updatedAt: now,
           })
           .where(eq(ipBlocks.id, ipBlock.id))
           .returning();
-          
+
         return updatedIpBlock;
       } else {
         // Create new blocked record
@@ -277,10 +283,10 @@ export class IpBlockService {
             blockedUntil,
             blockedReason: reason,
             notes: adminUserId ? `Blocked by admin: ${adminUserId}` : null,
-            severity: 'high'
+            severity: 'high',
           })
           .returning();
-          
+
         return newIpBlock;
       }
     } catch (error) {
@@ -300,7 +306,7 @@ export class IpBlockService {
           blockedUntil: null,
           blockedReason: null,
           notes: adminUserId ? `Unblocked by admin: ${adminUserId}` : null,
-          updatedAt: new Date()
+          updatedAt: new Date(),
         })
         .where(eq(ipBlocks.ipAddress, ipAddress));
     } catch (error) {
@@ -312,21 +318,18 @@ export class IpBlockService {
   // Get all blocked IPs
   async getBlockedIps(includeExpired: boolean = false): Promise<IpBlock[]> {
     try {
-      const query = db
-        .select()
-        .from(ipBlocks)
-        .where(eq(ipBlocks.isBlocked, true));
-      
+      const query = db.select().from(ipBlocks).where(eq(ipBlocks.isBlocked, true));
+
       const blockedIps = await query;
-      
+
       if (!includeExpired) {
         const now = new Date();
-        return blockedIps.filter(ip => {
+        return blockedIps.filter((ip) => {
           if (!ip.blockedUntil) return true; // Permanent block
           return new Date(ip.blockedUntil) > now;
         });
       }
-      
+
       return blockedIps;
     } catch (error) {
       console.error('Error getting blocked IPs:', error);
@@ -342,7 +345,7 @@ export class IpBlockService {
         .from(ipBlocks)
         .where(eq(ipBlocks.ipAddress, ipAddress))
         .limit(1);
-      
+
       return ipBlock || null;
     } catch (error) {
       console.error('Error getting IP details:', error);
@@ -354,32 +357,34 @@ export class IpBlockService {
   async cleanupOldViolations(daysToKeep: number = 30): Promise<number> {
     try {
       const cutoffDate = new Date(Date.now() - daysToKeep * 24 * 60 * 60 * 1000);
-      
+
       // Get all IP records
       const ipRecords = await db.select().from(ipBlocks);
-      
+
       let cleanedCount = 0;
-      
+
       for (const ipRecord of ipRecords) {
-        const violations = (typeof ipRecord.violations === 'string' 
-          ? JSON.parse(ipRecord.violations || '[]') 
-          : (ipRecord.violations as any) || []) as ViolationRecord[];
-        const recentViolations = violations.filter(v => new Date(v.timestamp) > cutoffDate);
-        
+        const violations = (
+          typeof ipRecord.violations === 'string'
+            ? JSON.parse(ipRecord.violations || '[]')
+            : (ipRecord.violations as any) || []
+        ) as ViolationRecord[];
+        const recentViolations = violations.filter((v) => new Date(v.timestamp) > cutoffDate);
+
         if (recentViolations.length < violations.length) {
           await db
             .update(ipBlocks)
             .set({
               violations: JSON.stringify(recentViolations) as any,
               violationCount: recentViolations.length,
-              updatedAt: new Date()
+              updatedAt: new Date(),
             })
             .where(eq(ipBlocks.id, ipRecord.id));
-          
+
           cleanedCount++;
         }
       }
-      
+
       return cleanedCount;
     } catch (error) {
       console.error('Error cleaning up violations:', error);
@@ -398,7 +403,7 @@ export class IpBlockService {
     try {
       const allRecords = await db.select().from(ipBlocks);
       const now = new Date();
-      
+
       const stats = {
         totalBlocked: 0,
         temporaryBlocks: 0,
@@ -408,11 +413,11 @@ export class IpBlockService {
           low: 0,
           medium: 0,
           high: 0,
-          critical: 0
-        }
+          critical: 0,
+        },
       };
-      
-      allRecords.forEach(record => {
+
+      allRecords.forEach((record) => {
         if (record.isBlocked) {
           if (record.blockedUntil && new Date(record.blockedUntil) > now) {
             stats.totalBlocked++;
@@ -422,19 +427,21 @@ export class IpBlockService {
             stats.permanentBlocks++;
           }
         }
-        
-        const violations = (typeof record.violations === 'string' 
-          ? JSON.parse(record.violations || '[]') 
-          : (record.violations as any) || []) as ViolationRecord[];
+
+        const violations = (
+          typeof record.violations === 'string'
+            ? JSON.parse(record.violations || '[]')
+            : (record.violations as any) || []
+        ) as ViolationRecord[];
         stats.totalViolations += violations.length;
-        
-        violations.forEach(v => {
+
+        violations.forEach((v) => {
           if (v.severity in stats.violationsBySeverity) {
             stats.violationsBySeverity[v.severity]++;
           }
         });
       });
-      
+
       return stats;
     } catch (error) {
       console.error('Error getting statistics:', error);
@@ -443,7 +450,7 @@ export class IpBlockService {
         temporaryBlocks: 0,
         permanentBlocks: 0,
         totalViolations: 0,
-        violationsBySeverity: { low: 0, medium: 0, high: 0, critical: 0 }
+        violationsBySeverity: { low: 0, medium: 0, high: 0, critical: 0 },
       };
     }
   }

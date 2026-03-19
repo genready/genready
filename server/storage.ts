@@ -1,9 +1,38 @@
-import { analysisReports, users, sessions, aiPrompts, passwordResetTokens, articles, type AnalysisReport, type InsertAnalysisReport, type User, type InsertUser, type RegisterUser, type Session, type InsertSession, type AIPrompt, type InsertAIPrompt, type AppSetting, type InsertAppSetting, type PasswordResetToken, type InsertPasswordResetToken, type Article, type InsertArticle, type UpdateArticle } from "@shared/schema";
-import { db, pool } from "./db";
-import type { PoolClient } from "@neondatabase/serverless";
-import { eq, sql, desc, or, and, isNull, lt } from "drizzle-orm";
-import { randomUUID } from "crypto";
-import { securityLogs } from "@shared/schema";
+import {
+  users,
+  sessions,
+  passwordResetTokens,
+  type User,
+  type InsertUser,
+  type RegisterUser,
+  type Session,
+  type InsertSession,
+  type PasswordResetToken,
+  type InsertPasswordResetToken,
+} from '@shared/schemas/auth';
+import {
+  analysisReports,
+  type AnalysisReport,
+  type InsertAnalysisReport,
+} from '@shared/schemas/reports';
+import {
+  aiPrompts,
+  type AIPrompt,
+  type InsertAIPrompt,
+  type AppSetting,
+  type InsertAppSetting,
+} from '@shared/schemas/settings';
+import {
+  articles,
+  type Article,
+  type InsertArticle,
+  type UpdateArticle,
+} from '@shared/schemas/articles';
+import { securityLogs } from '@shared/schemas/security';
+import { db, pool } from './db';
+import type { PoolClient } from '@neondatabase/serverless';
+import { eq, sql, desc, or, and, isNull, lt } from 'drizzle-orm';
+import { randomUUID } from 'crypto';
 
 // Helper function to convert snake_case keys to camelCase
 // This is needed because raw SQL queries return snake_case column names,
@@ -22,7 +51,7 @@ function convertRowToCamelCase<T>(row: Record<string, any>): T {
 }
 
 function convertRowsToCamelCase<T>(rows: Record<string, any>[]): T[] {
-  return rows.map(row => convertRowToCamelCase<T>(row));
+  return rows.map((row) => convertRowToCamelCase<T>(row));
 }
 
 // User context for RLS
@@ -49,14 +78,35 @@ export interface IStorage {
   deleteExpiredSessions(): Promise<void>;
 
   // Analysis report methods with user context for RLS
-  createAnalysisReport(report: InsertAnalysisReport, userContext?: UserContext): Promise<AnalysisReport>;
-  getAnalysisReportStatus(id: string, userContext?: UserContext): Promise<Pick<AnalysisReport, 'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'> | undefined>;
+  createAnalysisReport(
+    report: InsertAnalysisReport,
+    userContext?: UserContext,
+  ): Promise<AnalysisReport>;
+  getAnalysisReportStatus(
+    id: string,
+    userContext?: UserContext,
+  ): Promise<
+    | Pick<
+        AnalysisReport,
+        'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'
+      >
+    | undefined
+  >;
   getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined>;
-  updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport>;
+  updateAnalysisReport(
+    id: string,
+    updates: Partial<AnalysisReport>,
+    userContext?: UserContext,
+  ): Promise<AnalysisReport>;
   getRecentAnalysisReports(limit: number, userContext?: UserContext): Promise<AnalysisReport[]>;
-  
+
   // User/Session report methods for sidebar
-  getUserReports(params: { userId?: string; sessionId?: string; limit?: number; offset?: number }): Promise<{ reports: AnalysisReport[]; total: number }>;
+  getUserReports(params: {
+    userId?: string;
+    sessionId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ reports: AnalysisReport[]; total: number }>;
   deleteReport(id: string, params: { userId?: string; sessionId?: string }): Promise<boolean>;
   transferSessionReportsToUser(sessionId: string, userId: string): Promise<number>;
 
@@ -80,7 +130,12 @@ export interface IStorage {
   deleteExpiredPasswordResetTokens(): Promise<void>;
 
   // Article methods for CMS
-  getArticles(params?: { category?: string; status?: string; limit?: number; offset?: number }): Promise<{ articles: Article[]; total: number }>;
+  getArticles(params?: {
+    category?: string;
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ articles: Article[]; total: number }>;
   getArticle(id: string): Promise<Article | undefined>;
   getArticleBySlug(category: string, slug: string): Promise<Article | undefined>;
   getArticleByMetricKey(metricKey: string): Promise<Article | undefined>;
@@ -109,14 +164,14 @@ export class DatabaseStorage implements IStorage {
   // Combines BEGIN + set_config into a single round-trip, reducing from 4 to 2-3.
   private async withRlsContext<T>(
     userContext: UserContext,
-    queryFn: (client: PoolClient) => Promise<T>
+    queryFn: (client: PoolClient) => Promise<T>,
   ): Promise<T> {
     const client = await pool.connect();
     try {
       // Single round-trip: BEGIN + set both config vars
       await client.query(
         `BEGIN; SELECT set_config('app.user_id', $1, true), set_config('app.user_role', $2, true)`,
-        [userContext.userId, userContext.role]
+        [userContext.userId, userContext.role],
       );
       const result = await queryFn(client);
       await client.query('COMMIT');
@@ -131,42 +186,27 @@ export class DatabaseStorage implements IStorage {
 
   // User methods
   async getUser(id: string): Promise<User | undefined> {
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, id));
+    const [user] = await db.select().from(users).where(eq(users.id, id));
     return user || undefined;
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, email));
+    const [user] = await db.select().from(users).where(eq(users.email, email));
     return user || undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.username, username));
+    const [user] = await db.select().from(users).where(eq(users.username, username));
     return user || undefined;
   }
 
   async getUserByGoogleId(googleId: string): Promise<User | undefined> {
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.googleId, googleId));
+    const [user] = await db.select().from(users).where(eq(users.googleId, googleId));
     return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const [user] = await db
-      .insert(users)
-      .values(insertUser)
-      .returning();
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
   }
 
@@ -178,7 +218,7 @@ export class DatabaseStorage implements IStorage {
         password: userData.password,
         email: userData.email,
         name: userData.name,
-        role: userData.role || 'user'
+        role: userData.role || 'user',
       })
       .returning();
     return user;
@@ -204,57 +244,57 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getSession(token: string): Promise<Session | undefined> {
-    const [session] = await db
-      .select()
-      .from(sessions)
-      .where(eq(sessions.token, token));
+    const [session] = await db.select().from(sessions).where(eq(sessions.token, token));
     return session || undefined;
   }
 
   async deleteSession(token: string): Promise<void> {
-    await db
-      .delete(sessions)
-      .where(eq(sessions.token, token));
+    await db.delete(sessions).where(eq(sessions.token, token));
   }
 
   async deleteSessionsByUserId(userId: string): Promise<void> {
-    await db
-      .delete(sessions)
-      .where(eq(sessions.userId, userId));
+    await db.delete(sessions).where(eq(sessions.userId, userId));
   }
 
   async deleteExpiredSessions(): Promise<void> {
-    await db
-      .delete(sessions)
-      .where(sql`expires_at < NOW()`);
+    await db.delete(sessions).where(sql`expires_at < NOW()`);
   }
 
-  async createAnalysisReport(report: InsertAnalysisReport, userContext?: UserContext): Promise<AnalysisReport> {
+  async createAnalysisReport(
+    report: InsertAnalysisReport,
+    userContext?: UserContext,
+  ): Promise<AnalysisReport> {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
         const result = await client.query(
           `INSERT INTO analysis_reports (user_id, session_id, url, status)
            VALUES ($1, $2, $3, $4)
            RETURNING *`,
-          [report.userId ?? null, report.sessionId ?? null, report.url, 'processing']
+          [report.userId ?? null, report.sessionId ?? null, report.url, 'processing'],
         );
         return convertRowToCamelCase<AnalysisReport>(result.rows[0]);
       });
     }
 
-    const [created] = await db
-      .insert(analysisReports)
-      .values(report)
-      .returning();
+    const [created] = await db.insert(analysisReports).values(report).returning();
     return created;
   }
 
-  async getAnalysisReportStatus(id: string, userContext?: UserContext): Promise<Pick<AnalysisReport, 'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'> | undefined> {
+  async getAnalysisReportStatus(
+    id: string,
+    userContext?: UserContext,
+  ): Promise<
+    | Pick<
+        AnalysisReport,
+        'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'
+      >
+    | undefined
+  > {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
         const result = await client.query(
           'SELECT id, status, error_message, final_scores, url, current_stage, created_at, updated_at FROM analysis_reports WHERE id = $1',
-          [id]
+          [id],
         );
         return result.rows[0] ? convertRowToCamelCase(result.rows[0]) : undefined;
       });
@@ -276,36 +316,44 @@ export class DatabaseStorage implements IStorage {
     return report || undefined;
   }
 
-  async getAnalysisReport(id: string, userContext?: UserContext): Promise<AnalysisReport | undefined> {
+  async getAnalysisReport(
+    id: string,
+    userContext?: UserContext,
+  ): Promise<AnalysisReport | undefined> {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
-        const result = await client.query(
-          'SELECT * FROM analysis_reports WHERE id = $1',
-          [id]
-        );
+        const result = await client.query('SELECT * FROM analysis_reports WHERE id = $1', [id]);
         return result.rows[0] ? convertRowToCamelCase<AnalysisReport>(result.rows[0]) : undefined;
       });
     }
 
-    const [report] = await db
-      .select()
-      .from(analysisReports)
-      .where(eq(analysisReports.id, id));
+    const [report] = await db.select().from(analysisReports).where(eq(analysisReports.id, id));
     return report || undefined;
   }
 
-  async updateAnalysisReport(id: string, updates: Partial<AnalysisReport>, userContext?: UserContext): Promise<AnalysisReport> {
+  async updateAnalysisReport(
+    id: string,
+    updates: Partial<AnalysisReport>,
+    userContext?: UserContext,
+  ): Promise<AnalysisReport> {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
         // Convert camelCase keys to snake_case for SQL (Issue #12)
-        const camelToSnake = (s: string) => s.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
-        const updateFields = Object.keys(updates).filter(key => key !== 'id');
-        const setClause = updateFields.map((field, index) => `${camelToSnake(field)} = $${index + 2}`).join(', ');
-        const values = [id, ...updateFields.map(field => {
-          const val = (updates as any)[field];
-          // Serialize objects/arrays to JSON for jsonb columns
-          return val !== null && typeof val === 'object' && !(val instanceof Date) ? JSON.stringify(val) : val;
-        })];
+        const camelToSnake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+        const updateFields = Object.keys(updates).filter((key) => key !== 'id');
+        const setClause = updateFields
+          .map((field, index) => `${camelToSnake(field)} = $${index + 2}`)
+          .join(', ');
+        const values = [
+          id,
+          ...updateFields.map((field) => {
+            const val = (updates as any)[field];
+            // Serialize objects/arrays to JSON for jsonb columns
+            return val !== null && typeof val === 'object' && !(val instanceof Date)
+              ? JSON.stringify(val)
+              : val;
+          }),
+        ];
         const query = `UPDATE analysis_reports SET ${setClause}, updated_at = NOW() WHERE id = $1 RETURNING *`;
         const result = await client.query(query, values);
         if (result.rows.length === 0) {
@@ -331,13 +379,13 @@ export class DatabaseStorage implements IStorage {
            FROM analysis_reports
            ORDER BY created_at DESC
            LIMIT $1`,
-          [limit]
+          [limit],
         );
         return convertRowsToCamelCase<AnalysisReport>(result.rows);
       });
     }
 
-    return await db
+    return (await db
       .select({
         id: analysisReports.id,
         userId: analysisReports.userId,
@@ -355,12 +403,17 @@ export class DatabaseStorage implements IStorage {
       })
       .from(analysisReports)
       .orderBy(desc(analysisReports.createdAt))
-      .limit(limit) as unknown as AnalysisReport[];
+      .limit(limit)) as unknown as AnalysisReport[];
   }
 
-  async getUserReports(params: { userId?: string; sessionId?: string; limit?: number; offset?: number }): Promise<{ reports: AnalysisReport[]; total: number }> {
+  async getUserReports(params: {
+    userId?: string;
+    sessionId?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ reports: AnalysisReport[]; total: number }> {
     const { userId, sessionId, limit = 20, offset = 0 } = params;
-    
+
     if (!userId && !sessionId) {
       return { reports: [], total: 0 };
     }
@@ -371,7 +424,7 @@ export class DatabaseStorage implements IStorage {
       // For authenticated users, get reports by userId OR sessionId (to include old session reports)
       whereCondition = or(
         eq(analysisReports.userId, userId),
-        eq(analysisReports.sessionId, sessionId)
+        eq(analysisReports.sessionId, sessionId),
       );
     } else if (userId) {
       whereCondition = eq(analysisReports.userId, userId);
@@ -379,7 +432,7 @@ export class DatabaseStorage implements IStorage {
       // For unregistered users, only get reports with matching sessionId that don't have a userId
       whereCondition = and(
         eq(analysisReports.sessionId, sessionId),
-        isNull(analysisReports.userId)
+        isNull(analysisReports.userId),
       );
     }
 
@@ -416,9 +469,12 @@ export class DatabaseStorage implements IStorage {
     return { reports: reports as unknown as AnalysisReport[], total };
   }
 
-  async deleteReport(id: string, params: { userId?: string; sessionId?: string }): Promise<boolean> {
+  async deleteReport(
+    id: string,
+    params: { userId?: string; sessionId?: string },
+  ): Promise<boolean> {
     const { userId, sessionId } = params;
-    
+
     if (!userId && !sessionId) {
       return false;
     }
@@ -430,7 +486,7 @@ export class DatabaseStorage implements IStorage {
     } else if (sessionId) {
       ownerCondition = and(
         eq(analysisReports.sessionId, sessionId),
-        isNull(analysisReports.userId)
+        isNull(analysisReports.userId),
       );
     }
 
@@ -446,10 +502,7 @@ export class DatabaseStorage implements IStorage {
     const result = await db
       .update(analysisReports)
       .set({ userId, updatedAt: new Date() })
-      .where(and(
-        eq(analysisReports.sessionId, sessionId),
-        isNull(analysisReports.userId)
-      ))
+      .where(and(eq(analysisReports.sessionId, sessionId), isNull(analysisReports.userId)))
       .returning({ id: analysisReports.id });
 
     return result.length;
@@ -461,18 +514,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAIPrompt(name: string): Promise<AIPrompt | undefined> {
-    const [prompt] = await db
-      .select()
-      .from(aiPrompts)
-      .where(eq(aiPrompts.name, name));
+    const [prompt] = await db.select().from(aiPrompts).where(eq(aiPrompts.name, name));
     return prompt || undefined;
   }
 
   async createAIPrompt(prompt: InsertAIPrompt): Promise<AIPrompt> {
-    const [created] = await db
-      .insert(aiPrompts)
-      .values(prompt)
-      .returning();
+    const [created] = await db.insert(aiPrompts).values(prompt).returning();
     return created;
   }
 
@@ -489,9 +536,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteAIPrompt(id: string): Promise<void> {
-    await db
-      .delete(aiPrompts)
-      .where(eq(aiPrompts.id, id));
+    await db.delete(aiPrompts).where(eq(aiPrompts.id, id));
   }
 
   // App Settings methods — in-memory only (app_settings table dropped; config from .env)
@@ -512,7 +557,7 @@ export class DatabaseStorage implements IStorage {
       id: setting.id,
       value: setting.value,
       description: setting.description ?? existing?.description ?? null,
-      updatedAt: now
+      updatedAt: now,
     };
     this._appSettings.set(setting.id, updated);
     return updated;
@@ -520,10 +565,7 @@ export class DatabaseStorage implements IStorage {
 
   // Password Reset methods
   async createPasswordResetToken(tokenData: InsertPasswordResetToken): Promise<PasswordResetToken> {
-    const [token] = await db
-      .insert(passwordResetTokens)
-      .values(tokenData)
-      .returning();
+    const [token] = await db.insert(passwordResetTokens).values(tokenData).returning();
     return token;
   }
 
@@ -546,22 +588,22 @@ export class DatabaseStorage implements IStorage {
     await db
       .update(passwordResetTokens)
       .set({ used: true })
-      .where(and(
-        eq(passwordResetTokens.userId, userId),
-        eq(passwordResetTokens.used, false)
-      ));
+      .where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.used, false)));
   }
 
   async deleteExpiredPasswordResetTokens(): Promise<void> {
-    await db
-      .delete(passwordResetTokens)
-      .where(sql`${passwordResetTokens.expiresAt} < NOW()`);
+    await db.delete(passwordResetTokens).where(sql`${passwordResetTokens.expiresAt} < NOW()`);
   }
 
   // Article methods for CMS
-  async getArticles(params?: { category?: string; status?: string; limit?: number; offset?: number }): Promise<{ articles: Article[]; total: number }> {
+  async getArticles(params?: {
+    category?: string;
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ articles: Article[]; total: number }> {
     const { category, status, limit = 20, offset = 0 } = params || {};
-    
+
     // Build where conditions
     const conditions = [];
     if (category) {
@@ -570,16 +612,16 @@ export class DatabaseStorage implements IStorage {
     if (status) {
       conditions.push(eq(articles.status, status));
     }
-    
+
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-    
+
     // Get total count
     const countResult = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(articles)
       .where(whereClause);
     const total = countResult[0]?.count || 0;
-    
+
     // Get paginated articles
     const articleList = await db
       .select()
@@ -588,15 +630,12 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(articles.createdAt))
       .limit(limit)
       .offset(offset);
-    
+
     return { articles: articleList, total };
   }
 
   async getArticle(id: string): Promise<Article | undefined> {
-    const [article] = await db
-      .select()
-      .from(articles)
-      .where(eq(articles.id, id));
+    const [article] = await db.select().from(articles).where(eq(articles.id, id));
     return article || undefined;
   }
 
@@ -617,10 +656,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createArticle(article: InsertArticle): Promise<Article> {
-    const [created] = await db
-      .insert(articles)
-      .values(article)
-      .returning();
+    const [created] = await db.insert(articles).values(article).returning();
     return created;
   }
 
@@ -634,41 +670,43 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteArticle(id: string): Promise<void> {
-    await db
-      .delete(articles)
-      .where(eq(articles.id, id));
+    await db.delete(articles).where(eq(articles.id, id));
   }
 
   async generateUniqueSlug(baseSlug: string): Promise<string> {
     // Normalize the slug
-    let slug = baseSlug
+    const slug = baseSlug
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
-    
+
     // Check if slug exists
     const existing = await db
       .select({ slug: articles.slug })
       .from(articles)
       .where(sql`${articles.slug} LIKE ${slug + '%'}`);
-    
+
     if (existing.length === 0) {
       return slug;
     }
-    
+
     // Find a unique suffix
-    const existingSlugs = new Set(existing.map(a => a.slug));
+    const existingSlugs = new Set(existing.map((a) => a.slug));
     let counter = 1;
     let uniqueSlug = slug;
     while (existingSlugs.has(uniqueSlug)) {
       uniqueSlug = `${slug}-${counter}`;
       counter++;
     }
-    
+
     return uniqueSlug;
   }
 
-  async getReportsByUrl(url: string, userId?: string, sessionId?: string): Promise<AnalysisReport[]> {
+  async getReportsByUrl(
+    url: string,
+    userId?: string,
+    sessionId?: string,
+  ): Promise<AnalysisReport[]> {
     if (!userId && !sessionId) {
       return [];
     }
@@ -679,7 +717,7 @@ export class DatabaseStorage implements IStorage {
     } else {
       ownerCondition = and(
         eq(analysisReports.sessionId, sessionId!),
-        isNull(analysisReports.userId)
+        isNull(analysisReports.userId),
       );
     }
 
@@ -703,11 +741,9 @@ export class DatabaseStorage implements IStorage {
         updatedAt: analysisReports.updatedAt,
       })
       .from(analysisReports)
-      .where(and(
-        eq(analysisReports.url, url),
-        eq(analysisReports.status, 'complete'),
-        ownerCondition
-      ))
+      .where(
+        and(eq(analysisReports.url, url), eq(analysisReports.status, 'complete'), ownerCondition),
+      )
       .orderBy(analysisReports.createdAt);
 
     // Scores are now computed at write-time and backfilled via scripts/backfill-scores.ts.

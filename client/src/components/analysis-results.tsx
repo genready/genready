@@ -1,5 +1,5 @@
-import type { AnalysisReport } from "@shared/schema";
-import { CrawlabilityAnalysis } from "./crawlability-analysis";
+import type { AnalysisReport } from '@shared/schemas/reports';
+import { CrawlabilityAnalysis } from './crawlability-analysis';
 
 interface AnalysisResultsProps {
   report: AnalysisReport;
@@ -14,8 +14,8 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
         <div className="space-y-8">
           {/* Crawlability Analysis */}
           {deterministicData?.crawlability_analysis && (
-            <CrawlabilityAnalysis 
-              data={deterministicData.crawlability_analysis} 
+            <CrawlabilityAnalysis
+              data={deterministicData.crawlability_analysis}
               pageType={deterministicData?.enhanced_schema_analysis?.likelyPageType}
               jsVisibilityGap={deterministicData?.jsVisibilityGap ?? null}
             />

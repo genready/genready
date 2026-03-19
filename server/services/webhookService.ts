@@ -1,0 +1,603 @@
+import { randomBytes, createHmac } from 'crypto';
+import { db } from '../db';
+import { apiWebhooks, webhookDeliveries } from '@shared/schemas/webhooks';
+import { eq, and, desc, sql } from 'drizzle-orm';
+import { validateURL } from '../utils/urlSecurity';
+import { workerLogger } from '../utils/logger';
+import { encryptSecret, decryptSecret } from '../lib/crypto';
+
+// ── Webhook Registration ────────────────────────────────────────────────────
+
+export async function createWebhook(
+  apiKeyId: string,
+  userId: string,
+  url: string,
+  events: string[] = ['report.completed'],
+): Promise<{ webhook: typeof apiWebhooks.$inferSelect; secret: string }> {
+  // Validate HTTPS-only
+  if (!url.startsWith('https://')) {
+    throw new Error('Webhook URL must use HTTPS');
+  }
+
+  // Validate URL safety (no private IPs, etc.)
+  const urlValidation = await validateURL(url);
+  if (!urlValidation.isValid) {
+    throw new Error(urlValidation.error || 'Invalid webhook URL');
+  }
+
+  // Check for existing webhook on this API key
+  const existing = await db
+    .select()
+    .from(apiWebhooks)
+    .where(eq(apiWebhooks.apiKeyId, apiKeyId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    throw new Error('A webhook already exists for this API key. Delete it first or update it.');
+  }
+
+  // Generate HMAC secret (32 random hex bytes = 64 hex chars)
+  const secret = randomBytes(32).toString('hex');
+  const encryptedSecret = encryptSecret(secret);
+
+  const [webhook] = await db
+    .insert(apiWebhooks)
+    .values({
+      apiKeyId,
+      userId,
+      url,
+      secret: encryptedSecret,
+      events,
+    })
+    .returning();
+
+  // Return plaintext secret to show the user once; DB stores encrypted form
+  return { webhook, secret };
+}
+
+export async function updateWebhook(
+  webhookId: string,
+  userId: string,
+  updates: { url?: string; events?: string[]; active?: boolean },
+): Promise<typeof apiWebhooks.$inferSelect> {
+  if (updates.url) {
+    if (!updates.url.startsWith('https://')) {
+      throw new Error('Webhook URL must use HTTPS');
+    }
+    const urlValidation = await validateURL(updates.url);
+    if (!urlValidation.isValid) {
+      throw new Error(urlValidation.error || 'Invalid webhook URL');
+    }
+  }
+
+  const setValues: Record<string, any> = { updatedAt: new Date() };
+  if (updates.url !== undefined) setValues.url = updates.url;
+  if (updates.events !== undefined) setValues.events = updates.events;
+  if (updates.active !== undefined) {
+    setValues.active = updates.active;
+    // Reset failCount when re-activating
+    if (updates.active) setValues.failCount = 0;
+  }
+
+  const [updated] = await db
+    .update(apiWebhooks)
+    .set(setValues)
+    .where(and(eq(apiWebhooks.id, webhookId), eq(apiWebhooks.userId, userId)))
+    .returning();
+
+  if (!updated) {
+    throw new Error('Webhook not found');
+  }
+
+  return updated;
+}
+
+export async function deleteWebhook(webhookId: string, userId: string): Promise<boolean> {
+  const result = await db
+    .delete(apiWebhooks)
+    .where(and(eq(apiWebhooks.id, webhookId), eq(apiWebhooks.userId, userId)))
+    .returning({ id: apiWebhooks.id });
+
+  return result.length > 0;
+}
+
+export async function getWebhook(
+  apiKeyId: string,
+): Promise<typeof apiWebhooks.$inferSelect | null> {
+  const [webhook] = await db
+    .select()
+    .from(apiWebhooks)
+    .where(eq(apiWebhooks.apiKeyId, apiKeyId))
+    .limit(1);
+
+  return webhook || null;
+}
+
+export async function getWebhookById(
+  webhookId: string,
+): Promise<typeof apiWebhooks.$inferSelect | null> {
+  const [webhook] = await db
+    .select()
+    .from(apiWebhooks)
+    .where(eq(apiWebhooks.id, webhookId))
+    .limit(1);
+
+  return webhook || null;
+}
+
+export async function listWebhooks(userId: string): Promise<(typeof apiWebhooks.$inferSelect)[]> {
+  return db
+    .select()
+    .from(apiWebhooks)
+    .where(eq(apiWebhooks.userId, userId))
+    .orderBy(apiWebhooks.createdAt);
+}
+
+// ── Webhook Delivery ────────────────────────────────────────────────────────
+
+// Backoff schedule for retries: 30s, 2min, 10min
+const RETRY_BACKOFFS_MS = [30_000, 120_000, 600_000];
+const MAX_RETRIES = RETRY_BACKOFFS_MS.length;
+const MAX_FAIL_COUNT = 10; // auto-deactivate after this many consecutive failures
+
+/**
+ * Attempt a single HTTP delivery to the webhook endpoint.
+ * Returns result without any retry scheduling — caller decides what to do.
+ */
+async function attemptDelivery(
+  webhook: typeof apiWebhooks.$inferSelect,
+  event: string,
+  payload: Record<string, any>,
+  attempt: number,
+): Promise<{ statusCode: number | null; responseBody: string | null; durationMs: number }> {
+  const payloadJson = JSON.stringify(payload);
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+
+  const plaintextSecret = decryptSecret(webhook.secret);
+  const signedPayload = `${timestamp}.${payloadJson}`;
+  const signature = createHmac('sha256', plaintextSecret).update(signedPayload).digest('hex');
+
+  const deliveryId = `whd_${Date.now()}_${attempt}`;
+  const startTime = Date.now();
+  let statusCode: number | null = null;
+  let responseBody: string | null = null;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    const response = await fetch(webhook.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-GenReady-Signature': `sha256=${signature}`,
+        'X-GenReady-Event': event,
+        'X-GenReady-Delivery': deliveryId,
+        'X-GenReady-Timestamp': timestamp,
+        'User-Agent': 'GenReady-Webhook/1.0',
+      },
+      body: payloadJson,
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+    statusCode = response.status;
+
+    try {
+      const body = await response.text();
+      responseBody = body.slice(0, 1000);
+    } catch {
+      // response body read failed — not critical
+    }
+  } catch (err) {
+    responseBody = err instanceof Error ? err.message.slice(0, 1000) : 'Unknown error';
+  }
+
+  return { statusCode, responseBody, durationMs: Date.now() - startTime };
+}
+
+export async function deliverWebhook(
+  webhookId: string,
+  event: string,
+  payload: Record<string, any>,
+): Promise<void> {
+  const webhook = await getWebhookById(webhookId);
+  if (!webhook || !webhook.active) return;
+
+  // Check if auto-deactivation needed
+  if (webhook.failCount >= MAX_FAIL_COUNT) {
+    workerLogger.warn(
+      `Webhook ${webhookId} auto-deactivated after ${webhook.failCount} consecutive failures`,
+    );
+    await db
+      .update(apiWebhooks)
+      .set({ active: false, updatedAt: new Date() })
+      .where(eq(apiWebhooks.id, webhookId));
+    return;
+  }
+
+  // Immediate first attempt
+  const { statusCode, responseBody, durationMs } = await attemptDelivery(
+    webhook,
+    event,
+    payload,
+    1,
+  );
+  const isSuccess = statusCode !== null && statusCode >= 200 && statusCode < 300;
+
+  // Log delivery attempt
+  const [deliveryRow] = await db
+    .insert(webhookDeliveries)
+    .values({
+      webhookId,
+      event,
+      reportId: payload.reportId || null,
+      payload: payload as any,
+      statusCode,
+      responseBody,
+      attempt: 1,
+      durationMs,
+      deliveryStatus: isSuccess ? 'delivered' : 'pending',
+      retryCount: 0,
+      nextRetryAt: isSuccess ? null : new Date(Date.now() + RETRY_BACKOFFS_MS[0]),
+    })
+    .returning({ id: webhookDeliveries.id })
+    .catch((err) => {
+      workerLogger.error({ err }, 'Failed to log webhook delivery');
+      return [];
+    });
+
+  if (isSuccess) {
+    // Reset fail count, update last delivery info
+    await db
+      .update(apiWebhooks)
+      .set({
+        failCount: 0,
+        lastDeliveryAt: new Date(),
+        lastDeliveryStatus: statusCode,
+        updatedAt: new Date(),
+      })
+      .where(eq(apiWebhooks.id, webhookId));
+  } else {
+    // Increment fail count — retry will be picked up by the processor
+    await db
+      .update(apiWebhooks)
+      .set({
+        failCount: sql`${apiWebhooks.failCount} + 1`,
+        lastDeliveryAt: new Date(),
+        lastDeliveryStatus: statusCode,
+        updatedAt: new Date(),
+      })
+      .where(eq(apiWebhooks.id, webhookId));
+
+    if (deliveryRow) {
+      workerLogger.info(
+        `Webhook ${webhookId} delivery failed, queued for retry (delivery #${deliveryRow.id})`,
+      );
+    }
+  }
+}
+
+// ── DB-Backed Retry Processor ───────────────────────────────────────────────
+
+let retryInterval: ReturnType<typeof setInterval> | null = null;
+
+async function processRetryQueue(): Promise<void> {
+  try {
+    // Fetch up to 10 deliveries due for retry
+    const due = await db
+      .select()
+      .from(webhookDeliveries)
+      .where(
+        and(
+          eq(webhookDeliveries.deliveryStatus, 'pending'),
+          sql`${webhookDeliveries.nextRetryAt} <= NOW()`,
+        ),
+      )
+      .limit(10);
+
+    for (const delivery of due) {
+      try {
+        const webhook = await getWebhookById(delivery.webhookId);
+        if (!webhook || !webhook.active) {
+          // Webhook gone or disabled — mark as failed
+          await db
+            .update(webhookDeliveries)
+            .set({ deliveryStatus: 'failed', nextRetryAt: null })
+            .where(eq(webhookDeliveries.id, delivery.id));
+          continue;
+        }
+
+        const attemptNum = delivery.retryCount + 2; // retryCount 0 = 2nd attempt, etc.
+        const { statusCode, responseBody, durationMs } = await attemptDelivery(
+          webhook,
+          delivery.event,
+          delivery.payload as Record<string, any>,
+          attemptNum,
+        );
+
+        const isSuccess = statusCode !== null && statusCode >= 200 && statusCode < 300;
+        const newRetryCount = delivery.retryCount + 1;
+
+        if (isSuccess) {
+          await db
+            .update(webhookDeliveries)
+            .set({
+              deliveryStatus: 'delivered',
+              statusCode,
+              responseBody,
+              durationMs,
+              attempt: attemptNum,
+              nextRetryAt: null,
+              retryCount: newRetryCount,
+            })
+            .where(eq(webhookDeliveries.id, delivery.id));
+
+          await db
+            .update(apiWebhooks)
+            .set({
+              failCount: 0,
+              lastDeliveryAt: new Date(),
+              lastDeliveryStatus: statusCode,
+              updatedAt: new Date(),
+            })
+            .where(eq(apiWebhooks.id, delivery.webhookId));
+        } else if (newRetryCount >= MAX_RETRIES) {
+          // Exhausted all retries
+          await db
+            .update(webhookDeliveries)
+            .set({
+              deliveryStatus: 'exhausted',
+              statusCode,
+              responseBody,
+              durationMs,
+              attempt: attemptNum,
+              nextRetryAt: null,
+              retryCount: newRetryCount,
+            })
+            .where(eq(webhookDeliveries.id, delivery.id));
+
+          await db
+            .update(apiWebhooks)
+            .set({
+              failCount: sql`${apiWebhooks.failCount} + 1`,
+              lastDeliveryAt: new Date(),
+              lastDeliveryStatus: statusCode,
+              updatedAt: new Date(),
+            })
+            .where(eq(apiWebhooks.id, delivery.webhookId));
+
+          workerLogger.warn(
+            `Webhook delivery #${delivery.id} exhausted after ${newRetryCount} retries`,
+          );
+        } else {
+          // Schedule next retry with backoff
+          const nextBackoff =
+            RETRY_BACKOFFS_MS[newRetryCount] ?? RETRY_BACKOFFS_MS[RETRY_BACKOFFS_MS.length - 1];
+          await db
+            .update(webhookDeliveries)
+            .set({
+              statusCode,
+              responseBody,
+              durationMs,
+              attempt: attemptNum,
+              nextRetryAt: new Date(Date.now() + nextBackoff),
+              retryCount: newRetryCount,
+            })
+            .where(eq(webhookDeliveries.id, delivery.id));
+
+          await db
+            .update(apiWebhooks)
+            .set({
+              failCount: sql`${apiWebhooks.failCount} + 1`,
+              lastDeliveryAt: new Date(),
+              lastDeliveryStatus: statusCode,
+              updatedAt: new Date(),
+            })
+            .where(eq(apiWebhooks.id, delivery.webhookId));
+        }
+      } catch (err) {
+        workerLogger.error({ err, deliveryId: delivery.id }, 'Error processing webhook retry');
+      }
+    }
+  } catch (err) {
+    workerLogger.error({ err }, 'Error in webhook retry processor');
+  }
+}
+
+/**
+ * Start the DB-backed webhook retry processor.
+ * Polls every 30 seconds for pending retries.
+ */
+export function startRetryProcessor(): void {
+  if (retryInterval) return; // already running
+  retryInterval = setInterval(processRetryQueue, 30_000);
+  retryInterval.unref(); // don't keep the process alive just for retries
+  workerLogger.info('Webhook retry processor started (30s interval)');
+}
+
+/**
+ * Stop the retry processor (for graceful shutdown).
+ */
+export function stopRetryProcessor(): void {
+  if (retryInterval) {
+    clearInterval(retryInterval);
+    retryInterval = null;
+    workerLogger.info('Webhook retry processor stopped');
+  }
+}
+
+/**
+ * Trigger webhook delivery for a completed report (fire-and-forget).
+ * Called from the analysis worker after a report completes.
+ */
+export async function triggerReportCompletedWebhook(
+  apiKeyId: string,
+  reportId: string,
+  url: string,
+  scope: string,
+  scores: { overall?: number; content_score?: number; crawlability_score?: number },
+): Promise<void> {
+  try {
+    const webhook = await getWebhook(apiKeyId);
+    if (!webhook || !webhook.active) return;
+
+    // Check if this webhook subscribes to report.completed
+    if (!webhook.events.includes('report.completed')) return;
+
+    const payload = {
+      event: 'report.completed',
+      reportId,
+      url,
+      scope,
+      scores: {
+        overall: scores.overall ?? null,
+        content: scores.content_score ?? null,
+        crawlability: scores.crawlability_score ?? null,
+      },
+      reportUrl: `https://genready.ai/api/v1/reports/${reportId}`,
+      timestamp: new Date().toISOString(),
+    };
+
+    // Fire and forget — don't await
+    deliverWebhook(webhook.id, 'report.completed', payload).catch((err) => {
+      workerLogger.error({ err }, `Failed to deliver webhook for report ${reportId}`);
+    });
+  } catch (err) {
+    workerLogger.error({ err }, `Failed to trigger webhook for report ${reportId}`);
+  }
+}
+
+/**
+ * Send a test delivery to verify the webhook endpoint.
+ */
+export async function sendTestWebhook(
+  webhookId: string,
+  userId: string,
+): Promise<{
+  success: boolean;
+  statusCode: number | null;
+  durationMs: number;
+  responseBody: string | null;
+}> {
+  const webhook = await getWebhookById(webhookId);
+  if (!webhook || webhook.userId !== userId) {
+    throw new Error('Webhook not found');
+  }
+
+  const payload = {
+    event: 'test',
+    reportId: '00000000-0000-0000-0000-000000000000',
+    url: 'https://example.com',
+    scope: 'full',
+    scores: {
+      overall: 78,
+      content: 71,
+      crawlability: 85,
+    },
+    reportUrl: 'https://genready.ai/api/v1/reports/00000000-0000-0000-0000-000000000000',
+    timestamp: new Date().toISOString(),
+    test: true,
+  };
+
+  const payloadJson = JSON.stringify(payload);
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+
+  // Decrypt secret from DB before computing HMAC
+  const plaintextSecret = decryptSecret(webhook.secret);
+
+  // HMAC-SHA256 signature (includes timestamp to prevent replay attacks)
+  const signedPayload = `${timestamp}.${payloadJson}`;
+  const signature = createHmac('sha256', plaintextSecret).update(signedPayload).digest('hex');
+
+  const deliveryId = `whd_test_${Date.now()}`;
+  const startTime = Date.now();
+  let statusCode: number | null = null;
+  let responseBody: string | null = null;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    const response = await fetch(webhook.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-GenReady-Signature': `sha256=${signature}`,
+        'X-GenReady-Event': 'test',
+        'X-GenReady-Delivery': deliveryId,
+        'X-GenReady-Timestamp': timestamp,
+        'User-Agent': 'GenReady-Webhook/1.0',
+      },
+      body: payloadJson,
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+    statusCode = response.status;
+
+    try {
+      const body = await response.text();
+      responseBody = body.slice(0, 1000);
+    } catch {
+      // ignore
+    }
+  } catch (err) {
+    responseBody = err instanceof Error ? err.message.slice(0, 1000) : 'Unknown error';
+  }
+
+  const durationMs = Date.now() - startTime;
+
+  // Log the test delivery
+  await db
+    .insert(webhookDeliveries)
+    .values({
+      webhookId,
+      event: 'test',
+      payload: payload as any,
+      statusCode,
+      responseBody,
+      attempt: 1,
+      durationMs,
+    })
+    .catch(() => {
+      /* fire-and-forget */
+    });
+
+  const success = statusCode !== null && statusCode >= 200 && statusCode < 300;
+
+  return { success, statusCode, durationMs, responseBody };
+}
+
+/**
+ * Get delivery log for a webhook.
+ */
+export async function getWebhookDeliveries(
+  webhookId: string,
+  userId: string,
+  limit: number = 20,
+  offset: number = 0,
+): Promise<{ deliveries: (typeof webhookDeliveries.$inferSelect)[]; total: number }> {
+  // Verify ownership
+  const webhook = await getWebhookById(webhookId);
+  if (!webhook || webhook.userId !== userId) {
+    throw new Error('Webhook not found');
+  }
+
+  const [countResult] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(webhookDeliveries)
+    .where(eq(webhookDeliveries.webhookId, webhookId));
+
+  const total = countResult?.count ?? 0;
+
+  const deliveries = await db
+    .select()
+    .from(webhookDeliveries)
+    .where(eq(webhookDeliveries.webhookId, webhookId))
+    .orderBy(desc(webhookDeliveries.deliveredAt))
+    .limit(limit)
+    .offset(offset);
+
+  return { deliveries, total };
+}

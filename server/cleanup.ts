@@ -1,7 +1,7 @@
-import { db } from "./db";
-import { sessions, passwordResetTokens } from "@shared/schema";
-import { lt, eq, or } from "drizzle-orm";
-import { storage } from "./storage";
+import { db } from './db';
+import { sessions, passwordResetTokens } from '@shared/schemas/auth';
+import { lt, eq, or } from 'drizzle-orm';
+import { storage } from './storage';
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Run every hour
 const SECURITY_LOG_RETENTION_DAYS = 90;
@@ -19,12 +19,7 @@ async function cleanupExpiredPasswordResetTokens(): Promise<number> {
   const now = new Date();
   const result = await db
     .delete(passwordResetTokens)
-    .where(
-      or(
-        lt(passwordResetTokens.expiresAt, now),
-        eq(passwordResetTokens.used, true)
-      )
-    )
+    .where(or(lt(passwordResetTokens.expiresAt, now), eq(passwordResetTokens.used, true)))
     .returning({ id: passwordResetTokens.id });
   return result.length;
 }
@@ -37,11 +32,11 @@ async function runCleanup() {
 
     if (sessionsRemoved > 0 || tokensRemoved > 0 || securityLogsRemoved > 0) {
       console.log(
-        `[cleanup] Removed ${sessionsRemoved} expired sessions, ${tokensRemoved} expired/used password reset tokens, ${securityLogsRemoved} old security logs`
+        `[cleanup] Removed ${sessionsRemoved} expired sessions, ${tokensRemoved} expired/used password reset tokens, ${securityLogsRemoved} old security logs`,
       );
     }
   } catch (error) {
-    console.warn("[cleanup] Error during cleanup:", (error as Error).message);
+    console.warn('[cleanup] Error during cleanup:', (error as Error).message);
   }
 }
 
@@ -51,7 +46,7 @@ export function startCleanupScheduler() {
   runCleanup();
 
   cleanupInterval = setInterval(runCleanup, CLEANUP_INTERVAL_MS);
-  console.log("[cleanup] Scheduled cleanup job running every hour");
+  console.log('[cleanup] Scheduled cleanup job running every hour');
 }
 
 export function stopCleanupScheduler() {

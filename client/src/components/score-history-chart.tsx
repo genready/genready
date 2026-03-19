@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useLocation } from 'wouter';
 import {
   LineChart,
   Line,
@@ -10,10 +10,10 @@ import {
   Tooltip,
   ResponsiveContainer,
   Customized,
-} from "recharts";
-import { Card, CardContent } from "@/components/ui/card";
-import { getSessionId } from "@/lib/session";
-import type { AnalysisReport } from "@shared/schema";
+} from 'recharts';
+import { Card, CardContent } from '@/components/ui/card';
+import { getSessionId } from '@/lib/session';
+import type { AnalysisReport } from '@shared/schemas/reports';
 
 interface ScoreHistoryChartProps {
   url: string;
@@ -30,22 +30,22 @@ interface HistoryDataPoint {
 }
 
 const SCORE_LINES = [
-  { key: "overall", label: "Overall", color: "#6366f1" },
-  { key: "content", label: "Content", color: "#3b82f6" },
-  { key: "crawlability", label: "Crawlability", color: "#f59e0b" },
+  { key: 'overall', label: 'Overall', color: '#6366f1' },
+  { key: 'content', label: 'Content', color: '#3b82f6' },
+  { key: 'crawlability', label: 'Crawlability', color: '#f59e0b' },
 ];
 
 function formatDate(dateStr: string | null | undefined): { short: string; full: string } {
-  if (!dateStr) return { short: "Unknown", full: "Unknown" };
+  if (!dateStr) return { short: 'Unknown', full: 'Unknown' };
   const d = new Date(dateStr);
   return {
-    short: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-    full: d.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+    short: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    full: d.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
     }),
   };
 }
@@ -65,7 +65,10 @@ function CustomTooltip({ active, payload, label, dataPoints }: CustomTooltipProp
       <p className="font-semibold text-slate-700 mb-2">{point?.fullDate || label}</p>
       {payload.map((entry) => (
         <div key={entry.name} className="flex items-center gap-2 text-slate-600">
-          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: entry.color }} />
+          <span
+            className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+            style={{ backgroundColor: entry.color }}
+          />
           <span className="w-24">{entry.name}</span>
           <span className="font-semibold text-slate-800">{entry.value}</span>
         </div>
@@ -136,7 +139,7 @@ function EndLineLabels({ yAxisMap, xAxisMap, visibleLines, dataPoints }: EndLine
               fill={color}
               fontSize={11}
               fontWeight={600}
-              style={{ pointerEvents: "none", userSelect: "none" }}
+              style={{ pointerEvents: 'none', userSelect: 'none' }}
             >
               {label}
             </text>
@@ -152,13 +155,13 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
   const { data: reports, isLoading } = useQuery<AnalysisReport[]>({
-    queryKey: ["/api/history", url],
+    queryKey: ['/api/history', url],
     queryFn: async () => {
       const res = await fetch(`/api/history?url=${encodeURIComponent(url)}`, {
-        credentials: "include",
-        headers: { "X-Session-Id": getSessionId() },
+        credentials: 'include',
+        headers: { 'X-Session-Id': getSessionId() },
       });
-      if (!res.ok) throw new Error("Failed to fetch history");
+      if (!res.ok) throw new Error('Failed to fetch history');
       return res.json();
     },
     staleTime: 30_000,
@@ -186,7 +189,6 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
       overall: Math.round(scores.overall ?? scores.overall_score ?? 0),
       content: Math.round(scores.content_score ?? 0),
       crawlability: Math.round(scores.crawlability_score ?? 0),
-
     };
   });
 
@@ -231,13 +233,13 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 14, fill: "#94a3b8" }}
-              axisLine={{ stroke: "#e2e8f0" }}
+              tick={{ fontSize: 14, fill: '#94a3b8' }}
+              axisLine={{ stroke: '#e2e8f0' }}
               tickLine={false}
             />
             <YAxis
               domain={[0, 100]}
-              tick={{ fontSize: 14, fill: "#94a3b8" }}
+              tick={{ fontSize: 14, fill: '#94a3b8' }}
               axisLine={false}
               tickLine={false}
             />
@@ -253,7 +255,8 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                 animationDuration={200}
                 dot={(props: any) => {
                   const { cx, cy, payload, index } = props;
-                  if (cx == null || cy == null || !payload) return <g key={`dot-${key}-${index}`} />;
+                  if (cx == null || cy == null || !payload)
+                    return <g key={`dot-${key}-${index}`} />;
                   const isCurrent = payload.id === currentReportId;
                   const r = isCurrent ? 7 : 4;
                   return (
@@ -262,10 +265,10 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                       cx={cx}
                       cy={cy}
                       r={r}
-                      fill={isCurrent ? "#fff" : color}
+                      fill={isCurrent ? '#fff' : color}
                       stroke={color}
                       strokeWidth={isCurrent ? 3 : 1.5}
-                      style={{ cursor: "pointer" }}
+                      style={{ cursor: 'pointer' }}
                       onClick={() => handleNavigate(payload.id)}
                     />
                   );
@@ -295,14 +298,14 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                 onClick={() => toggleLine(key)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
                   isHidden
-                    ? "border-slate-200 bg-white text-slate-400"
-                    : "border-transparent text-white"
+                    ? 'border-slate-200 bg-white text-slate-400'
+                    : 'border-transparent text-white'
                 }`}
                 style={isHidden ? {} : { backgroundColor: color }}
               >
                 <span
                   className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: isHidden ? "#cbd5e1" : "#fff" }}
+                  style={{ backgroundColor: isHidden ? '#cbd5e1' : '#fff' }}
                 />
                 {label}
               </button>

@@ -1,26 +1,30 @@
-import { storage } from "../storage";
-import { db } from "../db";
-import { analysisReports } from "@shared/schema";
-import { eq, sql, and, lt, asc } from "drizzle-orm";
-import { performDeterministicAnalysis } from "../services/analysisService";
-import * as cheerio from "cheerio";
-import { aiService } from "../services/ai";
-import { fetchWithTimeout, UnsafeRedirectError } from "../utils/fetchWithTimeout";
-import fs from "fs/promises";
-import path from "path";
-import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from "@shared/scoring";
-import { workerLogger } from "../utils/logger";
-import { renderWithBrowser } from "../services/browserRenderer";
-import { analyzeCrawlability } from "../services/crawlabilityAnalysis";
-import { hostCache } from "../utils/hostCache";
+import { storage } from '../storage';
+import { db } from '../db';
+import { analysisReports } from '@shared/schemas/reports';
+import { eq, sql, and, lt, asc } from 'drizzle-orm';
+import { performDeterministicAnalysis } from '../services/analysisService';
+import * as cheerio from 'cheerio';
+import { aiService } from '../services/ai';
+import { fetchWithTimeout, UnsafeRedirectError } from '../utils/fetchWithTimeout';
+import fs from 'fs/promises';
+import path from 'path';
+import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from '@shared/scoring';
+import { workerLogger } from '../utils/logger';
+import { renderWithBrowser } from '../services/browserRenderer';
+import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
+import { hostCache } from '../utils/hostCache';
 
 // ── Extracted modules ─────────────────────────────────────────────────────
-import { computeContentHash, findCachedAnalysis, cloneCachedResult } from "./analysis/contentHashService";
-import { extractQuotesFromHTML } from "./analysis/quoteExtractor";
-import { extractStatisticsFromHTML } from "./analysis/statisticsExtractor";
-import { detectPageErrors, formatErrorMessage } from "./analysis/errorDetection";
-import { computeContentSignals } from "./analysis/contentSignals";
-import { detectFramework, calculateJsVisibilityGap } from "./analysis/jsVisibilityGap";
+import {
+  computeContentHash,
+  findCachedAnalysis,
+  cloneCachedResult,
+} from './analysis/contentHashService';
+import { extractQuotesFromHTML } from './analysis/quoteExtractor';
+import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
+import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
+import { computeContentSignals } from './analysis/contentSignals';
+import { detectFramework, calculateJsVisibilityGap } from './analysis/jsVisibilityGap';
 import {
   sanitizeRawHtmlForExtraction,
   sanitizeRawHtmlForExtractionAsCheerio,
@@ -29,16 +33,22 @@ import {
   extractReadableContent,
   extractBasicContent,
   cleanTextContent,
-} from "./analysis/htmlProcessing";
+} from './analysis/htmlProcessing';
 import {
   MAX_CONCURRENT_JOBS,
   AI_STAGE1_CHAR_LIMIT,
   AI_STAGE2_CHAR_LIMIT,
   AI_STAGE2_TIMEOUT_MS,
-} from "./analysis/config";
+} from './analysis/config';
 
 // ── Re-exports for external consumers ─────────────────────────────────────
-export { extractReadableContent, extractBasicContent, cleanTextContent, convertHtmlToMarkdown, removeCSSFromHTML };
+export {
+  extractReadableContent,
+  extractBasicContent,
+  cleanTextContent,
+  convertHtmlToMarkdown,
+  removeCSSFromHTML,
+};
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 const activeJobs = new Map<string, boolean>();
@@ -51,11 +61,13 @@ export function hasActiveJobs(): boolean {
 
 export async function waitForJobCompletion(timeoutMs: number = 30000): Promise<void> {
   const start = Date.now();
-  while (activeJobs.size > 0 && (Date.now() - start) < timeoutMs) {
-    await new Promise(resolve => setTimeout(resolve, 500));
+  while (activeJobs.size > 0 && Date.now() - start < timeoutMs) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
   if (activeJobs.size > 0) {
-    workerLogger.warn(`[shutdown] Timed out waiting for ${activeJobs.size} active jobs to complete`);
+    workerLogger.warn(
+      `[shutdown] Timed out waiting for ${activeJobs.size} active jobs to complete`,
+    );
   }
 }
 
@@ -69,11 +81,14 @@ export async function cleanupStaleReports(): Promise<void> {
       .where(
         and(
           sql`${analysisReports.status} IN ('processing', 'analyzing', 'analyzing_ai')`,
-          sql`${analysisReports.createdAt} < NOW() - INTERVAL '10 minutes'`
-        )
+          sql`${analysisReports.createdAt} < NOW() - INTERVAL '10 minutes'`,
+        ),
       )
       .returning({ id: analysisReports.id });
-    workerLogger.info({ count: result.length }, `Cleaned up ${result.length} stale analysis report(s) stuck in active states`);
+    workerLogger.info(
+      { count: result.length },
+      `Cleaned up ${result.length} stale analysis report(s) stuck in active states`,
+    );
   } catch (error) {
     workerLogger.error({ err: (error as any)?.message }, 'Error cleaning up stale reports');
   }
@@ -124,7 +139,7 @@ async function processQueuedJobs(): Promise<void> {
       activeJobs.set(row.id, true);
       processAnalysisJob(row.id).finally(() => {
         activeJobs.delete(row.id);
-        processQueuedJobs().catch((e) => workerLogger.error({ err: e }, "Queue processing error"));
+        processQueuedJobs().catch((e) => workerLogger.error({ err: e }, 'Queue processing error'));
       });
     }
   } catch (error) {
@@ -139,25 +154,35 @@ async function captureScreenshot(url: string, reportId: string): Promise<string 
   try {
     const apiKey = process.env.SITESHOT_API_KEY;
     if (!apiKey) {
-      workerLogger.warn("SITESHOT_API_KEY not found, screenshot capture disabled");
+      workerLogger.warn('SITESHOT_API_KEY not found, screenshot capture disabled');
       return null;
     }
 
     const urlParams = new URLSearchParams({
-      url, userkey: apiKey, width: "1200", height: "800", format: "png",
-      scaled_width: "480", response_type: "json", delay_time: "1000",
-      country: "us", no_cookie_popup: "1", timeout: "30000",
+      url,
+      userkey: apiKey,
+      width: '1200',
+      height: '800',
+      format: 'png',
+      scaled_width: '480',
+      response_type: 'json',
+      delay_time: '1000',
+      country: 'us',
+      no_cookie_popup: '1',
+      timeout: '30000',
     });
 
     const response = await fetchWithTimeout(
       `https://api.site-shot.com/?${urlParams.toString()}`,
-      { method: "GET", headers: { Accept: "application/json" } },
+      { method: 'GET', headers: { Accept: 'application/json' } },
       70000,
     );
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`Site-shot API error: ${response.status} ${response.statusText} - ${errorText}`);
+      throw new Error(
+        `Site-shot API error: ${response.status} ${response.statusText} - ${errorText}`,
+      );
     }
 
     const result = await response.json();
@@ -165,18 +190,18 @@ async function captureScreenshot(url: string, reportId: string): Promise<string 
 
     if (result.image) {
       const dataUrl: string = result.image;
-      const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, "");
-      const buffer = Buffer.from(base64Data, "base64");
-      const screenshotsDir = path.join(process.cwd(), "uploads", "screenshots");
+      const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+      const buffer = Buffer.from(base64Data, 'base64');
+      const screenshotsDir = path.join(process.cwd(), 'uploads', 'screenshots');
       await fs.mkdir(screenshotsDir, { recursive: true });
       const filePath = path.join(screenshotsDir, `${reportId}.png`);
       await fs.writeFile(filePath, buffer);
       return `/uploads/screenshots/${reportId}.png`;
     } else {
-      throw new Error("No screenshot data returned from API");
+      throw new Error('No screenshot data returned from API');
     }
   } catch (error) {
-    workerLogger.warn({ err: error }, "Screenshot capture failed with site-shot.com");
+    workerLogger.warn({ err: error }, 'Screenshot capture failed with site-shot.com');
     return null;
   }
 }
@@ -195,14 +220,14 @@ async function runAIPrompts(
     const prompts = await storage.getAIPrompts();
     const activePrompts = prompts.filter((p) => p.isActive);
     if (activePrompts.length === 0) {
-      workerLogger.info("No active AI prompts found");
+      workerLogger.info('No active AI prompts found');
       return results;
     }
 
     workerLogger.info(`Running ${activePrompts.length} AI prompts for URL: ${url}`);
 
     const promptsToRun = activePrompts.filter((prompt) => {
-      if (prompt.name === "quotes" || prompt.name === "stats") {
+      if (prompt.name === 'quotes' || prompt.name === 'stats') {
         workerLogger.info(`Skipping prompt: ${prompt.name} (using deterministic extraction)`);
         return false;
       }
@@ -210,7 +235,7 @@ async function runAIPrompts(
         workerLogger.info(`Skipping prompt: ${prompt.name}`);
         return false;
       }
-      if (prompt.name === "semantic_summary" && activePrompts.length > 1) {
+      if (prompt.name === 'semantic_summary' && activePrompts.length > 1) {
         return false;
       }
       return true;
@@ -240,30 +265,42 @@ async function runAIPrompts(
             promptName: prompt.name,
             success: true,
             data: {
-              id: prompt.id, name: prompt.name, description: prompt.description,
-              result: result || "Analysis complete",
+              id: prompt.id,
+              name: prompt.name,
+              description: prompt.description,
+              result: result || 'Analysis complete',
               timestamp: new Date().toISOString(),
               provider: aiService.getCurrentProviderName(),
             },
           };
         } catch (error: any) {
-          workerLogger.error({ err: error, prompt: prompt.name, durationMs: Date.now() - startTime }, `Error running prompt ${prompt.name}`);
+          workerLogger.error(
+            { err: error, prompt: prompt.name, durationMs: Date.now() - startTime },
+            `Error running prompt ${prompt.name}`,
+          );
 
-          if (prompt.name === "semantic_summary") {
+          if (prompt.name === 'semantic_summary') {
             return {
-              promptName: prompt.name, success: true,
+              promptName: prompt.name,
+              success: true,
               data: {
-                id: prompt.id, name: prompt.name, description: prompt.description,
-                result: "This webpage contains information that has been processed for AI analysis.",
+                id: prompt.id,
+                name: prompt.name,
+                description: prompt.description,
+                result:
+                  'This webpage contains information that has been processed for AI analysis.',
                 timestamp: new Date().toISOString(),
               },
             };
           } else {
             return {
-              promptName: prompt.name, success: false,
+              promptName: prompt.name,
+              success: false,
               data: {
-                id: prompt.id, name: prompt.name, description: prompt.description,
-                error: error?.message || "Failed to generate result",
+                id: prompt.id,
+                name: prompt.name,
+                description: prompt.description,
+                error: error?.message || 'Failed to generate result',
                 timestamp: new Date().toISOString(),
               },
             };
@@ -273,17 +310,17 @@ async function runAIPrompts(
     );
 
     for (const result of promptResults) {
-      if (result.status === "fulfilled" && result.value) {
+      if (result.status === 'fulfilled' && result.value) {
         const { promptName, data } = result.value;
         results[promptName] = data;
-      } else if (result.status === "rejected") {
-        workerLogger.error({ err: result.reason }, "Unexpected promise rejection in AI prompts");
+      } else if (result.status === 'rejected') {
+        workerLogger.error({ err: result.reason }, 'Unexpected promise rejection in AI prompts');
       }
     }
 
     return results;
   } catch (error) {
-    workerLogger.error({ err: error }, "Error running AI prompts");
+    workerLogger.error({ err: error }, 'Error running AI prompts');
     return results;
   }
 }
@@ -298,17 +335,26 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
     const activeCount = await getActiveJobCountFromDB(jobId);
 
     if (activeCount >= MAX_CONCURRENT_JOBS) {
-      workerLogger.info({ jobId, activeCount, max: MAX_CONCURRENT_JOBS }, 'Queueing job — max concurrent reached');
-      await db.update(analysisReports).set({ status: 'queued' }).where(eq(analysisReports.id, jobId));
+      workerLogger.info(
+        { jobId, activeCount, max: MAX_CONCURRENT_JOBS },
+        'Queueing job — max concurrent reached',
+      );
+      await db
+        .update(analysisReports)
+        .set({ status: 'queued' })
+        .where(eq(analysisReports.id, jobId));
       return;
     }
 
-    workerLogger.info({ jobId, activeCount: activeCount + 1, max: MAX_CONCURRENT_JOBS }, 'Starting job immediately');
+    workerLogger.info(
+      { jobId, activeCount: activeCount + 1, max: MAX_CONCURRENT_JOBS },
+      'Starting job immediately',
+    );
     activeJobs.set(jobId, true);
     processAnalysisJob(jobId).finally(() => {
       activeJobs.delete(jobId);
       workerLogger.info({ jobId, remaining: activeJobs.size }, 'Job finished');
-      processQueuedJobs().catch((e) => workerLogger.error({ err: e }, "Queue processing error"));
+      processQueuedJobs().catch((e) => workerLogger.error({ err: e }, 'Queue processing error'));
     });
   } catch (error) {
     workerLogger.error({ jobId, err: (error as any)?.message }, 'Error starting analysis worker');
@@ -316,7 +362,7 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
       activeJobs.set(jobId, true);
       processAnalysisJob(jobId).finally(() => {
         activeJobs.delete(jobId);
-        processQueuedJobs().catch((e) => workerLogger.error({ err: e }, "Queue processing error"));
+        processQueuedJobs().catch((e) => workerLogger.error({ err: e }, 'Queue processing error'));
       });
     }
   }
@@ -325,7 +371,7 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
 async function processAnalysisJob(jobId: string) {
   const startTime = Date.now();
   const stages: Record<string, number> = {};
-  
+
   try {
     const report = await storage.getAnalysisReport(jobId);
     if (!report) {
@@ -334,20 +380,30 @@ async function processAnalysisJob(jobId: string) {
     }
 
     // ── PASS 1: Plain HTTP fetch ──────────────────────────────────────────
-    await storage.updateAnalysisReport(jobId, { status: "fetching", currentStage: "Fetching page..." });
-    workerLogger.info("Fetching HTML content once for all processing...");
+    await storage.updateAnalysisReport(jobId, {
+      status: 'fetching',
+      currentStage: 'Fetching page...',
+    });
+    workerLogger.info('Fetching HTML content once for all processing...');
     const startFetch = Date.now();
     const response = await fetchWithTimeout(
       report.url,
-      { headers: { "User-Agent": "Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)" } },
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)',
+        },
+      },
       15000,
     );
     const ttfbMs = Date.now() - startFetch;
     const staticHtml = await response.text();
     const fetchDuration = Date.now() - startFetch;
-    stages["Fetch HTML"] = fetchDuration;
-    stages["TTFB"] = ttfbMs;
-    workerLogger.info(`HTML fetched in ${fetchDuration}ms (TTFB: ${ttfbMs}ms), size: ${staticHtml.length} bytes`);
+    stages['Fetch HTML'] = fetchDuration;
+    stages['TTFB'] = ttfbMs;
+    workerLogger.info(
+      `HTML fetched in ${fetchDuration}ms (TTFB: ${ttfbMs}ms), size: ${staticHtml.length} bytes`,
+    );
 
     // ── Cache deduplication ───────────────────────────────────────────────
     const contentHash = computeContentHash(staticHtml);
@@ -355,13 +411,17 @@ async function processAnalysisJob(jobId: string) {
     if (cachedReportId && cachedReportId !== jobId) {
       const cloned = await cloneCachedResult(cachedReportId, jobId);
       if (cloned) {
-        workerLogger.info(`[cache] Page unchanged — cloned content results from ${cachedReportId} into ${jobId} (hash: ${contentHash.slice(0, 12)}…)`);
-        await storage.updateAnalysisReport(jobId, { currentStage: "Re-checking crawlability..." });
+        workerLogger.info(
+          `[cache] Page unchanged — cloned content results from ${cachedReportId} into ${jobId} (hash: ${contentHash.slice(0, 12)}…)`,
+        );
+        await storage.updateAnalysisReport(jobId, { currentStage: 'Re-checking crawlability...' });
 
         try {
           const hostname = new URL(report.url).hostname;
           hostCache.clearHost(hostname);
-          workerLogger.info(`[cache] Cleared host cache for ${hostname} — re-running crawlability checks`);
+          workerLogger.info(
+            `[cache] Cleared host cache for ${hostname} — re-running crawlability checks`,
+          );
         } catch (e) {
           workerLogger.warn({ err: e }, 'Could not clear host cache');
         }
@@ -369,23 +429,31 @@ async function processAnalysisJob(jobId: string) {
         try {
           const clonedReport = await storage.getAnalysisReport(jobId);
           if (clonedReport) {
-            const freshCrawlability = await analyzeCrawlability(
-              report.url, staticHtml,
-              {
-                ttfbMs, responseHeaders: response.headers, normalStatusCode: response.status,
-                altTextCoverage: (clonedReport.deterministicData as any)?.structural_analysis?.multimedia_analysis?.alt_text_coverage,
-                internalLinkCount: (clonedReport.deterministicData as any)?.structural_analysis?.link_analysis?.internal_links,
-              },
+            const freshCrawlability = await analyzeCrawlability(report.url, staticHtml, {
+              ttfbMs,
+              responseHeaders: response.headers,
+              normalStatusCode: response.status,
+              altTextCoverage: (clonedReport.deterministicData as any)?.structural_analysis
+                ?.multimedia_analysis?.alt_text_coverage,
+              internalLinkCount: (clonedReport.deterministicData as any)?.structural_analysis
+                ?.link_analysis?.internal_links,
+            });
+            workerLogger.info(
+              `[cache] Fresh crawlability score: ${freshCrawlability.overallScore} (was ${(clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 'unknown'})`,
             );
-            workerLogger.info(`[cache] Fresh crawlability score: ${freshCrawlability.overallScore} (was ${(clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 'unknown'})`);
 
             const { hostname: host, protocol } = new URL(report.url);
-            const { fetchRobotsTxt: fetchRobots, fetchSitemap: fetchSmap } = await import('../utils/crawlFetchers');
+            const { fetchRobotsTxt: fetchRobots, fetchSitemap: fetchSmap } =
+              await import('../utils/crawlFetchers');
 
             const robotsFetch = await fetchRobots(host, report.url);
             let freshRobotsTxtAnalysis;
             if (robotsFetch.status !== 'success' || !robotsFetch.content) {
-              freshRobotsTxtAnalysis = { accessible: false, allows_crawling: false, sitemap_references: [] as string[] };
+              freshRobotsTxtAnalysis = {
+                accessible: false,
+                allows_crawling: false,
+                sitemap_references: [] as string[],
+              };
             } else {
               const sitemapRefs = robotsFetch.content.match(/Sitemap:\s*(.+)/gi) || [];
               const hasRootDisallow = robotsFetch.content.split('\n').some((line: string) => {
@@ -393,8 +461,11 @@ async function processAnalysisJob(jobId: string) {
                 return /^disallow\s*:\s*\/(\*)?$/.test(stripped);
               });
               freshRobotsTxtAnalysis = {
-                accessible: true, allows_crawling: !hasRootDisallow,
-                sitemap_references: sitemapRefs.map((ref: string) => ref.replace(/Sitemap:\s*/i, '').trim()),
+                accessible: true,
+                allows_crawling: !hasRootDisallow,
+                sitemap_references: sitemapRefs.map((ref: string) =>
+                  ref.replace(/Sitemap:\s*/i, '').trim(),
+                ),
               };
             }
 
@@ -402,13 +473,27 @@ async function processAnalysisJob(jobId: string) {
             const smapFetch = await fetchSmap(host, sitemapUrl);
             let freshSitemapAnalysis;
             if (smapFetch.status === 'not_found') {
-              freshSitemapAnalysis = { xml_sitemap_found: false, sitemap_urls: [] as string[], sitemap_errors: ['XML sitemap not found at standard location'] };
+              freshSitemapAnalysis = {
+                xml_sitemap_found: false,
+                sitemap_urls: [] as string[],
+                sitemap_errors: ['XML sitemap not found at standard location'],
+              };
             } else if (smapFetch.status === 'error') {
-              freshSitemapAnalysis = { xml_sitemap_found: false, sitemap_urls: [] as string[], sitemap_errors: ['Error accessing sitemap'] };
+              freshSitemapAnalysis = {
+                xml_sitemap_found: false,
+                sitemap_urls: [] as string[],
+                sitemap_errors: ['Error accessing sitemap'],
+              };
             } else {
               const $sm = cheerio.load(smapFetch.content || '', { xmlMode: true });
-              const urls = $sm('url loc').map((_: any, el: any) => $sm(el).text()).get();
-              freshSitemapAnalysis = { xml_sitemap_found: true, sitemap_urls: urls, sitemap_errors: [] as string[] };
+              const urls = $sm('url loc')
+                .map((_: any, el: any) => $sm(el).text())
+                .get();
+              freshSitemapAnalysis = {
+                xml_sitemap_found: true,
+                sitemap_urls: urls,
+                sitemap_errors: [] as string[],
+              };
             }
 
             const patchedDeterministicData = {
@@ -419,38 +504,68 @@ async function processAnalysisJob(jobId: string) {
             };
 
             const reportForScoring = {
-              url: clonedReport.url, deterministicData: patchedDeterministicData,
-              aiPromptResults: clonedReport.aiPromptResults, contentAuthor: clonedReport.contentAuthor,
-              contentPublishedDate: clonedReport.contentPublishedDate, contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
+              url: clonedReport.url,
+              deterministicData: patchedDeterministicData,
+              aiPromptResults: clonedReport.aiPromptResults,
+              contentAuthor: clonedReport.contentAuthor,
+              contentPublishedDate: clonedReport.contentPublishedDate,
+              contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
               llmData: clonedReport.llmData,
             };
-            const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+            const clientContentScore =
+              Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
             const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-            const clientCrawlabilityScore = Math.round((freshCrawlability.overallScore || 0) * 10) / 10;
+            const clientCrawlabilityScore =
+              Math.round((freshCrawlability.overallScore || 0) * 10) / 10;
 
             await storage.updateAnalysisReport(jobId, {
-              currentStage: null, deterministicData: patchedDeterministicData,
-              finalScores: { overall: clientOverallScore, content_score: clientContentScore, crawlability_score: clientCrawlabilityScore, _fromCache: true, _crawlabilityRefreshed: true },
+              currentStage: null,
+              deterministicData: patchedDeterministicData,
+              finalScores: {
+                overall: clientOverallScore,
+                content_score: clientContentScore,
+                crawlability_score: clientCrawlabilityScore,
+                _fromCache: true,
+                _crawlabilityRefreshed: true,
+              },
             });
-            workerLogger.info(`[cache] Updated report ${jobId} with fresh crawlability (score: ${clientCrawlabilityScore}) and recomputed overall: ${clientOverallScore}`);
+            workerLogger.info(
+              `[cache] Updated report ${jobId} with fresh crawlability (score: ${clientCrawlabilityScore}) and recomputed overall: ${clientOverallScore}`,
+            );
           }
         } catch (err) {
-          workerLogger.warn({ err }, 'Could not refresh crawlability on cached report, falling back to cloned scores');
+          workerLogger.warn(
+            { err },
+            'Could not refresh crawlability on cached report, falling back to cloned scores',
+          );
           try {
             const clonedReport = await storage.getAnalysisReport(jobId);
             if (clonedReport) {
               const reportForScoring = {
-                url: clonedReport.url, deterministicData: clonedReport.deterministicData,
-                aiPromptResults: clonedReport.aiPromptResults, contentAuthor: clonedReport.contentAuthor,
-                contentPublishedDate: clonedReport.contentPublishedDate, contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
+                url: clonedReport.url,
+                deterministicData: clonedReport.deterministicData,
+                aiPromptResults: clonedReport.aiPromptResults,
+                contentAuthor: clonedReport.contentAuthor,
+                contentPublishedDate: clonedReport.contentPublishedDate,
+                contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
                 llmData: clonedReport.llmData,
               };
-              const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+              const clientContentScore =
+                Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
               const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-              const clientCrawlabilityScore = Math.round(((clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 0) * 10) / 10;
+              const clientCrawlabilityScore =
+                Math.round(
+                  ((clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore ||
+                    0) * 10,
+                ) / 10;
               await storage.updateAnalysisReport(jobId, {
                 currentStage: null,
-                finalScores: { overall: clientOverallScore, content_score: clientContentScore, crawlability_score: clientCrawlabilityScore, _fromCache: true },
+                finalScores: {
+                  overall: clientOverallScore,
+                  content_score: clientContentScore,
+                  crawlability_score: clientCrawlabilityScore,
+                  _fromCache: true,
+                },
               });
             }
           } catch (innerErr) {
@@ -460,7 +575,9 @@ async function processAnalysisJob(jobId: string) {
         }
         return;
       }
-      workerLogger.warn(`[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`);
+      workerLogger.warn(
+        `[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`,
+      );
     }
 
     // ── Raw static text extraction ────────────────────────────────────────
@@ -476,7 +593,9 @@ async function processAnalysisJob(jobId: string) {
     // Readability extraction for content quality analysis
     const staticExtracted = await extractReadableContent(staticHtml, report.url);
     const staticReadabilityText = (staticExtracted.text || '').trim();
-    const staticReadabilityWordCount = staticReadabilityText.split(/\s+/).filter((w: string) => w.length > 0).length;
+    const staticReadabilityWordCount = staticReadabilityText
+      .split(/\s+/)
+      .filter((w: string) => w.length > 0).length;
 
     // Framework detection
     const frameworkDetection = detectFramework(staticHtml);
@@ -492,8 +611,13 @@ async function processAnalysisJob(jobId: string) {
     let rawRenderedWordCount: number = 0;
 
     if (quickJsCheck) {
-      workerLogger.info(`[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`);
-      await storage.updateAnalysisReport(jobId, { status: "rendering", currentStage: "Rendering JavaScript..." });
+      workerLogger.info(
+        `[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`,
+      );
+      await storage.updateAnalysisReport(jobId, {
+        status: 'rendering',
+        currentStage: 'Rendering JavaScript...',
+      });
 
       const renderResult = await renderWithBrowser(report.url);
 
@@ -510,30 +634,36 @@ async function processAnalysisJob(jobId: string) {
           .replace(/<[^>]+>/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
-        rawRenderedWordCount = rawRenderedText.split(' ').filter((w: string) => w.length > 1).length;
+        rawRenderedWordCount = rawRenderedText
+          .split(' ')
+          .filter((w: string) => w.length > 1).length;
 
         if (rawRenderedWordCount > rawStaticWordCount) {
           pageHtml = renderResult.html;
           renderedWordCount = rawRenderedWordCount;
           renderedWithBrowser = true;
-          stages["Browser Render"] = 0;
-          workerLogger.info(`[browserRenderer] Rendered HTML: ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static)`);
+          stages['Browser Render'] = 0;
+          workerLogger.info(
+            `[browserRenderer] Rendered HTML: ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static)`,
+          );
         } else {
           renderedWordCount = rawRenderedWordCount || rawStaticWordCount;
           renderedWithBrowser = true;
-          stages["Browser Render"] = 0;
-          workerLogger.info(`[browserRenderer] Rendered ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static) — SSR content is adequate`);
+          stages['Browser Render'] = 0;
+          workerLogger.info(
+            `[browserRenderer] Rendered ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static) — SSR content is adequate`,
+          );
         }
       }
     }
 
     // Extract readable content
-    workerLogger.info("Extracting content with Mozilla Readability...");
+    workerLogger.info('Extracting content with Mozilla Readability...');
     const startReadability = Date.now();
     const extractedContent = renderedWithBrowser
       ? await extractReadableContent(pageHtml, report.url)
       : staticExtracted;
-    stages["Mozilla Readability"] = Date.now() - startReadability;
+    stages['Mozilla Readability'] = Date.now() - startReadability;
 
     const extractedText = extractedContent.text;
     let cleanedHtml = extractedContent.cleanedHtml;
@@ -542,54 +672,79 @@ async function processAnalysisJob(jobId: string) {
     const contentLastUpdatedDate = extractedContent.lastUpdatedDate;
 
     const safeExtractedText = extractedText || '';
-    const wordCount = safeExtractedText.trim().split(/\s+/).filter(w => w.length > 0).length;
-    const renderedReadabilityWordCount = renderedWithBrowser ? wordCount : staticReadabilityWordCount;
+    const wordCount = safeExtractedText
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length > 0).length;
+    const renderedReadabilityWordCount = renderedWithBrowser
+      ? wordCount
+      : staticReadabilityWordCount;
 
     // ── Error detection ───────────────────────────────────────────────────
-    const errorResult = detectPageErrors(response.status, pageHtml, wordCount, safeExtractedText.trim().length);
+    const errorResult = detectPageErrors(
+      response.status,
+      pageHtml,
+      wordCount,
+      safeExtractedText.trim().length,
+    );
 
     if (errorResult.shouldFail) {
-      const fullErrorMessage = formatErrorMessage(errorResult.errorMessage, errorResult.errorDetails);
-      await storage.updateAnalysisReport(jobId, { status: "failed", errorMessage: fullErrorMessage });
+      const fullErrorMessage = formatErrorMessage(
+        errorResult.errorMessage,
+        errorResult.errorDetails,
+      );
+      await storage.updateAnalysisReport(jobId, {
+        status: 'failed',
+        errorMessage: fullErrorMessage,
+      });
       workerLogger.info(`Analysis job ${jobId} failed: ${errorResult.errorMessage}`);
       return;
     }
 
     // Start screenshot capture in parallel
-    workerLogger.info("Starting parallel screenshot capture...");
+    workerLogger.info('Starting parallel screenshot capture...');
     const screenshotStartTime = Date.now();
     const screenshotPromise = captureScreenshot(report.url, jobId)
       .then(async (screenshotUrl) => {
         if (screenshotUrl) {
           await storage.updateAnalysisReport(jobId, { screenshotUrl });
-          workerLogger.info(`Screenshot saved in ${Date.now() - screenshotStartTime}ms for job ${jobId}`);
+          workerLogger.info(
+            `Screenshot saved in ${Date.now() - screenshotStartTime}ms for job ${jobId}`,
+          );
         }
       })
-      .catch((err) => { workerLogger.warn({ err, jobId }, 'Screenshot capture failed'); });
+      .catch((err) => {
+        workerLogger.warn({ err, jobId }, 'Screenshot capture failed');
+      });
 
     // Stage 1: Deterministic Analysis
-    await storage.updateAnalysisReport(jobId, { status: "processing", currentStage: "Analyzing content..." });
-    workerLogger.info("Performing deterministic analysis with cached HTML...");
+    await storage.updateAnalysisReport(jobId, {
+      status: 'processing',
+      currentStage: 'Analyzing content...',
+    });
+    workerLogger.info('Performing deterministic analysis with cached HTML...');
     const startDeterministic = Date.now();
     const deterministicData = await performDeterministicAnalysis(
-      report.url, pageHtml, extractedText,
+      report.url,
+      pageHtml,
+      extractedText,
       { ttfbMs, responseHeaders: response.headers, normalStatusCode: response.status },
     );
-    stages["Deterministic Analysis"] = Date.now() - startDeterministic;
+    stages['Deterministic Analysis'] = Date.now() - startDeterministic;
 
     // Remove CSS + convert to markdown
     const startCssRemoval = Date.now();
     if (cleanedHtml) {
       cleanedHtml = await removeCSSFromHTML(cleanedHtml);
     }
-    stages["CSS Removal"] = Date.now() - startCssRemoval;
+    stages['CSS Removal'] = Date.now() - startCssRemoval;
 
     const startMarkdown = Date.now();
     let readabilityMarkdown: string | null = null;
     if (cleanedHtml) {
       readabilityMarkdown = await convertHtmlToMarkdown(cleanedHtml);
     }
-    stages["HTML to Markdown"] = Date.now() - startMarkdown;
+    stages['HTML to Markdown'] = Date.now() - startMarkdown;
 
     let readabilityStaticMarkdown: string | null = null;
     if (renderedWithBrowser && staticExtracted.cleanedHtml) {
@@ -600,7 +755,7 @@ async function processAnalysisJob(jobId: string) {
     }
 
     // ── Parallel: Quotes/Stats + AI Prompts ───────────────────────────────
-    workerLogger.info("Starting parallel processing: Quotes/Stats, AI Prompts...");
+    workerLogger.info('Starting parallel processing: Quotes/Stats, AI Prompts...');
     const startParallel = Date.now();
 
     const normalizeText = (text: string | undefined | null): string => {
@@ -612,24 +767,25 @@ async function processAnalysisJob(jobId: string) {
 
     const quotesStatsTask = async () => {
       const start = Date.now();
-      let deterministicResults: Record<string, any> = {};
+      const deterministicResults: Record<string, any> = {};
 
-      workerLogger.info("Extracting quotes and statistics from rendered HTML (single pass)...");
+      workerLogger.info('Extracting quotes and statistics from rendered HTML (single pass)...');
 
       // ── Issue #6 + #8: Parse rendered HTML once, extract once, classify by text-matching ──
       const $rendered = sanitizeRawHtmlForExtractionAsCheerio(pageHtml);
       const renderedQuotes = await extractQuotesFromHTML($rendered);
-      const renderedStats  = await extractStatisticsFromHTML($rendered);
+      const renderedStats = await extractStatisticsFromHTML($rendered);
 
       // For visibility classification: instead of re-extracting from static/cleaned HTML,
       // get plain text from each variant and use simple text-matching to classify.
       const getPlainText = (html: string): string =>
-        html.replace(/<script[\s\S]*?<\/script>/gi, '')
-            .replace(/<style[\s\S]*?<\/style>/gi, '')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .toLowerCase()
-            .trim();
+        html
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<style[\s\S]*?<\/style>/gi, '')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .toLowerCase()
+          .trim();
 
       const staticText = renderedWithBrowser ? getPlainText(staticHtml) : null;
       const cleanedText = cleanedHtml ? getPlainText(cleanedHtml) : null;
@@ -659,73 +815,97 @@ async function processAnalysisJob(jobId: string) {
         return 'invisible' as const;
       };
 
-      const classifiedQuotes = renderedQuotes.map(q => ({ ...q, visibleToAI: classifyQuoteVisibility(q) }));
-      const classifiedStats = renderedStats.map(s => ({ ...s, visibleToAI: classifyStatVisibility(s) }));
+      const classifiedQuotes = renderedQuotes.map((q) => ({
+        ...q,
+        visibleToAI: classifyQuoteVisibility(q),
+      }));
+      const classifiedStats = renderedStats.map((s) => ({
+        ...s,
+        visibleToAI: classifyStatVisibility(s),
+      }));
 
-      const cleanedQuotes = classifiedQuotes.filter(q => q.visibleToAI === 'full');
-      const lowQuotes = classifiedQuotes.filter(q => q.visibleToAI === 'low');
-      const invisibleQuotes = classifiedQuotes.filter(q => q.visibleToAI === 'invisible');
+      const cleanedQuotes = classifiedQuotes.filter((q) => q.visibleToAI === 'full');
+      const lowQuotes = classifiedQuotes.filter((q) => q.visibleToAI === 'low');
+      const invisibleQuotes = classifiedQuotes.filter((q) => q.visibleToAI === 'invisible');
 
-      const cleanedStatistics = classifiedStats.filter(s => s.visibleToAI === 'full');
-      const lowStats = classifiedStats.filter(s => s.visibleToAI === 'low');
-      const invisibleStats = classifiedStats.filter(s => s.visibleToAI === 'invisible');
+      const cleanedStatistics = classifiedStats.filter((s) => s.visibleToAI === 'full');
+      const lowStats = classifiedStats.filter((s) => s.visibleToAI === 'low');
+      const invisibleStats = classifiedStats.filter((s) => s.visibleToAI === 'invisible');
 
-      workerLogger.info(`Found ${renderedQuotes.length} quotes, ${renderedStats.length} stats (single extraction)`);
-      workerLogger.info(`Visibility: quotes — ${cleanedQuotes.length} full / ${lowQuotes.length} low / ${invisibleQuotes.length} invisible`);
-      workerLogger.info(`Visibility: stats  — ${cleanedStatistics.length} full / ${lowStats.length} low / ${invisibleStats.length} invisible`);
+      workerLogger.info(
+        `Found ${renderedQuotes.length} quotes, ${renderedStats.length} stats (single extraction)`,
+      );
+      workerLogger.info(
+        `Visibility: quotes — ${cleanedQuotes.length} full / ${lowQuotes.length} low / ${invisibleQuotes.length} invisible`,
+      );
+      workerLogger.info(
+        `Visibility: stats  — ${cleanedStatistics.length} full / ${lowStats.length} low / ${invisibleStats.length} invisible`,
+      );
 
-      const quotesEffective  = cleanedQuotes.length + lowQuotes.length * 0.25;
-      const statsEffective   = cleanedStatistics.length + lowStats.length * 0.25;
+      const quotesEffective = cleanedQuotes.length + lowQuotes.length * 0.25;
+      const statsEffective = cleanedStatistics.length + lowStats.length * 0.25;
 
       const quoteTotal = classifiedQuotes.length;
-      const statTotal  = classifiedStats.length;
+      const statTotal = classifiedStats.length;
 
       const quotesInvisibleRatio = quoteTotal > 0 ? invisibleQuotes.length / quoteTotal : 0;
-      const statsInvisibleRatio  = statTotal  > 0 ? invisibleStats.length  / statTotal  : 0;
+      const statsInvisibleRatio = statTotal > 0 ? invisibleStats.length / statTotal : 0;
       const quotesVisibilityMultiplier = Math.max(0.5, 1 - quotesInvisibleRatio * 0.5);
-      const statsVisibilityMultiplier  = Math.max(0.5, 1 - statsInvisibleRatio  * 0.5);
+      const statsVisibilityMultiplier = Math.max(0.5, 1 - statsInvisibleRatio * 0.5);
 
       if (renderedQuotes.length > 0) {
-        deterministicResults["quotes"] = {
-          id: "deterministic_quotes", name: "quotes",
-          description: "Quotes extracted deterministically from the content",
+        deterministicResults['quotes'] = {
+          id: 'deterministic_quotes',
+          name: 'quotes',
+          description: 'Quotes extracted deterministically from the content',
           result: JSON.stringify(cleanedQuotes, null, 2),
           allItems: JSON.stringify(classifiedQuotes, null, 2),
-          timestamp: new Date().toISOString(), provider: "deterministic",
-          rawCount: renderedQuotes.length, cleanedCount: cleanedQuotes.length,
+          timestamp: new Date().toISOString(),
+          provider: 'deterministic',
+          rawCount: renderedQuotes.length,
+          cleanedCount: cleanedQuotes.length,
           missedCount: lowQuotes.length + invisibleQuotes.length,
           visibilityBreakdown: {
-            full: cleanedQuotes.length, low: lowQuotes.length, invisible: invisibleQuotes.length,
-            effectiveCount: quotesEffective, visibilityMultiplier: quotesVisibilityMultiplier,
+            full: cleanedQuotes.length,
+            low: lowQuotes.length,
+            invisible: invisibleQuotes.length,
+            effectiveCount: quotesEffective,
+            visibilityMultiplier: quotesVisibilityMultiplier,
           },
         };
       }
 
       if (renderedStats.length > 0) {
-        deterministicResults["stats"] = {
-          id: "deterministic_stats", name: "stats",
-          description: "Statistics and data points extracted deterministically from the content",
+        deterministicResults['stats'] = {
+          id: 'deterministic_stats',
+          name: 'stats',
+          description: 'Statistics and data points extracted deterministically from the content',
           result: JSON.stringify(cleanedStatistics, null, 2),
           allItems: JSON.stringify(classifiedStats, null, 2),
-          timestamp: new Date().toISOString(), provider: "deterministic",
-          rawCount: renderedStats.length, cleanedCount: cleanedStatistics.length,
+          timestamp: new Date().toISOString(),
+          provider: 'deterministic',
+          rawCount: renderedStats.length,
+          cleanedCount: cleanedStatistics.length,
           missedCount: lowStats.length + invisibleStats.length,
           visibilityBreakdown: {
-            full: cleanedStatistics.length, low: lowStats.length, invisible: invisibleStats.length,
-            effectiveCount: statsEffective, visibilityMultiplier: statsVisibilityMultiplier,
+            full: cleanedStatistics.length,
+            low: lowStats.length,
+            invisible: invisibleStats.length,
+            effectiveCount: statsEffective,
+            visibilityMultiplier: statsVisibilityMultiplier,
           },
         };
       }
-      
-      stages["Quotes & Stats Extraction"] = Date.now() - start;
+
+      stages['Quotes & Stats Extraction'] = Date.now() - start;
       return deterministicResults;
     };
 
     const aiPromptsTask = async () => {
       const start = Date.now();
-      workerLogger.info("Running AI prompts on markdown content...");
-      const result = await runAIPrompts(readabilityMarkdown || "", report.url);
-      stages["AI Prompts"] = Date.now() - start;
+      workerLogger.info('Running AI prompts on markdown content...');
+      const result = await runAIPrompts(readabilityMarkdown || '', report.url);
+      stages['AI Prompts'] = Date.now() - start;
       return result;
     };
 
@@ -746,7 +926,9 @@ async function processAnalysisJob(jobId: string) {
     };
 
     const [deterministicResults, aiResults, vectorConsensusResult] = await Promise.all([
-      quotesStatsTask(), aiPromptsTask(), vectorConsensusTask(),
+      quotesStatsTask(),
+      aiPromptsTask(),
+      vectorConsensusTask(),
     ]);
 
     const parallelDuration = Date.now() - startParallel;
@@ -757,27 +939,46 @@ async function processAnalysisJob(jobId: string) {
     // JS rendering detection + visibility gap
     const isJavascriptRendered = hasSPAMarkers;
     const jsVisibilityGap = calculateJsVisibilityGap({
-      isJavascriptRendered, staticReadabilityWordCount, renderedReadabilityWordCount,
-      renderedWordCount, renderedWithBrowser, browserRenderError, rawStaticSnippet, detectedFramework,
+      isJavascriptRendered,
+      staticReadabilityWordCount,
+      renderedReadabilityWordCount,
+      renderedWordCount,
+      renderedWithBrowser,
+      browserRenderError,
+      rawStaticSnippet,
+      detectedFramework,
     });
 
     // ── Content signals ───────────────────────────────────────────────────
     const contentSignalsStart = Date.now();
-    const { densitySignals, factualitySignals, structuralSignals, freshnessSignals, uniquenessSignals } =
-      computeContentSignals(safeExtractedText, pageHtml, report.url);
-    stages["Content Signals"] = Date.now() - contentSignalsStart;
+    const {
+      densitySignals,
+      factualitySignals,
+      structuralSignals,
+      freshnessSignals,
+      uniquenessSignals,
+    } = computeContentSignals(safeExtractedText, pageHtml, report.url);
+    stages['Content Signals'] = Date.now() - contentSignalsStart;
 
     const deterministicDataWithTiming = {
       ...deterministicData,
-      density_signals: densitySignals, factuality_signals: factualitySignals,
-      structural_signals: structuralSignals, freshness_signals: freshnessSignals,
-      uniqueness_signals: uniquenessSignals, isJavascriptRendered, jsVisibilityGap, detectedFramework,
-      _stageTiming: { ...stages, "Parallel Processing (Total)": parallelDuration },
+      density_signals: densitySignals,
+      factuality_signals: factualitySignals,
+      structural_signals: structuralSignals,
+      freshness_signals: freshnessSignals,
+      uniqueness_signals: uniquenessSignals,
+      isJavascriptRendered,
+      jsVisibilityGap,
+      detectedFramework,
+      _stageTiming: { ...stages, 'Parallel Processing (Total)': parallelDuration },
       _analysisStartTime: startTime,
     };
 
     // Update UI progress for AI stage
-    await storage.updateAnalysisReport(jobId, { status: "analyzing_ai", currentStage: "Running AI analysis..." });
+    await storage.updateAnalysisReport(jobId, {
+      status: 'analyzing_ai',
+      currentStage: 'Running AI analysis...',
+    });
 
     // Stage 2: AI Analysis
     let llmData = null;
@@ -786,7 +987,10 @@ async function processAnalysisJob(jobId: string) {
       // Pass config per-call instead of mutating singleton (Issue #10)
       const stage2AiConfig = { provider: 'groq' as const, model: 'llama-3.3-70b-versatile' };
 
-      const stage2Content = (readabilityMarkdown || extractedText || "").substring(0, AI_STAGE2_CHAR_LIMIT);
+      const stage2Content = (readabilityMarkdown || extractedText || '').substring(
+        0,
+        AI_STAGE2_CHAR_LIMIT,
+      );
       if (stage2Content.trim().length > 100) {
         const stage2Start = Date.now();
         const stage2Result = await Promise.race([
@@ -794,8 +998,8 @@ async function processAnalysisJob(jobId: string) {
           new Promise<null>((resolve) => setTimeout(() => resolve(null), AI_STAGE2_TIMEOUT_MS)),
         ]);
         llmData = stage2Result;
-        stages["AI Stage 2"] = Date.now() - stage2Start;
-        workerLogger.info(`Stage 2 AI analysis completed in ${stages["AI Stage 2"]}ms`);
+        stages['AI Stage 2'] = Date.now() - stage2Start;
+        workerLogger.info(`Stage 2 AI analysis completed in ${stages['AI Stage 2']}ms`);
       }
     } catch (err: any) {
       workerLogger.warn(`Stage 2 AI analysis failed (non-fatal): ${err?.message}`);
@@ -803,20 +1007,32 @@ async function processAnalysisJob(jobId: string) {
     }
 
     const totalTime = Date.now() - startTime;
-    const finalStageTiming = { ...stages, "Parallel Processing (Total)": parallelDuration, "Total Analysis Time": totalTime };
+    const finalStageTiming = {
+      ...stages,
+      'Parallel Processing (Total)': parallelDuration,
+      'Total Analysis Time': totalTime,
+    };
 
     const finalDeterministicData = {
       ...deterministicDataWithTiming,
-      _stageTiming: finalStageTiming, _analysisEndTime: Date.now(),
+      _stageTiming: finalStageTiming,
+      _analysisEndTime: Date.now(),
     };
 
     const reportForScoring = {
-      url: report.url, deterministicData: finalDeterministicData, aiPromptResults,
-      contentAuthor, contentPublishedDate, contentLastUpdatedDate, llmData,
+      url: report.url,
+      deterministicData: finalDeterministicData,
+      aiPromptResults,
+      contentAuthor,
+      contentPublishedDate,
+      contentLastUpdatedDate,
+      llmData,
     };
     const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-    const clientContentScore = Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
-    const clientCrawlabilityScore = Math.round((finalDeterministicData.crawlability_analysis?.overallScore || 0) * 10) / 10;
+    const clientContentScore =
+      Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
+    const clientCrawlabilityScore =
+      Math.round((finalDeterministicData.crawlability_analysis?.overallScore || 0) * 10) / 10;
 
     // Wait for screenshot before marking complete (started in parallel earlier)
     let finalScreenshotUrl: string | undefined;
@@ -831,38 +1047,53 @@ async function processAnalysisJob(jobId: string) {
 
     // Single combined write: all data + final scores + complete status
     await storage.updateAnalysisReport(jobId, {
-      status: "complete", currentStage: null, deterministicData: finalDeterministicData,
-      extractedText, cleanedHtml, readabilityMarkdown,
-      markdownContent: readabilityMarkdown, contentAuthor, contentPublishedDate,
-      contentLastUpdatedDate, readabilityStaticMarkdown,
-      llmData, finalScores: { overall: clientOverallScore, content_score: clientContentScore, crawlability_score: clientCrawlabilityScore },
-      aiPromptResults, contentHash,
+      status: 'complete',
+      currentStage: null,
+      deterministicData: finalDeterministicData,
+      extractedText,
+      cleanedHtml,
+      readabilityMarkdown,
+      markdownContent: readabilityMarkdown,
+      contentAuthor,
+      contentPublishedDate,
+      contentLastUpdatedDate,
+      readabilityStaticMarkdown,
+      llmData,
+      finalScores: {
+        overall: clientOverallScore,
+        content_score: clientContentScore,
+        crawlability_score: clientCrawlabilityScore,
+      },
+      aiPromptResults,
+      contentHash,
       ...(finalScreenshotUrl ? { screenshotUrl: finalScreenshotUrl } : {}),
     });
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
-    workerLogger.info("Breakdown by stages:");
+    workerLogger.info('Breakdown by stages:');
     Object.entries(stages).forEach(([stage, duration]) => {
-      workerLogger.info(`- ${stage}: ${duration}ms (${((duration / totalTime) * 100).toFixed(1)}%)`);
+      workerLogger.info(
+        `- ${stage}: ${duration}ms (${((duration / totalTime) * 100).toFixed(1)}%)`,
+      );
     });
-
   } catch (error) {
     workerLogger.error({ err: error, jobId }, `Error processing analysis job ${jobId}`);
 
-    let errorMessage = "An unexpected error occurred while analyzing the website.";
-    
+    let errorMessage = 'An unexpected error occurred while analyzing the website.';
+
     if (error instanceof Error) {
       if (error.name === 'UnsafeRedirectError') {
         errorMessage = error.message;
       } else if (error.message.includes('timeout')) {
-        errorMessage = "The website took too long to respond. Please try again later.";
+        errorMessage = 'The website took too long to respond. Please try again later.';
       } else if (error.message.includes('ECONNREFUSED') || error.message.includes('connect')) {
-        errorMessage = "Could not connect to the website. The site may be down or blocking our requests.";
+        errorMessage =
+          'Could not connect to the website. The site may be down or blocking our requests.';
       } else if (error.message.includes('ENOTFOUND')) {
-        errorMessage = "The website domain could not be found. Please check the URL is correct.";
+        errorMessage = 'The website domain could not be found. Please check the URL is correct.';
       }
     }
 
-    await storage.updateAnalysisReport(jobId, { status: "failed", errorMessage });
+    await storage.updateAnalysisReport(jobId, { status: 'failed', errorMessage });
   }
 }

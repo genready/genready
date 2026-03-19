@@ -2,13 +2,10 @@ import type { Express } from 'express';
 import express from 'express';
 import { createServer, type Server } from 'http';
 import { storage } from './storage';
-import {
-  insertAnalysisReportSchema,
-  insertArticleSchema,
-  updateArticleSchema,
-} from '@shared/schema';
+import { insertAnalysisReportSchema } from '@shared/schemas/reports';
+import { insertArticleSchema, updateArticleSchema } from '@shared/schemas/articles';
 import { marked } from 'marked';
-import type { InsertAppSetting } from '@shared/schema';
+import type { InsertAppSetting } from '@shared/schemas/settings';
 import { startAnalysisWorker } from './workers/analysisWorker';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import robotsUrlRouter from './routes/robotsUrl';

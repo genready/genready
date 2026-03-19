@@ -1,9 +1,9 @@
-import { securityLogs, type SecurityLog, type InsertSecurityLog } from "@shared/schema";
-import { db } from "../db";
-import { eq, desc, and, gte, or, inArray } from "drizzle-orm";
-import { securityLog as log } from "../utils/logger";
+import { securityLogs, type SecurityLog, type InsertSecurityLog } from '@shared/schemas/security';
+import { db } from '../db';
+import { eq, desc, and, gte, or, inArray } from 'drizzle-orm';
+import { securityLog as log } from '../utils/logger';
 
-export type SecurityEventType = 
+export type SecurityEventType =
   | 'login_failure'
   | 'login_success'
   | 'sql_injection'
@@ -68,7 +68,7 @@ const EVENT_SEVERITY_MAP: Record<SecurityEventType, SeverityLevel> = {
   ldap_injection: 'critical',
   directory_listing: 'warning',
   forbidden_access: 'error',
-  malformed_request: 'warning'
+  malformed_request: 'warning',
 };
 
 export class SecurityLogger {
@@ -87,9 +87,13 @@ export class SecurityLogger {
   // Start auto-flush interval with exponential backoff on repeated failures
   private startAutoFlush() {
     if (!this.flushInterval) {
-      const intervalMs = this.consecutiveFailures > 0
-        ? Math.min(this.flushIntervalMs * Math.pow(2, this.consecutiveFailures), this.maxBackoffMs)
-        : this.flushIntervalMs;
+      const intervalMs =
+        this.consecutiveFailures > 0
+          ? Math.min(
+              this.flushIntervalMs * Math.pow(2, this.consecutiveFailures),
+              this.maxBackoffMs,
+            )
+          : this.flushIntervalMs;
       this.flushInterval = setInterval(() => {
         this.flush().catch(console.error);
       }, intervalMs);
@@ -124,7 +128,7 @@ export class SecurityLogger {
     await this.log({
       eventType: 'login_failure',
       severity: EVENT_SEVERITY_MAP.login_failure,
-      ...context
+      ...context,
     });
   }
 
@@ -132,7 +136,7 @@ export class SecurityLogger {
     await this.log({
       eventType: 'login_success',
       severity: EVENT_SEVERITY_MAP.login_success,
-      ...context
+      ...context,
     });
   }
 
@@ -141,7 +145,7 @@ export class SecurityLogger {
       eventType: 'sql_injection',
       severity: EVENT_SEVERITY_MAP.sql_injection,
       threatScore: 100,
-      ...context
+      ...context,
     });
   }
 
@@ -150,7 +154,7 @@ export class SecurityLogger {
       eventType: 'xss_attempt',
       severity: EVENT_SEVERITY_MAP.xss_attempt,
       threatScore: 90,
-      ...context
+      ...context,
     });
   }
 
@@ -159,7 +163,7 @@ export class SecurityLogger {
       eventType: 'rate_limit',
       severity: EVENT_SEVERITY_MAP.rate_limit,
       threatScore: 30,
-      ...context
+      ...context,
     });
   }
 
@@ -168,7 +172,7 @@ export class SecurityLogger {
       eventType: 'unauthorized_access',
       severity: EVENT_SEVERITY_MAP.unauthorized_access,
       threatScore: 60,
-      ...context
+      ...context,
     });
   }
 
@@ -178,7 +182,7 @@ export class SecurityLogger {
       severity: EVENT_SEVERITY_MAP.suspicious_activity,
       threatScore: 50,
       metadata: { ...context.metadata, reason: context.reason },
-      ...context
+      ...context,
     });
   }
 
@@ -187,7 +191,7 @@ export class SecurityLogger {
       eventType: 'brute_force',
       severity: EVENT_SEVERITY_MAP.brute_force,
       threatScore: 80,
-      ...context
+      ...context,
     });
   }
 
@@ -199,7 +203,7 @@ export class SecurityLogger {
     this.logQueue = [];
 
     try {
-      const logsToInsert: InsertSecurityLog[] = logsToFlush.map(event => ({
+      const logsToInsert: InsertSecurityLog[] = logsToFlush.map((event) => ({
         eventType: event.eventType,
         severity: event.severity,
         ipAddress: event.ipAddress,
@@ -213,7 +217,7 @@ export class SecurityLogger {
         errorMessage: event.errorMessage,
         metadata: event.metadata,
         attackPattern: event.attackPattern,
-        threatScore: event.threatScore
+        threatScore: event.threatScore,
       }));
 
       await db.insert(securityLogs).values(logsToInsert);
@@ -229,12 +233,22 @@ export class SecurityLogger {
       const errMsg = (error as any)?.message || '';
       // Only log every Nth failure to avoid log spam
       if (this.consecutiveFailures <= 3 || this.consecutiveFailures % 20 === 0) {
-        log.error({ err: errMsg, failures: this.consecutiveFailures }, 'Error flushing security logs to database');
+        log.error(
+          { err: errMsg, failures: this.consecutiveFailures },
+          'Error flushing security logs to database',
+        );
       }
       // On quota/connection errors, drop the logs instead of re-queuing endlessly
-      if (errMsg.includes('exceeded') || errMsg.includes('quota') || this.consecutiveFailures > 10) {
+      if (
+        errMsg.includes('exceeded') ||
+        errMsg.includes('quota') ||
+        this.consecutiveFailures > 10
+      ) {
         // Drop the logs — re-queuing just creates a growing memory leak
-        log.warn({ dropped: logsToFlush.length, failures: this.consecutiveFailures }, 'Dropping security logs due to persistent DB failure');
+        log.warn(
+          { dropped: logsToFlush.length, failures: this.consecutiveFailures },
+          'Dropping security logs due to persistent DB failure',
+        );
       } else {
         // Transient error — re-add to queue
         this.logQueue.unshift(...logsToFlush);
@@ -250,14 +264,14 @@ export class SecurityLogger {
     if (!body) return null;
 
     const sensitiveFields = ['password', 'token', 'secret', 'apiKey', 'creditCard', 'ssn'];
-    
+
     const sanitize = (obj: any): any => {
       if (typeof obj !== 'object' || obj === null) return obj;
-      
+
       const sanitized: any = Array.isArray(obj) ? [] : {};
-      
+
       for (const key in obj) {
-        if (sensitiveFields.some(field => key.toLowerCase().includes(field.toLowerCase()))) {
+        if (sensitiveFields.some((field) => key.toLowerCase().includes(field.toLowerCase()))) {
           sanitized[key] = '[REDACTED]';
         } else if (typeof obj[key] === 'object') {
           sanitized[key] = sanitize(obj[key]);
@@ -265,10 +279,10 @@ export class SecurityLogger {
           sanitized[key] = obj[key];
         }
       }
-      
+
       return sanitized;
     };
-    
+
     return sanitize(body);
   }
 
@@ -278,61 +292,64 @@ export class SecurityLogger {
 
     const sensitiveHeaders = ['authorization', 'cookie', 'x-api-key', 'x-auth-token'];
     const sanitized: any = {};
-    
+
     for (const key in headers) {
-      if (sensitiveHeaders.some(header => key.toLowerCase() === header)) {
+      if (sensitiveHeaders.some((header) => key.toLowerCase() === header)) {
         sanitized[key] = '[REDACTED]';
       } else {
         sanitized[key] = headers[key];
       }
     }
-    
+
     return sanitized;
   }
 
   // Get recent security logs
-  async getRecentLogs(limit: number = 100, filters?: {
-    severity?: SeverityLevel | SeverityLevel[];
-    eventType?: SecurityEventType | SecurityEventType[];
-    ipAddress?: string;
-    userId?: string;
-    sinceDate?: Date;
-  }): Promise<SecurityLog[]> {
+  async getRecentLogs(
+    limit: number = 100,
+    filters?: {
+      severity?: SeverityLevel | SeverityLevel[];
+      eventType?: SecurityEventType | SecurityEventType[];
+      ipAddress?: string;
+      userId?: string;
+      sinceDate?: Date;
+    },
+  ): Promise<SecurityLog[]> {
     try {
       let query = db.select().from(securityLogs);
-      
+
       const conditions = [];
-      
+
       if (filters?.severity) {
         const severities = Array.isArray(filters.severity) ? filters.severity : [filters.severity];
         conditions.push(inArray(securityLogs.severity, severities));
       }
-      
+
       if (filters?.eventType) {
-        const eventTypes = Array.isArray(filters.eventType) ? filters.eventType : [filters.eventType];
+        const eventTypes = Array.isArray(filters.eventType)
+          ? filters.eventType
+          : [filters.eventType];
         conditions.push(inArray(securityLogs.eventType, eventTypes));
       }
-      
+
       if (filters?.ipAddress) {
         conditions.push(eq(securityLogs.ipAddress, filters.ipAddress));
       }
-      
+
       if (filters?.userId) {
         conditions.push(eq(securityLogs.userId, filters.userId));
       }
-      
+
       if (filters?.sinceDate) {
         conditions.push(gte(securityLogs.createdAt, filters.sinceDate));
       }
-      
+
       if (conditions.length > 0) {
         query = query.where(and(...conditions)) as any;
       }
-      
-      const logs = await query
-        .orderBy(desc(securityLogs.createdAt))
-        .limit(limit);
-      
+
+      const logs = await query.orderBy(desc(securityLogs.createdAt)).limit(limit);
+
       return logs;
     } catch (error) {
       log.error({ err: (error as any)?.message }, 'Error fetching security logs');
@@ -350,12 +367,10 @@ export class SecurityLogger {
     averageThreatScore: number;
   }> {
     try {
-      const dateFilter = sinceDate
-        ? sql`WHERE created_at >= ${sinceDate}`
-        : sql``;
+      const dateFilter = sinceDate ? sql`WHERE created_at >= ${sinceDate}` : sql``;
 
       // Single aggregation query instead of fetching all rows
-      const [totals] = await db.execute(sql`
+      const [totals] = (await db.execute(sql`
         SELECT
           count(*)::int AS total_events,
           count(*) FILTER (WHERE severity = 'info')::int AS info_count,
@@ -364,32 +379,32 @@ export class SecurityLogger {
           count(*) FILTER (WHERE severity = 'critical')::int AS critical_count,
           coalesce(avg(threat_score) FILTER (WHERE threat_score IS NOT NULL), 0)::float AS avg_threat_score
         FROM security_logs ${dateFilter}
-      `) as any;
+      `)) as any;
 
       // Event types — small grouped result
-      const typeRows = await db.execute(sql`
+      const typeRows = (await db.execute(sql`
         SELECT event_type, count(*)::int AS cnt
         FROM security_logs ${dateFilter}
         GROUP BY event_type
-      `) as any;
+      `)) as any;
       const eventsByType: Record<string, number> = {};
       for (const r of typeRows) eventsByType[r.event_type] = r.cnt;
 
       // Top IPs — max 10 rows
-      const ipRows = await db.execute(sql`
+      const ipRows = (await db.execute(sql`
         SELECT ip_address, count(*)::int AS cnt
         FROM security_logs ${dateFilter}
         WHERE ip_address IS NOT NULL
         GROUP BY ip_address ORDER BY cnt DESC LIMIT 10
-      `) as any;
+      `)) as any;
 
       // Top users — max 10 rows
-      const userRows = await db.execute(sql`
+      const userRows = (await db.execute(sql`
         SELECT user_id, count(*)::int AS cnt
         FROM security_logs ${dateFilter}
         WHERE user_id IS NOT NULL
         GROUP BY user_id ORDER BY cnt DESC LIMIT 10
-      `) as any;
+      `)) as any;
 
       return {
         totalEvents: totals?.total_events || 0,
@@ -412,7 +427,7 @@ export class SecurityLogger {
         eventsByType: {},
         topIpAddresses: [],
         topUsers: [],
-        averageThreatScore: 0
+        averageThreatScore: 0,
       };
     }
   }
@@ -425,7 +440,7 @@ export class SecurityLogger {
         .set({
           isResolved: true,
           resolvedAt: new Date(),
-          resolvedBy
+          resolvedBy,
         })
         .where(inArray(securityLogs.id, logIds));
     } catch (error) {
@@ -437,26 +452,20 @@ export class SecurityLogger {
   async cleanupOldLogs(daysToKeep: number = 90): Promise<number> {
     try {
       const cutoffDate = new Date(Date.now() - daysToKeep * 24 * 60 * 60 * 1000);
-      
+
       // Count logs to be deleted
       const logsToDelete = await db
         .select()
         .from(securityLogs)
-        .where(and(
-          gte(securityLogs.createdAt, cutoffDate),
-          eq(securityLogs.isResolved, true)
-        ));
-      
+        .where(and(gte(securityLogs.createdAt, cutoffDate), eq(securityLogs.isResolved, true)));
+
       if (logsToDelete.length > 0) {
         // Delete old resolved logs
         await db
           .delete(securityLogs)
-          .where(and(
-            gte(securityLogs.createdAt, cutoffDate),
-            eq(securityLogs.isResolved, true)
-          ));
+          .where(and(gte(securityLogs.createdAt, cutoffDate), eq(securityLogs.isResolved, true)));
       }
-      
+
       return logsToDelete.length;
     } catch (error) {
       log.error({ err: (error as any)?.message }, 'Error cleaning up old logs');
@@ -488,7 +497,7 @@ import { Request, Response, NextFunction } from 'express';
 export const securityLoggingMiddleware = (
   req: Request & { user?: any },
   _res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): void => {
   const requestId = crypto.randomUUID();
   (req as any).securityContext = {
@@ -502,16 +511,18 @@ export const securityLoggingMiddleware = (
     '/api/admin',
     '/api/auth/reset-password',
   ];
-  if (highRiskPaths.some(p => req.path.startsWith(p))) {
-    securityLogger.log({
-      eventType: 'suspicious_activity',
-      severity: 'info',
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-      requestMethod: req.method,
-      requestPath: req.path,
-      metadata: { requestId, note: 'high-risk endpoint accessed' },
-    }).catch(() => {});
+  if (highRiskPaths.some((p) => req.path.startsWith(p))) {
+    securityLogger
+      .log({
+        eventType: 'suspicious_activity',
+        severity: 'info',
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+        requestMethod: req.method,
+        requestPath: req.path,
+        metadata: { requestId, note: 'high-risk endpoint accessed' },
+      })
+      .catch(() => {});
   }
 
   next();
@@ -526,20 +537,22 @@ export const logValidationFailure = (
   field: string,
   value: unknown,
   ip?: string,
-  userId?: string
+  userId?: string,
 ): void => {
   const sanitizedValue =
     typeof value === 'string' && value.length > 100
       ? value.substring(0, 100) + '...'
       : typeof value === 'object'
-      ? '[Object]'
-      : value;
+        ? '[Object]'
+        : value;
 
-  securityLogger.log({
-    eventType: 'invalid_input',
-    severity: 'warning',
-    ipAddress: ip,
-    userId,
-    metadata: { field, type, value: sanitizedValue },
-  }).catch(() => {});
+  securityLogger
+    .log({
+      eventType: 'invalid_input',
+      severity: 'warning',
+      ipAddress: ip,
+      userId,
+      metadata: { field, type, value: sanitizedValue },
+    })
+    .catch(() => {});
 };

@@ -1,9 +1,9 @@
-import crypto from "crypto";
-import { db } from "../../db";
-import { analysisReports } from "@shared/schema";
-import { eq, and, gt, desc, sql } from "drizzle-orm";
-import { workerLogger } from "../../utils/logger";
-import { getTableColumns } from "drizzle-orm";
+import crypto from 'crypto';
+import { db } from '../../db';
+import { analysisReports } from '@shared/schemas/reports';
+import { eq, and, gt, desc, sql } from 'drizzle-orm';
+import { workerLogger } from '../../utils/logger';
+import { getTableColumns } from 'drizzle-orm';
 
 // ── Content hash for cache deduplication ──────────────────────────────────
 
@@ -57,8 +57,8 @@ export async function findCachedAnalysis(url: string, contentHash: string): Prom
           eq(analysisReports.url, url),
           eq(analysisReports.contentHash, contentHash),
           eq(analysisReports.status, 'complete'),
-          gt(analysisReports.createdAt, cacheAfter)
-        )
+          gt(analysisReports.createdAt, cacheAfter),
+        ),
       )
       .orderBy(desc(analysisReports.createdAt))
       .limit(1);
@@ -81,8 +81,15 @@ export async function findCachedAnalysis(url: string, contentHash: string): Prom
  * - `errorMessage`: should not carry over from a different report
  */
 const CLONE_EXCLUDED_COLUMNS = new Set([
-  'id', 'createdAt', 'updatedAt', 'url', 'status',
-  'userId', 'sessionId', 'currentStage', 'errorMessage',
+  'id',
+  'createdAt',
+  'updatedAt',
+  'url',
+  'status',
+  'userId',
+  'sessionId',
+  'currentStage',
+  'errorMessage',
 ]);
 
 // Build the SET clause dynamically from the Drizzle schema so new columns

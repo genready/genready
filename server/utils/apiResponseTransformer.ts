@@ -1,0 +1,407 @@
+import {
+  calculateDetailedContentScore,
+  calculateTotalAIReadinessScore,
+  type ContentScoreResult,
+} from '@shared/scoring';
+import type { AnalysisReport } from '@shared/schemas/reports';
+import { getDisplayName } from '../config/metricRegistry';
+
+type Scope = 'full' | 'content' | 'crawlability';
+
+interface MetricDetail {
+  key?: string;
+  name?: string;
+  score: number;
+  verdict: string;
+  [key: string]: any;
+}
+
+/** Enrich metric details with display name from the registry.
+ *  Details are already keyed by registry metric key. */
+function enrichDetails(details: Record<string, MetricDetail>): Record<string, MetricDetail> {
+  const enriched: Record<string, MetricDetail> = {};
+  for (const [metricKey, detail] of Object.entries(details)) {
+    enriched[metricKey] = {
+      key: metricKey,
+      name: getDisplayName(metricKey),
+      ...detail,
+    };
+  }
+  return enriched;
+}
+
+function verdict(score: number): string {
+  if (score >= 8) return 'pass';
+  if (score >= 5) return 'warn';
+  return 'fail';
+}
+
+function crawlabilityVerdict(status: string | undefined): string {
+  if (!status) return 'warn';
+  if (status === 'Pass' || status === 'Good') return 'pass';
+  if (status === 'Fail' || status === 'Bad') return 'fail';
+  return 'warn';
+}
+
+/**
+ * Extract content-related metric details from a report.
+ */
+function transformContentDetails(
+  report: any,
+  contentScore: ContentScoreResult,
+): Record<string, MetricDetail> {
+  const details: Record<string, MetricDetail> = {};
+  const det = report.deterministicData as any;
+  const hcs = det?.helpful_content_signals;
+  const ss = det?.structural_signals;
+  const us = det?.uniqueness_signals;
+
+  // Facts & Details (entity ratio)
+  const wordCount = hcs?.word_count || 0;
+  const entityRatio = contentScore.breakdown?.['Entity-to-Token Ratio'] ?? 5;
+  details.entity_ratio = {
+    score: entityRatio,
+    wordCount,
+    verdict: verdict(entityRatio),
+  };
+
+  // Unnecessary Words (fluff penalty)
+  const fluffScore = contentScore.breakdown?.['Fluff/Bloat Penalty'] ?? 5;
+  details.fluff_penalty = {
+    score: fluffScore,
+    verdict: verdict(fluffScore),
+  };
+
+  // Links to Sources (outbound citation density)
+  const citationScore = contentScore.breakdown?.['Outbound Citation Density'] ?? 5;
+  const extLinks = det?.structural_analysis?.link_analysis?.external_links || 0;
+  details.outbound_citations = {
+    score: citationScore,
+    externalLinks: extLinks,
+    verdict: verdict(citationScore),
+  };
+
+  // Topic Focus (semantic cohesion)
+  const cohesionScore = contentScore.breakdown?.['Semantic Cohesion'] ?? 5;
+  details.semantic_cohesion = {
+    score: cohesionScore,
+    verdict: verdict(cohesionScore),
+  };
+
+  // Author Info
+  const authorInfoScore = contentScore.breakdown?.['Author Info'];
+  if (authorInfoScore !== undefined) {
+    const auth = det?.authoritativeness_signals;
+    details.author_bonus = {
+      score: authorInfoScore,
+      hasAuthor: !!(report as any).contentAuthor,
+      authorName: (report as any).contentAuthor || null,
+      hasBio: auth?.author_bio_present ?? false,
+      hasContact: auth?.contact_info_present ?? false,
+      socialLinks: auth?.social_media_links ?? 0,
+      verdict: verdict(authorInfoScore),
+    };
+  }
+
+  // Heading Structure
+  const headingScore = contentScore.breakdown?.['DOM Heading Cleanliness'] ?? 5;
+  const hs = det?.structural_analysis?.heading_structure;
+  details.heading_cleanliness = {
+    score: headingScore,
+    h1Count: hs?.h1_count || 0,
+    h2Count: hs?.h2_count || 0,
+    verdict: verdict(headingScore),
+  };
+
+  // Tables and Lists
+  const tableListScore = contentScore.breakdown?.['Table/List Density'] ?? 5;
+  details.table_list_density = {
+    score: tableListScore,
+    verdict: verdict(tableListScore),
+  };
+
+  // Schema Markup (JSON-LD)
+  const jsonLdScore = contentScore.breakdown?.['JSON-LD Schema'] ?? 1;
+  details.json_ld_schema = {
+    score: jsonLdScore,
+    verdict: verdict(jsonLdScore),
+  };
+
+  // Meta Tags (metadata quality)
+  const metadataQuality = contentScore.breakdown?.['Metadata Quality'] ?? 5;
+  details.metadata_quality = {
+    score: metadataQuality,
+    verdict: verdict(metadataQuality),
+  };
+
+  // Freshness (metadata freshness)
+  const freshnessScore = contentScore.breakdown?.['Metadata Freshness'];
+  if (freshnessScore !== undefined) {
+    details.metadata_freshness = {
+      score: freshnessScore,
+      publishedDate: (report as any).contentPublishedDate || null,
+      lastUpdated: (report as any).contentLastUpdatedDate || null,
+      verdict: verdict(freshnessScore),
+    };
+  }
+
+  // Recent References (temporal word density)
+  const temporalScore = contentScore.breakdown?.['Temporal Word Density'];
+  if (temporalScore !== undefined) {
+    const fs = det?.freshness_signals;
+    details.temporal_density = {
+      score: temporalScore,
+      temporalReferences: fs?.temporal_references ?? 0,
+      verdict: verdict(temporalScore),
+    };
+  }
+
+  // Word Variety (lexical diversity)
+  const ttr = us?.ttr ?? 0;
+  const lexScore = contentScore.breakdown?.['Lexical Diversity (TTR)'] ?? 5;
+  details.lexical_diversity = {
+    score: lexScore,
+    ttr: Math.round(ttr * 100) / 100,
+    verdict: verdict(lexScore),
+  };
+
+  // Writing Style Match (tone alignment)
+  const toneMetricScore = contentScore.breakdown?.['Tone Alignment'] ?? 5;
+  const toneAnalysis = (report.aiPromptResults as any)?.tone_analysis;
+  let dominantTone = 'informational';
+  if (toneAnalysis?.result) {
+    try {
+      const parsed =
+        typeof toneAnalysis.result === 'string'
+          ? JSON.parse(toneAnalysis.result)
+          : toneAnalysis.result;
+      dominantTone =
+        parsed?.audience_tone_analysis?.dominant_tone || parsed?.dominant_tone || 'informational';
+    } catch {
+      /* ignore */
+    }
+  }
+  details.tone_alignment = {
+    score: toneMetricScore,
+    dominantTone,
+    verdict: verdict(toneMetricScore),
+  };
+
+  return details;
+}
+
+/**
+ * Extract crawlability-related metric details from a report.
+ * Keys match the metric registry keys.
+ */
+function transformCrawlabilityDetails(report: any): Record<string, MetricDetail> {
+  const details: Record<string, MetricDetail> = {};
+  const ca = (report.deterministicData as any)?.crawlability_analysis;
+  if (!ca) return details;
+
+  // HTTPS Security (18 pts)
+  details.https = {
+    score: ca.httpsAnalysis?.status === 'Pass' ? 18 : 0,
+    verdict: crawlabilityVerdict(ca.httpsAnalysis?.status),
+  };
+
+  // AI Access Rules (robots.txt, 18 pts)
+  details.robots_txt = {
+    score: ca.robotsAnalysis?.status === 'Pass' ? 18 : ca.robotsAnalysis?.status === 'Warn' ? 6 : 0,
+    aiCrawlersAllowed: !(ca.robotsAnalysis?.blockedGenerativeAgents?.length > 0),
+    blockedBots: ca.robotsAnalysis?.blockedGenerativeAgents || [],
+    verdict: crawlabilityVerdict(ca.robotsAnalysis?.status),
+  };
+
+  // Firewall (WAF, 15 pts)
+  details.waf_detection = {
+    score: ca.wafAnalysis?.status === 'Pass' ? 15 : ca.wafAnalysis?.status === 'Warn' ? 7 : 0,
+    wafDetected: ca.wafAnalysis?.status === 'Fail',
+    verdict: crawlabilityVerdict(ca.wafAnalysis?.status),
+  };
+
+  // Loading Speed (TTFB, 10 pts)
+  const ttfb = ca.ttfbMs ?? 0;
+  let ttfbScore = 0;
+  if (ttfb > 0 && ttfb < 500) ttfbScore = 10;
+  else if (ttfb >= 500 && ttfb < 1000) ttfbScore = 7;
+  else if (ttfb >= 1000 && ttfb < 1500) ttfbScore = 4;
+  details.ttfb = {
+    score: ttfbScore,
+    ms: ttfb,
+    verdict: ttfbScore >= 7 ? 'pass' : ttfbScore >= 4 ? 'warn' : 'fail',
+  };
+
+  // Site Map (XML sitemap, 10 pts)
+  details.xml_sitemap = {
+    score: ca.sitemapAnalysis?.status === 'Pass' ? 10 : ca.sitemapAnalysis?.sitemapUrl ? 3 : 0,
+    found: !!ca.sitemapAnalysis?.sitemapUrl,
+    isAccessibleAndValid: ca.sitemapAnalysis?.isAccessibleAndValid ?? false,
+    verdict: crawlabilityVerdict(ca.sitemapAnalysis?.status),
+  };
+
+  // Meta Tags Restrictions (AI meta directives, 8 pts)
+  const aiDir = ca.aiDirectives;
+  const noai = aiDir?.noai ?? false;
+  const noindex = aiDir?.noindex ?? false;
+  const noimageai = aiDir?.noimageai ?? false;
+  let aiDirScore = 8;
+  if (noai || noindex) aiDirScore = 0;
+  else if (noimageai) aiDirScore = 4;
+  details.ai_meta_directives = {
+    score: aiDirScore,
+    noai,
+    noindex,
+    noimageai,
+    verdict: noai || noindex ? 'fail' : noimageai ? 'warn' : 'pass',
+  };
+
+  // Page Size (HTML payload, 7 pts)
+  const htmlBytes = ca.htmlSizeAnalysis?.bytes ?? 0;
+  details.html_size = {
+    score:
+      ca.htmlSizeAnalysis?.status === 'Pass' ? 7 : ca.htmlSizeAnalysis?.status === 'Warn' ? 4 : 0,
+    bytes: htmlBytes,
+    verdict: crawlabilityVerdict(ca.htmlSizeAnalysis?.status),
+  };
+
+  // Paywall Block (5 pts)
+  details.paywall = {
+    score: ca.paywallDetection?.status === 'Pass' ? 5 : 0,
+    detected: ca.paywallDetection?.detected ?? false,
+    verdict: ca.paywallDetection?.detected ? 'fail' : 'pass',
+  };
+
+  // LLM File (llm.txt, 4 pts)
+  details.llm_txt = {
+    score: ca.llmTxtAnalysis?.status === 'Pass' ? 4 : ca.llmTxtAnalysis?.status === 'Warn' ? 2 : 0,
+    isPresent: ca.llmTxtAnalysis?.isPresent ?? false,
+    blocksLLMs: ca.llmTxtAnalysis?.blocksLLMs ?? false,
+    verdict: crawlabilityVerdict(ca.llmTxtAnalysis?.status),
+  };
+
+  // Schema.org (from crawlability side)
+  const enhanced = (report.deterministicData as any)?.enhanced_schema_analysis;
+  const schemaTypes =
+    enhanced?.schemas?.map((s: any) => s.type || s['@type']).filter(Boolean) || [];
+  details.schema_org = {
+    score: ca.schemaAnalysis?.status === 'Pass' ? 10 : 0,
+    types: schemaTypes,
+    verdict: crawlabilityVerdict(ca.schemaAnalysis?.status),
+  };
+
+  // Image Descriptions (alt text, 0-3 pts)
+  details.alt_text = {
+    score: ca.altTextScore ?? 0,
+    verdict: (ca.altTextScore ?? 0) >= 2 ? 'pass' : (ca.altTextScore ?? 0) >= 1 ? 'warn' : 'fail',
+  };
+
+  // Internal Links (0-2 pts)
+  details.internal_links = {
+    score: ca.internalLinkScore ?? 0,
+    verdict: (ca.internalLinkScore ?? 0) >= 2 ? 'pass' : 'warn',
+  };
+
+  return details;
+}
+
+/**
+ * Extract recommendations from AI analysis results.
+ */
+function extractRecommendations(report: any, scope: Scope): any[] {
+  const recommendations: any[] = [];
+  const aiResults = report.aiPromptResults as Record<string, any> | null;
+
+  // Try to extract from LLM recommendations
+  if (aiResults) {
+    for (const [key, value] of Object.entries(aiResults)) {
+      if (!value?.result) continue;
+      try {
+        const parsed = typeof value.result === 'string' ? JSON.parse(value.result) : value.result;
+        if (parsed?.recommendations && Array.isArray(parsed.recommendations)) {
+          for (const rec of parsed.recommendations) {
+            const category =
+              key.includes('crawl') || key.includes('technical') ? 'crawlability' : 'content';
+            if (scope !== 'full' && scope !== category) continue;
+            recommendations.push({
+              priority: rec.priority || 'medium',
+              category,
+              title: rec.title || rec.recommendation || '',
+              description: rec.description || rec.details || '',
+            });
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  return recommendations.slice(0, 10); // Cap at 10
+}
+
+/**
+ * Transform an internal report to the clean API format.
+ */
+export function transformReportForApi(report: AnalysisReport, scope: Scope = 'full') {
+  const contentScore = calculateDetailedContentScore(report);
+  const ca = (report.deterministicData as any)?.crawlability_analysis;
+  const crawlabilityScore = ca?.overallScore ?? 0;
+  const contentScorePercent = Math.round(contentScore.overall * 10);
+  const overallScore = calculateTotalAIReadinessScore(report);
+
+  const result: any = {
+    reportId: report.id,
+    url: report.url,
+    scope,
+    status: report.status === 'complete' ? 'completed' : report.status,
+    createdAt: report.createdAt?.toISOString(),
+    completedAt: report.status === 'complete' ? report.updatedAt?.toISOString() : undefined,
+    scores: {},
+    recommendations: extractRecommendations(report, scope),
+  };
+
+  if (scope === 'full') {
+    result.scores = {
+      overall: overallScore,
+      content: contentScorePercent,
+      crawlability: crawlabilityScore,
+      details: enrichDetails({
+        ...transformContentDetails(report, contentScore),
+        ...transformCrawlabilityDetails(report),
+      }),
+    };
+  } else if (scope === 'content') {
+    result.scores = {
+      content: contentScorePercent,
+      details: enrichDetails(transformContentDetails(report, contentScore)),
+    };
+  } else if (scope === 'crawlability') {
+    result.scores = {
+      crawlability: crawlabilityScore,
+      details: enrichDetails(transformCrawlabilityDetails(report)),
+    };
+  }
+
+  return result;
+}
+
+/**
+ * Transform a report to summary format (for list endpoint).
+ */
+export function transformReportSummary(report: any) {
+  const scores = report.finalScores as any;
+  return {
+    reportId: report.id,
+    url: report.url,
+    status: report.status === 'complete' ? 'completed' : report.status,
+    scores: scores
+      ? {
+          overall: scores.overall ?? null,
+          content: scores.content_score ?? scores.content ?? null,
+          crawlability: scores.crawlability_score ?? scores.crawlability ?? null,
+        }
+      : null,
+    createdAt: report.createdAt?.toISOString?.() || report.createdAt,
+  };
+}

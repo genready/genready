@@ -1,16 +1,22 @@
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from "ws";
-import * as schema from "@shared/schema";
+import ws from 'ws';
+import * as auth from '@shared/schemas/auth';
+import * as reports from '@shared/schemas/reports';
+import * as api from '@shared/schemas/api';
+import * as webhooks from '@shared/schemas/webhooks';
+import * as articles from '@shared/schemas/articles';
+import * as security from '@shared/schemas/security';
+import * as settings from '@shared/schemas/settings';
+
+const schema = { ...auth, ...reports, ...api, ...webhooks, ...articles, ...security, ...settings };
 import { dbLogger } from './utils/logger';
 
 // Configure WebSocket for Neon serverless with error handling
 neonConfig.webSocketConstructor = ws;
 
 if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
-  );
+  throw new Error('DATABASE_URL must be set. Did you forget to provision a database?');
 }
 
 // Pool size is env-configurable (Issue #11)
@@ -19,13 +25,13 @@ const POOL_MIN = parseInt(process.env.DB_POOL_MIN || '2', 10);
 const POOL_WARN_THRESHOLD = parseInt(process.env.DB_POOL_WARN_THRESHOLD || '3', 10);
 
 // Create pool with configuration optimized for production cluster deployment
-export const pool = new Pool({ 
+export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000,
   max: POOL_MAX,
   min: POOL_MIN,
-  allowExitOnIdle: true
+  allowExitOnIdle: true,
 });
 
 export const db = drizzle({ client: pool, schema });
@@ -45,7 +51,7 @@ pool.on('connect', () => {
   if (available <= POOL_WARN_THRESHOLD) {
     dbLogger.warn(
       { total, idle, waiting, available, max: POOL_MAX },
-      `⚠️ DB pool near exhaustion: ${available} connections available (max=${POOL_MAX})`
+      `⚠️ DB pool near exhaustion: ${available} connections available (max=${POOL_MAX})`,
     );
   }
 });
@@ -90,7 +96,7 @@ const RETRY_DELAYS_MS = [100, 500, 2000];
  */
 export async function queryWithRetry<T>(
   operation: () => Promise<T>,
-  label = 'db query'
+  label = 'db query',
 ): Promise<T> {
   let lastErr: unknown;
 
@@ -105,9 +111,9 @@ export async function queryWithRetry<T>(
       const delayMs = RETRY_DELAYS_MS[attempt];
       dbLogger.warn(
         { label, attempt: attempt + 1, delayMs, err: (err as any)?.message },
-        `Transient DB error — retrying in ${delayMs}ms`
+        `Transient DB error — retrying in ${delayMs}ms`,
       );
-      await new Promise(resolve => setTimeout(resolve, delayMs));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
 
