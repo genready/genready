@@ -143,7 +143,7 @@ export function Header({
 
           {/* Usage Indicator + User Authentication */}
           <div className="flex items-center space-x-6">
-            {usage && !usage.unlimited && (
+            {usage && !usage.unlimited && location.startsWith('/report/') && (
               <Link
                 href="/pricing"
                 className={`text-sm font-medium transition-colors ${
