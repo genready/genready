@@ -17,7 +17,11 @@ import {
   CheckCircle, 
   AlertTriangle,
   Eye,
-  Brain
+  Brain,
+  Zap,
+  Search,
+  Gauge,
+  Globe
 } from "lucide-react";
 
 const DEMO_VALUES = {
@@ -26,20 +30,20 @@ const DEMO_VALUES = {
     content: 7.1,
     crawlability: 85,
   },
-  content: {
-    wordCount: 1995,
-    wordCountScore: 9.3,
-    statsFound: 3,
-    statsHidden: 2,
-    statsScore: 7.1,
-    quotesFound: 2,
-    quotesScore: 6.5,
+  contentMetrics: {
+    factsDetails: 8.2,
+    unnecessaryWords: 2.1,
+    headingStructure: 9.0,
+    topicFocus: 7.4,
+    linksToSources: 6.5,
   },
   crawlability: {
-    https: { status: "Pass" as const, message: "Site uses HTTPS encryption" },
-    robots: { status: "Pass" as const, message: "AI crawlers allowed" },
-    sitemap: { status: "Warn" as const, message: "Sitemap found but needs updates" },
-    schema: { status: "Pass" as const, message: "Schema.org markup detected" },
+    aiContentVisibility: { status: "Pass" as const, message: "96% content visible without JS" },
+    aiAccessRules: { status: "Pass" as const, message: "All major AI crawlers allowed" },
+    loadingSpeed: { status: "Pass" as const, message: "TTFB: 320ms" },
+    httpsSecurity: { status: "Pass" as const, message: "Valid SSL certificate" },
+    siteMap: { status: "Warn" as const, message: "Sitemap found, 2 issues" },
+    firewall: { status: "Pass" as const, message: "No WAF blocking detected" },
   },
 };
 
@@ -75,19 +79,19 @@ export function AIReadinessPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Overall AI optimization score</strong> - See exactly where you stand
+                <strong className="text-slate-800">0-100 AI readiness score</strong> — benchmarked against what AI search engines look for
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Breakdown by category</strong> - Content and crawlability
+                <strong className="text-slate-800">Separate Content and Crawlability scores</strong> — know exactly which side needs work
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Actionable recommendations</strong> - understand what you need to do to improve your page
+                <strong className="text-slate-800">AI-written analysis</strong> — understand your results without reading every metric
               </span>
             </li>
           </ul>
@@ -112,11 +116,11 @@ export function AIReadinessPreview() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <div className="w-2.5 h-2.5 rounded-full bg-amber-500"></div>
-                    <span className="text-slate-500">50-89</span>
+                    <span className="text-slate-500">50-84</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                    <span className="text-slate-500">90-100</span>
+                    <span className="text-slate-500">85-100</span>
                   </div>
                 </div>
               </div>
@@ -166,9 +170,9 @@ export function ContentAnalysisPreview() {
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
               <CircularProgress
-                value={DEMO_VALUES.content.wordCountScore * 10}
+                value={78}
                 label=""
-                color="emerald"
+                color="amber"
                 size="xs"
                 showLabel={false}
               />
@@ -178,29 +182,42 @@ export function ContentAnalysisPreview() {
             <div className="space-y-3">
               <div className="p-3 bg-slate-50 rounded-lg">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Word Count</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.content.wordCountScore.toFixed(1)}/10</span>
+                  <span className="text-xs font-medium text-slate-700">Facts & Details</span>
+                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.factsDetails.toFixed(1)}/10</span>
                 </div>
-                <Progress value={DEMO_VALUES.content.wordCountScore * 10} className="h-1.5 mb-1" />
-                <p className="text-[10px] text-emerald-600">{DEMO_VALUES.content.wordCount.toLocaleString()} words - Optimal length</p>
+                <Progress value={DEMO_VALUES.contentMetrics.factsDetails * 10} className="h-1.5" />
               </div>
               
               <div className="p-3 bg-slate-50 rounded-lg">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Statistics</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.content.statsScore.toFixed(1)}/10</span>
+                  <span className="text-xs font-medium text-slate-700">Unnecessary Words</span>
+                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.unnecessaryWords.toFixed(1)}/10 <span className="text-[10px] text-emerald-600 font-normal">(low = good)</span></span>
                 </div>
-                <Progress value={DEMO_VALUES.content.statsScore * 10} className="h-1.5 mb-1" />
-                <p className="text-[10px] text-amber-600">{DEMO_VALUES.content.statsFound} found, {DEMO_VALUES.content.statsHidden} likely invisible</p>
+                <Progress value={DEMO_VALUES.contentMetrics.unnecessaryWords * 10} className="h-1.5" />
               </div>
               
               <div className="p-3 bg-slate-50 rounded-lg">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Expert Quotes</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.content.quotesScore.toFixed(1)}/10</span>
+                  <span className="text-xs font-medium text-slate-700">Heading Structure</span>
+                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.headingStructure.toFixed(1)}/10</span>
                 </div>
-                <Progress value={DEMO_VALUES.content.quotesScore * 10} className="h-1.5 mb-1" />
-                <p className="text-[10px] text-slate-500">{DEMO_VALUES.content.quotesFound} quotes detected</p>
+                <Progress value={DEMO_VALUES.contentMetrics.headingStructure * 10} className="h-1.5" />
+              </div>
+              
+              <div className="p-3 bg-slate-50 rounded-lg">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium text-slate-700">Topic Focus</span>
+                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.topicFocus.toFixed(1)}/10</span>
+                </div>
+                <Progress value={DEMO_VALUES.contentMetrics.topicFocus * 10} className="h-1.5" />
+              </div>
+              
+              <div className="p-3 bg-slate-50 rounded-lg">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium text-slate-700">Links to Sources</span>
+                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.linksToSources.toFixed(1)}/10</span>
+                </div>
+                <Progress value={DEMO_VALUES.contentMetrics.linksToSources * 10} className="h-1.5" />
               </div>
             </div>
           </div>
@@ -215,25 +232,31 @@ export function ContentAnalysisPreview() {
             </h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            Understand how AI search engines evaluate your content quality and what makes it citation-worthy.
+            We evaluate 13 content signals that determine whether AI search will cite your page — from how fact-rich your writing is to whether your headings make sense.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Word count optimization</strong> - Is your content comprehensive enough?
+                <strong className="text-slate-800">Facts & Details</strong> — are there enough named entities, numbers, and data points for AI to reference?
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Statistics and quotes detection</strong> - Data points AI can cite
+                <strong className="text-slate-800">Unnecessary Words</strong> — filler and fluff that dilute your content's authority
               </span>
             </li>
             <li className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0" />
+              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Hidden content alerts</strong> - spot content that AI crawler won't see
+                <strong className="text-slate-800">Heading Structure</strong> — clean, logical headings that AI trusts to understand your page
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+              <span>
+                <strong className="text-slate-800">Links to Sources, Author Info & Freshness</strong> — trust signals that make AI confident enough to cite you
               </span>
             </li>
           </ul>
@@ -254,6 +277,15 @@ export function CrawlabilityPreview() {
         return <div className="w-4 h-4 rounded-full bg-red-500 flex items-center justify-center"><span className="text-white text-[10px] font-bold">!</span></div>;
     }
   };
+
+  const crawlChecks = [
+    { key: 'aiContentVisibility', label: 'AI Content Visibility', icon: Eye, ...DEMO_VALUES.crawlability.aiContentVisibility },
+    { key: 'aiAccessRules', label: 'AI Access Rules', icon: FileText, ...DEMO_VALUES.crawlability.aiAccessRules },
+    { key: 'loadingSpeed', label: 'Loading Speed', icon: Gauge, ...DEMO_VALUES.crawlability.loadingSpeed },
+    { key: 'httpsSecurity', label: 'HTTPS Security', icon: Shield, ...DEMO_VALUES.crawlability.httpsSecurity },
+    { key: 'siteMap', label: 'Site Map', icon: MapIcon, ...DEMO_VALUES.crawlability.siteMap },
+    { key: 'firewall', label: 'Firewall', icon: Globe, ...DEMO_VALUES.crawlability.firewall },
+  ];
 
   return (
     <motion.div 
@@ -278,53 +310,19 @@ export function CrawlabilityPreview() {
             </div>
             
             <div className="space-y-2.5">
-              <div className="flex items-start gap-2.5 p-2.5 border border-slate-200 rounded-lg">
-                {getStatusIcon(DEMO_VALUES.crawlability.https.status)}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <Shield className="w-3 h-3 text-slate-500" />
-                    <span className="text-xs font-medium text-slate-900">HTTPS Security</span>
-                    <StatusBadge status={DEMO_VALUES.crawlability.https.status} />
+              {crawlChecks.map((check) => (
+                <div key={check.key} className="flex items-start gap-2.5 p-2.5 border border-slate-200 rounded-lg">
+                  {getStatusIcon(check.status)}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <check.icon className="w-3 h-3 text-slate-500" />
+                      <span className="text-xs font-medium text-slate-900">{check.label}</span>
+                      <StatusBadge status={check.status} />
+                    </div>
+                    <p className="text-[10px] text-slate-600">{check.message}</p>
                   </div>
-                  <p className="text-[10px] text-slate-600">{DEMO_VALUES.crawlability.https.message}</p>
                 </div>
-              </div>
-              
-              <div className="flex items-start gap-2.5 p-2.5 border border-slate-200 rounded-lg">
-                {getStatusIcon(DEMO_VALUES.crawlability.robots.status)}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <FileText className="w-3 h-3 text-slate-500" />
-                    <span className="text-xs font-medium text-slate-900">Robots.txt</span>
-                    <StatusBadge status={DEMO_VALUES.crawlability.robots.status} />
-                  </div>
-                  <p className="text-[10px] text-slate-600">{DEMO_VALUES.crawlability.robots.message}</p>
-                </div>
-              </div>
-              
-              <div className="flex items-start gap-2.5 p-2.5 border border-slate-200 rounded-lg">
-                {getStatusIcon(DEMO_VALUES.crawlability.sitemap.status)}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <MapIcon className="w-3 h-3 text-slate-500" />
-                    <span className="text-xs font-medium text-slate-900">Sitemap</span>
-                    <StatusBadge status={DEMO_VALUES.crawlability.sitemap.status} />
-                  </div>
-                  <p className="text-[10px] text-slate-600">{DEMO_VALUES.crawlability.sitemap.message}</p>
-                </div>
-              </div>
-              
-              <div className="flex items-start gap-2.5 p-2.5 border border-slate-200 rounded-lg">
-                {getStatusIcon(DEMO_VALUES.crawlability.schema.status)}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <Code2 className="w-3 h-3 text-slate-500" />
-                    <span className="text-xs font-medium text-slate-900">Schema.org</span>
-                    <StatusBadge status={DEMO_VALUES.crawlability.schema.status} />
-                  </div>
-                  <p className="text-[10px] text-slate-600">{DEMO_VALUES.crawlability.schema.message}</p>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
@@ -344,19 +342,19 @@ export function CrawlabilityPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Schema.org markup</strong> - Structured data for AI understanding
+                <strong className="text-slate-800">AI Access Rules</strong> — is anything blocking AI crawlers? We check robots.txt, firewalls, meta tags, and paywall detection
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Robots.txt compliance</strong> - Are AI crawlers allowed?
+                <strong className="text-slate-800">AI Content Visibility</strong> — JavaScript rendering gap: content that bots can't see without a browser
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Sitemap availability</strong> - Help AI discover your pages
+                <strong className="text-slate-800">Loading Speed & Page Size</strong> — slow or bloated pages get skipped by crawlers
               </span>
             </li>
           </ul>
@@ -367,7 +365,7 @@ export function CrawlabilityPreview() {
 }
 
 export function AIViewPreview() {
-  const [activeView, setActiveView] = useState<'markdown' | 'html'>('markdown');
+  const [activeTab, setActiveTab] = useState<'fast' | 'deep'>('fast');
 
   const demoMarkdown = `# Welcome to Our Website
 
@@ -387,23 +385,30 @@ in AI search results.
 
 Contact us today to get started...`;
 
-  const demoHtml = `<html>
-<head>
-  <title>Welcome to Our Website</title>
-</head>
-<body>
-  <header>
-    <nav>...</nav>
-  </header>
-  <main>
-    <h1>Welcome to Our Website</h1>
-    <section>
-      <h2>About Our Services</h2>
-      <p>We provide comprehensive...</p>
-    </section>
-  </main>
-</body>
-</html>`;
+  const demoDeepContent = `# Welcome to Our Website
+
+## About Our Services
+
+We provide comprehensive AI optimization 
+services to help your website rank better
+in AI search results.
+
+### Key Features
+- Technical SEO analysis
+- Content quality assessment  
+- Content optimization
+- JavaScript-rendered sections
+- Dynamic pricing tables
+- Interactive calculators
+
+> "AI search is the future of discovery"
+> - Industry Expert
+
+### Additional Resources
+- Case studies and whitepapers
+- Client testimonials (12 reviews)
+
+Contact us today to get started...`;
 
   return (
     <motion.div 
@@ -424,25 +429,25 @@ Contact us today to get started...`;
             </h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            See exactly what AI crawlers see when they visit your page - stripped of styling and converted to plain text.
+            Preview your page through the eyes of an AI crawler — stripped HTML, markdown conversion, and a side-by-side comparison of what's visible vs. hidden.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Content visibility check</strong> - is there hidden text that AI can't see?
+                <strong className="text-slate-800">Content visibility check</strong> — is there hidden text that AI can't see?
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Markdown conversion</strong> - What AI likes to read
+                <strong className="text-slate-800">Markdown conversion</strong> — what AI likes to read
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">See filtered HTML</strong> - how AI crawlers filter pages
+                <strong className="text-slate-800">Fast vs. Deep crawlers</strong> — compare what different AI bots can see
               </span>
             </li>
           </ul>
@@ -456,47 +461,39 @@ Contact us today to get started...`;
               </div>
               <div className="flex gap-1">
                 <Button
-                  variant={activeView === 'markdown' ? 'default' : 'outline'}
+                  variant={activeTab === 'fast' ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => setActiveView('markdown')}
+                  onClick={() => setActiveTab('fast')}
                   className="h-7 px-2 text-xs"
                 >
-                  <FileText className="w-3 h-3 mr-1" />
-                  Markdown
+                  <Zap className="w-3 h-3 mr-1" />
+                  Fast Crawlers
                 </Button>
                 <Button
-                  variant={activeView === 'html' ? 'default' : 'outline'}
+                  variant={activeTab === 'deep' ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => setActiveView('html')}
+                  onClick={() => setActiveTab('deep')}
                   className="h-7 px-2 text-xs"
                 >
-                  <Code2 className="w-3 h-3 mr-1" />
-                  HTML
+                  <Search className="w-3 h-3 mr-1" />
+                  Deep Crawlers
                 </Button>
               </div>
             </div>
             
             <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 h-48">
-              {activeView === 'markdown' ? (
-                <div className="h-full overflow-y-auto p-3">
-                  <pre className="whitespace-pre-wrap text-[9px] leading-relaxed font-mono text-slate-700">
-                    {demoMarkdown}
-                  </pre>
-                </div>
-              ) : (
-                <div className="h-full overflow-y-auto p-3">
-                  <pre className="whitespace-pre-wrap text-[9px] leading-relaxed font-mono text-slate-700">
-                    {demoHtml}
-                  </pre>
-                </div>
-              )}
+              <div className="h-full overflow-y-auto p-3">
+                <pre className="whitespace-pre-wrap text-[9px] leading-relaxed font-mono text-slate-700">
+                  {activeTab === 'fast' ? demoMarkdown : demoDeepContent}
+                </pre>
+              </div>
             </div>
             
             <div className="mt-3 p-2 bg-slate-50 rounded-lg">
               <div className="flex items-center gap-3 text-[10px] text-slate-600">
                 <div>
                   <span className="font-medium">Visible content:</span>{' '}
-                  <span className="text-emerald-600">1,247 words</span>
+                  <span className="text-emerald-600">{activeTab === 'fast' ? '1,247' : '1,892'} words</span>
                 </div>
               </div>
             </div>

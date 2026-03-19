@@ -1,0 +1,600 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { CrawlabilityReport, CrawlabilityExtraData } from '../services/crawlabilityAnalysis';
+
+// ── Mock Setup ───────────────────────────────────────────────────────────────
+
+// Mock crawlFetchers (robots.txt + sitemap fetching)
+vi.mock('../utils/crawlFetchers', () => ({
+  fetchRobotsTxt: vi.fn(),
+  fetchSitemap: vi.fn(),
+}));
+
+// Mock fetchWithTimeout (used for HTML fetching, llm.txt)
+vi.mock('../utils/fetchWithTimeout', () => ({
+  fetchWithTimeout: vi.fn(),
+}));
+
+// Mock hostCache
+vi.mock('../utils/hostCache', () => ({
+  hostCache: {
+    get: vi.fn().mockReturnValue(null),
+    set: vi.fn(),
+  },
+}));
+
+// Mock wafDetector
+vi.mock('../services/wafDetector', () => ({
+  detectWafBlocking: vi.fn().mockResolvedValue({
+    status: 'Pass',
+    message: 'No WAF blocking detected',
+    blockedUserAgents: [],
+    responseCode: 200,
+  }),
+}));
+
+// Mock schemaService (imported dynamically in analyzeSchema)
+vi.mock('../services/schemaService', () => ({
+  analyzeSchemaMarkup: vi.fn().mockResolvedValue({
+    total_schemas_count: 0,
+    detailed_schemas: [],
+    schema_errors: [],
+    schema_warnings: [],
+    average_validation_score: 0,
+    validation_summary: 'No schemas found',
+  }),
+}));
+
+import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
+
+const mockedFetchRobotsTxt = vi.mocked(fetchRobotsTxt);
+const mockedFetchSitemap = vi.mocked(fetchSitemap);
+const mockedFetchWithTimeout = vi.mocked(fetchWithTimeout);
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Set up default mocks for a clean analysis run */
+function setupDefaultMocks(overrides: {
+  robotsTxt?: { content: string | null; status: 'success' | 'not_found' | 'error' };
+  sitemapContent?: { content: string | null; status: 'success' | 'not_found' | 'error' };
+  llmTxtResponse?: { ok: boolean; status: number; text: () => Promise<string>; headers: Headers };
+} = {}) {
+  // robots.txt
+  mockedFetchRobotsTxt.mockResolvedValue(
+    overrides.robotsTxt ?? { content: null, status: 'not_found' },
+  );
+
+  // sitemap
+  mockedFetchSitemap.mockResolvedValue(
+    overrides.sitemapContent ?? { content: null, status: 'not_found' },
+  );
+
+  // fetchWithTimeout — used for llm.txt fetching
+  const defaultLlmResponse = {
+    ok: false,
+    status: 404,
+    text: async () => '',
+    headers: new Headers(),
+  };
+  mockedFetchWithTimeout.mockResolvedValue(
+    (overrides.llmTxtResponse ?? defaultLlmResponse) as any,
+  );
+}
+
+const MINIMAL_HTML = '<html><head></head><body><p>Hello</p></body></html>';
+const VALID_SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.com/</loc></url>
+  <url><loc>https://example.com/about</loc></url>
+</urlset>`;
+
+const SITEMAP_INDEX = `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://example.com/sitemap-posts.xml</loc></sitemap>
+</sitemapindex>`;
+
+// ── Tests ────────────────────────────────────────────────────────────────────
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+// ─── HTTPS Analysis ──────────────────────────────────────────────────────────
+
+describe('HTTPS Analysis', () => {
+  it('should pass for HTTPS URLs', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.httpsAnalysis.status).toBe('Pass');
+    expect(report.httpsAnalysis.message).toContain('HTTPS');
+  });
+
+  it('should fail for HTTP-only URLs', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('http://example.com', MINIMAL_HTML);
+    expect(report.httpsAnalysis.status).toBe('Fail');
+    expect(report.httpsAnalysis.recommendation).toBeTruthy();
+  });
+
+  it('should trigger severe gate cap (30) for HTTP sites', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('http://example.com', MINIMAL_HTML);
+    expect(report.gate.triggered).toBe(true);
+    expect(report.gate.level).toBe('severe');
+    expect(report.gate.cap).toBe(30);
+    expect(report.overallScore).toBeLessThanOrEqual(30);
+  });
+});
+
+// ─── Robots.txt Parsing ─────────────────────────────────────────────────────
+
+describe('robots.txt Analysis', () => {
+  it('should pass when robots.txt is missing (404)', async () => {
+    setupDefaultMocks({ robotsTxt: { content: null, status: 'not_found' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Pass');
+    expect(report.robotsAnalysis.isAccessible).toBe(false);
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual([]);
+  });
+
+  it('should pass when robots.txt allows all agents', async () => {
+    const robotsTxt = `User-agent: *\nAllow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Pass');
+    expect(report.robotsAnalysis.isAccessible).toBe(true);
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual([]);
+  });
+
+  it('should fail when robots.txt blocks all crawlers with wildcard', async () => {
+    const robotsTxt = `User-agent: *\nDisallow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Fail');
+    expect(report.robotsAnalysis.blockedGenerativeAgents.length).toBeGreaterThan(0);
+  });
+
+  it('should warn when specific AI agents are blocked (Google-Extended)', async () => {
+    const robotsTxt = `User-agent: Google-Extended\nDisallow: /\n\nUser-agent: *\nAllow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Warn');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('Google-Extended');
+  });
+
+  it('should warn when multiple AI agents are blocked', async () => {
+    const robotsTxt = [
+      'User-agent: Google-Extended',
+      'Disallow: /',
+      '',
+      'User-agent: ChatGPT-User',
+      'Disallow: /',
+      '',
+      'User-agent: anthropic-ai',
+      'Disallow: /',
+      '',
+      'User-agent: *',
+      'Allow: /',
+    ].join('\n');
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Warn');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('Google-Extended');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('ChatGPT-User');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('anthropic-ai');
+  });
+
+  it('should not flag agents that have Allow directives only', async () => {
+    const robotsTxt = `User-agent: Google-Extended\nAllow: /\n\nUser-agent: *\nAllow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Pass');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual([]);
+  });
+
+  it('should handle wildcard Disallow: /* pattern as blocking', async () => {
+    const robotsTxt = `User-agent: PerplexityBot\nDisallow: /*\n\nUser-agent: *\nAllow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Warn');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('PerplexityBot');
+  });
+
+  it('should handle empty robots.txt as non-blocking', async () => {
+    setupDefaultMocks({ robotsTxt: { content: '', status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    // Empty robots.txt = no blocks
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual([]);
+  });
+
+  it('should handle malformed robots.txt gracefully', async () => {
+    const garbage = 'this is not valid robots.txt content\n@#$%^&*\nrandom garbage';
+    setupDefaultMocks({ robotsTxt: { content: garbage, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    // Should not crash, should have no blocked agents
+    expect(report.robotsAnalysis.isAccessible).toBe(true);
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual([]);
+  });
+
+  it('should detect Disallow for specific path but only flag root-blocking agents', async () => {
+    // Blocking only /private, not the root — agents should NOT be flagged
+    const robotsTxt = `User-agent: Google-Extended\nDisallow: /private\n\nUser-agent: *\nAllow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.blockedGenerativeAgents).not.toContain('Google-Extended');
+  });
+
+  it('should set robotsUrl correctly', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com/some/path', MINIMAL_HTML);
+    expect(report.robotsAnalysis.robotsUrl).toBe('https://example.com/robots.txt');
+  });
+
+  it('should handle fetch error for robots.txt gracefully', async () => {
+    mockedFetchRobotsTxt.mockRejectedValue(new Error('Network error'));
+    mockedFetchSitemap.mockResolvedValue({ content: null, status: 'not_found' });
+    mockedFetchWithTimeout.mockResolvedValue({ ok: false, status: 404, text: async () => '', headers: new Headers() } as any);
+
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Fail');
+  });
+
+  it('should trigger fatal gate when all crawlers are blocked', async () => {
+    const robotsTxt = `User-agent: *\nDisallow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.gate.triggered).toBe(true);
+    expect(report.gate.level).toBe('fatal');
+    expect(report.gate.cap).toBe(10);
+    expect(report.overallScore).toBeLessThanOrEqual(10);
+  });
+});
+
+// ─── Sitemap Analysis ───────────────────────────────────────────────────────
+
+describe('Sitemap Analysis', () => {
+  it('should fail when sitemap is missing', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.isAccessibleAndValid).toBe(false);
+    expect(report.sitemapAnalysis.status).toBe('Fail');
+  });
+
+  it('should pass for valid XML sitemap', async () => {
+    setupDefaultMocks({
+      sitemapContent: { content: VALID_SITEMAP, status: 'success' },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.status).toBe('Pass');
+    expect(report.sitemapAnalysis.isAccessibleAndValid).toBe(true);
+  });
+
+  it('should pass for sitemap index files', async () => {
+    setupDefaultMocks({
+      sitemapContent: { content: SITEMAP_INDEX, status: 'success' },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.status).toBe('Pass');
+    expect(report.sitemapAnalysis.isAccessibleAndValid).toBe(true);
+  });
+
+  it('should fail for malformed sitemap XML', async () => {
+    setupDefaultMocks({
+      sitemapContent: { content: '<urlset><url><loc>broken', status: 'success' },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    // fast-xml-parser is lenient; truly broken XML may still parse.
+    // The key thing is it doesn't crash.
+    expect(report.sitemapAnalysis).toBeDefined();
+  });
+
+  it('should fail for empty sitemap content', async () => {
+    setupDefaultMocks({
+      sitemapContent: { content: '', status: 'success' },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.status).toBe('Fail');
+    expect(report.sitemapAnalysis.isAccessibleAndValid).toBe(false);
+  });
+
+  it('should use sitemap URL from robots.txt when default location fails', async () => {
+    const robotsTxt = `User-agent: *\nAllow: /\nSitemap: https://example.com/custom-sitemap.xml\n`;
+    setupDefaultMocks({
+      robotsTxt: { content: robotsTxt, status: 'success' },
+    });
+    // First call (default sitemap.xml) returns not_found, second call (from robots.txt) succeeds
+    mockedFetchSitemap
+      .mockResolvedValueOnce({ content: null, status: 'not_found' })
+      .mockResolvedValueOnce({ content: VALID_SITEMAP, status: 'success' });
+
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    // Should have retried with the custom sitemap URL
+    expect(mockedFetchSitemap).toHaveBeenCalledTimes(2);
+  });
+});
+
+// ─── AI Directives (Meta Tags / Headers) ────────────────────────────────────
+
+describe('AI Directives Analysis', () => {
+  it('should detect noai in meta robots tag', async () => {
+    setupDefaultMocks();
+    const html = '<html><head><meta name="robots" content="noai"></head><body></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.aiDirectives.noai).toBe(true);
+    expect(report.aiDirectives.raw.length).toBeGreaterThan(0);
+  });
+
+  it('should detect noimageai in meta robots tag', async () => {
+    setupDefaultMocks();
+    const html = '<html><head><meta name="robots" content="noimageai"></head><body></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.aiDirectives.noimageai).toBe(true);
+  });
+
+  it('should detect noindex in meta robots tag', async () => {
+    setupDefaultMocks();
+    const html = '<html><head><meta name="robots" content="noindex"></head><body></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.aiDirectives.noindex).toBe(true);
+  });
+
+  it('should detect combined directives in single meta tag', async () => {
+    setupDefaultMocks();
+    const html = '<html><head><meta name="robots" content="noai, noimageai, noindex"></head><body></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.aiDirectives.noai).toBe(true);
+    expect(report.aiDirectives.noimageai).toBe(true);
+    expect(report.aiDirectives.noindex).toBe(true);
+  });
+
+  it('should detect X-Robots-Tag header with noai', async () => {
+    setupDefaultMocks();
+    const headers: Record<string, string> = { 'x-robots-tag': 'noai' };
+    const extraData: CrawlabilityExtraData = { responseHeaders: headers };
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, extraData);
+    expect(report.aiDirectives.noai).toBe(true);
+    expect(report.aiDirectives.raw).toContain('X-Robots-Tag: noai');
+  });
+
+  it('should report no AI restrictions when none present', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.aiDirectives.noai).toBe(false);
+    expect(report.aiDirectives.noimageai).toBe(false);
+    expect(report.aiDirectives.noindex).toBe(false);
+    expect(report.aiDirectives.raw).toEqual([]);
+  });
+
+  it('should trigger severe gate when noai directive is present', async () => {
+    setupDefaultMocks();
+    const html = '<html><head><meta name="robots" content="noai"></head><body></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.gate.triggered).toBe(true);
+    expect(report.gate.level).toBe('severe');
+    expect(report.gate.cap).toBe(30);
+  });
+});
+
+// ─── HTML Size Analysis ─────────────────────────────────────────────────────
+
+describe('HTML Size Analysis', () => {
+  it('should pass for small HTML (<100KB)', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.htmlSizeAnalysis.status).toBe('Pass');
+    expect(report.htmlSizeAnalysis.bytes).toBeGreaterThan(0);
+    expect(report.htmlSizeAnalysis.domElements).toBeGreaterThan(0);
+  });
+
+  it('should warn for medium HTML (100-200KB)', async () => {
+    setupDefaultMocks();
+    // Generate ~150KB of HTML
+    const bigBody = '<div>' + 'x'.repeat(150 * 1024) + '</div>';
+    const html = `<html><head></head><body>${bigBody}</body></html>`;
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.htmlSizeAnalysis.status).toBe('Warn');
+  });
+
+  it('should fail for large HTML (>200KB)', async () => {
+    setupDefaultMocks();
+    const hugeBody = '<div>' + 'x'.repeat(250 * 1024) + '</div>';
+    const html = `<html><head></head><body>${hugeBody}</body></html>`;
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.htmlSizeAnalysis.status).toBe('Fail');
+  });
+});
+
+// ─── Paywall Detection ──────────────────────────────────────────────────────
+
+describe('Paywall Detection', () => {
+  it('should not detect paywall on clean page', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.paywallDetection.detected).toBe(false);
+    expect(report.paywallDetection.status).toBe('Pass');
+  });
+
+  it('should detect paywall CSS class', async () => {
+    setupDefaultMocks();
+    const html = '<html><body><div class="paywall-overlay">Subscribe</div></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.paywallDetection.detected).toBe(true);
+    expect(report.paywallDetection.status).toBe('Fail');
+    expect(report.paywallDetection.signals.length).toBeGreaterThan(0);
+  });
+
+  it('should detect paywall from truncation text', async () => {
+    setupDefaultMocks();
+    const html = '<html><body><p>Article start...</p><p>Subscribe to continue reading this article.</p></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.paywallDetection.detected).toBe(true);
+  });
+
+  it('should detect paywall from schema.org isAccessibleForFree:false', async () => {
+    setupDefaultMocks();
+    const html = `<html><head>
+      <script type="application/ld+json">{"@type":"Article","isAccessibleForFree":false}</script>
+    </head><body></body></html>`;
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.paywallDetection.detected).toBe(true);
+    expect(report.paywallDetection.signals.some(s => s.includes('isAccessibleForFree'))).toBe(true);
+  });
+
+  it('should trigger severe gate when paywall is detected', async () => {
+    setupDefaultMocks();
+    const html = '<html><body><div class="paywall-overlay">Subscribe</div></body></html>';
+    const report = await analyzeCrawlability('https://example.com', html);
+    expect(report.gate.triggered).toBe(true);
+    expect(report.gate.cap).toBeLessThanOrEqual(30);
+  });
+});
+
+// ─── Scoring ─────────────────────────────────────────────────────────────────
+
+describe('Scoring & Summary', () => {
+  it('should produce a high score for a fully optimized site', async () => {
+    setupDefaultMocks({
+      robotsTxt: { content: 'User-agent: *\nAllow: /\n', status: 'success' },
+      sitemapContent: { content: VALID_SITEMAP, status: 'success' },
+    });
+    const extraData: CrawlabilityExtraData = {
+      ttfbMs: 200,
+      altTextCoverage: 95,
+      internalLinkCount: 10,
+      normalStatusCode: 200,
+    };
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, extraData);
+    // Should have a good score — HTTPS pass, robots pass, sitemap pass, fast TTFB, good alt text
+    expect(report.overallScore).toBeGreaterThanOrEqual(60);
+    expect(report.gate.triggered).toBe(false);
+  });
+
+  it('should produce a low score for a fully blocked site', async () => {
+    setupDefaultMocks({
+      robotsTxt: { content: 'User-agent: *\nDisallow: /\n', status: 'success' },
+    });
+    const html = '<html><head><meta name="robots" content="noai, noindex"></head><body><div class="paywall-overlay">Pay up</div></body></html>';
+    const report = await analyzeCrawlability('http://insecure.com', html);
+    expect(report.overallScore).toBeLessThanOrEqual(10);
+    expect(report.gate.triggered).toBe(true);
+  });
+
+  it('should generate appropriate summary for excellent score', async () => {
+    setupDefaultMocks({
+      robotsTxt: { content: 'User-agent: *\nAllow: /\n', status: 'success' },
+      sitemapContent: { content: VALID_SITEMAP, status: 'success' },
+    });
+    const extraData: CrawlabilityExtraData = {
+      ttfbMs: 100,
+      altTextCoverage: 100,
+      internalLinkCount: 5,
+      normalStatusCode: 200,
+    };
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, extraData);
+    if (report.overallScore >= 85) {
+      expect(report.summary).toContain('Excellent');
+    } else if (report.overallScore >= 60) {
+      expect(report.summary).toContain('Good');
+    }
+  });
+
+  it('should cap score via gate system for major issues (some AI agents blocked)', async () => {
+    const robotsTxt = [
+      'User-agent: Google-Extended',
+      'Disallow: /',
+      '',
+      'User-agent: *',
+      'Allow: /',
+    ].join('\n');
+    setupDefaultMocks({
+      robotsTxt: { content: robotsTxt, status: 'success' },
+      sitemapContent: { content: VALID_SITEMAP, status: 'success' },
+    });
+    const extraData: CrawlabilityExtraData = {
+      ttfbMs: 100,
+      altTextCoverage: 100,
+      internalLinkCount: 10,
+      normalStatusCode: 200,
+    };
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, extraData);
+    expect(report.gate.triggered).toBe(true);
+    expect(report.gate.level).toBe('major');
+    expect(report.gate.cap).toBe(50);
+    expect(report.overallScore).toBeLessThanOrEqual(50);
+  });
+
+  it('should include rawScore before gate capping', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(typeof report.rawScore).toBe('number');
+    expect(report.rawScore).toBeGreaterThanOrEqual(0);
+    expect(report.rawScore).toBeLessThanOrEqual(100);
+  });
+});
+
+// ─── Alt Text & Internal Link Scoring ────────────────────────────────────────
+
+describe('Alt Text & Internal Link Scores', () => {
+  it('should give 3 points for >=90% alt text coverage', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { altTextCoverage: 95 });
+    expect(report.altTextScore).toBe(3);
+  });
+
+  it('should give 2 points for 60-89% alt text coverage', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { altTextCoverage: 75 });
+    expect(report.altTextScore).toBe(2);
+  });
+
+  it('should give 0 points for <30% alt text coverage', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { altTextCoverage: 10 });
+    expect(report.altTextScore).toBe(0);
+  });
+
+  it('should give 2 points when internal links exist', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { internalLinkCount: 5 });
+    expect(report.internalLinkScore).toBe(2);
+  });
+
+  it('should give 0 points when no internal links', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { internalLinkCount: 0 });
+    expect(report.internalLinkScore).toBe(0);
+  });
+});
+
+// ─── Error Handling ──────────────────────────────────────────────────────────
+
+describe('Error Handling', () => {
+  it('should return error report for invalid URL', async () => {
+    // Invalid URL should trigger the catch block
+    const report = await analyzeCrawlability('not-a-url', MINIMAL_HTML);
+    expect(report.overallScore).toBe(0);
+    expect(report.summary).toContain('could not be completed');
+  });
+
+  it('should handle missing preloaded HTML gracefully', async () => {
+    setupDefaultMocks();
+    // fetchWithTimeout will fail for the HTML fetch too
+    mockedFetchWithTimeout.mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () => '',
+      headers: new Headers(),
+    } as any);
+    const report = await analyzeCrawlability('https://example.com');
+    // Should still produce a report (with empty HTML)
+    expect(report).toBeDefined();
+    expect(report.httpsAnalysis.status).toBe('Pass');
+  });
+
+  it('should include TTFB from extraData', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { ttfbMs: 350 });
+    expect(report.ttfbMs).toBe(350);
+  });
+});

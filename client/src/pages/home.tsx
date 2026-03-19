@@ -118,7 +118,7 @@ export default function Home() {
                 Analyze Your Website's AI Readiness
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                Get comprehensive insights into your website's technical foundation, content quality, and AI optimization potential.
+                Find out how ChatGPT, Perplexity, and Google AI see your site — and what to fix so they cite you more.
               </p>
             </motion.div>
 
@@ -150,9 +150,7 @@ export default function Home() {
                 How it works?
               </h2>
               <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                When you submit a URL, our AI-powered tool performs a
-                comprehensive analysis to assess how well your website is
-                optimized for AI search engines and language models.
+                We crawl your page the same way AI bots like Perplexity and ChatGPT do — same access methods, same content extraction, same evaluation criteria. What they see, you see.
               </p>
             </motion.div>
 
@@ -248,7 +246,7 @@ export default function Home() {
                   <div className="flex-1">
                     <h3 className="text-xl font-bold text-slate-900 mb-2">Get Actionable Recommendations</h3>
                     <p className="text-slate-600 leading-relaxed">
-                      No vague advice—receive specific, prioritized improvements you can implement today. Each recommendation comes with clear explanations and step-by-step guidance.
+                      Every metric comes with an explanation of what it measures, why it matters, and how to improve it.
                     </p>
                   </div>
                 </div>
@@ -552,34 +550,24 @@ export default function Home() {
                     data-testid="faq-content-6"
                   >
                     <p className="mb-3" data-testid="faq-answer-intro-6">
-                      Our analysis combines automated technical checks with AI
-                      content evaluation:
+                      Our analysis combines automated technical checks with AI content evaluation:
                     </p>
                     <ul
                       className="list-disc pl-5 space-y-2"
                       data-testid="faq-answer-list-6"
                     >
                       <li>
-                        <strong>Technical analysis</strong> — We scan your
-                        robots.txt, sitemap, Schema markup, meta tags, and page
-                        structure to assess accessibility for AI crawlers.
+                        <strong>Content signals</strong> — We score 13 metrics: Facts & Details, Unnecessary Words, Heading Structure, Topic Focus, Links to Sources, Schema Markup, Meta Tags, Word Variety, Writing Style Match, Author Info, Tables and Lists, Freshness, and Recent References.
                       </li>
                       <li>
-                        <strong>Content evaluation</strong> — AI models analyze
-                        your content for clarity, depth, statistics, quotes,
-                        authorship signals, and overall quality.
+                        <strong>Crawlability checks</strong> — We test AI Content Visibility, AI Access Rules, Site Map, HTTPS Security, Firewall detection, Loading Speed, Page Size, Meta Tags Restrictions, Paywall Block, and Internal Links.
                       </li>
                       <li>
-                        <strong>Authority assessment</strong> — We look for
-                        trust signals like author credentials, publication
-                        dates, citations, and domain credibility indicators.
+                        <strong>AI summary</strong> — An AI model reads your full report and writes a plain-language explanation of your biggest opportunities.
                       </li>
                     </ul>
                     <p className="mt-3" data-testid="faq-answer-summary-6">
-                      Each factor is scored, and you receive an overall AI
-                      Readiness Score along with specific breakdowns for each
-                      category. This helps you understand exactly where to focus
-                      your optimization efforts.
+                      Each factor is scored individually. You get an overall AI Readiness Score plus separate breakdowns for Content and Crawlability.
                     </p>
                   </AccordionContent>
                 </AccordionItem>

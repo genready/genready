@@ -1,0 +1,1883 @@
+openapi: 3.1.0
+info:
+  title: GenReady API
+  version: 1.0.0
+  description: |-
+    Analyze websites for AI readiness — content quality, crawlability, and overall AI search optimization.
+
+    GenReady helps you understand how well your content performs in AI-powered search engines like
+    ChatGPT, Perplexity, and Google AI Overviews.
+  contact:
+    name: GenReady Support
+    url: https://genready.ai
+    email: support@genready.ai
+  license:
+    name: Proprietary
+servers:
+  - url: https://genready.ai/api/v1
+    description: Production
+tags:
+  - name: Analysis
+    description: Submit URLs for AI readiness analysis
+  - name: Reports
+    description: Retrieve and list analysis reports
+  - name: Usage
+    description: Billing period usage statistics
+  - name: Webhooks
+    description: Manage webhook endpoints for async notifications
+  - name: Health
+    description: Health check (no auth required)
+security:
+  - BearerApiKey: []
+components:
+  securitySchemes:
+    BearerApiKey:
+      type: http
+      scheme: bearer
+      description: |-
+        API key authentication. Obtain a key from the GenReady dashboard.
+        Keys use the format `gr_live_<32chars>` (production) or `gr_test_<32chars>` (test mode).
+
+        Example: `Authorization: Bearer gr_live_abc123...`
+  schemas:
+    ReportId:
+      type: string
+      format: uuid
+      description: Report UUID
+    WebhookId:
+      type: string
+      format: uuid
+      description: Webhook UUID
+    Meta:
+      type: object
+      properties:
+        requestId:
+          type: string
+          example: req_a1b2c3d4e5f6g7h8i9j0
+        timestamp:
+          type: string
+          format: date-time
+      required:
+        - requestId
+        - timestamp
+    ApiError:
+      type: object
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Invalid request body
+        details:
+          type: object
+          additionalProperties: {}
+      required:
+        - code
+        - message
+    MetricDetail:
+      type: object
+      properties:
+        key:
+          type: string
+          example: entity_ratio
+        name:
+          type: string
+          example: Entity-to-Token Ratio
+        score:
+          type: number
+        verdict:
+          type: string
+          enum:
+            - pass
+            - warn
+            - fail
+            - optimal
+        value:
+          description: Raw metric value (type varies by metric)
+      required:
+        - key
+        - name
+        - score
+        - verdict
+    Recommendation:
+      type: object
+      properties:
+        priority:
+          type: string
+          enum:
+            - high
+            - medium
+            - low
+        category:
+          type: string
+          enum:
+            - content
+            - crawlability
+        title:
+          type: string
+        description:
+          type: string
+      required:
+        - priority
+        - category
+        - title
+        - description
+    Report:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+        status:
+          type: string
+          enum:
+            - completed
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        scores:
+          type: object
+          properties:
+            overall:
+              type: number
+              minimum: 0
+              maximum: 100
+              description: Overall AI readiness score (full scope only)
+            content:
+              type: number
+              minimum: 0
+              maximum: 100
+            crawlability:
+              type: number
+              minimum: 0
+              maximum: 100
+            details:
+              type: object
+              additionalProperties:
+                $ref: "#/components/schemas/MetricDetail"
+        recommendations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recommendation"
+      required:
+        - reportId
+        - url
+        - scope
+        - status
+        - createdAt
+        - completedAt
+    AnalyzeAccepted:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+        status:
+          type: string
+          enum:
+            - queued
+            - analyzing
+        estimatedSeconds:
+          type: integer
+          description: Estimated time to completion in seconds
+        statusUrl:
+          type: string
+          example: /api/v1/reports/{id}/status
+        reportUrl:
+          type: string
+          example: /api/v1/reports/{id}
+        message:
+          type: string
+          description: Present when analysis timed out in sync mode
+      required:
+        - reportId
+        - scope
+        - status
+        - statusUrl
+        - reportUrl
+    AnalyzeRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+          description: The URL to analyze
+          example: https://example.com/blog/ai-readiness
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+          default: full
+          description: |-
+            What to analyze:
+            - `full` — Content + Crawlability + AI analysis (1 credit)
+            - `content` — Content quality only (0.5 credit)
+            - `crawlability` — Technical crawlability only (0.5 credit)
+        options:
+          type: object
+          properties:
+            waitForCompletion:
+              type: boolean
+              default: false
+              description: If true, blocks until analysis completes (up to 120s). Otherwise returns 202 immediately.
+          default: {}
+      required:
+        - url
+    ReportStatus:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+        status:
+          type: string
+          enum:
+            - queued
+            - analyzing
+            - completed
+            - failed
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Estimated completion percentage
+        steps:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+              - pending
+              - in_progress
+              - completed
+          example:
+            fetch: completed
+            content_analysis: in_progress
+            crawlability_check: pending
+            ai_analysis: pending
+      required:
+        - reportId
+        - scope
+        - status
+        - progress
+        - steps
+    ReportSummary:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        status:
+          type: string
+        scores:
+          type: object
+          properties:
+            overall:
+              type: number
+            content:
+              type: number
+            crawlability:
+              type: number
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - reportId
+        - url
+        - status
+        - createdAt
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+        - page
+        - limit
+        - total
+        - totalPages
+    UsageData:
+      type: object
+      properties:
+        plan:
+          type: string
+          example: pro
+        billingPeriod:
+          type: object
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
+          required:
+            - start
+            - end
+        reports:
+          type: object
+          properties:
+            used:
+              type: integer
+            limit:
+              type: integer
+            remaining:
+              type: integer
+          required:
+            - used
+            - limit
+            - remaining
+        apiCredits:
+          type: object
+          properties:
+            used:
+              type: integer
+            limit:
+              type: integer
+            remaining:
+              type: integer
+          required:
+            - used
+            - limit
+            - remaining
+      required:
+        - plan
+        - billingPeriod
+        - reports
+        - apiCredits
+    DailyUsage:
+      type: object
+      properties:
+        days:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                example: 2026-03-15
+              apiCalls:
+                type: integer
+              reports:
+                type: integer
+            required:
+              - date
+              - apiCalls
+              - reports
+      required:
+        - days
+    Webhook:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        apiKeyId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        secret:
+          type: string
+          description: Masked after creation
+          example: whsec_****
+        events:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        failCount:
+          type: integer
+        lastDeliveryAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        lastDeliveryStatus:
+          type:
+            - integer
+            - "null"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - apiKeyId
+        - url
+        - secret
+        - events
+        - active
+        - failCount
+        - lastDeliveryAt
+        - lastDeliveryStatus
+        - createdAt
+        - updatedAt
+    WebhookWithSecret:
+      allOf:
+        - $ref: "#/components/schemas/Webhook"
+        - type: object
+          properties:
+            secret:
+              type: string
+              description: The signing secret — shown only at creation. Store securely.
+              example: whsec_a1b2c3d4e5f6...
+    WebhookCreateRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+          description: HTTPS URL to receive webhook POST requests
+          example: https://your-app.com/hooks/genready
+        events:
+          type: array
+          items:
+            type: string
+          default:
+            - report.completed
+          description: Events to subscribe to
+      required:
+        - url
+    WebhookUpdateRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+    WebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        event:
+          type: string
+          example: report.completed
+        reportId:
+          type: string
+          format: uuid
+        statusCode:
+          type: integer
+        responseBody:
+          type:
+            - string
+            - "null"
+        attempt:
+          type: integer
+        durationMs:
+          type: integer
+        deliveredAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - event
+        - reportId
+        - statusCode
+        - responseBody
+        - attempt
+        - durationMs
+        - deliveredAt
+  parameters:
+    ReportId:
+      schema:
+        $ref: "#/components/schemas/ReportId"
+      required: true
+      name: id
+      in: path
+    WebhookId:
+      schema:
+        $ref: "#/components/schemas/WebhookId"
+      required: true
+      name: id
+      in: path
+paths:
+  /api/v1/ping:
+    get:
+      operationId: ping
+      tags:
+        - Health
+      summary: Health check
+      description: Returns service status. No authentication required.
+      security: []
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        example: ok
+                      version:
+                        type: string
+                        example: "1.0"
+                      timestamp:
+                        type: string
+                        format: date-time
+                    required:
+                      - status
+                      - version
+                      - timestamp
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: &a2
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.120Z
+                  error:
+                    code: RATE_LIMITED
+                    message: Too many requests. Please slow down.
+  /api/v1/analyze:
+    post:
+      operationId: analyzeWebsite
+      tags:
+        - Analysis
+      summary: Submit a URL for AI readiness analysis
+      description: |-
+        Submits a URL for analysis. By default returns immediately with a `202 Accepted` and a report ID
+        you can poll. Set `options.waitForCompletion: true` to block until the analysis finishes (up to 120s).
+
+        **Scopes:**
+        - `full` — Content + Crawlability + AI analysis (1 credit, ~25-40s)
+        - `content` — Content quality only (0.5 credit, ~15-25s)
+        - `crawlability` — Technical crawlability only (0.5 credit, ~10-15s)
+      security:
+        - BearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeRequest"
+      responses:
+        "200":
+          description: "Analysis completed (synchronous mode with `waitForCompletion: true`)"
+          headers: &a1
+            X-RateLimit-Limit:
+              description: Maximum requests per minute for this API key
+              schema:
+                type: integer
+                example: 60
+            X-RateLimit-Remaining:
+              description: Remaining requests in the current window
+              schema:
+                type: integer
+                example: 58
+            X-RateLimit-Reset:
+              description: Unix timestamp when the rate limit window resets
+              schema:
+                type: integer
+                example: 1710658800
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/Report"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "202":
+          description: Analysis queued (async mode, default)
+          headers: *a1
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/AnalyzeAccepted"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: &a3
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.119Z
+                  error:
+                    code: VALIDATION_ERROR
+                    message: Invalid request body
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: &a4
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.120Z
+                  error:
+                    code: UNAUTHORIZED
+                    message: Missing or invalid Authorization header
+        "402":
+          description: Monthly API credits exhausted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.123Z
+                  error:
+                    code: CREDITS_EXHAUSTED
+                    message: Monthly API credit limit reached
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: &a5
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.120Z
+                  error:
+                    code: INTERNAL_ERROR
+                    message: An unexpected error occurred
+  /api/v1/reports/{id}/status:
+    get:
+      operationId: getReportStatus
+      tags:
+        - Reports
+      summary: Poll analysis progress
+      description: Returns the current status and step-by-step progress of a running analysis.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Report status
+          headers: *a1
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/ReportStatus"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a3
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "404":
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.124Z
+                  error:
+                    code: NOT_FOUND
+                    message: Report not found
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/reports/{id}:
+    get:
+      operationId: getReport
+      tags:
+        - Reports
+      summary: Retrieve a completed report
+      description: |-
+        Returns the full analysis report. If the report is still in progress, returns `202` with status info.
+        Reports belonging to other users return `404` (not `403`) to prevent ID enumeration.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Completed report
+          headers: *a1
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/Report"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "202":
+          description: Report still in progress
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    type: object
+                    properties:
+                      reportId:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                          - queued
+                          - analyzing
+                      statusUrl:
+                        type: string
+                    required:
+                      - reportId
+                      - status
+                      - statusUrl
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a3
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "404":
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.124Z
+                  error:
+                    code: NOT_FOUND
+                    message: Report not found
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/reports:
+    get:
+      operationId: listReports
+      tags:
+        - Reports
+      summary: List your reports
+      description: Returns a paginated list of the authenticated user's analysis reports.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            default: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            enum:
+              - completed
+              - failed
+              - analyzing
+            description: Filter by report status
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            format: date-time
+            description: ISO 8601 date — only reports created after this date
+          required: false
+          name: since
+          in: query
+        - schema:
+            type: string
+            description: Filter by analyzed URL (partial match)
+          required: false
+          name: url
+          in: query
+      responses:
+        "200":
+          description: Paginated list of reports
+          headers: *a1
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    type: object
+                    properties:
+                      reports:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ReportSummary"
+                      pagination:
+                        $ref: "#/components/schemas/Pagination"
+                    required:
+                      - reports
+                      - pagination
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/usage:
+    get:
+      operationId: getUsage
+      tags:
+        - Usage
+      summary: Current billing period usage
+      description: Returns usage statistics for the current billing period including report counts and API credit consumption.
+      security:
+        - BearerApiKey: []
+      responses:
+        "200":
+          description: Usage statistics
+          headers: *a1
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/UsageData"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/usage/daily:
+    get:
+      operationId: getDailyUsage
+      tags:
+        - Usage
+      summary: Daily usage breakdown
+      description: Returns daily API call and report counts for the current billing month.
+      security:
+        - BearerApiKey: []
+      responses:
+        "200":
+          description: Daily usage breakdown
+          headers: *a1
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/DailyUsage"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/webhooks:
+    post:
+      operationId: createWebhook
+      tags:
+        - Webhooks
+      summary: Create a webhook endpoint
+      description: |-
+        Registers a webhook URL to receive event notifications (e.g., `report.completed`).
+        The webhook secret is returned **once** at creation — store it securely.
+        Payloads are signed with HMAC-SHA256 via the `X-GenReady-Signature` header.
+      security:
+        - BearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookCreateRequest"
+      responses:
+        "201":
+          description: Webhook created (secret shown once)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/WebhookWithSecret"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a3
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+    get:
+      operationId: listWebhooks
+      tags:
+        - Webhooks
+      summary: List your webhooks
+      description: Returns all webhook endpoints registered by the authenticated user. Secrets are masked.
+      security:
+        - BearerApiKey: []
+      responses:
+        "200":
+          description: List of webhooks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    type: object
+                    properties:
+                      webhooks:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Webhook"
+                    required:
+                      - webhooks
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/webhooks/{id}:
+    patch:
+      operationId: updateWebhook
+      tags:
+        - Webhooks
+      summary: Update a webhook
+      description: Update the URL, subscribed events, or active status of a webhook.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookUpdateRequest"
+      responses:
+        "200":
+          description: Webhook updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    $ref: "#/components/schemas/Webhook"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a3
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "404":
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.124Z
+                  error:
+                    code: NOT_FOUND
+                    message: Webhook not found
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+    delete:
+      operationId: deleteWebhook
+      tags:
+        - Webhooks
+      summary: Delete a webhook
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Webhook deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    type: object
+                    properties:
+                      deleted:
+                        type: boolean
+                        example: true
+                    required:
+                      - deleted
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "404":
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.124Z
+                  error:
+                    code: NOT_FOUND
+                    message: Webhook not found
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/webhooks/{id}/deliveries:
+    get:
+      operationId: getWebhookDeliveries
+      tags:
+        - Webhooks
+      summary: List webhook delivery history
+      description: Returns a paginated log of webhook delivery attempts for a specific webhook.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: integer
+            minimum: 1
+            default: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Delivery history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    type: object
+                    properties:
+                      deliveries:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/WebhookDelivery"
+                      pagination:
+                        $ref: "#/components/schemas/Pagination"
+                    required:
+                      - deliveries
+                      - pagination
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "404":
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.124Z
+                  error:
+                    code: NOT_FOUND
+                    message: Webhook not found
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+  /api/v1/webhooks/{id}/test:
+    post:
+      operationId: testWebhook
+      tags:
+        - Webhooks
+      summary: Send a test webhook
+      description: Sends a test payload to the webhook URL and returns the delivery result.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Test delivery result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  data:
+                    type: object
+                    properties:
+                      success:
+                        type: boolean
+                      statusCode:
+                        type: integer
+                      durationMs:
+                        type: integer
+                      responseBody:
+                        type: string
+                    required:
+                      - success
+                      - statusCode
+                      - durationMs
+                      - responseBody
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                  - data
+        "401":
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a4
+        "404":
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-03-19T17:49:17.125Z
+                  error:
+                    code: NOT_FOUND
+                    message: Webhook not found
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a2
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: "#/components/schemas/Meta"
+                  error:
+                    $ref: "#/components/schemas/ApiError"
+                required:
+                  - meta
+                example: *a5
+webhooks: {}

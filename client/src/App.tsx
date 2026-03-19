@@ -18,6 +18,13 @@ import ArticlePage from "@/pages/article";
 import Support from "@/pages/support";
 import Privacy from "@/pages/privacy";
 import Terms from "@/pages/terms";
+import { lazy, Suspense } from "react";
+
+const Pricing = lazy(() => import("@/pages/pricing"));
+const ApiDocs = lazy(() => import("@/pages/api-docs"));
+const ApiKeys = lazy(() => import("@/pages/api-keys"));
+const McpDocs = lazy(() => import("@/pages/mcp-docs"));
+const Refund = lazy(() => import("@/pages/refund"));
 
 function Router() {
   return (
@@ -39,6 +46,11 @@ function Router() {
       <Route path="/support" component={Support} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
+      <Route path="/pricing">{() => <Suspense fallback={<div />}><Pricing /></Suspense>}</Route>
+      <Route path="/docs/api">{() => <Suspense fallback={<div />}><ApiDocs /></Suspense>}</Route>
+      <Route path="/api-keys">{() => <Suspense fallback={<div />}><ApiKeys /></Suspense>}</Route>
+      <Route path="/docs/mcp">{() => <Suspense fallback={<div />}><McpDocs /></Suspense>}</Route>
+      <Route path="/refund">{() => <Suspense fallback={<div />}><Refund /></Suspense>}</Route>
       <Route component={NotFound} />
     </Switch>
   );

@@ -1,0 +1,778 @@
+import { useState, useEffect } from "react";
+import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ChevronRight, Copy, Check, Key, Zap, BookOpen, Code2, Shield, AlertTriangle, Webhook, Gauge, Terminal, ArrowRight } from "lucide-react";
+import { Link } from "wouter";
+import { setPageSEO } from "@/lib/seo";
+import { ApiPlayground } from "@/components/api-playground";
+
+/* ─── Code Block Component ─── */
+function CodeBlock({ code, language = "" }: { code: string; language?: string }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div className="relative group">
+      <pre className="bg-slate-900 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm leading-relaxed font-mono">
+        {language && <span className="text-slate-500 text-xs absolute top-2 left-4">{language}</span>}
+        <code>{code}</code>
+      </pre>
+      <button
+        onClick={handleCopy}
+        className="absolute top-2 right-2 p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 opacity-0 group-hover:opacity-100 transition-opacity"
+        title="Copy to clipboard"
+      >
+        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+      </button>
+    </div>
+  );
+}
+
+/* ─── Inline code ─── */
+function InlineCode({ children }: { children: React.ReactNode }) {
+  return <code className="bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded text-sm font-mono">{children}</code>;
+}
+
+/* ─── Section wrapper ─── */
+function Section({ id, title, icon: Icon, children }: { id: string; title: string; icon?: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-20">
+      <div className="flex items-center gap-2 mb-4">
+        {Icon && <Icon className="w-5 h-5 text-blue-600" />}
+        <h2 className="text-2xl font-bold text-slate-900">{title}</h2>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/* ─── Endpoint block ─── */
+function Endpoint({ method, path, description, children }: { method: string; path: string; description: string; children: React.ReactNode }) {
+  const methodColors: Record<string, string> = {
+    GET: "bg-emerald-100 text-emerald-800",
+    POST: "bg-blue-100 text-blue-800",
+  };
+  return (
+    <div className="border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
+        <div className="flex items-center gap-3 mb-1">
+          <span className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${methodColors[method] || "bg-slate-100 text-slate-800"}`}>{method}</span>
+          <code className="text-sm font-mono font-semibold text-slate-900">{path}</code>
+        </div>
+        <p className="text-sm text-slate-600 mt-1">{description}</p>
+      </div>
+      <div className="p-5 space-y-4">{children}</div>
+    </div>
+  );
+}
+
+/* ─── Table helper ─── */
+function SimpleTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-200">
+            {headers.map((h, i) => <th key={i} className="text-left py-2 px-3 font-semibold text-slate-700">{h}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className="border-b border-slate-100 last:border-0">
+              {row.map((cell, j) => <td key={j} className="py-2 px-3 text-slate-600">{cell}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* ─── Sidebar nav ─── */
+const navItems = [
+  { id: "quick-start", label: "Quick Start" },
+  { id: "authentication", label: "Authentication" },
+  { id: "base-url", label: "Base URL" },
+  { id: "endpoints", label: "Endpoints" },
+  { id: "webhooks", label: "Webhooks" },
+  { id: "rate-limits", label: "Rate Limits" },
+  { id: "errors", label: "Error Handling" },
+  { id: "examples", label: "Code Examples" },
+  { id: "playground", label: "Try It" },
+  { id: "sdks", label: "SDKs" },
+];
+
+export default function ApiDocs() {
+  const [activeSection, setActiveSection] = useState("quick-start");
+
+  useEffect(() => {
+    setPageSEO({
+      title: "API Documentation — GenReady",
+      description: "Integrate AI readiness analysis into your applications, CI/CD pipelines, and workflows with the GenReady REST API.",
+      path: "/docs/api",
+    });
+  }, []);
+
+  // JSON-LD
+  useEffect(() => {
+    const script = document.createElement("script");
+    script.type = "application/ld+json";
+    script.text = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: "GenReady API Documentation",
+      description: "REST API reference for GenReady AI readiness analysis.",
+      url: "https://genready.ai/docs/api",
+    });
+    document.head.appendChild(script);
+    return () => { document.head.removeChild(script); };
+  }, []);
+
+  // Intersection observer for sidebar highlights
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActiveSection(entry.target.id);
+          }
+        }
+      },
+      { rootMargin: "-20% 0px -70% 0px" }
+    );
+    navItems.forEach(({ id }) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <Header />
+
+      {/* Hero */}
+      <div className="bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+          <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
+            <Link href="/" className="hover:text-slate-700 transition-colors">Home</Link>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
+            <span className="text-slate-800 font-medium">API Documentation</span>
+          </div>
+          <div className="max-w-3xl">
+            <div className="flex items-center gap-3 mb-3">
+              <h1 className="text-3xl sm:text-4xl font-bold text-slate-900">GenReady API</h1>
+              <Badge variant="outline" className="text-xs">v1</Badge>
+            </div>
+            <p className="text-lg text-slate-600 mb-6">
+              Integrate AI readiness analysis into your applications, CI/CD pipelines, and workflows.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/api-keys">
+                <Button className="gap-2">
+                  <Key className="w-4 h-4" />
+                  Get API Key
+                </Button>
+              </Link>
+              <Link href="/docs/mcp">
+                <Button variant="outline" className="gap-2">
+                  <Terminal className="w-4 h-4" />
+                  View MCP Guide
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
+        <div className="flex gap-10">
+          {/* Sidebar (desktop) */}
+          <aside className="hidden lg:block w-52 shrink-0">
+            <nav className="sticky top-20 space-y-1">
+              {navItems.map(({ id, label }) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  className={`block px-3 py-1.5 text-sm rounded-md transition-colors ${
+                    activeSection === id
+                      ? "bg-blue-50 text-blue-700 font-medium"
+                      : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  }`}
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </aside>
+
+          {/* Main content */}
+          <main className="flex-1 min-w-0 space-y-12">
+            {/* Quick Start */}
+            <Section id="quick-start" title="Quick Start" icon={Zap}>
+              <div className="grid gap-6 sm:grid-cols-3">
+                <div className="bg-white border border-slate-200 rounded-xl p-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>
+                    <span className="font-semibold text-slate-900 text-sm">Get your API key</span>
+                  </div>
+                  <p className="text-sm text-slate-600 mb-3">Create an API key from your dashboard.</p>
+                  <Link href="/api-keys" className="text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1">
+                    Go to API Keys <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">2</span>
+                    <span className="font-semibold text-slate-900 text-sm">Submit a URL</span>
+                  </div>
+                  <CodeBlock code={`curl -X POST https://genready.ai/api/v1/analyze \\
+  -H "Authorization: Bearer gr_live_xxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url": "https://example.com"}'`} />
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
+                    <span className="font-semibold text-slate-900 text-sm">Get your report</span>
+                  </div>
+                  <CodeBlock code={`curl https://genready.ai/api/v1/reports/REPORT_ID \\
+  -H "Authorization: Bearer gr_live_xxxxx"`} />
+                </div>
+              </div>
+            </Section>
+
+            {/* Authentication */}
+            <Section id="authentication" title="Authentication" icon={Shield}>
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                <p className="text-slate-600">
+                  All API requests require a valid API key sent as a Bearer token in the <InlineCode>Authorization</InlineCode> header.
+                </p>
+                <CodeBlock code={`Authorization: Bearer gr_live_xxxxx`} />
+                <p className="text-sm text-slate-500">
+                  Create and manage your API keys at{" "}
+                  <Link href="/api-keys" className="text-blue-600 hover:underline">/api-keys</Link>.
+                  Keys are shown once at creation — store them securely.
+                </p>
+              </div>
+            </Section>
+
+            {/* Base URL */}
+            <Section id="base-url" title="Base URL">
+              <div className="bg-white border border-slate-200 rounded-xl p-6">
+                <CodeBlock code="https://genready.ai/api/v1" />
+                <p className="text-sm text-slate-500 mt-3">All endpoint paths below are relative to this base URL.</p>
+              </div>
+            </Section>
+
+            {/* Endpoints */}
+            <Section id="endpoints" title="Endpoints" icon={Code2}>
+              <div className="space-y-6">
+
+                {/* POST /analyze */}
+                <Endpoint method="POST" path="/analyze" description="Submit a URL for AI readiness analysis.">
+                  <p className="text-sm text-slate-600 font-medium">Request body:</p>
+                  <CodeBlock language="json" code={`{
+  "url": "https://example.com/page",
+  "scope": "full",
+  "options": {
+    "waitForCompletion": false,
+    "webhook": "https://your-app.com/hooks/genready"
+  }
+}`} />
+
+                  <p className="text-sm text-slate-600 font-medium mt-4">Scope options:</p>
+                  <SimpleTable
+                    headers={["Scope", "What runs", "Credit cost", "Est. time"]}
+                    rows={[
+                      ['"full" (default)', "Content + Crawlability + AI analysis", "1 credit", "~25-40s"],
+                      ['"content"', "Content quality only", "0.5 credit", "~15-25s"],
+                      ['"crawlability"', "Technical crawlability only", "0.5 credit", "~10-15s"],
+                    ]}
+                  />
+
+                  <p className="text-sm text-slate-600 font-medium mt-4">Response (async — 202):</p>
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "reportId": "acae9782-f6aa-46d0-ae79-8aca8eb5a3bf",
+    "scope": "full",
+    "status": "queued",
+    "estimatedSeconds": 30,
+    "statusUrl": "/api/v1/reports/acae9782-.../status",
+    "reportUrl": "/api/v1/reports/acae9782-..."
+  },
+  "meta": { "requestId": "req_abc123", "timestamp": "2026-03-17T06:00:00Z" }
+}`} />
+
+                  <p className="text-sm text-slate-600 font-medium mt-4">Response (sync — <InlineCode>waitForCompletion: true</InlineCode>, 200):</p>
+                  <p className="text-sm text-slate-500">Returns the full report directly (same shape as <InlineCode>GET /reports/:id</InlineCode>).</p>
+
+                  <p className="text-sm text-slate-600 font-medium mt-4">Error codes:</p>
+                  <SimpleTable
+                    headers={["Status", "Code", "Reason"]}
+                    rows={[
+                      ["400", "INVALID_URL", "URL failed validation"],
+                      ["400", "INVALID_SCOPE", 'Scope must be "full", "content", or "crawlability"'],
+                      ["402", "CREDITS_EXHAUSTED", "Monthly API credits used up"],
+                      ["429", "RATE_LIMITED", "Too many requests per minute"],
+                    ]}
+                  />
+                </Endpoint>
+
+                {/* GET /reports/:id */}
+                <Endpoint method="GET" path="/reports/:id" description="Retrieve a completed analysis report.">
+                  <p className="text-sm text-slate-600">Returns the full report data. Response shape adapts to the scope used during analysis.</p>
+
+                  <Tabs defaultValue="full" className="mt-3">
+                    <TabsList>
+                      <TabsTrigger value="full">Full scope</TabsTrigger>
+                      <TabsTrigger value="content">Content scope</TabsTrigger>
+                      <TabsTrigger value="crawlability">Crawlability scope</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="full">
+                      <CodeBlock language="json" code={`{
+  "data": {
+    "reportId": "acae9782-...",
+    "url": "https://example.com/page",
+    "scope": "full",
+    "status": "completed",
+    "scores": {
+      "overall": 78,
+      "content": 71,
+      "crawlability": 85,
+      "details": { ... }
+    },
+    "recommendations": [
+      {
+        "priority": "high",
+        "category": "content",
+        "title": "Add more statistics and data points",
+        "description": "Pages with 3+ cited statistics are 2.4x more likely to be referenced by AI."
+      }
+    ]
+  }
+}`} />
+                    </TabsContent>
+                    <TabsContent value="content">
+                      <CodeBlock language="json" code={`{
+  "data": {
+    "reportId": "b1234-...",
+    "url": "https://example.com/page",
+    "scope": "content",
+    "status": "completed",
+    "scores": {
+      "content": 71,
+      "details": {
+        "wordCount": { "score": 9.3, "value": 1995, "verdict": "optimal" },
+        "statistics": { "score": 7.1, "count": 3, "verdict": "pass" },
+        "readability": { "score": 7.8, "gradeLevel": 9.2, "verdict": "pass" },
+        "tone": { "score": 8.0, "dominant": "informational", "verdict": "pass" }
+      }
+    },
+    "recommendations": [ ... ]
+  }
+}`} />
+                    </TabsContent>
+                    <TabsContent value="crawlability">
+                      <CodeBlock language="json" code={`{
+  "data": {
+    "reportId": "c5678-...",
+    "url": "https://example.com/page",
+    "scope": "crawlability",
+    "status": "completed",
+    "scores": {
+      "crawlability": 85,
+      "details": {
+        "https": { "score": 10, "verdict": "pass" },
+        "robotsTxt": { "score": 10, "aiCrawlersAllowed": true, "verdict": "pass" },
+        "sitemap": { "score": 6.0, "found": true, "verdict": "warn" },
+        "schemaOrg": { "score": 8.0, "types": ["Article", "Organization"], "verdict": "pass" },
+        "jsRendering": { "score": 10, "ssrDetected": true, "verdict": "pass" }
+      }
+    },
+    "recommendations": [ ... ]
+  }
+}`} />
+                    </TabsContent>
+                  </Tabs>
+
+                  <p className="text-sm text-slate-500 mt-3">
+                    If the report is still in progress, returns <InlineCode>202</InlineCode> with status information.
+                    If the report belongs to another user, returns <InlineCode>404</InlineCode>.
+                  </p>
+                </Endpoint>
+
+                {/* GET /reports/:id/status */}
+                <Endpoint method="GET" path="/reports/:id/status" description="Check analysis progress for a running or completed report.">
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "reportId": "acae9782-...",
+    "scope": "full",
+    "status": "analyzing",
+    "progress": 65,
+    "steps": {
+      "fetch": "completed",
+      "content_analysis": "in_progress",
+      "crawlability_check": "pending",
+      "ai_analysis": "pending"
+    }
+  }
+}`} />
+                  <p className="text-sm text-slate-500 mt-2">
+                    Status values: <InlineCode>queued</InlineCode> → <InlineCode>analyzing</InlineCode> → <InlineCode>completed</InlineCode> | <InlineCode>failed</InlineCode>
+                  </p>
+                </Endpoint>
+
+                {/* GET /reports */}
+                <Endpoint method="GET" path="/reports" description="List your analysis reports with pagination and filtering.">
+                  <p className="text-sm text-slate-600 font-medium">Query parameters:</p>
+                  <SimpleTable
+                    headers={["Param", "Default", "Description"]}
+                    rows={[
+                      ["page", "1", "Page number"],
+                      ["limit", "20", "Items per page (max 100)"],
+                      ["status", "—", 'Filter: "completed", "failed", "analyzing"'],
+                      ["since", "—", "ISO date — reports created after this time"],
+                      ["url", "—", "Filter by analyzed URL (partial match)"],
+                    ]}
+                  />
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "reports": [
+      {
+        "reportId": "acae9782-...",
+        "url": "https://example.com",
+        "status": "completed",
+        "scores": { "overall": 78, "content": 71, "crawlability": 85 },
+        "createdAt": "2026-03-17T06:00:00Z"
+      }
+    ],
+    "pagination": { "page": 1, "limit": 20, "total": 47, "totalPages": 3 }
+  }
+}`} />
+                </Endpoint>
+
+                {/* GET /usage */}
+                <Endpoint method="GET" path="/usage" description="Check your current billing period usage.">
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "plan": "pro",
+    "billingPeriod": {
+      "start": "2026-03-01T00:00:00Z",
+      "end": "2026-04-01T00:00:00Z"
+    },
+    "reports": { "used": 142, "limit": 500, "remaining": 358 },
+    "apiCredits": { "used": 87, "limit": 200, "remaining": 113 },
+    "overage": { "reportsOverage": 0, "apiOverage": 0, "cost": "$0.00" }
+  }
+}`} />
+                </Endpoint>
+
+                {/* GET /ping */}
+                <Endpoint method="GET" path="/ping" description="Health check endpoint. No authentication required.">
+                  <CodeBlock language="json" code={`{
+  "data": { "status": "ok", "version": "1.0", "timestamp": "2026-03-17T06:00:00Z" }
+}`} />
+                </Endpoint>
+              </div>
+            </Section>
+
+            {/* Webhooks */}
+            <Section id="webhooks" title="Webhooks" icon={Webhook}>
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+                <p className="text-slate-600">
+                  Receive notifications when analyses complete instead of polling. Register a webhook URL when submitting an analysis.
+                </p>
+
+                <div>
+                  <p className="text-sm text-slate-600 font-medium mb-2">Payload format:</p>
+                  <CodeBlock language="json" code={`{
+  "event": "report.completed",
+  "reportId": "acae9782-...",
+  "url": "https://example.com/page",
+  "scope": "full",
+  "scores": { "overall": 78, "content": 71, "crawlability": 85 },
+  "reportUrl": "https://genready.ai/api/v1/reports/acae9782-...",
+  "timestamp": "2026-03-17T06:01:30Z"
+}`} />
+                </div>
+
+                <div>
+                  <p className="text-sm text-slate-600 font-medium mb-2">Signature verification:</p>
+                  <p className="text-sm text-slate-500 mb-3">
+                    Every webhook includes an <InlineCode>X-GenReady-Signature</InlineCode> header with an HMAC-SHA256 signature. Verify it to ensure the payload is authentic.
+                  </p>
+                  <Tabs defaultValue="node">
+                    <TabsList>
+                      <TabsTrigger value="node">Node.js</TabsTrigger>
+                      <TabsTrigger value="python">Python</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="node">
+                      <CodeBlock language="javascript" code={`const crypto = require('crypto');
+
+function verifyWebhook(payload, signature, secret) {
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(payload)
+    .digest('hex');
+  return crypto.timingSafeEqual(
+    Buffer.from(\`sha256=\${expected}\`),
+    Buffer.from(signature)
+  );
+}`} />
+                    </TabsContent>
+                    <TabsContent value="python">
+                      <CodeBlock language="python" code={`import hmac, hashlib
+
+def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
+    expected = "sha256=" + hmac.new(
+        secret.encode(), payload, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature)`} />
+                    </TabsContent>
+                  </Tabs>
+                </div>
+
+                <div className="bg-slate-50 rounded-lg p-4">
+                  <p className="text-sm text-slate-600">
+                    <strong>Retry behavior:</strong> Failed deliveries are retried 3 times with exponential backoff (5s, 30s, 300s). Webhook URLs must be HTTPS.
+                  </p>
+                </div>
+              </div>
+            </Section>
+
+            {/* Rate Limits */}
+            <Section id="rate-limits" title="Rate Limits" icon={Gauge}>
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+                <SimpleTable
+                  headers={["Plan", "Requests/min", "Concurrent analyses", "API Credits/month"]}
+                  rows={[
+                    ["Free", "10", "1", "5 trial"],
+                    ["Starter ($19.99)", "30", "3", "20"],
+                    ["Pro ($49.99)", "60", "10", "200"],
+                    ["Business ($99.99)", "120", "25", "2,000"],
+                  ]}
+                />
+
+                <div>
+                  <p className="text-sm text-slate-600 font-medium mb-2">Rate limit headers:</p>
+                  <p className="text-sm text-slate-500 mb-3">Every API response includes these headers:</p>
+                  <SimpleTable
+                    headers={["Header", "Description"]}
+                    rows={[
+                      ["X-RateLimit-Limit", "Maximum requests per minute"],
+                      ["X-RateLimit-Remaining", "Requests remaining in current window"],
+                      ["X-RateLimit-Reset", "Unix timestamp when the window resets"],
+                    ]}
+                  />
+                </div>
+
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex gap-3">
+                  <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="text-sm text-amber-800">
+                    When rate limited, you'll receive a <InlineCode>429</InlineCode> response with a <InlineCode>Retry-After</InlineCode> header. Wait the specified duration before retrying.
+                  </p>
+                </div>
+              </div>
+            </Section>
+
+            {/* Errors */}
+            <Section id="errors" title="Error Handling" icon={AlertTriangle}>
+              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+                <div>
+                  <p className="text-sm text-slate-600 font-medium mb-2">Error envelope:</p>
+                  <CodeBlock language="json" code={`{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "Monthly API credit limit reached",
+    "details": { ... }
+  },
+  "meta": {
+    "requestId": "req_abc123",
+    "timestamp": "2026-03-17T06:00:00Z"
+  }
+}`} />
+                </div>
+
+                <div>
+                  <p className="text-sm text-slate-600 font-medium mb-2">Common error codes:</p>
+                  <SimpleTable
+                    headers={["Code", "Status", "Description"]}
+                    rows={[
+                      ["UNAUTHORIZED", "401", "Missing or invalid API key"],
+                      ["INVALID_URL", "400", "URL failed validation (malformed, private IP, etc.)"],
+                      ["INVALID_SCOPE", "400", "Scope must be full, content, or crawlability"],
+                      ["CREDITS_EXHAUSTED", "402", "Monthly API credits used up"],
+                      ["NOT_FOUND", "404", "Report not found or belongs to another user"],
+                      ["RATE_LIMITED", "429", "Too many requests — check rate limit headers"],
+                      ["INTERNAL_ERROR", "500", "Something went wrong on our end"],
+                    ]}
+                  />
+                </div>
+
+                <p className="text-sm text-slate-500">
+                  Every error response includes a <InlineCode>meta.requestId</InlineCode> — include it when contacting support.
+                </p>
+              </div>
+            </Section>
+
+            {/* Code Examples */}
+            <Section id="examples" title="Code Examples" icon={BookOpen}>
+              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <Tabs defaultValue="curl">
+                  <div className="border-b border-slate-200 px-5 pt-4">
+                    <TabsList>
+                      <TabsTrigger value="curl">cURL</TabsTrigger>
+                      <TabsTrigger value="python">Python</TabsTrigger>
+                      <TabsTrigger value="javascript">JavaScript</TabsTrigger>
+                      <TabsTrigger value="node">Node.js</TabsTrigger>
+                    </TabsList>
+                  </div>
+                  <div className="p-5">
+                    <TabsContent value="curl">
+                      <CodeBlock code={`# Submit analysis
+curl -X POST https://genready.ai/api/v1/analyze \\
+  -H "Authorization: Bearer gr_live_xxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url": "https://example.com"}'
+
+# Poll status
+curl https://genready.ai/api/v1/reports/REPORT_ID/status \\
+  -H "Authorization: Bearer gr_live_xxxxx"
+
+# Get report
+curl https://genready.ai/api/v1/reports/REPORT_ID \\
+  -H "Authorization: Bearer gr_live_xxxxx"
+
+# Content-only analysis
+curl -X POST https://genready.ai/api/v1/analyze \\
+  -H "Authorization: Bearer gr_live_xxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url": "https://example.com", "scope": "content"}'`} />
+                    </TabsContent>
+                    <TabsContent value="python">
+                      <CodeBlock language="python" code={`import requests
+import time
+
+API_KEY = "gr_live_xxxxx"
+BASE = "https://genready.ai/api/v1"
+headers = {"Authorization": f"Bearer {API_KEY}"}
+
+# Submit analysis
+resp = requests.post(f"{BASE}/analyze",
+    headers=headers,
+    json={"url": "https://example.com"})
+report_id = resp.json()["data"]["reportId"]
+
+# Poll until complete
+while True:
+    status = requests.get(
+        f"{BASE}/reports/{report_id}/status",
+        headers=headers
+    ).json()
+    if status["data"]["status"] in ("completed", "failed"):
+        break
+    time.sleep(3)
+
+# Get full report
+report = requests.get(
+    f"{BASE}/reports/{report_id}",
+    headers=headers
+).json()
+print(f"AI Readiness Score: {report['data']['scores']['overall']}/100")`} />
+                    </TabsContent>
+                    <TabsContent value="javascript">
+                      <CodeBlock language="javascript" code={`const API_KEY = 'gr_live_xxxxx';
+const BASE = 'https://genready.ai/api/v1';
+const headers = {
+  'Authorization': \`Bearer \${API_KEY}\`,
+  'Content-Type': 'application/json'
+};
+
+// Synchronous — wait for completion
+const resp = await fetch(\`\${BASE}/analyze\`, {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({
+    url: 'https://example.com',
+    options: { waitForCompletion: true }
+  })
+});
+const { data } = await resp.json();
+console.log(\`Score: \${data.scores.overall}/100\`);`} />
+                    </TabsContent>
+                    <TabsContent value="node">
+                      <CodeBlock language="javascript" code={`const API_KEY = 'gr_live_xxxxx';
+const BASE = 'https://genready.ai/api/v1';
+const headers = {
+  'Authorization': \`Bearer \${API_KEY}\`,
+  'Content-Type': 'application/json'
+};
+
+// Submit analysis (async)
+const analyzeResp = await fetch(\`\${BASE}/analyze\`, {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({ url: 'https://example.com' })
+});
+const { data: { reportId } } = await analyzeResp.json();
+
+// Poll until complete
+let status;
+do {
+  await new Promise(r => setTimeout(r, 3000));
+  const statusResp = await fetch(
+    \`\${BASE}/reports/\${reportId}/status\`,
+    { headers }
+  );
+  status = (await statusResp.json()).data.status;
+} while (status !== 'completed' && status !== 'failed');
+
+// Get report
+const reportResp = await fetch(
+  \`\${BASE}/reports/\${reportId}\`,
+  { headers }
+);
+const report = await reportResp.json();
+console.log(\`AI Readiness Score: \${report.data.scores.overall}/100\`);`} />
+                    </TabsContent>
+                  </div>
+                </Tabs>
+              </div>
+            </Section>
+
+            {/* Playground */}
+            <Section id="playground" title="API Playground" icon={Terminal}>
+              <ApiPlayground />
+            </Section>
+
+            {/* SDKs */}
+            <Section id="sdks" title="SDKs">
+              <div className="bg-white border border-slate-200 rounded-xl p-6">
+                <div className="flex items-center gap-2 mb-3">
+                  <Badge variant="outline">Coming Soon</Badge>
+                </div>
+                <p className="text-slate-600 mb-2">
+                  Official Python and Node.js SDKs are in development.
+                </p>
+                <p className="text-sm text-slate-500">
+                  In the meantime, the REST API works great with any HTTP library. See the{" "}
+                  <a href="#examples" className="text-blue-600 hover:underline">code examples</a> above for quick integration patterns.
+                </p>
+              </div>
+            </Section>
+          </main>
+        </div>
+      </div>
+
+      <Footer />
+    </div>
+  );
+}

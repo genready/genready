@@ -75,71 +75,69 @@ export function Header({
             </Button>
           )}
 
-          {/* Logo and Title - hidden when sidebar provides it */}
-          {!hideLogo && (
-            <Link
-              href="/"
-              className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
-            >
-              {isLogoLoading ? (
-                <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-              ) : (
-                <img
-                  src={currentLogo}
-                  alt="Gen Ready AI"
-                  className="h-10 w-10 object-contain"
-                  data-testid="img-logo"
-                  onError={() => setLogoError(true)}
-                />
-              )}
-              <h1 className="text-xl font-bold text-slate-900">Gen Ready</h1>
-            </Link>
-          )}
+          {/* Logo + Navigation grouped on the left */}
+          <div className="flex items-center space-x-6">
+            {!hideLogo && (
+              <Link
+                href="/"
+                className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
+              >
+                {isLogoLoading ? (
+                  <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
+                ) : (
+                  <img
+                    src={currentLogo}
+                    alt="Gen Ready AI"
+                    className="h-10 w-10 object-contain"
+                    data-testid="img-logo"
+                    onError={() => setLogoError(true)}
+                  />
+                )}
+                <h1 className="text-xl font-bold text-slate-900">Gen Ready</h1>
+              </Link>
+            )}
 
-          {/* Navigation */}
-          <div className={`flex items-center space-x-6 ${hideLogo ? 'ml-auto' : ''}`}>
             {/* Main Navigation */}
             <nav className="hidden md:flex items-center space-x-6">
               {hasBlogArticles && (
                 <Link
                   href="/blog"
-                  className={`font-medium transition-colors flex items-center space-x-1 ${
+                  className={`font-medium transition-colors ${
                     location === '/blog' || location.startsWith('/blog/')
                       ? 'text-blue-600'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Blog</span>
+                  Blog
                 </Link>
               )}
               {hasHelpArticles && (
                 <Link
                   href="/help"
-                  className={`font-medium transition-colors flex items-center space-x-1 ${
+                  className={`font-medium transition-colors ${
                     location === '/help' || location.startsWith('/help/')
                       ? 'text-blue-600'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <HelpCircle className="w-4 h-4" />
-                  <span>Help</span>
+                  Help
                 </Link>
               )}
               {hasCmsAccess && (
                 <Link
                   href="/admin"
-                  className={`font-medium transition-colors flex items-center space-x-1 ${
+                  className={`font-medium transition-colors ${
                     location === '/admin' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Shield className="w-4 h-4" />
-                  <span>{isAdmin ? 'Admin' : 'Content'}</span>
+                  {isAdmin ? 'Admin' : 'Content'}
                 </Link>
               )}
             </nav>
+          </div>
 
-            {/* User Authentication */}
+          {/* User Authentication */}
+          <div className="flex items-center space-x-6">
             {isAuthenticated ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

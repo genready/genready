@@ -1,0 +1,813 @@
+/**
+ * OpenAPI spec generator — auto-generates from Zod schemas.
+ *
+ * Usage:
+ *   - Import `generateOpenAPIDocument()` at runtime for live Swagger UI
+ *   - Run `npm run openapi:generate` to write openapi.yaml as a static artifact
+ */
+import {
+  OpenAPIRegistry,
+  OpenApiGeneratorV31,
+  extendZodWithOpenApi,
+} from "@asteasolutions/zod-to-openapi";
+import { z } from "zod";
+
+extendZodWithOpenApi(z);
+
+// ── Reusable Schemas ──────────────────────────────────────────────────────
+
+const registry = new OpenAPIRegistry();
+
+// -- Auth --
+const bearerAuth = registry.registerComponent("securitySchemes", "BearerApiKey", {
+  type: "http",
+  scheme: "bearer",
+  description: `API key authentication. Obtain a key from the GenReady dashboard.
+Keys use the format \`gr_live_<32chars>\` (production) or \`gr_test_<32chars>\` (test mode).
+
+Example: \`Authorization: Bearer gr_live_abc123...\``,
+});
+
+// -- Meta / Envelope --
+const MetaSchema = z
+  .object({
+    requestId: z.string().openapi({ example: "req_a1b2c3d4e5f6g7h8i9j0" }),
+    timestamp: z.string().datetime(),
+  })
+  .openapi("Meta");
+
+const ApiErrorSchema = z
+  .object({
+    code: z.string().openapi({ example: "VALIDATION_ERROR" }),
+    message: z.string().openapi({ example: "Invalid request body" }),
+    details: z.record(z.unknown()).optional(),
+  })
+  .openapi("ApiError");
+
+function envelope(dataSchema?: z.ZodTypeAny) {
+  const shape: Record<string, z.ZodTypeAny> = {
+    meta: MetaSchema,
+  };
+  if (dataSchema) {
+    shape.data = dataSchema;
+  }
+  shape.error = ApiErrorSchema.optional();
+  return z.object(shape);
+}
+
+function errorEnvelope(code: string, message: string) {
+  return envelope().openapi({
+    example: {
+      meta: { requestId: "req_example", timestamp: new Date().toISOString() },
+      error: { code, message },
+    },
+  });
+}
+
+// -- Rate-limit headers (reusable) --
+const rateLimitHeaders = {
+  "X-RateLimit-Limit": {
+    description: "Maximum requests per minute for this API key",
+    schema: { type: "integer" as const, example: 60 },
+  },
+  "X-RateLimit-Remaining": {
+    description: "Remaining requests in the current window",
+    schema: { type: "integer" as const, example: 58 },
+  },
+  "X-RateLimit-Reset": {
+    description: "Unix timestamp when the rate limit window resets",
+    schema: { type: "integer" as const, example: 1710658800 },
+  },
+};
+
+// -- Common error responses --
+const commonErrorResponses = {
+  400: {
+    description: "Invalid request",
+    content: {
+      "application/json": { schema: errorEnvelope("VALIDATION_ERROR", "Invalid request body") },
+    },
+  },
+  401: {
+    description: "Missing or invalid API key",
+    content: {
+      "application/json": {
+        schema: errorEnvelope("UNAUTHORIZED", "Missing or invalid Authorization header"),
+      },
+    },
+  },
+  429: {
+    description: "Rate limit exceeded",
+    content: {
+      "application/json": {
+        schema: errorEnvelope("RATE_LIMITED", "Too many requests. Please slow down."),
+      },
+    },
+  },
+  500: {
+    description: "Internal server error",
+    content: {
+      "application/json": {
+        schema: errorEnvelope("INTERNAL_ERROR", "An unexpected error occurred"),
+      },
+    },
+  },
+};
+
+// -- Domain Schemas --
+
+const AnalyzeRequestSchema = z
+  .object({
+    url: z.string().url().openapi({
+      description: "The URL to analyze",
+      example: "https://example.com/blog/ai-readiness",
+    }),
+    scope: z
+      .enum(["full", "content", "crawlability"])
+      .default("full")
+      .openapi({
+        description:
+          "What to analyze:\n- `full` — Content + Crawlability + AI analysis (1 credit)\n- `content` — Content quality only (0.5 credit)\n- `crawlability` — Technical crawlability only (0.5 credit)",
+      }),
+    options: z
+      .object({
+        waitForCompletion: z.boolean().default(false).openapi({
+          description:
+            "If true, blocks until analysis completes (up to 120s). Otherwise returns 202 immediately.",
+        }),
+      })
+      .default({})
+      .optional(),
+  })
+  .openapi("AnalyzeRequest");
+
+const AnalyzeAcceptedSchema = z
+  .object({
+    reportId: z.string().uuid(),
+    scope: z.enum(["full", "content", "crawlability"]),
+    status: z.enum(["queued", "analyzing"]),
+    estimatedSeconds: z.number().int().optional().openapi({ description: "Estimated time to completion in seconds" }),
+    statusUrl: z.string().openapi({ example: "/api/v1/reports/{id}/status" }),
+    reportUrl: z.string().openapi({ example: "/api/v1/reports/{id}" }),
+    message: z.string().optional().openapi({ description: "Present when analysis timed out in sync mode" }),
+  })
+  .openapi("AnalyzeAccepted");
+
+const MetricDetailSchema = z
+  .object({
+    key: z.string().openapi({ example: "entity_ratio" }),
+    name: z.string().openapi({ example: "Entity-to-Token Ratio" }),
+    score: z.number(),
+    verdict: z.enum(["pass", "warn", "fail", "optimal"]),
+    value: z.unknown().openapi({ description: "Raw metric value (type varies by metric)" }),
+  })
+  .passthrough()
+  .openapi("MetricDetail");
+
+const RecommendationSchema = z
+  .object({
+    priority: z.enum(["high", "medium", "low"]),
+    category: z.enum(["content", "crawlability"]),
+    title: z.string(),
+    description: z.string(),
+  })
+  .openapi("Recommendation");
+
+const ReportSchema = z
+  .object({
+    reportId: z.string().uuid(),
+    url: z.string().url(),
+    scope: z.enum(["full", "content", "crawlability"]),
+    status: z.literal("completed"),
+    createdAt: z.string().datetime(),
+    completedAt: z.string().datetime(),
+    scores: z
+      .object({
+        overall: z.number().min(0).max(100).optional().openapi({ description: "Overall AI readiness score (full scope only)" }),
+        content: z.number().min(0).max(100).optional(),
+        crawlability: z.number().min(0).max(100).optional(),
+        details: z.record(MetricDetailSchema).optional(),
+      })
+      .optional(),
+    recommendations: z.array(RecommendationSchema).optional(),
+  })
+  .openapi("Report");
+
+const ReportStatusSchema = z
+  .object({
+    reportId: z.string().uuid(),
+    scope: z.enum(["full", "content", "crawlability"]),
+    status: z.enum(["queued", "analyzing", "completed", "failed"]),
+    progress: z.number().int().min(0).max(100).openapi({ description: "Estimated completion percentage" }),
+    steps: z.record(z.enum(["pending", "in_progress", "completed"])).openapi({
+      example: {
+        fetch: "completed",
+        content_analysis: "in_progress",
+        crawlability_check: "pending",
+        ai_analysis: "pending",
+      },
+    }),
+  })
+  .openapi("ReportStatus");
+
+const ReportSummarySchema = z
+  .object({
+    reportId: z.string().uuid(),
+    url: z.string().url(),
+    status: z.string(),
+    scores: z
+      .object({
+        overall: z.number().optional(),
+        content: z.number().optional(),
+        crawlability: z.number().optional(),
+      })
+      .optional(),
+    createdAt: z.string().datetime(),
+  })
+  .openapi("ReportSummary");
+
+const PaginationSchema = z
+  .object({
+    page: z.number().int(),
+    limit: z.number().int(),
+    total: z.number().int(),
+    totalPages: z.number().int(),
+  })
+  .openapi("Pagination");
+
+const UsageDataSchema = z
+  .object({
+    plan: z.string().openapi({ example: "pro" }),
+    billingPeriod: z.object({
+      start: z.string().datetime(),
+      end: z.string().datetime(),
+    }),
+    reports: z.object({
+      used: z.number().int(),
+      limit: z.number().int(),
+      remaining: z.number().int(),
+    }),
+    apiCredits: z.object({
+      used: z.number().int(),
+      limit: z.number().int(),
+      remaining: z.number().int(),
+    }),
+  })
+  .openapi("UsageData");
+
+const WebhookSchema = z
+  .object({
+    id: z.string().uuid(),
+    apiKeyId: z.string().uuid(),
+    url: z.string().url(),
+    secret: z.string().openapi({ example: "whsec_****", description: "Masked after creation" }),
+    events: z.array(z.string()),
+    active: z.boolean(),
+    failCount: z.number().int(),
+    lastDeliveryAt: z.string().datetime().nullable(),
+    lastDeliveryStatus: z.number().int().nullable(),
+    createdAt: z.string().datetime(),
+    updatedAt: z.string().datetime(),
+  })
+  .openapi("Webhook");
+
+const WebhookWithSecretSchema = WebhookSchema.extend({
+  secret: z.string().openapi({
+    example: "whsec_a1b2c3d4e5f6...",
+    description: "The signing secret — shown only at creation. Store securely.",
+  }),
+}).openapi("WebhookWithSecret");
+
+const WebhookCreateSchema = z
+  .object({
+    url: z.string().url().openapi({
+      description: "HTTPS URL to receive webhook POST requests",
+      example: "https://your-app.com/hooks/genready",
+    }),
+    events: z
+      .array(z.string())
+      .default(["report.completed"])
+      .openapi({ description: "Events to subscribe to" }),
+  })
+  .openapi("WebhookCreateRequest");
+
+const WebhookUpdateSchema = z
+  .object({
+    url: z.string().url().optional(),
+    events: z.array(z.string()).optional(),
+    active: z.boolean().optional(),
+  })
+  .openapi("WebhookUpdateRequest");
+
+const WebhookDeliverySchema = z
+  .object({
+    id: z.string().uuid(),
+    event: z.string().openapi({ example: "report.completed" }),
+    reportId: z.string().uuid(),
+    statusCode: z.number().int(),
+    responseBody: z.string().nullable(),
+    attempt: z.number().int(),
+    durationMs: z.number().int(),
+    deliveredAt: z.string().datetime(),
+  })
+  .openapi("WebhookDelivery");
+
+const DailyUsageSchema = z
+  .object({
+    days: z.array(
+      z.object({
+        date: z.string().openapi({ example: "2026-03-15" }),
+        apiCalls: z.number().int(),
+        reports: z.number().int(),
+      })
+    ),
+  })
+  .openapi("DailyUsage");
+
+// -- Path parameters --
+const reportIdParam = registry.registerParameter(
+  "ReportId",
+  z.string().uuid().openapi({ param: { name: "id", in: "path" }, description: "Report UUID" })
+);
+const webhookIdParam = registry.registerParameter(
+  "WebhookId",
+  z.string().uuid().openapi({ param: { name: "id", in: "path" }, description: "Webhook UUID" })
+);
+
+// ── Register Paths ────────────────────────────────────────────────────────
+
+// GET /ping
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/ping",
+  operationId: "ping",
+  tags: ["Health"],
+  summary: "Health check",
+  description: "Returns service status. No authentication required.",
+  security: [],
+  responses: {
+    200: {
+      description: "Service is healthy",
+      content: {
+        "application/json": {
+          schema: envelope(
+            z.object({
+              status: z.string().openapi({ example: "ok" }),
+              version: z.string().openapi({ example: "1.0" }),
+              timestamp: z.string().datetime(),
+            })
+          ),
+        },
+      },
+    },
+    429: commonErrorResponses[429],
+  },
+});
+
+// POST /analyze
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/analyze",
+  operationId: "analyzeWebsite",
+  tags: ["Analysis"],
+  summary: "Submit a URL for AI readiness analysis",
+  description: `Submits a URL for analysis. By default returns immediately with a \`202 Accepted\` and a report ID
+you can poll. Set \`options.waitForCompletion: true\` to block until the analysis finishes (up to 120s).
+
+**Scopes:**
+- \`full\` — Content + Crawlability + AI analysis (1 credit, ~25-40s)
+- \`content\` — Content quality only (0.5 credit, ~15-25s)
+- \`crawlability\` — Technical crawlability only (0.5 credit, ~10-15s)`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: AnalyzeRequestSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Analysis completed (synchronous mode with `waitForCompletion: true`)",
+      headers: rateLimitHeaders,
+      content: { "application/json": { schema: envelope(ReportSchema) } },
+    },
+    202: {
+      description: "Analysis queued (async mode, default)",
+      headers: rateLimitHeaders,
+      content: { "application/json": { schema: envelope(AnalyzeAcceptedSchema) } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: {
+      description: "Monthly API credits exhausted",
+      content: {
+        "application/json": {
+          schema: errorEnvelope("CREDITS_EXHAUSTED", "Monthly API credit limit reached"),
+        },
+      },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// GET /reports/{id}/status
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/reports/{id}/status",
+  operationId: "getReportStatus",
+  tags: ["Reports"],
+  summary: "Poll analysis progress",
+  description: "Returns the current status and step-by-step progress of a running analysis.",
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: "Report status",
+      headers: rateLimitHeaders,
+      content: { "application/json": { schema: envelope(ReportStatusSchema) } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    404: {
+      description: "Resource not found",
+      content: { "application/json": { schema: errorEnvelope("NOT_FOUND", "Report not found") } },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// GET /reports/{id}
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/reports/{id}",
+  operationId: "getReport",
+  tags: ["Reports"],
+  summary: "Retrieve a completed report",
+  description: `Returns the full analysis report. If the report is still in progress, returns \`202\` with status info.
+Reports belonging to other users return \`404\` (not \`403\`) to prevent ID enumeration.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: "Completed report",
+      headers: rateLimitHeaders,
+      content: { "application/json": { schema: envelope(ReportSchema) } },
+    },
+    202: {
+      description: "Report still in progress",
+      content: {
+        "application/json": {
+          schema: envelope(
+            z.object({
+              reportId: z.string().uuid(),
+              status: z.enum(["queued", "analyzing"]),
+              statusUrl: z.string(),
+            })
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    404: {
+      description: "Resource not found",
+      content: { "application/json": { schema: errorEnvelope("NOT_FOUND", "Report not found") } },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// GET /reports
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/reports",
+  operationId: "listReports",
+  tags: ["Reports"],
+  summary: "List your reports",
+  description: "Returns a paginated list of the authenticated user's analysis reports.",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    query: z.object({
+      page: z.coerce.number().int().min(1).default(1).optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(20).optional(),
+      status: z.enum(["completed", "failed", "analyzing"]).optional().openapi({
+        description: "Filter by report status",
+      }),
+      since: z.string().datetime().optional().openapi({
+        description: "ISO 8601 date — only reports created after this date",
+      }),
+      url: z.string().optional().openapi({
+        description: "Filter by analyzed URL (partial match)",
+      }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Paginated list of reports",
+      headers: rateLimitHeaders,
+      content: {
+        "application/json": {
+          schema: envelope(
+            z.object({
+              reports: z.array(ReportSummarySchema),
+              pagination: PaginationSchema,
+            })
+          ),
+        },
+      },
+    },
+    401: commonErrorResponses[401],
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// GET /usage
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/usage",
+  operationId: "getUsage",
+  tags: ["Usage"],
+  summary: "Current billing period usage",
+  description:
+    "Returns usage statistics for the current billing period including report counts and API credit consumption.",
+  security: [{ [bearerAuth.name]: [] }],
+  responses: {
+    200: {
+      description: "Usage statistics",
+      headers: rateLimitHeaders,
+      content: { "application/json": { schema: envelope(UsageDataSchema) } },
+    },
+    401: commonErrorResponses[401],
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// GET /usage/daily
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/usage/daily",
+  operationId: "getDailyUsage",
+  tags: ["Usage"],
+  summary: "Daily usage breakdown",
+  description: "Returns daily API call and report counts for the current billing month.",
+  security: [{ [bearerAuth.name]: [] }],
+  responses: {
+    200: {
+      description: "Daily usage breakdown",
+      headers: rateLimitHeaders,
+      content: { "application/json": { schema: envelope(DailyUsageSchema) } },
+    },
+    401: commonErrorResponses[401],
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// POST /webhooks
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/webhooks",
+  operationId: "createWebhook",
+  tags: ["Webhooks"],
+  summary: "Create a webhook endpoint",
+  description: `Registers a webhook URL to receive event notifications (e.g., \`report.completed\`).
+The webhook secret is returned **once** at creation — store it securely.
+Payloads are signed with HMAC-SHA256 via the \`X-GenReady-Signature\` header.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: WebhookCreateSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "Webhook created (secret shown once)",
+      content: { "application/json": { schema: envelope(WebhookWithSecretSchema) } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// GET /webhooks
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/webhooks",
+  operationId: "listWebhooks",
+  tags: ["Webhooks"],
+  summary: "List your webhooks",
+  description:
+    "Returns all webhook endpoints registered by the authenticated user. Secrets are masked.",
+  security: [{ [bearerAuth.name]: [] }],
+  responses: {
+    200: {
+      description: "List of webhooks",
+      content: {
+        "application/json": {
+          schema: envelope(z.object({ webhooks: z.array(WebhookSchema) })),
+        },
+      },
+    },
+    401: commonErrorResponses[401],
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// PATCH /webhooks/{id}
+registry.registerPath({
+  method: "patch",
+  path: "/api/v1/webhooks/{id}",
+  operationId: "updateWebhook",
+  tags: ["Webhooks"],
+  summary: "Update a webhook",
+  description: "Update the URL, subscribed events, or active status of a webhook.",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      required: true,
+      content: { "application/json": { schema: WebhookUpdateSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Webhook updated",
+      content: { "application/json": { schema: envelope(WebhookSchema) } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    404: {
+      description: "Resource not found",
+      content: { "application/json": { schema: errorEnvelope("NOT_FOUND", "Webhook not found") } },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// DELETE /webhooks/{id}
+registry.registerPath({
+  method: "delete",
+  path: "/api/v1/webhooks/{id}",
+  operationId: "deleteWebhook",
+  tags: ["Webhooks"],
+  summary: "Delete a webhook",
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: "Webhook deleted",
+      content: {
+        "application/json": {
+          schema: envelope(z.object({ deleted: z.boolean().openapi({ example: true }) })),
+        },
+      },
+    },
+    401: commonErrorResponses[401],
+    404: {
+      description: "Resource not found",
+      content: { "application/json": { schema: errorEnvelope("NOT_FOUND", "Webhook not found") } },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// GET /webhooks/{id}/deliveries
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/webhooks/{id}/deliveries",
+  operationId: "getWebhookDeliveries",
+  tags: ["Webhooks"],
+  summary: "List webhook delivery history",
+  description: "Returns a paginated log of webhook delivery attempts for a specific webhook.",
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    query: z.object({
+      page: z.coerce.number().int().min(1).default(1).optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(20).optional(),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Delivery history",
+      content: {
+        "application/json": {
+          schema: envelope(
+            z.object({
+              deliveries: z.array(WebhookDeliverySchema),
+              pagination: PaginationSchema,
+            })
+          ),
+        },
+      },
+    },
+    401: commonErrorResponses[401],
+    404: {
+      description: "Resource not found",
+      content: { "application/json": { schema: errorEnvelope("NOT_FOUND", "Webhook not found") } },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// POST /webhooks/{id}/test
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/webhooks/{id}/test",
+  operationId: "testWebhook",
+  tags: ["Webhooks"],
+  summary: "Send a test webhook",
+  description: "Sends a test payload to the webhook URL and returns the delivery result.",
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: "Test delivery result",
+      content: {
+        "application/json": {
+          schema: envelope(
+            z.object({
+              success: z.boolean(),
+              statusCode: z.number().int(),
+              durationMs: z.number().int(),
+              responseBody: z.string(),
+            })
+          ),
+        },
+      },
+    },
+    401: commonErrorResponses[401],
+    404: {
+      description: "Resource not found",
+      content: { "application/json": { schema: errorEnvelope("NOT_FOUND", "Webhook not found") } },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+// ── Generator Function ────────────────────────────────────────────────────
+
+export function generateOpenAPIDocument() {
+  const generator = new OpenApiGeneratorV31(registry.definitions);
+
+  return generator.generateDocument({
+    openapi: "3.1.0",
+    info: {
+      title: "GenReady API",
+      version: "1.0.0",
+      description: `Analyze websites for AI readiness — content quality, crawlability, and overall AI search optimization.
+
+GenReady helps you understand how well your content performs in AI-powered search engines like
+ChatGPT, Perplexity, and Google AI Overviews.`,
+      contact: {
+        name: "GenReady Support",
+        url: "https://genready.ai",
+        email: "support@genready.ai",
+      },
+      license: { name: "Proprietary" },
+    },
+    servers: [{ url: "https://genready.ai/api/v1", description: "Production" }],
+    tags: [
+      { name: "Analysis", description: "Submit URLs for AI readiness analysis" },
+      { name: "Reports", description: "Retrieve and list analysis reports" },
+      { name: "Usage", description: "Billing period usage statistics" },
+      { name: "Webhooks", description: "Manage webhook endpoints for async notifications" },
+      { name: "Health", description: "Health check (no auth required)" },
+    ],
+    security: [{ BearerApiKey: [] }],
+  });
+}
+
+// ── CLI: write to openapi.yaml ────────────────────────────────────────────
+
+const isMainModule =
+  typeof process !== "undefined" &&
+  process.argv[1] &&
+  (process.argv[1].endsWith("generator.ts") || process.argv[1].endsWith("generator.js"));
+
+if (isMainModule) {
+  (async () => {
+    const { default: YAML } = await import("yaml");
+    const { writeFileSync } = await import("fs");
+    const { resolve } = await import("path");
+
+    const doc = generateOpenAPIDocument();
+    const yamlStr = YAML.stringify(doc, { lineWidth: 120 });
+    const outPath = resolve(process.cwd(), "openapi.yaml");
+    writeFileSync(outPath, yamlStr, "utf-8");
+    console.log(`✅ OpenAPI spec written to ${outPath}`);
+  })();
+}

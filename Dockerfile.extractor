@@ -1,0 +1,21 @@
+FROM python:3.12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir trafilatura fastapi uvicorn pydantic
+
+COPY scripts/extractor.py ./extractor.py
+
+RUN groupadd -r extractor && useradd -r -g extractor extractor && \
+    chown -R extractor:extractor /app
+USER extractor
+
+EXPOSE 5001
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:5001/health || exit 1
+
+CMD ["uvicorn", "extractor:app", "--host", "0.0.0.0", "--port", "5001"]

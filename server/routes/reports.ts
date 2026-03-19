@@ -1,0 +1,626 @@
+import { Router, type Response } from "express";
+import { storage } from "../storage";
+import { insertAnalysisReportSchema } from "@shared/schemas/reports";
+import { calculateTotalAIReadinessScore } from "@shared/scoring";
+import { startAnalysisWorker } from "../workers/analysisWorker";
+import { aiService } from "../services/ai";
+import { authenticateToken, optionalAuthenticateToken, requireAdmin, type AuthenticatedRequest } from "../auth";
+import { z } from "zod";
+import { validateURL, logSuspiciousURL } from "../utils/urlSecurity";
+import rateLimit from 'express-rate-limit';
+import { isOverLimit, getMonthlyUsage, getMonthPeriod, isWhitelistedIp } from "../services/usageService";
+import { getBrowser } from "../services/browserRenderer";
+import {
+  handleRateLimitViolation,
+  getClientIp
+} from "../middleware/securityMiddleware";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidUUID(value: string): boolean {
+  return UUID_REGEX.test(value);
+}
+
+const router = Router();
+
+// Rate limiters for URL analysis endpoint
+const anonymousAnalyzeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 50,
+  message: 'Too many requests from this IP, please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
+  keyGenerator: (req) => getClientIp(req),
+  handler: async (req, res) => {
+    await handleRateLimitViolation(req);
+    res.status(429).json({
+      message: 'Too many requests from this IP, please try again later.'
+    });
+  }
+});
+
+const authenticatedAnalyzeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 300,
+  message: 'Too many requests from this account, please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: false,
+  keyGenerator: (req) => {
+    const authReq = req as AuthenticatedRequest;
+    if (authReq.user?.id) {
+      return `user-${authReq.user.id}`;
+    }
+    return getClientIp(req);
+  },
+  handler: async (req, res) => {
+    await handleRateLimitViolation(req);
+    res.status(429).json({
+      message: 'Too many requests from this account, please try again later.'
+    });
+  }
+});
+
+const analyzeLimiter = (req: any, res: any, next: any) => {
+  const authReq = req as AuthenticatedRequest;
+  if (authReq.user?.id) {
+    return authenticatedAnalyzeLimiter(req, res, next);
+  } else {
+    return anonymousAnalyzeLimiter(req, res, next);
+  }
+};
+
+// Create analysis job endpoint
+router.post("/api/analyze", optionalAuthenticateToken as any, analyzeLimiter, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const sessionId = req.headers['x-session-id'] as string | undefined;
+    const validatedData = insertAnalysisReportSchema.parse(req.body);
+
+    const urlValidation = await validateURL(validatedData.url);
+
+    if (!urlValidation.isValid) {
+      const userContext = {
+        userId: authReq.user?.id,
+        ip: req.ip || req.connection.remoteAddress || 'unknown'
+      };
+      logSuspiciousURL(validatedData.url, urlValidation.error || 'Failed validation', userContext);
+
+      return res.status(400).json({
+        message: urlValidation.error || "Invalid or potentially unsafe URL",
+        details: "The URL provided does not meet our security requirements. Please ensure you're using a public HTTP/HTTPS URL."
+      });
+    }
+
+    if (urlValidation.warnings && urlValidation.warnings.length > 0) {
+      console.warn('URL validation warnings:', {
+        url: urlValidation.sanitizedUrl,
+        warnings: urlValidation.warnings,
+        userId: authReq.user?.id
+      });
+    }
+
+    const clientIp = getClientIp(req);
+    const usageLimitCheck = await isOverLimit(
+      authReq.user?.id,
+      authReq.user?.id ? undefined : sessionId,
+      authReq.user?.role,
+      clientIp
+    );
+
+    const reportData = {
+      ...validatedData,
+      url: urlValidation.sanitizedUrl || validatedData.url,
+      userId: authReq.user?.id,
+      sessionId: authReq.user?.id ? undefined : sessionId
+    };
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.createAnalysisReport(reportData, userContext);
+
+    if (usageLimitCheck.overLimit) {
+      await storage.updateAnalysisReport(report.id, {
+        finalScores: { limitedView: true } as any,
+      }, userContext);
+    }
+
+    startAnalysisWorker(report.id);
+
+    res.json({ jobId: report.id });
+  } catch (error) {
+    console.error("Error creating analysis job:", error);
+
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: "Invalid request data format" });
+    }
+
+    res.status(500).json({ message: "Failed to create analysis job" });
+  }
+});
+
+// Lightweight status endpoint for polling during analysis
+router.get("/api/report/:jobId/status", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.getAnalysisReportStatus(jobId, userContext);
+
+    if (!report) {
+      return res.status(404).json({ message: "Analysis report not found" });
+    }
+
+    res.json(report);
+  } catch (error) {
+    console.error("Error fetching report status:", error);
+    res.status(500).json({ message: "Failed to fetch report status" });
+  }
+});
+
+// Get analysis report status and results
+router.get("/api/report/:jobId", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.getAnalysisReport(jobId, userContext);
+
+    if (!report) {
+      return res.status(404).json({ message: "Analysis report not found" });
+    }
+
+    // Lazily backfill finalScores.overall for older reports
+    if (report.status === "complete" && (report.finalScores as any)?.overall === undefined) {
+      try {
+        const overall = calculateTotalAIReadinessScore(report);
+        const updatedScores = { ...(report.finalScores as any) ?? {}, overall };
+        await storage.updateAnalysisReport(jobId, { finalScores: updatedScores });
+        (report.finalScores as any) = updatedScores;
+      } catch {
+        // Non-critical
+      }
+    }
+
+    const { cleanedHtml, ...lightReport } = report as any;
+
+    // If report is flagged as limited view and user is not admin/whitelisted, strip details
+    const reportScores = report.finalScores as Record<string, any> | null;
+    if (reportScores?.limitedView) {
+      const reqClientIp = getClientIp(req);
+      const isPrivileged = authReq.user?.role === 'admin' || isWhitelistedIp(reqClientIp);
+      if (!isPrivileged) {
+        lightReport.deterministicData = null;
+        lightReport.llmData = null;
+        lightReport.extractedText = null;
+        lightReport.markdownContent = null;
+        lightReport.readabilityMarkdown = null;
+        lightReport.readabilityStaticMarkdown = null;
+        lightReport.aiPromptResults = null;
+        lightReport.limitedView = true;
+      }
+    }
+
+    res.json(lightReport);
+  } catch (error) {
+    console.error("Error fetching analysis report:", error);
+    res.status(500).json({ message: "Failed to fetch analysis report" });
+  }
+});
+
+// Generate PDF export of a completed analysis report
+router.get("/api/report/:jobId/pdf", authenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+
+    const clientIp = getClientIp(req);
+    const isPrivileged = authReq.user?.role === 'admin' || isWhitelistedIp(clientIp);
+    if (!isPrivileged) {
+      return res.status(403).json({
+        message: "PDF export is available on paid plans",
+        upgrade: true
+      });
+    }
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.getAnalysisReport(jobId, userContext);
+    if (!report) {
+      return res.status(404).json({ message: "Analysis report not found" });
+    }
+    if (report.status !== "complete") {
+      return res.status(400).json({ message: "Report is not complete yet" });
+    }
+
+    const port = parseInt(process.env.PORT || '5000', 10);
+    const reportUrl = `http://localhost:${port}/report/${jobId}?print=true`;
+
+    let page: any = null;
+    try {
+      const browser = await getBrowser();
+      page = await browser.newPage();
+
+      await page.setViewportSize({ width: 1280, height: 900 });
+
+      await page.goto(reportUrl, {
+        waitUntil: 'networkidle',
+        timeout: 25000
+      });
+
+      try {
+        await page.waitForSelector('[data-print-ready="true"]', { timeout: 15000 });
+      } catch {
+        await page.waitForTimeout(3000);
+      }
+
+      const pdfBuffer = await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        margin: { top: '20mm', bottom: '20mm', left: '15mm', right: '15mm' }
+      });
+
+      let domain = 'unknown';
+      try {
+        domain = new URL(report.url).hostname.replace(/[^a-zA-Z0-9.-]/g, '_');
+      } catch {}
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="genready-report-${domain}.pdf"`);
+      res.send(Buffer.from(pdfBuffer));
+    } catch (err: any) {
+      console.error(`[PDF Export] Failed to generate PDF for ${jobId}:`, err?.message?.slice(0, 200));
+      return res.status(500).json({ message: "Failed to generate PDF. Please try again." });
+    } finally {
+      if (page) {
+        try { await page.close(); } catch {}
+      }
+    }
+  } catch (error) {
+    console.error("Error generating PDF export:", error);
+    res.status(500).json({ message: "Failed to generate PDF export" });
+  }
+});
+
+// Get user's analysis reports with pagination
+router.get("/api/my-reports", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const sessionId = req.headers['x-session-id'] as string | undefined;
+    const limit = parseInt(req.query.limit as string) || 20;
+    const offset = parseInt(req.query.offset as string) || 0;
+
+    if (!authReq.user?.id && !sessionId) {
+      return res.status(400).json({ message: "Authentication or session ID required" });
+    }
+
+    const result = await storage.getUserReports({
+      userId: authReq.user?.id,
+      sessionId,
+      limit,
+      offset
+    });
+
+    res.json(result);
+  } catch (error) {
+    console.error("Error fetching user reports:", error);
+    res.status(500).json({ message: "Failed to fetch reports" });
+  }
+});
+
+// Get score history for a URL
+router.get("/api/history", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const sessionId = req.headers['x-session-id'] as string | undefined;
+    const url = req.query.url as string | undefined;
+
+    if (!url) {
+      return res.status(400).json({ message: "url query parameter is required" });
+    }
+
+    if (!authReq.user?.id && !sessionId) {
+      return res.status(400).json({ message: "Authentication or session ID required" });
+    }
+
+    const reports = await storage.getReportsByUrl(url, authReq.user?.id, sessionId);
+    res.json(reports);
+  } catch (error) {
+    console.error("Error fetching URL history:", error);
+    res.status(500).json({ message: "Failed to fetch history" });
+  }
+});
+
+// Get current month usage
+router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const sessionId = req.headers['x-session-id'] as string | undefined;
+    const clientIp = getClientIp(req);
+
+    const isAdmin = authReq.user?.role === 'admin';
+    const isWhitelisted = isWhitelistedIp(clientIp);
+    const isUnlimited = isAdmin || isWhitelisted;
+
+    const usage = await getMonthlyUsage(
+      authReq.user?.id,
+      authReq.user?.id ? undefined : sessionId
+    );
+    const period = getMonthPeriod();
+
+    res.json({
+      used: usage.used,
+      limit: isUnlimited ? null : usage.limit,
+      remaining: isUnlimited ? null : usage.remaining,
+      isUnlimited,
+      subscribed: isUnlimited,
+      periodStart: period.periodStart,
+      periodEnd: period.periodEnd,
+    });
+  } catch (error) {
+    console.error("Error fetching usage:", error);
+    res.status(500).json({ message: "Failed to fetch usage" });
+  }
+});
+
+// Delete an analysis report
+router.delete("/api/report/:jobId", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+    const sessionId = req.headers['x-session-id'] as string | undefined;
+
+    if (!authReq.user?.id && !sessionId) {
+      return res.status(400).json({ message: "Authentication or session ID required" });
+    }
+
+    const deleted = await storage.deleteReport(jobId, {
+      userId: authReq.user?.id,
+      sessionId
+    });
+
+    if (!deleted) {
+      return res.status(404).json({ message: "Report not found or you don't have permission to delete it" });
+    }
+
+    res.json({ message: "Report deleted successfully" });
+  } catch (error) {
+    console.error("Error deleting report:", error);
+    res.status(500).json({ message: "Failed to delete report" });
+  }
+});
+
+// Get extracted text for readability analysis
+router.get("/api/report/:jobId/extracted-text", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.getAnalysisReport(jobId, userContext);
+
+    if (!report) {
+      return res.status(404).json({ message: "Analysis report not found" });
+    }
+
+    if (!report.extractedText) {
+      return res.status(404).json({ message: "Extracted text not available" });
+    }
+
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send(report.extractedText);
+  } catch (error) {
+    console.error("Error fetching extracted text:", error);
+    res.status(500).json({ message: "Failed to fetch extracted text" });
+  }
+});
+
+// Get markdown from Readability's cleaned HTML
+router.get("/api/report/:jobId/readability-markdown", optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.getAnalysisReport(jobId, userContext);
+
+    if (!report) {
+      return res.status(404).json({ message: "Analysis report not found" });
+    }
+
+    if (!report.readabilityMarkdown) {
+      return res.status(404).json({ message: "Readability markdown not available" });
+    }
+
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send(report.readabilityMarkdown);
+  } catch (error) {
+    console.error("Error fetching readability markdown:", error);
+    res.status(500).json({ message: "Failed to fetch readability markdown" });
+  }
+});
+
+// Get cleaned HTML from Readability
+router.get("/api/report/:jobId/cleaned-html", authenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.getAnalysisReport(jobId, userContext);
+
+    if (!report) {
+      return res.status(404).json({ message: "Analysis report not found" });
+    }
+
+    if (!report.cleanedHtml) {
+      return res.status(404).json({ message: "Cleaned HTML not available" });
+    }
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(report.cleanedHtml);
+  } catch (error) {
+    console.error("Error fetching cleaned HTML:", error);
+    res.status(500).json({ message: "Failed to fetch cleaned HTML" });
+  }
+});
+
+// Update AI prompt positions for a report
+router.patch("/api/report/:jobId/positions", authenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: "Invalid report ID format" });
+    }
+    const positions = req.body;
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const report = await storage.getAnalysisReport(jobId, userContext);
+
+    if (!report) {
+      return res.status(404).json({ message: "Analysis report not found" });
+    }
+
+    await storage.updateAnalysisReport(jobId, {
+      aiPromptPositions: positions
+    }, userContext);
+
+    res.json({ message: "Positions updated successfully" });
+  } catch (error) {
+    console.error("Error updating AI prompt positions:", error);
+    res.status(500).json({ message: "Failed to update positions" });
+  }
+});
+
+// Get recent analysis reports for admin use
+router.get("/api/admin/recent-analyses", authenticateToken as any, requireAdmin as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+
+    const userContext = authReq.user ? {
+      userId: authReq.user.id,
+      role: authReq.user.role
+    } : undefined;
+
+    const reports = await storage.getRecentAnalysisReports(20, userContext);
+
+    const recentReports = reports
+      .filter(report => report.extractedText)
+      .map(report => ({
+        id: report.id,
+        url: report.url,
+        createdAt: report.createdAt,
+        status: report.status,
+        title: 'Analysis Report'
+      }));
+
+    res.json(recentReports);
+  } catch (error) {
+    console.error("Error fetching recent analyses:", error);
+    res.status(500).json({ message: "Failed to fetch recent analyses" });
+  }
+});
+
+// Perform semantic analysis on content
+router.post("/api/analyze/semantic", authenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { content, jobId, promptName = "semantic_summary" } = req.body;
+
+    let analysisContent = content;
+
+    if (jobId) {
+      if (typeof jobId !== 'string' || !isValidUUID(jobId)) {
+        return res.status(400).json({ message: "Invalid report ID format" });
+      }
+      const userContext = authReq.user ? {
+        userId: authReq.user.id,
+        role: authReq.user.role
+      } : undefined;
+
+      const report = await storage.getAnalysisReport(jobId, userContext);
+      if (!report) {
+        return res.status(404).json({ message: "Analysis report not found" });
+      }
+      if (!report.extractedText) {
+        return res.status(400).json({ message: "No extracted content available for this analysis" });
+      }
+      analysisContent = report.extractedText;
+    } else if (!content) {
+      return res.status(400).json({
+        message: "Either content or jobId is required for semantic analysis"
+      });
+    }
+
+    const result = await aiService.performSemanticAnalysis(analysisContent, promptName);
+
+    res.json({
+      analysis: result,
+      promptUsed: promptName,
+      sourceType: jobId ? "analyzed_url" : "raw_content",
+      jobId: jobId || null
+    });
+  } catch (error) {
+    console.error("Error performing semantic analysis:", error);
+    res.status(500).json({
+      message: "Failed to perform semantic analysis"
+    });
+  }
+});
+
+export default router;

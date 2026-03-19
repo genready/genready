@@ -1,0 +1,694 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// ── Mock all external dependencies BEFORE importing the worker ────────────
+// vi.mock factories are hoisted — no external variable references allowed.
+
+vi.mock('../db', () => {
+  const mockDb: any = {};
+  // Chain-friendly mock: each method returns mockDb or a resolved value
+  const chain = () => {
+    const c: any = {};
+    c.set = vi.fn().mockReturnValue(c);
+    c.where = vi.fn().mockReturnValue(c);
+    c.returning = vi.fn().mockResolvedValue([]);
+    c.from = vi.fn().mockReturnValue(c);
+    c.orderBy = vi.fn().mockReturnValue(c);
+    c.limit = vi.fn().mockResolvedValue([]);
+    return c;
+  };
+  mockDb.update = vi.fn().mockImplementation(() => chain());
+  mockDb.select = vi.fn().mockImplementation(() => chain());
+  mockDb.execute = vi.fn().mockResolvedValue({ rowCount: 0 });
+  return { db: mockDb };
+});
+
+vi.mock('drizzle-orm', () => ({
+  eq: vi.fn((...args: any[]) => ({ op: 'eq', args })),
+  sql: Object.assign(vi.fn((...args: any[]) => args), { raw: vi.fn((s: string) => s) }),
+  and: vi.fn((...args: any[]) => ({ op: 'and', args })),
+  lt: vi.fn((...args: any[]) => ({ op: 'lt', args })),
+  gt: vi.fn((...args: any[]) => ({ op: 'gt', args })),
+  asc: vi.fn((col: any) => col),
+  desc: vi.fn((col: any) => col),
+  getTableColumns: vi.fn(() => ({})),
+}));
+
+vi.mock('@shared/schema', () => ({
+  analysisReports: {
+    id: 'id', status: 'status', createdAt: 'created_at',
+    url: 'url', contentHash: 'content_hash',
+  },
+}));
+
+vi.mock('../storage', () => ({
+  storage: {
+    getAnalysisReport: vi.fn(),
+    updateAnalysisReport: vi.fn().mockResolvedValue({}),
+    getAIPrompts: vi.fn().mockResolvedValue([]),
+    createAnalysisReport: vi.fn(),
+  },
+}));
+
+vi.mock('../utils/fetchWithTimeout', () => ({
+  fetchWithTimeout: vi.fn(),
+  UnsafeRedirectError: class UnsafeRedirectError extends Error {
+    constructor(msg: string) { super(msg); this.name = 'UnsafeRedirectError'; }
+  },
+}));
+
+vi.mock('../services/ai', () => ({
+  aiService: {
+    ensureInitialized: vi.fn().mockResolvedValue(undefined),
+    performSemanticAnalysis: vi.fn().mockResolvedValue('AI analysis result'),
+    analyzeContent: vi.fn().mockResolvedValue({ summary: 'test' }),
+    getCurrentProviderName: vi.fn().mockReturnValue('groq'),
+  },
+}));
+
+vi.mock('../services/browserRenderer', () => ({
+  renderWithBrowser: vi.fn().mockResolvedValue({ html: null, error: 'PLAYWRIGHT_DISABLED' }),
+}));
+
+vi.mock('../services/analysisService', () => ({
+  performDeterministicAnalysis: vi.fn().mockResolvedValue({
+    crawlability_analysis: { overallScore: 75 },
+    structural_analysis: { heading_structure: { h1_count: 1 }, link_analysis: {} },
+    helpful_content_signals: { word_count: 500 },
+    technical_trust_signals: {},
+    enhanced_schema_analysis: {},
+  }),
+}));
+
+vi.mock('../services/crawlabilityAnalysis', () => ({
+  analyzeCrawlability: vi.fn().mockResolvedValue({ overallScore: 75 }),
+}));
+
+vi.mock('../workers/analysis/contentHashService', () => ({
+  computeContentHash: vi.fn().mockReturnValue('abc123hash'),
+  findCachedAnalysis: vi.fn().mockResolvedValue(null),
+  cloneCachedResult: vi.fn().mockResolvedValue(false),
+}));
+
+vi.mock('../workers/analysis/quoteExtractor', () => ({
+  extractQuotesFromHTML: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('../workers/analysis/statisticsExtractor', () => ({
+  extractStatisticsFromHTML: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('../workers/analysis/errorDetection', () => ({
+  detectPageErrors: vi.fn().mockReturnValue({ shouldFail: false, errorMessage: '', errorDetails: [] }),
+  formatErrorMessage: vi.fn((msg: string, details: string[]) =>
+    details.length > 0 ? `${msg}\n\n${details.join('\n')}` : msg
+  ),
+}));
+
+vi.mock('../workers/analysis/contentSignals', () => ({
+  computeContentSignals: vi.fn().mockReturnValue({
+    densitySignals: { entityScore: 5 },
+    factualitySignals: {},
+    structuralSignals: {},
+    freshnessSignals: {},
+    uniquenessSignals: {},
+  }),
+}));
+
+vi.mock('../workers/analysis/jsVisibilityGap', () => ({
+  detectFramework: vi.fn().mockReturnValue({ hasSPAMarkers: false, detectedFramework: null }),
+  calculateJsVisibilityGap: vi.fn().mockReturnValue(null),
+}));
+
+vi.mock('../workers/analysis/htmlProcessing', () => ({
+  sanitizeRawHtmlForExtraction: vi.fn((html: string) => html),
+  sanitizeRawHtmlForExtractionAsCheerio: vi.fn().mockReturnValue({}),
+  convertHtmlToMarkdown: vi.fn().mockResolvedValue('# Test markdown content'),
+  removeCSSFromHTML: vi.fn().mockResolvedValue('<p>clean html</p>'),
+  extractReadableContent: vi.fn().mockResolvedValue({
+    text: 'This is extracted readable content from the page with enough words to pass validation checks easily and has more than two hundred words to be considered substantial content by the error detection system which requires at least two hundred words before it will skip additional heuristic checks on the page so we need to pad this out with more and more text content to ensure the word count threshold is properly met during testing of the analysis worker pipeline orchestration logic and error handling paths including timeout handling and score calculation plus edge cases like empty HTML responses unreachable URLs redirect chains and very large pages plus content hash deduplication logic',
+    cleanedHtml: '<p>cleaned content</p>',
+    author: 'Test Author',
+    publishedDate: '2024-01-15',
+    lastUpdatedDate: null,
+  }),
+  extractBasicContent: vi.fn().mockResolvedValue('basic content'),
+  cleanTextContent: vi.fn((text: string) => text),
+}));
+
+vi.mock('@shared/scoring', () => ({
+  calculateTotalAIReadinessScore: vi.fn().mockReturnValue(72),
+  calculateDetailedContentScore: vi.fn().mockReturnValue({ overall: 6.5 }),
+}));
+
+vi.mock('../utils/logger', () => ({
+  workerLogger: {
+    info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(),
+  },
+}));
+
+vi.mock('../utils/hostCache', () => ({
+  hostCache: { clearHost: vi.fn() },
+}));
+
+vi.mock('cheerio', () => ({
+  load: vi.fn().mockReturnValue(
+    Object.assign(vi.fn().mockReturnValue({
+      map: vi.fn().mockReturnValue({ get: vi.fn().mockReturnValue([]) }),
+    }), {})
+  ),
+}));
+
+vi.mock('fs/promises', () => ({
+  default: {
+    mkdir: vi.fn().mockResolvedValue(undefined),
+    writeFile: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+vi.mock('../services/embeddingService', () => ({
+  calculateVectorConsensus: vi.fn().mockResolvedValue({ score: 7, error: null }),
+}));
+
+vi.mock('../utils/crawlFetchers', () => ({
+  fetchRobotsTxt: vi.fn().mockResolvedValue({ status: 'success', content: 'User-agent: *\nAllow: /' }),
+  fetchSitemap: vi.fn().mockResolvedValue({ status: 'not_found', content: null }),
+}));
+
+vi.mock('../workers/analysis/config', () => ({
+  MAX_CONCURRENT_JOBS: 3,
+  AI_STAGE1_CHAR_LIMIT: 50000,
+  AI_STAGE2_CHAR_LIMIT: 40000,
+  AI_STAGE2_TIMEOUT_MS: 20000,
+}));
+
+// ── Now import the module under test + mocked modules ─────────────────────
+
+import { startAnalysisWorker, hasActiveJobs, waitForJobCompletion } from '../workers/analysisWorker';
+import { storage } from '../storage';
+import { aiService } from '../services/ai';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { db } from '../db';
+import { detectPageErrors } from '../workers/analysis/errorDetection';
+import { computeContentHash, findCachedAnalysis, cloneCachedResult } from '../workers/analysis/contentHashService';
+import { detectFramework } from '../workers/analysis/jsVisibilityGap';
+import { renderWithBrowser } from '../services/browserRenderer';
+import { performDeterministicAnalysis } from '../services/analysisService';
+
+// ── Typed mock accessors ──────────────────────────────────────────────────
+
+const mStorage = storage as any;
+const mFetch = fetchWithTimeout as ReturnType<typeof vi.fn>;
+const mDb = db as any;
+const mDetectPageErrors = detectPageErrors as ReturnType<typeof vi.fn>;
+const mComputeContentHash = computeContentHash as ReturnType<typeof vi.fn>;
+const mFindCachedAnalysis = findCachedAnalysis as ReturnType<typeof vi.fn>;
+const mCloneCachedResult = cloneCachedResult as ReturnType<typeof vi.fn>;
+const mDetectFramework = detectFramework as ReturnType<typeof vi.fn>;
+const mRenderWithBrowser = renderWithBrowser as ReturnType<typeof vi.fn>;
+const mPerformDeterministicAnalysis = performDeterministicAnalysis as ReturnType<typeof vi.fn>;
+const mAiService = aiService as any;
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function makeReport(overrides: any = {}) {
+  return {
+    id: 'test-job-123',
+    url: 'https://example.com/article/test',
+    status: 'processing',
+    finalScores: null,
+    deterministicData: null,
+    aiPromptResults: null,
+    contentAuthor: null,
+    contentPublishedDate: null,
+    contentLastUpdatedDate: null,
+    llmData: null,
+    screenshotUrl: null,
+    ...overrides,
+  };
+}
+
+function makeFetchResponse(html: string, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status === 200 ? 'OK' : 'Error',
+    text: vi.fn().mockResolvedValue(html),
+    json: vi.fn().mockResolvedValue({}),
+    headers: new Map([['content-type', 'text/html']]),
+  };
+}
+
+const VALID_HTML = `<!DOCTYPE html>
+<html><head><title>Test Page</title></head>
+<body>
+<h1>Hello World</h1>
+<p>This is a test page with enough content to pass word count validation. 
+It contains multiple paragraphs and sentences to simulate real web content 
+that would be analyzed by the worker pipeline. The content needs to be 
+sufficiently long to avoid being flagged as empty or too short.</p>
+<p>Additional paragraph with more meaningful content about various topics
+including technology, science, and general knowledge that provides substance
+for the analysis engine to work with properly.</p>
+</body></html>`;
+
+/** Wait for the async processAnalysisJob to finish */
+async function waitForJob(timeoutMs = 5000) {
+  const start = Date.now();
+  while (hasActiveJobs() && Date.now() - start < timeoutMs) {
+    await new Promise(r => setTimeout(r, 50));
+  }
+  // Extra tick to ensure final .finally() callbacks run
+  await new Promise(r => setTimeout(r, 100));
+}
+
+// ── Setup ─────────────────────────────────────────────────────────────────
+
+beforeEach(() => {
+  vi.clearAllMocks();
+
+  // Default happy-path mocks
+  mStorage.getAnalysisReport.mockResolvedValue(makeReport());
+  mStorage.updateAnalysisReport.mockResolvedValue({});
+  mStorage.getAIPrompts.mockResolvedValue([]);
+  mFetch.mockResolvedValue(makeFetchResponse(VALID_HTML));
+
+  // DB concurrency: allow jobs through (0 active)
+  mDb.select.mockImplementation(() => {
+    const c: any = {};
+    c.from = vi.fn().mockReturnValue(c);
+    c.where = vi.fn().mockResolvedValue([{ count: 0 }]);
+    c.orderBy = vi.fn().mockReturnValue(c);
+    c.limit = vi.fn().mockResolvedValue([]);
+    return c;
+  });
+  mDb.update.mockImplementation(() => {
+    const c: any = {};
+    c.set = vi.fn().mockReturnValue(c);
+    c.where = vi.fn().mockReturnValue(c);
+    c.returning = vi.fn().mockResolvedValue([{ id: 'test-job-123' }]);
+    return c;
+  });
+
+  // Default: no cached analysis
+  mFindCachedAnalysis.mockResolvedValue(null);
+  mComputeContentHash.mockReturnValue('abc123hash');
+  mCloneCachedResult.mockResolvedValue(false);
+
+  // Default: no SPA markers
+  mDetectFramework.mockReturnValue({ hasSPAMarkers: false, detectedFramework: null });
+
+  // Default: error detection passes
+  mDetectPageErrors.mockReturnValue({ shouldFail: false, errorMessage: '', errorDetails: [] });
+});
+
+afterEach(async () => {
+  // Ensure no jobs leak between tests
+  await waitForJob(2000);
+  vi.restoreAllMocks();
+});
+
+// ── Tests ─────────────────────────────────────────────────────────────────
+
+describe('analysisWorker', () => {
+
+  describe('job initialization and processing flow', () => {
+    it('should fetch the report from storage and begin processing', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mStorage.getAnalysisReport).toHaveBeenCalledWith('test-job-123');
+    });
+
+    it('should update status to fetching at the start of processing', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const fetchingCall = calls.find((c: any) => c[1]?.status === 'fetching');
+      expect(fetchingCall).toBeTruthy();
+      expect(fetchingCall[1].currentStage).toContain('Fetching');
+    });
+
+    it('should return early without failing when report not found', async () => {
+      mStorage.getAnalysisReport.mockResolvedValue(null);
+      await startAnalysisWorker('nonexistent-id');
+      await waitForJob();
+      // No failed status update — just returns early
+      const failCalls = mStorage.updateAnalysisReport.mock.calls.filter(
+        (c: any) => c[0] === 'nonexistent-id' && c[1]?.status === 'failed'
+      );
+      expect(failCalls.length).toBe(0);
+    });
+
+    it('should call fetchWithTimeout with the report URL', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mFetch).toHaveBeenCalledWith(
+        'https://example.com/article/test',
+        expect.objectContaining({ headers: expect.any(Object) }),
+        15000,
+      );
+    });
+  });
+
+  describe('stage progression through the pipeline', () => {
+    it('should progress through fetching → processing → analyzing_ai → complete', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const statuses = calls.map((c: any) => c[1]?.status).filter(Boolean);
+      expect(statuses).toContain('fetching');
+      expect(statuses).toContain('processing');
+      expect(statuses).toContain('complete');
+    });
+
+    it('should set descriptive currentStage messages', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const stages = calls.map((c: any) => c[1]?.currentStage).filter(Boolean);
+      expect(stages.some((s: string) => s.includes('Fetching'))).toBe(true);
+      expect(stages.some((s: string) => s.includes('Analyzing'))).toBe(true);
+    });
+
+    it('should call performDeterministicAnalysis with page HTML and URL', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis).toHaveBeenCalled();
+      const call = mPerformDeterministicAnalysis.mock.calls[0];
+      expect(call[0]).toBe('https://example.com/article/test');
+      expect(call[1]).toContain('Hello World');
+    });
+
+    it('should enter analyzing_ai stage for full scope reports', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const aiStage = calls.find((c: any) => c[1]?.status === 'analyzing_ai');
+      expect(aiStage).toBeTruthy();
+    });
+  });
+
+  describe('final score calculation and report completion', () => {
+    it('should calculate and store final scores on completion', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall).toBeTruthy();
+      expect(completeCall[1].finalScores).toBeDefined();
+      expect(completeCall[1].finalScores.overall).toBe(72);
+    });
+
+    it('should include content_score and crawlability_score', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall[1].finalScores.content_score).toBeDefined();
+      expect(completeCall[1].finalScores.crawlability_score).toBeDefined();
+    });
+
+    it('should store extractedText, markdown, and contentHash', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall[1].extractedText).toBeDefined();
+      expect(completeCall[1].readabilityMarkdown).toBe('# Test markdown content');
+      expect(completeCall[1].contentHash).toBe('abc123hash');
+    });
+
+    it('should preserve limitedView flag from pre-analysis scores', async () => {
+      // The worker reads the report multiple times — mock them in order
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport()) // initial fetch
+        .mockResolvedValueOnce(makeReport({ screenshotUrl: null })) // screenshot check
+        .mockResolvedValueOnce(makeReport({ finalScores: { limitedView: true } })); // pre-analysis scores check
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall[1].finalScores.limitedView).toBe(true);
+    });
+
+    it('should store content author and dates from extraction', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall[1].contentAuthor).toBe('Test Author');
+      expect(completeCall[1].contentPublishedDate).toBe('2024-01-15');
+    });
+  });
+
+  describe('error handling — fetch failures', () => {
+    it('should mark report as failed on timeout', async () => {
+      mFetch.mockRejectedValue(new Error('timeout exceeded'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toContain('too long to respond');
+    });
+
+    it('should mark report as failed when domain not found', async () => {
+      mFetch.mockRejectedValue(new Error('getaddrinfo ENOTFOUND example.invalid'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toContain('domain could not be found');
+    });
+
+    it('should mark report as failed when connection refused', async () => {
+      mFetch.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:443'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toContain('Could not connect');
+    });
+
+    it('should use UnsafeRedirectError message directly', async () => {
+      const error = new Error('Redirect to private IP 192.168.1.1 blocked');
+      error.name = 'UnsafeRedirectError';
+      mFetch.mockRejectedValue(error);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toBe('Redirect to private IP 192.168.1.1 blocked');
+    });
+
+    it('should use generic message for unknown errors', async () => {
+      mFetch.mockRejectedValue(new Error('some random error'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toContain('unexpected error');
+    });
+  });
+
+  describe('error handling — page content detection', () => {
+    it('should fail when detectPageErrors finds a 404 page', async () => {
+      mDetectPageErrors.mockReturnValue({
+        shouldFail: true,
+        errorMessage: 'This page was not found.',
+        errorDetails: ['The URL may have changed'],
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toContain('not found');
+    });
+
+    it('should fail when bot protection is detected', async () => {
+      mDetectPageErrors.mockReturnValue({
+        shouldFail: true,
+        errorMessage: 'This website has bot protection.',
+        errorDetails: ['CAPTCHA detected'],
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toContain('bot protection');
+    });
+
+    it('should NOT call performDeterministicAnalysis when error detected', async () => {
+      mDetectPageErrors.mockReturnValue({
+        shouldFail: true,
+        errorMessage: 'No readable content.',
+        errorDetails: [],
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('content hash deduplication', () => {
+    it('should compute content hash from fetched HTML', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mComputeContentHash).toHaveBeenCalled();
+    });
+
+    it('should check for cached analysis with URL and hash', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mFindCachedAnalysis).toHaveBeenCalledWith(
+        'https://example.com/article/test',
+        'abc123hash',
+      );
+    });
+
+    it('should clone cached result and skip full analysis on cache hit', async () => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport()) // initial fetch
+        .mockResolvedValueOnce(makeReport({ // cloned report
+          deterministicData: { crawlability_analysis: { overallScore: 80 } },
+          aiPromptResults: {},
+        }))
+        .mockResolvedValueOnce(makeReport({ finalScores: {} })); // pre-scores
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mCloneCachedResult).toHaveBeenCalledWith('cached-report-id', 'test-job-123');
+      expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to fresh analysis when clone fails', async () => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(false);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis).toHaveBeenCalled();
+    });
+  });
+
+  describe('JavaScript rendering detection', () => {
+    it('should attempt browser render when SPA markers detected', async () => {
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mRenderWithBrowser).toHaveBeenCalledWith('https://example.com/article/test');
+    });
+
+    it('should skip browser render when no SPA markers', async () => {
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: false, detectedFramework: null });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mRenderWithBrowser).not.toHaveBeenCalled();
+    });
+
+    it('should continue with static HTML when Playwright is disabled', async () => {
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+      mRenderWithBrowser.mockResolvedValue({ html: null, error: 'PLAYWRIGHT_DISABLED' });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall).toBeTruthy();
+    });
+
+    it('should update status to rendering when attempting browser render', async () => {
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'Vue' });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const renderingCall = calls.find((c: any) => c[1]?.status === 'rendering');
+      expect(renderingCall).toBeTruthy();
+    });
+  });
+
+  describe('AI stage 2 — failure is non-fatal', () => {
+    it('should complete report even when AI stage 2 throws', async () => {
+      mAiService.analyzeContent.mockRejectedValue(new Error('LLM unavailable'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall).toBeTruthy();
+      expect(completeCall[1].llmData).toBeNull();
+    });
+
+    it('should complete when no AI prompts are configured', async () => {
+      mStorage.getAIPrompts.mockResolvedValue([]);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall).toBeTruthy();
+    });
+  });
+
+  describe('API scope handling', () => {
+    it('should skip AI stages for crawlability-only scope', async () => {
+      mStorage.getAnalysisReport.mockResolvedValue(makeReport({
+        finalScores: { source: 'api', apiScope: 'crawlability' },
+      }));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall).toBeTruthy();
+      const aiStageCall = calls.find((c: any) => c[1]?.status === 'analyzing_ai');
+      expect(aiStageCall).toBeFalsy();
+    });
+  });
+
+  describe('graceful shutdown helpers', () => {
+    it('hasActiveJobs returns false when idle', () => {
+      expect(hasActiveJobs()).toBe(false);
+    });
+
+    it('waitForJobCompletion resolves immediately when no jobs', async () => {
+      const start = Date.now();
+      await waitForJobCompletion(1000);
+      expect(Date.now() - start).toBeLessThan(600);
+    });
+  });
+
+  describe('concurrency control', () => {
+    it('should queue job when max concurrent slots are full', async () => {
+      // Simulate 3 active processing jobs (MAX_CONCURRENT_JOBS)
+      mDb.select.mockImplementation(() => {
+        const c: any = {};
+        c.from = vi.fn().mockReturnValue(c);
+        c.where = vi.fn().mockResolvedValue([{ count: 3 }]);
+        c.orderBy = vi.fn().mockReturnValue(c);
+        c.limit = vi.fn().mockResolvedValue([]);
+        return c;
+      });
+
+      await startAnalysisWorker('queued-job');
+      await new Promise(r => setTimeout(r, 200));
+      // Should have called db.update to set status to 'queued'
+      expect(mDb.update).toHaveBeenCalled();
+    });
+  });
+
+  describe('resilience — unexpected pipeline errors', () => {
+    it('should mark report as failed when deterministic analysis crashes', async () => {
+      mPerformDeterministicAnalysis.mockRejectedValue(new Error('Unexpected DB crash'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
+      expect(failedCall).toBeTruthy();
+      expect(failedCall[1].errorMessage).toContain('unexpected error');
+    });
+  });
+});

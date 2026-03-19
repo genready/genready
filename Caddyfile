@@ -1,0 +1,22 @@
+genready.ai, www.genready.ai {
+	reverse_proxy localhost:5000
+
+	header {
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	encode gzip zstd
+
+	log {
+		output file /var/log/caddy/genready-access.log
+		format filter {
+			request>uri query {
+				replace apiKey REDACTED
+			}
+			wrap json
+		}
+	}
+}
