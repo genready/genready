@@ -1,7 +1,19 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
-import { BarChart3, TrendingUp, TrendingDown, Minus, Info, Hash, Percent, DollarSign, Calendar, Users, Activity } from "lucide-react";
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import {
+  BarChart3,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  Info,
+  Hash,
+  Percent,
+  DollarSign,
+  Calendar,
+  Users,
+  Activity,
+} from 'lucide-react';
 
 interface StatisticItem {
   name?: string;
@@ -35,57 +47,54 @@ interface StatisticsDisplayProps {
 export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
   // Parse the data if it's a string
   let statistics: StatisticItem[] = [];
-  
-  // Add logging to debug the data
-  console.log('StatisticsDisplay received data:', data);
-  
+
   try {
     if (typeof data === 'string') {
       const cleanedData = data.trim();
-      
+
       try {
         const parsed = JSON.parse(cleanedData);
-        console.log('Parsed statistics JSON:', parsed);
-        
         if (parsed.statistics && Array.isArray(parsed.statistics)) {
           statistics = parsed.statistics;
         } else if (parsed.stats && Array.isArray(parsed.stats)) {
           statistics = parsed.stats;
         } else if (Array.isArray(parsed)) {
           statistics = parsed;
-        } else if (typeof parsed === 'object' && (parsed.value || parsed.name || parsed.label || parsed.statistic)) {
+        } else if (
+          typeof parsed === 'object' &&
+          (parsed.value || parsed.name || parsed.label || parsed.statistic)
+        ) {
           // Single statistic object
           statistics = [parsed];
         }
-      } catch (jsonError) {
-        console.log('JSON parsing failed for statistics:', jsonError);
-        
+      } catch {
         // Try to extract statistics from text format
-        const lines = cleanedData.split('\n').filter(line => line.trim());
-        const statPatterns = lines.filter(line => 
-          line.match(/\d+/) || // Has numbers
-          line.includes('%') || // Has percentages
-          line.includes(':') || // Has key-value pairs
-          line.match(/^\d+\./) || // Numbered list
-          line.match(/^[-•*]/) // Bullet points
+        const lines = cleanedData.split('\n').filter((line) => line.trim());
+        const statPatterns = lines.filter(
+          (line) =>
+            line.match(/\d+/) || // Has numbers
+            line.includes('%') || // Has percentages
+            line.includes(':') || // Has key-value pairs
+            line.match(/^\d+\./) || // Numbered list
+            line.match(/^[-•*]/), // Bullet points
         );
-        
+
         if (statPatterns.length > 0) {
-          statistics = statPatterns.map(line => {
+          statistics = statPatterns.map((line) => {
             const cleanedLine = line
               .replace(/^\d+\.\s*/, '')
               .replace(/^[-•*]\s*/, '')
               .trim();
-            
+
             // Try to extract name and value
             const colonSplit = cleanedLine.split(':');
             if (colonSplit.length === 2) {
               return {
                 name: colonSplit[0].trim(),
-                value: colonSplit[1].trim()
+                value: colonSplit[1].trim(),
               };
             }
-            
+
             return { name: cleanedLine, value: '' };
           });
         }
@@ -101,16 +110,13 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
         statistics = [data];
       }
     }
-    
+
     // Filter out empty statistics
-    statistics = statistics.filter(s => 
-      s && (s.name || s.label || s.title || s.metric || s.value !== undefined || s.statistic)
+    statistics = statistics.filter(
+      (s) =>
+        s && (s.name || s.label || s.title || s.metric || s.value !== undefined || s.statistic),
     );
-    
-    console.log('Processed statistics:', statistics);
-    
-  } catch (error) {
-    console.error('Failed to parse statistics data:', error, 'Raw data:', data);
+  } catch {
     return (
       <div className="bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-6">
         <div className="flex flex-col items-center text-center space-y-3">
@@ -135,7 +141,10 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
           </div>
           <div>
             <p className="text-sm font-medium text-slate-700 mb-1">Found 0 statistics</p>
-            <p className="text-xs text-slate-500">Adding statistics will significantly improve your chances of being cited by AI search queries.</p>
+            <p className="text-xs text-slate-500">
+              Adding statistics will significantly improve your chances of being cited by AI search
+              queries.
+            </p>
           </div>
         </div>
       </div>
@@ -144,7 +153,7 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
 
   // Group statistics by category if available
   const groupedStats: Record<string, StatisticItem[]> = {};
-  statistics.forEach(stat => {
+  statistics.forEach((stat) => {
     const category = stat.category || stat.type || 'General';
     if (!groupedStats[category]) {
       groupedStats[category] = [];
@@ -155,11 +164,22 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
   const getIcon = (stat: StatisticItem) => {
     const name = (stat.name || stat.label || stat.title || '').toLowerCase();
     const unit = (stat.unit || '').toLowerCase();
-    
-    if (unit === '%' || unit === 'percent' || unit === 'percentage' || stat.percentage !== undefined) {
+
+    if (
+      unit === '%' ||
+      unit === 'percent' ||
+      unit === 'percentage' ||
+      stat.percentage !== undefined
+    ) {
       return <Percent className="w-5 h-5" />;
     }
-    if (unit === '$' || unit === 'usd' || unit === 'dollar' || name.includes('price') || name.includes('cost')) {
+    if (
+      unit === '$' ||
+      unit === 'usd' ||
+      unit === 'dollar' ||
+      name.includes('price') ||
+      name.includes('cost')
+    ) {
       return <DollarSign className="w-5 h-5" />;
     }
     if (name.includes('user') || name.includes('visitor') || name.includes('customer')) {
@@ -190,9 +210,9 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
   };
 
   const formatValue = (stat: StatisticItem) => {
-    const value = stat.value !== undefined ? stat.value : (stat.statistic || '');
+    const value = stat.value !== undefined ? stat.value : stat.statistic || '';
     const unit = stat.unit || '';
-    
+
     if (typeof value === 'number') {
       // Format large numbers
       if (value >= 1000000) {
@@ -240,19 +260,19 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
         </div>
         <Activity className="w-4 h-4 text-indigo-400" />
       </div>
-      
+
       {Object.entries(groupedStats).map(([category, stats]) => (
         <div key={category}>
           {Object.keys(groupedStats).length > 1 && (
             <h4 className="text-sm font-semibold text-slate-700 mb-3">{category}</h4>
           )}
-          
+
           <div className="bg-white rounded-lg border border-slate-200 p-4">
             <ol className="space-y-2">
               {stats.map((stat, index) => {
                 const value = formatValue(stat);
                 const context = stat.description || stat.context;
-                
+
                 return (
                   <li key={`${category}-${index}`} className="flex items-start gap-3 text-sm">
                     <span className="text-slate-400 font-medium min-w-[24px]">{index + 1}.</span>
@@ -261,19 +281,25 @@ export function StatisticsDisplay({ data }: StatisticsDisplayProps) {
                         <span className="font-semibold text-slate-900">{value}</span>
                         {stat.trend && getTrendIcon(stat.trend)}
                         {stat.change !== undefined && (
-                          <span className={`text-xs font-medium ${
-                            typeof stat.change === 'number' && stat.change > 0 ? 'text-green-600' :
-                            typeof stat.change === 'number' && stat.change < 0 ? 'text-red-600' :
-                            'text-slate-600'
-                          }`}>
-                            ({typeof stat.change === 'number' && stat.change > 0 && '+'}{stat.change}{stat.unit || ''})
+                          <span
+                            className={`text-xs font-medium ${
+                              typeof stat.change === 'number' && stat.change > 0
+                                ? 'text-green-600'
+                                : typeof stat.change === 'number' && stat.change < 0
+                                  ? 'text-red-600'
+                                  : 'text-slate-600'
+                            }`}
+                          >
+                            ({typeof stat.change === 'number' && stat.change > 0 && '+'}
+                            {stat.change}
+                            {stat.unit || ''})
                           </span>
                         )}
-                        {context && (
-                          <span className="text-slate-600">- {context}</span>
-                        )}
+                        {context && <span className="text-slate-600">- {context}</span>}
                         {stat.benchmark !== undefined && (
-                          <span className="text-slate-500 text-xs">Benchmark: {stat.benchmark}</span>
+                          <span className="text-slate-500 text-xs">
+                            Benchmark: {stat.benchmark}
+                          </span>
                         )}
                         {stat.source && (
                           <span className="text-blue-600 text-xs">Source: {stat.source}</span>

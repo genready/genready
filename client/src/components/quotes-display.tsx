@@ -1,7 +1,19 @@
 import { useState } from 'react';
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Quote, User, Calendar, Tag, MessageCircle, Sparkles, ChevronDown, ChevronUp, AlertTriangle, Lightbulb, CheckCircle2 } from "lucide-react";
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Quote,
+  User,
+  Calendar,
+  Tag,
+  MessageCircle,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  AlertTriangle,
+  Lightbulb,
+  CheckCircle2,
+} from 'lucide-react';
 
 interface QuoteItem {
   text?: string;
@@ -28,25 +40,20 @@ interface QuotesDisplayProps {
 export function QuotesDisplay({ data }: QuotesDisplayProps) {
   const [expandedQuotes, setExpandedQuotes] = useState<Set<number>>(new Set());
   const [showTips, setShowTips] = useState(false);
-  
+
   // Parse the data - handle multiple possible formats
   let quotes: QuoteItem[] = [];
-  let rawData = data;
-  
-  // Add logging to debug the data
-  console.log('QuotesDisplay received data:', data);
-  
+  const rawData = data;
+
   try {
     // If data is a string, try to parse it
     if (typeof data === 'string') {
       // Clean the string and remove escape characters
       const cleanedData = data.trim();
-      
+
       // First, try to parse as JSON
       try {
         const parsed = JSON.parse(cleanedData);
-        console.log('Parsed JSON:', parsed);
-        
         if (parsed.quotes && Array.isArray(parsed.quotes)) {
           quotes = parsed.quotes;
         } else if (Array.isArray(parsed)) {
@@ -58,32 +65,34 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
           }
         }
       } catch (jsonError) {
-        console.log('JSON parsing failed, trying text extraction:', jsonError);
-        
         // If JSON parsing fails, check if it's a formatted string with quotes
         // Look for patterns like "1. " or "- " that indicate a list
-        const lines = cleanedData.split('\n').filter(line => line.trim());
-        const quotePatternsFound = lines.filter(line => 
-          line.includes('"') || line.includes('"') || line.includes('"') || 
-          line.match(/^\d+\./) || line.match(/^[-•*]/) || 
-          line.toLowerCase().includes('quote')
+        const lines = cleanedData.split('\n').filter((line) => line.trim());
+        const quotePatternsFound = lines.filter(
+          (line) =>
+            line.includes('"') ||
+            line.includes('"') ||
+            line.includes('"') ||
+            line.match(/^\d+\./) ||
+            line.match(/^[-•*]/) ||
+            line.toLowerCase().includes('quote'),
         );
-        
+
         if (quotePatternsFound.length > 0) {
-          quotes = quotePatternsFound.map(line => {
+          quotes = quotePatternsFound.map((line) => {
             // Clean up the line and extract the quote
-            let cleanedLine = line
+            const cleanedLine = line
               .replace(/^\d+\.\s*/, '') // Remove numbering
               .replace(/^[-•*]\s*/, '') // Remove bullet points
               .trim();
-            
+
             // Try to extract quote and author if present
             const quoteMatch = cleanedLine.match(/[""]([^""]+)[""]/);
             const authorMatch = cleanedLine.match(/[-–—]\s*(.+)$/);
-            
+
             return {
               text: quoteMatch ? quoteMatch[1] : cleanedLine,
-              author: authorMatch ? authorMatch[1] : undefined
+              author: authorMatch ? authorMatch[1] : undefined,
             };
           });
         } else if (cleanedData.includes('{') || cleanedData.includes('[')) {
@@ -97,8 +106,8 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
               } else if (Array.isArray(extracted)) {
                 quotes = extracted;
               }
-            } catch (e) {
-              console.log('Failed to extract JSON from string:', e);
+            } catch {
+              // Failed to extract JSON from string
             }
           }
         }
@@ -114,17 +123,14 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
         quotes = [data];
       }
     }
-    
+
     // Filter out empty quotes
     quotes = quotes.filter((q: any) => {
       if (typeof q === 'string') return q.trim().length > 0;
       return q && (q.text || q.quote || q.content || q.quote_text);
     });
-    
-    console.log('Processed quotes:', quotes);
-    
-  } catch (error) {
-    console.error('Error processing quotes data:', error, 'Raw data:', data);
+  } catch {
+    // Error processing quotes data
   }
 
   // If still no quotes found, show a helpful empty state with educational content
@@ -139,18 +145,22 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
             <div className="flex-1">
               <p className="text-sm font-semibold text-slate-800 mb-2">No Quotes Detected</p>
               <p className="text-sm text-slate-600 mb-4">
-                If your page contains quotes that aren't showing here, it likely means they're not visible to AI search engines either. 
-                When AI crawlers convert your page to text, they use similar content extraction methods.
+                If your page contains quotes that aren't showing here, it likely means they're not
+                visible to AI search engines either. When AI crawlers convert your page to text,
+                they use similar content extraction methods.
               </p>
-              
+
               <div className="bg-white/70 rounded-lg p-4 border border-amber-100">
                 <div className="flex items-center space-x-2 mb-3">
                   <Lightbulb className="w-4 h-4 text-amber-600" />
-                  <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider">Why This Happens</p>
+                  <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                    Why This Happens
+                  </p>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Content extraction algorithms prioritize the main article content and may filter out elements they consider 
-                  non-essential, such as quotes embedded in sidebars, complex layouts, or dynamically loaded content.
+                  Content extraction algorithms prioritize the main article content and may filter
+                  out elements they consider non-essential, such as quotes embedded in sidebars,
+                  complex layouts, or dynamically loaded content.
                 </p>
               </div>
             </div>
@@ -162,47 +172,76 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
             <CheckCircle2 className="w-5 h-5 text-blue-600" />
             <p className="text-sm font-semibold text-slate-800">How to Fix This</p>
           </div>
-          
+
           <div className="space-y-3">
             <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">1</div>
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">
+                1
+              </div>
               <div>
                 <p className="text-sm font-medium text-slate-700">Use semantic HTML tags</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Wrap quotes in <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;blockquote&gt;</code> or <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;q&gt;</code> tags 
-                  within your main article content, not in sidebars or separate sections.
+                  Wrap quotes in{' '}
+                  <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">
+                    &lt;blockquote&gt;
+                  </code>{' '}
+                  or{' '}
+                  <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;q&gt;</code>{' '}
+                  tags within your main article content, not in sidebars or separate sections.
                 </p>
               </div>
             </div>
-            
+
             <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">2</div>
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">
+                2
+              </div>
               <div>
-                <p className="text-sm font-medium text-slate-700">Place quotes in the main content flow</p>
+                <p className="text-sm font-medium text-slate-700">
+                  Place quotes in the main content flow
+                </p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Ensure quotes appear within the main <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;article&gt;</code> or content area, 
-                  not in floating elements, modals, or dynamically injected containers.
+                  Ensure quotes appear within the main{' '}
+                  <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">
+                    &lt;article&gt;
+                  </code>{' '}
+                  or content area, not in floating elements, modals, or dynamically injected
+                  containers.
                 </p>
               </div>
             </div>
-            
+
             <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">3</div>
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">
+                3
+              </div>
               <div>
                 <p className="text-sm font-medium text-slate-700">Include attribution nearby</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Use <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;cite&gt;</code> or <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">&lt;figcaption&gt;</code> immediately 
-                  after the quote to help AI systems understand the source and context.
+                  Use{' '}
+                  <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">
+                    &lt;cite&gt;
+                  </code>{' '}
+                  or{' '}
+                  <code className="bg-slate-100 px-1 py-0.5 rounded text-blue-700">
+                    &lt;figcaption&gt;
+                  </code>{' '}
+                  immediately after the quote to help AI systems understand the source and context.
                 </p>
               </div>
             </div>
-            
+
             <div className="flex items-start space-x-3">
-              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">4</div>
+              <div className="flex-shrink-0 w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center text-xs font-bold text-blue-700">
+                4
+              </div>
               <div>
-                <p className="text-sm font-medium text-slate-700">Avoid JavaScript-dependent rendering</p>
+                <p className="text-sm font-medium text-slate-700">
+                  Avoid JavaScript-dependent rendering
+                </p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Some AI crawlers don't execute JavaScript. Ensure quotes are part of the server-rendered HTML, not loaded dynamically via APIs or lazy loading.
+                  Some AI crawlers don't execute JavaScript. Ensure quotes are part of the
+                  server-rendered HTML, not loaded dynamically via APIs or lazy loading.
                 </p>
               </div>
             </div>
@@ -213,7 +252,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
   }
 
   const toggleExpanded = (index: number) => {
-    setExpandedQuotes(prev => {
+    setExpandedQuotes((prev) => {
       const newSet = new Set(prev);
       if (newSet.has(index)) {
         newSet.delete(index);
@@ -223,7 +262,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
       return newSet;
     });
   };
-  
+
   const truncateText = (text: string, maxLength: number = 150) => {
     if (text.length <= maxLength) return { text, isTruncated: false };
     return { text: text.substring(0, maxLength) + '...', isTruncated: true };
@@ -246,7 +285,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
         </div>
         <Sparkles className="w-4 h-4 text-indigo-400" />
       </div>
-      
+
       {/* Quotes Grid - 3 columns */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {quotes.map((quote, index) => {
@@ -256,7 +295,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
           let context = '';
           let category = '';
           let location = '';
-          
+
           // If quote is just a string, use it as the text
           if (typeof quote === 'string') {
             quoteText = quote;
@@ -268,22 +307,22 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
             category = quote.category || quote.type || '';
             location = quote.location || quote.page || quote.section || '';
           }
-          
+
           if (!quoteText || !quoteText.trim()) return null;
-          
+
           const isExpanded = expandedQuotes.has(index);
-          const { text: displayText, isTruncated } = isExpanded 
+          const { text: displayText, isTruncated } = isExpanded
             ? { text: quoteText, isTruncated: false }
             : truncateText(quoteText);
-          
+
           return (
-            <Card 
-              key={index} 
+            <Card
+              key={index}
               className="group hover:shadow-lg transition-all duration-300 border-0 bg-white overflow-hidden h-full flex flex-col"
             >
               {/* Decorative gradient bar */}
               <div className="h-1 bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400" />
-              
+
               <CardContent className="p-6 flex-1 flex flex-col">
                 <div className="flex-1 space-y-4">
                   {/* Quote Icon and Text */}
@@ -296,7 +335,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
                       <Quote className="absolute -bottom-2 -right-2 w-8 h-8 text-blue-200 opacity-50 rotate-180" />
                     )}
                   </div>
-                  
+
                   {/* Show more/less button */}
                   {(isTruncated || (isExpanded && quoteText.length > 150)) && (
                     <div className="pl-6">
@@ -307,14 +346,18 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
                         className="text-blue-600 hover:text-blue-700 p-0 h-auto font-normal text-xs"
                       >
                         {isExpanded ? (
-                          <>Show less <ChevronUp className="w-3 h-3 ml-1" /></>
+                          <>
+                            Show less <ChevronUp className="w-3 h-3 ml-1" />
+                          </>
                         ) : (
-                          <>Show more <ChevronDown className="w-3 h-3 ml-1" /></>
+                          <>
+                            Show more <ChevronDown className="w-3 h-3 ml-1" />
+                          </>
                         )}
                       </Button>
                     </div>
                   )}
-                  
+
                   {/* Context Section - Show when expanded */}
                   {context && isExpanded && (
                     <div className="mt-4 p-4 bg-gradient-to-br from-slate-50 to-blue-50 rounded-lg border border-slate-200">
@@ -326,15 +369,13 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
                           <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">
                             Context
                           </p>
-                          <p className="text-sm text-slate-700 leading-relaxed">
-                            {context}
-                          </p>
+                          <p className="text-sm text-slate-700 leading-relaxed">{context}</p>
                         </div>
                       </div>
                     </div>
                   )}
                 </div>
-                
+
                 {/* Author and Metadata - Always at bottom */}
                 {(author || category || location) && (
                   <div className="pt-4 mt-4 border-t border-slate-100">
@@ -345,24 +386,22 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
                           <span className="font-medium text-slate-700">— {author}</span>
                         </div>
                       )}
-                      
+
                       {category && (
                         <span className="px-3 py-1 bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 rounded-full text-xs font-medium border border-blue-100">
                           {category}
                         </span>
                       )}
-                      
+
                       {typeof quote !== 'string' && quote.date && (
                         <div className="flex items-center space-x-1 text-sm text-slate-500">
                           <Calendar className="w-3 h-3" />
                           <span>{quote.date}</span>
                         </div>
                       )}
-                      
+
                       {location && (
-                        <span className="text-xs text-slate-400 italic">
-                          {location}
-                        </span>
+                        <span className="text-xs text-slate-400 italic">{location}</span>
                       )}
                     </div>
                   </div>
@@ -372,7 +411,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
           );
         })}
       </div>
-      
+
       {/* Educational tip for when few quotes are found */}
       {quotes.length > 0 && quotes.length <= 2 && (
         <div className="bg-gradient-to-br from-amber-50/50 to-orange-50/50 border border-amber-200/50 rounded-lg p-4">
@@ -393,12 +432,13 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
               <ChevronDown className="w-4 h-4 text-slate-500" />
             )}
           </button>
-          
+
           {showTips && (
             <div className="mt-4 space-y-3 text-sm">
               <p className="text-slate-600">
-                If your page has quotes that aren't appearing here, AI search engines likely can't see them either. 
-                Content extraction algorithms prioritize main article content and may filter out:
+                If your page has quotes that aren't appearing here, AI search engines likely can't
+                see them either. Content extraction algorithms prioritize main article content and
+                may filter out:
               </p>
               <ul className="list-disc list-inside text-slate-600 space-y-1 ml-2">
                 <li>Quotes in sidebars or separate containers</li>
@@ -408,9 +448,23 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
               <div className="bg-white/70 rounded p-3 border border-amber-100 mt-3">
                 <p className="text-xs font-semibold text-slate-700 mb-2">Quick fixes:</p>
                 <ul className="text-xs text-slate-600 space-y-1">
-                  <li>• Use <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;blockquote&gt;</code> tags within your main content</li>
-                  <li>• Place quotes inside your <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;article&gt;</code> element</li>
-                  <li>• Add <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;cite&gt;</code> for attribution</li>
+                  <li>
+                    • Use{' '}
+                    <code className="bg-slate-100 px-1 rounded text-blue-700">
+                      &lt;blockquote&gt;
+                    </code>{' '}
+                    tags within your main content
+                  </li>
+                  <li>
+                    • Place quotes inside your{' '}
+                    <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;article&gt;</code>{' '}
+                    element
+                  </li>
+                  <li>
+                    • Add{' '}
+                    <code className="bg-slate-100 px-1 rounded text-blue-700">&lt;cite&gt;</code>{' '}
+                    for attribution
+                  </li>
                   <li>• Ensure quotes are server-rendered, not loaded via APIs</li>
                 </ul>
               </div>
