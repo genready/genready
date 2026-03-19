@@ -668,8 +668,8 @@ async function processAnalysisJob(jobId: string) {
     const extractedText = extractedContent.text;
     let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
-    const contentPublishedDate = extractedContent.publishedDate;
-    const contentLastUpdatedDate = extractedContent.lastUpdatedDate;
+    const contentPublishedDate = extractedContent.publishedDate ? new Date(extractedContent.publishedDate) : null;
+    const contentLastUpdatedDate = extractedContent.lastUpdatedDate ? new Date(extractedContent.lastUpdatedDate) : null;
 
     const safeExtractedText = extractedText || '';
     const wordCount = safeExtractedText
