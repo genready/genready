@@ -123,6 +123,16 @@ export function Header({
                   Help
                 </Link>
               )}
+              <Link
+                href="/docs/api"
+                className={`font-medium transition-colors ${
+                  location.startsWith('/docs/')
+                    ? 'text-blue-600'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Docs
+              </Link>
               {hasCmsAccess && (
                 <Link
                   href="/admin"

@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { setPageSEO } from "@/lib/seo";
 import {
   Search, HelpCircle, ChevronRight, Globe, FileText,
-  Shield, Mail, BookOpen, Star, Radar
+  Shield, Mail, BookOpen, Star, Radar, AlertTriangle, PenTool
 } from "lucide-react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
@@ -39,6 +39,7 @@ const TOPICS = [
       'how-ai-crawlers-read-your-website',
       'why-some-content-is-invisible-to-ai',
       'javascript-rendering-and-ai-crawlers',
+      'fixing-javascript-rendering-for-ai-visibility',
     ],
   },
   {
@@ -47,10 +48,18 @@ const TOPICS = [
     color: 'bg-violet-50 text-violet-600 border-violet-100',
     iconBg: 'bg-violet-100',
     title: 'Content Optimisation',
-    description: 'Word count, quotes, and statistics that make AI crawlers take notice',
+    description: 'Content quality metrics — density, structure, uniqueness, tone, and more',
     slugs: [
-      'quotes-and-statistics-ai-visibility',
+      'information-density-category',
       'why-word-count-affects-ai-readiness',
+      'content-structure-category',
+      'content-uniqueness-category',
+      'quotes-and-statistics-ai-visibility',
+      'table-list-density',
+      'dom-heading-cleanliness',
+      'fluff-bloat-penalty',
+      'semantic-cohesion',
+      'lexical-diversity-ttr',
     ],
   },
   {
@@ -59,10 +68,29 @@ const TOPICS = [
     color: 'bg-emerald-50 text-emerald-600 border-emerald-100',
     iconBg: 'bg-emerald-100',
     title: 'Authority & Trust Signals',
-    description: 'Authorship, content freshness, and structured data for AI trust',
+    description: 'Authorship, freshness, citations, factuality, and structured data for AI trust',
     slugs: [
       'why-authorship-matters-for-ai-visibility',
       'content-freshness-and-ai-readiness',
+      'freshness-category-help',
+      'metadata-freshness',
+      'temporal-word-density',
+      'factuality-category',
+      'outbound-citation-density',
+      'entity-to-token-ratio',
+      'json-ld-schema',
+      'metadata-quality',
+    ],
+  },
+  {
+    id: 'tone',
+    icon: PenTool,
+    color: 'bg-pink-50 text-pink-600 border-pink-100',
+    iconBg: 'bg-pink-100',
+    title: 'Tone & Voice',
+    description: 'How your writing style affects AI perception and audience trust',
+    slugs: [
+      'tone-analysis',
     ],
   },
   {
@@ -83,6 +111,19 @@ const TOPICS = [
       'html-payload-size',
       'paywall-detection',
       'internal-links-crawlability',
+    ],
+  },
+  {
+    id: 'troubleshooting',
+    icon: AlertTriangle,
+    color: 'bg-amber-50 text-amber-600 border-amber-100',
+    iconBg: 'bg-amber-100',
+    title: 'Troubleshooting',
+    description: 'Common errors, report issues, and understanding your scores',
+    slugs: [
+      'understanding-your-scores',
+      'common-errors-explained',
+      'report-not-loading',
     ],
   },
 ];

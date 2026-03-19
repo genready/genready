@@ -5,7 +5,7 @@ export function Footer() {
   return (
     <footer className="bg-white border-t border-slate-200 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-8">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <Link href="/" className="flex items-center space-x-2 mb-3">
@@ -24,6 +24,16 @@ export function Footer() {
               <li><Link href="/" className="text-slate-600 hover:text-slate-900 transition-colors">Analyze Your Site</Link></li>
               <li><Link href="/blog" className="text-slate-600 hover:text-slate-900 transition-colors">Blog</Link></li>
               <li><Link href="/help" className="text-slate-600 hover:text-slate-900 transition-colors">Help Center</Link></li>
+            </ul>
+          </div>
+
+          {/* Developers */}
+          <div>
+            <h4 className="text-sm font-semibold text-slate-900 mb-3">Developers</h4>
+            <ul className="space-y-2 text-sm">
+              <li><Link href="/docs/api" className="text-slate-600 hover:text-slate-900 transition-colors">API Documentation</Link></li>
+              <li><Link href="/docs/mcp" className="text-slate-600 hover:text-slate-900 transition-colors">MCP Guide</Link></li>
+              <li><Link href="/api-keys" className="text-slate-600 hover:text-slate-900 transition-colors">API Keys</Link></li>
             </ul>
           </div>
 
