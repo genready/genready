@@ -2,15 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 
 interface UsageData {
   used: number;
-  limit: number;
-  remaining: number;
-  unlimited: boolean;
-  period: { start: string; end: string };
+  limit: number | null;
+  remaining: number | null;
+  isUnlimited: boolean;
+  subscribed: boolean;
+  plan: string;
+  periodStart: string;
+  periodEnd: string;
 }
 
 export function useUsage() {
   return useQuery<UsageData>({
     queryKey: ["/api/usage"],
-    refetchInterval: 60000, // refresh every minute
+    refetchInterval: 60000,
   });
 }

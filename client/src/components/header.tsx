@@ -143,7 +143,7 @@ export function Header({
 
           {/* Usage Indicator + User Authentication */}
           <div className="flex items-center space-x-6">
-            {usage && !usage.unlimited && location.startsWith('/report/') && (
+            {usage && !usage.isUnlimited && location.startsWith('/report/') && (
               <Link
                 href="/pricing"
                 className={`text-sm font-medium transition-colors ${
@@ -152,7 +152,9 @@ export function Header({
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                {usage.remaining}/{usage.limit} free scans
+                {usage.plan === 'free'
+                  ? `${usage.remaining} free scan${usage.remaining !== 1 ? 's' : ''} left`
+                  : `${usage.remaining} scan${usage.remaining !== 1 ? 's' : ''} left`}
               </Link>
             )}
             {isAuthenticated ? (

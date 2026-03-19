@@ -374,12 +374,16 @@ router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
     );
     const period = getMonthPeriod();
 
+    // TODO: when Paddle subscriptions are integrated, look up actual plan from DB
+    const plan = isUnlimited ? 'unlimited' : 'free';
+
     res.json({
       used: usage.used,
       limit: isUnlimited ? null : usage.limit,
       remaining: isUnlimited ? null : usage.remaining,
       isUnlimited,
       subscribed: isUnlimited,
+      plan,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
     });
