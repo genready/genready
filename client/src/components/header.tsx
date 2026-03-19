@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
-import { User, LogOut, Shield, Menu, BookOpen, HelpCircle } from 'lucide-react';
+import { User, LogOut, Shield, Menu, BookOpen } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useUsage } from '@/hooks/use-usage';
 import { useState, useEffect } from 'react';
@@ -43,12 +43,7 @@ export function Header({
     queryKey: ['/api/articles?category=blog'],
   });
 
-  const { data: helpData } = useQuery<{ articles: Article[]; total: number }>({
-    queryKey: ['/api/articles?category=help'],
-  });
-
   const hasBlogArticles = blogData && blogData.articles.length > 0;
-  const hasHelpArticles = helpData && helpData.articles.length > 0;
 
   useEffect(() => {
     setLogoError(false);
@@ -111,18 +106,6 @@ export function Header({
                   }`}
                 >
                   Blog
-                </Link>
-              )}
-              {hasHelpArticles && (
-                <Link
-                  href="/help"
-                  className={`font-medium transition-colors ${
-                    location === '/help' || location.startsWith('/help/')
-                      ? 'text-blue-600'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Help
                 </Link>
               )}
               <Link
