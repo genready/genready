@@ -15,6 +15,13 @@
       "when": 1773952791289,
       "tag": "0001_add_constraints_and_notnull",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1773953846590,
+      "tag": "0006_unify_pk_types_to_uuid",
+      "breakpoints": true
     }
   ]
 }

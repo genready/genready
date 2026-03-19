@@ -7,7 +7,7 @@ import { users } from "./auth";
 // API Keys table for public API access
 export const apiKeys = pgTable("api_keys", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   keyHash: varchar("key_hash", { length: 64 }).notNull().unique(), // SHA-256 hash, never store plaintext
   keyPrefix: varchar("key_prefix", { length: 12 }).notNull(), // e.g. "gr_live_abc1" for display
   name: varchar("name", { length: 100 }).notNull(), // user-given name
@@ -45,7 +45,7 @@ export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;
 export const apiUsageLog = pgTable("api_usage_log", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
   apiKeyId: uuid("api_key_id").notNull().references(() => apiKeys.id, { onDelete: "cascade" }),
-  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   endpoint: varchar("endpoint", { length: 100 }).notNull(),
   method: varchar("method", { length: 10 }).notNull(),
   statusCode: smallint("status_code").notNull(),

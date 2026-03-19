@@ -1,19 +1,19 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, index, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, uuid, timestamp, index, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { users } from "./auth";
 
 // CMS Articles schema for Help pages and Blog posts
 export const articles = pgTable("articles", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   slug: text("slug").notNull().unique(),
   content: text("content").notNull(), // Rich text HTML content
   excerpt: text("excerpt"), // Short description for SEO and previews
   category: varchar("category", { length: 20 }).notNull(), // 'blog' or 'help'
   status: varchar("status", { length: 20 }).notNull().default("draft"), // 'draft' or 'published'
-  authorId: varchar("author_id").references(() => users.id, { onDelete: "set null" }),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
   featuredImage: text("featured_image"), // URL or path to featured image
   metaTitle: text("meta_title"), // SEO meta title
   metaDescription: text("meta_description"), // SEO meta description

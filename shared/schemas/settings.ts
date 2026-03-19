@@ -1,11 +1,11 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, uuid, timestamp, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // AI Analysis Prompts schema for different types of AI analysis
 export const aiPrompts = pgTable("ai_prompts", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull().unique(), // e.g., "semantic_summary", "technical_analysis", etc.
   description: text("description").notNull(), // Description of what this prompt does
   prompt: text("prompt").notNull(), // The actual prompt template

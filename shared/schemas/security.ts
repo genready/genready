@@ -1,12 +1,12 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, jsonb, timestamp, index, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, uuid, jsonb, timestamp, index, boolean, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { users } from "./auth";
 
 // Security: IP blocking table for tracking violations and blocks
 export const ipBlocks = pgTable("ip_blocks", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   ipAddress: varchar("ip_address", { length: 45 }).notNull().unique(), // Supports IPv6
   isBlocked: boolean("is_blocked").notNull().default(false),
   violations: jsonb("violations").default(sql`'[]'::jsonb`),
@@ -40,11 +40,11 @@ export type IpBlock = typeof ipBlocks.$inferSelect;
 
 // Security: Event logging table for comprehensive security monitoring
 export const securityLogs = pgTable("security_logs", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   eventType: varchar("event_type", { length: 50 }).notNull(), // login_failure, sql_injection, xss_attempt, rate_limit, etc.
   severity: varchar("severity", { length: 20 }).notNull(), // info, warning, error, critical
   ipAddress: varchar("ip_address", { length: 45 }),
-  userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   userAgent: text("user_agent"),
   requestMethod: varchar("request_method", { length: 10 }),
   requestPath: text("request_path"),
@@ -57,7 +57,7 @@ export const securityLogs = pgTable("security_logs", {
   threatScore: integer("threat_score"),
   isResolved: boolean("is_resolved").notNull().default(false),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
-  resolvedBy: varchar("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`)
 }, (table) => [
   index("idx_security_logs_event_type").on(table.eventType),

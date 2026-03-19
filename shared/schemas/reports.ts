@@ -6,7 +6,7 @@ import { users } from "./auth";
 
 export const analysisReports = pgTable("analysis_reports", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }), // User who owns this report
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }), // User who owns this report
   sessionId: varchar("session_id", { length: 64 }), // For tracking unregistered users via localStorage
   url: text("url").notNull(),
   status: varchar("status", { length: 20 }).notNull().default("processing"),

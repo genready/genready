@@ -8,7 +8,7 @@ import { analysisReports } from "./reports";
 export const apiWebhooks = pgTable("api_webhooks", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   apiKeyId: uuid("api_key_id").notNull().references(() => apiKeys.id, { onDelete: "cascade" }),
-  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   url: varchar("url", { length: 2048 }).notNull(),
   secret: varchar("secret", { length: 256 }).notNull(),
   events: text("events").array().notNull().default(sql`'{report.completed}'`),
