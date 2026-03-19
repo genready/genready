@@ -12,6 +12,11 @@ import robotsUrlRouter from './routes/robotsUrl';
 import { prerenderArticle } from './utils/prerender';
 import securityAdminRouter from './routes/securityAdmin';
 import sitemapRouter from './routes/sitemap';
+import apiV1Router from './routes/apiV1';
+import apiKeysRouter from './routes/apiKeys';
+import apiDocsRouter from './routes/apiDocs';
+import webhooksRouter from './routes/webhooks';
+import mcpRouter from './mcp';
 import { aiService, AIProviderConfig } from './services/ai';
 import {
   setupAuth,
@@ -160,6 +165,14 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
 
   // Setup authentication
   setupAuth(app);
+
+  // Mount API sub-routers
+  app.use('/api/v1', apiV1Router);
+  app.use('/api/keys', apiKeysRouter);
+  app.use('/api/docs', apiDocsRouter);
+  app.use('/api/webhooks', webhooksRouter);
+  app.use('/mcp', mcpRouter);
+
   // Create analysis job endpoint (optional authentication - works for both logged in and anonymous users)
   // Note: optionalAuthenticateToken must come BEFORE analyzeLimiter to determine which rate limit to apply
   app.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, async (req, res) => {

@@ -247,6 +247,10 @@ export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) 
   const skipPaths = [
     '/auth/google/',
     '/api/webhook/',  // Webhooks typically can't provide CSRF tokens
+    '/api/webhooks/', // Webhook management via API
+    '/api/v1/',       // External API uses API key auth, not CSRF
+    '/api/keys/',     // API key management
+    '/mcp/',          // MCP endpoints use their own auth
     '/api/health',    // Health checks
     '/api/status'     // Status checks
   ];
