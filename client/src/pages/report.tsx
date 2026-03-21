@@ -18,6 +18,7 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { ClipboardCopy, Check } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
 import { PrintCoverPage } from "@/components/print-cover-page";
@@ -596,6 +597,18 @@ export default function Report() {
                         </div>
                         <button
                           onClick={async () => {
+                            if (!isAuthenticated) {
+                              toast({
+                                title: "Account required",
+                                description: "Sign in or create an account to download PDF reports.",
+                                action: (
+                                  <ToastAction altText="Sign in" onClick={() => setLocation('/auth')}>
+                                    Sign in
+                                  </ToastAction>
+                                ),
+                              });
+                              return;
+                            }
                             if (isDownloadingPdf) return;
                             setIsDownloadingPdf(true);
                             try {
