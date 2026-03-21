@@ -201,9 +201,11 @@ export function AnalysisSidebar({
 
   const currentLogo = logoError || !logoData?.logoUrl ? logoImage : logoData.logoUrl;
 
+  // Include jobId in the query key so the sidebar refetches whenever
+  // the user navigates to a new report (e.g. after starting an analysis)
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError } =
     useInfiniteQuery({
-      queryKey: ['/api/my-reports'],
+      queryKey: ['/api/my-reports', jobId],
       queryFn: async ({ pageParam = 0 }) => {
         const response = await apiRequest(`/api/my-reports?limit=20&offset=${pageParam}`, 'GET');
         return response.json() as Promise<ReportsResponse>;
