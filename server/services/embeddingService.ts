@@ -1,9 +1,17 @@
 /**
- * Embedding Service — Vector Consensus metric via OpenRouter baai/bge-m3
+ * Embedding Service — Vector Consensus metric via OpenRouter embeddings
  *
  * Measures semantic alignment between page title and body content.
  * Uses cosine similarity between title embedding and top-3 chunk embeddings.
+ * Supports multiple embedding providers with automatic fallback.
  */
+
+const EMBEDDING_MODELS = [
+  'baai/bge-m3',
+  'perplexity/pplx-embed-v1-0.6b',
+  'qwen/qwen3-embedding-0.6b',
+  'nvidia/llama-nemotron-embed-vl-1b-v2:free',
+];
 
 export interface VectorConsensusResult {
   score: number;           // 0-10
@@ -106,39 +114,75 @@ export async function calculateVectorConsensus(
     // Batch: title first, then all chunks
     const inputs = [title, ...chunks];
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    // Overall 15s deadline across all provider attempts
+    const overallController = new AbortController();
+    const overallTimeout = setTimeout(() => overallController.abort(), 15000);
 
-    let response: Response;
+    let embeddings: number[][] | null = null;
+    let lastError = '';
+
     try {
-      response = await fetch('https://openrouter.ai/api/v1/embeddings', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://genready.ai',
-          'X-Title': 'GenReady',
-        },
-        body: JSON.stringify({
-          model: 'baai/bge-m3',
-          input: inputs,
-        }),
-        signal: controller.signal,
-      });
+      for (const model of EMBEDDING_MODELS) {
+        if (overallController.signal.aborted) break;
+
+        try {
+          const perProviderController = new AbortController();
+          const perProviderTimeout = setTimeout(() => perProviderController.abort(), 5000);
+
+          // Abort per-provider if overall deadline fires
+          const onOverallAbort = () => perProviderController.abort();
+          overallController.signal.addEventListener('abort', onOverallAbort, { once: true });
+
+          let response: Response;
+          try {
+            response = await fetch('https://openrouter.ai/api/v1/embeddings', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+                'HTTP-Referer': 'https://genready.ai',
+                'X-Title': 'GenReady',
+              },
+              body: JSON.stringify({ model, input: inputs }),
+              signal: perProviderController.signal,
+            });
+          } finally {
+            clearTimeout(perProviderTimeout);
+            overallController.signal.removeEventListener('abort', onOverallAbort);
+          }
+
+          if (!response.ok) {
+            const errText = await response.text().catch(() => '');
+            lastError = `${model}: ${response.status} ${errText.slice(0, 100)}`;
+            console.warn(`[embedding] ${lastError} — trying next provider`);
+            continue;
+          }
+
+          const data = await response.json();
+          embeddings = data.data?.map((item: any) => item.embedding);
+
+          if (!embeddings || embeddings.length < 2) {
+            lastError = `${model}: insufficient embeddings returned`;
+            console.warn(`[embedding] ${lastError} — trying next provider`);
+            embeddings = null;
+            continue;
+          }
+
+          console.log(`[embedding] Provider ${model} succeeded`);
+          break;
+        } catch (err: any) {
+          lastError = `${model}: ${err?.message || 'unknown error'}`;
+          console.warn(`[embedding] ${lastError} — trying next provider`);
+          continue;
+        }
+      }
     } finally {
-      clearTimeout(timeoutId);
+      clearTimeout(overallTimeout);
     }
 
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      return { score: 5, chunkCount: chunks.length, topSimilarities: [], error: `OpenRouter API error: ${response.status} ${errText.slice(0, 200)}` };
-    }
-
-    const data = await response.json();
-    const embeddings: number[][] = data.data.map((item: any) => item.embedding);
-
-    if (!embeddings || embeddings.length < 2) {
-      return { score: 5, chunkCount: chunks.length, topSimilarities: [], error: 'Insufficient embeddings returned' };
+    if (!embeddings) {
+      console.warn(`[embedding] All providers failed. Last error: ${lastError}`);
+      return { score: 5, chunkCount: chunks.length, topSimilarities: [], error: `All embedding providers failed: ${lastError}` };
     }
 
     const titleVector = embeddings[0];
