@@ -5,22 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1771967898402,
-      "tag": "0000_add_indexes",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1773952791289,
-      "tag": "0001_add_constraints_and_notnull",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1773953846590,
-      "tag": "0006_unify_pk_types_to_uuid",
+      "when": 1774093704110,
+      "tag": "0000_long_swordsman",
       "breakpoints": true
     }
   ]

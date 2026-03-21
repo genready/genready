@@ -39,7 +39,7 @@ export const webhookDeliveries = pgTable("webhook_deliveries", {
   durationMs: integer("duration_ms"),
   // DB-backed retry queue fields
   nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
-  retryCount: integer("retry_count").notNull().default(0),
+  retryCount: smallint("retry_count").notNull().default(0),
   deliveryStatus: varchar("delivery_status", { length: 20 }).notNull().default("delivered"),
 }, (table) => [
   index("idx_webhook_deliveries_webhook_delivered").on(table.webhookId, table.deliveredAt),

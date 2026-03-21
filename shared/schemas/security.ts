@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, uuid, jsonb, timestamp, index, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, uuid, jsonb, timestamp, index, boolean, integer, smallint } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { users } from "./auth";
@@ -50,7 +50,7 @@ export const securityLogs = pgTable("security_logs", {
   requestPath: text("request_path"),
   requestBody: jsonb("request_body"), // Sanitized request body
   requestHeaders: jsonb("request_headers"), // Sanitized headers
-  responseStatus: integer("response_status"),
+  responseStatus: smallint("response_status"),
   errorMessage: text("error_message"),
   metadata: jsonb("metadata"), // Additional context
   attackPattern: text("attack_pattern"), // Detected attack pattern

@@ -6,11 +6,11 @@ import { z } from "zod";
 // User schema supporting both username/password and Google OAuth authentication
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").unique(), // For username/password auth
+  username: varchar("username", { length: 30 }).unique(), // For username/password auth
   password: text("password"), // Hashed password for username/password auth
-  googleId: text("google_id").unique(), // For Google OAuth
-  email: text("email").notNull().unique(),
-  name: text("name").notNull(),
+  googleId: varchar("google_id", { length: 30 }).unique(), // For Google OAuth
+  email: varchar("email", { length: 255 }).notNull().unique(),
+  name: varchar("name", { length: 255 }).notNull(),
   avatar: text("avatar"),
   role: varchar("role", { length: 20 }).notNull().default("user"), // user, admin
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
