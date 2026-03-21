@@ -32,6 +32,20 @@ if (fs.existsSync(envPath)) {
   }
 }
 
+// Ensure the server can start for prerendering without requiring real production
+// secrets. These dummy values are never used for actual auth — they just prevent
+// the security-config validation from throwing on startup.
+const PRERENDER_DEFAULTS = {
+  JWT_SECRET: 'prerender-dummy-jwt-secret-not-for-real-use',
+  CSRF_SECRET: 'prerender-dummy-csrf-secret-not-for-real-use',
+  SESSION_SECRET: 'prerender-dummy-session-secret-not-for-real-use',
+  DATABASE_URL: process.env.DATABASE_URL || 'postgres://localhost:5432/genready',
+};
+
+for (const [key, val] of Object.entries(PRERENDER_DEFAULTS)) {
+  if (!process.env[key]) process.env[key] = val;
+}
+
 const PRERENDER_PORT = 5099;
 const BASE_URL = `http://127.0.0.1:${PRERENDER_PORT}`;
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
