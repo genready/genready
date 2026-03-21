@@ -160,7 +160,7 @@ const isProduction = process.env.NODE_ENV === 'production';
 export const AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: isProduction ? ('strict' as const) : ('lax' as const),
+  sameSite: 'lax' as const,
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: '/',
 };
@@ -168,7 +168,7 @@ export const AUTH_COOKIE_OPTIONS = {
 export const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: isProduction ? ('strict' as const) : ('lax' as const),
+  sameSite: 'lax' as const,
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: '/',
 };
@@ -176,7 +176,7 @@ export const SESSION_COOKIE_OPTIONS = {
 export const CLEAR_AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: isProduction ? ('strict' as const) : ('lax' as const),
+  sameSite: 'lax' as const,
   path: '/',
 };
 
