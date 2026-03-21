@@ -913,20 +913,11 @@ async function processAnalysisJob(jobId: string) {
       return result;
     };
 
+    // Vector consensus disabled — OpenRouter baai/bge-m3 model is unavailable (404),
+    // causing the parallel processing to hang for 50+ seconds.
+    // TODO: Re-enable with a working embeddings provider or add a fast pre-check.
     const vectorConsensusTask = async () => {
-      try {
-        const titleMatch = staticHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
-        const pageTitle = titleMatch ? titleMatch[1].trim() : '';
-        if (!pageTitle || !extractedText || extractedText.length < 100) {
-          return { vector_consensus: null };
-        }
-        const { calculateVectorConsensus } = await import('../services/embeddingService');
-        const result = await calculateVectorConsensus(pageTitle, extractedText);
-        return { vector_consensus: result };
-      } catch (err: any) {
-        workerLogger.warn({ err: err?.message }, 'Vector consensus failed');
-        return { vector_consensus: null };
-      }
+      return { vector_consensus: null };
     };
 
     const [deterministicResults, aiResults, vectorConsensusResult] = await Promise.all([
