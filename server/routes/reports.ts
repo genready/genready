@@ -262,6 +262,26 @@ router.get("/api/report/:jobId/pdf", authenticateToken as any, async (req, res) 
     const port = parseInt(process.env.PORT || '5000', 10);
     const reportUrl = `http://localhost:${port}/report/${jobId}?print=true`;
 
+    // Build header/footer templates for the PDF
+    let reportDomain = 'unknown';
+    try { reportDomain = new URL(report.url).hostname; } catch {}
+    const reportDate = report.createdAt
+      ? new Date(report.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+      : new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+    const headerTemplate = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; font-size: 8px; color: #94a3b8; padding: 0 15mm; display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-weight: 600; color: #64748b; letter-spacing: 0.5px;">GENREADY</span>
+        <span>${reportDomain}</span>
+      </div>`;
+
+    const footerTemplate = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; font-size: 8px; color: #94a3b8; padding: 0 15mm; display: flex; justify-content: space-between; align-items: center;">
+        <span>Analyzed by GenReady — genready.ai</span>
+        <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
+        <span>${reportDate}</span>
+      </div>`;
+
     let page: any = null;
     try {
       const browser = await getBrowser();
@@ -283,7 +303,10 @@ router.get("/api/report/:jobId/pdf", authenticateToken as any, async (req, res) 
       const pdfBuffer = await page.pdf({
         format: 'A4',
         printBackground: true,
-        margin: { top: '20mm', bottom: '20mm', left: '15mm', right: '15mm' }
+        displayHeaderFooter: true,
+        headerTemplate,
+        footerTemplate,
+        margin: { top: '25mm', bottom: '25mm', left: '15mm', right: '15mm' }
       });
 
       let domain = 'unknown';

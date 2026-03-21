@@ -15,18 +15,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
+import { ClipboardCopy, Check } from "lucide-react";
 
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
+import { PrintCoverPage } from "@/components/print-cover-page";
+import { PrintFixChecklistPage } from "@/components/print-fix-checklist-page";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useDebugTiming } from "@/hooks/use-debug-timing";
 import { ScoreHistoryChart } from "@/components/score-history-chart";
+import { FixChecklist } from "@/components/fix-checklist";
 import { HelpPanelProvider } from "@/components/ui/help-panel";
 import { buildHelpReportData } from "@/lib/help-report-data";
 
 const SCREENSHOT_HEIGHT = 400;
+
+const isPrintMode = new URLSearchParams(window.location.search).get('print') === 'true';
 
 export default function Report() {
   const { jobId } = useParams();
@@ -37,6 +43,8 @@ export default function Report() {
   >({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [aiViewCopied, setAiViewCopied] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin } = useAuth();
@@ -242,8 +250,63 @@ export default function Report() {
 
   return (
     <HelpPanelProvider reportData={helpReportData}>
-    <div className="flex min-h-screen bg-slate-50">
-      {isComplete && (
+    {isPrintMode && (
+      <style>{`
+        /* Print mode styles (applied via .print-mode class for Playwright, and @media print for browser print) */
+        .print-mode, @media print {
+          body { background: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+        .print-mode {
+          background: white !important;
+          max-width: 100% !important;
+        }
+        .print-mode * {
+          box-shadow: none !important;
+        }
+        .print-mode main {
+          max-width: 100% !important;
+          padding-left: 0 !important;
+          padding-right: 0 !important;
+        }
+        /* Page break control */
+        .print-mode .print-section-break {
+          page-break-before: always;
+          break-before: page;
+        }
+        .print-mode .print-avoid-break,
+        .print-mode [class*="Card"],
+        .print-mode [class*="card"] {
+          page-break-inside: avoid;
+          break-inside: avoid;
+        }
+        /* Keep headings with their content */
+        .print-mode h1, .print-mode h2, .print-mode h3, .print-mode h4 {
+          page-break-after: avoid;
+          break-after: avoid;
+        }
+        /* Remove gradients and use flat backgrounds */
+        .print-mode [class*="gradient"] {
+          background: #f8fafc !important;
+        }
+        /* Ensure links are visible */
+        .print-mode a[href] {
+          text-decoration: underline;
+        }
+        /* @media print fallback for browser print dialog */
+        @media print {
+          .print-hide { display: none !important; }
+          .print-section-break { page-break-before: always; break-before: page; }
+          .print-avoid-break { page-break-inside: avoid; break-inside: avoid; }
+          h1, h2, h3, h4 { page-break-after: avoid; break-after: avoid; }
+          body { background: white !important; }
+        }
+      `}</style>
+    )}
+    <div
+      className={`flex min-h-screen ${isPrintMode ? 'print-mode bg-white' : 'bg-slate-50'}`}
+      {...(isPrintMode && isComplete && report ? { 'data-print-ready': 'true' } : {})}
+    >
+      {isComplete && !isPrintMode && (
         <AnalysisSidebar
           isCollapsed={sidebarCollapsed}
           onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -253,12 +316,29 @@ export default function Report() {
         />
       )}
       <div className="flex flex-col flex-1 min-w-0">
-        <Header 
-          hideLogo={!isMobile || !isComplete} 
-          showMobileMenuButton={isMobile && isComplete}
-          onMobileMenuClick={() => setMobileSidebarOpen(true)}
-        />
-        <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
+        {!isPrintMode && (
+          <Header 
+            hideLogo={!isMobile || !isComplete} 
+            showMobileMenuButton={isMobile && isComplete}
+            onMobileMenuClick={() => setMobileSidebarOpen(true)}
+          />
+        )}
+        <main className={`flex-1 ${isPrintMode ? 'px-0 py-2 w-full' : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden'}`}>
+        {isPrintMode && isComplete && report && jobId && (
+          <>
+          <PrintCoverPage
+            url={report.url}
+            jobId={jobId}
+            score={scores.totalAIReadinessScore}
+            createdAt={report.createdAt}
+          />
+          <PrintFixChecklistPage
+            report={report}
+            contentScoreData={scores.contentScore}
+            crawlabilityReport={(report.deterministicData as any)?.crawlability_analysis ?? null}
+          />
+          </>
+        )}
         {isFailed ? (
           <div className="max-w-2xl mx-auto">
             <div className="bg-red-50 border border-red-200 rounded-lg p-8">
@@ -339,6 +419,16 @@ export default function Report() {
           <>
             {renderAIPromptResults("top")}
 
+            {isPrintMode ? (
+              <div className="mb-8 pb-4 border-b border-slate-200">
+                <h2 className="text-2xl font-bold text-slate-900 mb-1">AI Readiness Report</h2>
+                <p className="text-sm text-slate-500">
+                  {report.url} — {report.createdAt
+                    ? new Date(report.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
+                    : "Unknown date"}
+                </p>
+              </div>
+            ) : (
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
               <div className="mb-5">
                 <h3 className="text-sm font-medium text-slate-500">
@@ -389,6 +479,7 @@ export default function Report() {
                 </div>
               </div>
             </div>
+            )}
 
             <AiBotAccess
               gap={(report?.deterministicData as any)?.jsVisibilityGap ?? null}
@@ -396,7 +487,7 @@ export default function Report() {
               detectedFramework={(report?.deterministicData as any)?.detectedFramework ?? null}
             />
 
-            <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+            <Card className={`mb-10 border-0 rounded-2xl overflow-hidden print-avoid-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}>
               <CardContent className="p-8 md:p-10">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                   <div className="flex flex-col">
@@ -476,9 +567,44 @@ export default function Report() {
                   </div>
 
                   <div className="flex flex-col">
-                    <h3 className="text-xl font-semibold text-slate-900 mb-6">
-                      Website Screenshot
-                    </h3>
+                    <div className="flex items-center justify-between mb-6">
+                      <h3 className="text-xl font-semibold text-slate-900">
+                        Website Screenshot
+                      </h3>
+                      {!isPrintMode && (
+                      <div className="flex items-center gap-1">
+                        <div className="relative flex flex-col items-center">
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(window.location.href);
+                              setLinkCopied(true);
+                              setTimeout(() => setLinkCopied(false), 2000);
+                            }}
+                            className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                            title="Share report"
+                          >
+                            <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                            </svg>
+                          </button>
+                          {linkCopied && (
+                            <span className="absolute top-full mt-1 text-sm font-medium text-emerald-600 whitespace-nowrap animate-fade-in">
+                              Link copied
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => window.open(`/api/report/${jobId}/pdf`, '_blank')}
+                          className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                          title="Download PDF"
+                        >
+                          <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                        </button>
+                      </div>
+                      )}
+                    </div>
                     <div
                       className="border border-slate-100 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
                       style={{ height: `${SCREENSHOT_HEIGHT}px` }}
@@ -516,21 +642,55 @@ export default function Report() {
 
             {renderAIPromptResults("after-ai-view")}
 
+            <div className={isPrintMode ? 'print-section-break' : ''}>
             <ContentSection
               report={report}
               contentScoreData={scores.contentScore}
             />
+            </div>
 
             {renderAIPromptResults("before-analysis")}
 
             {(report.readabilityMarkdown ||
               report.extractedText ||
               report.cleanedHtml) && (
-              <Card className="mb-10 mt-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+              <Card className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}>
                 <CardContent className="p-8 md:p-10">
-                  <h3 className="text-lg sm:text-xl font-semibold text-slate-900 mb-2">
-                    How AI sees your site
-                  </h3>
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+                      How AI sees your site
+                    </h3>
+                    {!isPrintMode && (
+                    <button
+                      onClick={async () => {
+                        const md = report.readabilityMarkdown || '';
+                        const text = md
+                          .replace(/^#{1,6}\s+/gm, '')
+                          .replace(/\*\*(.+?)\*\*/g, '$1')
+                          .replace(/\*(.+?)\*/g, '$1')
+                          .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+                          .replace(/^>\s+/gm, '')
+                          .replace(/^[\*\-]\s+/gm, '')
+                          .replace(/^\d+\.\s+/gm, '')
+                          .replace(/`(.+?)`/g, '$1')
+                          .replace(/```[\s\S]*?```/g, '')
+                          .trim();
+                        try {
+                          await navigator.clipboard.writeText(text);
+                          setAiViewCopied(true);
+                          setTimeout(() => setAiViewCopied(false), 2000);
+                        } catch {}
+                      }}
+                      className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
+                    >
+                      {aiViewCopied ? (
+                        <span className="text-emerald-600">Copied!</span>
+                      ) : (
+                        <span>Copy</span>
+                      )}
+                    </button>
+                    )}
+                  </div>
                   <p className="text-sm text-slate-500 mb-6">
                     This is how AI crawlers likely filter and index your page. By stripping away visual styling and complex layouts, we can see exactly what content is visible to large language models.
                   </p>
@@ -578,13 +738,23 @@ export default function Report() {
               </Card>
             )}
 
+            <div className={isPrintMode ? 'print-section-break' : ''}>
             <AnalysisResults report={report} />
+            </div>
 
             {renderAIPromptResults("after-analysis")}
 
             {renderAIPromptResults("bottom")}
 
-            {report.url && jobId && (
+            <div className={`mt-10 ${isPrintMode ? 'print-section-break' : ''}`}>
+              <FixChecklist
+                report={report}
+                contentScoreData={scores.contentScore}
+                crawlabilityReport={(report.deterministicData as any)?.crawlability_analysis ?? null}
+              />
+            </div>
+
+            {report.url && jobId && !isPrintMode && (
               <div className="mt-12">
                 <ScoreHistoryChart url={report.url} currentReportId={jobId} />
               </div>
