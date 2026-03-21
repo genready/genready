@@ -5,6 +5,7 @@ import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { useToast } from "@/hooks/use-toast";
 import { analyzeUrl } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
 import {
   Accordion,
   AccordionContent,
@@ -69,6 +70,7 @@ export default function Home() {
         title: "Analysis Started",
         description: `Job created with ID: ${response.jobId}`,
       });
+      queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);
     } catch (error) {
       toast({

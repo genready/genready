@@ -165,6 +165,7 @@ export default function Report() {
 
     try {
       const response = await analyzeUrl(processedUrl);
+      queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       toast({
         title: "Analysis Started",
         description: `New analysis started for ${processedUrl}`,
