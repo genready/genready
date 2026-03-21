@@ -228,7 +228,7 @@ router.get("/api/report/:jobId", optionalAuthenticateToken as any, async (req, r
 });
 
 // Generate PDF export of a completed analysis report
-router.get("/api/report/:jobId/pdf", authenticateToken as any, async (req, res) => {
+router.get("/api/report/:jobId/pdf", optionalAuthenticateToken as any, async (req, res) => {
   try {
     const authReq = req as AuthenticatedRequest;
     const { jobId } = req.params;
