@@ -44,6 +44,7 @@ export default function Report() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [aiViewCopied, setAiViewCopied] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -594,13 +595,46 @@ export default function Report() {
                           )}
                         </div>
                         <button
-                          onClick={() => window.open(`/api/report/${jobId}/pdf`, '_blank')}
-                          className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                          title="Download PDF"
+                          onClick={async () => {
+                            if (isDownloadingPdf) return;
+                            setIsDownloadingPdf(true);
+                            try {
+                              const response = await fetch(`/api/report/${jobId}/pdf`, {
+                                credentials: 'include',
+                              });
+                              if (!response.ok) {
+                                throw new Error('Failed to download PDF');
+                              }
+                              const blob = await response.blob();
+                              const url = window.URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              const domain = report?.url ? new URL(report.url).hostname : jobId;
+                              a.download = `genready-report-${domain}.pdf`;
+                              document.body.appendChild(a);
+                              a.click();
+                              window.URL.revokeObjectURL(url);
+                              document.body.removeChild(a);
+                            } catch (err) {
+                              console.error('PDF download failed:', err);
+                            } finally {
+                              setIsDownloadingPdf(false);
+                            }
+                          }}
+                          disabled={isDownloadingPdf}
+                          className={`p-2 rounded-lg transition-colors ${isDownloadingPdf ? 'text-slate-400 cursor-wait' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
+                          title={isDownloadingPdf ? "Generating PDF..." : "Download PDF"}
                         >
-                          <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                          </svg>
+                          {isDownloadingPdf ? (
+                            <svg className="w-[22px] h-[22px] animate-spin" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                            </svg>
+                          ) : (
+                            <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                          )}
                         </button>
                       </div>
                       )}
