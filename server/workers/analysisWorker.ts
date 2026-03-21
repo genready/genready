@@ -755,6 +755,10 @@ async function processAnalysisJob(jobId: string) {
     }
 
     // ── Parallel: Quotes/Stats + AI Prompts ───────────────────────────────
+    await storage.updateAnalysisReport(jobId, {
+      status: 'analyzing_ai',
+      currentStage: 'Running AI analysis...',
+    });
     workerLogger.info('Starting parallel processing: Quotes/Stats, AI Prompts...');
     const startParallel = Date.now();
 
@@ -974,10 +978,9 @@ async function processAnalysisJob(jobId: string) {
       _analysisStartTime: startTime,
     };
 
-    // Update UI progress for AI stage
+    // Update UI progress for AI stage 2
     await storage.updateAnalysisReport(jobId, {
-      status: 'analyzing_ai',
-      currentStage: 'Running AI analysis...',
+      currentStage: 'Finalizing analysis...',
     });
 
     // Stage 2: AI Analysis
