@@ -226,7 +226,7 @@ export default function ApiDocs() {
                     <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>
                     <span className="font-semibold text-slate-900 text-sm">Get your API key</span>
                   </div>
-                  <p className="text-sm text-slate-600 mb-3">Create an API key from your dashboard.</p>
+                  <p className="text-sm text-slate-600 mb-3">Create an API key from your dashboard. Your key will look like <InlineCode>gr_live_Ab3xY9...</InlineCode> — copy it immediately, it's only shown once.</p>
                   <Link href="/api-keys" className="text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1">
                     Go to API Keys <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
@@ -238,7 +238,7 @@ export default function ApiDocs() {
                   </div>
                   <p className="text-sm text-slate-500 mb-3">Use <InlineCode>waitForCompletion: true</InlineCode> to get the report in a single request (waits up to 120s).</p>
                   <CodeBlock code={`curl -X POST https://genready.ai/api/v1/analyze \\
-  -H "Authorization: Bearer gr_live_xxxxx" \\
+  -H "Authorization: Bearer gr_live_YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "options": {"waitForCompletion": true}}'`} />
                 </div>
