@@ -4,7 +4,8 @@ import {
   type ContentScoreResult,
 } from '@shared/scoring';
 import type { AnalysisReport } from '@shared/schemas/reports';
-import { getDisplayName } from '../config/metricRegistry';
+import { getMetric } from '../config/metricRegistry';
+import { generateFixChecklist } from '../services/fixChecklistService';
 
 type Scope = 'full' | 'content' | 'crawlability';
 
@@ -16,14 +17,20 @@ interface MetricDetail {
   [key: string]: any;
 }
 
-/** Enrich metric details with display name from the registry.
+/** Enrich metric details with metadata from the registry.
  *  Details are already keyed by registry metric key. */
 function enrichDetails(details: Record<string, MetricDetail>): Record<string, MetricDetail> {
   const enriched: Record<string, MetricDetail> = {};
   for (const [metricKey, detail] of Object.entries(details)) {
+    const def = getMetric(metricKey);
     enriched[metricKey] = {
       key: metricKey,
-      name: getDisplayName(metricKey),
+      name: def?.displayName ?? metricKey,
+      description: def?.description ?? null,
+      maxScore: def?.category === 'content' ? 10 : (def?.maxPoints ?? null),
+      category: def?.category ?? null,
+      subcategory: def?.subcategory ?? null,
+      weight: def?.weight ?? null,
       ...detail,
     };
   }
@@ -325,6 +332,7 @@ export function transformReportForApi(report: AnalysisReport, scope: Scope = 'fu
   const crawlabilityScore = ca?.overallScore ?? 0;
   const contentScorePercent = Math.round(contentScore.overall * 10);
   const overallScore = calculateTotalAIReadinessScore(report);
+  const crawlabilityReport = ca ?? null;
 
   const result: any = {
     reportId: report.id,
@@ -335,6 +343,7 @@ export function transformReportForApi(report: AnalysisReport, scope: Scope = 'fu
     completedAt: report.status === 'complete' ? report.updatedAt?.toISOString() : undefined,
     scores: {},
     recommendations: extractRecommendations(report, scope),
+    fixChecklist: generateFixChecklist(report, contentScore, crawlabilityReport, scope),
   };
 
   if (scope === 'full') {

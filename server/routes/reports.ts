@@ -9,7 +9,7 @@ import { z } from "zod";
 import { validateURL, logSuspiciousURL } from "../utils/urlSecurity";
 import { onScreenshotReady } from "../events/reportEvents";
 import rateLimit from 'express-rate-limit';
-import { isOverLimit, getMonthlyUsage, getMonthPeriod, isWhitelistedIp } from "../services/usageService";
+import { isReportOverLimit, getMonthPeriod, isWhitelistedIp, resolveEffectivePlan, getFullUsage } from "../services/usageService";
 import { getBrowser } from "../services/browserRenderer";
 import {
   handleRateLimitViolation,
@@ -102,11 +102,15 @@ router.post("/api/analyze", optionalAuthenticateToken as any, analyzeLimiter, as
     }
 
     const clientIp = getClientIp(req);
-    const usageLimitCheck = await isOverLimit(
+    const effectivePlan = resolveEffectivePlan(
+      (authReq.user as any)?.plan,
+      authReq.user?.role,
+      clientIp,
+    );
+    const usageLimitCheck = await isReportOverLimit(
+      effectivePlan,
       authReq.user?.id,
       authReq.user?.id ? undefined : sessionId,
-      authReq.user?.role,
-      clientIp
     );
 
     const reportData = {
@@ -388,26 +392,26 @@ router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
     const sessionId = req.headers['x-session-id'] as string | undefined;
     const clientIp = getClientIp(req);
 
-    const isAdmin = authReq.user?.role === 'admin';
-    const isWhitelisted = isWhitelistedIp(clientIp);
-    const isUnlimited = isAdmin || isWhitelisted;
+    const effectivePlan = resolveEffectivePlan(
+      (authReq.user as any)?.plan,
+      authReq.user?.role,
+      clientIp,
+    );
 
-    const usage = await getMonthlyUsage(
+    const usage = await getFullUsage(
+      effectivePlan,
       authReq.user?.id,
-      authReq.user?.id ? undefined : sessionId
+      authReq.user?.id ? undefined : sessionId,
     );
     const period = getMonthPeriod();
 
-    // TODO: when Paddle subscriptions are integrated, look up actual plan from DB
-    const plan = isUnlimited ? 'unlimited' : 'free';
-
     res.json({
-      used: usage.used,
-      limit: isUnlimited ? null : usage.limit,
-      remaining: isUnlimited ? null : usage.remaining,
-      isUnlimited,
-      subscribed: isUnlimited,
-      plan,
+      used: usage.reports.used,
+      limit: usage.reports.limit,
+      remaining: usage.reports.remaining,
+      isUnlimited: usage.reports.isUnlimited,
+      subscribed: usage.reports.isUnlimited,
+      plan: effectivePlan,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
     });

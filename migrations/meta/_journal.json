@@ -8,6 +8,13 @@
       "when": 1774093704110,
       "tag": "0000_long_swordsman",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1774197933598,
+      "tag": "0001_sparkling_makkari",
+      "breakpoints": true
     }
   ]
 }

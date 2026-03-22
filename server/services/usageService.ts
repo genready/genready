@@ -1,20 +1,27 @@
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
-import { sql, and, eq, gte, lt, or } from 'drizzle-orm';
+import { apiUsageLog } from '@shared/schemas/api';
+import { sql, and, eq, gte, lt } from 'drizzle-orm';
+import { getPlanLimits, type PlanName } from '@shared/plans';
 
-const FREE_MONTHLY_LIMIT = 10;
 const WHITELISTED_IPS = ['62.182.112.158'];
 
 export interface UsageInfo {
   used: number;
-  limit: number;
-  remaining: number;
+  limit: number | null;
+  remaining: number | null;
   isUnlimited: boolean;
+}
+
+export interface ReportAndApiUsage {
+  reports: UsageInfo;
+  apiCredits: UsageInfo;
+  plan: string;
 }
 
 export interface OverLimitInfo {
   overLimit: boolean;
-  usage: { used: number; limit: number };
+  usage: { used: number; limit: number | null };
 }
 
 function getMonthBounds(): { start: Date; end: Date } {
@@ -28,19 +35,39 @@ export function isWhitelistedIp(ip: string): boolean {
   return WHITELISTED_IPS.includes(ip);
 }
 
-export async function getMonthlyUsage(userId?: string, sessionId?: string): Promise<UsageInfo> {
-  if (!userId && !sessionId) {
-    return {
-      used: 0,
-      limit: FREE_MONTHLY_LIMIT,
-      remaining: FREE_MONTHLY_LIMIT,
-      isUnlimited: false,
-    };
-  }
+/**
+ * Resolve effective plan for a user. Admin role → internal plan.
+ * Whitelisted IP → internal plan.
+ */
+export function resolveEffectivePlan(
+  userPlan?: string | null,
+  userRole?: string,
+  clientIp?: string,
+): PlanName {
+  if (userRole === 'admin') return 'internal';
+  if (clientIp && isWhitelistedIp(clientIp)) return 'internal';
+  return (userPlan || 'free') as PlanName;
+}
+
+function buildUsageInfo(used: number, limit: number | null): UsageInfo {
+  const isUnlimited = limit === null;
+  return {
+    used,
+    limit,
+    remaining: isUnlimited ? null : Math.max(0, limit - used),
+    isUnlimited,
+  };
+}
+
+/**
+ * Count analysis reports created this month for a user/session.
+ */
+async function countMonthlyReports(userId?: string, sessionId?: string): Promise<number> {
+  if (!userId && !sessionId) return 0;
 
   const { start, end } = getMonthBounds();
-
   const conditions = [];
+
   if (userId) {
     conditions.push(eq(analysisReports.userId, userId));
   } else if (sessionId) {
@@ -55,42 +82,137 @@ export async function getMonthlyUsage(userId?: string, sessionId?: string): Prom
     .from(analysisReports)
     .where(and(...conditions));
 
-  const used = result[0]?.count ?? 0;
+  return result[0]?.count ?? 0;
+}
+
+/**
+ * Count API v1 /analyze calls this month for a user.
+ */
+async function countMonthlyApiCredits(userId: string): Promise<number> {
+  const { start, end } = getMonthBounds();
+
+  const result = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(apiUsageLog)
+    .where(
+      and(
+        eq(apiUsageLog.userId, userId),
+        eq(apiUsageLog.endpoint, '/analyze'),
+        eq(apiUsageLog.method, 'POST'),
+        gte(apiUsageLog.createdAt, start),
+        lt(apiUsageLog.createdAt, end),
+      ),
+    );
+
+  return result[0]?.count ?? 0;
+}
+
+/**
+ * Get report usage for web UI (monthly reports).
+ */
+export async function getMonthlyReportUsage(
+  plan: string,
+  userId?: string,
+  sessionId?: string,
+): Promise<UsageInfo> {
+  const limits = getPlanLimits(plan);
+  const used = await countMonthlyReports(userId, sessionId);
+  return buildUsageInfo(used, limits.reportsPerMonth);
+}
+
+/**
+ * Get API credit usage for API v1.
+ */
+export async function getMonthlyApiCreditUsage(
+  plan: string,
+  userId: string,
+): Promise<UsageInfo> {
+  const limits = getPlanLimits(plan);
+  const used = await countMonthlyApiCredits(userId);
+  return buildUsageInfo(used, limits.apiCreditsPerMonth);
+}
+
+/**
+ * Get combined usage info (reports + API credits).
+ */
+export async function getFullUsage(
+  plan: string,
+  userId?: string,
+  sessionId?: string,
+): Promise<ReportAndApiUsage> {
+  const limits = getPlanLimits(plan);
+
+  const reportCount = await countMonthlyReports(userId, sessionId);
+  const apiCreditCount = userId ? await countMonthlyApiCredits(userId) : 0;
 
   return {
-    used,
-    limit: FREE_MONTHLY_LIMIT,
-    remaining: Math.max(0, FREE_MONTHLY_LIMIT - used),
-    isUnlimited: false,
+    reports: buildUsageInfo(reportCount, limits.reportsPerMonth),
+    apiCredits: buildUsageInfo(apiCreditCount, limits.apiCreditsPerMonth),
+    plan,
   };
 }
 
+/**
+ * Check if the user is over their REPORT limit (web UI).
+ */
+export async function isReportOverLimit(
+  plan: string,
+  userId?: string,
+  sessionId?: string,
+): Promise<OverLimitInfo> {
+  const usage = await getMonthlyReportUsage(plan, userId, sessionId);
+  if (usage.isUnlimited) {
+    return { overLimit: false, usage: { used: usage.used, limit: null } };
+  }
+  return {
+    overLimit: usage.used >= usage.limit!,
+    usage: { used: usage.used, limit: usage.limit },
+  };
+}
+
+/**
+ * Check if the user is over their API CREDIT limit (API v1).
+ */
+export async function isApiCreditOverLimit(
+  plan: string,
+  userId: string,
+): Promise<OverLimitInfo> {
+  const usage = await getMonthlyApiCreditUsage(plan, userId);
+  if (usage.isUnlimited) {
+    return { overLimit: false, usage: { used: usage.used, limit: null } };
+  }
+  return {
+    overLimit: usage.used >= usage.limit!,
+    usage: { used: usage.used, limit: usage.limit },
+  };
+}
+
+// ── Backward-compatible wrappers ──────────────────────────────────────────
+
+/**
+ * @deprecated Use getMonthlyReportUsage() with explicit plan instead.
+ * Kept for backward compatibility during migration.
+ */
+export async function getMonthlyUsage(userId?: string, sessionId?: string): Promise<UsageInfo> {
+  return getMonthlyReportUsage('free', userId, sessionId);
+}
+
+/**
+ * @deprecated Use isReportOverLimit() with explicit plan instead.
+ * Kept for backward compatibility during migration.
+ */
 export async function isOverLimit(
   userId?: string,
   sessionId?: string,
   userRole?: string,
   clientIp?: string,
 ): Promise<OverLimitInfo> {
-  // Admin users bypass all limits
-  if (userRole === 'admin') {
-    return { overLimit: false, usage: { used: 0, limit: Infinity } };
-  }
-
-  // Whitelisted IPs bypass all limits
-  if (clientIp && isWhitelistedIp(clientIp)) {
-    return { overLimit: false, usage: { used: 0, limit: Infinity } };
-  }
-
-  const usage = await getMonthlyUsage(userId, sessionId);
-  return {
-    overLimit: usage.used >= usage.limit,
-    usage: { used: usage.used, limit: usage.limit },
-  };
+  const plan = resolveEffectivePlan(undefined, userRole, clientIp);
+  return isReportOverLimit(plan, userId, sessionId);
 }
 
 export function getMonthPeriod(): { periodStart: string; periodEnd: string } {
   const { start, end } = getMonthBounds();
-  // end is first day of next month, so subtract 1 day for display
   const lastDay = new Date(end.getTime() - 86400000);
   return {
     periodStart: start.toISOString().split('T')[0],

@@ -8,6 +8,7 @@
 import { Router, Request, Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
+import { z } from "zod";
 import { validateApiKey } from "./services/apiKeyService";
 
 const mcpRouter = Router();
@@ -81,10 +82,6 @@ function createMcpServerForConnection(apiKey: string): McpServer {
     }
   }
 
-  // Import zod — available in the main project
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { z } = require("zod");
-
   // Minimal formatter inline — matches our API v1 envelope: { data: { scores, recommendations, ... } }
   function verdictIcon(v: string | undefined): string {
     switch (v?.toLowerCase()) {
@@ -109,10 +106,10 @@ function createMcpServerForConnection(apiKey: string): McpServer {
     if (scores.content !== undefined) {
       lines.push(`### Content: ${Math.round(scores.content)}/100`);
       for (const [key, detail] of Object.entries(details)) {
-        if (["entity_ratio","fluff_penalty","outbound_citations","semantic_cohesion","author_bonus","heading_cleanliness","table_list_density","json_ld_schema","metadata_quality","metadata_freshness","temporal_density","lexical_diversity","tone_alignment"].includes(key)) {
+        if (["entity_ratio","fluff_penalty","outbound_citations","semantic_cohesion","author_bonus","heading_cleanliness","table_list_density","json_ld_schema","metadata_freshness","originality","tone_alignment"].includes(key)) {
           const d = detail as any;
           const displayName = d.name || key;
-          const value = d.wordCount ?? d.externalLinks ?? d.authorName ?? d.ttr ?? d.dominantTone ?? d.temporalReferences ?? d.publishedDate ?? "";
+          const value = d.wordCount ?? d.externalLinks ?? d.authorName ?? d.ttr ?? d.dominantTone ?? d.publishedDate ?? "";
           lines.push(`- ${displayName}: ${value} (${d.score ?? ""}${d.score !== undefined ? "/10" : ""}) ${verdictIcon(d.verdict)}`);
         }
       }
@@ -122,7 +119,7 @@ function createMcpServerForConnection(apiKey: string): McpServer {
     if (scores.crawlability !== undefined) {
       lines.push(`### Crawlability: ${Math.round(scores.crawlability)}/100`);
       for (const [key, detail] of Object.entries(details)) {
-        if (["https","robots_txt","waf_detection","ttfb","xml_sitemap","ai_meta_directives","html_size","paywall","llm_txt","schema_org","alt_text","internal_links"].includes(key)) {
+        if (["https","robots_txt","waf_detection","ttfb","xml_sitemap","ai_meta_directives","html_size","paywall","llm_txt","alt_text","internal_links"].includes(key)) {
           const d = detail as any;
           const displayName = d.name || key;
           const value = d.ms ? `${d.ms}ms` : d.bytes ? `${Math.round(d.bytes/1024)}KB` : d.blockedBots?.length ? `blocked: ${d.blockedBots.join(", ")}` : "";
@@ -282,7 +279,8 @@ mcpRouter.post("/messages", async (req: Request, res: Response) => {
     return;
   }
 
-  await entry.transport.handlePostMessage(req, res);
+  // Pass req.body as parsedBody since express.json() already consumed the raw stream
+  await entry.transport.handlePostMessage(req, res, req.body);
 });
 
 export default mcpRouter;

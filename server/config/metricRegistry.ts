@@ -6,6 +6,7 @@
 export interface MetricDefinition {
   key: string;
   displayName: string;
+  description: string;
   category: "content" | "crawlability";
   subcategory?: string;
   weight?: number;
@@ -16,38 +17,38 @@ export interface MetricDefinition {
 const METRICS: MetricDefinition[] = [
   // ── Content Metrics ───────────────────────────────────────────────────
   // Density
-  { key: "entity_ratio", displayName: "Facts & Details", category: "content", subcategory: "Density", weight: 0.60 },
-  { key: "fluff_penalty", displayName: "Filler Words", category: "content", subcategory: "Density", weight: 0.40 },
+  { key: "entity_ratio", displayName: "Facts & Details", description: "Measures the ratio of named entities (people, companies, numbers, dates) to total words. Higher density means more citable facts for AI search engines.", category: "content", subcategory: "Density", weight: 0.60 },
+  { key: "fluff_penalty", displayName: "Filler Words", description: "Detects filler words and vague phrases that dilute content value. Lower filler percentage signals concise, information-dense writing that AI systems prefer to cite.", category: "content", subcategory: "Density", weight: 0.40 },
   // Factuality
-  { key: "outbound_citations", displayName: "Links to Sources", category: "content", subcategory: "Factuality", weight: 0.55 },
-  { key: "semantic_cohesion", displayName: "Topic Focus", category: "content", subcategory: "Factuality", weight: 0.45 },
+  { key: "outbound_citations", displayName: "Links to Sources", description: "Counts outbound links to external authoritative sources. Pages that cite evidence are more likely to be referenced by AI as trustworthy and well-researched.", category: "content", subcategory: "Factuality", weight: 0.55 },
+  { key: "semantic_cohesion", displayName: "Topic Focus", description: "Evaluates how tightly the content stays on topic across all sections. High cohesion helps AI systems understand and accurately summarize your page.", category: "content", subcategory: "Factuality", weight: 0.45 },
   // Structure
-  { key: "heading_cleanliness", displayName: "Heading Structure", category: "content", subcategory: "Structure", weight: 0.40 },
-  { key: "table_list_density", displayName: "Tables and Lists", category: "content", subcategory: "Structure", weight: 0.35 },
-  { key: "json_ld_schema", displayName: "Schema Markup", category: "content", subcategory: "Structure", weight: 0.25 },
+  { key: "heading_cleanliness", displayName: "Heading Structure", description: "Checks heading hierarchy (H1→H2→H3) for proper nesting and uniqueness. Clean structure helps AI parse content sections and extract key points.", category: "content", subcategory: "Structure", weight: 0.40 },
+  { key: "table_list_density", displayName: "Tables and Lists", description: "Measures the presence of structured elements like bullet lists and tables. These formats are easier for AI to parse and more likely to appear in featured answers.", category: "content", subcategory: "Structure", weight: 0.35 },
+  { key: "json_ld_schema", displayName: "Schema Markup", description: "Checks for JSON-LD structured data (Article, WebPage, etc.). Schema markup gives AI systems explicit metadata about content type, author, and dates.", category: "content", subcategory: "Structure", weight: 0.25 },
   // Freshness
-  { key: "metadata_freshness", displayName: "Freshness", category: "content", subcategory: "Freshness", weight: 1.0 },
+  { key: "metadata_freshness", displayName: "Freshness", description: "Evaluates how recently the page was published or updated based on metadata dates. AI systems strongly prefer recent content and may skip outdated pages.", category: "content", subcategory: "Freshness", weight: 1.0 },
   // Originality
-  { key: "originality", displayName: "Originality", category: "content", subcategory: "Originality", weight: 1.0 },
+  { key: "originality", displayName: "Originality", description: "Combines vocabulary diversity and sentence uniqueness to measure how original the writing is. AI systems deprioritize repetitive or templated content.", category: "content", subcategory: "Originality", weight: 1.0 },
   // Deprecated (absorbed into Originality)
-  { key: "lexical_diversity", displayName: "Word Variety", category: "content", subcategory: "Originality", deprecated: true },
-  { key: "sentence_redundancy", displayName: "Content Repetition", category: "content", subcategory: "Originality", deprecated: true },
+  { key: "lexical_diversity", displayName: "Word Variety", description: "Deprecated — now part of Originality score.", category: "content", subcategory: "Originality", deprecated: true },
+  { key: "sentence_redundancy", displayName: "Content Repetition", description: "Deprecated — now part of Originality score.", category: "content", subcategory: "Originality", deprecated: true },
   // Modifiers
-  { key: "author_bonus", displayName: "Author Info", category: "content", subcategory: "Factuality", weight: 0.20 },
-  { key: "tone_alignment", displayName: "Writing Style Match", category: "content", subcategory: "Originality", weight: 0.25 },
+  { key: "author_bonus", displayName: "Author Info", description: "Detects author name, bio, contact info, and social links. Attributed content signals expertise and trustworthiness to AI ranking systems.", category: "content", subcategory: "Factuality", weight: 0.20 },
+  { key: "tone_alignment", displayName: "Writing Style Match", description: "Analyzes whether the writing tone matches the content type (e.g., informational for guides, professional for business pages). Consistent tone improves AI comprehension.", category: "content", subcategory: "Originality", weight: 0.25 },
 
   // ── Crawlability Metrics ──────────────────────────────────────────────
-  { key: "https", displayName: "HTTPS Security", category: "crawlability", maxPoints: 18 },
-  { key: "robots_txt", displayName: "AI Access Rules", category: "crawlability", maxPoints: 18 },
-  { key: "waf_detection", displayName: "Firewall", category: "crawlability", maxPoints: 15 },
-  { key: "ttfb", displayName: "Loading Speed", category: "crawlability", maxPoints: 10 },
-  { key: "xml_sitemap", displayName: "Site Map", category: "crawlability", maxPoints: 10 },
-  { key: "ai_meta_directives", displayName: "Meta Tags", category: "crawlability", maxPoints: 8 },
-  { key: "html_size", displayName: "Page Size", category: "crawlability", maxPoints: 7 },
-  { key: "paywall", displayName: "Paywall Block", category: "crawlability", maxPoints: 5 },
-  { key: "llm_txt", displayName: "LLM File", category: "crawlability", maxPoints: 4 },
-  { key: "alt_text", displayName: "Image Descriptions", category: "crawlability", maxPoints: 3 },
-  { key: "internal_links", displayName: "Internal Links", category: "crawlability", maxPoints: 2 },
+  { key: "https", displayName: "HTTPS Security", description: "Verifies the site is served over HTTPS with a valid certificate. AI crawlers require secure connections and will skip insecure pages.", category: "crawlability", maxPoints: 18 },
+  { key: "robots_txt", displayName: "AI Access Rules", description: "Checks robots.txt for rules that block AI crawlers like GPTBot, ClaudeBot, and others. Blocked crawlers cannot index or cite your content.", category: "crawlability", maxPoints: 18 },
+  { key: "waf_detection", displayName: "Firewall", description: "Detects if a Web Application Firewall (WAF) is blocking AI crawler user agents. Even if robots.txt allows access, a WAF can silently block crawlers.", category: "crawlability", maxPoints: 15 },
+  { key: "ttfb", displayName: "Loading Speed", description: "Measures Time to First Byte (TTFB) — how fast the server responds. Slow responses cause AI crawlers to timeout or deprioritize your pages.", category: "crawlability", maxPoints: 10 },
+  { key: "xml_sitemap", displayName: "Site Map", description: "Checks for a valid, accessible XML sitemap. Sitemaps help AI crawlers discover and prioritize your pages for indexing.", category: "crawlability", maxPoints: 10 },
+  { key: "ai_meta_directives", displayName: "Meta Tags", description: "Scans for meta tags like noai, noindex, and noimageai that restrict AI access. These directives tell AI systems not to use your content.", category: "crawlability", maxPoints: 8 },
+  { key: "html_size", displayName: "Page Size", description: "Evaluates the HTML payload size and DOM complexity. Oversized pages are harder for AI crawlers to process and may be partially indexed.", category: "crawlability", maxPoints: 7 },
+  { key: "paywall", displayName: "Paywall Block", description: "Detects if content is behind a paywall or login gate. AI crawlers cannot access gated content and will skip paywalled pages entirely.", category: "crawlability", maxPoints: 5 },
+  { key: "llm_txt", displayName: "LLM File", description: "Checks for an llms.txt file that provides AI-specific instructions about your site. This emerging standard helps LLMs understand how to use your content.", category: "crawlability", maxPoints: 4 },
+  { key: "alt_text", displayName: "Image Descriptions", description: "Measures alt text coverage across images. Descriptive alt text helps AI systems understand visual content and improves multimodal indexing.", category: "crawlability", maxPoints: 3 },
+  { key: "internal_links", displayName: "Internal Links", description: "Counts internal links that help AI crawlers discover related pages on your site. Well-connected pages are more likely to be fully indexed.", category: "crawlability", maxPoints: 2 },
 ];
 
 const metricMap = new Map<string, MetricDefinition>(METRICS.map((m) => [m.key, m]));

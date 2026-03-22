@@ -114,6 +114,7 @@ const navItems = [
   { id: "what-is-mcp", label: "What is MCP?" },
   { id: "installation", label: "Installation" },
   { id: "tools", label: "Available Tools" },
+  { id: "sample-report", label: "Sample Report" },
   { id: "conversations", label: "Example Conversations" },
   { id: "troubleshooting", label: "Troubleshooting" },
 ];
@@ -134,10 +135,23 @@ export default function McpDocs() {
     script.type = "application/ld+json";
     script.text = JSON.stringify({
       "@context": "https://schema.org",
-      "@type": "WebPage",
+      "@type": "TechArticle",
       name: "GenReady MCP Server Installation Guide",
-      description: "Connect AI agents to GenReady via the Model Context Protocol.",
+      headline: "Connect AI Agents to GenReady via the Model Context Protocol",
+      description: "Step-by-step guide to install the GenReady MCP server for Claude Desktop, Cursor, Windsurf, and remote SSE clients. Analyze website AI readiness directly from your AI assistant.",
       url: "https://genready.ai/docs/mcp",
+      publisher: {
+        "@type": "Organization",
+        name: "GenReady",
+        url: "https://genready.ai",
+      },
+      mainEntityOfPage: "https://genready.ai/docs/mcp",
+      about: {
+        "@type": "SoftwareApplication",
+        name: "GenReady MCP Server",
+        applicationCategory: "DeveloperApplication",
+        operatingSystem: "Cross-platform",
+      },
     });
     document.head.appendChild(script);
     return () => { document.head.removeChild(script); };
@@ -169,7 +183,7 @@ export default function McpDocs() {
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
             <Link href="/" className="hover:text-slate-700 transition-colors">Home</Link>
             <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-            <Link href="/docs/api" className="hover:text-slate-700 transition-colors">Docs</Link>
+            <Link href="/docs/api" className="hover:text-slate-700 transition-colors">Developer Docs</Link>
             <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
             <span className="text-slate-800 font-medium">MCP Server</span>
           </div>
@@ -251,6 +265,7 @@ export default function McpDocs() {
                     <TabsList>
                       <TabsTrigger value="claude">Claude Desktop</TabsTrigger>
                       <TabsTrigger value="cursor">Cursor</TabsTrigger>
+                      <TabsTrigger value="windsurf">Windsurf</TabsTrigger>
                       <TabsTrigger value="sse">Remote SSE</TabsTrigger>
                     </TabsList>
                   </div>
@@ -342,13 +357,63 @@ export default function McpDocs() {
                       </div>
                     </TabsContent>
 
+                    {/* Windsurf */}
+                    <TabsContent value="windsurf">
+                      <div className="space-y-6">
+                        <Step number={1} title="Get your API key">
+                          <p className="text-sm text-slate-600">
+                            Create an API key at{" "}
+                            <Link href="/api-keys" className="text-blue-600 hover:underline">genready.ai/api-keys</Link>.
+                          </p>
+                        </Step>
+
+                        <Step number={2} title="Open Windsurf MCP config">
+                          <p className="text-sm text-slate-600">
+                            Open the file <InlineCode>~/.codeium/windsurf/mcp_config.json</InlineCode> (create it if it doesn't exist).
+                          </p>
+                        </Step>
+
+                        <Step number={3} title="Add the GenReady server config">
+                          <CodeBlock language="json" code={`{
+  "mcpServers": {
+    "genready": {
+      "command": "npx",
+      "args": ["@genready/mcp-server"],
+      "env": {
+        "GENREADY_API_KEY": "gr_live_your_key_here"
+      }
+    }
+  }
+}`} />
+                        </Step>
+
+                        <Step number={4} title="Restart Windsurf">
+                          <p className="text-sm text-slate-600">
+                            Restart Windsurf to load the MCP server. GenReady tools will be available in Cascade.
+                          </p>
+                        </Step>
+                      </div>
+                    </TabsContent>
+
                     {/* Remote SSE */}
                     <TabsContent value="sse">
                       <div className="space-y-4">
                         <p className="text-sm text-slate-600">
-                          For cloud-based or custom MCP clients that support remote connections via Server-Sent Events:
+                          For MCP clients that support remote connections — no local installation needed. Connect directly to GenReady's hosted endpoint.
                         </p>
-                        <CodeBlock language="json" code={`{
+                        <div>
+                          <p className="text-sm text-slate-600 font-medium mb-2">Option 1 — API key as query parameter (simplest):</p>
+                          <CodeBlock language="json" code={`{
+  "mcpServers": {
+    "genready": {
+      "url": "https://genready.ai/mcp/sse?apiKey=gr_live_your_key_here"
+    }
+  }
+}`} />
+                        </div>
+                        <div>
+                          <p className="text-sm text-slate-600 font-medium mb-2">Option 2 — API key as Authorization header:</p>
+                          <CodeBlock language="json" code={`{
   "mcpServers": {
     "genready": {
       "url": "https://genready.ai/mcp/sse",
@@ -358,8 +423,14 @@ export default function McpDocs() {
     }
   }
 }`} />
+                        </div>
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+                          <p className="text-sm text-amber-800">
+                            <strong>Note:</strong> Remote SSE support varies by client. Claude Desktop and Cursor currently require the local <InlineCode>npx</InlineCode> setup above. Use this option for cloud-hosted MCP clients, custom integrations, or clients that explicitly support remote SSE connections.
+                          </p>
+                        </div>
                         <p className="text-sm text-slate-500">
-                          This connects directly to GenReady's hosted MCP endpoint — no local installation needed. Uses the same API key authentication and credits as the REST API.
+                          Uses the same API key authentication and credits as the REST API. Maximum 5 concurrent SSE connections per API key.
                         </p>
                       </div>
                     </TabsContent>
@@ -371,6 +442,11 @@ export default function McpDocs() {
             {/* Available Tools */}
             <Section id="tools" title="Available Tools" icon={Wrench}>
               <div className="space-y-6">
+                <div className="bg-slate-50 border border-slate-200 rounded-lg px-5 py-4">
+                  <p className="text-sm text-slate-700">
+                    <strong>Tip:</strong> Use the <InlineCode>scope</InlineCode> parameter to run faster, cheaper checks. A <strong>crawlability</strong> scan (technical checks only) completes in ~10 seconds. A <strong>content</strong> scan analyzes writing quality. A <strong>full</strong> scan does both. Each scope counts as one analysis credit.
+                  </p>
+                </div>
                 <ToolCard
                   name="analyze_website"
                   description="Analyze a website's readiness for AI search engines. Returns an AI readiness score with detailed breakdown and actionable recommendations."
@@ -402,6 +478,51 @@ export default function McpDocs() {
               </div>
             </Section>
 
+            {/* Sample Report */}
+            <Section id="sample-report" title="What You'll See" icon={Terminal}>
+              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-50 px-5 py-3 border-b border-slate-200">
+                  <p className="text-sm text-slate-500">This is a real report from the MCP server — what your AI assistant receives:</p>
+                </div>
+                <div className="p-5">
+                  <CodeBlock code={`## AI Readiness Report: example.com
+
+**Overall Score: 72/100**
+
+### Content: 65/100
+- Facts & Details: 342 words (6.2/10) ⚠️
+- Filler Words: (8/10) ✅
+- Links to Sources: 1 external link (4/10) ⚠️
+- Topic Focus: (7.8/10) ✅
+- Heading Structure: H1×1, H2×4 (9/10) ✅
+- Tables and Lists: (3/10) ❌
+- Schema Markup: (1/10) ❌
+- Freshness: published 2025-11-03 (6/10) ⚠️
+- Originality: TTR 0.41 (7/10) ⚠️
+- Writing Style Match: informational (5/10) ⚠️
+
+### Crawlability: 88/100
+- HTTPS Security: (18) ✅
+- AI Access Rules: AI crawlers allowed (18) ✅
+- Firewall: No blocking (15) ✅
+- Loading Speed: 245ms (10) ✅
+- Site Map: Found & valid (10) ✅
+- Meta Tags: (8) ✅
+- Page Size: 42KB (7) ✅
+- Paywall Block: None (5) ✅
+- LLM File: Not found (0) ❌
+- Image Descriptions: (2) ⚠️
+- Internal Links: (2) ✅
+
+### Top Recommendations:
+1. Add outbound links to authoritative sources
+2. Add JSON-LD schema markup (Article, WebPage)
+3. Include structured data like tables or bullet lists
+4. Create an llms.txt file for AI crawlers`} />
+                </div>
+              </div>
+            </Section>
+
             {/* Example Conversations */}
             <Section id="conversations" title="Example Conversations" icon={MessageSquare}>
               <div className="space-y-4">
@@ -411,12 +532,12 @@ export default function McpDocs() {
                     response: "I'll run a full AI readiness analysis on your site. The analysis checks both content quality and technical crawlability...\n\n**Overall Score: 72/100** — Your site has good technical foundations but could improve content structure for better AI citation."
                   },
                   {
-                    prompt: "Just run a crawlability check on https://mysite.com after my deploy",
-                    response: "Running a technical crawlability check (faster and cheaper than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and SSR all look good. One issue: your sitemap lastmod dates are stale."
+                    prompt: "Just run a crawlability check on https://mysite.com — I only need the technical stuff",
+                    response: "Running a crawlability-only check (faster than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and loading speed all look good. One issue: your XML sitemap lastmod dates are stale — AI crawlers use these to decide which pages to re-index."
                   },
                   {
                     prompt: "Check the status of my analysis and then get the full report",
-                    response: "Let me check... The analysis is complete (100%). Retrieving the full report now.\n\n**AI Readiness Report — mysite.com**\nOverall: 72 | Content: 65 | Crawlability: 79\n\nTop recommendations:\n1. Add more cited statistics to key pages\n2. Implement FAQ schema markup\n3. Improve heading structure on /blog posts"
+                    response: "Let me check... The analysis is complete (100%). Retrieving the full report now.\n\n**AI Readiness Report — mysite.com**\nOverall: 72 | Content: 65 | Crawlability: 88\n\nTop recommendations:\n1. Add outbound links to authoritative sources — 0 external citations found\n2. Add JSON-LD schema markup (Article, WebPage) for structured data\n3. Clean up heading hierarchy — multiple H1 tags detected on /blog posts"
                   },
                 ].map((conv, i) => (
                   <div key={i} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -454,6 +575,14 @@ export default function McpDocs() {
                   {
                     issue: "Tools not showing in Claude Desktop",
                     fix: <>Make sure you've restarted Claude Desktop after editing the config. Check that the JSON is valid (no trailing commas, correct brackets). The tools menu (hammer icon) should show GenReady's three tools.</>
+                  },
+                  {
+                    issue: "Remote SSE connection times out or hangs",
+                    fix: <>Verify your MCP client supports remote SSE connections — Claude Desktop and Cursor currently require the local <InlineCode>npx</InlineCode> setup instead. If your client does support SSE, try the <InlineCode>?apiKey=</InlineCode> query parameter format instead of the Authorization header. Maximum 5 concurrent SSE connections per API key.</>
+                  },
+                  {
+                    issue: "Analysis takes too long",
+                    fix: <>A full analysis typically completes in 15–30 seconds. Use <InlineCode>scope: "crawlability"</InlineCode> for faster technical-only checks (~10 seconds). If the analysis is still running, use the <InlineCode>check_status</InlineCode> tool to monitor progress.</>
                   },
                 ].map((item, i) => (
                   <div key={i} className="px-5 py-4">

@@ -19,7 +19,7 @@ function CodeBlock({ code, language = "" }: { code: string; language?: string })
   };
   return (
     <div className="relative group">
-      <pre className="bg-slate-900 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm leading-relaxed font-mono">
+      <pre className={`bg-slate-900 text-slate-100 rounded-lg p-4 ${language ? "pt-8" : ""} overflow-x-auto text-sm leading-relaxed font-mono`}>
         {language && <span className="text-slate-500 text-xs absolute top-2 left-4">{language}</span>}
         <code>{code}</code>
       </pre>
@@ -57,6 +57,8 @@ function Endpoint({ method, path, description, children }: { method: string; pat
   const methodColors: Record<string, string> = {
     GET: "bg-emerald-100 text-emerald-800",
     POST: "bg-blue-100 text-blue-800",
+    PATCH: "bg-amber-100 text-amber-800",
+    DELETE: "bg-red-100 text-red-800",
   };
   return (
     <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -100,7 +102,7 @@ const navItems = [
   { id: "authentication", label: "Authentication" },
   { id: "base-url", label: "Base URL" },
   { id: "endpoints", label: "Endpoints" },
-  { id: "webhooks", label: "Webhooks" },
+  { id: "webhook-endpoints", label: "Webhooks" },
   { id: "rate-limits", label: "Rate Limits" },
   { id: "errors", label: "Error Handling" },
   { id: "examples", label: "Code Examples" },
@@ -217,6 +219,7 @@ export default function ApiDocs() {
           <main className="flex-1 min-w-0 space-y-12">
             {/* Quick Start */}
             <Section id="quick-start" title="Quick Start" icon={Zap}>
+              <p className="text-sm text-slate-600 mb-4">The fastest way to get a report — a single API call with <InlineCode>waitForCompletion</InlineCode>.</p>
               <div className="grid gap-6 grid-cols-1">
                 <div className="bg-white border border-slate-200 rounded-xl p-5">
                   <div className="flex items-center gap-2 mb-3">
@@ -231,21 +234,57 @@ export default function ApiDocs() {
                 <div className="bg-white border border-slate-200 rounded-xl p-5">
                   <div className="flex items-center gap-2 mb-3">
                     <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">2</span>
-                    <span className="font-semibold text-slate-900 text-sm">Submit a URL</span>
+                    <span className="font-semibold text-slate-900 text-sm">Analyze a URL</span>
                   </div>
+                  <p className="text-sm text-slate-500 mb-3">Use <InlineCode>waitForCompletion: true</InlineCode> to get the report in a single request (waits up to 120s).</p>
                   <CodeBlock code={`curl -X POST https://genready.ai/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
-  -d '{"url": "https://example.com"}'`} />
+  -d '{"url": "https://example.com", "options": {"waitForCompletion": true}}'`} />
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-5">
                   <div className="flex items-center gap-2 mb-3">
                     <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
-                    <span className="font-semibold text-slate-900 text-sm">Get your report</span>
+                    <span className="font-semibold text-slate-900 text-sm">Get your results</span>
                   </div>
-                  <CodeBlock code={`curl https://genready.ai/api/v1/reports/REPORT_ID \\
-  -H "Authorization: Bearer gr_live_xxxxx"`} />
+                  <p className="text-sm text-slate-500 mb-3">The response includes scores, detailed metrics, and a prioritized fix checklist.</p>
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "reportId": "acae9782-f6aa-46d0-ae79-8aca8eb5a3bf",
+    "url": "https://example.com",
+    "scope": "full",
+    "status": "completed",
+    "scores": {
+      "overall": 68,
+      "content": 62,
+      "crawlability": 74,
+      "details": { "...": "see Endpoints section for full shape" }
+    },
+    "fixChecklist": [
+      {
+        "severity": "critical",
+        "category": "crawlability",
+        "metric": "Firewall",
+        "problem": "WAF is blocking AI crawlers.",
+        "fix": "Whitelist AI crawler user agents in your WAF configuration."
+      },
+      {
+        "severity": "high",
+        "category": "content",
+        "metric": "Facts & Details",
+        "problem": "Only 12 entities found in 2,400 words (0.5% density).",
+        "fix": "Replace vague claims with named sources and data."
+      }
+    ],
+    "recommendations": [ ... ]
+  }
+}`} />
                 </div>
+              </div>
+              <div className="bg-slate-50 rounded-lg p-4 mt-4">
+                <p className="text-sm text-slate-600">
+                  <strong>Prefer async?</strong> Omit <InlineCode>waitForCompletion</InlineCode> and poll <InlineCode>GET /reports/:id/status</InlineCode> until status is <InlineCode>completed</InlineCode>. Or register a <a href="#webhook-endpoints" className="text-blue-600 hover:underline">webhook</a> to get notified automatically.
+                </p>
               </div>
             </Section>
 
@@ -283,8 +322,7 @@ export default function ApiDocs() {
   "url": "https://example.com/page",
   "scope": "full",
   "options": {
-    "waitForCompletion": false,
-    "webhook": "https://your-app.com/hooks/genready"
+    "waitForCompletion": false
   }
 }`} />
 
@@ -293,8 +331,8 @@ export default function ApiDocs() {
                     headers={["Scope", "What runs", "Credit cost", "Est. time"]}
                     rows={[
                       ['"full" (default)', "Content + Crawlability + AI analysis", "1 credit", "~25-40s"],
-                      ['"content"', "Content quality only", "0.5 credit", "~15-25s"],
-                      ['"crawlability"', "Technical crawlability only", "0.5 credit", "~10-15s"],
+                      ['"content"', "Content quality only", "1 credit", "~15-25s"],
+                      ['"crawlability"', "Technical crawlability only", "1 credit", "~10-15s"],
                     ]}
                   />
 
@@ -312,7 +350,7 @@ export default function ApiDocs() {
 }`} />
 
                   <p className="text-sm text-slate-600 font-medium mt-4">Response (sync — <InlineCode>waitForCompletion: true</InlineCode>, 200):</p>
-                  <p className="text-sm text-slate-500">Returns the full report directly (same shape as <InlineCode>GET /reports/:id</InlineCode>).</p>
+                  <p className="text-sm text-slate-500">Returns the full report directly (same shape as <InlineCode>GET /reports/:id</InlineCode>). Times out after 120s with a 202 if analysis is still running.</p>
 
                   <p className="text-sm text-slate-600 font-medium mt-4">Error codes:</p>
                   <SimpleTable
@@ -330,6 +368,12 @@ export default function ApiDocs() {
                 <Endpoint method="GET" path="/reports/:id" description="Retrieve a completed analysis report.">
                   <p className="text-sm text-slate-600">Returns the full report data. Response shape adapts to the scope used during analysis.</p>
 
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-3 mb-3">
+                    <p className="text-sm text-blue-800">
+                      <strong>Enriched metrics:</strong> Each metric in <InlineCode>details</InlineCode> includes self-documenting metadata: <InlineCode>key</InlineCode>, <InlineCode>name</InlineCode>, <InlineCode>description</InlineCode>, <InlineCode>maxScore</InlineCode>, <InlineCode>category</InlineCode>, <InlineCode>subcategory</InlineCode>, and <InlineCode>weight</InlineCode> — so you don't need to hardcode metric definitions.
+                    </p>
+                  </div>
+
                   <Tabs defaultValue="full" className="mt-3">
                     <TabsList>
                       <TabsTrigger value="full">Full scope</TabsTrigger>
@@ -343,18 +387,75 @@ export default function ApiDocs() {
     "url": "https://example.com/page",
     "scope": "full",
     "status": "completed",
+    "createdAt": "2026-03-17T06:00:00Z",
+    "completedAt": "2026-03-17T06:00:32Z",
     "scores": {
-      "overall": 78,
-      "content": 71,
-      "crawlability": 85,
-      "details": { ... }
+      "overall": 68,
+      "content": 62,
+      "crawlability": 74,
+      "details": {
+        "entity_ratio": {
+          "key": "entity_ratio",
+          "name": "Facts & Details",
+          "description": "Measures the density of named entities...",
+          "score": 5.2,
+          "verdict": "warn",
+          "maxScore": 10,
+          "category": "content",
+          "subcategory": "helpful_content",
+          "weight": 1,
+          "wordCount": 1850
+        },
+        "robots_txt": {
+          "key": "robots_txt",
+          "name": "AI Access Rules",
+          "description": "Checks robots.txt for AI crawler access...",
+          "score": 18,
+          "verdict": "pass",
+          "maxScore": 18,
+          "category": "crawlability",
+          "subcategory": null,
+          "weight": null,
+          "aiCrawlersAllowed": true,
+          "blockedBots": []
+        },
+        "ttfb": {
+          "key": "ttfb",
+          "name": "Loading Speed",
+          "description": "Time to first byte measurement...",
+          "score": 7,
+          "verdict": "warn",
+          "maxScore": 10,
+          "category": "crawlability",
+          "subcategory": null,
+          "weight": null,
+          "ms": 620
+        },
+        "...": "additional metrics omitted for brevity"
+      }
     },
+    "fixChecklist": [
+      {
+        "severity": "critical",
+        "category": "crawlability",
+        "metric": "Firewall",
+        "problem": "WAF is blocking AI crawlers.",
+        "fix": "Whitelist AI crawler user agents in your WAF configuration."
+      },
+      {
+        "severity": "high",
+        "category": "content",
+        "metric": "Links to Sources",
+        "problem": "Only 1 outbound link in 1,850 words.",
+        "fix": "Add 3-5 citations to authoritative sources."
+      }
+    ],
     "recommendations": [
       {
         "priority": "high",
         "category": "content",
         "title": "Add more statistics and data points",
-        "description": "Pages with 3+ cited statistics are 2.4x more likely to be referenced by AI."
+        "description": "Pages with 3+ cited statistics are more likely to be referenced by AI."
       }
     ]
   }
@@ -367,18 +468,64 @@ export default function ApiDocs() {
     "url": "https://example.com/page",
     "scope": "content",
     "status": "completed",
+    "createdAt": "2026-03-17T06:00:00Z",
+    "completedAt": "2026-03-17T06:00:22Z",
     "scores": {
-      "content": 71,
+      "content": 62,
       "details": {
-        "wordCount": { "score": 9.3, "value": 1995, "verdict": "optimal" },
-        "statistics": { "score": 7.1, "count": 3, "verdict": "pass" },
-        "readability": { "score": 7.8, "gradeLevel": 9.2, "verdict": "pass" },
-        "tone": { "score": 8.0, "dominant": "informational", "verdict": "pass" }
+        "entity_ratio": {
+          "key": "entity_ratio",
+          "name": "Facts & Details",
+          "description": "Measures the density of named entities...",
+          "score": 5.2,
+          "verdict": "warn",
+          "maxScore": 10,
+          "category": "content",
+          "subcategory": "helpful_content",
+          "weight": 1,
+          "wordCount": 1850
+        },
+        "fluff_penalty": {
+          "key": "fluff_penalty",
+          "name": "Unnecessary Words",
+          "description": "Detects filler words and bloat...",
+          "score": 7.1,
+          "verdict": "warn",
+          "maxScore": 10,
+          "category": "content",
+          "subcategory": "helpful_content",
+          "weight": 1
+        },
+        "tone_alignment": {
+          "key": "tone_alignment",
+          "name": "Writing Style Match",
+          "description": "Analyzes tone consistency...",
+          "score": 8.5,
+          "verdict": "pass",
+          "maxScore": 10,
+          "category": "content",
+          "subcategory": "uniqueness",
+          "weight": 1,
+          "dominantTone": "informational"
+        },
+        "...": "additional content metrics omitted"
       }
     },
+    "fixChecklist": [
+      {
+        "severity": "high",
+        "category": "content",
+        "metric": "Facts & Details",
+        "problem": "Only 12 entities found in 1,850 words (0.6% density).",
+        "fix": "Replace vague claims with named sources and data."
+      }
+    ],
     "recommendations": [ ... ]
   }
 }`} />
+                      <p className="text-sm text-slate-500 mt-2">
+                        Content metrics include: <InlineCode>entity_ratio</InlineCode>, <InlineCode>fluff_penalty</InlineCode>, <InlineCode>outbound_citations</InlineCode>, <InlineCode>semantic_cohesion</InlineCode>, <InlineCode>heading_cleanliness</InlineCode>, <InlineCode>table_list_density</InlineCode>, <InlineCode>json_ld_schema</InlineCode>, <InlineCode>metadata_freshness</InlineCode>, <InlineCode>originality</InlineCode>, <InlineCode>tone_alignment</InlineCode>, <InlineCode>author_bonus</InlineCode>.
+                      </p>
                     </TabsContent>
                     <TabsContent value="crawlability">
                       <CodeBlock language="json" code={`{
@@ -387,21 +534,65 @@ export default function ApiDocs() {
     "url": "https://example.com/page",
     "scope": "crawlability",
     "status": "completed",
+    "createdAt": "2026-03-17T06:00:00Z",
+    "completedAt": "2026-03-17T06:00:12Z",
     "scores": {
       "crawlability": 85,
       "details": {
-        "https": { "score": 10, "verdict": "pass" },
-        "robotsTxt": { "score": 10, "aiCrawlersAllowed": true, "verdict": "pass" },
-        "sitemap": { "score": 6.0, "found": true, "verdict": "warn" },
-        "schemaOrg": { "score": 8.0, "types": ["Article", "Organization"], "verdict": "pass" },
-        "jsRendering": { "score": 10, "ssrDetected": true, "verdict": "pass" }
+        "https": {
+          "key": "https",
+          "name": "HTTPS Security",
+          "description": "Verifies the page is served over HTTPS...",
+          "score": 18,
+          "verdict": "pass",
+          "maxScore": 18,
+          "category": "crawlability",
+          "subcategory": null,
+          "weight": null
+        },
+        "waf_detection": {
+          "key": "waf_detection",
+          "name": "Firewall",
+          "description": "Detects WAF blocking AI crawlers...",
+          "score": 15,
+          "verdict": "pass",
+          "maxScore": 15,
+          "category": "crawlability",
+          "subcategory": null,
+          "weight": null,
+          "wafDetected": false
+        },
+        "ttfb": {
+          "key": "ttfb",
+          "name": "Loading Speed",
+          "description": "Time to first byte measurement...",
+          "score": 10,
+          "verdict": "pass",
+          "maxScore": 10,
+          "category": "crawlability",
+          "subcategory": null,
+          "weight": null,
+          "ms": 187
+        },
+        "...": "additional crawlability metrics omitted"
       }
     },
+    "fixChecklist": [],
     "recommendations": [ ... ]
   }
 }`} />
+                      <p className="text-sm text-slate-500 mt-2">
+                        Crawlability metrics include: <InlineCode>https</InlineCode>, <InlineCode>robots_txt</InlineCode>, <InlineCode>waf_detection</InlineCode>, <InlineCode>ttfb</InlineCode>, <InlineCode>xml_sitemap</InlineCode>, <InlineCode>ai_meta_directives</InlineCode>, <InlineCode>html_size</InlineCode>, <InlineCode>paywall</InlineCode>, <InlineCode>llm_txt</InlineCode>, <InlineCode>alt_text</InlineCode>, <InlineCode>internal_links</InlineCode>.
+                      </p>
                     </TabsContent>
                   </Tabs>
+
+                  <div className="mt-4 space-y-3">
+                    <p className="text-sm text-slate-600 font-medium">Fix checklist:</p>
+                    <p className="text-sm text-slate-500">
+                      The <InlineCode>fixChecklist</InlineCode> array contains actionable items sorted by severity: <InlineCode>critical</InlineCode> → <InlineCode>high</InlineCode> → <InlineCode>medium</InlineCode> → <InlineCode>low</InlineCode>. Each item includes the affected metric, a description of the problem, and a concrete fix instruction. Use this to build "what to fix first" UIs.
+                    </p>
+                  </div>
 
                   <p className="text-sm text-slate-500 mt-3">
                     If the report is still in progress, returns <InlineCode>202</InlineCode> with status information.
@@ -466,13 +657,28 @@ export default function ApiDocs() {
     "plan": "pro",
     "billingPeriod": {
       "start": "2026-03-01T00:00:00Z",
-      "end": "2026-04-01T00:00:00Z"
+      "end": "2026-03-31T23:59:59Z"
     },
     "reports": { "used": 142, "limit": 500, "remaining": 358 },
-    "apiCredits": { "used": 87, "limit": 200, "remaining": 113 },
-    "overage": { "reportsOverage": 0, "apiOverage": 0, "cost": "$0.00" }
+    "apiCredits": { "used": 87, "limit": 200, "remaining": 113 }
   }
 }`} />
+                </Endpoint>
+
+                {/* GET /usage/daily */}
+                <Endpoint method="GET" path="/usage/daily" description="Daily breakdown of API calls and reports for the current month.">
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "days": [
+      { "date": "2026-03-01", "apiCalls": 12, "reports": 5 },
+      { "date": "2026-03-02", "apiCalls": 8, "reports": 3 },
+      { "date": "2026-03-03", "apiCalls": 23, "reports": 11 }
+    ]
+  }
+}`} />
+                  <p className="text-sm text-slate-500 mt-2">
+                    Only days with activity are included. Days with zero usage are omitted.
+                  </p>
                 </Endpoint>
 
                 {/* GET /ping */}
@@ -484,16 +690,16 @@ export default function ApiDocs() {
               </div>
             </Section>
 
-            {/* Webhooks */}
-            <Section id="webhooks" title="Webhooks" icon={Webhook}>
-              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-                <p className="text-slate-600">
-                  Receive notifications when analyses complete instead of polling. Register a webhook URL when submitting an analysis.
-                </p>
-
-                <div>
-                  <p className="text-sm text-slate-600 font-medium mb-2">Payload format:</p>
-                  <CodeBlock language="json" code={`{
+            {/* Webhook Endpoints */}
+            <Section id="webhook-endpoints" title="Webhooks" icon={Webhook}>
+              <div className="space-y-6">
+                <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                  <p className="text-slate-600">
+                    Register webhook URLs to receive notifications when analyses complete — no polling required. Manage webhooks via the CRUD endpoints below, and verify payloads with the signing secret returned at creation.
+                  </p>
+                  <div>
+                    <p className="text-sm text-slate-600 font-medium mb-2">Webhook payload format:</p>
+                    <CodeBlock language="json" code={`{
   "event": "report.completed",
   "reportId": "acae9782-...",
   "url": "https://example.com/page",
@@ -502,20 +708,20 @@ export default function ApiDocs() {
   "reportUrl": "https://genready.ai/api/v1/reports/acae9782-...",
   "timestamp": "2026-03-17T06:01:30Z"
 }`} />
-                </div>
+                  </div>
 
-                <div>
-                  <p className="text-sm text-slate-600 font-medium mb-2">Signature verification:</p>
-                  <p className="text-sm text-slate-500 mb-3">
-                    Every webhook includes an <InlineCode>X-GenReady-Signature</InlineCode> header with an HMAC-SHA256 signature. Verify it to ensure the payload is authentic.
-                  </p>
-                  <Tabs defaultValue="node">
-                    <TabsList>
-                      <TabsTrigger value="node">Node.js</TabsTrigger>
-                      <TabsTrigger value="python">Python</TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="node">
-                      <CodeBlock language="javascript" code={`const crypto = require('crypto');
+                  <div>
+                    <p className="text-sm text-slate-600 font-medium mb-2">Signature verification:</p>
+                    <p className="text-sm text-slate-500 mb-3">
+                      Every webhook includes an <InlineCode>X-GenReady-Signature</InlineCode> header with an HMAC-SHA256 signature. Verify it using the <InlineCode>secret</InlineCode> returned when you created the webhook.
+                    </p>
+                    <Tabs defaultValue="node">
+                      <TabsList>
+                        <TabsTrigger value="node">Node.js</TabsTrigger>
+                        <TabsTrigger value="python">Python</TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="node">
+                        <CodeBlock language="javascript" code={`const crypto = require('crypto');
 
 function verifyWebhook(payload, signature, secret) {
   const expected = crypto
@@ -527,39 +733,169 @@ function verifyWebhook(payload, signature, secret) {
     Buffer.from(signature)
   );
 }`} />
-                    </TabsContent>
-                    <TabsContent value="python">
-                      <CodeBlock language="python" code={`import hmac, hashlib
+                      </TabsContent>
+                      <TabsContent value="python">
+                        <CodeBlock language="python" code={`import hmac, hashlib
 
 def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
     expected = "sha256=" + hmac.new(
         secret.encode(), payload, hashlib.sha256
     ).hexdigest()
     return hmac.compare_digest(expected, signature)`} />
-                    </TabsContent>
-                  </Tabs>
+                      </TabsContent>
+                    </Tabs>
+                  </div>
+
+                  <div className="bg-slate-50 rounded-lg p-4">
+                    <p className="text-sm text-slate-600">
+                      <strong>Retry behavior:</strong> Failed deliveries are retried 3 times with exponential backoff (5s, 30s, 300s). Webhook URLs must be HTTPS.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="bg-slate-50 rounded-lg p-4">
-                  <p className="text-sm text-slate-600">
-                    <strong>Retry behavior:</strong> Failed deliveries are retried 3 times with exponential backoff (5s, 30s, 300s). Webhook URLs must be HTTPS.
+                {/* POST /webhooks */}
+                <Endpoint method="POST" path="/webhooks" description="Create a new webhook. The signing secret is returned only once — store it securely.">
+                  <p className="text-sm text-slate-600 font-medium">Request body:</p>
+                  <CodeBlock language="json" code={`{
+  "url": "https://your-app.com/hooks/genready",
+  "events": ["report.completed"]
+}`} />
+                  <p className="text-sm text-slate-600 font-medium mt-4">Response (201):</p>
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "id": "d290f1ee-6c54-4b01-90e6-d701748f0851",
+    "apiKeyId": "key-id-...",
+    "url": "https://your-app.com/hooks/genready",
+    "secret": "whsec_abc123...",
+    "events": ["report.completed"],
+    "active": true,
+    "createdAt": "2026-03-17T06:00:00Z"
+  }
+}`} />
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mt-3 flex gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <p className="text-sm text-amber-800">
+                      The <InlineCode>secret</InlineCode> is shown only at creation. You'll need it to verify webhook signatures.
+                    </p>
+                  </div>
+                </Endpoint>
+
+                {/* GET /webhooks */}
+                <Endpoint method="GET" path="/webhooks" description="List all your webhooks.">
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "webhooks": [
+      {
+        "id": "d290f1ee-...",
+        "apiKeyId": "key-id-...",
+        "url": "https://your-app.com/hooks/genready",
+        "secret": "whsec_****",
+        "events": ["report.completed"],
+        "active": true,
+        "failCount": 0,
+        "lastDeliveryAt": "2026-03-17T06:01:30Z",
+        "lastDeliveryStatus": 200,
+        "createdAt": "2026-03-17T06:00:00Z",
+        "updatedAt": "2026-03-17T06:00:00Z"
+      }
+    ]
+  }
+}`} />
+                  <p className="text-sm text-slate-500 mt-2">
+                    The <InlineCode>secret</InlineCode> is always masked (<InlineCode>whsec_****</InlineCode>) — it's only shown once at creation.
                   </p>
-                </div>
+                </Endpoint>
+
+                {/* PATCH /webhooks/:id */}
+                <Endpoint method="PATCH" path="/webhooks/:id" description="Update a webhook's URL, events, or active status.">
+                  <p className="text-sm text-slate-600 font-medium">Request body (all fields optional):</p>
+                  <CodeBlock language="json" code={`{
+  "url": "https://your-app.com/hooks/new-endpoint",
+  "events": ["report.completed"],
+  "active": false
+}`} />
+                  <p className="text-sm text-slate-600 font-medium mt-4">Response (200):</p>
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "id": "d290f1ee-...",
+    "apiKeyId": "key-id-...",
+    "url": "https://your-app.com/hooks/new-endpoint",
+    "secret": "whsec_****",
+    "events": ["report.completed"],
+    "active": false,
+    "failCount": 0,
+    "updatedAt": "2026-03-17T07:00:00Z"
+  }
+}`} />
+                </Endpoint>
+
+                {/* DELETE /webhooks/:id */}
+                <Endpoint method="DELETE" path="/webhooks/:id" description="Delete a webhook permanently.">
+                  <CodeBlock language="json" code={`{
+  "data": { "deleted": true }
+}`} />
+                </Endpoint>
+
+                {/* GET /webhooks/:id/deliveries */}
+                <Endpoint method="GET" path="/webhooks/:id/deliveries" description="View delivery history for a webhook (paginated).">
+                  <p className="text-sm text-slate-600 font-medium">Query parameters:</p>
+                  <SimpleTable
+                    headers={["Param", "Default", "Description"]}
+                    rows={[
+                      ["page", "1", "Page number"],
+                      ["limit", "20", "Items per page (max 100)"],
+                    ]}
+                  />
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "deliveries": [
+      {
+        "id": "del-uuid-...",
+        "event": "report.completed",
+        "reportId": "acae9782-...",
+        "statusCode": 200,
+        "responseBody": "OK",
+        "attempt": 1,
+        "durationMs": 142,
+        "deliveredAt": "2026-03-17T06:01:30Z"
+      }
+    ],
+    "pagination": { "page": 1, "limit": 20, "total": 5, "totalPages": 1 }
+  }
+}`} />
+                </Endpoint>
+
+                {/* POST /webhooks/:id/test */}
+                <Endpoint method="POST" path="/webhooks/:id/test" description="Send a test webhook payload to verify your endpoint.">
+                  <CodeBlock language="json" code={`{
+  "data": {
+    "success": true,
+    "statusCode": 200,
+    "durationMs": 87,
+    "responseBody": "OK"
+  }
+}`} />
+                </Endpoint>
               </div>
             </Section>
 
             {/* Rate Limits */}
             <Section id="rate-limits" title="Rate Limits" icon={Gauge}>
               <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+                <p className="text-slate-600">
+                  All API key users share the same rate limit: <strong>60 requests per minute</strong>.
+                </p>
                 <SimpleTable
-                  headers={["Plan", "Requests/min", "Concurrent analyses", "API Credits/month"]}
+                  headers={["Limit", "Value"]}
                   rows={[
-                    ["Free", "10", "1", "5 trial"],
-                    ["Starter ($19.99)", "30", "3", "20"],
-                    ["Pro ($49.99)", "60", "10", "200"],
-                    ["Business ($99.99)", "120", "25", "2,000"],
+                    ["Requests per minute", "60"],
+                    ["Rate limit window", "1 minute (sliding)"],
                   ]}
                 />
+
+                <p className="text-sm text-slate-500">
+                  Higher rate limits for Business and Enterprise plans are planned for the future. API credit quotas vary by plan — check <InlineCode>GET /usage</InlineCode> for your current limits.
+                </p>
 
                 <div>
                   <p className="text-sm text-slate-600 font-medium mb-2">Rate limit headers:</p>
@@ -567,9 +903,9 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                   <SimpleTable
                     headers={["Header", "Description"]}
                     rows={[
-                      ["X-RateLimit-Limit", "Maximum requests per minute"],
-                      ["X-RateLimit-Remaining", "Requests remaining in current window"],
-                      ["X-RateLimit-Reset", "Unix timestamp when the window resets"],
+                      ["RateLimit-Limit", "Maximum requests per minute"],
+                      ["RateLimit-Remaining", "Requests remaining in current window"],
+                      ["RateLimit-Reset", "Seconds until the window resets"],
                     ]}
                   />
                 </div>
@@ -577,7 +913,7 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex gap-3">
                   <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-sm text-amber-800">
-                    When rate limited, you'll receive a <InlineCode>429</InlineCode> response with a <InlineCode>Retry-After</InlineCode> header. Wait the specified duration before retrying.
+                    When rate limited, you'll receive a <InlineCode>429</InlineCode> response. Wait 60 seconds before retrying.
                   </p>
                 </div>
               </div>
@@ -591,8 +927,8 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                   <CodeBlock language="json" code={`{
   "error": {
     "code": "RATE_LIMITED",
-    "message": "Monthly API credit limit reached",
-    "details": { ... }
+    "message": "Too many requests. Please slow down.",
+    "details": { "retryAfterSeconds": 60 }
   },
   "meta": {
     "requestId": "req_abc123",
@@ -609,8 +945,10 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                       ["UNAUTHORIZED", "401", "Missing or invalid API key"],
                       ["INVALID_URL", "400", "URL failed validation (malformed, private IP, etc.)"],
                       ["INVALID_SCOPE", "400", "Scope must be full, content, or crawlability"],
+                      ["INVALID_ID", "400", "Report/webhook ID is not a valid UUID"],
+                      ["VALIDATION_ERROR", "400", "Request body failed validation"],
                       ["CREDITS_EXHAUSTED", "402", "Monthly API credits used up"],
-                      ["NOT_FOUND", "404", "Report not found or belongs to another user"],
+                      ["NOT_FOUND", "404", "Report or webhook not found"],
                       ["RATE_LIMITED", "429", "Too many requests — check rate limit headers"],
                       ["INTERNAL_ERROR", "500", "Something went wrong on our end"],
                     ]}
@@ -637,7 +975,13 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                   </div>
                   <div className="p-5">
                     <TabsContent value="curl">
-                      <CodeBlock code={`# Submit analysis
+                      <CodeBlock code={`# Synchronous analysis (simplest)
+curl -X POST https://genready.ai/api/v1/analyze \\
+  -H "Authorization: Bearer gr_live_xxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url": "https://example.com", "options": {"waitForCompletion": true}}'
+
+# Async analysis
 curl -X POST https://genready.ai/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
@@ -659,34 +1003,25 @@ curl -X POST https://genready.ai/api/v1/analyze \\
                     </TabsContent>
                     <TabsContent value="python">
                       <CodeBlock language="python" code={`import requests
-import time
 
 API_KEY = "gr_live_xxxxx"
 BASE = "https://genready.ai/api/v1"
 headers = {"Authorization": f"Bearer {API_KEY}"}
 
-# Submit analysis
+# Simplest: synchronous analysis
 resp = requests.post(f"{BASE}/analyze",
     headers=headers,
-    json={"url": "https://example.com"})
-report_id = resp.json()["data"]["reportId"]
+    json={
+        "url": "https://example.com",
+        "options": {"waitForCompletion": True}
+    })
+report = resp.json()["data"]
+print(f"AI Readiness Score: {report['scores']['overall']}/100")
 
-# Poll until complete
-while True:
-    status = requests.get(
-        f"{BASE}/reports/{report_id}/status",
-        headers=headers
-    ).json()
-    if status["data"]["status"] in ("completed", "failed"):
-        break
-    time.sleep(3)
-
-# Get full report
-report = requests.get(
-    f"{BASE}/reports/{report_id}",
-    headers=headers
-).json()
-print(f"AI Readiness Score: {report['data']['scores']['overall']}/100")`} />
+# Check fix checklist
+for item in report.get("fixChecklist", []):
+    print(f"[{item['severity']}] {item['metric']}: {item['problem']}")
+    print(f"  Fix: {item['fix']}")`} />
                     </TabsContent>
                     <TabsContent value="javascript">
                       <CodeBlock language="javascript" code={`const API_KEY = 'gr_live_xxxxx';
@@ -706,7 +1041,12 @@ const resp = await fetch(\`\${BASE}/analyze\`, {
   })
 });
 const { data } = await resp.json();
-console.log(\`Score: \${data.scores.overall}/100\`);`} />
+console.log(\`Score: \${data.scores.overall}/100\`);
+
+// Show fix checklist
+data.fixChecklist?.forEach(item => {
+  console.log(\`[\${item.severity}] \${item.metric}: \${item.problem}\`);
+});`} />
                     </TabsContent>
                     <TabsContent value="node">
                       <CodeBlock language="javascript" code={`const API_KEY = 'gr_live_xxxxx';

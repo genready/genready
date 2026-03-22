@@ -12,7 +12,7 @@ import { transformReportForApi, transformReportSummary } from '../utils/apiRespo
 import { storage } from '../storage';
 import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
-import { isOverLimit, getMonthlyUsage, getMonthPeriod } from '../services/usageService';
+import { isApiCreditOverLimit, getFullUsage, getMonthPeriod, resolveEffectivePlan } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import { apiUsageLog } from '@shared/schemas/api';
@@ -151,13 +151,13 @@ router.post(
         return apiError(res, 400, 'INVALID_URL', urlValidation.error || 'Invalid or unsafe URL');
       }
 
-      // Check usage limits
-      const usageLimitCheck = await isOverLimit(
-        req.user!.id,
-        undefined,
+      // Check API credit limits
+      const effectivePlan = resolveEffectivePlan(
+        (req.user as any)?.plan,
         req.user!.role,
         getClientIp(req),
       );
+      const usageLimitCheck = await isApiCreditOverLimit(effectivePlan, req.user!.id);
 
       if (usageLimitCheck.overLimit) {
         return apiError(res, 402, 'CREDITS_EXHAUSTED', 'Monthly API credit limit reached', {
@@ -483,24 +483,29 @@ router.get(
   requireScope('usage:read'),
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
-      const usage = await getMonthlyUsage(req.user!.id);
+      const effectivePlan = resolveEffectivePlan(
+        (req.user as any)?.plan,
+        req.user!.role,
+        getClientIp(req),
+      );
+      const usage = await getFullUsage(effectivePlan, req.user!.id);
       const period = getMonthPeriod();
 
       return apiResponse(res, 200, {
-        plan: 'free',
+        plan: effectivePlan,
         billingPeriod: {
           start: `${period.periodStart}T00:00:00Z`,
           end: `${period.periodEnd}T23:59:59Z`,
         },
         reports: {
-          used: usage.used,
-          limit: usage.limit,
-          remaining: usage.remaining,
+          used: usage.reports.used,
+          limit: usage.reports.limit,
+          remaining: usage.reports.remaining,
         },
         apiCredits: {
-          used: usage.used,
-          limit: usage.limit,
-          remaining: usage.remaining,
+          used: usage.apiCredits.used,
+          limit: usage.apiCredits.limit,
+          remaining: usage.apiCredits.remaining,
         },
       });
     } catch (error) {

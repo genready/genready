@@ -13,6 +13,7 @@ export const users = pgTable("users", {
   name: varchar("name", { length: 255 }).notNull(),
   avatar: text("avatar"),
   role: varchar("role", { length: 20 }).notNull().default("user"), // user, admin
+  plan: varchar("plan", { length: 20 }).notNull().default("free"), // free, starter, pro, business, internal
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`NOW()`)
 });

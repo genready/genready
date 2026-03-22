@@ -12,12 +12,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ChevronRight, Check, X, Sparkles } from "lucide-react";
 import { Link } from "wouter";
 import { setPageSEO } from "@/lib/seo";
+import { PLANS, PUBLIC_PLAN_NAMES } from "@shared/plans";
 
-/* ─── Plan data ─── */
+/* ─── Plan data (sourced from shared config) ─── */
 
 interface Plan {
   name: string;
-  monthlyPrice: number; // 0 = free
+  monthlyPrice: number;
   reports: string;
   apiCredits: string;
   overageReport: string;
@@ -32,66 +33,31 @@ interface Plan {
   ctaLink?: string;
 }
 
-const plans: Plan[] = [
-  {
-    name: "Free",
-    monthlyPrice: 0,
-    reports: "10",
-    apiCredits: "5 trial",
-    overageReport: "Not available",
-    overageApi: "Not available",
-    support: "Community",
-    history: "30 days",
-    exportPdf: false,
-    teamMembers: "1",
-    scheduledMonitoring: "❌",
-    cta: "Get Started",
-    ctaLink: "/auth/register",
-  },
-  {
-    name: "Starter",
-    monthlyPrice: 19.99,
-    reports: "100",
-    apiCredits: "20",
-    overageReport: "$0.05",
-    overageApi: "$0.08",
-    support: "Email",
-    history: "90 days",
-    exportPdf: true,
-    teamMembers: "1",
-    scheduledMonitoring: "❌",
-    cta: "Subscribe",
-  },
-  {
-    name: "Pro",
-    monthlyPrice: 49.99,
-    reports: "500",
-    apiCredits: "200",
-    overageReport: "$0.03",
-    overageApi: "$0.05",
-    support: "Priority email",
-    history: "1 year",
-    exportPdf: true,
-    teamMembers: "3",
-    scheduledMonitoring: "Weekly",
-    popular: true,
-    cta: "Subscribe",
-  },
-  {
-    name: "Business",
-    monthlyPrice: 99.99,
-    reports: "2,000",
-    apiCredits: "2,000",
-    overageReport: "$0.025",
-    overageApi: "$0.03",
-    support: "Priority email",
-    history: "Unlimited",
-    exportPdf: true,
-    teamMembers: "10",
-    scheduledMonitoring: "Daily",
-    cta: "Subscribe",
-  },
-];
+const PLAN_META: Record<string, { popular?: boolean; cta: string; ctaLink?: string }> = {
+  free: { cta: "Get Started", ctaLink: "/auth/register" },
+  starter: { cta: "Subscribe" },
+  pro: { cta: "Subscribe", popular: true },
+  business: { cta: "Subscribe" },
+};
+
+const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
+  const cfg = PLANS[key];
+  const meta = PLAN_META[key] || { cta: "Subscribe" };
+  return {
+    name: cfg.label,
+    monthlyPrice: cfg.monthlyPrice ?? 0,
+    reports: cfg.display.reports,
+    apiCredits: cfg.display.apiCredits,
+    overageReport: cfg.display.overageReport,
+    overageApi: cfg.display.overageApi,
+    support: cfg.display.support,
+    history: cfg.display.history,
+    exportPdf: cfg.display.exportPdf,
+    teamMembers: cfg.display.teamMembers,
+    scheduledMonitoring: cfg.display.scheduledMonitoring,
+    ...meta,
+  };
+});
 
 /* ─── Comparison table data ─── */
 
