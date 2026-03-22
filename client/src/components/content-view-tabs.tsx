@@ -291,11 +291,13 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
   return blocks;
 }
 
-/** Match a markdown block's text to density sentences using fuzzy matching */
+/** Match a markdown block's text to density sentences using fuzzy matching.
+ *  usedIndices tracks which sentences have already been matched to prevent duplicates. */
 function findSentencesForBlock(
   blockText: string,
   sentenceMap: Map<string, SentenceDensityItem>,
   allSentences: SentenceDensityItem[],
+  usedIndices: Set<number>,
 ): SentenceDensityItem[] {
   // Try to split block text into sentences and match each
   const blockSentences = blockText.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 0);
@@ -303,27 +305,58 @@ function findSentencesForBlock(
 
   for (const bs of blockSentences) {
     const normalized = bs.trim();
+    if (normalized.length < 10) continue; // skip tiny fragments
+
     // Direct match
     const direct = sentenceMap.get(normalized);
     if (direct) {
-      matched.push(direct);
-      continue;
+      const idx = allSentences.indexOf(direct);
+      if (idx !== -1 && !usedIndices.has(idx)) {
+        usedIndices.add(idx);
+        matched.push(direct);
+        continue;
+      }
     }
-    // Fuzzy: find sentence that contains or is contained by this text
-    const found = allSentences.find(s =>
-      s.text.includes(normalized) || normalized.includes(s.text) ||
-      // Match by significant overlap (first 40 chars)
-      (normalized.length > 20 && s.text.startsWith(normalized.substring(0, 40)))
-    );
-    if (found) matched.push(found);
+
+    // Fuzzy: find best unused sentence with significant overlap
+    let bestIdx = -1;
+    let bestOverlap = 0;
+    for (let i = 0; i < allSentences.length; i++) {
+      if (usedIndices.has(i)) continue;
+      const s = allSentences[i];
+      // Require meaningful overlap — at least 60% of the shorter text must appear in the longer
+      const shorter = s.text.length < normalized.length ? s.text : normalized;
+      const longer = s.text.length < normalized.length ? normalized : s.text;
+      if (shorter.length < 15) continue;
+      if (longer.includes(shorter)) {
+        const overlap = shorter.length / longer.length;
+        if (overlap > bestOverlap && overlap >= 0.4) {
+          bestOverlap = overlap;
+          bestIdx = i;
+        }
+      }
+    }
+    if (bestIdx !== -1) {
+      usedIndices.add(bestIdx);
+      matched.push(allSentences[bestIdx]);
+    }
   }
 
-  // If no individual sentences matched, try matching the whole block
-  if (matched.length === 0) {
-    const found = allSentences.find(s =>
-      s.text.includes(blockText) || blockText.includes(s.text)
-    );
-    if (found) matched.push(found);
+  // If no individual sentences matched, try matching the whole block (unused only)
+  if (matched.length === 0 && blockText.length >= 20) {
+    for (let i = 0; i < allSentences.length; i++) {
+      if (usedIndices.has(i)) continue;
+      const s = allSentences[i];
+      if (s.text.includes(blockText) || blockText.includes(s.text)) {
+        const shorter = s.text.length < blockText.length ? s.text : blockText;
+        const longer = s.text.length < blockText.length ? blockText : s.text;
+        if (shorter.length / longer.length >= 0.4) {
+          usedIndices.add(i);
+          matched.push(s);
+          break;
+        }
+      }
+    }
   }
 
   return matched;
@@ -464,6 +497,9 @@ function HeatmapPane({
 
     const elements: React.ReactNode[] = [];
 
+    // Track which sentences have been used to prevent duplicates across blocks
+    const usedIndices = new Set<number>();
+
     // Track sentences per heading-section for summaries
     let sectionSentences: SentenceDensityItem[] = [];
     let lastHeadingLevel = 0;
@@ -494,7 +530,7 @@ function HeatmapPane({
       }
 
       // Find matching sentences for this block
-      const matchedSentences = findSentencesForBlock(block.text, sentenceMap, sentences);
+      const matchedSentences = findSentencesForBlock(block.text, sentenceMap, sentences, usedIndices);
       sectionSentences.push(...matchedSentences);
 
       if (block.type === 'list-item') {
