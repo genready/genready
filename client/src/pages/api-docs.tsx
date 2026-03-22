@@ -217,7 +217,7 @@ export default function ApiDocs() {
           <main className="flex-1 min-w-0 space-y-12">
             {/* Quick Start */}
             <Section id="quick-start" title="Quick Start" icon={Zap}>
-              <div className="grid gap-6 sm:grid-cols-3">
+              <div className="grid gap-6 grid-cols-1">
                 <div className="bg-white border border-slate-200 rounded-xl p-5">
                   <div className="flex items-center gap-2 mb-3">
                     <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>

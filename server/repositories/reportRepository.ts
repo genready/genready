@@ -68,14 +68,14 @@ export class ReportRepository {
   ): Promise<
     | Pick<
         AnalysisReport,
-        'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'
+        'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt' | 'screenshotUrl'
       >
     | undefined
   > {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
         const result = await client.query(
-          'SELECT id, status, error_message, final_scores, url, current_stage, created_at, updated_at FROM analysis_reports WHERE id = $1',
+          'SELECT id, status, error_message, final_scores, url, current_stage, created_at, updated_at, screenshot_url FROM analysis_reports WHERE id = $1',
           [id],
         );
         return result.rows[0] ? convertRowToCamelCase(result.rows[0]) : undefined;
@@ -92,6 +92,7 @@ export class ReportRepository {
         currentStage: analysisReports.currentStage,
         createdAt: analysisReports.createdAt,
         updatedAt: analysisReports.updatedAt,
+        screenshotUrl: analysisReports.screenshotUrl,
       })
       .from(analysisReports)
       .where(eq(analysisReports.id, id));

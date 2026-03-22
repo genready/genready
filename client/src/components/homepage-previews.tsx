@@ -5,23 +5,17 @@ const isPrerenderedPage =
   typeof document !== "undefined" &&
   !!document.querySelector('meta[name="x-prerendered"]');
 import { CircularProgress } from "@/components/ui/circular-progress";
-import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/status-badge";
 import { 
-  Shield, 
   FileText, 
   Map as MapIcon, 
-  Code2, 
   CheckCircle, 
   AlertTriangle,
   Eye,
   Brain,
   Zap,
   Search,
-  Gauge,
-  Globe
 } from "lucide-react";
 
 const DEMO_VALUES = {
@@ -157,6 +151,19 @@ export function AIReadinessPreview() {
 }
 
 export function ContentAnalysisPreview() {
+  const contentMetrics = [
+    { status: 'pass' as const, name: 'Facts & Details', rawValue: '22%' },
+    { status: 'pass' as const, name: 'Unnecessary Words', rawValue: '18%' },
+    { status: 'pass' as const, name: 'Heading Structure', rawValue: '9.0/10' },
+    { status: 'average' as const, name: 'Topic Focus', rawValue: '7.4/10' },
+    { status: 'average' as const, name: 'Links to Sources', rawValue: '4 links' },
+  ];
+
+  const statusConfig = {
+    pass: { className: 'bg-emerald-100 text-emerald-700', label: 'Pass', icon: CheckCircle },
+    average: { className: 'bg-amber-100 text-amber-700', label: 'Warn', icon: AlertTriangle },
+  };
+
   return (
     <motion.div 
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
@@ -179,47 +186,25 @@ export function ContentAnalysisPreview() {
               <h4 className="text-sm font-semibold text-slate-900">Content Analysis</h4>
             </div>
             
-            <div className="space-y-3">
-              <div className="p-3 bg-slate-50 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Facts & Details</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.factsDetails.toFixed(1)}/10</span>
-                </div>
-                <Progress value={DEMO_VALUES.contentMetrics.factsDetails * 10} className="h-1.5" />
-              </div>
-              
-              <div className="p-3 bg-slate-50 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Unnecessary Words</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.unnecessaryWords.toFixed(1)}/10 <span className="text-[10px] text-emerald-600 font-normal">(low = good)</span></span>
-                </div>
-                <Progress value={DEMO_VALUES.contentMetrics.unnecessaryWords * 10} className="h-1.5" />
-              </div>
-              
-              <div className="p-3 bg-slate-50 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Heading Structure</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.headingStructure.toFixed(1)}/10</span>
-                </div>
-                <Progress value={DEMO_VALUES.contentMetrics.headingStructure * 10} className="h-1.5" />
-              </div>
-              
-              <div className="p-3 bg-slate-50 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Topic Focus</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.topicFocus.toFixed(1)}/10</span>
-                </div>
-                <Progress value={DEMO_VALUES.contentMetrics.topicFocus * 10} className="h-1.5" />
-              </div>
-              
-              <div className="p-3 bg-slate-50 rounded-lg">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-slate-700">Links to Sources</span>
-                  <span className="text-xs font-semibold text-slate-900">{DEMO_VALUES.contentMetrics.linksToSources.toFixed(1)}/10</span>
-                </div>
-                <Progress value={DEMO_VALUES.contentMetrics.linksToSources * 10} className="h-1.5" />
-              </div>
+            <div className="divide-y divide-slate-100">
+              {contentMetrics.map((metric) => {
+                const config = statusConfig[metric.status];
+                return (
+                  <div key={metric.name} className="flex items-center gap-2 py-2.5 px-1">
+                    <div className="flex-shrink-0" style={{ minWidth: '56px' }}>
+                      <Badge variant="secondary" className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}>
+                        <config.icon className="w-2.5 h-2.5" strokeWidth={2.5} />
+                        {config.label}
+                      </Badge>
+                    </div>
+                    <span className="flex-1 text-xs text-slate-800 truncate">
+                      {metric.name}<span className="text-slate-400 mx-1">–</span><span className="text-slate-800">{metric.rawValue}</span>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
+            <p className="text-[14px] text-slate-500 text-center mt-3">and 8 more content checks</p>
           </div>
         </div>
         <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center order-1 md:order-2">
@@ -267,25 +252,18 @@ export function ContentAnalysisPreview() {
 }
 
 export function CrawlabilityPreview() {
-  const getStatusIcon = (status: 'Pass' | 'Warn' | 'Fail') => {
-    switch (status) {
-      case 'Pass':
-        return <CheckCircle className="w-4 h-4 text-emerald-600" />;
-      case 'Warn':
-        return <AlertTriangle className="w-4 h-4 text-amber-600" />;
-      case 'Fail':
-        return <div className="w-4 h-4 rounded-full bg-red-500 flex items-center justify-center"><span className="text-white text-[10px] font-bold">!</span></div>;
-    }
-  };
-
-  const crawlChecks = [
-    { key: 'aiContentVisibility', label: 'AI Content Visibility', icon: Eye, ...DEMO_VALUES.crawlability.aiContentVisibility },
-    { key: 'aiAccessRules', label: 'AI Access Rules', icon: FileText, ...DEMO_VALUES.crawlability.aiAccessRules },
-    { key: 'loadingSpeed', label: 'Loading Speed', icon: Gauge, ...DEMO_VALUES.crawlability.loadingSpeed },
-    { key: 'httpsSecurity', label: 'HTTPS Security', icon: Shield, ...DEMO_VALUES.crawlability.httpsSecurity },
-    { key: 'siteMap', label: 'Site Map', icon: MapIcon, ...DEMO_VALUES.crawlability.siteMap },
-    { key: 'firewall', label: 'Firewall', icon: Globe, ...DEMO_VALUES.crawlability.firewall },
+  const crawlMetrics = [
+    { status: 'pass' as const, name: 'AI Content Visibility', rawValue: '96%' },
+    { status: 'pass' as const, name: 'AI Access Rules', rawValue: 'All allowed' },
+    { status: 'pass' as const, name: 'Loading Speed', rawValue: '320ms' },
+    { status: 'pass' as const, name: 'HTTPS Security', rawValue: 'Enabled' },
+    { status: 'average' as const, name: 'Page Size', rawValue: '142 KB' },
   ];
+
+  const statusConfig = {
+    pass: { className: 'bg-emerald-100 text-emerald-700', label: 'Pass', icon: CheckCircle },
+    average: { className: 'bg-amber-100 text-amber-700', label: 'Warn', icon: AlertTriangle },
+  };
 
   return (
     <motion.div 
@@ -309,21 +287,25 @@ export function CrawlabilityPreview() {
               <h4 className="text-sm font-semibold text-slate-900">Crawlability Analysis</h4>
             </div>
             
-            <div className="space-y-2.5">
-              {crawlChecks.map((check) => (
-                <div key={check.key} className="flex items-start gap-2.5 p-2.5 border border-slate-200 rounded-lg">
-                  {getStatusIcon(check.status)}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <check.icon className="w-3 h-3 text-slate-500" />
-                      <span className="text-xs font-medium text-slate-900">{check.label}</span>
-                      <StatusBadge status={check.status} />
+            <div className="divide-y divide-slate-100">
+              {crawlMetrics.map((metric) => {
+                const config = statusConfig[metric.status];
+                return (
+                  <div key={metric.name} className="flex items-center gap-2 py-2.5 px-1">
+                    <div className="flex-shrink-0" style={{ minWidth: '56px' }}>
+                      <Badge variant="secondary" className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}>
+                        <config.icon className="w-2.5 h-2.5" strokeWidth={2.5} />
+                        {config.label}
+                      </Badge>
                     </div>
-                    <p className="text-[10px] text-slate-600">{check.message}</p>
+                    <span className="flex-1 text-xs text-slate-800 truncate">
+                      {metric.name}<span className="text-slate-400 mx-1">–</span><span className="text-slate-800">{metric.rawValue}</span>
+                    </span>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
+            <p className="text-[14px] text-slate-500 text-center mt-3">and 5 more crawlability checks</p>
           </div>
         </div>
         <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center order-1 md:order-2">

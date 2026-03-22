@@ -7,6 +7,7 @@ import { aiService } from "../services/ai";
 import { authenticateToken, optionalAuthenticateToken, requireAdmin, type AuthenticatedRequest } from "../auth";
 import { z } from "zod";
 import { validateURL, logSuspiciousURL } from "../utils/urlSecurity";
+import { onScreenshotReady } from "../events/reportEvents";
 import rateLimit from 'express-rate-limit';
 import { isOverLimit, getMonthlyUsage, getMonthPeriod, isWhitelistedIp } from "../services/usageService";
 import { getBrowser } from "../services/browserRenderer";
@@ -648,6 +649,55 @@ router.post("/api/analyze/semantic", authenticateToken as any, async (req, res) 
       message: "Failed to perform semantic analysis"
     });
   }
+});
+
+// SSE endpoint for real-time screenshot URL push
+router.get("/api/report/:jobId/events", optionalAuthenticateToken as any, async (req, res) => {
+  const jobId = req.params.jobId;
+
+  // Check if report exists and whether screenshot is already available
+  const report = await storage.getAnalysisReport(jobId);
+  if (!report) {
+    res.status(404).json({ message: "Report not found" });
+    return;
+  }
+
+  // If screenshot already available, send it immediately and close
+  if (report.screenshotUrl) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.write(`data: ${JSON.stringify({ type: 'screenshot', screenshotUrl: report.screenshotUrl })}\n\n`);
+    res.end();
+    return;
+  }
+
+  // Set up SSE
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  // Send keepalive comment immediately
+  res.write(': connected\n\n');
+
+  // Listen for screenshot event
+  const cleanup = onScreenshotReady(jobId, (screenshotUrl) => {
+    res.write(`data: ${JSON.stringify({ type: 'screenshot', screenshotUrl })}\n\n`);
+    res.end();
+  });
+
+  // Timeout after 60s — screenshot should be done by then
+  const timeout = setTimeout(() => {
+    cleanup();
+    res.end();
+  }, 60000);
+
+  // Clean up on client disconnect
+  req.on('close', () => {
+    cleanup();
+    clearTimeout(timeout);
+  });
 });
 
 export default router;

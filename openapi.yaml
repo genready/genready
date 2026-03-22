@@ -83,7 +83,7 @@ components:
           example: entity_ratio
         name:
           type: string
-          example: Entity-to-Token Ratio
+          example: Facts & Details
         score:
           type: number
         verdict:

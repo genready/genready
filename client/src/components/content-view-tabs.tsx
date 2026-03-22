@@ -2,7 +2,7 @@ import { useState } from "react";
 import DOMPurify from "dompurify";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Copy, Check, Zap, Search } from "lucide-react";
+import { Copy, Check, Zap, Search, BarChart3 } from "lucide-react";
 
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
@@ -11,10 +11,22 @@ interface ContentViewTabsProps {
   serverWordCount?: number;
   staticWordCount?: number;
   hasJsGap?: boolean;
+  sentenceDensityData?: { text: string; density: number; class: 'high' | 'medium' | 'low' }[];
+  sentenceRedundancyPairs?: { sentenceA: string; sentenceB: string; similarity: number }[];
 }
 
 function formatMarkdownToHtml(markdown: string): string {
+  // Normalize list markers: collapse extra whitespace after - * or digit. to single space
   let html = markdown
+    .replace(/^([-*])\s+/gm, '$1 ')
+    .replace(/^(\d+\.)\s+/gm, '$1 ');
+
+  // Collapse blank lines between consecutive list items so they group into one list
+  html = html
+    .replace(/^([-*] .+)\n\n(?=[-*] )/gm, '$1\n')
+    .replace(/^(\d+\. .+)\n\n(?=\d+\. )/gm, '$1\n');
+
+  html = html
     .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
     .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
     .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
@@ -48,8 +60,17 @@ function formatMarkdownToHtml(markdown: string): string {
     return `<ol class="list-decimal pl-4 my-1">\n${items}\n</ol>`;
   });
 
+  // Convert paragraph breaks and newlines, but skip newlines inside list/ol tags
   html = html
     .replace(/\n\n/g, "</p><p class='mb-3'>")
+    .replace(/(<\/li>)\n/g, "$1")
+    .replace(/\n(<li[\s>])/g, "$1")
+    .replace(/(<ul[^>]*>)\n/g, "$1")
+    .replace(/\n(<\/ul>)/g, "$1")
+    .replace(/(<ol[^>]*>)\n/g, "$1")
+    .replace(/\n(<\/ol>)/g, "$1")
+    .replace(/(<\/ul>)\n/g, "$1")
+    .replace(/(<\/ol>)\n/g, "$1")
     .replace(/\n/g, "<br>");
 
   return html;
@@ -124,26 +145,96 @@ function MarkdownPane({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      <div className="flex justify-end gap-2 mt-4">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleCopy}
-          data-testid={`button-copy-${paneId}`}
-        >
-          {copied ? (
-            <>
-              <Check className="w-4 h-4 mr-1" />
-              Copied
-            </>
-          ) : (
-            <>
-              <Copy className="w-4 h-4 mr-1" />
-              Copy
-            </>
-          )}
-        </Button>
+/** Renders the signal heatmap view */
+function HeatmapPane({
+  sentences,
+  redundancyPairs,
+}: {
+  sentences: { text: string; density: number; class: 'high' | 'medium' | 'low' }[];
+  redundancyPairs?: { sentenceA: string; sentenceB: string; similarity: number }[];
+}) {
+  const total = sentences.length;
+  const highCount = sentences.filter(s => s.class === 'high').length;
+  const mediumCount = sentences.filter(s => s.class === 'medium').length;
+  const lowCount = sentences.filter(s => s.class === 'low').length;
+  const highPct = total > 0 ? Math.round((highCount / total) * 100) : 0;
+  const mediumPct = total > 0 ? Math.round((mediumCount / total) * 100) : 0;
+  const lowPct = total > 0 ? Math.round((lowCount / total) * 100) : 0;
+
+  // Build a set of sentence texts that appear in redundancy pairs
+  const redundantTexts = new Set<string>();
+  if (redundancyPairs) {
+    for (const pair of redundancyPairs) {
+      if (pair.similarity > 0.85) {
+        redundantTexts.add(pair.sentenceA);
+        redundantTexts.add(pair.sentenceB);
+      }
+    }
+  }
+
+  const classStyles = {
+    high: 'bg-emerald-100 border-l-2 border-emerald-500',
+    medium: 'bg-amber-50 border-l-2 border-amber-400',
+    low: 'bg-red-50 border-l-2 border-red-400',
+  };
+
+  return (
+    <div>
+      {/* Legend */}
+      <div className="flex flex-wrap items-center gap-4 mb-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
+        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Legend:</span>
+        <div className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-sm bg-emerald-200 border border-emerald-500" />
+          <span className="text-xs text-slate-600">High signal (≥0.25)</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-sm bg-amber-100 border border-amber-400" />
+          <span className="text-xs text-slate-600">Medium (0.10–0.25)</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-sm bg-red-100 border border-red-400" />
+          <span className="text-xs text-slate-600">Low signal (&lt;0.10)</span>
+        </div>
+        {redundantTexts.size > 0 && (
+          <div className="flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded-sm border-2 border-dashed border-orange-400 bg-orange-50" />
+            <span className="text-xs text-slate-600">🔁 Repetitive</span>
+          </div>
+        )}
+      </div>
+
+      {/* Summary stats */}
+      <div className="flex flex-wrap gap-3 mb-4 text-sm">
+        <span className="text-emerald-700 font-medium">{highPct}% high signal</span>
+        <span className="text-slate-300">·</span>
+        <span className="text-amber-700 font-medium">{mediumPct}% medium</span>
+        <span className="text-slate-300">·</span>
+        <span className="text-red-600 font-medium">{lowPct}% low signal</span>
+      </div>
+
+      {/* Sentences */}
+      <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4 space-y-1">
+        {sentences.map((sent, i) => {
+          const isRedundant = redundantTexts.has(sent.text);
+          return (
+            <div
+              key={i}
+              className={`px-3 py-1.5 rounded text-sm text-slate-800 leading-relaxed ${classStyles[sent.class]} ${isRedundant ? 'border-2 border-dashed !border-orange-400' : ''} group relative`}
+            >
+              {isRedundant && (
+                <span className="inline-block text-[10px] bg-orange-100 text-orange-700 font-medium rounded px-1.5 py-0.5 mr-1.5 align-middle">🔁 Repetitive</span>
+              )}
+              {sent.text}
+              <span className="invisible group-hover:visible absolute -top-7 left-2 z-10 px-2 py-1 text-xs bg-slate-800 text-white rounded shadow-lg whitespace-nowrap">
+                Density: {sent.density.toFixed(3)}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -156,15 +247,53 @@ export function ContentViewTabs({
   serverWordCount,
   staticWordCount,
   hasJsGap,
+  sentenceDensityData,
+  sentenceRedundancyPairs,
 }: ContentViewTabsProps) {
   const [crawlerView, setCrawlerView] = useState<string>("fast");
 
   // Determine if we have two distinct views
   const hasStaticMarkdown = !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
   const showDualView = hasJsGap && hasStaticMarkdown;
+  const hasHeatmap = sentenceDensityData && sentenceDensityData.length > 0;
 
   // Single view — no JS gap or same content for both
   if (!showDualView) {
+    // Even in single view, show tabs if heatmap data is available
+    if (hasHeatmap) {
+      return (
+        <Tabs defaultValue="content" className="w-full">
+          <TabsList className="mb-6 bg-slate-100 p-1 h-auto">
+            <TabsTrigger
+              value="content"
+              className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-blue-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
+            >
+              <Search className="h-4 w-4" />
+              <span className="text-sm">Content View</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="heatmap"
+              className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-emerald-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
+            >
+              <BarChart3 className="h-4 w-4" />
+              <span className="text-sm">Signal Heatmap</span>
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="content" className="mt-0">
+            <MarkdownPane
+              markdown={readabilityMarkdown}
+              cleanedHtml={cleanedHtml}
+              wordCount={serverWordCount}
+              paneId="single"
+            />
+          </TabsContent>
+          <TabsContent value="heatmap" className="mt-0">
+            <HeatmapPane sentences={sentenceDensityData} redundancyPairs={sentenceRedundancyPairs} />
+          </TabsContent>
+        </Tabs>
+      );
+    }
+
     return (
       <div>
         <MarkdownPane
@@ -177,7 +306,7 @@ export function ContentViewTabs({
     );
   }
 
-  // Dual view — Fast Crawler vs Deep Crawler tabs
+  // Dual view — Fast Crawler vs Deep Crawler tabs (+ heatmap)
   const staticWc = staticWordCount ?? countWords(readabilityStaticMarkdown!);
   const renderedWc = serverWordCount ?? countWords(readabilityMarkdown);
 
@@ -206,6 +335,18 @@ export function ContentViewTabs({
             <div className="text-xs font-normal opacity-75">Googlebot</div>
           </div>
         </TabsTrigger>
+        {hasHeatmap && (
+          <TabsTrigger
+            value="heatmap"
+            className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-emerald-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
+          >
+            <BarChart3 className="h-4 w-4" />
+            <div className="text-left">
+              <div className="text-sm">Signal Heatmap</div>
+              <div className="text-xs font-normal opacity-75">Sentence density</div>
+            </div>
+          </TabsTrigger>
+        )}
       </TabsList>
 
       <TabsContent value="fast" className="mt-0">
@@ -232,6 +373,12 @@ export function ContentViewTabs({
           paneId="deep"
         />
       </TabsContent>
+
+      {hasHeatmap && (
+        <TabsContent value="heatmap" className="mt-0">
+          <HeatmapPane sentences={sentenceDensityData} redundancyPairs={sentenceRedundancyPairs} />
+        </TabsContent>
+      )}
     </Tabs>
   );
 }

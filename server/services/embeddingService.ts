@@ -1,9 +1,11 @@
 /**
- * Embedding Service — Vector Consensus metric via OpenRouter embeddings
+ * Embedding Service — Vector embeddings via OpenRouter
  *
- * Measures semantic alignment between page title and body content.
- * Uses cosine similarity between title embedding and top-3 chunk embeddings.
- * Supports multiple embedding providers with automatic fallback.
+ * Provides:
+ * 1. Vector Consensus — semantic alignment between page title and body content
+ * 2. Sentence Redundancy — detects repetitive adjacent sentences
+ *
+ * Uses cosine similarity on embeddings from multiple providers with automatic fallback.
  */
 
 const EMBEDDING_MODELS = [
@@ -17,6 +19,15 @@ export interface VectorConsensusResult {
   score: number;           // 0-10
   chunkCount: number;
   topSimilarities: number[]; // top 3 raw cosine scores
+  error?: string;
+}
+
+export interface SentenceRedundancyResult {
+  redundantPct: number;        // % of sentences that are >85% similar to a neighbor
+  totalSentences: number;
+  redundantCount: number;
+  avgSimilarity: number;       // average adjacent similarity
+  pairs: { sentenceA: string; sentenceB: string; similarity: number }[];  // top 5 most redundant pairs
   error?: string;
 }
 
@@ -93,6 +104,90 @@ function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 /**
+ * Shared embedding fetch logic with provider fallback.
+ * 15s overall deadline, 5s per provider, tries each model in EMBEDDING_MODELS order.
+ * Returns array of embedding vectors or null on total failure.
+ */
+async function fetchEmbeddings(inputs: string[]): Promise<{ embeddings: number[][] | null; error: string }> {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return { embeddings: null, error: 'OPENROUTER_API_KEY not configured' };
+  }
+
+  const overallController = new AbortController();
+  const overallTimeout = setTimeout(() => overallController.abort(), 15000);
+
+  let embeddings: number[][] | null = null;
+  let lastError = '';
+
+  try {
+    for (const model of EMBEDDING_MODELS) {
+      if (overallController.signal.aborted) break;
+
+      try {
+        const perProviderController = new AbortController();
+        const perProviderTimeout = setTimeout(() => perProviderController.abort(), 5000);
+
+        // Abort per-provider if overall deadline fires
+        const onOverallAbort = () => perProviderController.abort();
+        overallController.signal.addEventListener('abort', onOverallAbort, { once: true });
+
+        let response: Response;
+        try {
+          response = await fetch('https://openrouter.ai/api/v1/embeddings', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'https://genready.ai',
+              'X-Title': 'GenReady',
+            },
+            body: JSON.stringify({ model, input: inputs }),
+            signal: perProviderController.signal,
+          });
+        } finally {
+          clearTimeout(perProviderTimeout);
+          overallController.signal.removeEventListener('abort', onOverallAbort);
+        }
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          lastError = `${model}: ${response.status} ${errText.slice(0, 100)}`;
+          console.warn(`[embedding] ${lastError} — trying next provider`);
+          continue;
+        }
+
+        const data = await response.json();
+        embeddings = data.data?.map((item: any) => item.embedding);
+
+        if (!embeddings || embeddings.length < 2) {
+          lastError = `${model}: insufficient embeddings returned`;
+          console.warn(`[embedding] ${lastError} — trying next provider`);
+          embeddings = null;
+          continue;
+        }
+
+        console.log(`[embedding] Provider ${model} succeeded`);
+        break;
+      } catch (err: any) {
+        lastError = `${model}: ${err?.message || 'unknown error'}`;
+        console.warn(`[embedding] ${lastError} — trying next provider`);
+        continue;
+      }
+    }
+  } finally {
+    clearTimeout(overallTimeout);
+  }
+
+  if (!embeddings) {
+    console.warn(`[embedding] All providers failed. Last error: ${lastError}`);
+    return { embeddings: null, error: `All embedding providers failed: ${lastError}` };
+  }
+
+  return { embeddings, error: '' };
+}
+
+/**
  * Calculate vector consensus score between page title and body text.
  * Embeds title + all chunks in ONE API call, then scores via cosine similarity.
  */
@@ -101,11 +196,6 @@ export async function calculateVectorConsensus(
   bodyText: string,
 ): Promise<VectorConsensusResult> {
   try {
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-      return { score: 5, chunkCount: 0, topSimilarities: [], error: 'OPENROUTER_API_KEY not configured' };
-    }
-
     const chunks = chunkText(bodyText);
     if (chunks.length === 0) {
       return { score: 5, chunkCount: 0, topSimilarities: [], error: 'No chunks extracted from body text' };
@@ -114,75 +204,9 @@ export async function calculateVectorConsensus(
     // Batch: title first, then all chunks
     const inputs = [title, ...chunks];
 
-    // Overall 15s deadline across all provider attempts
-    const overallController = new AbortController();
-    const overallTimeout = setTimeout(() => overallController.abort(), 15000);
-
-    let embeddings: number[][] | null = null;
-    let lastError = '';
-
-    try {
-      for (const model of EMBEDDING_MODELS) {
-        if (overallController.signal.aborted) break;
-
-        try {
-          const perProviderController = new AbortController();
-          const perProviderTimeout = setTimeout(() => perProviderController.abort(), 5000);
-
-          // Abort per-provider if overall deadline fires
-          const onOverallAbort = () => perProviderController.abort();
-          overallController.signal.addEventListener('abort', onOverallAbort, { once: true });
-
-          let response: Response;
-          try {
-            response = await fetch('https://openrouter.ai/api/v1/embeddings', {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-                'HTTP-Referer': 'https://genready.ai',
-                'X-Title': 'GenReady',
-              },
-              body: JSON.stringify({ model, input: inputs }),
-              signal: perProviderController.signal,
-            });
-          } finally {
-            clearTimeout(perProviderTimeout);
-            overallController.signal.removeEventListener('abort', onOverallAbort);
-          }
-
-          if (!response.ok) {
-            const errText = await response.text().catch(() => '');
-            lastError = `${model}: ${response.status} ${errText.slice(0, 100)}`;
-            console.warn(`[embedding] ${lastError} — trying next provider`);
-            continue;
-          }
-
-          const data = await response.json();
-          embeddings = data.data?.map((item: any) => item.embedding);
-
-          if (!embeddings || embeddings.length < 2) {
-            lastError = `${model}: insufficient embeddings returned`;
-            console.warn(`[embedding] ${lastError} — trying next provider`);
-            embeddings = null;
-            continue;
-          }
-
-          console.log(`[embedding] Provider ${model} succeeded`);
-          break;
-        } catch (err: any) {
-          lastError = `${model}: ${err?.message || 'unknown error'}`;
-          console.warn(`[embedding] ${lastError} — trying next provider`);
-          continue;
-        }
-      }
-    } finally {
-      clearTimeout(overallTimeout);
-    }
-
+    const { embeddings, error } = await fetchEmbeddings(inputs);
     if (!embeddings) {
-      console.warn(`[embedding] All providers failed. Last error: ${lastError}`);
-      return { score: 5, chunkCount: chunks.length, topSimilarities: [], error: `All embedding providers failed: ${lastError}` };
+      return { score: 5, chunkCount: chunks.length, topSimilarities: [], error };
     }
 
     const titleVector = embeddings[0];
@@ -214,5 +238,84 @@ export async function calculateVectorConsensus(
       topSimilarities: [],
       error: err?.message || 'Unknown error in calculateVectorConsensus',
     };
+  }
+}
+
+/**
+ * Detect redundant/repetitive sentences by computing cosine similarity
+ * between adjacent sentences using vector embeddings.
+ * Sentences with >85% similarity to their neighbor are considered redundant.
+ */
+export async function calculateSentenceRedundancy(
+  sentences: string[],
+): Promise<SentenceRedundancyResult> {
+  const neutral = (error: string): SentenceRedundancyResult => ({
+    redundantPct: 0,
+    totalSentences: sentences.length,
+    redundantCount: 0,
+    avgSimilarity: 0,
+    pairs: [],
+    error,
+  });
+
+  try {
+    // Filter out very short sentences (< 5 words)
+    const meaningful = sentences.filter(s => s.trim().split(/\s+/).length >= 5);
+    if (meaningful.length < 2) {
+      return neutral('Not enough meaningful sentences for redundancy analysis');
+    }
+
+    // Cap at 50 sentences to control API costs
+    const capped = meaningful.slice(0, 50);
+
+    const { embeddings, error } = await fetchEmbeddings(capped);
+    if (!embeddings) {
+      return neutral(error);
+    }
+
+    // Compute cosine similarity between each pair of adjacent sentences
+    const adjacentSimilarities: { sentenceA: string; sentenceB: string; similarity: number; index: number }[] = [];
+    for (let i = 0; i < embeddings.length - 1; i++) {
+      const sim = cosineSimilarity(embeddings[i], embeddings[i + 1]);
+      adjacentSimilarities.push({
+        sentenceA: capped[i],
+        sentenceB: capped[i + 1],
+        similarity: sim,
+        index: i,
+      });
+    }
+
+    // Count redundant pairs (similarity > 0.85)
+    const redundantPairs = adjacentSimilarities.filter(p => p.similarity > 0.85);
+    // Count unique sentences involved in redundancy
+    const redundantSentenceIndices = new Set<number>();
+    for (const p of redundantPairs) {
+      redundantSentenceIndices.add(p.index);
+      redundantSentenceIndices.add(p.index + 1);
+    }
+
+    const redundantCount = redundantSentenceIndices.size;
+    const redundantPct = capped.length > 0 ? (redundantCount / capped.length) * 100 : 0;
+
+    // Average adjacent similarity
+    const avgSimilarity = adjacentSimilarities.length > 0
+      ? adjacentSimilarities.reduce((sum, p) => sum + p.similarity, 0) / adjacentSimilarities.length
+      : 0;
+
+    // Top 5 most redundant pairs sorted by similarity desc
+    const topPairs = [...adjacentSimilarities]
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, 5)
+      .map(({ sentenceA, sentenceB, similarity }) => ({ sentenceA, sentenceB, similarity }));
+
+    return {
+      redundantPct: Math.round(redundantPct * 10) / 10,
+      totalSentences: capped.length,
+      redundantCount,
+      avgSimilarity: Math.round(avgSimilarity * 1000) / 1000,
+      pairs: topPairs,
+    };
+  } catch (err: any) {
+    return neutral(err?.message || 'Unknown error in calculateSentenceRedundancy');
   }
 }

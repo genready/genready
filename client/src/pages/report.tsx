@@ -79,6 +79,39 @@ export default function Report() {
 
   // Full report — only fetched once status is terminal (complete/failed)
   const isTerminal = statusData?.status === "complete" || statusData?.status === "failed";
+
+  // Screenshot SSE — when report is complete but screenshot hasn't arrived yet
+  const [sseScreenshotUrl, setSseScreenshotUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Only connect if report is complete and screenshot is missing
+    if (!isTerminal || statusData?.status !== 'complete' || statusData?.screenshotUrl || sseScreenshotUrl) {
+      return;
+    }
+
+    const eventSource = new EventSource(`/api/report/${jobId}/events`);
+
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'screenshot' && data.screenshotUrl) {
+          setSseScreenshotUrl(data.screenshotUrl);
+          eventSource.close();
+        }
+      } catch {}
+    };
+
+    eventSource.onerror = () => {
+      eventSource.close();
+    };
+
+    return () => {
+      eventSource.close();
+    };
+  }, [isTerminal, statusData?.status, statusData?.screenshotUrl, sseScreenshotUrl, jobId]);
+
+  // Resolved screenshot URL: from SSE, status data, or full report
+  const resolvedScreenshotUrl = sseScreenshotUrl || statusData?.screenshotUrl || null;
   const {
     data: report,
     isLoading,
@@ -657,10 +690,10 @@ export default function Report() {
                       className="border border-slate-100 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
                       style={{ height: `${SCREENSHOT_HEIGHT}px` }}
                     >
-                      {report.screenshotUrl ? (
+                      {(report.screenshotUrl || resolvedScreenshotUrl) ? (
                         <div className="h-full flex items-center justify-center p-5">
                           <img
-                            src={report.screenshotUrl || ''}
+                            src={report.screenshotUrl || resolvedScreenshotUrl || ''}
                             alt={`Screenshot of ${report.url}`}
                             className="max-w-full max-h-full object-contain rounded-xl border border-slate-200 shadow-lg"
                             data-testid="img-screenshot"
@@ -776,6 +809,8 @@ export default function Report() {
                       serverWordCount={(report.deterministicData as any)?.helpful_content_signals?.word_count}
                       staticWordCount={(report.deterministicData as any)?.jsVisibilityGap?.staticWordCount}
                       hasJsGap={((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ?? 0) >= 10}
+                      sentenceDensityData={(report.deterministicData as any)?.density_signals?.sentenceDensity?.sentences}
+                      sentenceRedundancyPairs={(report.deterministicData as any)?.sentence_redundancy?.pairs}
                     />
                   ) : (
                     <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">

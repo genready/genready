@@ -7,7 +7,7 @@
  * Usage:
  *   <HelpPanelProvider reportData={reportData}>
  *     const { openHelp } = useHelpPanel();
- *     <button onClick={() => openHelp('Entity-to-Token Ratio')}>Learn more</button>
+ *     <button onClick={() => openHelp('Facts & Details')}>Learn more</button>
  *   </HelpPanelProvider>
  */
 

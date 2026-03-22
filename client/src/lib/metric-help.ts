@@ -40,8 +40,8 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     description: 'Ratio of named entities (people, places, brands, numbers) to total words',
     details: 'This metric counts how many named entities (people, places, brands, organizations, numbers, dates) appear relative to your total word count. A higher ratio means your content is rich in specific, citable information rather than vague statements. AI systems extract entities to build knowledge graphs and prefer content dense with identifiable facts. To improve, mention specific people, companies, locations, statistics, and dates throughout your content instead of using generic terms like "experts say" or "studies show."',
   },
-  'Unnecessary Words': {
-    title: 'Unnecessary Words',
+  'Filler Words': {
+    title: 'Filler Words',
     description: 'Percentage of filler words (stopwords, adjectives, adverbs) — lower is better',
     details: 'This metric measures the percentage of your content made up of filler words — excessive stopwords, vague adjectives, and unnecessary adverbs that dilute your key messages. A lower percentage means leaner, more focused content that AI can extract meaningful information from more efficiently. High bloat makes it harder for AI to identify your key claims. To improve, cut unnecessary qualifiers ("very," "really," "extremely"), replace vague descriptions with specific data, and trim sentences to their essential meaning.',
   },
@@ -79,12 +79,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     description: 'Completeness of meta description, Open Graph tags, and semantic HTML',
     details: 'This metric evaluates the completeness of your page\'s metadata — meta description, Open Graph tags (og:title, og:description, og:image), Twitter cards, canonical URL, and semantic HTML5 elements. Complete metadata helps AI systems understand your content\'s purpose and context before even reading the body. Missing or incomplete metadata means AI has to guess. To improve, add a descriptive meta description (150-160 characters), include all required Open Graph tags, add a canonical URL, and use semantic HTML5 elements like <article>, <main>, and <time>.',
   },
-  'Date Freshness': {
-    title: 'Date Freshness',
-    description: 'How recent the published or last-updated date is',
-    details: 'This metric specifically evaluates the publication or last-modified date found in your page\'s metadata — including meta tags, JSON-LD structured data, and Open Graph article timestamps. AI systems use these dates to determine content recency and decide whether to cite your page for time-sensitive queries. Missing dates mean AI cannot assess freshness at all. To improve, add article:published_time and article:modified_time Open Graph tags, include datePublished and dateModified in your JSON-LD schema, and update these dates whenever you revise content.',
-    helpSlug: 'content-freshness-and-ai-readiness',
-  },
   'Recent References': {
     title: 'Recent References',
     description: 'References to recent dates, years, and time-related words',
@@ -95,6 +89,27 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     title: 'Word Variety',
     description: 'Vocabulary richness — ratio of unique words to total words',
     details: 'Type-Token Ratio (TTR) measures your vocabulary richness — the ratio of unique words to total words. Higher diversity signals original, naturally-written content rather than keyword-stuffed or template-generated text. AI systems use lexical diversity as a quality signal to distinguish human-quality content from thin, repetitive pages. To improve, vary your word choices, use synonyms instead of repeating the same terms, and write naturally rather than optimizing for specific keyword density.',
+  },
+  'Detail Per Sentence': {
+    title: 'Detail Per Sentence',
+    description: 'Percentage of sentences that are packed with specific facts and entities',
+    details: 'This metric measures the per-sentence entity ratio — what percentage of your sentences are information-rich versus thin filler. AI systems extract knowledge sentence by sentence, so pages where most sentences contain named entities, numbers, or specific claims are far more useful as sources. A high score means most of your sentences carry real information. To improve, merge thin filler sentences into adjacent information-rich ones, and replace vague statements with sentences containing specific names, numbers, or data points.',
+  },
+  'Key Facts First': {
+    title: 'Key Facts First',
+    description: 'Whether the most important facts appear early in each section',
+    details: 'This metric measures whether your content follows the inverted pyramid structure — putting the most important facts in the first sentences of each section rather than burying them later. AI search engines often prioritize the first 2-3 sentences during retrieval, so if key information is at the bottom of a section, AI may miss it entirely. To improve, lead each section with its core claim or data point, then provide supporting context and background afterward.',
+    helpSlug: 'how-ai-crawlers-read-your-website',
+  },
+  'Clear Subjects': {
+    title: 'Clear Subjects',
+    description: 'Whether paragraphs name their subject instead of relying on pronouns',
+    details: 'This metric measures whether your paragraphs re-state the subject entity instead of relying on ambiguous pronouns like "he," "she," "it," or "they." When AI chunks your text into passages for retrieval, a paragraph that starts with "It also provides…" is meaningless without the preceding context. Each paragraph should be self-contained by naming the subject at least once. To improve, re-state the subject name at the start of each paragraph and avoid opening sentences with pronouns that reference a different paragraph.',
+  },
+  'Content Repetition': {
+    title: 'Content Repetition',
+    description: 'Adjacent sentences that say the same thing — lower is better',
+    details: 'This metric measures adjacent sentence similarity using semantic embeddings to flag sentences that essentially say the same thing. Redundant sentences waste the reader\'s time and signal low-quality content to AI systems. Each sentence should introduce new information rather than rephrasing what was just said. To improve, review flagged sentence pairs and either merge them into one stronger sentence or cut the weaker one entirely.',
   },
 
 };

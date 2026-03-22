@@ -295,13 +295,12 @@ export default function HelpList() {
             <p className="text-slate-500 text-sm mb-5 max-w-sm mx-auto">
               Can't find what you're looking for? Our team is happy to help.
             </p>
-            <a
-              href="mailto:support@genready.ai"
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-700 transition-colors"
-            >
-              <Mail className="w-4 h-4" />
-              Contact support
-            </a>
+            <Link href="/support">
+              <span className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-700 transition-colors cursor-pointer">
+                <Mail className="w-4 h-4" />
+                Contact support
+              </span>
+            </Link>
           </section>
         )}
       </main>

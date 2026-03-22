@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
 import nlp from "compromise";
 import { analyzeDensity } from "../../services/densityService";
+import { analyzeAnaphora, type AnaphoraAnalysis } from "../../services/anaphoraService";
 
 /**
  * Compute all content pillar signals: density, factuality, freshness, uniqueness, structural.
@@ -17,6 +18,13 @@ export interface ContentSignals {
   };
   freshnessSignals: { temporal_word_density: number; temporal_references: number };
   uniquenessSignals: { ttr: number; uniqueTokens: number; totalTokens: number };
+  frontLoadedDensity: {
+    score: number;
+    sections: { heading: string; q1Density: number; restDensity: number; frontLoaded: boolean }[];
+    totalSections: number;
+    frontLoadedSections: number;
+  };
+  anaphoraResolution: AnaphoraAnalysis;
 }
 
 export function computeContentSignals(
@@ -145,5 +153,91 @@ export function computeContentSignals(
     return { ttr: Math.round(normalizedTtr * 1000) / 1000, uniqueTokens, totalTokens: tokens.length };
   })();
 
-  return { densitySignals, factualitySignals, structuralSignals, freshnessSignals, uniquenessSignals };
+  // 6. Front-loaded density (inverted pyramid): Q1 vs rest per section
+  const frontLoadedDensity = (() => {
+    const $fl = cheerio.load(pageHtml);
+    $fl('nav, header, footer, aside, script, style').remove();
+
+    // Find content sections under H2/H3 headings
+    const headingEls = $fl('h2, h3').toArray();
+    const sections: { heading: string; q1Density: number; restDensity: number; frontLoaded: boolean }[] = [];
+
+    function measureDensity(text: string): number {
+      const words = text.split(/\s+/).filter(w => w.length > 0);
+      if (words.length === 0) return 0;
+      const doc = nlp(text);
+      const nouns: string[] = doc.nouns().out('array') || [];
+      const topics: string[] = (doc as any).topics?.()?.out?.('array') || [];
+      const numbers: string[] = doc.numbers().out('array') || [];
+      const entitySet = new Set<string>();
+      for (const n of nouns) entitySet.add(n.toLowerCase().trim());
+      for (const t of topics) entitySet.add(t.toLowerCase().trim());
+      for (const num of numbers) entitySet.add(num.toLowerCase().trim());
+      return entitySet.size / words.length;
+    }
+
+    for (let i = 0; i < headingEls.length; i++) {
+      const headingText = $fl(headingEls[i]).text().trim();
+      if (!headingText) continue;
+
+      // Collect text between this heading and the next heading
+      let sectionText = '';
+      let el = $fl(headingEls[i]).next();
+      while (el.length > 0) {
+        const tagName = (el.prop('tagName') || '').toLowerCase();
+        if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tagName)) break;
+        sectionText += ' ' + el.text();
+        el = el.next();
+      }
+
+      const words = sectionText.split(/\s+/).filter(w => w.length > 0);
+      if (words.length < 20) continue; // Skip very short sections
+
+      // Split into 4 quarters
+      const quarterSize = Math.ceil(words.length / 4);
+      const q1Text = words.slice(0, quarterSize).join(' ');
+      const restText = words.slice(quarterSize).join(' ');
+
+      const q1Density = measureDensity(q1Text);
+      const restDensity = measureDensity(restText);
+
+      const frontLoaded = q1Density >= restDensity;
+      sections.push({
+        heading: headingText.substring(0, 80),
+        q1Density: Math.round(q1Density * 1000) / 1000,
+        restDensity: Math.round(restDensity * 1000) / 1000,
+        frontLoaded,
+      });
+    }
+
+    const totalSections = sections.length;
+    const frontLoadedSections = sections.filter(s => s.frontLoaded).length;
+
+    let score = 5; // default when no sections
+    if (totalSections > 0) {
+      const pct = (frontLoadedSections / totalSections) * 100;
+      const interpolated = (() => {
+        const points: [number, number][] = [[0, 1], [20, 3], [40, 5], [60, 7], [80, 9], [100, 10]];
+        if (pct <= points[0][0]) return points[0][1];
+        if (pct >= points[points.length - 1][0]) return points[points.length - 1][1];
+        for (let i = 0; i < points.length - 1; i++) {
+          const [x0, y0] = points[i];
+          const [x1, y1] = points[i + 1];
+          if (pct >= x0 && pct <= x1) {
+            const t = (pct - x0) / (x1 - x0);
+            return y0 + t * (y1 - y0);
+          }
+        }
+        return points[points.length - 1][1];
+      })();
+      score = Math.round(Math.max(1, Math.min(10, interpolated)) * 100) / 100;
+    }
+
+    return { score, sections, totalSections, frontLoadedSections };
+  })();
+
+  // 7. Anaphora resolution analysis
+  const anaphoraResolution = analyzeAnaphora(safeExtractedText);
+
+  return { densitySignals, factualitySignals, structuralSignals, freshnessSignals, uniquenessSignals, frontLoadedDensity, anaphoraResolution };
 }

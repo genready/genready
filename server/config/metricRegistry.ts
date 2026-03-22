@@ -17,7 +17,7 @@ const METRICS: MetricDefinition[] = [
   // ── Content Metrics ───────────────────────────────────────────────────
   // Density
   { key: "entity_ratio", displayName: "Facts & Details", category: "content", subcategory: "Density", weight: 0.60 },
-  { key: "fluff_penalty", displayName: "Unnecessary Words", category: "content", subcategory: "Density", weight: 0.40 },
+  { key: "fluff_penalty", displayName: "Filler Words", category: "content", subcategory: "Density", weight: 0.40 },
   // Factuality
   { key: "outbound_citations", displayName: "Links to Sources", category: "content", subcategory: "Factuality", weight: 0.55 },
   { key: "semantic_cohesion", displayName: "Topic Focus", category: "content", subcategory: "Factuality", weight: 0.45 },
@@ -29,8 +29,14 @@ const METRICS: MetricDefinition[] = [
   // Freshness
   { key: "metadata_freshness", displayName: "Freshness", category: "content", subcategory: "Freshness", weight: 0.67 },
   { key: "temporal_density", displayName: "Recent References", category: "content", subcategory: "Freshness", weight: 0.33 },
+  // Density (sub-metrics)
+  { key: "sentence_density", displayName: "Detail Per Sentence", category: "content", subcategory: "Density" },
+  { key: "front_loaded_density", displayName: "Key Facts First", category: "content", subcategory: "Density" },
+  // Factuality (sub-metrics)
+  { key: "pronoun_entity_ratio", displayName: "Clear Subjects", category: "content", subcategory: "Factuality" },
   // Uniqueness
   { key: "lexical_diversity", displayName: "Word Variety", category: "content", subcategory: "Uniqueness", weight: 1.0 },
+  { key: "sentence_redundancy", displayName: "Content Repetition", category: "content", subcategory: "Uniqueness" },
   // Factuality
   { key: "author_bonus", displayName: "Author Info", category: "content", subcategory: "Factuality", weight: 0.20 },
   // Uniqueness

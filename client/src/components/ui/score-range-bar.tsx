@@ -59,11 +59,13 @@ export function ScoreRangeBar({
   if (clamp) position = Math.max(1, Math.min(99, position));
 
   // Determine which segment the marker falls in for color
+  // Use strict < so values exactly at a boundary (e.g. 8 on a 0–10 scale
+  // where green starts at 80%) land in the next segment, not the previous one.
   let cumulativeSize = 0;
-  let markerSegmentColor: string = 'amber';
+  let markerSegmentColor: string = segments[segments.length - 1]?.color ?? 'amber';
   for (const seg of segments) {
     cumulativeSize += seg.size;
-    if (position / 100 <= cumulativeSize + 0.001) {
+    if (position / 100 < cumulativeSize - 0.001) {
       markerSegmentColor = seg.color;
       break;
     }

@@ -13,6 +13,7 @@ import { workerLogger } from '../utils/logger';
 import { renderWithBrowser } from '../services/browserRenderer';
 import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
 import { hostCache } from '../utils/hostCache';
+import { emitScreenshotReady } from '../events/reportEvents';
 
 // ── Extracted modules ─────────────────────────────────────────────────────
 import {
@@ -708,6 +709,7 @@ async function processAnalysisJob(jobId: string) {
       .then(async (screenshotUrl) => {
         if (screenshotUrl) {
           await storage.updateAnalysisReport(jobId, { screenshotUrl });
+          emitScreenshotReady(jobId, screenshotUrl);
           workerLogger.info(
             `Screenshot saved in ${Date.now() - screenshotStartTime}ms for job ${jobId}`,
           );
@@ -965,8 +967,25 @@ async function processAnalysisJob(jobId: string) {
       structuralSignals,
       freshnessSignals,
       uniquenessSignals,
+      frontLoadedDensity,
+      anaphoraResolution,
     } = computeContentSignals(safeExtractedText, pageHtml, report.url);
     stages['Content Signals'] = Date.now() - contentSignalsStart;
+
+    // Sentence redundancy — runs after content signals provide sentence data
+    let sentenceRedundancy: any = null;
+    try {
+      const sentenceTexts = (densitySignals.sentenceDensity?.sentences || []).map((s: any) => s.text);
+      if (sentenceTexts.length > 5) {
+        const { calculateSentenceRedundancy } = await import('../services/embeddingService');
+        sentenceRedundancy = await Promise.race([
+          calculateSentenceRedundancy(sentenceTexts),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000)),
+        ]);
+      }
+    } catch (err: any) {
+      workerLogger.warn({ err: err?.message }, 'Sentence redundancy failed');
+    }
 
     const deterministicDataWithTiming = {
       ...deterministicData,
@@ -975,6 +994,9 @@ async function processAnalysisJob(jobId: string) {
       structural_signals: structuralSignals,
       freshness_signals: freshnessSignals,
       uniqueness_signals: uniquenessSignals,
+      front_loaded_density: frontLoadedDensity,
+      anaphora_resolution: anaphoraResolution,
+      sentence_redundancy: sentenceRedundancy,
       isJavascriptRendered,
       jsVisibilityGap,
       detectedFramework,
@@ -1041,16 +1063,8 @@ async function processAnalysisJob(jobId: string) {
     const clientCrawlabilityScore =
       Math.round((finalDeterministicData.crawlability_analysis?.overallScore || 0) * 10) / 10;
 
-    // Wait for screenshot before marking complete (started in parallel earlier)
-    let finalScreenshotUrl: string | undefined;
-    try {
-      await screenshotPromise;
-      // Re-read the screenshot URL that was written by the promise handler
-      const freshReport = await storage.getAnalysisReport(jobId);
-      finalScreenshotUrl = freshReport?.screenshotUrl ?? undefined;
-    } catch {
-      // Screenshot is non-critical — proceed without it
-    }
+    // Screenshot runs in background — its .then() handler writes screenshotUrl to DB independently.
+    // We don't await it here so the report can be marked complete immediately.
 
     // Single combined write: all data + final scores + complete status
     await storage.updateAnalysisReport(jobId, {
@@ -1073,7 +1087,7 @@ async function processAnalysisJob(jobId: string) {
       },
       aiPromptResults,
       contentHash,
-      ...(finalScreenshotUrl ? { screenshotUrl: finalScreenshotUrl } : {}),
+
     });
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);

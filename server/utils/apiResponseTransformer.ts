@@ -66,7 +66,7 @@ function transformContentDetails(
   };
 
   // Unnecessary Words (fluff penalty)
-  const fluffScore = contentScore.breakdown?.['Fluff/Bloat Penalty'] ?? 5;
+  const fluffScore = contentScore.breakdown?.['Filler Words'] ?? 5;
   details.fluff_penalty = {
     score: fluffScore,
     verdict: verdict(fluffScore),
@@ -187,6 +187,56 @@ function transformContentDetails(
     verdict: verdict(toneMetricScore),
   };
 
+  // Detail Per Sentence (sentence information density)
+  const sentDensityScore = contentScore.breakdown?.['Sentence Information Density'];
+  if (sentDensityScore !== undefined) {
+    const ds = det?.density_signals?.sentenceDensity;
+    details.sentence_density = {
+      score: sentDensityScore,
+      highPct: ds?.highPct ?? 0,
+      mediumPct: ds?.mediumPct ?? 0,
+      lowPct: ds?.lowPct ?? 0,
+      verdict: verdict(sentDensityScore),
+    };
+  }
+
+  // Key Facts First (front-loaded density)
+  const frontLoadedScore = contentScore.breakdown?.['Front-Loaded Density'];
+  if (frontLoadedScore !== undefined) {
+    const fl = det?.front_loaded_density;
+    details.front_loaded_density = {
+      score: frontLoadedScore,
+      frontLoadedSections: fl?.frontLoadedSections ?? 0,
+      totalSections: fl?.totalSections ?? 0,
+      verdict: verdict(frontLoadedScore),
+    };
+  }
+
+  // Clear Subjects (pronoun-to-entity ratio)
+  const pronounScore = contentScore.breakdown?.['Pronoun-to-Entity Ratio'];
+  if (pronounScore !== undefined) {
+    const ar = det?.anaphora_resolution;
+    details.pronoun_entity_ratio = {
+      score: pronounScore,
+      problematicParagraphs: ar?.problematicParagraphs ?? 0,
+      totalParagraphs: ar?.totalParagraphs ?? 0,
+      verdict: verdict(pronounScore),
+    };
+  }
+
+  // Content Repetition (sentence redundancy)
+  const redundancyScore = contentScore.breakdown?.['Sentence Redundancy'];
+  if (redundancyScore !== undefined) {
+    const sr = det?.sentence_redundancy;
+    details.sentence_redundancy = {
+      score: redundancyScore,
+      redundantPct: sr?.redundantPct ?? 0,
+      redundantCount: sr?.redundantCount ?? 0,
+      totalSentences: sr?.totalSentences ?? 0,
+      verdict: verdict(redundancyScore),
+    };
+  }
+
   return details;
 }
 
@@ -278,16 +328,6 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
     isPresent: ca.llmTxtAnalysis?.isPresent ?? false,
     blocksLLMs: ca.llmTxtAnalysis?.blocksLLMs ?? false,
     verdict: crawlabilityVerdict(ca.llmTxtAnalysis?.status),
-  };
-
-  // Schema.org (from crawlability side)
-  const enhanced = (report.deterministicData as any)?.enhanced_schema_analysis;
-  const schemaTypes =
-    enhanced?.schemas?.map((s: any) => s.type || s['@type']).filter(Boolean) || [];
-  details.schema_org = {
-    score: ca.schemaAnalysis?.status === 'Pass' ? 10 : 0,
-    types: schemaTypes,
-    verdict: crawlabilityVerdict(ca.schemaAnalysis?.status),
   };
 
   // Image Descriptions (alt text, 0-3 pts)

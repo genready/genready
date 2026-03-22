@@ -126,10 +126,10 @@ console.log('\n══ Content Scoring Tests ══');
 console.log('\n── Category Weights ──');
 {
   const weights = contentCategories.map(c => ({ name: c.name, weight: c.weight }));
-  assert(weights.find(w => w.name === 'Density')?.weight === 0.30, 'Density weight = 30%');
+  assert(weights.find(w => w.name === 'Density')?.weight === 0.32, 'Density weight = 32%');
   assert(weights.find(w => w.name === 'Factuality')?.weight === 0.25, 'Factuality weight = 25%');
   assert(weights.find(w => w.name === 'Structure')?.weight === 0.20, 'Structure weight = 20%');
-  assert(weights.find(w => w.name === 'Freshness')?.weight === 0.15, 'Freshness weight = 15%');
+  assert(weights.find(w => w.name === 'Freshness')?.weight === 0.13, 'Freshness weight = 13%');
   assert(weights.find(w => w.name === 'Uniqueness')?.weight === 0.10, 'Uniqueness weight = 10%');
 
   const total = contentCategories.reduce((s, c) => s + c.weight, 0);
@@ -171,8 +171,8 @@ console.log('\n── Full Article Report ──');
   assert(result.categories['Uniqueness']?.score > 0, 'Uniqueness category active');
 
   // Verify weights are original (no redistribution for articles)
-  assertApprox(result.categories['Density'].weight, 0.30, 0.001, 'Density weight unchanged for article');
-  assertApprox(result.categories['Freshness'].weight, 0.15, 0.001, 'Freshness weight unchanged for article');
+  assertApprox(result.categories['Density'].weight, 0.32, 0.001, 'Density weight unchanged for article');
+  assertApprox(result.categories['Freshness'].weight, 0.13, 0.001, 'Freshness weight unchanged for article');
 
   // Good content should score reasonably high
   assertRange(result.overall, 4, 10, 'Full article overall score reasonable');

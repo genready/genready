@@ -188,8 +188,8 @@ Submit a URL for analysis. Supports full analysis or individual modules.
 | Value | What runs | Credit cost | Est. time |
 |-------|-----------|-------------|-----------|
 | `"full"` (default) | Content + Crawlability + AI analysis | 1 credit | ~25-40s |
-| `"content"` | Content quality only (word count, statistics, quotes, freshness, structure, readability, heading quality, tone, uniqueness) | 0.5 credit | ~15-25s |
-| `"crawlability"` | Technical crawlability only (robots.txt, sitemap, schema.org, HTTPS, meta directives, JS rendering, TTFB, HTML size, bot access) | 0.5 credit | ~10-15s |
+| `"content"` | Content quality only (Facts & Details, Filler Words, Detail Per Sentence, Key Facts First, Links to Sources, Topic Focus, Clear Subjects, Heading Structure, Tables and Lists, Schema Markup, Meta Tags, Freshness, Recent References, Word Variety, Content Repetition) | 0.5 credit | ~15-25s |
+| `"crawlability"` | Technical crawlability only (HTTPS Security, AI Access Rules, Firewall, Loading Speed, Site Map, Meta Tags Restrictions, Page Size, Paywall Block, LLM File, Image Descriptions, Internal Links) | 0.5 credit | ~10-15s |
 
 - Half-credit scopes are rounded up at billing (e.g., 3 content-only calls = 2 credits)
 - The `overall` score is only calculated on `"full"` scope. Partial scopes return their category score as the top-level score.
@@ -292,16 +292,24 @@ Retrieve a completed report. Response shape adapts to the scope used during anal
       "content": 71,
       "crawlability": 85,
       "details": {
-        "wordCount": { "score": 9.3, "value": 1995, "verdict": "optimal" },
-        "statistics": { "score": 7.1, "count": 3, "verdict": "pass" },
-        "expertQuotes": { "score": 6.5, "count": 2, "verdict": "warn" },
-        "headingStructure": { "score": 7.5, "verdict": "pass" },
-        "contentFreshness": { "score": 5.0, "verdict": "warn" },
-        "schemaOrg": { "score": 8.0, "types": ["Article", "Organization"], "verdict": "pass" },
-        "robotsTxt": { "score": 10, "aiCrawlersAllowed": true, "verdict": "pass" },
-        "https": { "score": 10, "verdict": "pass" },
-        "sitemap": { "score": 6.0, "verdict": "warn", "issue": "lastmod dates stale" },
-        "jsRendering": { "score": 10, "ssrDetected": true, "verdict": "pass" }
+        "entity_ratio": { "key": "entity_ratio", "name": "Facts & Details", "score": 7.2, "wordCount": 1995, "verdict": "pass" },
+        "fluff_penalty": { "key": "fluff_penalty", "name": "Filler Words", "score": 9.0, "verdict": "pass" },
+        "sentence_density": { "key": "sentence_density", "name": "Detail Per Sentence", "score": 6.5, "highPct": 32, "verdict": "warn" },
+        "front_loaded_density": { "key": "front_loaded_density", "name": "Key Facts First", "score": 7.0, "frontLoadedSections": 4, "totalSections": 6, "verdict": "warn" },
+        "outbound_citations": { "key": "outbound_citations", "name": "Links to Sources", "score": 6.5, "externalLinks": 3, "verdict": "warn" },
+        "semantic_cohesion": { "key": "semantic_cohesion", "name": "Topic Focus", "score": 8.0, "verdict": "pass" },
+        "pronoun_entity_ratio": { "key": "pronoun_entity_ratio", "name": "Clear Subjects", "score": 7.5, "problematicParagraphs": 2, "totalParagraphs": 12, "verdict": "warn" },
+        "heading_cleanliness": { "key": "heading_cleanliness", "name": "Heading Structure", "score": 7.5, "h1Count": 1, "h2Count": 5, "verdict": "pass" },
+        "table_list_density": { "key": "table_list_density", "name": "Tables and Lists", "score": 6.0, "verdict": "warn" },
+        "json_ld_schema": { "key": "json_ld_schema", "name": "Schema Markup", "score": 10, "verdict": "pass" },
+        "metadata_quality": { "key": "metadata_quality", "name": "Meta Tags", "score": 7.0, "verdict": "warn" },
+        "metadata_freshness": { "key": "metadata_freshness", "name": "Freshness", "score": 5.0, "publishedDate": "2026-01-15", "verdict": "warn" },
+        "temporal_density": { "key": "temporal_density", "name": "Recent References", "score": 6.0, "temporalReferences": 4, "verdict": "warn" },
+        "lexical_diversity": { "key": "lexical_diversity", "name": "Word Variety", "score": 7.2, "ttr": 0.48, "verdict": "pass" },
+        "sentence_redundancy": { "key": "sentence_redundancy", "name": "Content Repetition", "score": 8.0, "redundantPct": 5, "verdict": "pass" },
+        "https": { "key": "https", "name": "HTTPS Security", "score": 18, "verdict": "pass" },
+        "robots_txt": { "key": "robots_txt", "name": "AI Access Rules", "score": 18, "aiCrawlersAllowed": true, "blockedBots": [], "verdict": "pass" },
+        "xml_sitemap": { "key": "xml_sitemap", "name": "Site Map", "score": 6.0, "found": true, "isAccessibleAndValid": true, "verdict": "warn" }
       }
     },
     "recommendations": [
@@ -327,16 +335,22 @@ Retrieve a completed report. Response shape adapts to the scope used during anal
     "scores": {
       "content": 71,
       "details": {
-        "wordCount": { "score": 9.3, "value": 1995, "verdict": "optimal" },
-        "statistics": { "score": 7.1, "count": 3, "verdict": "pass" },
-        "expertQuotes": { "score": 6.5, "count": 2, "verdict": "warn" },
-        "headingStructure": { "score": 7.5, "h1Count": 1, "h2Count": 5, "verdict": "pass" },
-        "contentFreshness": { "score": 5.0, "verdict": "warn" },
-        "readability": { "score": 7.8, "gradeLevel": 9.2, "verdict": "pass" },
-        "tone": { "score": 8.0, "dominant": "informational", "verdict": "pass" },
-        "lexicalDiversity": { "score": 7.2, "ttr": 0.68, "verdict": "pass" },
-        "fluffPenalty": { "score": 9.0, "verdict": "pass" },
-        "uniqueness": { "score": 6.8, "verdict": "warn" }
+        "entity_ratio": { "key": "entity_ratio", "name": "Facts & Details", "score": 7.2, "wordCount": 1995, "verdict": "pass" },
+        "fluff_penalty": { "key": "fluff_penalty", "name": "Filler Words", "score": 9.0, "verdict": "pass" },
+        "sentence_density": { "key": "sentence_density", "name": "Detail Per Sentence", "score": 6.5, "highPct": 32, "verdict": "warn" },
+        "front_loaded_density": { "key": "front_loaded_density", "name": "Key Facts First", "score": 7.0, "frontLoadedSections": 4, "totalSections": 6, "verdict": "warn" },
+        "outbound_citations": { "key": "outbound_citations", "name": "Links to Sources", "score": 6.5, "externalLinks": 3, "verdict": "warn" },
+        "semantic_cohesion": { "key": "semantic_cohesion", "name": "Topic Focus", "score": 8.0, "verdict": "pass" },
+        "pronoun_entity_ratio": { "key": "pronoun_entity_ratio", "name": "Clear Subjects", "score": 7.5, "problematicParagraphs": 2, "totalParagraphs": 12, "verdict": "warn" },
+        "heading_cleanliness": { "key": "heading_cleanliness", "name": "Heading Structure", "score": 7.5, "h1Count": 1, "h2Count": 5, "verdict": "pass" },
+        "table_list_density": { "key": "table_list_density", "name": "Tables and Lists", "score": 6.0, "verdict": "warn" },
+        "json_ld_schema": { "key": "json_ld_schema", "name": "Schema Markup", "score": 10, "verdict": "pass" },
+        "metadata_quality": { "key": "metadata_quality", "name": "Meta Tags", "score": 7.0, "verdict": "warn" },
+        "metadata_freshness": { "key": "metadata_freshness", "name": "Freshness", "score": 5.0, "verdict": "warn" },
+        "temporal_density": { "key": "temporal_density", "name": "Recent References", "score": 6.0, "temporalReferences": 4, "verdict": "warn" },
+        "lexical_diversity": { "key": "lexical_diversity", "name": "Word Variety", "score": 7.2, "ttr": 0.48, "verdict": "pass" },
+        "sentence_redundancy": { "key": "sentence_redundancy", "name": "Content Repetition", "score": 8.0, "redundantPct": 5, "verdict": "pass" },
+        "tone_alignment": { "key": "tone_alignment", "name": "Writing Style Match", "score": 8.0, "dominantTone": "informational", "verdict": "pass" }
       }
     },
     "recommendations": [
@@ -362,15 +376,17 @@ Retrieve a completed report. Response shape adapts to the scope used during anal
     "scores": {
       "crawlability": 85,
       "details": {
-        "https": { "score": 10, "verdict": "pass" },
-        "robotsTxt": { "score": 10, "aiCrawlersAllowed": true, "blockedBots": [], "verdict": "pass" },
-        "sitemap": { "score": 6.0, "found": true, "urlCount": 342, "verdict": "warn", "issue": "lastmod dates stale" },
-        "schemaOrg": { "score": 8.0, "types": ["Article", "Organization"], "verdict": "pass" },
-        "metaDirectives": { "score": 10, "noindex": false, "nofollow": false, "verdict": "pass" },
-        "jsRendering": { "score": 10, "ssrDetected": true, "verdict": "pass" },
-        "ttfb": { "score": 9.0, "ms": 180, "verdict": "pass" },
-        "htmlSize": { "score": 8.5, "bytes": 45200, "verdict": "pass" },
-        "botAccess": { "score": 7.0, "wafDetected": false, "verdict": "pass" }
+        "https": { "key": "https", "name": "HTTPS Security", "score": 18, "verdict": "pass" },
+        "robots_txt": { "key": "robots_txt", "name": "AI Access Rules", "score": 18, "aiCrawlersAllowed": true, "blockedBots": [], "verdict": "pass" },
+        "waf_detection": { "key": "waf_detection", "name": "Firewall", "score": 15, "wafDetected": false, "verdict": "pass" },
+        "ttfb": { "key": "ttfb", "name": "Loading Speed", "score": 9.0, "ms": 180, "verdict": "pass" },
+        "xml_sitemap": { "key": "xml_sitemap", "name": "Site Map", "score": 6.0, "found": true, "isAccessibleAndValid": true, "verdict": "warn" },
+        "ai_meta_directives": { "key": "ai_meta_directives", "name": "Meta Tags Restrictions", "score": 8, "noai": false, "noindex": false, "verdict": "pass" },
+        "html_size": { "key": "html_size", "name": "Page Size", "score": 7, "bytes": 45200, "verdict": "pass" },
+        "paywall": { "key": "paywall", "name": "Paywall Block", "score": 5, "detected": false, "verdict": "pass" },
+        "llm_txt": { "key": "llm_txt", "name": "LLM File", "score": 4, "isPresent": true, "blocksLLMs": false, "verdict": "pass" },
+        "alt_text": { "key": "alt_text", "name": "Image Descriptions", "score": 3, "verdict": "pass" },
+        "internal_links": { "key": "internal_links", "name": "Internal Links", "score": 2, "verdict": "pass" }
       }
     },
     "recommendations": [
@@ -516,7 +532,7 @@ Or remote SSE:
       "scope": {
         "type": "string",
         "enum": ["full", "content", "crawlability"],
-        "description": "What to analyze. 'full' = everything (default). 'content' = content quality only (word count, statistics, readability, structure, tone, freshness). 'crawlability' = technical checks only (robots.txt, sitemap, schema.org, HTTPS, JS rendering, TTFB).",
+        "description": "What to analyze. 'full' = everything (default). 'content' = content quality only (Facts & Details, Filler Words, Detail Per Sentence, Key Facts First, Links to Sources, Topic Focus, Clear Subjects, Heading Structure, Tables and Lists, Schema Markup, Meta Tags, Freshness, Recent References, Word Variety, Content Repetition). 'crawlability' = technical checks only (HTTPS Security, AI Access Rules, Firewall, Loading Speed, Site Map, Meta Tags Restrictions, Page Size, Paywall Block, LLM File, Image Descriptions, Internal Links).",
         "default": "full"
       },
       "wait": {
@@ -594,7 +610,7 @@ Tool responses return structured content that agents can reason about:
   "content": [
     {
       "type": "text",
-      "text": "## AI Readiness Report: example.com\n\n**Overall Score: 78/100**\n\n### Content: 71/100\n- Word count: 1,995 (optimal) ✅\n- Statistics: 3 found ✅\n- Expert quotes: 2 detected ⚠️ (add more)\n\n### Crawlability: 85/100\n- HTTPS: ✅\n- Robots.txt: AI crawlers allowed ✅\n- Sitemap: Needs update ⚠️\n- Schema.org: Article, Organization detected ✅\n\n### Top Recommendations:\n1. **Add more data points** — pages with 3+ statistics are cited 2.4x more\n2. **Update sitemap lastmod dates** — stale dates reduce crawl priority\n3. **Add FAQ schema** — direct answer markup improves AI citation rate"
+      "text": "## AI Readiness Report: example.com\n\n**Overall Score: 78/100**\n\n### Content: 71/100\n- Facts & Details (7.2) ✅\n- Filler Words (9.0) ✅\n- Detail Per Sentence: 32% high-density (6.5) ⚠️\n- Links to Sources: 3 external links (6.5) ⚠️\n- Topic Focus (8.0) ✅\n- Heading Structure: H1×1, H2×5 (7.5) ✅\n\n### Crawlability: 85/100\n- HTTPS Security ✅\n- AI Access Rules: AI crawlers allowed ✅\n- Site Map: Found & valid ⚠️\n- Firewall: No blocking ✅\n\n### Top Recommendations:\n1. **Add more data points** — pages with 3+ statistics are cited 2.4x more\n2. **Update sitemap lastmod dates** — stale dates reduce crawl priority\n3. **Add FAQ schema** — direct answer markup improves AI citation rate"
     }
   ]
 }
@@ -753,41 +769,45 @@ All metric names exposed in the API are derived from a **single metric registry*
 - No hardcoded metric names in API response serializers
 - Deprecating a metric = flagging it in the registry → it stops appearing in API responses
 
-### Content Metrics (11 sub-metrics + 2 modifiers)
+### Content Metrics (15 sub-metrics + 2 modifiers)
 
-| Registry Key | Current Display Name | Category | Weight |
-|-------------|---------------------|----------|--------|
-| `entity_ratio` | Entity-to-Token Ratio | Density (30%) | 60% |
-| `fluff_penalty` | Fluff/Bloat Penalty | Density (30%) | 40% |
-| `outbound_citations` | Outbound Citation Density | Factuality (25%) | 55% |
-| `semantic_cohesion` | Semantic Cohesion | Factuality (25%) | 45% |
-| `heading_cleanliness` | DOM Heading Cleanliness | Structure (20%) | 35% |
-| `table_list_density` | Table/List Density | Structure (20%) | 30% |
-| `json_ld_schema` | JSON-LD Schema | Structure (20%) | 20% |
-| `metadata_quality` | Metadata Quality | Structure (20%) | 15% |
-| `metadata_freshness` | Metadata Freshness | Freshness (15%)* | 67% |
-| `temporal_density` | Temporal Word Density | Freshness (15%)* | 33% |
-| `lexical_diversity` | Lexical Diversity (TTR) | Uniqueness (10%) | 100% |
-| `author_bonus` | Author/Authoritativeness | Modifier | +0 to +0.5 |
-| `tone_alignment` | Tone/Audience Alignment | Modifier | ×0.99 to ×1.01 |
+| Registry Key | Display Name | Category | Weight in Category |
+|---|---|---|---|
+| `entity_ratio` | Facts & Details | Density (32%) | 30% |
+| `fluff_penalty` | Filler Words | Density (32%) | 25% |
+| `sentence_density` | Detail Per Sentence | Density (32%) | 25% |
+| `front_loaded_density` | Key Facts First | Density (32%) | 20% |
+| `outbound_citations` | Links to Sources | Factuality (25%) | 35% |
+| `semantic_cohesion` | Topic Focus | Factuality (25%) | 35% |
+| `pronoun_entity_ratio` | Clear Subjects | Factuality (25%) | 30% |
+| `heading_cleanliness` | Heading Structure | Structure (20%) | 35% |
+| `table_list_density` | Tables and Lists | Structure (20%) | 30% |
+| `json_ld_schema` | Schema Markup | Structure (20%) | 20% |
+| `metadata_quality` | Meta Tags | Structure (20%) | 15% |
+| `metadata_freshness` | Freshness | Freshness (13%)* | 67% |
+| `temporal_density` | Recent References | Freshness (13%)* | 33% |
+| `lexical_diversity` | Word Variety | Uniqueness (10%) | 55% |
+| `sentence_redundancy` | Content Repetition | Uniqueness (10%) | 45% |
+| `author_bonus` | Author Info | Modifier | +0 to +0.5 |
+| `tone_alignment` | Writing Style Match | Modifier | ×0.99 to ×1.01 |
 
 *Freshness is excluded for homepages and non-article page types (Product, FAQ, etc.)
 
 ### Crawlability Metrics (11 scored sub-metrics)
 
-| Registry Key | Current Display Name | Max Points |
-|-------------|---------------------|-----------|
-| `https` | HTTPS | 18 |
-| `robots_txt` | Robots.txt (AI Agent Access) | 18 |
-| `waf_detection` | WAF/Bot Blocking | 15 |
-| `ttfb` | TTFB/Latency | 10 |
-| `xml_sitemap` | XML Sitemap | 10 |
-| `ai_meta_directives` | AI Meta Directives | 8 |
-| `html_size` | HTML Payload Size | 7 |
-| `paywall` | Paywall Detection | 5 |
-| `llm_txt` | llm.txt | 4 |
-| `alt_text` | Alt Text Coverage | 3 |
-| `internal_links` | Internal Link Presence | 2 |
+| Registry Key | Display Name | Max Points |
+|---|---|---|
+| `https` | HTTPS Security | 18 |
+| `robots_txt` | AI Access Rules | 18 |
+| `waf_detection` | Firewall | 15 |
+| `ttfb` | Loading Speed | 10 |
+| `xml_sitemap` | Site Map | 10 |
+| `ai_meta_directives` | Meta Tags Restrictions | 8 |
+| `html_size` | Page Size | 7 |
+| `paywall` | Paywall Block | 5 |
+| `llm_txt` | LLM File | 4 |
+| `alt_text` | Image Descriptions | 3 |
+| `internal_links` | Internal Links | 2 |
 
 Gate system: Fatal (WAF/robots block all) → cap 10, Severe (noai/paywall/no HTTPS) → cap 30, Major (partial bot blocking) → cap 50.
 
@@ -806,7 +826,7 @@ API responses include both:
 ```json
 {
   "key": "entity_ratio",
-  "name": "Entity-to-Token Ratio",
+  "name": "Facts & Details",
   "score": 7.2,
   "verdict": "pass"
 }
@@ -815,8 +835,6 @@ API responses include both:
 This way external integrations use `key` (stable, never changes) while display `name` can be updated freely.
 
 ### Deprecated Metrics
-
-Schema Markup scoring was noted in code as "moving to Content pillar" — it is currently **not scored** in crawlability. It will not appear in API responses.
 
 To deprecate a metric: set `deprecated: true` in the registry → it's excluded from API/MCP responses and score calculations.
 

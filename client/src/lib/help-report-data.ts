@@ -17,44 +17,44 @@ export function buildHelpReportData(report: any): HelpReportData {
   // ── Content metrics ──────────────────────────────────────────────
 
   const entityRatio = det?.density_signals?.entityRatio ?? 0;
-  data['Entity-to-Token Ratio'] = {
+  data['Facts & Details'] = {
     value: `${r(entityRatio)}% entity density`,
     summary: entityRatio >= 10 ? 'Rich in citable facts — good density.' : entityRatio >= 5 ? 'Average density — adding more specific entities would help.' : 'Low density — add more names, numbers, and facts.',
   };
 
   const fluff = det?.density_signals?.fluffPercentage ?? 0;
-  data['Fluff/Bloat Penalty'] = {
+  data['Filler Words'] = {
     value: `${r(fluff)}% filler content`,
     summary: fluff <= 35 ? 'Clean, focused writing.' : fluff <= 50 ? 'Moderate bloat — trimming filler would help.' : 'High bloat — too much filler diluting key messages.',
   };
 
   const citations = det?.factuality_signals?.body_external_links ?? 0;
-  data['Outbound Citation Density'] = {
+  data['Links to Sources'] = {
     value: `${citations} outbound citation${citations !== 1 ? 's' : ''}`,
     summary: citations > 2 ? 'Good citation practice.' : citations >= 1 ? 'Few citations — add more source links.' : 'No outbound citations found.',
   };
 
   const cohesion = (report.aiPromptResults as any)?.vector_consensus?.score ?? 0;
-  data['Semantic Cohesion'] = {
+  data['Topic Focus'] = {
     value: `${r(cohesion)}/10 cohesion`,
     summary: cohesion >= 8 ? 'Excellent alignment between title and content.' : cohesion >= 4 ? 'Moderate — some sections may drift from the main topic.' : 'Low cohesion — content may not match what the title promises.',
   };
 
   const headingViolations = det?.structural_signals?.heading_hierarchy_violations ?? 0;
   const h1Count = det?.structural_analysis?.heading_structure?.h1_count ?? 0;
-  data['DOM Heading Cleanliness'] = {
+  data['Heading Structure'] = {
     value: `${headingViolations} violation${headingViolations !== 1 ? 's' : ''}, ${h1Count} H1 tag${h1Count !== 1 ? 's' : ''}`,
     summary: headingViolations === 0 && h1Count === 1 ? 'Clean heading hierarchy.' : 'Issues detected — check heading structure.',
   };
 
   const tld = det?.structural_signals?.table_list_density ?? 0;
-  data['Table/List Density'] = {
+  data['Tables and Lists'] = {
     value: `${r(tld)}% structured content`,
     summary: tld >= 10 ? 'Good use of tables and lists.' : tld >= 5 ? 'Some structured content — adding more would help.' : 'Very little structured content.',
   };
 
   const hasSchema = (det?.enhanced_schema_analysis?.schemas?.length ?? 0) > 0 || det?.schema_analysis?.structured_data_present;
-  data['JSON-LD Schema'] = {
+  data['Schema Markup'] = {
     value: hasSchema ? 'Schema present' : 'No schema found',
     summary: hasSchema ? 'Structured data helps AI understand your content.' : 'No structured data — AI has to guess your content type.',
   };
@@ -67,7 +67,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     det?.technical_trust_signals?.og_completeness?.has_og_url,
     det?.technical_trust_signals?.og_completeness?.has_og_type,
   ].filter(Boolean).length;
-  data['Metadata Quality'] = {
+  data['Meta Tags'] = {
     value: `${ogCount}/5 OG tags, meta desc ${metaDescPresent ? 'present' : 'missing'}`,
     summary: ogCount >= 4 && metaDescPresent ? 'Good metadata coverage.' : 'Incomplete metadata — some important tags are missing.',
   };
@@ -75,22 +75,60 @@ export function buildHelpReportData(report: any): HelpReportData {
   const publishedDate = report.contentPublishedDate || det?.enhanced_schema_analysis?.datePublished || '';
   const lastUpdated = report.contentLastUpdatedDate || det?.enhanced_schema_analysis?.dateModified || '';
   const mostRecent = lastUpdated || publishedDate;
-  data['Metadata Freshness'] = {
+  data['Freshness'] = {
     value: mostRecent || 'No date found',
     summary: mostRecent ? `Last known date: ${mostRecent}` : 'AI cannot assess how fresh your content is.',
   };
 
   const temporalRefs = det?.freshness_signals?.temporal_references ?? 0;
-  data['Temporal Word Density'] = {
+  data['Recent References'] = {
     value: `${temporalRefs} temporal reference${temporalRefs !== 1 ? 's' : ''}`,
     summary: temporalRefs >= 3 ? 'Good temporal context.' : temporalRefs >= 1 ? 'Few time references.' : 'No temporal references found.',
   };
 
   const ttr = (det?.uniqueness_signals?.ttr ?? 0) * 100;
-  data['Lexical Diversity (TTR)'] = {
+  data['Word Variety'] = {
     value: `${r(ttr)}% vocabulary diversity`,
     summary: ttr >= 40 ? 'Rich vocabulary — original writing.' : ttr >= 25 ? 'Moderate diversity.' : 'Low vocabulary diversity.',
   };
+
+  const sentenceDensity = det?.density_signals?.sentenceDensity;
+  if (sentenceDensity) {
+    const highPct = r(sentenceDensity.highPct);
+    data['Detail Per Sentence'] = {
+      value: `${highPct}% high-density sentences`,
+      summary: highPct >= 40 ? 'Most sentences are packed with extractable information.' : highPct >= 20 ? 'Mixed density — some sentences carry information while others are thin.' : 'Low information density — most sentences lack specific facts.',
+    };
+  }
+
+  const frontLoaded = det?.front_loaded_density;
+  if (frontLoaded) {
+    const flSections = frontLoaded.totalSections ?? 0;
+    const flFront = frontLoaded.frontLoadedSections ?? 0;
+    data['Key Facts First'] = {
+      value: `${flFront}/${flSections} sections front-loaded`,
+      summary: flSections > 0 && (flFront / flSections) >= 0.7 ? 'Most sections lead with key information.' : flSections > 0 && (flFront / flSections) >= 0.4 ? 'Some sections bury key facts — move important data up.' : 'Most sections don\'t lead with their main point.',
+    };
+  }
+
+  const anaphora = det?.anaphora_resolution;
+  if (anaphora) {
+    const arProblematic = anaphora.problematicParagraphs ?? 0;
+    const arTotal = anaphora.totalParagraphs ?? 0;
+    data['Clear Subjects'] = {
+      value: `${arProblematic} problematic paragraph${arProblematic !== 1 ? 's' : ''}`,
+      summary: arProblematic === 0 ? 'All paragraphs name their subject clearly.' : arProblematic <= 2 ? 'A few paragraphs rely on ambiguous pronouns.' : 'Many paragraphs use pronouns without naming the subject.',
+    };
+  }
+
+  const sentRedundancy = det?.sentence_redundancy;
+  if (sentRedundancy) {
+    const redundantPct = r(sentRedundancy.redundantPct ?? 0);
+    data['Content Repetition'] = {
+      value: `${redundantPct}% redundant sentences`,
+      summary: redundantPct <= 10 ? 'Minimal repetition — sentences each contribute unique information.' : redundantPct <= 20 ? 'Some repetition — consider merging similar sentences.' : 'High repetition — many consecutive sentences convey the same information.',
+    };
+  }
 
   // ── Crawlability metrics ─────────────────────────────────────────
 

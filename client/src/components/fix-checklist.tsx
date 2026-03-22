@@ -67,7 +67,7 @@ type ImportanceTier = 1 | 2 | 3;
 
 const CONTENT_METRIC_TIER: Record<string, ImportanceTier> = {
   'Entity-to-Token Ratio': 1,       // Facts & Details
-  'Fluff/Bloat Penalty': 1,         // Unnecessary Words
+  'Filler Words': 1,          // Filler Words (formerly Fluff/Bloat Penalty)
   'Semantic Cohesion': 1,            // Topic Focus
   'Outbound Citation Density': 1,    // Links to Sources
   'DOM Heading Cleanliness': 2,      // Heading Structure
@@ -75,6 +75,10 @@ const CONTENT_METRIC_TIER: Record<string, ImportanceTier> = {
   'Metadata Quality': 2,            // Meta Tags
   'Metadata Freshness': 2,          // Freshness
   'Table/List Density': 2,          // Tables & Lists
+  'Sentence Information Density': 2, // Detail Per Sentence
+  'Front-Loaded Density': 2,        // Key Facts First
+  'Pronoun-to-Entity Ratio': 1,     // Clear Subjects
+  'Sentence Redundancy': 3,         // Content Repetition
   'Lexical Diversity (TTR)': 3,     // Word Variety
   'Tone Analysis': 3,               // Writing Style
   'Temporal Word Density': 3,       // Recent References
@@ -131,7 +135,7 @@ export function generateContentItems(
 
   // 1. Facts & Details (Entity-to-Token Ratio)
   const entityScore = getScore("Entity-to-Token Ratio");
-  if (entityScore != null && entityScore < 8) {
+  if (entityScore != null && Math.round(entityScore) < 8) {
     const sev = tieredSeverity(entityScore, CONTENT_METRIC_TIER['Entity-to-Token Ratio'] ?? 2)!;
     const wordCount = det?.helpful_content_signals?.word_count;
     const entityCount = det?.entity_analysis?.entity_count ?? det?.entity_analysis?.total_entities;
@@ -151,10 +155,10 @@ export function generateContentItems(
     });
   }
 
-  // 2. Unnecessary Words (Fluff/Bloat Penalty)
-  const fluffScore = getScore("Fluff/Bloat Penalty");
-  if (fluffScore != null && fluffScore < 8) {
-    const sev = tieredSeverity(fluffScore, CONTENT_METRIC_TIER['Fluff/Bloat Penalty'] ?? 2)!;
+  // 2. Filler Words (formerly Fluff/Bloat Penalty)
+  const fluffScore = getScore("Filler Words") ?? getScore("Fluff/Bloat Penalty");
+  if (fluffScore != null && Math.round(fluffScore) < 8) {
+    const sev = tieredSeverity(fluffScore, CONTENT_METRIC_TIER['Filler Words'] ?? CONTENT_METRIC_TIER['Fluff/Bloat Penalty'] ?? 2)!;
     const fluffPct = det?.density_signals?.fluffPercentage;
     const fluffWords = det?.density_signals?.fluffWords as { word: string; count: number }[] | undefined;
     const topFluff = Array.isArray(fluffWords) ? fluffWords.slice(0, 5) : [];
@@ -177,15 +181,83 @@ export function generateContentItems(
     items.push({
       severity: sev,
       category: "content",
-      metric: "Unnecessary Words",
+      metric: "Filler Words",
       problem: parts.join(". ") + ".",
       fix: fixParts.join(" "),
     });
   }
 
+  // 2b. Detail Per Sentence (Sentence Information Density)
+  const sentDensityScore = getScore("Sentence Information Density");
+  if (sentDensityScore != null && Math.round(sentDensityScore) < 8) {
+    const sev = tieredSeverity(sentDensityScore, CONTENT_METRIC_TIER['Sentence Information Density'] ?? 2)!;
+    const highPct = det?.density_signals?.sentenceDensity?.highPct;
+    items.push({
+      severity: sev,
+      category: "content",
+      metric: "Detail Per Sentence",
+      problem: highPct != null
+        ? `Only ${Math.round(highPct)}% of sentences are information-rich (high entity density).`
+        : `Sentence information density score is ${sentDensityScore.toFixed(1)}/10.`,
+      fix: "Replace vague filler sentences with ones containing specific names, numbers, or facts. Merge thin sentences into adjacent information-rich ones.",
+    });
+  }
+
+  // 2c. Key Facts First (Front-Loaded Density)
+  const frontLoadedScore = getScore("Front-Loaded Density");
+  if (frontLoadedScore != null && Math.round(frontLoadedScore) < 8) {
+    const sev = tieredSeverity(frontLoadedScore, CONTENT_METRIC_TIER['Front-Loaded Density'] ?? 2)!;
+    const flData = det?.front_loaded_density;
+    const flFront = flData?.frontLoadedSections ?? 0;
+    const flTotal = flData?.totalSections ?? 0;
+    items.push({
+      severity: sev,
+      category: "content",
+      metric: "Key Facts First",
+      problem: flTotal > 0
+        ? `Only ${flFront} of ${flTotal} sections lead with their key facts.`
+        : `Front-loaded density score is ${frontLoadedScore.toFixed(1)}/10.`,
+      fix: "Put the most important fact or claim in the first 1-2 sentences of each section. Lead with the answer, then provide context.",
+    });
+  }
+
+  // 2d. Clear Subjects (Pronoun-to-Entity Ratio)
+  const pronounScore = getScore("Pronoun-to-Entity Ratio");
+  if (pronounScore != null && Math.round(pronounScore) < 8) {
+    const sev = tieredSeverity(pronounScore, CONTENT_METRIC_TIER['Pronoun-to-Entity Ratio'] ?? 2)!;
+    const arData = det?.anaphora_resolution;
+    const problematic = arData?.problematicParagraphs ?? 0;
+    items.push({
+      severity: sev,
+      category: "content",
+      metric: "Clear Subjects",
+      problem: problematic > 0
+        ? `${problematic} paragraph${problematic !== 1 ? "s" : ""} rely on ambiguous pronouns without naming the subject.`
+        : `Pronoun-to-entity ratio score is ${pronounScore.toFixed(1)}/10.`,
+      fix: "Re-state the subject name at least once per paragraph. Avoid starting paragraphs with 'It' or 'This' without context — AI chunks text by paragraphs and each chunk should be self-contained.",
+    });
+  }
+
+  // 2e. Content Repetition (Sentence Redundancy)
+  const redundancyScore = getScore("Sentence Redundancy");
+  if (redundancyScore != null && Math.round(redundancyScore) < 8) {
+    const sev = tieredSeverity(redundancyScore, CONTENT_METRIC_TIER['Sentence Redundancy'] ?? 3)!;
+    const srData = det?.sentence_redundancy;
+    const redundantPct = srData?.redundantPct ?? 0;
+    items.push({
+      severity: sev,
+      category: "content",
+      metric: "Content Repetition",
+      problem: redundantPct > 0
+        ? `${Math.round(redundantPct)}% of adjacent sentences are semantically redundant.`
+        : `Sentence redundancy score is ${redundancyScore.toFixed(1)}/10.`,
+      fix: "Review flagged sentence pairs — if two consecutive sentences say the same thing, merge them into one stronger sentence or cut the weaker one.",
+    });
+  }
+
   // 3. Links to Sources (Outbound Citation Density)
   const citationScore = getScore("Outbound Citation Density");
-  if (citationScore != null && citationScore < 8) {
+  if (citationScore != null && Math.round(citationScore) < 8) {
     const sev = tieredSeverity(citationScore, CONTENT_METRIC_TIER['Outbound Citation Density'] ?? 2)!;
     const extLinks = det?.structural_analysis?.link_analysis?.external_links ?? det?.factuality_signals?.body_external_links ?? 0;
     const wordCount = det?.helpful_content_signals?.word_count;
@@ -201,7 +273,7 @@ export function generateContentItems(
 
   // 4. Topic Focus (Semantic Cohesion)
   const cohesionScore = getScore("Semantic Cohesion");
-  if (cohesionScore != null && cohesionScore < 8) {
+  if (cohesionScore != null && Math.round(cohesionScore) < 8) {
     const sev = tieredSeverity(cohesionScore, CONTENT_METRIC_TIER['Semantic Cohesion'] ?? 2)!;
     const headingDetails = det?.structural_signals?.heading_details as { level: number; text: string; issue?: string }[] | undefined;
     const h1Entry = Array.isArray(headingDetails) ? headingDetails.find(h => h.level === 1) : null;
@@ -224,7 +296,7 @@ export function generateContentItems(
 
   // 5. Heading Structure (DOM Heading Cleanliness)
   const headingScore = getScore("DOM Heading Cleanliness");
-  if (headingScore != null && headingScore < 8) {
+  if (headingScore != null && Math.round(headingScore) < 8) {
     const sev = tieredSeverity(headingScore, CONTENT_METRIC_TIER['DOM Heading Cleanliness'] ?? 2)!;
     const h1 = det?.structural_analysis?.heading_structure?.h1_count;
     const h2 = det?.structural_analysis?.heading_structure?.h2_count;
@@ -264,7 +336,7 @@ export function generateContentItems(
 
   // 6. Tables and Lists (Table/List Density)
   const tableListScore = getScore("Table/List Density");
-  if (tableListScore != null && tableListScore < 8) {
+  if (tableListScore != null && Math.round(tableListScore) < 8) {
     const sev = tieredSeverity(tableListScore, CONTENT_METRIC_TIER['Table/List Density'] ?? 2)!;
     const lists = det?.helpful_content_signals?.lists_count ?? 0;
     const tables = det?.helpful_content_signals?.table_count ?? 0;
@@ -281,7 +353,7 @@ export function generateContentItems(
 
   // 7. Schema Markup (JSON-LD Schema)
   const schemaScore = getScore("JSON-LD Schema");
-  if (schemaScore != null && schemaScore < 8) {
+  if (schemaScore != null && Math.round(schemaScore) < 8) {
     const sev = tieredSeverity(schemaScore, CONTENT_METRIC_TIER['JSON-LD Schema'] ?? 2)!;
     const enhancedSchema = det?.enhanced_schema_analysis;
     const detectedSchemas = enhancedSchema?.detectedSchemas as { type: string }[] | undefined;
@@ -316,14 +388,16 @@ export function generateContentItems(
 
   // 8. Meta Tags (Metadata Quality)
   const metaScore = getScore("Metadata Quality");
-  if (metaScore != null && metaScore < 8) {
+  if (metaScore != null && Math.round(metaScore) < 8) {
     const sev = tieredSeverity(metaScore, CONTENT_METRIC_TIER['Metadata Quality'] ?? 2)!;
     const metaLen = det?.technical_trust_signals?.meta_description_length;
     const og = det?.technical_trust_signals?.og_completeness;
     const parts = [];
     if (metaLen != null) {
       if (metaLen === 0) parts.push("No meta description found");
-      else parts.push(`Meta description is ${metaLen} chars (aim for 150-160)`);
+      else if (metaLen < 120) parts.push(`Meta description is ${metaLen} chars (too short — aim for 150-160)`);
+      else if (metaLen > 160) parts.push(`Meta description is ${metaLen} chars (too long — aim for 150-160)`);
+      // 120-160 range is fine, don't flag the length
     }
     const missing: string[] = [];
     if (og) {
@@ -336,13 +410,14 @@ export function generateContentItems(
     const metaFixParts: string[] = [];
     if (metaLen != null && metaLen < 120) {
       metaFixParts.push(`Your meta description is ${metaLen} chars — write a compelling 150–160 character description.`);
-    } else {
-      metaFixParts.push("Write a compelling 150–160 character meta description.");
+    } else if (metaLen != null && metaLen > 160) {
+      metaFixParts.push(`Your meta description is ${metaLen} chars — trim to 150–160 characters.`);
     }
     if (missing.length > 0) {
       metaFixParts.push(`Add missing Open Graph tags: ${missing.join(", ")}.`);
-    } else {
-      metaFixParts.push("Add complete Open Graph tags.");
+    }
+    if (metaFixParts.length === 0) {
+      metaFixParts.push("Improve metadata completeness — add Open Graph tags and semantic HTML elements.");
     }
     items.push({
       severity: sev,
@@ -355,7 +430,7 @@ export function generateContentItems(
 
   // 9. Freshness (Metadata Freshness)
   const freshnessScore = getScore("Metadata Freshness");
-  if (freshnessScore != null && freshnessScore < 8) {
+  if (freshnessScore != null && Math.round(freshnessScore) < 8) {
     const sev = tieredSeverity(freshnessScore, CONTENT_METRIC_TIER['Metadata Freshness'] ?? 2)!;
     const pubDate = report?.contentPublishedDate;
     const updDate = report?.contentLastUpdatedDate;
@@ -380,7 +455,7 @@ export function generateContentItems(
 
   // 10. Recent References (Temporal Word Density)
   const temporalScore = getScore("Temporal Word Density");
-  if (temporalScore != null && temporalScore < 8) {
+  if (temporalScore != null && Math.round(temporalScore) < 8) {
     const sev = tieredSeverity(temporalScore, CONTENT_METRIC_TIER['Temporal Word Density'] ?? 2)!;
     const temporalRefs = det?.freshness_signals?.temporal_references;
     const currentYear = new Date().getFullYear();
@@ -397,7 +472,7 @@ export function generateContentItems(
 
   // 11. Word Variety (Lexical Diversity)
   const lexicalScore = getScore("Lexical Diversity (TTR)");
-  if (lexicalScore != null && lexicalScore < 8) {
+  if (lexicalScore != null && Math.round(lexicalScore) < 8) {
     const sev = tieredSeverity(lexicalScore, CONTENT_METRIC_TIER['Lexical Diversity (TTR)'] ?? 2)!;
     const ttr = det?.uniqueness_signals?.ttr;
     const uniqueTokens = det?.uniqueness_signals?.uniqueTokens;
@@ -581,24 +656,27 @@ export function generateCrawlabilityItems(
     if (sev) {
       const altCoverage = det?.structural_analysis?.multimedia_analysis?.alt_text_coverage;
       const imgCount = det?.structural_analysis?.multimedia_analysis?.image_count;
-      let imgProblem: string;
-      if (altCoverage != null && imgCount != null && imgCount > 0) {
-        const coveragePct = Math.round(altCoverage <= 1 ? altCoverage * 100 : altCoverage);
-        const withAlt = Math.round((coveragePct / 100) * imgCount);
-        imgProblem = `Only ${coveragePct}% of images have alt text (${withAlt} of ${imgCount} images).`;
-      } else if (altCoverage != null) {
-        const coveragePct = Math.round(altCoverage <= 1 ? altCoverage * 100 : altCoverage);
-        imgProblem = `Alt text coverage is ${coveragePct}%.`;
-      } else {
-        imgProblem = `Image description score is ${crawl.altTextScore.toFixed(1)}/10.`;
+      const coveragePct = altCoverage != null ? Math.round(altCoverage <= 1 ? altCoverage * 100 : altCoverage) : null;
+
+      // Skip if all images already have alt text
+      if (coveragePct == null || coveragePct < 100) {
+        let imgProblem: string;
+        if (coveragePct != null && imgCount != null && imgCount > 0) {
+          const withAlt = Math.round((coveragePct / 100) * imgCount);
+          imgProblem = `Only ${coveragePct}% of images have alt text (${withAlt} of ${imgCount} images).`;
+        } else if (coveragePct != null) {
+          imgProblem = `Alt text coverage is ${coveragePct}%.`;
+        } else {
+          imgProblem = `Image description score is ${crawl.altTextScore.toFixed(1)}/10.`;
+        }
+        items.push({
+          severity: sev,
+          category: "crawlability",
+          metric: "Image Descriptions",
+          problem: imgProblem,
+          fix: "Add descriptive alt text to all images so AI systems can understand your visual content.",
+        });
       }
-      items.push({
-        severity: sev,
-        category: "crawlability",
-        metric: "Image Descriptions",
-        problem: imgProblem,
-        fix: "Add descriptive alt text to all images so AI systems can understand your visual content.",
-      });
     }
   }
 

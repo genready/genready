@@ -1,5 +1,4 @@
 import nlp from 'compromise';
-import { removeStopwords } from 'stopword';
 
 export interface DensityAnalysis {
   entityRatio: number;
@@ -12,6 +11,13 @@ export interface DensityAnalysis {
   nounChunkCount: number;     // filtered noun chunks
   numericCount: number;       // numbers, %, currencies, dates
   fluffWords: { word: string; count: number }[]; // top filler words found, sorted by count desc
+  sentenceDensity?: {
+    highPct: number;
+    mediumPct: number;
+    lowPct: number;
+    avgDensity: number;
+    sentences: { text: string; density: number; class: 'high' | 'medium' | 'low' }[];
+  };
 }
 
 const PRONOUNS = new Set([
@@ -119,35 +125,6 @@ export function analyzeDensity(text: string): DensityAnalysis {
     [20, 10],
   ]);
 
-  // --- Fluff/Bloat Penalty ---
-  const adjectives = doc.adjectives().length;
-  const adverbs = doc.adverbs().length;
-
-  const lowerTokens = tokens.map(t => t.toLowerCase().replace(/[^a-z']/g, '')).filter(t => t.length > 0);
-  const afterRemoval = removeStopwords(lowerTokens);
-  const stopwordCount = lowerTokens.length - afterRemoval.length;
-
-  let fluffPercentage = ((stopwordCount + adjectives + adverbs) / totalTokens) * 100;
-
-  const sentences = text.split(/[.!?\n]+/).filter(s => s.trim().length > 0);
-  if (sentences.length > 0) {
-    const avgSentenceLength = totalTokens / sentences.length;
-    if (avgSentenceLength > 35) {
-      fluffPercentage += 5;
-    }
-  }
-
-  const fluffScore = interpolateScore(fluffPercentage, [
-    [0, 10],
-    [15, 10],
-    [20, 9],
-    [30, 8],
-    [40, 7],
-    [50, 5],
-    [60, 3],
-    [70, 1],
-  ]);
-
   // --- Filler/Fluff Word Detection ---
   const FILLER_WORDS = [
     'very', 'really', 'just', 'actually', 'basically', 'literally', 'absolutely',
@@ -157,17 +134,97 @@ export function analyzeDensity(text: string): DensityAnalysis {
     'practically', 'perhaps', 'maybe', 'probably', 'possibly', 'apparently',
     'seemingly', 'arguably',
   ];
+  const FILLER_PHRASES = [
+    'in order to', 'as a matter of fact', 'it is important to note',
+    'at the end of the day', 'the fact that', 'due to the fact that',
+    'in terms of', 'when it comes to', 'it should be noted that',
+    'needless to say', 'it goes without saying', 'for all intents and purposes',
+  ];
+
   const fluffWords: { word: string; count: number }[] = [];
   const lowerText = text.toLowerCase();
+  let fillerTokenCount = 0;
+
+  // Count multi-word filler phrases first
+  for (const phrase of FILLER_PHRASES) {
+    const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+    const matches = lowerText.match(regex);
+    if (matches && matches.length > 0) {
+      fluffWords.push({ word: phrase, count: matches.length });
+      fillerTokenCount += matches.length * phrase.split(/\s+/).length;
+    }
+  }
+
+  // Count single filler words
   for (const word of FILLER_WORDS) {
     const regex = new RegExp(`\\b${word}\\b`, 'gi');
     const matches = lowerText.match(regex);
     if (matches && matches.length > 0) {
       fluffWords.push({ word, count: matches.length });
+      fillerTokenCount += matches.length;
     }
   }
   fluffWords.sort((a, b) => b.count - a.count);
   const topFluffWords = fluffWords.slice(0, 15);
+
+  // --- Filler Words (fluff based on filler words only) ---
+  let fluffPercentage = (fillerTokenCount / totalTokens) * 100;
+
+  const sentences = text.split(/[.!?\n]+/).filter(s => s.trim().length > 0);
+  if (sentences.length > 0) {
+    const avgSentenceLength = totalTokens / sentences.length;
+    if (avgSentenceLength > 35) {
+      fluffPercentage += 3;
+    }
+  }
+
+  const fluffScore = interpolateScore(fluffPercentage, [
+    [0, 10],
+    [3, 9],
+    [6, 8],
+    [10, 7],
+    [15, 5],
+    [20, 3],
+    [30, 1],
+  ]);
+
+  // --- Sentence-Level Information Density ---
+  const sentenceTexts: string[] = doc.sentences().out('array') || [];
+  const sentenceData: { text: string; density: number; class: 'high' | 'medium' | 'low' }[] = [];
+
+  for (const sent of sentenceTexts) {
+    const sentDoc = nlp(sent);
+    const sentWords = sent.split(/\s+/).filter(w => w.length > 0);
+    const wordCount = sentWords.length;
+    if (wordCount === 0) continue;
+
+    const nouns: string[] = sentDoc.nouns().out('array') || [];
+    const sentTopics: string[] = (sentDoc as any).topics?.()?.out?.('array') || [];
+    const sentNumbers: string[] = sentDoc.numbers().out('array') || [];
+
+    const entityItems = new Set<string>();
+    for (const n of nouns) entityItems.add(n.toLowerCase().trim());
+    for (const t of sentTopics) entityItems.add(t.toLowerCase().trim());
+    for (const num of sentNumbers) entityItems.add(num.toLowerCase().trim());
+
+    const density = entityItems.size / wordCount;
+    const cls: 'high' | 'medium' | 'low' = density >= 0.25 ? 'high' : density >= 0.10 ? 'medium' : 'low';
+    sentenceData.push({ text: sent, density: Math.round(density * 1000) / 1000, class: cls });
+  }
+
+  const totalSentences = sentenceData.length;
+  const highCount = sentenceData.filter(s => s.class === 'high').length;
+  const mediumCount = sentenceData.filter(s => s.class === 'medium').length;
+  const lowCount = sentenceData.filter(s => s.class === 'low').length;
+  const avgDensity = totalSentences > 0 ? sentenceData.reduce((s, d) => s + d.density, 0) / totalSentences : 0;
+
+  const sentenceDensity = totalSentences > 0 ? {
+    highPct: Math.round((highCount / totalSentences) * 100 * 10) / 10,
+    mediumPct: Math.round((mediumCount / totalSentences) * 100 * 10) / 10,
+    lowPct: Math.round((lowCount / totalSentences) * 100 * 10) / 10,
+    avgDensity: Math.round(avgDensity * 1000) / 1000,
+    sentences: sentenceData,
+  } : undefined;
 
   return {
     entityRatio: Math.round(entityRatio * 100) / 100,
@@ -180,5 +237,6 @@ export function analyzeDensity(text: string): DensityAnalysis {
     nounChunkCount,
     numericCount,
     fluffWords: topFluffWords,
+    sentenceDensity,
   };
 }

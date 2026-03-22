@@ -559,7 +559,7 @@ export default function Home() {
                       data-testid="faq-answer-list-6"
                     >
                       <li>
-                        <strong>Content signals</strong> — We score 13 metrics: Facts & Details, Unnecessary Words, Heading Structure, Topic Focus, Links to Sources, Schema Markup, Meta Tags, Word Variety, Writing Style Match, Author Info, Tables and Lists, Freshness, and Recent References.
+                        <strong>Content signals</strong> — We score 17 metrics: Facts & Details, Filler Words, Detail Per Sentence, Key Facts First, Heading Structure, Topic Focus, Clear Subjects, Links to Sources, Schema Markup, Meta Tags, Word Variety, Content Repetition, Writing Style Match, Author Info, Tables and Lists, Freshness, and Recent References.
                       </li>
                       <li>
                         <strong>Crawlability checks</strong> — We test AI Content Visibility, AI Access Rules, Site Map, HTTPS Security, Firewall detection, Loading Speed, Page Size, Meta Tags Restrictions, Paywall Block, and Internal Links.

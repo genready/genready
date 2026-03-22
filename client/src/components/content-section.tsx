@@ -87,11 +87,11 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const nounPhraseCount = det?.density_signals?.nounChunkCount ?? 0;
   const numberDateCount = det?.density_signals?.numericCount ?? 0;
   const totalTokens = det?.density_signals?.totalTokens ?? det?.helpful_content_signals?.word_count ?? 0;
-  const entityStatus = getSignalStatus(entityRatio, 10, 5);
+  const entityStatus = getSignalStatus(Math.round(entityScore), 8, 4);
 
-  // 2. Fluff/Bloat Penalty
+  // 2. Filler Words (formerly Fluff/Bloat Penalty)
   const fluffPercentage = det?.density_signals?.fluffPercentage ?? 0;
-  const fluffScore = metricScores['Fluff/Bloat Penalty'] ?? 5;
+  const fluffScore = metricScores['Filler Words'] ?? 5;
   const wordCount = det?.helpful_content_signals?.word_count ?? 0;
   const paragraphCount = det?.helpful_content_signals?.paragraphs_count ?? 0;
   const avgSentenceLength = det?.readability_metrics?.avg_sentence_length ?? 0;
@@ -99,7 +99,17 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const gradeLevel = det?.readability_metrics?.flesch_kincaid_grade ?? 0;
   const complexWords = det?.readability_metrics?.complex_words_percentage ?? 0;
   const passiveVoice = det?.readability_metrics?.passive_voice_percentage ?? 0;
-  const fluffStatus = getInverseSignalStatus(fluffPercentage, 35, 50);
+  const fluffStatus = getSignalStatus(Math.round(fluffScore), 8, 4);
+
+  // 2c. Front-Loaded Density
+  const frontLoadedData = det?.front_loaded_density;
+  const frontLoadedScore = metricScores['Front-Loaded Density'] ?? 5;
+  const frontLoadedStatus = getSignalStatus(Math.round(frontLoadedScore), 8, 4);
+
+  // 2d. Anaphora Resolution (Entity Clarity)
+  const anaphoraData = det?.anaphora_resolution;
+  const anaphoraScore = metricScores['Pronoun-to-Entity Ratio'] ?? 5;
+  const anaphoraStatus = getSignalStatus(Math.round(anaphoraScore), 8, 4);
 
   // 3. Outbound Citation Density
   const bodyExternalLinks = det?.factuality_signals?.body_external_links ?? 0;
@@ -107,8 +117,10 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const linkAnalysis = det?.structural_analysis?.link_analysis;
   const internalLinks = linkAnalysis?.internal_links ?? 0;
   const externalLinks = linkAnalysis?.external_links ?? 0;
-  const citationDensityPer1k = totalTokens > 0 ? (bodyExternalLinks / totalTokens) * 1000 : 0;
-  const citationStatus = bodyExternalLinks > 2 ? 'good' : bodyExternalLinks >= 1 ? 'warn' : 'bad';
+  // Use the higher count — body-only detection can miss links when content area detection fails
+  const effectiveCitations = Math.max(bodyExternalLinks, externalLinks);
+  const citationDensityPer1k = totalTokens > 0 ? (effectiveCitations / totalTokens) * 1000 : 0;
+  const citationStatus = getSignalStatus(Math.round(citationScore), 8, 4);
 
 
   // 5. Semantic Cohesion
@@ -118,7 +130,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const chunkCount = vectorConsensus?.chunkCount ?? 0;
   const topSimilarities = vectorConsensus?.topSimilarities ?? [];
   const bestSimilarity = topSimilarities.length > 0 ? Math.max(...topSimilarities) : 0;
-  const cohesionStatus = getSignalStatus(cohesionRaw, 8, 4);
+  const cohesionStatus = getSignalStatus(Math.round(cohesionScore), 8, 4);
 
   // 6. DOM Heading Cleanliness
   const headingScore = metricScores['DOM Heading Cleanliness'] ?? 5;
@@ -146,7 +158,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const listsCount = det?.helpful_content_signals?.lists_count ?? 0;
   const tableCount = det?.helpful_content_signals?.table_count ?? 0;
   const faqSections = det?.helpful_content_signals?.faq_sections ?? 0;
-  const tableListStatus = getSignalStatus(tableListDensity, 10, 5);
+  const tableListStatus = getSignalStatus(Math.round(tableListScore), 8, 4);
 
   // 8. JSON-LD Schema
   const jsonLdScore = metricScores['JSON-LD Schema'] ?? 1;
@@ -156,7 +168,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const schemaTypes = schemas.map((s: any) => s?.['@type'] || s?.type).filter(Boolean);
   const validationErrors = enhancedSchema?.validationErrors ?? basicSchema?.schema_errors ?? [];
   const hasSchema = schemas.length > 0 || basicSchema?.structured_data_present;
-  const jsonLdStatus = !hasSchema ? 'bad' : validationErrors.length > 0 ? 'warn' : 'good';
+  const jsonLdStatus = getSignalStatus(Math.round(jsonLdScore), 8, 4);
   const jsonLdRaw = !hasSchema ? 'Missing' : 'Present';
   const jsonLdMarker = jsonLdStatus === 'good' ? 'Valid' : jsonLdStatus === 'warn' ? 'Has errors' : 'No schema';
 
@@ -185,7 +197,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const hasCanonical = det?.technical_trust_signals?.canonical_tag_present ?? false;
   const hasTitle = det?.technical_trust_signals?.title_tag_present ?? false;
   const hasTwitterCard = ogCompleteness?.has_twitter_card ?? false;
-  const metadataStatus = getSignalStatus(metadataScore, 8, 4);
+  const metadataStatus = getSignalStatus(Math.round(metadataScore), 8, 4);
 
   // 10. Metadata Freshness
   const freshnessScore = metricScores['Metadata Freshness'] ?? 5;
@@ -201,18 +213,25 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
       }
     } catch {}
   }
-  const freshnessRaw = mostRecentDateStr ? mostRecentDateStr : 'No date';
+  const formatDate = (dateStr: string) => {
+    try {
+      const d = new Date(dateStr);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+    } catch {}
+    return dateStr;
+  };
+  const freshnessRaw = mostRecentDateStr ? formatDate(mostRecentDateStr) : 'No date';
   const freshnessMarker = daysSinceUpdate != null ? `${daysSinceUpdate} days` : 'No date';
   const freshnessValue = daysSinceUpdate ?? 500;
-  const freshnessStatus = daysSinceUpdate != null
-    ? (daysSinceUpdate <= 90 ? 'good' : daysSinceUpdate <= 365 ? 'warn' : 'bad')
-    : 'bad';
+  const freshnessStatus = getSignalStatus(Math.round(freshnessScore), 8, 4);
 
   // 11. Temporal Word Density
   const temporalRefs = det?.freshness_signals?.temporal_references ?? 0;
   const temporalScore = metricScores['Temporal Word Density'] ?? 2;
   const temporalDensity = totalTokens > 0 ? (temporalRefs / totalTokens) * 1000 : 0;
-  const temporalStatus = temporalRefs >= 3 ? 'good' : temporalRefs >= 1 ? 'warn' : 'bad';
+  const temporalStatus = getSignalStatus(Math.round(temporalScore), 8, 4);
 
   // 12. Lexical Diversity
   const ttr = det?.uniqueness_signals?.ttr ?? 0;
@@ -220,7 +239,17 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const lexicalScore = metricScores['Lexical Diversity (TTR)'] ?? 5;
   const uniqueWords = det?.uniqueness_signals?.uniqueTokens ?? 0;
   const totalWords = det?.uniqueness_signals?.totalTokens ?? wordCount;
-  const lexicalStatus = getSignalStatus(ttrPct, 40, 25);
+  const lexicalStatus = getSignalStatus(Math.round(lexicalScore), 8, 4);
+
+  // 13. Sentence Redundancy
+  const sentenceRedundancy = det?.sentence_redundancy || (report.aiPromptResults as any)?.sentence_redundancy;
+  const srRedundantPct = sentenceRedundancy?.redundantPct ?? 0;
+  const srRedundantCount = sentenceRedundancy?.redundantCount ?? 0;
+  const srTotalSentences = sentenceRedundancy?.totalSentences ?? 0;
+  const srAvgSimilarity = sentenceRedundancy?.avgSimilarity ?? 0;
+  const srPairs: { sentenceA: string; sentenceB: string; similarity: number }[] = sentenceRedundancy?.pairs ?? [];
+  const srScore = metricScores['Sentence Redundancy'] ?? 5;
+  const srStatus = getSignalStatus(Math.round(srScore), 8, 4);
 
   // 14. Tone Analysis (score not from categories — use modifier or a fixed display)
   // Tone doesn't have a numeric metric score in contentCategories, treat as informational
@@ -277,7 +306,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 1. Entity-to-Token Ratio
   if (!excludedMetrics.has('Entity-to-Token Ratio')) {
     allMetrics.push({
-      name: 'Entity-to-Token Ratio',
+      name: 'Facts & Details',
       rawValue: `${r(entityRatio)}%`,
       score: entityScore,
       status: toBadge(entityStatus),
@@ -287,7 +316,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <p className="text-xs text-slate-600">AI systems extract named entities (people, places, numbers) to build knowledge. A higher entity ratio means more citable facts per word.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={entityRatio}
+            currentValue={Math.round(entityRatio)}
             markerLabel={`${r(entityRatio)}%`}
             min={0}
             max={25}
@@ -321,33 +350,33 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     });
   }
 
-  // 2. Fluff/Bloat Penalty
-  if (!excludedMetrics.has('Fluff/Bloat Penalty')) {
+  // 2. Filler Words
+  if (!excludedMetrics.has('Filler Words')) {
     allMetrics.push({
-      name: 'Fluff/Bloat Penalty',
-      rawValue: `${r(fluffPercentage)}%`,
+      name: 'Filler Words',
+      rawValue: `${r(fluffPercentage)}% filler`,
       score: fluffScore,
       status: toBadge(fluffStatus),
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">Filler words and vague language dilute your key messages. AI extracts information more efficiently from lean, focused content.</p>
+          <p className="text-xs text-slate-600">Filler words and padding phrases dilute your key messages. AI extracts information more efficiently from lean, focused content.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={fluffPercentage}
-            markerLabel={`${r(fluffPercentage)}%`}
+            currentValue={Math.round(fluffPercentage)}
+            markerLabel={`${r(fluffPercentage)}% filler`}
             min={0}
-            max={80}
+            max={30}
             segments={[
-              { size: 0.44, color: 'green', label: '≤35%' },
-              { size: 0.19, color: 'amber', label: '35–50%' },
-              { size: 0.37, color: 'red', label: '>50%' },
+              { size: 0.33, color: 'green', label: '≤6%' },
+              { size: 0.34, color: 'amber', label: '6–15%' },
+              { size: 0.33, color: 'red', label: '>15%' },
             ]}
           />
           <YourResult>
-            {fluffStatus === 'good' ? 'Clean, focused writing with minimal filler.' :
-             fluffStatus === 'warn' ? 'Moderate bloat — trimming filler words would sharpen your content.' :
-             'High bloat — too much filler is diluting your key messages.'}
+            {fluffStatus === 'good' ? 'Clean, concise writing with minimal filler words.' :
+             fluffStatus === 'warn' ? 'Some filler detected — trimming padding phrases would sharpen your content.' :
+             'Too many filler words — padding phrases are diluting your key messages.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -388,11 +417,120 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     });
   }
 
+  // 2b. Sentence Information Density
+  const sentenceDensityData = det?.density_signals?.sentenceDensity;
+  const sentDensityScore = metricScores['Sentence Information Density'] ?? 5;
+  const sentDensityStatus = getSignalStatus(Math.round(sentDensityScore), 8, 4);
+  if (!excludedMetrics.has('Sentence Information Density') && sentenceDensityData) {
+    allMetrics.push({
+      name: 'Detail Per Sentence',
+      rawValue: `${r(sentenceDensityData.highPct)}% high`,
+      score: sentDensityScore,
+      status: toBadge(sentDensityStatus),
+      children: (
+        <>
+          <SectionLabel>Why it matters</SectionLabel>
+          <p className="text-xs text-slate-600">AI systems extract facts from information-dense sentences. A higher percentage of high-density sentences means more extractable knowledge per paragraph.</p>
+          <SectionLabel>Your score</SectionLabel>
+          <ScoreRangeBar
+            currentValue={Math.round(sentenceDensityData.highPct)}
+            markerLabel={`${r(sentenceDensityData.highPct)}% high-density`}
+            min={0}
+            max={60}
+            segments={[
+              { size: 0.33, color: 'red', label: '<20%' },
+              { size: 0.34, color: 'amber', label: '20–40%' },
+              { size: 0.33, color: 'green', label: '≥40%' },
+            ]}
+          />
+          <YourResult>
+            {sentDensityStatus === 'good' ? 'Most sentences are packed with extractable information.' :
+             sentDensityStatus === 'warn' ? 'Mixed density — some sentences carry information while others are thin.' :
+             'Low information density — most sentences lack specific facts or entities.'}
+          </YourResult>
+          <SectionLabel>Breakdown</SectionLabel>
+          <div className="space-y-0.5">
+            <Detail label="High density" value={<><span className="text-emerald-600 font-medium">{r(sentenceDensityData.highPct)}%</span> <span className="text-slate-400">(≥0.25 entities/word)</span></>} />
+            <Detail label="Medium density" value={<><span className="text-amber-600 font-medium">{r(sentenceDensityData.mediumPct)}%</span> <span className="text-slate-400">(0.10–0.25)</span></>} />
+            <Detail label="Low density" value={<><span className="text-red-500 font-medium">{r(sentenceDensityData.lowPct)}%</span> <span className="text-slate-400">({'<'}0.10)</span></>} />
+            <Detail label="Avg density" value={sentenceDensityData.avgDensity.toFixed(3)} />
+          </div>
+          <SectionLabel>How to improve</SectionLabel>
+          <ul className="list-disc list-inside space-y-1">
+            <Tip>Replace vague sentences with ones containing specific names, numbers, or facts</Tip>
+            <Tip>Merge thin filler sentences into adjacent information-rich ones</Tip>
+            <Tip>Add data points, statistics, or named entities to low-density sections</Tip>
+          </ul>
+        </>
+      ),
+    });
+  }
+
+  // 2c. Front-Loaded Density (Lead Paragraph Quality)
+  if (!excludedMetrics.has('Front-Loaded Density') && frontLoadedData) {
+    const flTotalSections = frontLoadedData.totalSections ?? 0;
+    const flFrontLoaded = frontLoadedData.frontLoadedSections ?? 0;
+    const flPct = flTotalSections > 0 ? Math.round((flFrontLoaded / flTotalSections) * 100) : 0;
+    const flSections: { heading: string; q1Density: number; restDensity: number; frontLoaded: boolean }[] = frontLoadedData.sections ?? [];
+
+    allMetrics.push({
+      name: 'Key Facts First',
+      rawValue: `${flFrontLoaded}/${flTotalSections} sections`,
+      score: frontLoadedScore,
+      status: toBadge(frontLoadedStatus),
+      children: (
+        <>
+          <SectionLabel>Why it matters</SectionLabel>
+          <p className="text-xs text-slate-600">AI search engines often prioritize the first 2-3 sentences of a section during retrieval. If key facts are buried at the bottom, AI may miss them entirely.</p>
+          <SectionLabel>Your score</SectionLabel>
+          <ScoreRangeBar
+            currentValue={flPct}
+            markerLabel={`${flPct}% front-loaded`}
+            min={0}
+            max={100}
+            segments={[
+              { size: 0.40, color: 'red', label: '<40%' },
+              { size: 0.30, color: 'amber', label: '40–70%' },
+              { size: 0.30, color: 'green', label: '≥70%' },
+            ]}
+          />
+          <YourResult>
+            {frontLoadedStatus === 'good' ? 'Most sections lead with their key information — great for AI extraction.' :
+             frontLoadedStatus === 'warn' ? 'Some sections bury key facts later in the text. Move important data up.' :
+             'Most sections don\'t lead with their main point — AI may miss key information.'}
+          </YourResult>
+          <SectionLabel>Breakdown</SectionLabel>
+          <div className="space-y-0.5">
+            <Detail label="Front-loaded sections" value={<><span className="font-medium">{flFrontLoaded}</span> of {flTotalSections}</>} />
+          </div>
+          {flSections.length > 0 && (
+            <div className="mt-2 space-y-1">
+              {flSections.slice(0, 8).map((sec, i) => (
+                <div key={i} className="flex items-center gap-1.5 text-xs">
+                  <span className={`shrink-0 w-2 h-2 rounded-full ${sec.frontLoaded ? 'bg-emerald-500' : 'bg-red-400'}`} />
+                  <span className="text-slate-600 truncate flex-1" title={sec.heading}>"{sec.heading}"</span>
+                  <span className="text-slate-400 shrink-0">Q1: {sec.q1Density.toFixed(2)} vs rest: {sec.restDensity.toFixed(2)}</span>
+                </div>
+              ))}
+              {flSections.length > 8 && <p className="text-xs text-slate-400">…and {flSections.length - 8} more sections</p>}
+            </div>
+          )}
+          <SectionLabel>How to improve</SectionLabel>
+          <ul className="list-disc list-inside space-y-1">
+            <Tip>Put your key facts and data in the first 1-2 sentences of each section</Tip>
+            <Tip>Lead with the answer, then provide context</Tip>
+            <Tip>Avoid long introductory sentences before the main point</Tip>
+          </ul>
+        </>
+      ),
+    });
+  }
+
   // 3. Outbound Citation Density
   if (!excludedMetrics.has('Outbound Citation Density')) {
     allMetrics.push({
-      name: 'Outbound Citation Density',
-      rawValue: `${bodyExternalLinks} links`,
+      name: 'Links to Sources',
+      rawValue: `${effectiveCitations} links`,
       score: citationScore,
       status: toBadge(citationStatus as 'good' | 'warn' | 'bad'),
       children: (
@@ -401,8 +539,8 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <p className="text-xs text-slate-600">Outbound links to credible sources signal well-researched content. AI trusts pages that cite their sources.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={bodyExternalLinks}
-            markerLabel={`${bodyExternalLinks} links`}
+            currentValue={effectiveCitations}
+            markerLabel={`${effectiveCitations} links`}
             min={0}
             max={10}
             segments={[
@@ -436,7 +574,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 5. Semantic Cohesion
   if (!excludedMetrics.has('Semantic Cohesion')) {
     allMetrics.push({
-      name: 'Semantic Cohesion',
+      name: 'Topic Focus',
       rawValue: `${r(cohesionRaw)}/10`,
       score: cohesionScore,
       status: toBadge(cohesionStatus),
@@ -446,7 +584,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <p className="text-xs text-slate-600">AI checks whether your body content delivers on what the title promises. High cohesion means confident topic matching.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={cohesionRaw}
+            currentValue={Math.round(cohesionRaw)}
             markerLabel={`${r(cohesionRaw)}/10`}
             min={0}
             max={10}
@@ -477,10 +615,72 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     });
   }
 
+  // 5b. Entity Clarity (Anaphora Resolution)
+  if (!excludedMetrics.has('Pronoun-to-Entity Ratio') && anaphoraData) {
+    const arTotal = anaphoraData.totalParagraphs ?? 0;
+    const arProblematic = anaphoraData.problematicParagraphs ?? 0;
+    const arGoodPct = arTotal > 0 ? Math.round(((arTotal - arProblematic) / arTotal) * 100) : 100;
+    const arExamples: { text: string; pronounCount: number; hasEntity: boolean }[] = anaphoraData.examples ?? [];
+
+    allMetrics.push({
+      name: 'Clear Subjects',
+      rawValue: `${arProblematic} issues`,
+      score: anaphoraScore,
+      status: toBadge(anaphoraStatus),
+      children: (
+        <>
+          <SectionLabel>Why it matters</SectionLabel>
+          <p className="text-xs text-slate-600">When AI chunks text, pronouns like "It" or "They" without a nearby entity re-statement make chunks ambiguous. AI can't resolve what "It" refers to if the named entity was in a different chunk.</p>
+          <SectionLabel>Your score</SectionLabel>
+          <ScoreRangeBar
+            currentValue={arGoodPct}
+            markerLabel={`${arGoodPct}% clear`}
+            min={0}
+            max={100}
+            segments={[
+              { size: 0.40, color: 'red', label: '<60%' },
+              { size: 0.30, color: 'amber', label: '60–85%' },
+              { size: 0.30, color: 'green', label: '≥85%' },
+            ]}
+          />
+          <YourResult>
+            {anaphoraStatus === 'good' ? 'Most paragraphs re-state their subject — AI can understand each chunk independently.' :
+             anaphoraStatus === 'warn' ? 'Some paragraphs rely too heavily on pronouns without naming the subject.' :
+             'Many paragraphs use pronouns without re-stating the entity — AI chunks will be ambiguous.'}
+          </YourResult>
+          <SectionLabel>Details</SectionLabel>
+          <div className="space-y-0.5">
+            <Detail label="Problematic paragraphs" value={<><span className={arProblematic > 0 ? 'text-amber-600 font-medium' : 'text-emerald-600 font-medium'}>{arProblematic}</span> of {arTotal}</>} />
+            <Detail label="Clear paragraphs" value={`${arGoodPct}%`} />
+          </div>
+          {arExamples.length > 0 && (
+            <>
+              <SectionLabel>Worst examples</SectionLabel>
+              <div className="space-y-2">
+                {arExamples.map((ex, i) => (
+                  <div key={i} className="p-2 bg-amber-50 rounded border border-amber-100">
+                    <p className="text-xs text-slate-600 line-clamp-2">"{ex.text}"</p>
+                    <p className="text-[10px] text-amber-700 mt-1">{ex.pronounCount} pronouns, no named entity</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <SectionLabel>How to improve</SectionLabel>
+          <ul className="list-disc list-inside space-y-1">
+            <Tip>Re-state the subject name at least once per paragraph</Tip>
+            <Tip>Avoid starting paragraphs with "It" or "This" without context</Tip>
+            <Tip>AI chunks text by paragraphs — each chunk should be self-contained</Tip>
+          </ul>
+        </>
+      ),
+    });
+  }
+
   // 6. DOM Heading Cleanliness
   if (!excludedMetrics.has('DOM Heading Cleanliness')) {
     allMetrics.push({
-      name: 'DOM Heading Cleanliness',
+      name: 'Heading Structure',
       rawValue: `${r(headingScore)}/10`,
       score: headingScore,
       status: headingScore >= 8 ? 'pass' : headingScore >= 4 ? 'average' : 'fail',
@@ -490,7 +690,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <p className="text-xs text-slate-600">AI uses heading hierarchy to understand your content's structure. Clean H1→H2→H3 order helps AI parse and cite specific sections.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={headingScore}
+            currentValue={Math.round(headingScore)}
             markerLabel={`${r(headingScore)}/10`}
             min={0}
             max={10}
@@ -551,7 +751,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 7. Table/List Density
   if (!excludedMetrics.has('Table/List Density')) {
     allMetrics.push({
-      name: 'Table/List Density',
+      name: 'Tables and Lists',
       rawValue: `${r(tableListDensity)}%`,
       score: tableListScore,
       status: toBadge(tableListStatus),
@@ -561,7 +761,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <p className="text-xs text-slate-600">Tables and lists are easy for AI to parse and extract into direct answers. Structured content gets cited more often.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={tableListDensity}
+            currentValue={Math.round(tableListDensity)}
             markerLabel={`${r(tableListDensity)}%`}
             min={0}
             max={25}
@@ -598,7 +798,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 8. JSON-LD Schema
   if (!excludedMetrics.has('JSON-LD Schema')) {
     allMetrics.push({
-      name: 'JSON-LD Schema',
+      name: 'Schema Markup',
       rawValue: jsonLdRaw,
       score: jsonLdScore,
       status: toBadge(jsonLdStatus as 'good' | 'warn' | 'bad'),
@@ -651,7 +851,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 9. Metadata Quality
   if (!excludedMetrics.has('Metadata Quality')) {
     allMetrics.push({
-      name: 'Metadata Quality',
+      name: 'Meta Tags',
       rawValue: `${r(metadataScore)}/10`,
       score: metadataScore,
       status: toBadge(metadataStatus),
@@ -661,7 +861,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <p className="text-xs text-slate-600">Complete metadata (description, OG tags, semantic HTML) helps AI understand your content before reading the body.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={metadataScore}
+            currentValue={Math.round(metadataScore)}
             markerLabel={`${r(metadataScore)}/10`}
             min={0}
             max={10}
@@ -696,7 +896,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
                   {missingOgTags.map((tag) => (
                     <button
                       key={tag}
-                      onClick={() => openHelp('Metadata Quality')}
+                      onClick={() => openHelp('Meta Tags')}
                       className="text-xs text-blue-600 hover:text-blue-800 underline"
                     >
                       {tag}
@@ -733,7 +933,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 10. Metadata Freshness
   if (!excludedMetrics.has('Metadata Freshness')) {
     allMetrics.push({
-      name: 'Metadata Freshness',
+      name: 'Freshness',
       rawValue: freshnessRaw,
       score: freshnessScore,
       status: toBadge(freshnessStatus as 'good' | 'warn' | 'bad'),
@@ -761,8 +961,8 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            <Detail label="Published" value={publishedDate || 'Not found'} />
-            <Detail label="Last updated" value={lastUpdatedDate || 'Not found'} />
+            <Detail label="Published" value={publishedDate ? formatDate(publishedDate) : 'Not found'} />
+            <Detail label="Last updated" value={lastUpdatedDate ? formatDate(lastUpdatedDate) : 'Not found'} />
             {daysSinceUpdate != null && <Detail label="Days since update" value={daysSinceUpdate} />}
           </div>
           <SectionLabel>How to improve</SectionLabel>
@@ -779,7 +979,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 11. Temporal Word Density
   if (!excludedMetrics.has('Temporal Word Density')) {
     allMetrics.push({
-      name: 'Temporal Word Density',
+      name: 'Recent References',
       rawValue: `${temporalRefs} refs`,
       score: temporalScore,
       status: toBadge(temporalStatus as 'good' | 'warn' | 'bad'),
@@ -823,7 +1023,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   // 12. Lexical Diversity (TTR)
   if (!excludedMetrics.has('Lexical Diversity (TTR)')) {
     allMetrics.push({
-      name: 'Lexical Diversity (TTR)',
+      name: 'Word Variety',
       rawValue: `${r(ttrPct)}%`,
       score: lexicalScore,
       status: toBadge(lexicalStatus),
@@ -833,7 +1033,7 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <p className="text-xs text-slate-600">Vocabulary richness signals original, naturally-written content. AI uses lexical diversity to distinguish quality content from repetitive or generated text.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={ttrPct}
+            currentValue={Math.round(ttrPct)}
             markerLabel={`${r(ttrPct)}%`}
             min={0}
             max={80}
@@ -865,10 +1065,72 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     });
   }
 
+  // 13. Sentence Redundancy (Content Repetition)
+  if (!excludedMetrics.has('Sentence Redundancy') && sentenceRedundancy && !sentenceRedundancy.error) {
+    allMetrics.push({
+      name: 'Content Repetition',
+      rawValue: `${r(srRedundantPct)}%`,
+      score: srScore,
+      status: toBadge(srStatus),
+      children: (
+        <>
+          <SectionLabel>Why it matters</SectionLabel>
+          <p className="text-xs text-slate-600">Adjacent sentences that say the same thing waste the reader's time and signal low-quality content to AI. Each sentence should add new information.</p>
+          <SectionLabel>Your score</SectionLabel>
+          <ScoreRangeBar
+            currentValue={Math.round(srRedundantPct)}
+            markerLabel={`${r(srRedundantPct)}%`}
+            min={0}
+            max={50}
+            segments={[
+              { size: 0.20, color: 'green', label: '0–10%' },
+              { size: 0.40, color: 'amber', label: '10–20%' },
+              { size: 0.40, color: 'red', label: '>20%' },
+            ]}
+          />
+          <YourResult>
+            {srStatus === 'good' ? 'Minimal repetition — your sentences each contribute unique information.' :
+             srStatus === 'warn' ? 'Some repetition detected — consider merging or cutting similar sentences.' :
+             'High repetition — many consecutive sentences convey the same information.'}
+          </YourResult>
+          <SectionLabel>Details</SectionLabel>
+          <div className="space-y-0.5">
+            <Detail label="Redundant sentences" value={`${srRedundantCount} / ${srTotalSentences}`} />
+            <Detail label="Redundancy rate" value={`${r(srRedundantPct)}%`} />
+            <Detail label="Avg. adjacent similarity" value={`${(srAvgSimilarity * 100).toFixed(1)}%`} />
+          </div>
+          {srPairs.length > 0 && (
+            <>
+              <SectionLabel>Most similar pairs</SectionLabel>
+              <div className="space-y-2">
+                {srPairs.map((pair, i) => (
+                  <div key={i} className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-xs">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="font-medium text-orange-700">Pair {i + 1}</span>
+                      <span className="text-orange-600 font-mono">{(pair.similarity * 100).toFixed(1)}% similar</span>
+                    </div>
+                    <p className="text-slate-600 italic mb-1">"{pair.sentenceA.length > 120 ? pair.sentenceA.slice(0, 120) + '…' : pair.sentenceA}"</p>
+                    <p className="text-slate-600 italic">"{pair.sentenceB.length > 120 ? pair.sentenceB.slice(0, 120) + '…' : pair.sentenceB}"</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <SectionLabel>How to improve</SectionLabel>
+          <ul className="list-disc list-inside space-y-1">
+            <Tip>Each sentence should introduce new information</Tip>
+            <Tip>Avoid rephrasing the same point in consecutive sentences</Tip>
+            <Tip>If two sentences say the same thing, merge them or cut one</Tip>
+          </ul>
+        </>
+      ),
+    });
+  }
+
   // 14. Tone Analysis
   if (toneInfo) {
     allMetrics.push({
-      name: 'Tone Analysis',
+      name: 'Writing Style Match',
       rawValue: toneSuitability || 'Analyzed',
       score: toneSuitability.toLowerCase().includes('excellent') || toneSuitability.toLowerCase().includes('perfect') ? 9 :
              toneSuitability.toLowerCase().includes('good') || toneSuitability.toLowerCase().includes('suitable') ? 7 :

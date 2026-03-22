@@ -8,7 +8,7 @@
  */
 
 import { db } from '../server/db';
-import { articles } from '../shared/schema';
+import { articles } from '../shared/schemas/articles';
 import { eq } from 'drizzle-orm';
 
 interface SeedArticle {

@@ -101,13 +101,14 @@ function calcOutboundCitationDensity(report: any): number {
   const curve = isArticleLike ? articleCurve : nonArticleCurve;
 
   const fs = (report.deterministicData as any)?.factuality_signals;
-  if (!fs || fs.body_external_link_density === undefined) {
-    const ext = (report.deterministicData as any)?.structural_analysis?.link_analysis?.external_links || 0;
-    const wc = (report.deterministicData as any)?.helpful_content_signals?.word_count || 1;
-    const ratio = (ext / wc) * 1000;
-    return interpolateScore(ratio, curve);
-  }
-  return interpolateScore(fs.body_external_link_density, curve);
+  const bodyDensity = fs?.body_external_link_density ?? 0;
+  // Also compute density from structural link analysis (whole page)
+  const ext = (report.deterministicData as any)?.structural_analysis?.link_analysis?.external_links || 0;
+  const wc = (report.deterministicData as any)?.helpful_content_signals?.word_count || 1;
+  const fullPageDensity = (ext / wc) * 1000;
+  // Use whichever is higher — body-only detection can miss links when content area detection fails
+  const effectiveDensity = Math.max(bodyDensity, fullPageDensity);
+  return interpolateScore(effectiveDensity, curve);
 }
 
 function calcSemanticCohesion(report: any): number {
@@ -232,23 +233,62 @@ function calcLexicalDiversity(report: any): number {
   ]);
 }
 
+function calcSentenceRedundancy(report: any): number {
+  const sr = (report.deterministicData as any)?.sentence_redundancy
+    || report.aiPromptResults?.sentence_redundancy;
+  if (!sr || sr.error || !sr.totalSentences) return 5;
+  const goodPct = 100 - sr.redundantPct;
+  return interpolateScore(goodPct, [
+    [50, 1], [60, 3], [70, 5], [80, 7], [90, 9], [100, 10],
+  ]);
+}
+
+function calcSentenceInformationDensity(report: any): number {
+  const ds = (report.deterministicData as any)?.density_signals;
+  if (!ds?.sentenceDensity) return 5;
+  return interpolateScore(ds.sentenceDensity.highPct, [
+    [0, 1], [10, 3], [20, 5], [30, 7], [40, 8], [50, 9], [60, 10],
+  ]);
+}
+
+function calcFrontLoadedDensity(report: any): number {
+  const fl = (report.deterministicData as any)?.front_loaded_density;
+  if (!fl || !fl.totalSections) return 5;
+  const pct = (fl.frontLoadedSections / fl.totalSections) * 100;
+  return interpolateScore(pct, [
+    [0, 1], [20, 3], [40, 5], [60, 7], [80, 9], [100, 10],
+  ]);
+}
+
+function calcPronounEntityRatio(report: any): number {
+  const ar = (report.deterministicData as any)?.anaphora_resolution;
+  if (!ar || !ar.totalParagraphs) return 5;
+  const goodPct = ((ar.totalParagraphs - ar.problematicParagraphs) / ar.totalParagraphs) * 100;
+  return interpolateScore(goodPct, [
+    [0, 1], [40, 3], [60, 5], [75, 7], [90, 9], [100, 10],
+  ]);
+}
+
 // ── Content Categories ────────────────────────────────────────────────────
 
 export const contentCategories: ContentCategory[] = [
   {
     name: 'Density',
-    weight: 0.30,
+    weight: 0.32,
     metrics: [
-      { name: 'Entity-to-Token Ratio', weightInCategory: 0.60, calculate: calcEntityRatio },
-      { name: 'Fluff/Bloat Penalty', weightInCategory: 0.40, calculate: calcFluffPenalty },
+      { name: 'Entity-to-Token Ratio', weightInCategory: 0.30, calculate: calcEntityRatio },
+      { name: 'Filler Words', weightInCategory: 0.25, calculate: calcFluffPenalty },
+      { name: 'Sentence Information Density', weightInCategory: 0.25, calculate: calcSentenceInformationDensity },
+      { name: 'Front-Loaded Density', weightInCategory: 0.20, calculate: calcFrontLoadedDensity },
     ],
   },
   {
     name: 'Factuality',
     weight: 0.25,
     metrics: [
-      { name: 'Outbound Citation Density', weightInCategory: 0.55, calculate: calcOutboundCitationDensity },
-      { name: 'Semantic Cohesion', weightInCategory: 0.45, calculate: calcSemanticCohesion },
+      { name: 'Outbound Citation Density', weightInCategory: 0.35, calculate: calcOutboundCitationDensity },
+      { name: 'Semantic Cohesion', weightInCategory: 0.35, calculate: calcSemanticCohesion },
+      { name: 'Pronoun-to-Entity Ratio', weightInCategory: 0.30, calculate: calcPronounEntityRatio },
     ],
   },
   {
@@ -263,7 +303,7 @@ export const contentCategories: ContentCategory[] = [
   },
   {
     name: 'Freshness',
-    weight: 0.15,
+    weight: 0.13,
     excludeForHomepage: true,
     excludeForPageTypes: FRESHNESS_EXCLUDED_PAGE_TYPES,
     metrics: [
@@ -275,7 +315,8 @@ export const contentCategories: ContentCategory[] = [
     name: 'Uniqueness',
     weight: 0.10,
     metrics: [
-      { name: 'Lexical Diversity (TTR)', weightInCategory: 1.0, calculate: calcLexicalDiversity },
+      { name: 'Lexical Diversity (TTR)', weightInCategory: 0.55, calculate: calcLexicalDiversity },
+      { name: 'Sentence Redundancy', weightInCategory: 0.45, calculate: calcSentenceRedundancy },
     ],
   },
 ];
