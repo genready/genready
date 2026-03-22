@@ -94,6 +94,12 @@ function calcEntityRatio(report: any): number {
   return Math.max(1, Math.min(10, entityScore));
 }
 
+function calcClaimDensity(report: any): number {
+  const ds = (report.deterministicData as any)?.density_signals;
+  if (!ds?.claimDensity) return -1; // exclude if unavailable (backwards compat)
+  return Math.max(1, Math.min(10, ds.claimDensity.score ?? 5));
+}
+
 function calcFluffPenalty(report: any): number {
   const ds = (report.deterministicData as any)?.density_signals;
   if (!ds) return 5;
@@ -241,8 +247,9 @@ export const contentCategories: ContentCategory[] = [
     name: 'Density',
     weight: 0.35,
     metrics: [
-      { name: 'Entity-to-Token Ratio', weightInCategory: 0.55, calculate: calcEntityRatio },
-      { name: 'Filler Words', weightInCategory: 0.45, calculate: calcFluffPenalty },
+      { name: 'Entity-to-Token Ratio', weightInCategory: 0.35, calculate: calcEntityRatio },
+      { name: 'Claim Density', weightInCategory: 0.35, calculate: calcClaimDensity },
+      { name: 'Filler Words', weightInCategory: 0.30, calculate: calcFluffPenalty },
     ],
   },
   {
