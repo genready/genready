@@ -280,6 +280,7 @@ mcpRouter.post("/messages", async (req: Request, res: Response) => {
   }
 
   // Pass req.body as parsedBody since express.json() already consumed the raw stream
+  // @ts-expect-error — SDK types resolve without parsedBody param under bundler moduleResolution, but runtime accepts it
   await entry.transport.handlePostMessage(req, res, req.body);
 });
 

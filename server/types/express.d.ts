@@ -11,6 +11,7 @@ declare namespace Express {
     email: string;
     avatar: string | null;
     role: string;
+    plan: string;
     createdAt: Date;
     updatedAt: Date;
   }
