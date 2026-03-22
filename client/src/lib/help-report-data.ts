@@ -17,8 +17,9 @@ export function buildHelpReportData(report: any): HelpReportData {
   // ── Content metrics ──────────────────────────────────────────────
 
   const entityRatio = det?.density_signals?.entityRatio ?? 0;
+  const sentDensity = det?.density_signals?.sentenceDensity;
   data['Facts & Details'] = {
-    value: `${r(entityRatio)}% entity density`,
+    value: `${r(entityRatio)}% entity density${sentDensity ? `, ${r(sentDensity.highPct)}% dense sentences` : ''}`,
     summary: entityRatio >= 10 ? 'Rich in citable facts — good density.' : entityRatio >= 5 ? 'Average density — adding more specific entities would help.' : 'Low density — add more names, numbers, and facts.',
   };
 
@@ -35,9 +36,10 @@ export function buildHelpReportData(report: any): HelpReportData {
   };
 
   const cohesion = (report.aiPromptResults as any)?.vector_consensus?.score ?? 0;
+  const median = (report.aiPromptResults as any)?.vector_consensus?.median;
   data['Topic Focus'] = {
-    value: `${r(cohesion)}/10 cohesion`,
-    summary: cohesion >= 8 ? 'Excellent alignment between title and content.' : cohesion >= 4 ? 'Moderate — some sections may drift from the main topic.' : 'Low cohesion — content may not match what the title promises.',
+    value: median != null ? `${Math.round(median * 100)}% median relevance` : cohesion ? `${r(cohesion)}/10 cohesion` : 'Not available',
+    summary: cohesion >= 8 ? 'Excellent alignment between title and content.' : cohesion >= 4 ? 'Moderate — some sections may drift from the main topic.' : cohesion > 0 ? 'Low cohesion — content may not match what the title promises.' : 'Could not calculate — embedding service unavailable.',
   };
 
   const headingViolations = det?.structural_signals?.heading_hierarchy_violations ?? 0;
@@ -59,19 +61,6 @@ export function buildHelpReportData(report: any): HelpReportData {
     summary: hasSchema ? 'Structured data helps AI understand your content.' : 'No structured data — AI has to guess your content type.',
   };
 
-  const metaDescPresent = det?.technical_trust_signals?.meta_description_present ?? false;
-  const ogCount = [
-    det?.technical_trust_signals?.og_completeness?.has_og_title,
-    det?.technical_trust_signals?.og_completeness?.has_og_description,
-    det?.technical_trust_signals?.og_completeness?.has_og_image,
-    det?.technical_trust_signals?.og_completeness?.has_og_url,
-    det?.technical_trust_signals?.og_completeness?.has_og_type,
-  ].filter(Boolean).length;
-  data['Meta Tags'] = {
-    value: `${ogCount}/5 OG tags, meta desc ${metaDescPresent ? 'present' : 'missing'}`,
-    summary: ogCount >= 4 && metaDescPresent ? 'Good metadata coverage.' : 'Incomplete metadata — some important tags are missing.',
-  };
-
   const publishedDate = report.contentPublishedDate || det?.enhanced_schema_analysis?.datePublished || '';
   const lastUpdated = report.contentLastUpdatedDate || det?.enhanced_schema_analysis?.dateModified || '';
   const mostRecent = lastUpdated || publishedDate;
@@ -80,55 +69,12 @@ export function buildHelpReportData(report: any): HelpReportData {
     summary: mostRecent ? `Last known date: ${mostRecent}` : 'AI cannot assess how fresh your content is.',
   };
 
-  const temporalRefs = det?.freshness_signals?.temporal_references ?? 0;
-  data['Recent References'] = {
-    value: `${temporalRefs} temporal reference${temporalRefs !== 1 ? 's' : ''}`,
-    summary: temporalRefs >= 3 ? 'Good temporal context.' : temporalRefs >= 1 ? 'Few time references.' : 'No temporal references found.',
+  const srData = det?.sentence_redundancy;
+  const ttrData = det?.uniqueness_signals?.ttr;
+  data['Originality'] = {
+    value: srData ? `${r(srData.redundantPct)}% repeated${ttrData ? `, ${r(ttrData * 100)}% unique words` : ''}` : ttrData ? `${r(ttrData * 100)}% unique words` : 'Not available',
+    summary: srData && srData.redundantPct <= 10 ? 'Original content with minimal repetition.' : srData && srData.redundantPct <= 20 ? 'Some repetition — consider merging similar sentences.' : srData ? 'High repetition — many sentences convey the same information.' : 'Originality data not available.',
   };
-
-  const ttr = (det?.uniqueness_signals?.ttr ?? 0) * 100;
-  data['Word Variety'] = {
-    value: `${r(ttr)}% vocabulary diversity`,
-    summary: ttr >= 40 ? 'Rich vocabulary — original writing.' : ttr >= 25 ? 'Moderate diversity.' : 'Low vocabulary diversity.',
-  };
-
-  const sentenceDensity = det?.density_signals?.sentenceDensity;
-  if (sentenceDensity) {
-    const highPct = r(sentenceDensity.highPct);
-    data['Detail Per Sentence'] = {
-      value: `${highPct}% high-density sentences`,
-      summary: highPct >= 40 ? 'Most sentences are packed with extractable information.' : highPct >= 20 ? 'Mixed density — some sentences carry information while others are thin.' : 'Low information density — most sentences lack specific facts.',
-    };
-  }
-
-  const frontLoaded = det?.front_loaded_density;
-  if (frontLoaded) {
-    const flSections = frontLoaded.totalSections ?? 0;
-    const flFront = frontLoaded.frontLoadedSections ?? 0;
-    data['Key Facts First'] = {
-      value: `${flFront}/${flSections} sections front-loaded`,
-      summary: flSections > 0 && (flFront / flSections) >= 0.7 ? 'Most sections lead with key information.' : flSections > 0 && (flFront / flSections) >= 0.4 ? 'Some sections bury key facts — move important data up.' : 'Most sections don\'t lead with their main point.',
-    };
-  }
-
-  const anaphora = det?.anaphora_resolution;
-  if (anaphora) {
-    const arProblematic = anaphora.problematicParagraphs ?? 0;
-    const arTotal = anaphora.totalParagraphs ?? 0;
-    data['Clear Subjects'] = {
-      value: `${arProblematic} problematic paragraph${arProblematic !== 1 ? 's' : ''}`,
-      summary: arProblematic === 0 ? 'All paragraphs name their subject clearly.' : arProblematic <= 2 ? 'A few paragraphs rely on ambiguous pronouns.' : 'Many paragraphs use pronouns without naming the subject.',
-    };
-  }
-
-  const sentRedundancy = det?.sentence_redundancy;
-  if (sentRedundancy) {
-    const redundantPct = r(sentRedundancy.redundantPct ?? 0);
-    data['Content Repetition'] = {
-      value: `${redundantPct}% redundant sentences`,
-      summary: redundantPct <= 10 ? 'Minimal repetition — sentences each contribute unique information.' : redundantPct <= 20 ? 'Some repetition — consider merging similar sentences.' : 'High repetition — many consecutive sentences convey the same information.',
-    };
-  }
 
   // ── Crawlability metrics ─────────────────────────────────────────
 

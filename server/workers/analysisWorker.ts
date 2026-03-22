@@ -919,13 +919,15 @@ async function processAnalysisJob(jobId: string) {
       try {
         const titleMatch = staticHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
         const pageTitle = titleMatch ? titleMatch[1].trim() : '';
-        if (!pageTitle || !extractedText || extractedText.length < 100) {
+        const h1Match = staticHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+        const h1Text = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : '';
+        if (!pageTitle && !h1Text || !extractedText || extractedText.length < 100) {
           return { vector_consensus: null };
         }
         const { calculateVectorConsensus } = await import('../services/embeddingService');
         // Race against a 15s timeout as safety net
         const result = await Promise.race([
-          calculateVectorConsensus(pageTitle, extractedText),
+          calculateVectorConsensus(pageTitle, h1Text, extractedText),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000)),
         ]);
         return { vector_consensus: result };

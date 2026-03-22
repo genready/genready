@@ -25,19 +25,13 @@ function formatMetric(key: string, detail: any): string {
     // Content
     entity_ratio: (d) => `Facts & Details${score}`,
     fluff_penalty: (d) => `Filler Words${score}`,
-    sentence_density: (d) => `Detail Per Sentence: ${d.highPct ?? 0}% high-density${score}`,
-    front_loaded_density: (d) => `Key Facts First: ${d.frontLoadedSections ?? 0}/${d.totalSections ?? 0} sections${score}`,
     outbound_citations: (d) => `Links to Sources: ${d.externalLinks ?? 0} external links${score}`,
     semantic_cohesion: (d) => `Topic Focus${score}`,
-    pronoun_entity_ratio: (d) => `Clear Subjects: ${d.problematicParagraphs ?? 0} issues in ${d.totalParagraphs ?? 0} paragraphs${score}`,
     heading_cleanliness: (d) => `Heading Structure: H1×${d.h1Count ?? 0}, H2×${d.h2Count ?? 0}${score}`,
     table_list_density: (d) => `Tables and Lists${score}`,
     json_ld_schema: (d) => `Schema Markup${score}`,
-    metadata_quality: (d) => `Meta Tags${score}`,
     metadata_freshness: (d) => `Freshness${d.publishedDate ? ` (published: ${d.publishedDate})` : ""}${score}`,
-    temporal_density: (d) => `Recent References: ${d.temporalReferences ?? 0} found${score}`,
-    lexical_diversity: (d) => `Word Variety${d.ttr ? ` (TTR: ${d.ttr})` : ""}${score}`,
-    sentence_redundancy: (d) => `Content Repetition: ${d.redundantPct ?? 0}% redundant${score}`,
+    originality: (d) => `Originality: ${d.redundantPct ?? 0}% repeated${d.ttr ? `, TTR: ${d.ttr}` : ""}${score}`,
     author_bonus: (d) => `Author Info: ${d.hasAuthor ? d.authorName || "Present" : "Not found"}${score}`,
     tone_alignment: (d) => `Writing Style Match: ${d.dominantTone ?? "N/A"}${score}`,
     // Crawlability
@@ -45,7 +39,7 @@ function formatMetric(key: string, detail: any): string {
     robots_txt: (d) => `AI Access Rules: ${d.aiCrawlersAllowed ? "AI crawlers allowed" : `Blocked: ${(d.blockedBots || []).join(", ")}`}`,
     xml_sitemap: (d) => `Site Map: ${d.found ? "Found" : "Not found"}${d.isAccessibleAndValid ? " & valid" : ""}`,
     waf_detection: (d) => `Firewall: ${d.wafDetected ? "WAF blocking detected" : "No blocking"}`,
-    ai_meta_directives: (d) => `Meta Tags Restrictions${d.noai ? " (noai set)" : d.noindex ? " (noindex set)" : ""}`,
+    ai_meta_directives: (d) => `Meta Tags${d.noai ? " (noai set)" : d.noindex ? " (noindex set)" : ""}`,
     ttfb: (d) => `Loading Speed: ${d.ms ?? 0}ms`,
     html_size: (d) => `Page Size: ${d.bytes ? `${Math.round(d.bytes / 1024)}KB` : "N/A"}`,
     paywall: (d) => `Paywall Block: ${d.detected ? "Detected" : "None"}`,
@@ -60,11 +54,11 @@ function formatMetric(key: string, detail: any): string {
 
 // Content detail keys (in display order)
 const CONTENT_KEYS = [
-  "entity_ratio", "fluff_penalty", "sentence_density", "front_loaded_density",
-  "outbound_citations", "semantic_cohesion", "pronoun_entity_ratio",
-  "heading_cleanliness", "table_list_density", "json_ld_schema", "metadata_quality",
-  "metadata_freshness", "temporal_density",
-  "lexical_diversity", "sentence_redundancy",
+  "entity_ratio", "fluff_penalty",
+  "outbound_citations", "semantic_cohesion",
+  "heading_cleanliness", "table_list_density", "json_ld_schema",
+  "metadata_freshness",
+  "originality",
   "author_bonus", "tone_alignment",
 ];
 const CRAWL_KEYS = [

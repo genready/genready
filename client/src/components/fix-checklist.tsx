@@ -67,21 +67,15 @@ type ImportanceTier = 1 | 2 | 3;
 
 const CONTENT_METRIC_TIER: Record<string, ImportanceTier> = {
   'Entity-to-Token Ratio': 1,       // Facts & Details
-  'Filler Words': 1,          // Filler Words (formerly Fluff/Bloat Penalty)
+  'Filler Words': 1,                // Filler Words
   'Semantic Cohesion': 1,            // Topic Focus
   'Outbound Citation Density': 1,    // Links to Sources
   'DOM Heading Cleanliness': 2,      // Heading Structure
   'JSON-LD Schema': 2,              // Schema Markup
-  'Metadata Quality': 2,            // Meta Tags
   'Metadata Freshness': 2,          // Freshness
   'Table/List Density': 2,          // Tables & Lists
-  'Sentence Information Density': 2, // Detail Per Sentence
-  'Front-Loaded Density': 2,        // Key Facts First
-  'Pronoun-to-Entity Ratio': 1,     // Clear Subjects
-  'Sentence Redundancy': 3,         // Content Repetition
-  'Lexical Diversity (TTR)': 3,     // Word Variety
+  'Originality': 3,                 // Originality
   'Tone Analysis': 3,               // Writing Style
-  'Temporal Word Density': 3,       // Recent References
   'author_bonus': 3,                // Author Info
 };
 
@@ -184,74 +178,6 @@ export function generateContentItems(
       metric: "Filler Words",
       problem: parts.join(". ") + ".",
       fix: fixParts.join(" "),
-    });
-  }
-
-  // 2b. Detail Per Sentence (Sentence Information Density)
-  const sentDensityScore = getScore("Sentence Information Density");
-  if (sentDensityScore != null && Math.round(sentDensityScore) < 8) {
-    const sev = tieredSeverity(sentDensityScore, CONTENT_METRIC_TIER['Sentence Information Density'] ?? 2)!;
-    const highPct = det?.density_signals?.sentenceDensity?.highPct;
-    items.push({
-      severity: sev,
-      category: "content",
-      metric: "Detail Per Sentence",
-      problem: highPct != null
-        ? `Only ${Math.round(highPct)}% of sentences are information-rich (high entity density).`
-        : `Sentence information density score is ${sentDensityScore.toFixed(1)}/10.`,
-      fix: "Replace vague filler sentences with ones containing specific names, numbers, or facts. Merge thin sentences into adjacent information-rich ones.",
-    });
-  }
-
-  // 2c. Key Facts First (Front-Loaded Density)
-  const frontLoadedScore = getScore("Front-Loaded Density");
-  if (frontLoadedScore != null && Math.round(frontLoadedScore) < 8) {
-    const sev = tieredSeverity(frontLoadedScore, CONTENT_METRIC_TIER['Front-Loaded Density'] ?? 2)!;
-    const flData = det?.front_loaded_density;
-    const flFront = flData?.frontLoadedSections ?? 0;
-    const flTotal = flData?.totalSections ?? 0;
-    items.push({
-      severity: sev,
-      category: "content",
-      metric: "Key Facts First",
-      problem: flTotal > 0
-        ? `Only ${flFront} of ${flTotal} sections lead with their key facts.`
-        : `Front-loaded density score is ${frontLoadedScore.toFixed(1)}/10.`,
-      fix: "Put the most important fact or claim in the first 1-2 sentences of each section. Lead with the answer, then provide context.",
-    });
-  }
-
-  // 2d. Clear Subjects (Pronoun-to-Entity Ratio)
-  const pronounScore = getScore("Pronoun-to-Entity Ratio");
-  if (pronounScore != null && Math.round(pronounScore) < 8) {
-    const sev = tieredSeverity(pronounScore, CONTENT_METRIC_TIER['Pronoun-to-Entity Ratio'] ?? 2)!;
-    const arData = det?.anaphora_resolution;
-    const problematic = arData?.problematicParagraphs ?? 0;
-    items.push({
-      severity: sev,
-      category: "content",
-      metric: "Clear Subjects",
-      problem: problematic > 0
-        ? `${problematic} paragraph${problematic !== 1 ? "s" : ""} rely on ambiguous pronouns without naming the subject.`
-        : `Pronoun-to-entity ratio score is ${pronounScore.toFixed(1)}/10.`,
-      fix: "Re-state the subject name at least once per paragraph. Avoid starting paragraphs with 'It' or 'This' without context — AI chunks text by paragraphs and each chunk should be self-contained.",
-    });
-  }
-
-  // 2e. Content Repetition (Sentence Redundancy)
-  const redundancyScore = getScore("Sentence Redundancy");
-  if (redundancyScore != null && Math.round(redundancyScore) < 8) {
-    const sev = tieredSeverity(redundancyScore, CONTENT_METRIC_TIER['Sentence Redundancy'] ?? 3)!;
-    const srData = det?.sentence_redundancy;
-    const redundantPct = srData?.redundantPct ?? 0;
-    items.push({
-      severity: sev,
-      category: "content",
-      metric: "Content Repetition",
-      problem: redundantPct > 0
-        ? `${Math.round(redundantPct)}% of adjacent sentences are semantically redundant.`
-        : `Sentence redundancy score is ${redundancyScore.toFixed(1)}/10.`,
-      fix: "Review flagged sentence pairs — if two consecutive sentences say the same thing, merge them into one stronger sentence or cut the weaker one.",
     });
   }
 
@@ -386,48 +312,6 @@ export function generateContentItems(
     });
   }
 
-  // 8. Meta Tags (Metadata Quality)
-  const metaScore = getScore("Metadata Quality");
-  if (metaScore != null && Math.round(metaScore) < 8) {
-    const sev = tieredSeverity(metaScore, CONTENT_METRIC_TIER['Metadata Quality'] ?? 2)!;
-    const metaLen = det?.technical_trust_signals?.meta_description_length;
-    const og = det?.technical_trust_signals?.og_completeness;
-    const parts = [];
-    if (metaLen != null) {
-      if (metaLen === 0) parts.push("No meta description found");
-      else if (metaLen < 120) parts.push(`Meta description is ${metaLen} chars (too short — aim for 150-160)`);
-      else if (metaLen > 160) parts.push(`Meta description is ${metaLen} chars (too long — aim for 150-160)`);
-      // 120-160 range is fine, don't flag the length
-    }
-    const missing: string[] = [];
-    if (og) {
-      if (!og.has_og_image) missing.push("og:image");
-      if (!og.has_og_title) missing.push("og:title");
-      if (!og.has_og_description) missing.push("og:description");
-    }
-    if (missing.length > 0) parts.push(`Missing: ${missing.join(", ")}`);
-    // Build specific fix
-    const metaFixParts: string[] = [];
-    if (metaLen != null && metaLen < 120) {
-      metaFixParts.push(`Your meta description is ${metaLen} chars — write a compelling 150–160 character description.`);
-    } else if (metaLen != null && metaLen > 160) {
-      metaFixParts.push(`Your meta description is ${metaLen} chars — trim to 150–160 characters.`);
-    }
-    if (missing.length > 0) {
-      metaFixParts.push(`Add missing Open Graph tags: ${missing.join(", ")}.`);
-    }
-    if (metaFixParts.length === 0) {
-      metaFixParts.push("Improve metadata completeness — add Open Graph tags and semantic HTML elements.");
-    }
-    items.push({
-      severity: sev,
-      category: "content",
-      metric: "Meta Tags",
-      problem: parts.length > 0 ? parts.join(". ") + "." : `Metadata quality score is ${metaScore.toFixed(1)}/10.`,
-      fix: metaFixParts.join(" "),
-    });
-  }
-
   // 9. Freshness (Metadata Freshness)
   const freshnessScore = getScore("Metadata Freshness");
   if (freshnessScore != null && Math.round(freshnessScore) < 8) {
@@ -453,48 +337,25 @@ export function generateContentItems(
     });
   }
 
-  // 10. Recent References (Temporal Word Density)
-  const temporalScore = getScore("Temporal Word Density");
-  if (temporalScore != null && Math.round(temporalScore) < 8) {
-    const sev = tieredSeverity(temporalScore, CONTENT_METRIC_TIER['Temporal Word Density'] ?? 2)!;
-    const temporalRefs = det?.freshness_signals?.temporal_references;
-    const currentYear = new Date().getFullYear();
+  // 10. Originality
+  const originalityScore = getScore("Originality");
+  if (originalityScore != null && Math.round(originalityScore) < 8) {
+    const sev = tieredSeverity(originalityScore, CONTENT_METRIC_TIER['Originality'] ?? 3)!;
+    const sr = det?.sentence_redundancy;
+    const ttrVal = det?.uniqueness_signals?.ttr;
+    const parts = [];
+    if (sr) parts.push(`${Math.round(sr.redundantPct)}% of sentences are repetitive`);
+    if (ttrVal != null) parts.push(`vocabulary diversity is ${Math.round(ttrVal * 100)}%`);
     items.push({
       severity: sev,
       category: "content",
-      metric: "Recent References",
-      problem: temporalRefs != null
-        ? `Only ${temporalRefs} time reference${temporalRefs !== 1 ? "s" : ""} found in your content.`
-        : `Temporal relevance score is ${temporalScore.toFixed(1)}/10.`,
-      fix: `Add current year references (e.g., "In ${currentYear}…"), mention recent dates, and include phrases like "as of ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}" where relevant.`,
+      metric: "Originality",
+      problem: parts.length > 0 ? parts.join(", ") + "." : `Originality score is ${originalityScore.toFixed(1)}/10.`,
+      fix: "Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.",
     });
   }
 
-  // 11. Word Variety (Lexical Diversity)
-  const lexicalScore = getScore("Lexical Diversity (TTR)");
-  if (lexicalScore != null && Math.round(lexicalScore) < 8) {
-    const sev = tieredSeverity(lexicalScore, CONTENT_METRIC_TIER['Lexical Diversity (TTR)'] ?? 2)!;
-    const ttr = det?.uniqueness_signals?.ttr;
-    const uniqueTokens = det?.uniqueness_signals?.uniqueTokens;
-    const totalTokens = det?.uniqueness_signals?.totalTokens;
-    let vocabProblem: string;
-    if (ttr != null && uniqueTokens != null && totalTokens != null) {
-      vocabProblem = `Type-token ratio is ${ttr.toFixed(2)} (${uniqueTokens.toLocaleString()} unique words out of ${totalTokens.toLocaleString()} total).`;
-    } else if (ttr != null) {
-      vocabProblem = `Type-token ratio is ${ttr.toFixed(2)} — vocabulary is repetitive.`;
-    } else {
-      vocabProblem = `Lexical diversity score is ${lexicalScore.toFixed(1)}/10.`;
-    }
-    items.push({
-      severity: sev,
-      category: "content",
-      metric: "Word Variety",
-      problem: vocabProblem,
-      fix: "Use synonyms and vary your phrasing. Avoid repeating the same terms in consecutive paragraphs.",
-    });
-  }
-
-  // 12. Author Info
+  // 11. Author Info
   const author = report?.contentAuthor;
   if (!author) {
     // Only flag if content score is also not perfect

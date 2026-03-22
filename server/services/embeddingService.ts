@@ -16,9 +16,11 @@ const EMBEDDING_MODELS = [
 ];
 
 export interface VectorConsensusResult {
-  score: number;           // 0-10
+  score: number | null;    // 0-10, null if unavailable
   chunkCount: number;
   topSimilarities: number[]; // top 3 raw cosine scores
+  median?: number;
+  driftingChunks?: { text: string; similarity: number }[];
   error?: string;
 }
 
@@ -188,52 +190,92 @@ async function fetchEmbeddings(inputs: string[]): Promise<{ embeddings: number[]
 }
 
 /**
- * Calculate vector consensus score between page title and body text.
- * Embeds title + all chunks in ONE API call, then scores via cosine similarity.
+ * Calibrated scoring curve for semantic cohesion.
+ * Cosine similarity on same-page text naturally sits 0.5-0.7,
+ * so raw similarity * 10 over-rewards mediocre alignment.
+ */
+function cohesionScore(median: number): number {
+  const curve: [number, number][] = [
+    [0.0, 0], [0.3, 1], [0.5, 3], [0.6, 5], [0.7, 7], [0.8, 9], [0.9, 10],
+  ];
+  if (median <= curve[0][0]) return curve[0][1];
+  if (median >= curve[curve.length - 1][0]) return curve[curve.length - 1][1];
+  for (let i = 0; i < curve.length - 1; i++) {
+    const [x0, y0] = curve[i];
+    const [x1, y1] = curve[i + 1];
+    if (median >= x0 && median <= x1) {
+      const t = (median - x0) / (x1 - x0);
+      return y0 + t * (y1 - y0);
+    }
+  }
+  return curve[curve.length - 1][1];
+}
+
+/**
+ * Calculate vector consensus score between page title/H1 and body text.
+ * Embeds anchor + all chunks in ONE API call, then scores via cosine similarity.
  */
 export async function calculateVectorConsensus(
   title: string,
+  h1: string,
   bodyText: string,
 ): Promise<VectorConsensusResult> {
   try {
-    const chunks = chunkText(bodyText);
-    if (chunks.length === 0) {
-      return { score: 5, chunkCount: 0, topSimilarities: [], error: 'No chunks extracted from body text' };
+    // Build anchor text from title + H1
+    let anchor: string;
+    if (title && h1 && title.toLowerCase() !== h1.toLowerCase()) {
+      anchor = `${title}. ${h1}`;
+    } else if (title) {
+      anchor = title;
+    } else if (h1) {
+      anchor = h1;
+    } else {
+      return { score: null, chunkCount: 0, topSimilarities: [], error: 'No title or H1 available' };
     }
 
-    // Batch: title first, then all chunks
-    const inputs = [title, ...chunks];
+    const chunks = chunkText(bodyText);
+    if (chunks.length === 0) {
+      return { score: null, chunkCount: 0, topSimilarities: [], error: 'No chunks extracted from body text' };
+    }
+
+    // Batch: anchor first, then all chunks
+    const inputs = [anchor, ...chunks];
 
     const { embeddings, error } = await fetchEmbeddings(inputs);
     if (!embeddings) {
-      return { score: 5, chunkCount: chunks.length, topSimilarities: [], error };
+      return { score: null, chunkCount: chunks.length, topSimilarities: [], error };
     }
 
-    const titleVector = embeddings[0];
+    const anchorVector = embeddings[0];
     const chunkVectors = embeddings.slice(1);
 
-    // Compute cosine similarities between title and each chunk
-    const similarities = chunkVectors.map(chunkVec => cosineSimilarity(titleVector, chunkVec));
+    // Compute cosine similarities between anchor and each chunk
+    const similarities = chunkVectors.map(chunkVec => cosineSimilarity(anchorVector, chunkVec));
 
-    // Sort descending
-    const sorted = [...similarities].sort((a, b) => b - a);
+    // Sort ascending for median calculation
+    const sorted = [...similarities].sort((a, b) => a - b);
 
-    // Average the top 3 (or all if fewer than 3)
-    const topN = Math.min(3, sorted.length);
-    const topSimilarities = sorted.slice(0, topN);
-    const avgTopSimilarity = topSimilarities.reduce((sum, s) => sum + s, 0) / topN;
+    // Median
+    const mid = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 
-    // Score 0-10
-    const score = Math.max(0, Math.min(10, avgTopSimilarity * 10));
+    // Per-section drift detection
+    const DRIFT_THRESHOLD = 0.5;
+    const driftingChunks = chunks.map((chunk, i) => ({
+      text: chunk.slice(0, 150),
+      similarity: similarities[i],
+    })).filter(c => c.similarity < DRIFT_THRESHOLD);
 
     return {
-      score,
+      score: cohesionScore(median),
+      median,
       chunkCount: chunks.length,
-      topSimilarities,
+      topSimilarities: sorted.slice(-3).reverse(), // keep top 3 for backward compat
+      driftingChunks: driftingChunks.slice(0, 5), // cap at 5 worst
     };
   } catch (err: any) {
     return {
-      score: 5,
+      score: null,
       chunkCount: 0,
       topSimilarities: [],
       error: err?.message || 'Unknown error in calculateVectorConsensus',

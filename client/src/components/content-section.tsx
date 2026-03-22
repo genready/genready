@@ -101,16 +101,6 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const passiveVoice = det?.readability_metrics?.passive_voice_percentage ?? 0;
   const fluffStatus = getSignalStatus(Math.round(fluffScore), 8, 4);
 
-  // 2c. Front-Loaded Density
-  const frontLoadedData = det?.front_loaded_density;
-  const frontLoadedScore = metricScores['Front-Loaded Density'] ?? 5;
-  const frontLoadedStatus = getSignalStatus(Math.round(frontLoadedScore), 8, 4);
-
-  // 2d. Anaphora Resolution (Entity Clarity)
-  const anaphoraData = det?.anaphora_resolution;
-  const anaphoraScore = metricScores['Pronoun-to-Entity Ratio'] ?? 5;
-  const anaphoraStatus = getSignalStatus(Math.round(anaphoraScore), 8, 4);
-
   // 3. Outbound Citation Density
   const bodyExternalLinks = det?.factuality_signals?.body_external_links ?? 0;
   const citationScore = metricScores['Outbound Citation Density'] ?? 5;
@@ -172,33 +162,6 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const jsonLdRaw = !hasSchema ? 'Missing' : 'Present';
   const jsonLdMarker = jsonLdStatus === 'good' ? 'Valid' : jsonLdStatus === 'warn' ? 'Has errors' : 'No schema';
 
-  // 9. Metadata Quality
-  const metadataScore = metricScores['Metadata Quality'] ?? 5;
-  const metaDescPresent = det?.technical_trust_signals?.meta_description_present ?? false;
-  const metaDescLength = det?.technical_trust_signals?.meta_description_length ?? 0;
-  const ogCompleteness = det?.technical_trust_signals?.og_completeness;
-  const ogPresent = [
-    ogCompleteness?.has_og_title,
-    ogCompleteness?.has_og_description,
-    ogCompleteness?.has_og_image,
-    ogCompleteness?.has_og_url,
-    ogCompleteness?.has_og_type,
-  ];
-  const ogCount = ogPresent.filter(Boolean).length;
-  const missingOgTags: string[] = [];
-  const ogLabels = ['og:title', 'og:description', 'og:image', 'og:url', 'og:type'];
-  ogPresent.forEach((present, i) => { if (!present) missingOgTags.push(ogLabels[i]); });
-  const semElements = det?.structural_analysis?.semantic_elements;
-  const multimedia = det?.structural_analysis?.multimedia_analysis;
-  const imagesCount = multimedia?.image_count ?? 0;
-  const altCoverage = r(multimedia?.alt_text_coverage ?? 0);
-  const videosCount = multimedia?.video_count ?? 0;
-  const brokenLinks = linkAnalysis?.broken_links ?? 0;
-  const hasCanonical = det?.technical_trust_signals?.canonical_tag_present ?? false;
-  const hasTitle = det?.technical_trust_signals?.title_tag_present ?? false;
-  const hasTwitterCard = ogCompleteness?.has_twitter_card ?? false;
-  const metadataStatus = getSignalStatus(Math.round(metadataScore), 8, 4);
-
   // 10. Metadata Freshness
   const freshnessScore = metricScores['Metadata Freshness'] ?? 5;
   const publishedDate = report.contentPublishedDate || det?.enhanced_schema_analysis?.datePublished || '';
@@ -227,31 +190,16 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
   const freshnessValue = daysSinceUpdate ?? 500;
   const freshnessStatus = getSignalStatus(Math.round(freshnessScore), 8, 4);
 
-  // 11. Temporal Word Density
-  const temporalRefs = det?.freshness_signals?.temporal_references ?? 0;
-  const temporalScore = metricScores['Temporal Word Density'] ?? 2;
-  const temporalDensity = totalTokens > 0 ? (temporalRefs / totalTokens) * 1000 : 0;
-  const temporalStatus = getSignalStatus(Math.round(temporalScore), 8, 4);
-
-  // 12. Lexical Diversity
-  const ttr = det?.uniqueness_signals?.ttr ?? 0;
-  const ttrPct = ttr * 100;
-  const lexicalScore = metricScores['Lexical Diversity (TTR)'] ?? 5;
-  const uniqueWords = det?.uniqueness_signals?.uniqueTokens ?? 0;
-  const totalWords = det?.uniqueness_signals?.totalTokens ?? wordCount;
-  const lexicalStatus = getSignalStatus(Math.round(lexicalScore), 8, 4);
-
-  // 13. Sentence Redundancy
+  // 11. Originality
+  const originalityScore = metricScores['Originality'] ?? 5;
+  const originalityStatus = getSignalStatus(Math.round(originalityScore), 8, 4);
   const sentenceRedundancy = det?.sentence_redundancy || (report.aiPromptResults as any)?.sentence_redundancy;
   const srRedundantPct = sentenceRedundancy?.redundantPct ?? 0;
-  const srRedundantCount = sentenceRedundancy?.redundantCount ?? 0;
-  const srTotalSentences = sentenceRedundancy?.totalSentences ?? 0;
-  const srAvgSimilarity = sentenceRedundancy?.avgSimilarity ?? 0;
   const srPairs: { sentenceA: string; sentenceB: string; similarity: number }[] = sentenceRedundancy?.pairs ?? [];
-  const srScore = metricScores['Sentence Redundancy'] ?? 5;
-  const srStatus = getSignalStatus(Math.round(srScore), 8, 4);
+  const ttr = det?.uniqueness_signals?.ttr ?? 0;
+  const ttrPct = ttr * 100;
 
-  // 14. Tone Analysis (score not from categories — use modifier or a fixed display)
+  // 12. Tone Analysis (score not from categories — use modifier or a fixed display)
   // Tone doesn't have a numeric metric score in contentCategories, treat as informational
 
   // ── Help link helper ─────────────────────────────────────────────────────
@@ -339,6 +287,18 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
             {numberDateCount > 0 && <Detail label="Numbers/dates" value={numberDateCount} />}
             <Detail label="Total tokens" value={totalTokens} />
           </div>
+          {(() => {
+            const sentDensity = det?.density_signals?.sentenceDensity;
+            if (sentDensity) {
+              return (
+                <div className="space-y-0.5 mt-1">
+                  <Detail label="High-density sentences" value={<><span className="text-emerald-600 font-medium">{r(sentDensity.highPct)}%</span> <span className="text-slate-400">(≥0.25 entities/word)</span></>} />
+                  <Detail label="Low-density sentences" value={<><span className={sentDensity.lowPct > 50 ? "text-red-500 font-medium" : "text-slate-600"}>{r(sentDensity.lowPct)}%</span></>} />
+                </div>
+              );
+            }
+            return null;
+          })()}
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
             <Tip>Replace vague phrases like "experts say" with named sources</Tip>
@@ -411,115 +371,6 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
             <Tip>Cut unnecessary qualifiers: "very", "really", "extremely"</Tip>
             <Tip>Replace vague descriptions with specific data</Tip>
             <Tip>Break long sentences into shorter, punchier ones</Tip>
-          </ul>
-        </>
-      ),
-    });
-  }
-
-  // 2b. Sentence Information Density
-  const sentenceDensityData = det?.density_signals?.sentenceDensity;
-  const sentDensityScore = metricScores['Sentence Information Density'] ?? 5;
-  const sentDensityStatus = getSignalStatus(Math.round(sentDensityScore), 8, 4);
-  if (!excludedMetrics.has('Sentence Information Density') && sentenceDensityData) {
-    allMetrics.push({
-      name: 'Detail Per Sentence',
-      rawValue: `${r(sentenceDensityData.highPct)}% high`,
-      score: sentDensityScore,
-      status: toBadge(sentDensityStatus),
-      children: (
-        <>
-          <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI systems extract facts from information-dense sentences. A higher percentage of high-density sentences means more extractable knowledge per paragraph.</p>
-          <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={Math.round(sentenceDensityData.highPct)}
-            markerLabel={`${r(sentenceDensityData.highPct)}% high-density`}
-            min={0}
-            max={60}
-            segments={[
-              { size: 0.33, color: 'red', label: '<20%' },
-              { size: 0.34, color: 'amber', label: '20–40%' },
-              { size: 0.33, color: 'green', label: '≥40%' },
-            ]}
-          />
-          <YourResult>
-            {sentDensityStatus === 'good' ? 'Most sentences are packed with extractable information.' :
-             sentDensityStatus === 'warn' ? 'Mixed density — some sentences carry information while others are thin.' :
-             'Low information density — most sentences lack specific facts or entities.'}
-          </YourResult>
-          <SectionLabel>Breakdown</SectionLabel>
-          <div className="space-y-0.5">
-            <Detail label="High density" value={<><span className="text-emerald-600 font-medium">{r(sentenceDensityData.highPct)}%</span> <span className="text-slate-400">(≥0.25 entities/word)</span></>} />
-            <Detail label="Medium density" value={<><span className="text-amber-600 font-medium">{r(sentenceDensityData.mediumPct)}%</span> <span className="text-slate-400">(0.10–0.25)</span></>} />
-            <Detail label="Low density" value={<><span className="text-red-500 font-medium">{r(sentenceDensityData.lowPct)}%</span> <span className="text-slate-400">({'<'}0.10)</span></>} />
-            <Detail label="Avg density" value={sentenceDensityData.avgDensity.toFixed(3)} />
-          </div>
-          <SectionLabel>How to improve</SectionLabel>
-          <ul className="list-disc list-inside space-y-1">
-            <Tip>Replace vague sentences with ones containing specific names, numbers, or facts</Tip>
-            <Tip>Merge thin filler sentences into adjacent information-rich ones</Tip>
-            <Tip>Add data points, statistics, or named entities to low-density sections</Tip>
-          </ul>
-        </>
-      ),
-    });
-  }
-
-  // 2c. Front-Loaded Density (Lead Paragraph Quality)
-  if (!excludedMetrics.has('Front-Loaded Density') && frontLoadedData) {
-    const flTotalSections = frontLoadedData.totalSections ?? 0;
-    const flFrontLoaded = frontLoadedData.frontLoadedSections ?? 0;
-    const flPct = flTotalSections > 0 ? Math.round((flFrontLoaded / flTotalSections) * 100) : 0;
-    const flSections: { heading: string; q1Density: number; restDensity: number; frontLoaded: boolean }[] = frontLoadedData.sections ?? [];
-
-    allMetrics.push({
-      name: 'Key Facts First',
-      rawValue: `${flFrontLoaded}/${flTotalSections} sections`,
-      score: frontLoadedScore,
-      status: toBadge(frontLoadedStatus),
-      children: (
-        <>
-          <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI search engines often prioritize the first 2-3 sentences of a section during retrieval. If key facts are buried at the bottom, AI may miss them entirely.</p>
-          <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={flPct}
-            markerLabel={`${flPct}% front-loaded`}
-            min={0}
-            max={100}
-            segments={[
-              { size: 0.40, color: 'red', label: '<40%' },
-              { size: 0.30, color: 'amber', label: '40–70%' },
-              { size: 0.30, color: 'green', label: '≥70%' },
-            ]}
-          />
-          <YourResult>
-            {frontLoadedStatus === 'good' ? 'Most sections lead with their key information — great for AI extraction.' :
-             frontLoadedStatus === 'warn' ? 'Some sections bury key facts later in the text. Move important data up.' :
-             'Most sections don\'t lead with their main point — AI may miss key information.'}
-          </YourResult>
-          <SectionLabel>Breakdown</SectionLabel>
-          <div className="space-y-0.5">
-            <Detail label="Front-loaded sections" value={<><span className="font-medium">{flFrontLoaded}</span> of {flTotalSections}</>} />
-          </div>
-          {flSections.length > 0 && (
-            <div className="mt-2 space-y-1">
-              {flSections.slice(0, 8).map((sec, i) => (
-                <div key={i} className="flex items-center gap-1.5 text-xs">
-                  <span className={`shrink-0 w-2 h-2 rounded-full ${sec.frontLoaded ? 'bg-emerald-500' : 'bg-red-400'}`} />
-                  <span className="text-slate-600 truncate flex-1" title={sec.heading}>"{sec.heading}"</span>
-                  <span className="text-slate-400 shrink-0">Q1: {sec.q1Density.toFixed(2)} vs rest: {sec.restDensity.toFixed(2)}</span>
-                </div>
-              ))}
-              {flSections.length > 8 && <p className="text-xs text-slate-400">…and {flSections.length - 8} more sections</p>}
-            </div>
-          )}
-          <SectionLabel>How to improve</SectionLabel>
-          <ul className="list-disc list-inside space-y-1">
-            <Tip>Put your key facts and data in the first 1-2 sentences of each section</Tip>
-            <Tip>Lead with the answer, then provide context</Tip>
-            <Tip>Avoid long introductory sentences before the main point</Tip>
           </ul>
         </>
       ),
@@ -602,75 +453,33 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail label="Chunks analyzed" value={chunkCount} />
+            {vectorConsensus?.median != null && <Detail label="Median similarity" value={`${Math.round(vectorConsensus.median * 100)}%`} />}
             {bestSimilarity > 0 && <Detail label="Best chunk-to-title similarity" value={`${r(bestSimilarity * 100)}%`} />}
           </div>
+          {(() => {
+            const drifting = vectorConsensus?.driftingChunks as { text: string; similarity: number }[] | undefined;
+            if (drifting && drifting.length > 0) {
+              return (
+                <>
+                  <SectionLabel>Off-topic sections</SectionLabel>
+                  <div className="space-y-2">
+                    {drifting.map((chunk: { text: string; similarity: number }, i: number) => (
+                      <div key={i} className="p-2 bg-amber-50 rounded border border-amber-100">
+                        <p className="text-xs text-slate-600 line-clamp-2">&quot;{chunk.text}&quot;</p>
+                        <p className="text-[10px] text-amber-700 mt-1">{Math.round(chunk.similarity * 100)}% relevance to title</p>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              );
+            }
+            return null;
+          })()}
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
             <Tip>Ensure every section relates back to your main topic</Tip>
             <Tip>Remove tangential content that drifts from the title's promise</Tip>
             <Tip>Make your title accurately reflect the article's scope</Tip>
-          </ul>
-        </>
-      ),
-    });
-  }
-
-  // 5b. Entity Clarity (Anaphora Resolution)
-  if (!excludedMetrics.has('Pronoun-to-Entity Ratio') && anaphoraData) {
-    const arTotal = anaphoraData.totalParagraphs ?? 0;
-    const arProblematic = anaphoraData.problematicParagraphs ?? 0;
-    const arGoodPct = arTotal > 0 ? Math.round(((arTotal - arProblematic) / arTotal) * 100) : 100;
-    const arExamples: { text: string; pronounCount: number; hasEntity: boolean }[] = anaphoraData.examples ?? [];
-
-    allMetrics.push({
-      name: 'Clear Subjects',
-      rawValue: `${arProblematic} issues`,
-      score: anaphoraScore,
-      status: toBadge(anaphoraStatus),
-      children: (
-        <>
-          <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">When AI chunks text, pronouns like "It" or "They" without a nearby entity re-statement make chunks ambiguous. AI can't resolve what "It" refers to if the named entity was in a different chunk.</p>
-          <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={arGoodPct}
-            markerLabel={`${arGoodPct}% clear`}
-            min={0}
-            max={100}
-            segments={[
-              { size: 0.40, color: 'red', label: '<60%' },
-              { size: 0.30, color: 'amber', label: '60–85%' },
-              { size: 0.30, color: 'green', label: '≥85%' },
-            ]}
-          />
-          <YourResult>
-            {anaphoraStatus === 'good' ? 'Most paragraphs re-state their subject — AI can understand each chunk independently.' :
-             anaphoraStatus === 'warn' ? 'Some paragraphs rely too heavily on pronouns without naming the subject.' :
-             'Many paragraphs use pronouns without re-stating the entity — AI chunks will be ambiguous.'}
-          </YourResult>
-          <SectionLabel>Details</SectionLabel>
-          <div className="space-y-0.5">
-            <Detail label="Problematic paragraphs" value={<><span className={arProblematic > 0 ? 'text-amber-600 font-medium' : 'text-emerald-600 font-medium'}>{arProblematic}</span> of {arTotal}</>} />
-            <Detail label="Clear paragraphs" value={`${arGoodPct}%`} />
-          </div>
-          {arExamples.length > 0 && (
-            <>
-              <SectionLabel>Worst examples</SectionLabel>
-              <div className="space-y-2">
-                {arExamples.map((ex, i) => (
-                  <div key={i} className="p-2 bg-amber-50 rounded border border-amber-100">
-                    <p className="text-xs text-slate-600 line-clamp-2">"{ex.text}"</p>
-                    <p className="text-[10px] text-amber-700 mt-1">{ex.pronounCount} pronouns, no named entity</p>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-          <SectionLabel>How to improve</SectionLabel>
-          <ul className="list-disc list-inside space-y-1">
-            <Tip>Re-state the subject name at least once per paragraph</Tip>
-            <Tip>Avoid starting paragraphs with "It" or "This" without context</Tip>
-            <Tip>AI chunks text by paragraphs — each chunk should be self-contained</Tip>
           </ul>
         </>
       ),
@@ -848,88 +657,6 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     });
   }
 
-  // 9. Metadata Quality
-  if (!excludedMetrics.has('Metadata Quality')) {
-    allMetrics.push({
-      name: 'Meta Tags',
-      rawValue: `${r(metadataScore)}/10`,
-      score: metadataScore,
-      status: toBadge(metadataStatus),
-      children: (
-        <>
-          <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">Complete metadata (description, OG tags, semantic HTML) helps AI understand your content before reading the body.</p>
-          <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={Math.round(metadataScore)}
-            markerLabel={`${r(metadataScore)}/10`}
-            min={0}
-            max={10}
-            segments={[
-              { size: 0.40, color: 'red', label: 'Poor' },
-              { size: 0.40, color: 'amber', label: 'Partial' },
-              { size: 0.20, color: 'green', label: 'Complete' },
-            ]}
-          />
-          <YourResult>
-            {metadataStatus === 'good' ? 'Complete metadata — AI has rich context about your page.' :
-             metadataStatus === 'warn' ? 'Partial metadata — some important tags are missing.' :
-             'Poor metadata — AI has very little context about your page.'}
-          </YourResult>
-          <SectionLabel>Details</SectionLabel>
-          <div className="space-y-0.5">
-            <Detail label="Title tag" value={hasTitle ? <span className="text-emerald-600">Present</span> : <span className="text-red-600">Missing</span>} />
-            <Detail label="Meta description" value={
-              !metaDescPresent ? <span className="text-red-600">Missing</span> :
-              metaDescLength < 50 ? <>{metaDescLength} chars <span className="text-amber-600">(too short — aim for 120–160)</span></> :
-              metaDescLength > 160 ? <>{metaDescLength} chars <span className="text-amber-600">(too long — trim to 160)</span></> :
-              <>{metaDescLength} chars <span className="text-emerald-600">(good length)</span></>
-            } />
-            <Detail label="Canonical tag" value={hasCanonical ? <span className="text-emerald-600">Present</span> : <span className="text-amber-600">Missing</span>} />
-            <Detail label="OG tags" value={`${ogCount}/5`} />
-            {hasTwitterCard && <Detail label="Twitter Card" value={<span className="text-emerald-600">Present</span>} />}
-            {!hasTwitterCard && <Detail label="Twitter Card" value={<span className="text-amber-600">Missing</span>} />}
-            {missingOgTags.length > 0 && (
-              <div className="mt-1">
-                <p className="text-xs text-slate-400 mb-0.5">Missing OG tags:</p>
-                <div className="flex flex-wrap gap-1">
-                  {missingOgTags.map((tag) => (
-                    <button
-                      key={tag}
-                      onClick={() => openHelp('Meta Tags')}
-                      className="text-xs text-blue-600 hover:text-blue-800 underline"
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {semElements && (
-              <Detail label="Semantic HTML" value={
-                [
-                  semElements.article_count > 0 && 'article',
-                  semElements.section_count > 0 && 'section',
-                  semElements.figure_count > 0 && 'figure',
-                  semElements.aside_count > 0 && 'aside',
-                ].filter(Boolean).join(', ') || 'None'
-              } />
-            )}
-            <Detail label="Images" value={`${imagesCount} (${altCoverage}% with alt text)`} />
-            {videosCount > 0 && <Detail label="Videos" value={videosCount} />}
-            {brokenLinks > 0 && <Detail label="Broken links" value={<span className="text-red-500">{brokenLinks}</span>} />}
-          </div>
-          <SectionLabel>How to improve</SectionLabel>
-          <ul className="list-disc list-inside space-y-1">
-            <Tip>Add a meta description between 120–160 characters</Tip>
-            <Tip>Include all 5 OG tags: title, description, image, url, type</Tip>
-            <Tip>Use semantic HTML elements (article, section, main)</Tip>
-          </ul>
-        </>
-      ),
-    });
-  }
-
   // 10. Metadata Freshness
   if (!excludedMetrics.has('Metadata Freshness')) {
     allMetrics.push({
@@ -965,6 +692,13 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
             <Detail label="Last updated" value={lastUpdatedDate ? formatDate(lastUpdatedDate) : 'Not found'} />
             {daysSinceUpdate != null && <Detail label="Days since update" value={daysSinceUpdate} />}
           </div>
+          {(() => {
+            const tempRefs = det?.freshness_signals?.temporal_references ?? 0;
+            if (tempRefs > 0) {
+              return <Detail label="Time references in text" value={tempRefs} />;
+            }
+            return null;
+          })()}
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
             <Tip>Add article:published_time and article:modified_time OG meta tags</Tip>
@@ -976,110 +710,21 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
     });
   }
 
-  // 11. Temporal Word Density
-  if (!excludedMetrics.has('Temporal Word Density')) {
+  // 11. Originality
+  if (!excludedMetrics.has('Originality')) {
     allMetrics.push({
-      name: 'Recent References',
-      rawValue: `${temporalRefs} refs`,
-      score: temporalScore,
-      status: toBadge(temporalStatus as 'good' | 'warn' | 'bad'),
+      name: 'Originality',
+      rawValue: `${r(srRedundantPct)}% repeated`,
+      score: originalityScore,
+      status: toBadge(originalityStatus),
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">References to dates, years, and time-related words help AI determine whether your content discusses current information.</p>
-          <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={temporalRefs}
-            markerLabel={`${temporalRefs} refs`}
-            min={0}
-            max={10}
-            segments={[
-              { size: 0.10, color: 'red', label: '0' },
-              { size: 0.20, color: 'amber', label: '1–2' },
-              { size: 0.70, color: 'green', label: '≥3' },
-            ]}
-          />
-          <YourResult>
-            {temporalStatus === 'good' ? 'Good temporal context — your content anchors information in time.' :
-             temporalStatus === 'warn' ? 'Few time references — adding dates and years would help AI assess freshness.' :
-             'No temporal references — AI cannot tell when this information applies.'}
-          </YourResult>
-          <SectionLabel>Details</SectionLabel>
-          <div className="space-y-0.5">
-            <Detail label="References found" value={temporalRefs} />
-            <Detail label="Density" value={`${r(temporalDensity)} per 1,000 tokens`} />
-          </div>
-          <SectionLabel>How to improve</SectionLabel>
-          <ul className="list-disc list-inside space-y-1">
-            <Tip>Reference specific dates when citing statistics</Tip>
-            <Tip>Mention the current year when discussing trends</Tip>
-            <Tip>Use phrases like "as of March 2024" to anchor information</Tip>
-          </ul>
-        </>
-      ),
-    });
-  }
-
-  // 12. Lexical Diversity (TTR)
-  if (!excludedMetrics.has('Lexical Diversity (TTR)')) {
-    allMetrics.push({
-      name: 'Word Variety',
-      rawValue: `${r(ttrPct)}%`,
-      score: lexicalScore,
-      status: toBadge(lexicalStatus),
-      children: (
-        <>
-          <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">Vocabulary richness signals original, naturally-written content. AI uses lexical diversity to distinguish quality content from repetitive or generated text.</p>
-          <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={Math.round(ttrPct)}
-            markerLabel={`${r(ttrPct)}%`}
-            min={0}
-            max={80}
-            segments={[
-              { size: 0.31, color: 'red', label: '<25%' },
-              { size: 0.19, color: 'amber', label: '25–40%' },
-              { size: 0.50, color: 'green', label: '≥40%' },
-            ]}
-          />
-          <YourResult>
-            {lexicalStatus === 'good' ? 'Rich vocabulary — your writing shows natural variety and originality.' :
-             lexicalStatus === 'warn' ? 'Moderate diversity — try varying your word choices more.' :
-             'Low vocabulary diversity — repetitive language may signal low-quality content to AI.'}
-          </YourResult>
-          <SectionLabel>Details</SectionLabel>
-          <div className="space-y-0.5">
-            <Detail label="Unique words" value={uniqueWords} />
-            <Detail label="Total words" value={totalWords} />
-            <Detail label="TTR" value={`${r(ttrPct)}%`} />
-          </div>
-          <SectionLabel>How to improve</SectionLabel>
-          <ul className="list-disc list-inside space-y-1">
-            <Tip>Use synonyms instead of repeating the same terms</Tip>
-            <Tip>Vary sentence structure and word choices</Tip>
-            <Tip>Write naturally rather than optimizing for keyword density</Tip>
-          </ul>
-        </>
-      ),
-    });
-  }
-
-  // 13. Sentence Redundancy (Content Repetition)
-  if (!excludedMetrics.has('Sentence Redundancy') && sentenceRedundancy && !sentenceRedundancy.error) {
-    allMetrics.push({
-      name: 'Content Repetition',
-      rawValue: `${r(srRedundantPct)}%`,
-      score: srScore,
-      status: toBadge(srStatus),
-      children: (
-        <>
-          <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">Adjacent sentences that say the same thing waste the reader's time and signal low-quality content to AI. Each sentence should add new information.</p>
+          <p className="text-xs text-slate-600">AI systems prefer content that offers unique information. Repetitive sentences and limited vocabulary signal low-quality or generated content.</p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={Math.round(srRedundantPct)}
-            markerLabel={`${r(srRedundantPct)}%`}
+            markerLabel={`${r(srRedundantPct)}% repeated`}
             min={0}
             max={50}
             segments={[
@@ -1089,21 +734,20 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
             ]}
           />
           <YourResult>
-            {srStatus === 'good' ? 'Minimal repetition — your sentences each contribute unique information.' :
-             srStatus === 'warn' ? 'Some repetition detected — consider merging or cutting similar sentences.' :
-             'High repetition — many consecutive sentences convey the same information.'}
+            {originalityStatus === 'good' ? 'Original content with minimal repetition and rich vocabulary.' :
+             originalityStatus === 'warn' ? 'Some repetition detected — consider varying phrasing and merging similar sentences.' :
+             'High repetition or limited vocabulary — AI may see this as low-quality content.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            <Detail label="Redundant sentences" value={`${srRedundantCount} / ${srTotalSentences}`} />
-            <Detail label="Redundancy rate" value={`${r(srRedundantPct)}%`} />
-            <Detail label="Avg. adjacent similarity" value={`${(srAvgSimilarity * 100).toFixed(1)}%`} />
+            <Detail label="Repeated content" value={`${r(srRedundantPct)}%`} />
+            <Detail label="Vocabulary diversity" value={`${r(ttrPct)}% unique words`} />
           </div>
           {srPairs.length > 0 && (
             <>
-              <SectionLabel>Most similar pairs</SectionLabel>
+              <SectionLabel>Most similar sentences</SectionLabel>
               <div className="space-y-2">
-                {srPairs.map((pair, i) => (
+                {srPairs.slice(0, 3).map((pair, i) => (
                   <div key={i} className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-xs">
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="font-medium text-orange-700">Pair {i + 1}</span>
@@ -1119,15 +763,15 @@ export function ContentSection({ report, contentScoreData }: ContentSectionProps
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
             <Tip>Each sentence should introduce new information</Tip>
-            <Tip>Avoid rephrasing the same point in consecutive sentences</Tip>
-            <Tip>If two sentences say the same thing, merge them or cut one</Tip>
+            <Tip>Use synonyms instead of repeating the same terms</Tip>
+            <Tip>Merge or remove sentences that say the same thing</Tip>
           </ul>
         </>
       ),
     });
   }
 
-  // 14. Tone Analysis
+  // 12. Tone Analysis
   if (toneInfo) {
     allMetrics.push({
       name: 'Writing Style Match',

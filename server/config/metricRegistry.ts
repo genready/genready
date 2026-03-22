@@ -22,25 +22,19 @@ const METRICS: MetricDefinition[] = [
   { key: "outbound_citations", displayName: "Links to Sources", category: "content", subcategory: "Factuality", weight: 0.55 },
   { key: "semantic_cohesion", displayName: "Topic Focus", category: "content", subcategory: "Factuality", weight: 0.45 },
   // Structure
-  { key: "heading_cleanliness", displayName: "Heading Structure", category: "content", subcategory: "Structure", weight: 0.35 },
-  { key: "table_list_density", displayName: "Tables and Lists", category: "content", subcategory: "Structure", weight: 0.30 },
-  { key: "json_ld_schema", displayName: "Schema Markup", category: "content", subcategory: "Structure", weight: 0.20 },
-  { key: "metadata_quality", displayName: "Meta Tags", category: "content", subcategory: "Structure", weight: 0.15 },
+  { key: "heading_cleanliness", displayName: "Heading Structure", category: "content", subcategory: "Structure", weight: 0.40 },
+  { key: "table_list_density", displayName: "Tables and Lists", category: "content", subcategory: "Structure", weight: 0.35 },
+  { key: "json_ld_schema", displayName: "Schema Markup", category: "content", subcategory: "Structure", weight: 0.25 },
   // Freshness
-  { key: "metadata_freshness", displayName: "Freshness", category: "content", subcategory: "Freshness", weight: 0.67 },
-  { key: "temporal_density", displayName: "Recent References", category: "content", subcategory: "Freshness", weight: 0.33 },
-  // Density (sub-metrics)
-  { key: "sentence_density", displayName: "Detail Per Sentence", category: "content", subcategory: "Density" },
-  { key: "front_loaded_density", displayName: "Key Facts First", category: "content", subcategory: "Density" },
-  // Factuality (sub-metrics)
-  { key: "pronoun_entity_ratio", displayName: "Clear Subjects", category: "content", subcategory: "Factuality" },
-  // Uniqueness
-  { key: "lexical_diversity", displayName: "Word Variety", category: "content", subcategory: "Uniqueness", weight: 1.0 },
-  { key: "sentence_redundancy", displayName: "Content Repetition", category: "content", subcategory: "Uniqueness" },
-  // Factuality
+  { key: "metadata_freshness", displayName: "Freshness", category: "content", subcategory: "Freshness", weight: 1.0 },
+  // Originality
+  { key: "originality", displayName: "Originality", category: "content", subcategory: "Originality", weight: 1.0 },
+  // Deprecated (absorbed into Originality)
+  { key: "lexical_diversity", displayName: "Word Variety", category: "content", subcategory: "Originality", deprecated: true },
+  { key: "sentence_redundancy", displayName: "Content Repetition", category: "content", subcategory: "Originality", deprecated: true },
+  // Modifiers
   { key: "author_bonus", displayName: "Author Info", category: "content", subcategory: "Factuality", weight: 0.20 },
-  // Uniqueness
-  { key: "tone_alignment", displayName: "Writing Style Match", category: "content", subcategory: "Uniqueness", weight: 0.25 },
+  { key: "tone_alignment", displayName: "Writing Style Match", category: "content", subcategory: "Originality", weight: 0.25 },
 
   // ── Crawlability Metrics ──────────────────────────────────────────────
   { key: "https", displayName: "HTTPS Security", category: "crawlability", maxPoints: 18 },
@@ -48,7 +42,7 @@ const METRICS: MetricDefinition[] = [
   { key: "waf_detection", displayName: "Firewall", category: "crawlability", maxPoints: 15 },
   { key: "ttfb", displayName: "Loading Speed", category: "crawlability", maxPoints: 10 },
   { key: "xml_sitemap", displayName: "Site Map", category: "crawlability", maxPoints: 10 },
-  { key: "ai_meta_directives", displayName: "Meta Tags Restrictions", category: "crawlability", maxPoints: 8 },
+  { key: "ai_meta_directives", displayName: "Meta Tags", category: "crawlability", maxPoints: 8 },
   { key: "html_size", displayName: "Page Size", category: "crawlability", maxPoints: 7 },
   { key: "paywall", displayName: "Paywall Block", category: "crawlability", maxPoints: 5 },
   { key: "llm_txt", displayName: "LLM File", category: "crawlability", maxPoints: 4 },

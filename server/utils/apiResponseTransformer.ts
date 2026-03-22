@@ -127,13 +127,6 @@ function transformContentDetails(
     verdict: verdict(jsonLdScore),
   };
 
-  // Meta Tags (metadata quality)
-  const metadataQuality = contentScore.breakdown?.['Metadata Quality'] ?? 5;
-  details.metadata_quality = {
-    score: metadataQuality,
-    verdict: verdict(metadataQuality),
-  };
-
   // Freshness (metadata freshness)
   const freshnessScore = contentScore.breakdown?.['Metadata Freshness'];
   if (freshnessScore !== undefined) {
@@ -145,25 +138,18 @@ function transformContentDetails(
     };
   }
 
-  // Recent References (temporal word density)
-  const temporalScore = contentScore.breakdown?.['Temporal Word Density'];
-  if (temporalScore !== undefined) {
-    const fs = det?.freshness_signals;
-    details.temporal_density = {
-      score: temporalScore,
-      temporalReferences: fs?.temporal_references ?? 0,
-      verdict: verdict(temporalScore),
+  // Originality (merged: sentence redundancy + lexical diversity)
+  const originalityScore = contentScore.breakdown?.['Originality'];
+  if (originalityScore !== undefined) {
+    const sr = det?.sentence_redundancy;
+    const usOrig = det?.uniqueness_signals;
+    details.originality = {
+      score: originalityScore,
+      redundantPct: sr?.redundantPct ?? 0,
+      ttr: usOrig?.ttr ? Math.round(usOrig.ttr * 100) / 100 : null,
+      verdict: verdict(originalityScore),
     };
   }
-
-  // Word Variety (lexical diversity)
-  const ttr = us?.ttr ?? 0;
-  const lexScore = contentScore.breakdown?.['Lexical Diversity (TTR)'] ?? 5;
-  details.lexical_diversity = {
-    score: lexScore,
-    ttr: Math.round(ttr * 100) / 100,
-    verdict: verdict(lexScore),
-  };
 
   // Writing Style Match (tone alignment)
   const toneMetricScore = contentScore.breakdown?.['Tone Alignment'] ?? 5;
@@ -186,56 +172,6 @@ function transformContentDetails(
     dominantTone,
     verdict: verdict(toneMetricScore),
   };
-
-  // Detail Per Sentence (sentence information density)
-  const sentDensityScore = contentScore.breakdown?.['Sentence Information Density'];
-  if (sentDensityScore !== undefined) {
-    const ds = det?.density_signals?.sentenceDensity;
-    details.sentence_density = {
-      score: sentDensityScore,
-      highPct: ds?.highPct ?? 0,
-      mediumPct: ds?.mediumPct ?? 0,
-      lowPct: ds?.lowPct ?? 0,
-      verdict: verdict(sentDensityScore),
-    };
-  }
-
-  // Key Facts First (front-loaded density)
-  const frontLoadedScore = contentScore.breakdown?.['Front-Loaded Density'];
-  if (frontLoadedScore !== undefined) {
-    const fl = det?.front_loaded_density;
-    details.front_loaded_density = {
-      score: frontLoadedScore,
-      frontLoadedSections: fl?.frontLoadedSections ?? 0,
-      totalSections: fl?.totalSections ?? 0,
-      verdict: verdict(frontLoadedScore),
-    };
-  }
-
-  // Clear Subjects (pronoun-to-entity ratio)
-  const pronounScore = contentScore.breakdown?.['Pronoun-to-Entity Ratio'];
-  if (pronounScore !== undefined) {
-    const ar = det?.anaphora_resolution;
-    details.pronoun_entity_ratio = {
-      score: pronounScore,
-      problematicParagraphs: ar?.problematicParagraphs ?? 0,
-      totalParagraphs: ar?.totalParagraphs ?? 0,
-      verdict: verdict(pronounScore),
-    };
-  }
-
-  // Content Repetition (sentence redundancy)
-  const redundancyScore = contentScore.breakdown?.['Sentence Redundancy'];
-  if (redundancyScore !== undefined) {
-    const sr = det?.sentence_redundancy;
-    details.sentence_redundancy = {
-      score: redundancyScore,
-      redundantPct: sr?.redundantPct ?? 0,
-      redundantCount: sr?.redundantCount ?? 0,
-      totalSentences: sr?.totalSentences ?? 0,
-      verdict: verdict(redundancyScore),
-    };
-  }
 
   return details;
 }

@@ -24,20 +24,20 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   },
   'Freshness': {
     title: 'Content Freshness',
-    description: 'How recently your content was published or updated',
-    details: 'Freshness measures how recently your content was published or last updated, plus how many temporal references (dates, years, "recently") appear in the text. AI systems increasingly prefer fresh content, especially for topics that change over time. Pages with clear publication dates and recent updates get prioritized in AI-generated answers. To improve freshness, add visible publication and modification dates using proper HTML time tags, reference current years and recent events, and regularly review and update older articles.',
+    description: 'How recently your content was published or updated, including temporal references',
+    details: 'Freshness measures how recently your content was published or last updated, with a minor bonus for temporal references (dates, years, "recently") in the text. AI systems increasingly prefer fresh content, especially for topics that change over time. Pages with clear publication dates and recent updates get prioritized in AI-generated answers. To improve freshness, add visible publication and modification dates using proper HTML time tags, reference current years and recent events, and regularly review and update older articles.',
     helpSlug: 'content-freshness-and-ai-readiness',
   },
-  'Uniqueness': {
-    title: 'Content Uniqueness',
-    description: 'How original your content is compared to what AI has already seen',
-    details: 'Uniqueness measures how original and distinctive your content is compared to other sources AI has already indexed. AI systems prefer to cite pages that offer novel perspectives, original research, or first-party data rather than content that rehashes what\'s already widely available. High uniqueness means AI is more likely to choose your page as a source. To improve uniqueness, add original research findings, include proprietary data, share unique case studies, and avoid paraphrasing content that already exists elsewhere.',
+  'Originality': {
+    title: 'Content Originality',
+    description: 'How original your content is — vocabulary variety and sentence-level uniqueness',
+    details: 'Originality combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to detect adjacent sentences that convey the same information. Vocabulary diversity measures your type-token ratio — the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary. AI systems use these signals to distinguish original, high-quality content from thin, repetitive, or AI-generated filler.',
   },
 
   // === Sub-metric help ===
   'Facts & Details': {
     title: 'Facts & Details',
-    description: 'Ratio of named entities (people, places, brands, numbers) to total words',
+    description: 'Ratio of named entities and per-sentence information density',
     details: 'This metric counts how many named entities (people, places, brands, organizations, numbers, dates) appear relative to your total word count. A higher ratio means your content is rich in specific, citable information rather than vague statements. AI systems extract entities to build knowledge graphs and prefer content dense with identifiable facts. To improve, mention specific people, companies, locations, statistics, and dates throughout your content instead of using generic terms like "experts say" or "studies show."',
   },
   'Filler Words': {
@@ -74,43 +74,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     details: 'This metric checks whether your page includes JSON-LD structured data — machine-readable markup that explicitly tells AI what your content is about, who wrote it, when it was published, and what type of content it is (Article, Product, FAQ, etc.). Structured data gives AI systems high-confidence metadata they can use without guessing. To improve, add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google\'s Structured Data Testing Tool to validate your markup.',
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
-  'Meta Tags': {
-    title: 'Meta Tags',
-    description: 'Completeness of meta description, Open Graph tags, and semantic HTML',
-    details: 'This metric evaluates the completeness of your page\'s metadata — meta description, Open Graph tags (og:title, og:description, og:image), Twitter cards, canonical URL, and semantic HTML5 elements. Complete metadata helps AI systems understand your content\'s purpose and context before even reading the body. Missing or incomplete metadata means AI has to guess. To improve, add a descriptive meta description (150-160 characters), include all required Open Graph tags, add a canonical URL, and use semantic HTML5 elements like <article>, <main>, and <time>.',
-  },
-  'Recent References': {
-    title: 'Recent References',
-    description: 'References to recent dates, years, and time-related words',
-    details: 'This metric counts temporal references in your content — mentions of specific years, months, dates, and time-related words like "recently," "this year," or "2024." These references help AI assess whether your content discusses current information or outdated topics. Pages with frequent temporal markers signal active, up-to-date coverage. To improve, reference specific dates when citing statistics, mention the current year when discussing trends, and use phrases like "as of March 2024" to anchor information in time.',
-    helpSlug: 'content-freshness-and-ai-readiness',
-  },
-  'Word Variety': {
-    title: 'Word Variety',
-    description: 'Vocabulary richness — ratio of unique words to total words',
-    details: 'Type-Token Ratio (TTR) measures your vocabulary richness — the ratio of unique words to total words. Higher diversity signals original, naturally-written content rather than keyword-stuffed or template-generated text. AI systems use lexical diversity as a quality signal to distinguish human-quality content from thin, repetitive pages. To improve, vary your word choices, use synonyms instead of repeating the same terms, and write naturally rather than optimizing for specific keyword density.',
-  },
-  'Detail Per Sentence': {
-    title: 'Detail Per Sentence',
-    description: 'Percentage of sentences that are packed with specific facts and entities',
-    details: 'This metric measures the per-sentence entity ratio — what percentage of your sentences are information-rich versus thin filler. AI systems extract knowledge sentence by sentence, so pages where most sentences contain named entities, numbers, or specific claims are far more useful as sources. A high score means most of your sentences carry real information. To improve, merge thin filler sentences into adjacent information-rich ones, and replace vague statements with sentences containing specific names, numbers, or data points.',
-  },
-  'Key Facts First': {
-    title: 'Key Facts First',
-    description: 'Whether the most important facts appear early in each section',
-    details: 'This metric measures whether your content follows the inverted pyramid structure — putting the most important facts in the first sentences of each section rather than burying them later. AI search engines often prioritize the first 2-3 sentences during retrieval, so if key information is at the bottom of a section, AI may miss it entirely. To improve, lead each section with its core claim or data point, then provide supporting context and background afterward.',
-    helpSlug: 'how-ai-crawlers-read-your-website',
-  },
-  'Clear Subjects': {
-    title: 'Clear Subjects',
-    description: 'Whether paragraphs name their subject instead of relying on pronouns',
-    details: 'This metric measures whether your paragraphs re-state the subject entity instead of relying on ambiguous pronouns like "he," "she," "it," or "they." When AI chunks your text into passages for retrieval, a paragraph that starts with "It also provides…" is meaningless without the preceding context. Each paragraph should be self-contained by naming the subject at least once. To improve, re-state the subject name at the start of each paragraph and avoid opening sentences with pronouns that reference a different paragraph.',
-  },
-  'Content Repetition': {
-    title: 'Content Repetition',
-    description: 'Adjacent sentences that say the same thing — lower is better',
-    details: 'This metric measures adjacent sentence similarity using semantic embeddings to flag sentences that essentially say the same thing. Redundant sentences waste the reader\'s time and signal low-quality content to AI systems. Each sentence should introduce new information rather than rephrasing what was just said. To improve, review flagged sentence pairs and either merge them into one stronger sentence or cut the weaker one entirely.',
-  },
+
 
 };
 

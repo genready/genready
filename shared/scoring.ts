@@ -81,8 +81,19 @@ export const isHomepage = (url: string): boolean => {
 
 function calcEntityRatio(report: any): number {
   const ds = (report.deterministicData as any)?.density_signals;
-  if (!ds) return 5; // neutral fallback
-  return Math.max(1, Math.min(10, ds.entityScore ?? 5));
+  if (!ds) return 5;
+  // Base: entity ratio score (0-10)
+  const entityScore = ds.entityScore ?? 5;
+  // Bonus: sentence-level information density (if available)
+  const sentDensity = ds.sentenceDensity;
+  if (sentDensity && sentDensity.highPct !== undefined) {
+    // Blend: 75% entity ratio + 25% sentence density
+    const sentScore = interpolateScore(sentDensity.highPct, [
+      [0, 1], [10, 3], [20, 5], [30, 7], [40, 8], [50, 9], [60, 10],
+    ]);
+    return Math.max(1, Math.min(10, entityScore * 0.75 + sentScore * 0.25));
+  }
+  return Math.max(1, Math.min(10, entityScore));
 }
 
 function calcFluffPenalty(report: any): number {
@@ -115,9 +126,9 @@ function calcOutboundCitationDensity(report: any): number {
 function calcSemanticCohesion(report: any): number {
   try {
     const vc = report.aiPromptResults?.vector_consensus;
-    if (!vc || vc.error || vc.score === undefined) return 5;
+    if (!vc || vc.score === undefined || vc.score === null) return -1; // signal: exclude from scoring
     return Math.max(1, Math.min(10, vc.score));
-  } catch { return 5; }
+  } catch { return -1; }
 }
 
 function calcDOMHeadingCleanliness(report: any): number {
@@ -194,50 +205,6 @@ function calcJsonLdSchema(report: any): number {
   return 1;
 }
 
-function calcMetadataQuality(report: any): number {
-  const data = report.deterministicData as any;
-
-  // Meta Description quality
-  const metaLen = data?.technical_trust_signals?.meta_description_length ?? -1;
-  let metaScore: number;
-  if (metaLen === -1) {
-    metaScore = data?.technical_trust_signals?.meta_description_present ? 6 : 1;
-  } else if (metaLen === 0) metaScore = 1;
-  else if (metaLen < 50) metaScore = 3;
-  else if (metaLen < 120) metaScore = 6;
-  else if (metaLen <= 160) metaScore = 10;
-  else if (metaLen <= 200) metaScore = 7;
-  else metaScore = 4;
-
-  // OG completeness
-  const og = data?.technical_trust_signals?.og_completeness;
-  let ogScore = 1;
-  if (og) {
-    const fields = [og.has_og_title, og.has_og_description, og.has_og_image, og.has_og_url, og.has_og_type];
-    const present = fields.filter(Boolean).length;
-    const twitterBonus = og.has_twitter_card ? 1 : 0;
-    ogScore = Math.min(10, (present === 0 ? 1 : 1 + present * 1.8) + twitterBonus);
-  }
-
-  // Semantic HTML
-  const sem = data?.structural_analysis?.semantic_elements;
-  let semScore = 1;
-  if (sem) {
-    const typesUsed = [
-      sem.article_count > 0, sem.section_count > 0, sem.figure_count > 0,
-      sem.figcaption_count > 0, sem.aside_count > 0, sem.details_count > 0,
-    ].filter(Boolean).length;
-    if (typesUsed === 0) semScore = 1;
-    else if (typesUsed === 1) semScore = 4;
-    else if (typesUsed === 2) semScore = 6;
-    else if (typesUsed === 3) semScore = 7.5;
-    else if (typesUsed === 4) semScore = 8.5;
-    else semScore = 10;
-  }
-
-  return (metaScore + ogScore + semScore) / 3;
-}
-
 function calcMetadataFreshness(report: any): number {
   const publishedDate = report.contentPublishedDate;
   const lastUpdatedDate = report.contentLastUpdatedDate;
@@ -245,83 +212,56 @@ function calcMetadataFreshness(report: any): number {
   let mostRecentDate: Date | null = null;
 
   if (lastUpdatedDate) {
-    try {
-      const d = new Date(lastUpdatedDate);
-      if (!isNaN(d.getTime())) mostRecentDate = d;
-    } catch {}
+    try { const d = new Date(lastUpdatedDate); if (!isNaN(d.getTime())) mostRecentDate = d; } catch {}
   }
   if (publishedDate) {
-    try {
-      const d = new Date(publishedDate);
-      if (!isNaN(d.getTime()) && (!mostRecentDate || d > mostRecentDate)) {
-        mostRecentDate = d;
-      }
-    } catch {}
+    try { const d = new Date(publishedDate); if (!isNaN(d.getTime()) && (!mostRecentDate || d > mostRecentDate)) mostRecentDate = d; } catch {}
   }
 
-  if (!mostRecentDate) return 5; // neutral
+  if (!mostRecentDate) return 5;
 
   const now = new Date();
   const daysOld = Math.floor((now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24));
   if (daysOld < 0) return 5;
-  const score = Math.max(0, 1 - (daysOld / 365)) * 10;
-  return Math.max(0, Math.min(10, score));
-}
+  const dateScore = Math.max(0, 1 - (daysOld / 365)) * 10;
+  const baseScore = Math.max(0, Math.min(10, dateScore));
 
-function calcTemporalWordDensity(report: any): number {
+  // Minor bonus from temporal references (up to +1 point)
   const fs = (report.deterministicData as any)?.freshness_signals;
-  if (!fs || fs.temporal_word_density === undefined) return 2; // no data
-  return interpolateScore(fs.temporal_word_density, [
-    [0, 2], [0.5, 4], [1.0, 6], [2.0, 8], [3.0, 10],
-  ]);
+  const temporalDensity = fs?.temporal_word_density ?? 0;
+  const temporalBonus = Math.min(1, temporalDensity * 0.4); // caps at 1.0 bonus
+
+  return Math.max(0, Math.min(10, baseScore + temporalBonus));
 }
 
-function calcLexicalDiversity(report: any): number {
-  const us = (report.deterministicData as any)?.uniqueness_signals;
-  if (!us || us.ttr === undefined) return 5;
-  // TTR: 0-1 range. Higher = more diverse vocabulary.
-  // Typical web content: 0.3-0.7
-  return interpolateScore(us.ttr * 100, [
-    [0, 1], [20, 3], [35, 5], [50, 7], [65, 9], [80, 10],
-  ]);
-}
-
-function calcSentenceRedundancy(report: any): number {
+function calcOriginality(report: any): number {
+  // Primary signal: sentence redundancy via embeddings (70%)
   const sr = (report.deterministicData as any)?.sentence_redundancy
     || report.aiPromptResults?.sentence_redundancy;
-  if (!sr || sr.error || !sr.totalSentences) return 5;
-  // Lower redundancy = better score. Score based on % NOT redundant.
-  const goodPct = 100 - sr.redundantPct;
-  return interpolateScore(goodPct, [
-    [50, 1], [60, 3], [70, 5], [80, 7], [90, 9], [100, 10],
-  ]);
-}
+  let redundancyScore = 5; // neutral if unavailable
+  let hasRedundancy = false;
+  if (sr && !sr.error && sr.totalSentences) {
+    const goodPct = 100 - sr.redundantPct;
+    redundancyScore = interpolateScore(goodPct, [
+      [50, 1], [60, 3], [70, 5], [80, 7], [90, 9], [100, 10],
+    ]);
+    hasRedundancy = true;
+  }
 
-function calcSentenceInformationDensity(report: any): number {
-  const ds = (report.deterministicData as any)?.density_signals;
-  if (!ds?.sentenceDensity) return 5;
-  // Score based on percentage of high-density sentences
-  return interpolateScore(ds.sentenceDensity.highPct, [
-    [0, 1], [10, 3], [20, 5], [30, 7], [40, 8], [50, 9], [60, 10],
-  ]);
-}
+  // Secondary signal: lexical diversity / TTR (30%)
+  const us = (report.deterministicData as any)?.uniqueness_signals;
+  let ttrScore = 5;
+  if (us && us.ttr !== undefined) {
+    ttrScore = interpolateScore(us.ttr * 100, [
+      [0, 1], [20, 3], [35, 5], [50, 7], [65, 9], [80, 10],
+    ]);
+  }
 
-function calcFrontLoadedDensity(report: any): number {
-  const fl = (report.deterministicData as any)?.front_loaded_density;
-  if (!fl || !fl.totalSections) return 5;
-  const pct = (fl.frontLoadedSections / fl.totalSections) * 100;
-  return interpolateScore(pct, [
-    [0, 1], [20, 3], [40, 5], [60, 7], [80, 9], [100, 10],
-  ]);
-}
-
-function calcPronounEntityRatio(report: any): number {
-  const ar = (report.deterministicData as any)?.anaphora_resolution;
-  if (!ar || !ar.totalParagraphs) return 5;
-  const goodPct = ((ar.totalParagraphs - ar.problematicParagraphs) / ar.totalParagraphs) * 100;
-  return interpolateScore(goodPct, [
-    [0, 1], [40, 3], [60, 5], [75, 7], [90, 9], [100, 10],
-  ]);
+  // If we have redundancy data, blend 70/30. Otherwise, use TTR alone.
+  if (hasRedundancy) {
+    return Math.max(1, Math.min(10, redundancyScore * 0.7 + ttrScore * 0.3));
+  }
+  return Math.max(1, Math.min(10, ttrScore));
 }
 
 // ── Content Categories ────────────────────────────────────────────────────
@@ -329,49 +269,43 @@ function calcPronounEntityRatio(report: any): number {
 export const contentCategories: ContentCategory[] = [
   {
     name: 'Density',
-    weight: 0.32,
+    weight: 0.35,
     metrics: [
-      { name: 'Entity-to-Token Ratio', weightInCategory: 0.30, calculate: calcEntityRatio },
-      { name: 'Filler Words', weightInCategory: 0.25, calculate: calcFluffPenalty },
-      { name: 'Sentence Information Density', weightInCategory: 0.25, calculate: calcSentenceInformationDensity },
-      { name: 'Front-Loaded Density', weightInCategory: 0.20, calculate: calcFrontLoadedDensity },
+      { name: 'Entity-to-Token Ratio', weightInCategory: 0.55, calculate: calcEntityRatio },
+      { name: 'Filler Words', weightInCategory: 0.45, calculate: calcFluffPenalty },
     ],
   },
   {
     name: 'Factuality',
     weight: 0.25,
     metrics: [
-      { name: 'Outbound Citation Density', weightInCategory: 0.35, calculate: calcOutboundCitationDensity },
-      { name: 'Semantic Cohesion', weightInCategory: 0.35, calculate: calcSemanticCohesion },
-      { name: 'Pronoun-to-Entity Ratio', weightInCategory: 0.30, calculate: calcPronounEntityRatio },
+      { name: 'Outbound Citation Density', weightInCategory: 0.50, calculate: calcOutboundCitationDensity },
+      { name: 'Semantic Cohesion', weightInCategory: 0.50, calculate: calcSemanticCohesion },
     ],
   },
   {
     name: 'Structure',
     weight: 0.20,
     metrics: [
-      { name: 'DOM Heading Cleanliness', weightInCategory: 0.35, calculate: calcDOMHeadingCleanliness },
-      { name: 'Table/List Density', weightInCategory: 0.30, calculate: calcTableListDensity },
-      { name: 'JSON-LD Schema', weightInCategory: 0.20, calculate: calcJsonLdSchema },
-      { name: 'Metadata Quality', weightInCategory: 0.15, calculate: calcMetadataQuality },
+      { name: 'DOM Heading Cleanliness', weightInCategory: 0.40, calculate: calcDOMHeadingCleanliness },
+      { name: 'Table/List Density', weightInCategory: 0.35, calculate: calcTableListDensity },
+      { name: 'JSON-LD Schema', weightInCategory: 0.25, calculate: calcJsonLdSchema },
     ],
   },
   {
     name: 'Freshness',
-    weight: 0.13,
+    weight: 0.10,
     excludeForHomepage: true,
     excludeForPageTypes: FRESHNESS_EXCLUDED_PAGE_TYPES,
     metrics: [
-      { name: 'Metadata Freshness', weightInCategory: 0.67, calculate: calcMetadataFreshness },
-      { name: 'Temporal Word Density', weightInCategory: 0.33, calculate: calcTemporalWordDensity },
+      { name: 'Metadata Freshness', weightInCategory: 1.0, calculate: calcMetadataFreshness },
     ],
   },
   {
-    name: 'Uniqueness',
+    name: 'Originality',
     weight: 0.10,
     metrics: [
-      { name: 'Lexical Diversity (TTR)', weightInCategory: 0.55, calculate: calcLexicalDiversity },
-      { name: 'Sentence Redundancy', weightInCategory: 0.45, calculate: calcSentenceRedundancy },
+      { name: 'Originality', weightInCategory: 1.0, calculate: calcOriginality },
     ],
   },
 ];
@@ -431,10 +365,20 @@ export const calculateDetailedContentScore = (report: any): ContentScoreResult =
     const metricScores: Record<string, number> = {};
     let catScore = 0;
 
+    let activeWeightSum = 0;
+    const rawScores: { name: string; score: number; weight: number }[] = [];
     for (const metric of cat.metrics) {
-      const score = Math.max(1, Math.min(10, metric.calculate(report)));
-      metricScores[metric.name] = score;
-      catScore += score * metric.weightInCategory;
+      const raw = metric.calculate(report);
+      if (raw < 0) continue; // metric unavailable, exclude
+      const score = Math.max(1, Math.min(10, raw));
+      rawScores.push({ name: metric.name, score, weight: metric.weightInCategory });
+      activeWeightSum += metric.weightInCategory;
+    }
+    // Redistribute weights proportionally among available metrics
+    for (const rs of rawScores) {
+      const adjustedWeight = activeWeightSum > 0 ? rs.weight / activeWeightSum : 0;
+      metricScores[rs.name] = rs.score;
+      catScore += rs.score * adjustedWeight;
     }
 
     categoryResults[cat.name] = { score: catScore, weight: adjustedWeight, metrics: metricScores };
