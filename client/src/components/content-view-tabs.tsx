@@ -258,14 +258,28 @@ interface MarkdownBlock {
 function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
   const lines = markdown.split('\n');
   const blocks: MarkdownBlock[] = [];
+  let pendingParagraph = '';
+
+  const flushParagraph = () => {
+    if (pendingParagraph.trim()) {
+      blocks.push({ type: 'paragraph', text: pendingParagraph.trim(), raw: pendingParagraph.trim() });
+      pendingParagraph = '';
+    }
+  };
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (!trimmed) continue;
+
+    if (!trimmed) {
+      // Blank line = flush any pending paragraph
+      flushParagraph();
+      continue;
+    }
 
     // Headings
     const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
     if (headingMatch) {
+      flushParagraph();
       blocks.push({ type: 'heading', level: headingMatch[1].length, text: headingMatch[2], raw: trimmed });
       continue;
     }
@@ -273,6 +287,7 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
     // List items (unordered and ordered)
     const listMatch = trimmed.match(/^(?:[-*]|\d+\.)\s+(.+)$/);
     if (listMatch) {
+      flushParagraph();
       blocks.push({ type: 'list-item', text: listMatch[1], raw: trimmed });
       continue;
     }
@@ -280,14 +295,16 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
     // Blockquotes
     const quoteMatch = trimmed.match(/^>\s+(.+)$/);
     if (quoteMatch) {
+      flushParagraph();
       blocks.push({ type: 'blockquote', text: quoteMatch[1], raw: trimmed });
       continue;
     }
 
-    // Paragraph text
-    blocks.push({ type: 'paragraph', text: trimmed, raw: trimmed });
+    // Continuation line — append to pending paragraph
+    pendingParagraph += (pendingParagraph ? ' ' : '') + trimmed;
   }
 
+  flushParagraph();
   return blocks;
 }
 
@@ -298,6 +315,7 @@ function findSentencesForBlock(
   sentenceMap: Map<string, SentenceDensityItem>,
   allSentences: SentenceDensityItem[],
   usedIndices: Set<number>,
+  usedTexts: Set<string>,
 ): SentenceDensityItem[] {
   // Try to split block text into sentences and match each
   const blockSentences = blockText.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 0);
@@ -311,8 +329,9 @@ function findSentencesForBlock(
     const direct = sentenceMap.get(normalized);
     if (direct) {
       const idx = allSentences.indexOf(direct);
-      if (idx !== -1 && !usedIndices.has(idx)) {
+      if (idx !== -1 && !usedIndices.has(idx) && !usedTexts.has(direct.text)) {
         usedIndices.add(idx);
+        usedTexts.add(direct.text);
         matched.push(direct);
         continue;
       }
@@ -324,6 +343,7 @@ function findSentencesForBlock(
     for (let i = 0; i < allSentences.length; i++) {
       if (usedIndices.has(i)) continue;
       const s = allSentences[i];
+      if (usedTexts.has(s.text)) continue;
       // Require meaningful overlap — at least 60% of the shorter text must appear in the longer
       const shorter = s.text.length < normalized.length ? s.text : normalized;
       const longer = s.text.length < normalized.length ? normalized : s.text;
@@ -338,6 +358,7 @@ function findSentencesForBlock(
     }
     if (bestIdx !== -1) {
       usedIndices.add(bestIdx);
+      usedTexts.add(allSentences[bestIdx].text);
       matched.push(allSentences[bestIdx]);
     }
   }
@@ -347,11 +368,13 @@ function findSentencesForBlock(
     for (let i = 0; i < allSentences.length; i++) {
       if (usedIndices.has(i)) continue;
       const s = allSentences[i];
+      if (usedTexts.has(s.text)) continue;
       if (s.text.includes(blockText) || blockText.includes(s.text)) {
         const shorter = s.text.length < blockText.length ? s.text : blockText;
         const longer = s.text.length < blockText.length ? blockText : s.text;
         if (shorter.length / longer.length >= 0.4) {
           usedIndices.add(i);
+          usedTexts.add(s.text);
           matched.push(s);
           break;
         }
@@ -419,7 +442,7 @@ function HeatmapPane({
   }
 
   const classStyles = {
-    high: '',  // High signal = normal, no visual noise
+    high: 'bg-emerald-50/70 border-l-2 border-emerald-400',
     medium: 'bg-amber-50/70 border-l-2 border-amber-400',
     low: 'bg-red-50/70 border-l-2 border-red-400',
   };
@@ -455,15 +478,10 @@ function HeatmapPane({
         {isRedundant && (
           <span className="inline text-[10px] bg-orange-100 text-orange-700 font-medium rounded px-1 py-0.5 mr-1">🔁</span>
         )}
-        {sent.class === 'high'
-          ? <span>{sent.text} </span>
-          : <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} />
-        }
-        {sent.class !== 'high' && (
-          <span className="invisible group-hover/sent:visible absolute -top-10 left-0 z-20 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-xs w-max break-words">
-            {sent.class === 'medium' ? 'Medium' : 'Low'} signal · {sent.entities?.length ?? 0} {(sent.entities?.length ?? 0) === 1 ? 'entity' : 'entities'} · {sent.fillerWords?.length ?? 0} filler {(sent.fillerWords?.length ?? 0) === 1 ? 'word' : 'words'}{sent.claimScore !== undefined ? ` · claim: ${sent.claimScore.toFixed(2)}` : ''}
-          </span>
-        )}
+        <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} />
+        <span className="invisible group-hover/sent:visible absolute -top-10 left-0 z-20 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-xs w-max break-words">
+          {sent.class === 'high' ? 'High' : sent.class === 'medium' ? 'Medium' : 'Low'} signal · {sent.entities?.length ?? 0} {(sent.entities?.length ?? 0) === 1 ? 'entity' : 'entities'} · {sent.fillerWords?.length ?? 0} filler {(sent.fillerWords?.length ?? 0) === 1 ? 'word' : 'words'}
+        </span>
         {hasSuggestion && (
           <button
             onClick={() => toggleSuggestion(idx)}
@@ -499,6 +517,7 @@ function HeatmapPane({
 
     // Track which sentences have been used to prevent duplicates across blocks
     const usedIndices = new Set<number>();
+    const usedTexts = new Set<string>();
 
     // Track sentences per heading-section for summaries
     let sectionSentences: SentenceDensityItem[] = [];
@@ -530,7 +549,7 @@ function HeatmapPane({
       }
 
       // Find matching sentences for this block
-      const matchedSentences = findSentencesForBlock(block.text, sentenceMap, sentences, usedIndices);
+      const matchedSentences = findSentencesForBlock(block.text, sentenceMap, sentences, usedIndices, usedTexts);
       sectionSentences.push(...matchedSentences);
 
       if (block.type === 'list-item') {
@@ -599,15 +618,10 @@ function HeatmapPane({
           {isRedundant && (
             <span className="inline-block text-[10px] bg-orange-100 text-orange-700 font-medium rounded px-1.5 py-0.5 mr-1.5 align-middle">🔁 Repetitive</span>
           )}
-          {sent.class === 'high'
-            ? <span>{sent.text} </span>
-            : <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} />
-          }
-          {sent.class !== 'high' && (
-            <span className="invisible group-hover:visible absolute -top-10 left-2 z-10 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-xs w-max break-words">
-              {sent.class === 'medium' ? 'Medium' : 'Low'} signal · {sent.entities?.length ?? 0} {(sent.entities?.length ?? 0) === 1 ? 'entity' : 'entities'} · {sent.fillerWords?.length ?? 0} filler {(sent.fillerWords?.length ?? 0) === 1 ? 'word' : 'words'}{sent.claimScore !== undefined ? ` · claim: ${sent.claimScore.toFixed(2)}` : ''}
-            </span>
-          )}
+          <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} />
+          <span className="invisible group-hover:visible absolute -top-10 left-2 z-10 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-xs w-max break-words">
+            {sent.class === 'high' ? 'High' : sent.class === 'medium' ? 'Medium' : 'Low'} signal · {sent.entities?.length ?? 0} {(sent.entities?.length ?? 0) === 1 ? 'entity' : 'entities'} · {sent.fillerWords?.length ?? 0} filler {(sent.fillerWords?.length ?? 0) === 1 ? 'word' : 'words'}
+          </span>
           {hasSuggestion && (
             <button
               onClick={() => toggleSuggestion(i)}
@@ -632,6 +646,10 @@ function HeatmapPane({
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-4 mb-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
         <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Legend:</span>
+        <div className="flex items-center gap-1.5">
+          <span className="w-3 h-3 rounded-sm bg-emerald-100 border border-emerald-400" />
+          <span className="text-xs text-slate-600">High signal (≥0.25)</span>
+        </div>
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-amber-100 border border-amber-400" />
           <span className="text-xs text-slate-600">Medium signal (0.15–0.25)</span>
