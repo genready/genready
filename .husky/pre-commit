@@ -1,5 +1,5 @@
 # Auto-fix em dashes to regular hyphens
-files=$(grep -rln '—' client/src/ shared/ --include="*.tsx" --include="*.ts" 2>/dev/null)
+files=$(grep -rln '—' client/src/ shared/ --include="*.tsx" --include="*.ts" 2>/dev/null || true)
 if [ -n "$files" ]; then
   echo "⚡ Replacing em dashes with regular hyphens in:"
   echo "$files"
