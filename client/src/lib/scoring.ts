@@ -19,7 +19,7 @@ export interface ContentScoreResult {
   categories: Record<string, { score: number; weight: number; metrics: Record<string, number> }>;
   isHomepageOptimized: boolean;
   modifiers: { author: number; tone: number };
-  /** @deprecated — kept for backward compat; use categories */
+  /** @deprecated - kept for backward compat; use categories */
   breakdown: Record<string, number>;
 }
 
@@ -80,17 +80,7 @@ export const isHomepage = (url: string): boolean => {
 function calcEntityRatio(report: any): number {
   const ds = (report.deterministicData as any)?.density_signals;
   if (!ds) return 5;
-  // Base: entity ratio score (0-10)
   const entityScore = ds.entityScore ?? 5;
-  // Bonus: sentence-level information density (if available)
-  const sentDensity = ds.sentenceDensity;
-  if (sentDensity && sentDensity.highPct !== undefined) {
-    // Blend: 75% entity ratio + 25% sentence density
-    const sentScore = interpolateScore(sentDensity.highPct, [
-      [0, 1], [10, 3], [20, 5], [30, 7], [40, 8], [50, 9], [60, 10],
-    ]);
-    return Math.max(1, Math.min(10, entityScore * 0.75 + sentScore * 0.25));
-  }
   return Math.max(1, Math.min(10, entityScore));
 }
 
@@ -123,7 +113,7 @@ function calcOutboundCitationDensity(report: any): number {
   const ext = (report.deterministicData as any)?.structural_analysis?.link_analysis?.external_links || 0;
   const wc = (report.deterministicData as any)?.helpful_content_signals?.word_count || 1;
   const fullPageDensity = (ext / wc) * 1000;
-  // Use whichever is higher — body-only detection can miss links when content area detection fails
+  // Use whichever is higher - body-only detection can miss links when content area detection fails
   const effectiveDensity = Math.max(bodyDensity, fullPageDensity);
   return interpolateScore(effectiveDensity, curve);
 }

@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
-import { User, LogOut, Shield, Menu, BookOpen } from 'lucide-react';
+import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useUsage } from '@/hooks/use-usage';
 import { useState, useEffect } from 'react';
@@ -58,22 +58,45 @@ export function Header({
   return (
     <header>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Mobile menu button */}
-          {showMobileMenuButton && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onMobileMenuClick}
-              className="mr-2"
-              data-testid="mobile-menu-button"
+        <div className="flex items-center justify-between h-16 relative">
+          {/* Mobile: sidebar toggle on the left */}
+          <div className="flex md:hidden items-center">
+            {showMobileMenuButton ? (
+              <Button
+                variant="ghost"
+                onClick={onMobileMenuClick}
+                className="shrink-0 p-1 h-auto w-auto"
+                data-testid="mobile-menu-button"
+              >
+                <PanelLeftOpen className="!h-8 !w-8" />
+              </Button>
+            ) : (
+              <div className="w-10" /> 
+            )}
+          </div>
+
+          {/* Mobile: centered logo */}
+          {!hideLogo && (
+            <Link
+              href="/"
+              className="md:hidden absolute left-1/2 -translate-x-1/2 flex items-center hover:opacity-80 transition-opacity"
             >
-              <Menu className="h-5 w-5" />
-            </Button>
+              {isLogoLoading ? (
+                <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
+              ) : (
+                <img
+                  src={currentLogo}
+                  alt="Gen Ready AI"
+                  className="h-10 w-10 object-contain"
+                  data-testid="img-logo-mobile"
+                  onError={() => setLogoError(true)}
+                />
+              )}
+            </Link>
           )}
 
-          {/* Logo + Navigation grouped on the left */}
-          <div className="flex items-center space-x-6">
+          {/* Desktop: Logo + Navigation grouped on the left */}
+          <div className="hidden md:flex items-center space-x-6">
             {!hideLogo && (
               <Link
                 href="/"
@@ -141,8 +164,8 @@ export function Header({
             </nav>
           </div>
 
-          {/* Usage Indicator + User Authentication */}
-          <div className="flex items-center space-x-6">
+          {/* Desktop: Usage Indicator + User Authentication */}
+          <div className="hidden md:flex items-center space-x-6">
             {usage && !usage.isUnlimited && location.startsWith('/report/') && (
               <Link
                 href="/pricing"
@@ -152,7 +175,7 @@ export function Header({
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                {usage.plan === 'free'
+                {usage.plan === 'free' || usage.plan === 'anonymous'
                   ? `${usage.remaining} free scan${usage.remaining !== 1 ? 's' : ''} left`
                   : `${usage.remaining} scan${usage.remaining !== 1 ? 's' : ''} left`}
               </Link>
@@ -210,6 +233,85 @@ export function Header({
             ) : (
               <LoginButtons />
             )}
+          </div>
+
+          {/* Mobile: Hamburger menu */}
+          <div className="flex md:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="p-1 h-auto w-auto">
+                  <Menu className="!h-8 !w-8" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-56" align="end" forceMount>
+                {/* Scan counter */}
+                {usage && !usage.isUnlimited && location.startsWith('/report/') && (
+                  <>
+                    <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
+                      <span className={`text-sm font-medium ${usage.remaining === 0 ? 'text-red-600' : 'text-slate-600'}`}>
+                        {usage.plan === 'free' || usage.plan === 'anonymous'
+                          ? `${usage.remaining} free scan${usage.remaining !== 1 ? 's' : ''} left`
+                          : `${usage.remaining} scan${usage.remaining !== 1 ? 's' : ''} left`}
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+
+                {/* Nav links */}
+                {hasBlogArticles && (
+                  <DropdownMenuItem onClick={() => (window.location.href = '/blog')}>
+                    Blog
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
+                  Pricing
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => (window.location.href = '/docs/api')}>
+                  Docs
+                </DropdownMenuItem>
+                {hasCmsAccess && (
+                  <DropdownMenuItem onClick={() => (window.location.href = '/admin')}>
+                    {isAdmin ? 'Admin' : 'Content'}
+                  </DropdownMenuItem>
+                )}
+
+                <DropdownMenuSeparator />
+
+                {/* Auth section */}
+                {isAuthenticated ? (
+                  <>
+                    <div className="flex items-center gap-2 p-2">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={user?.avatar || undefined} alt={user?.name} />
+                        <AvatarFallback>{user?.name?.charAt(0)?.toUpperCase() || 'U'}</AvatarFallback>
+                      </Avatar>
+                      <div className="flex flex-col leading-none">
+                        <p className="text-sm font-medium">{user?.name}</p>
+                        <p className="text-xs text-muted-foreground truncate max-w-[180px]">{user?.email}</p>
+                      </div>
+                    </div>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => (window.location.href = '/profile')}>
+                      Profile
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={handleLogout}
+                      disabled={logout.isPending}
+                    >
+                      Sign out
+                    </DropdownMenuItem>
+                  </>
+                ) : (
+                  <DropdownMenuItem
+                    onClick={() => (window.location.href = '/auth/login')}
+                    className="text-blue-600 font-semibold focus:text-blue-600"
+                  >
+                    Sign in
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </div>

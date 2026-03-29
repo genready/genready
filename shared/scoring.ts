@@ -19,7 +19,7 @@ export interface ContentScoreResult {
   categories: Record<string, { score: number; weight: number; metrics: Record<string, number> }>;
   isHomepageOptimized: boolean;
   modifiers: { author: number; tone: number };
-  /** @deprecated — kept for backward compat; use categories */
+  /** @deprecated - kept for backward compat; use categories */
   breakdown: Record<string, number>;
 }
 
@@ -142,7 +142,7 @@ function calcDOMHeadingCleanliness(report: any): number {
   // Multiple H1s
   if ((hs.h1_count || 0) > 1) score -= 2;
 
-  // Hierarchy violations — use pre-computed count if available
+  // Hierarchy violations - use pre-computed count if available
   const violations = (report.deterministicData as any)?.structural_signals?.heading_hierarchy_violations;
   if (violations !== undefined) {
     score -= violations * 1.5;
@@ -190,7 +190,7 @@ function calcJsonLdSchema(report: any): number {
       }
       return 1;
     }
-    // Has schemas — check validity
+    // Has schemas - check validity
     const errors = enhanced.validationErrors || basic?.schema_errors || [];
     if (errors.length > 0) return 4;
     return 10;

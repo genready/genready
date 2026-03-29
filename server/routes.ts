@@ -13,6 +13,7 @@ import settingsRouter from './routes/settings';
 import articlesRouter from './routes/articles';
 import profileRouter from './routes/profile';
 import supportRouter from './routes/support';
+import scanCreditsRouter from './routes/scanCredits';
 import mcpRouter from './mcp';
 import {
   setupAuth,
@@ -96,6 +97,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(articlesRouter);
   app.use(profileRouter);
   app.use(supportRouter);
+  app.use(scanCreditsRouter);
 
   // Sitemap and robots.txt (must be before static file serving)
   app.use(sitemapRouter);

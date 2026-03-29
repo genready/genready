@@ -9,7 +9,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ChevronRight, Check, X, Sparkles } from "lucide-react";
+import { ChevronRight, Check, X, Sparkles, Shield, FileText, Code, ClipboardCheck, Plug, Cpu } from "lucide-react";
 import { Link } from "wouter";
 import { setPageSEO } from "@/lib/seo";
 import { PLANS, PUBLIC_PLAN_NAMES } from "@shared/plans";
@@ -25,9 +25,6 @@ interface Plan {
   overageApi: string;
   support: string;
   history: string;
-  exportPdf: boolean;
-  teamMembers: string;
-  scheduledMonitoring: string;
   popular?: boolean;
   cta: string;
   ctaLink?: string;
@@ -52,9 +49,6 @@ const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
     overageApi: cfg.display.overageApi,
     support: cfg.display.support,
     history: cfg.display.history,
-    exportPdf: cfg.display.exportPdf,
-    teamMembers: cfg.display.teamMembers,
-    scheduledMonitoring: cfg.display.scheduledMonitoring,
     ...meta,
   };
 });
@@ -78,66 +72,179 @@ const comparisonData: FeatureGroup[] = [
     category: "Analysis",
     rows: [
       { label: "Reports / month", values: ["10", "100", "500", "2,000"] },
-      { label: "API credits / month", values: ["5 trial", "20", "200", "2,000"] },
+      { label: "API credits / month", values: ["10 trial", "100", "500", "2,000"] },
       { label: "Overage per report", values: ["Not available", "$0.05", "$0.03", "$0.025"] },
       { label: "Overage per API call", values: ["Not available", "$0.08", "$0.05", "$0.03"] },
-      { label: "Concurrent scans", values: ["1", "1", "3", "5"] },
     ],
   },
   {
-    category: "Report Features",
+    category: "Crawlability Checks",
     rows: [
-      { label: "Full detailed results", values: [true, true, true, true] },
-      { label: "Export PDF", values: [false, true, true, true] },
-      { label: "Export CSV", values: [false, true, true, true] },
-      { label: "Score history", values: ["30 days", "90 days", "1 year", "Unlimited"] },
-      { label: "AI content intelligence", values: [true, true, true, true] },
-      { label: "AI prompt testing", values: [false, false, true, true] },
-      { label: "Semantic analysis", values: [false, false, true, true] },
+      { label: "AI crawler permissions", values: [true, true, true, true] },
+      { label: "AI agent instructions file", values: [true, true, true, true] },
+      { label: "Bot blocking detection", values: [true, true, true, true] },
+      { label: "Sitemap validation", values: [true, true, true, true] },
+      { label: "Structured data markup", values: [true, true, true, true] },
+      { label: "Internal link structure", values: [true, true, true, true] },
+      { label: "HTTPS & response speed", values: [true, true, true, true] },
+      { label: "Paywall detection", values: [true, true, true, true] },
+      { label: "AI content restrictions", values: [true, true, true, true] },
+      { label: "Image alt text coverage", values: [true, true, true, true] },
+      { label: "Page size & complexity", values: [true, true, true, true] },
+    ],
+  },
+  {
+    category: "Content Intelligence",
+    rows: [
+      { label: "Fact-to-fluff ratio", values: [true, true, true, true] },
+      { label: "Verifiable claims density", values: [true, true, true, true] },
+      { label: "Filler word detection", values: [true, true, true, true] },
+      { label: "External source citations", values: [true, true, true, true] },
+      { label: "Topic consistency scoring", values: [true, true, true, true] },
+      { label: "Heading hierarchy check", values: [true, true, true, true] },
+      { label: "Tables & lists usage", values: [true, true, true, true] },
+      { label: "Schema markup validation", values: [true, true, true, true] },
+      { label: "Content date signals", values: [true, true, true, true] },
+      { label: "Originality & repetition check", values: [true, true, true, true] },
+      { label: "Tone & audience fit", values: [true, true, true, true] },
+      { label: "Content visibility analysis", values: [true, true, true, true] },
+    ],
+  },
+  {
+    category: "Integrations",
+    rows: [
+      { label: "REST API", values: ["10 trial", "100 calls", "500 calls", "2,000 calls"] },
+      { label: "MCP integration", values: [true, true, true, true] },
+      { label: "Webhooks", values: [false, false, false, true] },
     ],
   },
   {
     category: "Support",
     rows: [
-      { label: "Community forum", values: [true, true, true, true] },
+      { label: "Documentation", values: [true, true, true, true] },
       { label: "Email support", values: [false, true, true, true] },
-      { label: "Priority email support", values: [false, false, true, true] },
-      { label: "Response time", values: ["—", "48h", "24h", "12h"] },
+      { label: "Priority support", values: [false, false, true, true] },
     ],
   },
   {
-    category: "Team & Collaboration",
+    category: "History & Reporting",
     rows: [
-      { label: "Team members", values: ["1", "1", "3", "10"] },
-      { label: "Team dashboard", values: [false, false, true, true] },
-      { label: "Shared reports", values: [false, false, true, true] },
-    ],
-  },
-  {
-    category: "Data & Monitoring",
-    rows: [
-      { label: "Report history retention", values: ["90 days", "180 days", "1 year", "Unlimited"] },
-      { label: "Scheduled re-scans", values: [false, false, "Weekly", "Daily"] },
-      { label: "Webhook notifications", values: [false, false, false, true] },
-      { label: "Data export", values: [false, true, true, true] },
+      { label: "Score history retention", values: ["30 days", "90 days", "1 year", "Unlimited"] },
     ],
   },
 ];
+
+/* ─── What's included data ─── */
+
+const crawlabilityGroups = [
+  {
+    heading: "AI Bot Access",
+    accent: "sky",
+    items: [
+      "AI crawler permissions",
+      "AI agent instructions file",
+      "Bot blocking detection",
+    ],
+  },
+  {
+    heading: "Site Discovery",
+    accent: "teal",
+    items: [
+      "Sitemap validation",
+      "Structured data markup",
+      "Internal link structure",
+    ],
+  },
+  {
+    heading: "Performance & Security",
+    accent: "orange",
+    items: [
+      "HTTPS & response speed",
+      "Paywall detection",
+      "AI content restrictions",
+    ],
+  },
+  {
+    heading: "Accessibility",
+    accent: "indigo",
+    items: [
+      "Image alt text coverage",
+      "Page size & complexity",
+    ],
+  },
+];
+
+const contentIntelligenceGroups = [
+  {
+    heading: "Information Quality",
+    accent: "blue",
+    items: [
+      "Fact-to-fluff ratio",
+      "Verifiable claims density",
+      "Filler word detection",
+    ],
+  },
+  {
+    heading: "Trust & Sources",
+    accent: "emerald",
+    items: [
+      "External source citations",
+      "Topic consistency scoring",
+    ],
+  },
+  {
+    heading: "Page Structure",
+    accent: "violet",
+    items: [
+      "Heading hierarchy check",
+      "Tables & lists usage",
+      "Schema markup validation",
+    ],
+  },
+  {
+    heading: "Freshness & Originality",
+    accent: "amber",
+    items: [
+      "Content date signals",
+      "Originality & repetition check",
+    ],
+  },
+  {
+    heading: "AI-Powered Insights",
+    accent: "rose",
+    items: [
+      "Tone & audience fit",
+      "Content visibility analysis",
+    ],
+  },
+];
+
+const accentStyles: Record<string, { border: string; dot: string; heading: string }> = {
+  blue:    { border: "border-l-blue-400",    dot: "bg-blue-400",    heading: "text-blue-700" },
+  emerald: { border: "border-l-emerald-400", dot: "bg-emerald-400", heading: "text-emerald-700" },
+  violet:  { border: "border-l-violet-400",  dot: "bg-violet-400",  heading: "text-violet-700" },
+  amber:   { border: "border-l-amber-400",   dot: "bg-amber-400",   heading: "text-amber-700" },
+  rose:    { border: "border-l-rose-400",     dot: "bg-rose-400",    heading: "text-rose-700" },
+  sky:     { border: "border-l-sky-400",     dot: "bg-sky-400",     heading: "text-sky-700" },
+  teal:    { border: "border-l-teal-400",    dot: "bg-teal-400",    heading: "text-teal-700" },
+  orange:  { border: "border-l-orange-400",  dot: "bg-orange-400",  heading: "text-orange-700" },
+  indigo:  { border: "border-l-indigo-400",  dot: "bg-indigo-400",  heading: "text-indigo-700" },
+};
 
 /* ─── FAQ data ─── */
 
 const faqs = [
   {
     q: "What counts as one analysis report?",
-    a: "Each URL you submit for analysis counts as one report. If you scan the same URL again (for example, after making improvements), that counts as a new report. The analysis includes your AI readiness score, content analysis, crawlability check, and all associated recommendations.",
+    a: "Each URL you submit for analysis counts as one report. If you scan the same URL again (for example, after making improvements), that counts as a new report. The analysis includes crawlability checks (robots.txt, sitemap, structured data, WAF detection, and more), content intelligence (readability, information density, tone analysis), and actionable recommendations.",
   },
   {
     q: "What are API credits and how do they work?",
-    a: "API credits let you run analyses programmatically via our REST API or MCP integration. Each API call that triggers a full analysis consumes one credit. API credits are separate from the web-based report limit — you get both allocations each month.",
+    a: "API credits let you run analyses programmatically via our REST API or MCP integration. Each API call that triggers a full analysis consumes one credit. API credits are separate from the web-based report limit - you get both allocations each month.",
   },
   {
     q: "What happens when I exceed my monthly limit?",
-    a: "On the Free plan, you won't be able to run new analyses until your limit resets the following month. On paid plans, you can continue running analyses at the overage rates listed above. You'll always be able to view your existing reports and scores — we never lock you out of data you've already generated.",
+    a: "On the Free plan, you won't be able to run new analyses until your limit resets the following month. On paid plans, you can continue running analyses at the overage rates listed above. You'll always be able to view your existing reports and scores - we never lock you out of data you've already generated.",
   },
   {
     q: "Can I upgrade or downgrade at any time?",
@@ -157,7 +264,7 @@ const faqs = [
   },
   {
     q: "Is there a free trial for paid plans?",
-    a: "We don't offer time-limited trials, but our Free plan gives you 10 reports per month at no cost — forever. It's the best way to experience GenReady before committing to a paid plan.",
+    a: "We don't offer time-limited trials, but our Free plan gives you 10 reports per month at no cost - forever. It's the best way to experience GenReady before committing to a paid plan.",
   },
   {
     q: "Can I cancel anytime?",
@@ -165,7 +272,7 @@ const faqs = [
   },
   {
     q: "Do you offer discounts for annual billing?",
-    a: "Yes! Annual billing saves you 2 months — you pay for 10 months and get 12. The discount is applied automatically when you select the annual billing toggle on this page.",
+    a: "Yes! Annual billing saves you 2 months - you pay for 10 months and get 12. The discount is applied automatically when you select the annual billing toggle on this page.",
   },
 ];
 
@@ -186,7 +293,7 @@ function PricingJsonLd() {
         name: "Free",
         price: "0",
         priceCurrency: "USD",
-        description: "10 reports/month, community support",
+        description: "10 reports/month, 10 API credits/month, community support",
         url: "https://genready.ai/pricing",
       },
       {
@@ -194,7 +301,7 @@ function PricingJsonLd() {
         name: "Starter",
         price: "19.99",
         priceCurrency: "USD",
-        description: "100 reports/month, email support",
+        description: "100 reports/month, 100 API credits/month, email support",
         url: "https://genready.ai/pricing",
       },
       {
@@ -202,7 +309,7 @@ function PricingJsonLd() {
         name: "Pro",
         price: "49.99",
         priceCurrency: "USD",
-        description: "500 reports/month, priority support, team features",
+        description: "500 reports/month, priority support",
         url: "https://genready.ai/pricing",
       },
       {
@@ -210,7 +317,7 @@ function PricingJsonLd() {
         name: "Business",
         price: "99.99",
         priceCurrency: "USD",
-        description: "2,000 reports/month, priority support, advanced monitoring",
+        description: "2,000 reports/month, priority support, webhooks",
         url: "https://genready.ai/pricing",
       },
     ],
@@ -253,9 +360,9 @@ export default function Pricing() {
 
   useEffect(() => {
     setPageSEO({
-      title: "Pricing — GenReady | Simple, Transparent Plans",
+      title: "Pricing - GenReady | Simple, Transparent Plans",
       description:
-        "Start free with 10 reports/month. Upgrade for more analyses, API access, team features, and priority support. Annual billing saves you 2 months.",
+        "Start free with 10 reports/month. Upgrade for more analyses, API access, and priority support. Annual billing saves you 2 months.",
       path: "/pricing",
     });
   }, []);
@@ -266,8 +373,8 @@ export default function Pricing() {
       <PricingJsonLd />
 
       {/* ── Page header / Hero ── */}
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 text-center">
+      <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16 text-center">
           <div className="flex items-center justify-center gap-2 text-sm text-slate-500 mb-6">
             <Link href="/" className="hover:text-slate-700 transition-colors">
               Home
@@ -275,14 +382,18 @@ export default function Pricing() {
             <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
             <span className="text-slate-800 font-medium">Pricing</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-3">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
             Simple, transparent pricing
           </h1>
-          <p className="text-lg text-slate-600 max-w-xl mx-auto mb-8">
+          <p className="text-lg text-slate-500 max-w-lg mx-auto">
             Start free. Upgrade when you need more.
           </p>
+        </div>
+      </div>
 
-          {/* Billing toggle */}
+      <main className="flex-1 w-full">
+        {/* ── Billing toggle ── */}
+        <div className="text-center pt-10 pb-10">
           <div className="inline-flex items-center gap-3 bg-slate-100 rounded-full p-1">
             <button
               onClick={() => setAnnual(false)}
@@ -309,152 +420,233 @@ export default function Pricing() {
             </button>
           </div>
         </div>
-      </div>
 
-      <main className="flex-1 w-full">
         {/* ── Pricing Cards ── */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
             {plans.map((plan) => (
               <div
                 key={plan.name}
-                className={`relative bg-white rounded-2xl shadow-sm border-2 p-6 flex flex-col ${
+                className={`relative bg-white rounded-2xl flex flex-col transition-shadow duration-200 ${
                   plan.popular
-                    ? "border-blue-600 shadow-blue-100"
-                    : "border-slate-200"
+                    ? "border-2 border-blue-600 shadow-lg shadow-blue-100/50 scale-[1.02] z-10"
+                    : "border border-slate-200 shadow-sm hover:shadow-md"
                 }`}
               >
                 {plan.popular && (
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-                    <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full">
+                    <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow-md">
                       <Sparkles className="w-3 h-3" />
                       Most Popular
                     </span>
                   </div>
                 )}
 
-                <h3 className="text-lg font-semibold text-slate-900 mb-1">
-                  {plan.name}
-                </h3>
+                {/* Card header with subtle gradient */}
+                <div className={`px-6 pt-6 pb-4 rounded-t-2xl ${
+                  plan.popular
+                    ? "bg-gradient-to-b from-blue-50/80 to-white"
+                    : "bg-gradient-to-b from-slate-50/80 to-white"
+                }`}>
+                  <h3 className={`text-lg font-semibold mb-1 ${
+                    plan.popular ? "text-blue-900" : "text-slate-900"
+                  }`}>
+                    {plan.name}
+                  </h3>
 
-                <div className="mb-5">
-                  <span className="text-3xl font-bold text-slate-900">
-                    {formatPrice(plan.monthlyPrice, annual)}
-                  </span>
-                  {plan.monthlyPrice > 0 && (
-                    <span className="text-slate-500 text-sm ml-1">
-                      /mo
+                  <div className="mb-1">
+                    <span className={`text-4xl font-bold tracking-tight ${
+                      plan.popular ? "text-blue-900" : "text-slate-900"
+                    }`}>
+                      {formatPrice(plan.monthlyPrice, annual)}
                     </span>
-                  )}
+                    {plan.monthlyPrice > 0 && (
+                      <span className="text-slate-400 text-sm ml-1">
+                        /mo
+                      </span>
+                    )}
+                  </div>
                   {plan.monthlyPrice > 0 && annual && (
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-slate-400">
                       {formatAnnualTotal(plan.monthlyPrice)}/year billed annually
+                    </p>
+                  )}
+                  {plan.monthlyPrice === 0 && (
+                    <p className="text-xs text-slate-400">
+                      No credit card required
                     </p>
                   )}
                 </div>
 
-                <ul className="space-y-3 text-sm text-slate-700 flex-1 mb-6">
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                    <span>
-                      <strong>{plan.reports}</strong> reports/mo
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                    <span>
-                      <strong>{plan.apiCredits}</strong> API credits/mo
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    {plan.exportPdf ? (
-                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                    ) : (
-                      <X className="w-4 h-4 text-slate-300 mt-0.5 flex-shrink-0" />
-                    )}
-                    <span>Export PDF/CSV</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                    <span>
-                      <strong>{plan.teamMembers}</strong> team member{plan.teamMembers !== "1" ? "s" : ""}
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                    <span>{plan.support} support</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                    <span>{plan.history} history</span>
-                  </li>
-                  {plan.scheduledMonitoring !== "❌" && (
-                    <li className="flex items-start gap-2">
-                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                      <span>{plan.scheduledMonitoring} monitoring</span>
-                    </li>
-                  )}
-                </ul>
+                {/* Divider */}
+                <div className="mx-6 border-t border-slate-100" />
 
-                {plan.ctaLink ? (
-                  <Link href={plan.ctaLink}>
-                    <Button
-                      className={`w-full ${
-                        plan.popular
-                          ? "bg-blue-600 hover:bg-blue-700 text-white"
-                          : ""
-                      }`}
-                      variant={plan.popular ? "default" : "outline"}
-                    >
-                      {plan.cta}
-                    </Button>
-                  </Link>
-                ) : (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="w-full">
-                        <Button
-                          className={`w-full ${
-                            plan.popular
-                              ? "bg-blue-600 hover:bg-blue-700 text-white"
-                              : ""
-                          }`}
-                          variant={plan.popular ? "default" : "outline"}
-                          disabled
-                        >
-                          {plan.cta}
-                        </Button>
+                {/* Features */}
+                <div className="px-6 pt-4 pb-6 flex-1 flex flex-col">
+                  <ul className="space-y-3 text-sm text-slate-600 flex-1 mb-6">
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                      <span>
+                        <strong className="text-slate-900">{plan.reports}</strong> reports/mo
                       </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Coming soon</p>
-                    </TooltipContent>
-                  </Tooltip>
-                )}
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                      <span>
+                        <strong className="text-slate-900">{plan.apiCredits}</strong> API credits/mo
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      {plan.overageReport !== "Not available" ? (
+                        <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                      ) : (
+                        <X className="w-4 h-4 text-slate-300 mt-0.5 flex-shrink-0" />
+                      )}
+                      <span>
+                        {plan.overageReport === "Not available"
+                          ? "No overage available"
+                          : <><strong className="text-slate-900">{plan.overageReport}</strong>/report overage</>}
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                      <span>{plan.support} support</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                      <span>
+                        <strong className="text-slate-900">{plan.history}</strong> score history
+                      </span>
+                    </li>
+                  </ul>
+
+                  {plan.ctaLink ? (
+                    <Link href={plan.ctaLink}>
+                      <Button
+                        className={`w-full h-11 text-sm font-medium transition-all ${
+                          plan.popular
+                            ? "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200/50 hover:shadow-lg hover:shadow-blue-200/50"
+                            : "hover:bg-slate-50"
+                        }`}
+                        variant={plan.popular ? "default" : "outline"}
+                      >
+                        {plan.cta}
+                      </Button>
+                    </Link>
+                  ) : (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="w-full">
+                          <Button
+                            className={`w-full h-11 text-sm font-medium ${
+                              plan.popular
+                                ? "bg-blue-600 text-white"
+                                : ""
+                            }`}
+                            variant={plan.popular ? "default" : "outline"}
+                            disabled
+                          >
+                            {plan.cta}
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>Coming soon</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         </section>
 
+        {/* ── Key capabilities ── */}
+        <section className="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-6">
+          <h2 className="text-2xl font-bold text-slate-900 mb-2 text-center">
+            What every plan includes
+          </h2>
+          <p className="text-slate-500 text-center mb-8">
+            Core capabilities that come with every GenReady plan.
+          </p>
+          <div className="space-y-3">
+            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-amber-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-5">
+                <div className="w-12 h-12 bg-amber-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-amber-100 transition-colors">
+                  <Code className="w-6 h-6 text-amber-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">Fix invisible JavaScript sites</h3>
+                  <p className="text-slate-500 text-[15px] leading-relaxed">
+                    Vibe-coded with React, Next.js, or Vue? AI crawlers often can't read JS-rendered pages - your content is invisible. We detect the gap and show you how to fix it.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-5">
+                <div className="w-12 h-12 bg-blue-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-blue-100 transition-colors">
+                  <ClipboardCheck className="w-6 h-6 text-blue-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">20+ content & crawlability checks</h3>
+                  <p className="text-slate-500 text-[15px] leading-relaxed">
+                    See exactly how AI reads your page - information density, source citations, bot access, structured data, and more. Every metric explained, every issue actionable.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-emerald-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-5">
+                <div className="w-12 h-12 bg-emerald-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-emerald-100 transition-colors">
+                  <Plug className="w-6 h-6 text-emerald-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">Build it into your workflow</h3>
+                  <p className="text-slate-500 text-[15px] leading-relaxed">
+                    Use our REST API to run AI readiness checks programmatically. Integrate into your CI pipeline, monitoring dashboards, or any app you're building.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-violet-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-5">
+                <div className="w-12 h-12 bg-violet-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-violet-100 transition-colors">
+                  <Cpu className="w-6 h-6 text-violet-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">Connect your AI agent via MCP</h3>
+                  <p className="text-slate-500 text-[15px] leading-relaxed">
+                    Let your AI agent analyze pages, check scores, and act on results autonomously - using the Model Context Protocol. No manual work needed.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ── Detailed Comparison Table ── */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
-          <h2 className="text-2xl font-bold text-slate-900 mb-8 text-center">
+          <h2 className="text-2xl font-bold text-slate-900 mb-2 text-center">
             Detailed feature comparison
           </h2>
+          <p className="text-slate-500 text-center mb-8">
+            See exactly what you get with each plan.
+          </p>
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="border-b border-slate-200">
-                    <th className="text-left font-semibold text-slate-700 py-4 px-4 sm:px-6 min-w-[200px]">
+                    <th className="text-left font-semibold text-slate-700 py-3 px-4 sm:px-5">
                       Feature
                     </th>
-                    {plans.map((p) => (
+                    {plans.map((p, i) => (
                       <th
                         key={p.name}
-                        className={`text-center font-semibold py-4 px-3 sm:px-4 min-w-[100px] ${
-                          p.popular ? "text-blue-600" : "text-slate-700"
+                        className={`text-center font-semibold py-3 px-3 sm:px-4 ${
+                          p.popular ? "text-blue-600 bg-blue-50/40" : "text-slate-700"
                         }`}
                       >
                         {p.name}
@@ -468,7 +660,7 @@ export default function Pricing() {
                       <tr key={`cat-${group.category}`}>
                         <td
                           colSpan={5}
-                          className="bg-slate-50/80 px-4 sm:px-6 py-3 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
+                          className="bg-slate-50/80 px-4 sm:px-5 py-2.5 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
                         >
                           {group.category}
                         </td>
@@ -478,13 +670,15 @@ export default function Pricing() {
                           key={row.label}
                           className="border-t border-slate-100 hover:bg-slate-50/50 transition-colors"
                         >
-                          <td className="py-3 px-4 sm:px-6 text-slate-700">
+                          <td className="py-2 px-4 sm:px-5 text-slate-700">
                             {row.label}
                           </td>
                           {row.values.map((val, i) => (
                             <td
                               key={i}
-                              className="py-3 px-3 sm:px-4 text-center text-slate-700"
+                              className={`py-2 px-3 sm:px-4 text-center text-slate-700 ${
+                                i === 2 ? "bg-blue-50/40" : ""
+                              }`}
                             >
                               <CellDisplay value={val} />
                             </td>
@@ -525,18 +719,21 @@ export default function Pricing() {
 
         {/* ── Enterprise CTA ── */}
         <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-          <div className="bg-slate-900 rounded-2xl px-8 py-10 text-center">
-            <h2 className="text-2xl font-bold text-white mb-3">
-              Need more?
-            </h2>
-            <p className="text-slate-300 mb-6 max-w-md mx-auto">
-              Contact us for custom volume pricing tailored to your organization's needs.
-            </p>
-            <Link href="/support">
-              <Button variant="outline" className="bg-white text-slate-900 hover:bg-slate-100 border-0">
-                Contact Us
-              </Button>
-            </Link>
+          <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-2xl px-8 py-12 text-center relative overflow-hidden">
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(59,130,246,0.15),_transparent_60%)]" />
+            <div className="relative">
+              <h2 className="text-2xl font-bold text-white mb-3">
+                Need more?
+              </h2>
+              <p className="text-slate-300 mb-6 max-w-md mx-auto">
+                Contact us for custom volume pricing tailored to your organization's needs.
+              </p>
+              <Link href="/support">
+                <Button variant="outline" className="bg-white text-slate-900 hover:bg-slate-100 border-0 shadow-lg shadow-black/20 h-11 px-6">
+                  Contact Us
+                </Button>
+              </Link>
+            </div>
           </div>
         </section>
       </main>

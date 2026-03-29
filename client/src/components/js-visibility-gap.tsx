@@ -26,6 +26,9 @@ interface JsVisibilityGapData {
   browserRenderError?: string;
   playwrightDisabled?: boolean;
   detectedFramework?: string | null;
+  rawStaticWordCount?: number;
+  rawRenderedWordCount?: number;
+  pageType?: string | null;
 }
 
 interface AiBotAccessProps {
@@ -198,7 +201,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
         </div>
       </div>
 
-      {/* Gap visualization — only for critical */}
+      {/* Gap visualization - only for critical */}
       {isCritical && gap.renderedWordCount != null && (
         <div className="border-t border-slate-200 bg-white px-5 py-5">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
@@ -277,7 +280,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
         </div>
       )}
 
-      {/* Crawler types explainer — expandable */}
+      {/* Crawler types explainer - expandable */}
       <div className="border-t border-slate-200 bg-white">
         <button
           onClick={() => setShowCrawlerInfo(!showCrawlerInfo)}
@@ -301,7 +304,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 <span className="text-xs text-blue-600">GPTBot, ClaudeBot, PerplexityBot</span>
               </div>
               <p className="text-sm text-blue-800">
-                Fetch HTML like a traditional bot — no JavaScript execution. Cheap and fast,
+                Fetch HTML like a traditional bot - no JavaScript execution. Cheap and fast,
                 used for most AI indexing and citation.
               </p>
             </div>
@@ -312,7 +315,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 <span className="text-xs text-purple-600">Googlebot, some research bots</span>
               </div>
               <p className="text-sm text-purple-800">
-                Render JavaScript with a headless browser. Slower, more expensive — not all AI
+                Render JavaScript with a headless browser. Slower, more expensive - not all AI
                 companies do this.
               </p>
             </div>
@@ -389,7 +392,7 @@ function Tier3Unknown({ gap }: { gap: JsVisibilityGapData }) {
           <p className="text-xs text-slate-500 mt-1">
             {gap.playwrightDisabled
               ? "Enable headless browser rendering to measure the full visibility gap."
-              : "Browser rendering encountered an error — try re-analyzing the page."}
+              : "Browser rendering encountered an error - try re-analyzing the page."}
           </p>
         </div>
       </div>
@@ -400,7 +403,7 @@ function Tier3Unknown({ gap }: { gap: JsVisibilityGapData }) {
 // ─── Main export ────────────────────────────────────────────────────────────
 
 export function JsVisibilityGap({ gap }: { gap: JsVisibilityGapData }) {
-  // Legacy single-prop usage — delegate to AiBotAccess
+  // Legacy single-prop usage - delegate to AiBotAccess
   return (
     <AiBotAccess
       gap={gap}
@@ -585,7 +588,7 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
                 <span className="text-xs text-blue-600">GPTBot, ClaudeBot, PerplexityBot</span>
               </div>
               <p className="text-sm text-blue-800">
-                Fetch HTML like a traditional bot — no JavaScript execution.
+                Fetch HTML like a traditional bot - no JavaScript execution.
               </p>
             </div>
             <div className="rounded-lg border border-purple-100 bg-purple-50 p-3">

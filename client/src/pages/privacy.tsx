@@ -53,11 +53,11 @@ export default function Privacy() {
             <h3>2.1 Account information</h3>
             <p>When you create an account, we collect:</p>
             <ul>
-              <li><strong>Email address</strong> — to identify your account and send service-related communications</li>
-              <li><strong>Username</strong> — to personalize your experience</li>
-              <li><strong>Password</strong> (hashed) — if you register with email/password</li>
-              <li><strong>Google account ID</strong> — if you sign in with Google OAuth</li>
-              <li><strong>Profile avatar</strong> — if you upload one</li>
+              <li><strong>Email address</strong> - to identify your account and send service-related communications</li>
+              <li><strong>Username</strong> - to personalize your experience</li>
+              <li><strong>Password</strong> (hashed) - if you register with email/password</li>
+              <li><strong>Google account ID</strong> - if you sign in with Google OAuth</li>
+              <li><strong>Profile avatar</strong> - if you upload one</li>
             </ul>
 
             <h3>2.2 Scan and analysis data</h3>
@@ -93,11 +93,11 @@ export default function Privacy() {
             <h2>3. How we use your data</h2>
             <p>We use your personal data to:</p>
             <ul>
-              <li><strong>Provide the service</strong> — run scans, generate reports, and display your history</li>
-              <li><strong>Authenticate you</strong> — verify your identity when you log in</li>
-              <li><strong>Communicate with you</strong> — respond to support requests and send essential service notifications (e.g. password resets)</li>
-              <li><strong>Protect the service</strong> — detect and prevent abuse, fraud, and security threats</li>
-              <li><strong>Improve the service</strong> — understand usage patterns through anonymous analytics</li>
+              <li><strong>Provide the service</strong> - run scans, generate reports, and display your history</li>
+              <li><strong>Authenticate you</strong> - verify your identity when you log in</li>
+              <li><strong>Communicate with you</strong> - respond to support requests and send essential service notifications (e.g. password resets)</li>
+              <li><strong>Protect the service</strong> - detect and prevent abuse, fraud, and security threats</li>
+              <li><strong>Improve the service</strong> - understand usage patterns through anonymous analytics</li>
             </ul>
             <p>
               We do <strong>not</strong> use your data for advertising, profiling, or automated
@@ -107,9 +107,9 @@ export default function Privacy() {
             <h2>4. Legal basis for processing (GDPR)</h2>
             <p>We process your personal data under the following legal bases:</p>
             <ul>
-              <li><strong>Contract performance</strong> (Art. 6(1)(b)) — processing necessary to provide the service you signed up for</li>
-              <li><strong>Legitimate interest</strong> (Art. 6(1)(f)) — security, fraud prevention, and service improvement through anonymous analytics</li>
-              <li><strong>Consent</strong> (Art. 6(1)(a)) — where you voluntarily provide data, such as when submitting a support ticket</li>
+              <li><strong>Contract performance</strong> (Art. 6(1)(b)) - processing necessary to provide the service you signed up for</li>
+              <li><strong>Legitimate interest</strong> (Art. 6(1)(f)) - security, fraud prevention, and service improvement through anonymous analytics</li>
+              <li><strong>Consent</strong> (Art. 6(1)(a)) - where you voluntarily provide data, such as when submitting a support ticket</li>
             </ul>
 
             <h2>5. Third-party services</h2>
@@ -158,13 +158,13 @@ export default function Privacy() {
             <h2>8. Your rights</h2>
             <p>Under the GDPR, you have the right to:</p>
             <ul>
-              <li><strong>Access</strong> — request a copy of the personal data we hold about you</li>
-              <li><strong>Rectification</strong> — ask us to correct inaccurate data</li>
-              <li><strong>Erasure</strong> ("right to be forgotten") — ask us to delete your data</li>
-              <li><strong>Portability</strong> — receive your data in a structured, machine-readable format</li>
-              <li><strong>Restriction</strong> — ask us to limit how we process your data</li>
-              <li><strong>Objection</strong> — object to processing based on legitimate interest</li>
-              <li><strong>Withdraw consent</strong> — where processing is based on consent, you can withdraw it at any time</li>
+              <li><strong>Access</strong> - request a copy of the personal data we hold about you</li>
+              <li><strong>Rectification</strong> - ask us to correct inaccurate data</li>
+              <li><strong>Erasure</strong> ("right to be forgotten") - ask us to delete your data</li>
+              <li><strong>Portability</strong> - receive your data in a structured, machine-readable format</li>
+              <li><strong>Restriction</strong> - ask us to limit how we process your data</li>
+              <li><strong>Objection</strong> - object to processing based on legitimate interest</li>
+              <li><strong>Withdraw consent</strong> - where processing is based on consent, you can withdraw it at any time</li>
             </ul>
             <p>
               To exercise any of these rights, email us at{" "}

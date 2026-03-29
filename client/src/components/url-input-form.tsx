@@ -8,6 +8,8 @@ interface UrlInputFormProps {
   onSubmit: (url: string) => void;
   isLoading?: boolean;
   initialUrl?: string;
+  serverError?: string | null;
+  onErrorClear?: () => void;
 }
 
 interface ValidationState {
@@ -17,7 +19,7 @@ interface ValidationState {
   info?: string;
 }
 
-export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormProps) {
+export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onErrorClear }: UrlInputFormProps) {
   const [url, setUrl] = useState(initialUrl || "");
   const [validation, setValidation] = useState<ValidationState>({ isValid: true });
   const [hasInteracted, setHasInteracted] = useState(false);
@@ -205,6 +207,7 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
           onChange={(e) => {
             setUrl(e.target.value);
             if (!hasInteracted) setHasInteracted(true);
+            if (onErrorClear) onErrorClear();
           }}
           onBlur={() => {
             if (!hasInteracted) setHasInteracted(true);
@@ -241,7 +244,11 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl }: UrlInputFormPr
         </div>
       </div>
       
-      {hasInteracted && validation.error ? (
+      {serverError ? (
+        <p className="text-sm text-red-600 pl-2">
+          {serverError}
+        </p>
+      ) : hasInteracted && validation.error ? (
         <p className="text-sm text-red-600 pl-2">
           {validation.error}
         </p>

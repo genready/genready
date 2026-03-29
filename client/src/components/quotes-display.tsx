@@ -88,7 +88,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
 
             // Try to extract quote and author if present
             const quoteMatch = cleanedLine.match(/[""]([^""]+)[""]/);
-            const authorMatch = cleanedLine.match(/[-–—]\s*(.+)$/);
+            const authorMatch = cleanedLine.match(/[-–-]\s*(.+)$/);
 
             return {
               text: quoteMatch ? quoteMatch[1] : cleanedLine,
@@ -383,7 +383,7 @@ export function QuotesDisplay({ data }: QuotesDisplayProps) {
                       {author && (
                         <div className="flex items-center space-x-2 text-sm">
                           <User className="w-4 h-4 text-slate-400" />
-                          <span className="font-medium text-slate-700">— {author}</span>
+                          <span className="font-medium text-slate-700">- {author}</span>
                         </div>
                       )}
 

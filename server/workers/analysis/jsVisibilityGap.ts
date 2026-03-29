@@ -21,6 +21,9 @@ export interface JsVisibilityGap {
   browserRenderError?: string;
   playwrightDisabled: boolean;
   detectedFramework: string | null;
+  rawStaticWordCount: number | null;
+  rawRenderedWordCount: number | null;
+  pageType: string | null;
 }
 
 /**
@@ -28,16 +31,24 @@ export interface JsVisibilityGap {
  */
 export function detectFramework(staticHtml: string): FrameworkDetection {
   const h = staticHtml;
-  const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"') || h.includes("id='__next'");
+  // Next.js: classic markers + modern RSC/Turbopack (_next/static/chunks/ paths)
+  const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"') || h.includes("id='__next'")
+    || /_next\/static\/chunks\//i.test(h) || h.includes('next-size-adjust');
   const hasReact     = h.includes('data-reactroot') || h.includes('id="root"') || h.includes("id='root'");
   const hasVue       = h.includes('id="__nuxt"') || h.includes("id='__nuxt'") || h.includes('id="app"') || h.includes("id='app'") || h.includes('data-v-app');
   const hasAngular   = h.includes('ng-version=');
+  const hasSvelte    = h.includes('__svelte') || h.includes('data-sveltekit');
+  const hasAstro     = h.includes('astro-island') || h.includes('client:load') || h.includes('client:visible');
+  const hasRemix     = h.includes('__remix') || h.includes('data-remix-run');
   const hasWebpack   = h.includes('__webpack_require__') || h.includes('webpackChunkName');
   const hasBundleOrChunk = /src=["'][^"']*(?:chunk|bundle)\.js["']/i.test(h);
   const hasNoscript  = /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(h);
-  const hasSPAMarkers = hasNextJs || hasReact || hasVue || hasAngular || hasWebpack || hasBundleOrChunk || hasNoscript;
+  const hasSPAMarkers = hasNextJs || hasReact || hasVue || hasAngular || hasSvelte || hasAstro || hasRemix || hasWebpack || hasBundleOrChunk || hasNoscript;
   const detectedFramework: string | null = hasNextJs ? 'Next.js'
     : hasAngular ? 'Angular'
+    : hasSvelte ? 'SvelteKit'
+    : hasRemix ? 'Remix'
+    : hasAstro ? 'Astro'
     : hasVue ? 'Vue/Nuxt'
     : hasReact ? 'React'
     : hasWebpack ? 'a JavaScript framework'
@@ -62,6 +73,9 @@ export function calculateJsVisibilityGap(opts: {
   browserRenderError?: string;
   rawStaticSnippet: string;
   detectedFramework: string | null;
+  rawStaticWordCount?: number | null;
+  rawRenderedWordCount?: number | null;
+  pageType?: string | null;
 }): JsVisibilityGap | null {
   const {
     isJavascriptRendered,
@@ -72,6 +86,9 @@ export function calculateJsVisibilityGap(opts: {
     browserRenderError,
     rawStaticSnippet,
     detectedFramework,
+    rawStaticWordCount = null,
+    rawRenderedWordCount = null,
+    pageType = null,
   } = opts;
 
   if (!isJavascriptRendered) return null;
@@ -89,6 +106,9 @@ export function calculateJsVisibilityGap(opts: {
       browserRenderError: browserRenderError ?? 'Headless rendering not enabled',
       playwrightDisabled: isActuallyDisabled,
       detectedFramework,
+      rawStaticWordCount,
+      rawRenderedWordCount,
+      pageType,
     };
   }
 
@@ -110,5 +130,8 @@ export function calculateJsVisibilityGap(opts: {
     browserRenderError,
     playwrightDisabled: false,
     detectedFramework,
+    rawStaticWordCount,
+    rawRenderedWordCount,
+    pageType,
   };
 }

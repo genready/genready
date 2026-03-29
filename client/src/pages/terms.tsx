@@ -76,12 +76,12 @@ export default function Terms() {
             <h2>4. Acceptable use</h2>
             <p>You agree not to:</p>
             <ul>
-              <li><strong>Abuse the service</strong> — submit excessive automated requests, attempt to overload our infrastructure, or circumvent rate limits</li>
-              <li><strong>Scan websites you don't own or have permission to scan</strong> — GenReady is designed for website owners to analyze their own sites</li>
-              <li><strong>Reverse engineer</strong> — attempt to extract source code, algorithms, or proprietary methods from the service</li>
-              <li><strong>Interfere with security</strong> — probe for vulnerabilities, bypass authentication, or exploit any bugs</li>
-              <li><strong>Misrepresent yourself</strong> — create fake accounts, impersonate others, or provide false information</li>
-              <li><strong>Use the service for illegal purposes</strong> — including violating any applicable local, national, or international laws</li>
+              <li><strong>Abuse the service</strong> - submit excessive automated requests, attempt to overload our infrastructure, or circumvent rate limits</li>
+              <li><strong>Scan websites you don't own or have permission to scan</strong> - GenReady is designed for website owners to analyze their own sites</li>
+              <li><strong>Reverse engineer</strong> - attempt to extract source code, algorithms, or proprietary methods from the service</li>
+              <li><strong>Interfere with security</strong> - probe for vulnerabilities, bypass authentication, or exploit any bugs</li>
+              <li><strong>Misrepresent yourself</strong> - create fake accounts, impersonate others, or provide false information</li>
+              <li><strong>Use the service for illegal purposes</strong> - including violating any applicable local, national, or international laws</li>
             </ul>
             <p>
               We reserve the right to block or restrict access to anyone who violates these rules,

@@ -24,7 +24,7 @@ export const insertAIPromptSchema = createInsertSchema(aiPrompts).pick({
 export type InsertAIPrompt = z.infer<typeof insertAIPromptSchema>;
 export type AIPrompt = typeof aiPrompts.$inferSelect;
 
-// Application settings — in-memory only (table dropped; config from .env)
+// Application settings - in-memory only (table dropped; config from .env)
 export type AppSetting = {
   id: string;
   value: string;

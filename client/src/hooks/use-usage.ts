@@ -9,6 +9,7 @@ interface UsageData {
   plan: string;
   periodStart: string;
   periodEnd: string;
+  bonusCredits: number;
 }
 
 export function useUsage() {

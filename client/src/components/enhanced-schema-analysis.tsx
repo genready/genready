@@ -84,7 +84,7 @@ function TrafficLightHealthCheck({ healthCheck }: { healthCheck: HealthCheck }) 
             {healthCheck.statusText}
           </p>
           <p className="text-sm text-slate-500 mt-1">
-            {healthCheck.status === 'critical' && 'Syntax is broken — Google cannot read this schema.'}
+            {healthCheck.status === 'critical' && 'Syntax is broken - Google cannot read this schema.'}
             {healthCheck.status === 'needs-work' && !healthCheck.isValid && (
               <span>
                 Add schema markup to help search engines understand your content.{' '}

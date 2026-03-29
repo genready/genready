@@ -91,7 +91,7 @@ export function ApiPlayground() {
             onChange={(e) => handleApiKeyChange(e.target.value)}
             className="font-mono text-sm"
           />
-          <p className="text-xs text-slate-400 mt-1">Stored in localStorage only — never sent to our server.</p>
+          <p className="text-xs text-slate-400 mt-1">Stored in localStorage only - never sent to our server.</p>
         </div>
         <div>
           <Label htmlFor="pg-url">URL to analyze</Label>

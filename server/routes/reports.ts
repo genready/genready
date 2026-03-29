@@ -15,6 +15,7 @@ import {
   handleRateLimitViolation,
   getClientIp
 } from "../middleware/securityMiddleware";
+import { createHash } from "crypto";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -102,6 +103,22 @@ router.post("/api/analyze", optionalAuthenticateToken as any, analyzeLimiter, as
     }
 
     const clientIp = getClientIp(req);
+
+    // Anonymous scan gate: limit to 3 scans total for unauthenticated users
+    if (!authReq.user) {
+      const userAgent = req.headers['user-agent'] || '';
+      const fingerprintHash = createHash('sha256').update(clientIp + userAgent).digest('hex');
+      const anonCount = await storage.getAnonymousScanCount(fingerprintHash);
+      if (anonCount >= 3) {
+        return res.status(403).json({
+          message: "You've used your 3 free scans. Sign up to get 7 more free scans every month!",
+          code: 'ANONYMOUS_LIMIT_REACHED',
+        });
+      }
+      // Increment anonymous scan count
+      await storage.incrementAnonymousScan(fingerprintHash);
+    }
+
     const effectivePlan = resolveEffectivePlan(
       (authReq.user as any)?.plan,
       authReq.user?.role,
@@ -405,15 +422,48 @@ router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
     );
     const period = getMonthPeriod();
 
+    // Include bonus credit info for free plan users
+    let bonusCredits = 0;
+    if (effectivePlan === 'free' && authReq.user?.id) {
+      bonusCredits = await storage.getUserBonusCreditBalance(authReq.user.id);
+    }
+
+    // Anonymous usage: track by fingerprint
+    if (!authReq.user) {
+      const userAgent = req.headers['user-agent'] || '';
+      const fingerprintHash = createHash('sha256').update(clientIp + userAgent).digest('hex');
+      const anonUsed = await storage.getAnonymousScanCount(fingerprintHash);
+      const anonLimit = 3;
+      return res.json({
+        used: anonUsed,
+        limit: anonLimit,
+        remaining: Math.max(0, anonLimit - anonUsed),
+        isUnlimited: false,
+        subscribed: false,
+        plan: 'anonymous',
+        periodStart: period.periodStart,
+        periodEnd: period.periodEnd,
+        bonusCredits: 0,
+      });
+    }
+
+    const effectiveLimit = usage.reports.isUnlimited
+      ? null
+      : (usage.reports.limit ?? 0) + bonusCredits;
+    const effectiveRemaining = usage.reports.isUnlimited
+      ? null
+      : Math.max(0, (effectiveLimit ?? 0) - usage.reports.used);
+
     res.json({
       used: usage.reports.used,
-      limit: usage.reports.limit,
-      remaining: usage.reports.remaining,
+      limit: effectiveLimit,
+      remaining: effectiveRemaining,
       isUnlimited: usage.reports.isUnlimited,
       subscribed: usage.reports.isUnlimited,
       plan: effectivePlan,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
+      bonusCredits,
     });
   } catch (error) {
     console.error("Error fetching usage:", error);

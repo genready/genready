@@ -464,8 +464,8 @@ process.on('SIGINT',  () => { gracefulShutdown('SIGINT').catch(console.error); }
   // Serve uploaded files (screenshots, etc.) from /uploads/
   const uploadsDir = path.join(process.cwd(), "uploads");
   app.use("/uploads", express.static(uploadsDir, {
-    maxAge: "7d",
-    immutable: true,
+    maxAge: "1m",
+    etag: true,
   }));
 
   // Register routes (passes existing server)

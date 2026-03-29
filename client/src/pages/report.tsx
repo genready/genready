@@ -759,8 +759,6 @@ export default function Report() {
                       serverWordCount={(report.deterministicData as any)?.helpful_content_signals?.word_count}
                       staticWordCount={(report.deterministicData as any)?.jsVisibilityGap?.staticWordCount}
                       hasJsGap={((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ?? 0) >= 10}
-                      sentenceDensityData={(report.deterministicData as any)?.density_signals?.sentenceDensity?.sentences}
-                      sentenceRedundancyPairs={(report.deterministicData as any)?.sentence_redundancy?.pairs}
                       rawStaticWordCount={(report.deterministicData as any)?.rawStaticWordCount}
                       extractedWordCount={(report.deterministicData as any)?.extractedWordCount}
                     />
@@ -781,12 +779,12 @@ export default function Report() {
 
                   <DeterministicOptimizationPrompt
                     readabilityMarkdown={report.readabilityMarkdown}
-                    sentences={(report.deterministicData as any)?.density_signals?.sentenceDensity?.sentences ?? null}
+                    sentences={null}
                     pageType={(report.deterministicData as any)?.enhanced_schema_analysis?.likelyPageType ?? 'Unknown'}
-                    highPct={(report.deterministicData as any)?.density_signals?.sentenceDensity?.highPct ?? 0}
-                    mediumPct={(report.deterministicData as any)?.density_signals?.sentenceDensity?.mediumPct ?? 0}
-                    lowPct={(report.deterministicData as any)?.density_signals?.sentenceDensity?.lowPct ?? 0}
-                    issues={(report.deterministicData as any)?.content_insights?.pageSummary?.topIssues ?? []}
+                    highPct={0}
+                    mediumPct={0}
+                    lowPct={0}
+                    issues={[]}
                     userPlan={(user as any)?.plan ?? null}
                     isAdmin={isAdmin}
                   />

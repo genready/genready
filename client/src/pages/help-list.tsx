@@ -48,7 +48,7 @@ const TOPICS = [
     color: 'bg-violet-50 text-violet-600 border-violet-100',
     iconBg: 'bg-violet-100',
     title: 'Content Optimisation',
-    description: 'Content quality metrics — density, structure, uniqueness, tone, and more',
+    description: 'Content quality metrics - density, structure, uniqueness, tone, and more',
     slugs: [
       'information-density-category',
       'why-word-count-affects-ai-readiness',
@@ -99,7 +99,7 @@ const TOPICS = [
     color: 'bg-orange-50 text-orange-600 border-orange-100',
     iconBg: 'bg-orange-100',
     title: 'Crawlability & Access',
-    description: 'How AI bots access your site — sitemaps, robots.txt, HTTPS, WAF, speed, and more',
+    description: 'How AI bots access your site - sitemaps, robots.txt, HTTPS, WAF, speed, and more',
     slugs: [
       'ai-content-visibility',
       'xml-sitemap-crawlability',
@@ -128,7 +128,7 @@ const TOPICS = [
   },
 ];
 
-// Articles pinned at the top — best starting points for new users
+// Articles pinned at the top - best starting points for new users
 const FEATURED_SLUGS = [
   'why-some-content-is-invisible-to-ai',
   'how-ai-crawlers-read-your-website',
@@ -142,7 +142,7 @@ export default function HelpList() {
 
   useEffect(() => {
     setPageSEO({
-      title: 'Help Center — GenReady | AI Readiness Analyzer',
+      title: 'Help Center - GenReady | AI Readiness Analyzer',
       description: 'Get help with GenReady\'s AI readiness analysis. Learn how to interpret your scores, improve AI visibility, and optimize for AI search engines.',
       path: '/help',
     });

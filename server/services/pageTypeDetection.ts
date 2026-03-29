@@ -160,8 +160,18 @@ export function extractPageSignals(html: string, url: string): PageTypeDetection
   const urlPath = new URL(url).pathname.toLowerCase();
   
   for (const pattern of Object.keys(URL_PATTERN_MAPPING)) {
+    // Direct substring match (e.g. /topics in /topics or /topics/foo)
     if (urlPath.includes(pattern)) {
       urlPatterns.push(pattern);
+    } else {
+      // Extract keyword from pattern (e.g. "topics" from "/topics")
+      const keyword = pattern.replace(/^\//, '');
+      // Match compound paths like /ai-topics, /all-topics, /trending_topics
+      // but NOT /topicsfoo (must end at word boundary)
+      const compoundRegex = new RegExp(`[-_]${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|/)`, 'i');
+      if (compoundRegex.test(urlPath)) {
+        urlPatterns.push(pattern);
+      }
     }
   }
   

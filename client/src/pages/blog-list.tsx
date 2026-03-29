@@ -111,7 +111,7 @@ function HeroCard({ article }: { article: Article }) {
             </div>
           </div>
         ) : (
-          /* No featured image — text-only hero */
+          /* No featured image - text-only hero */
           <div className="bg-gradient-to-br from-slate-800 to-slate-900 p-8 sm:p-12 text-white">
             <div className="flex items-center gap-3 mb-4">
               <CategoryBadge category={category} />
@@ -179,7 +179,7 @@ export default function BlogList() {
 
   useEffect(() => {
     setPageSEO({
-      title: 'Blog — GenReady | AI Readiness Insights & Guides',
+      title: 'Blog - GenReady | AI Readiness Insights & Guides',
       description: 'Practical advice on AI content visibility, crawler behaviour, structured data, and how to get your website cited by ChatGPT, Perplexity, and Google AI Overviews.',
       path: '/blog',
     });

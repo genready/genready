@@ -64,7 +64,7 @@ export function CollapsibleMetric({
           {name}{rawValue && <><span className="text-slate-400 mx-1.5">–</span><span className="text-slate-800">{rawValue}</span></>}
         </span>
 
-        {/* Chevron — down when collapsed, up when expanded */}
+        {/* Chevron - down when collapsed, up when expanded */}
         <ChevronDown
           className={cn(
             "w-4 h-4 flex-shrink-0 text-slate-400 transition-transform duration-200",

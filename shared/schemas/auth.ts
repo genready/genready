@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, uuid, timestamp, index, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, uuid, timestamp, index, boolean, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -14,6 +14,8 @@ export const users = pgTable("users", {
   avatar: text("avatar"),
   role: varchar("role", { length: 20 }).notNull().default("user"), // user, admin
   plan: varchar("plan", { length: 20 }).notNull().default("free"), // free, starter, pro, business, internal
+  monthlyScanLimit: integer("monthly_scan_limit").default(10),
+  lastShareRewardAt: timestamp("last_share_reward_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`NOW()`)
 });
@@ -127,3 +129,32 @@ export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSc
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type RequestPasswordReset = z.infer<typeof requestPasswordResetSchema>;
 export type ResetPassword = z.infer<typeof resetPasswordSchema>;
+
+// ── Scan Credits ──────────────────────────────────────────────────────────────
+
+export const scanCredits = pgTable("scan_credits", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(),
+  source: text("source").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+}, (table) => [
+  index("idx_scan_credits_user_id").on(table.userId),
+  index("idx_scan_credits_expires").on(table.expiresAt),
+]);
+
+export type ScanCredit = typeof scanCredits.$inferSelect;
+export type InsertScanCredit = typeof scanCredits.$inferInsert;
+
+// ── Anonymous Scans ───────────────────────────────────────────────────────────
+
+export const anonymousScans = pgTable("anonymous_scans", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  fingerprintHash: text("fingerprint_hash").unique().notNull(),
+  scanCount: integer("scan_count").notNull().default(0),
+  lastScanAt: timestamp("last_scan_at", { withTimezone: true }).notNull().default(sql`NOW()`),
+});
+
+export type AnonymousScan = typeof anonymousScans.$inferSelect;

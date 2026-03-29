@@ -167,7 +167,7 @@ function AuthorCard() {
           <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1">Written by</p>
           <h3 className="font-bold text-slate-900 text-base">GenReady Team</h3>
           <p className="text-sm text-slate-700 mt-1 leading-relaxed">
-            We help website owners understand how AI crawlers see their content — and how to improve it.
+            We help website owners understand how AI crawlers see their content - and how to improve it.
             Follow us for practical AI readiness tips.
           </p>
           <a
@@ -429,7 +429,7 @@ export default function ArticlePage() {
                   {article.title}
                 </h1>
 
-                {/* Share row — blog only, compact version under title */}
+                {/* Share row - blog only, compact version under title */}
                 {!isHelp && (
                   <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-100">
                     <span className="text-xs text-slate-600">Share this article</span>

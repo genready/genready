@@ -222,7 +222,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
             })}
           </div>
 
-          {/* Footer — cache hit banner or default hint */}
+          {/* Footer - cache hit banner or default hint */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -232,7 +232,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
             {fromCache ? (
               <div className="flex items-center justify-center gap-2 text-sm text-emerald-600 bg-emerald-50 rounded-xl px-4 py-2.5">
                 <CheckCircle className="w-4 h-4 flex-shrink-0" />
-                <span>Page unchanged — served from cache instantly</span>
+                <span>Page unchanged - served from cache instantly</span>
               </div>
             ) : (
               <div className="flex items-center justify-center gap-2 text-sm text-slate-500">

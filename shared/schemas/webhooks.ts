@@ -4,7 +4,7 @@ import { users } from "./auth";
 import { apiKeys } from "./api";
 import { analysisReports } from "./reports";
 
-// Webhook configuration table — one webhook per API key
+// Webhook configuration table - one webhook per API key
 export const apiWebhooks = pgTable("api_webhooks", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   apiKeyId: uuid("api_key_id").notNull().references(() => apiKeys.id, { onDelete: "cascade" }),

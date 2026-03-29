@@ -321,8 +321,9 @@ function generateCrawlabilityItems(
   if (!crawl) return items;
   const det = report?.deterministicData;
 
-  // WAF/Firewall
-  if (crawl.gate?.triggered || crawl.wafAnalysis?.status === "Fail") {
+  // WAF/Firewall (exclude paywall — that has its own checklist item)
+  const isWafGate = crawl.gate?.triggered && crawl.gate.reason && /waf|block|firewall/i.test(crawl.gate.reason);
+  if (isWafGate || crawl.wafAnalysis?.status === "Fail") {
     const blocked = crawl.wafAnalysis?.blockedUserAgents ?? [];
     items.push({
       severity: "critical",

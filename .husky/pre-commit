@@ -1,1 +1,10 @@
+# Auto-fix em dashes to regular hyphens
+files=$(grep -rln '—' client/src/ shared/ --include="*.tsx" --include="*.ts" 2>/dev/null)
+if [ -n "$files" ]; then
+  echo "⚡ Replacing em dashes with regular hyphens in:"
+  echo "$files"
+  echo "$files" | xargs sed -i 's/—/-/g'
+  echo "$files" | xargs git add
+fi
+
 npm run check

@@ -61,7 +61,7 @@ export function PrintFixChecklistPage({
         position: "relative",
       }}
     >
-      {/* Top decoration line — matches cover page */}
+      {/* Top decoration line - matches cover page */}
       <div
         style={{
           position: "absolute",
@@ -92,7 +92,7 @@ export function PrintFixChecklistPage({
             margin: 0,
           }}
         >
-          {items.length} issue{items.length !== 1 ? "s" : ""} found —
+          {items.length} issue{items.length !== 1 ? "s" : ""} found -
           prioritized by impact on your AI readiness score
         </p>
       </div>
@@ -236,7 +236,7 @@ export function PrintFixChecklistPage({
           color: "#cbd5e1",
         }}
       >
-        <span>GenReady — AI Readiness Report</span>
+        <span>GenReady - AI Readiness Report</span>
         <span>Page 2</span>
       </div>
     </div>

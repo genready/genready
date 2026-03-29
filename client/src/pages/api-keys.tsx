@@ -156,7 +156,7 @@ function ApiKeysContent() {
       setCreatedKey(data.key);
       setNewKeyName("");
       queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
-      toast({ title: "API key created", description: "Copy it now — it won't be shown again." });
+      toast({ title: "API key created", description: "Copy it now - it won't be shown again." });
     },
     onError: (err: Error) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -224,7 +224,7 @@ function ApiKeysContent() {
       setRotatedKey(data);
       setRotateDialogOpen(true);
       queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
-      toast({ title: "Key rotated", description: "Copy your new key — old key expires in 24 hours." });
+      toast({ title: "Key rotated", description: "Copy your new key - old key expires in 24 hours." });
     },
     onError: (err: Error) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -457,7 +457,7 @@ function ApiKeysContent() {
                 Key Rotated Successfully
               </DialogTitle>
               <DialogDescription>
-                Copy your new API key now — it won't be shown again.
+                Copy your new API key now - it won't be shown again.
               </DialogDescription>
             </DialogHeader>
             {rotatedKey && (
@@ -604,7 +604,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
     onSuccess: (data) => {
       setCreatedSecret(data.secret);
       queryClient.invalidateQueries({ queryKey: ["/api/webhooks"] });
-      toast({ title: "Webhook created", description: "Copy the signing secret — it won't be shown again." });
+      toast({ title: "Webhook created", description: "Copy the signing secret - it won't be shown again." });
     },
     onError: (err: Error) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -648,7 +648,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
       } else {
         toast({
           title: "Test failed",
-          description: `Status ${data.statusCode || "N/A"} — ${data.responseBody?.slice(0, 100) || "No response"}`,
+          description: `Status ${data.statusCode || "N/A"} - ${data.responseBody?.slice(0, 100) || "No response"}`,
           variant: "destructive",
         });
       }

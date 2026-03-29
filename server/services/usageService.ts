@@ -3,6 +3,7 @@ import { analysisReports } from '@shared/schemas/reports';
 import { apiUsageLog } from '@shared/schemas/api';
 import { sql, and, eq, gte, lt } from 'drizzle-orm';
 import { getPlanLimits, type PlanName } from '@shared/plans';
+import { storage } from '../storage';
 
 const WHITELISTED_IPS = ['62.182.112.158'];
 
@@ -154,6 +155,8 @@ export async function getFullUsage(
 
 /**
  * Check if the user is over their REPORT limit (web UI).
+ * For FREE plan users: if over base limit, check for bonus credits from scan_credits table.
+ * Also respects per-user monthly_scan_limit override (-1 = unlimited).
  */
 export async function isReportOverLimit(
   plan: string,
@@ -164,8 +167,43 @@ export async function isReportOverLimit(
   if (usage.isUnlimited) {
     return { overLimit: false, usage: { used: usage.used, limit: null } };
   }
+
+  // Check per-user scan limit override
+  if (userId) {
+    const userLimit = await storage.getUserMonthlyScanLimit(userId);
+    if (userLimit === -1) {
+      // Admin set unlimited for this user
+      return { overLimit: false, usage: { used: usage.used, limit: null } };
+    }
+    if (userLimit !== null && userLimit !== undefined) {
+      // Use per-user override instead of plan default
+      const effectiveLimit = userLimit;
+      if (usage.used < effectiveLimit) {
+        return { overLimit: false, usage: { used: usage.used, limit: effectiveLimit } };
+      }
+    }
+  }
+
+  // If within base plan limit, not over limit
+  if (usage.used < usage.limit!) {
+    return { overLimit: false, usage: { used: usage.used, limit: usage.limit } };
+  }
+
+  // Over base limit — for free plan users, check bonus credits
+  if (plan === 'free' && userId) {
+    const bonusBalance = await storage.getUserBonusCreditBalance(userId);
+    if (bonusBalance > 0) {
+      // They have bonus credits; effective limit = base + bonus
+      const effectiveLimit = usage.limit! + bonusBalance;
+      return {
+        overLimit: usage.used >= effectiveLimit,
+        usage: { used: usage.used, limit: effectiveLimit },
+      };
+    }
+  }
+
   return {
-    overLimit: usage.used >= usage.limit!,
+    overLimit: true,
     usage: { used: usage.used, limit: usage.limit },
   };
 }

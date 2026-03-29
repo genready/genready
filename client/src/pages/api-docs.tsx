@@ -115,7 +115,7 @@ export default function ApiDocs() {
 
   useEffect(() => {
     setPageSEO({
-      title: "API Documentation — GenReady",
+      title: "API Documentation - GenReady",
       description: "Integrate AI readiness analysis into your applications, CI/CD pipelines, and workflows with the GenReady REST API.",
       path: "/docs/api",
     });
@@ -219,14 +219,14 @@ export default function ApiDocs() {
           <main className="flex-1 min-w-0 space-y-12">
             {/* Quick Start */}
             <Section id="quick-start" title="Quick Start" icon={Zap}>
-              <p className="text-sm text-slate-600 mb-4">The fastest way to get a report — a single API call with <InlineCode>waitForCompletion</InlineCode>.</p>
+              <p className="text-sm text-slate-600 mb-4">The fastest way to get a report - a single API call with <InlineCode>waitForCompletion</InlineCode>.</p>
               <div className="grid gap-6 grid-cols-1">
                 <div className="bg-white border border-slate-200 rounded-xl p-5">
                   <div className="flex items-center gap-2 mb-3">
                     <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>
                     <span className="font-semibold text-slate-900 text-sm">Get your API key</span>
                   </div>
-                  <p className="text-sm text-slate-600 mb-3">Create an API key from your dashboard. Your key will look like <InlineCode>gr_live_Ab3xY9...</InlineCode> — copy it immediately, it's only shown once.</p>
+                  <p className="text-sm text-slate-600 mb-3">Create an API key from your dashboard. Your key will look like <InlineCode>gr_live_Ab3xY9...</InlineCode> - copy it immediately, it's only shown once.</p>
                   <Link href="/api-keys" className="text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1">
                     Go to API Keys <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
@@ -298,7 +298,7 @@ export default function ApiDocs() {
                 <p className="text-sm text-slate-500">
                   Create and manage your API keys at{" "}
                   <Link href="/api-keys" className="text-blue-600 hover:underline">/api-keys</Link>.
-                  Keys are shown once at creation — store them securely.
+                  Keys are shown once at creation - store them securely.
                 </p>
               </div>
             </Section>
@@ -336,7 +336,7 @@ export default function ApiDocs() {
                     ]}
                   />
 
-                  <p className="text-sm text-slate-600 font-medium mt-4">Response (async — 202):</p>
+                  <p className="text-sm text-slate-600 font-medium mt-4">Response (async - 202):</p>
                   <CodeBlock language="json" code={`{
   "data": {
     "reportId": "acae9782-f6aa-46d0-ae79-8aca8eb5a3bf",
@@ -349,7 +349,7 @@ export default function ApiDocs() {
   "meta": { "requestId": "req_abc123", "timestamp": "2026-03-17T06:00:00Z" }
 }`} />
 
-                  <p className="text-sm text-slate-600 font-medium mt-4">Response (sync — <InlineCode>waitForCompletion: true</InlineCode>, 200):</p>
+                  <p className="text-sm text-slate-600 font-medium mt-4">Response (sync - <InlineCode>waitForCompletion: true</InlineCode>, 200):</p>
                   <p className="text-sm text-slate-500">Returns the full report directly (same shape as <InlineCode>GET /reports/:id</InlineCode>). Times out after 120s with a 202 if analysis is still running.</p>
 
                   <p className="text-sm text-slate-600 font-medium mt-4">Error codes:</p>
@@ -370,7 +370,7 @@ export default function ApiDocs() {
 
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-3 mb-3">
                     <p className="text-sm text-blue-800">
-                      <strong>Enriched metrics:</strong> Each metric in <InlineCode>details</InlineCode> includes self-documenting metadata: <InlineCode>key</InlineCode>, <InlineCode>name</InlineCode>, <InlineCode>description</InlineCode>, <InlineCode>maxScore</InlineCode>, <InlineCode>category</InlineCode>, <InlineCode>subcategory</InlineCode>, and <InlineCode>weight</InlineCode> — so you don't need to hardcode metric definitions.
+                      <strong>Enriched metrics:</strong> Each metric in <InlineCode>details</InlineCode> includes self-documenting metadata: <InlineCode>key</InlineCode>, <InlineCode>name</InlineCode>, <InlineCode>description</InlineCode>, <InlineCode>maxScore</InlineCode>, <InlineCode>category</InlineCode>, <InlineCode>subcategory</InlineCode>, and <InlineCode>weight</InlineCode> - so you don't need to hardcode metric definitions.
                     </p>
                   </div>
 
@@ -629,9 +629,9 @@ export default function ApiDocs() {
                     rows={[
                       ["page", "1", "Page number"],
                       ["limit", "20", "Items per page (max 100)"],
-                      ["status", "—", 'Filter: "completed", "failed", "analyzing"'],
-                      ["since", "—", "ISO date — reports created after this time"],
-                      ["url", "—", "Filter by analyzed URL (partial match)"],
+                      ["status", "-", 'Filter: "completed", "failed", "analyzing"'],
+                      ["since", "-", "ISO date - reports created after this time"],
+                      ["url", "-", "Filter by analyzed URL (partial match)"],
                     ]}
                   />
                   <CodeBlock language="json" code={`{
@@ -695,7 +695,7 @@ export default function ApiDocs() {
               <div className="space-y-6">
                 <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
                   <p className="text-slate-600">
-                    Register webhook URLs to receive notifications when analyses complete — no polling required. Manage webhooks via the CRUD endpoints below, and verify payloads with the signing secret returned at creation.
+                    Register webhook URLs to receive notifications when analyses complete - no polling required. Manage webhooks via the CRUD endpoints below, and verify payloads with the signing secret returned at creation.
                   </p>
                   <div>
                     <p className="text-sm text-slate-600 font-medium mb-2">Webhook payload format:</p>
@@ -754,7 +754,7 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                 </div>
 
                 {/* POST /webhooks */}
-                <Endpoint method="POST" path="/webhooks" description="Create a new webhook. The signing secret is returned only once — store it securely.">
+                <Endpoint method="POST" path="/webhooks" description="Create a new webhook. The signing secret is returned only once - store it securely.">
                   <p className="text-sm text-slate-600 font-medium">Request body:</p>
                   <CodeBlock language="json" code={`{
   "url": "https://your-app.com/hooks/genready",
@@ -802,7 +802,7 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
   }
 }`} />
                   <p className="text-sm text-slate-500 mt-2">
-                    The <InlineCode>secret</InlineCode> is always masked (<InlineCode>whsec_****</InlineCode>) — it's only shown once at creation.
+                    The <InlineCode>secret</InlineCode> is always masked (<InlineCode>whsec_****</InlineCode>) - it's only shown once at creation.
                   </p>
                 </Endpoint>
 
@@ -894,7 +894,7 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                 />
 
                 <p className="text-sm text-slate-500">
-                  Higher rate limits for Business and Enterprise plans are planned for the future. API credit quotas vary by plan — check <InlineCode>GET /usage</InlineCode> for your current limits.
+                  Higher rate limits for Business and Enterprise plans are planned for the future. API credit quotas vary by plan - check <InlineCode>GET /usage</InlineCode> for your current limits.
                 </p>
 
                 <div>
@@ -949,14 +949,14 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
                       ["VALIDATION_ERROR", "400", "Request body failed validation"],
                       ["CREDITS_EXHAUSTED", "402", "Monthly API credits used up"],
                       ["NOT_FOUND", "404", "Report or webhook not found"],
-                      ["RATE_LIMITED", "429", "Too many requests — check rate limit headers"],
+                      ["RATE_LIMITED", "429", "Too many requests - check rate limit headers"],
                       ["INTERNAL_ERROR", "500", "Something went wrong on our end"],
                     ]}
                   />
                 </div>
 
                 <p className="text-sm text-slate-500">
-                  Every error response includes a <InlineCode>meta.requestId</InlineCode> — include it when contacting support.
+                  Every error response includes a <InlineCode>meta.requestId</InlineCode> - include it when contacting support.
                 </p>
               </div>
             </Section>
@@ -1031,7 +1031,7 @@ const headers = {
   'Content-Type': 'application/json'
 };
 
-// Synchronous — wait for completion
+// Synchronous - wait for completion
 const resp = await fetch(\`\${BASE}/analyze\`, {
   method: 'POST',
   headers,

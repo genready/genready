@@ -2,6 +2,8 @@ import {
   users,
   sessions,
   passwordResetTokens,
+  scanCredits,
+  anonymousScans,
   type User,
   type InsertUser,
   type RegisterUser,
@@ -9,6 +11,7 @@ import {
   type InsertSession,
   type PasswordResetToken,
   type InsertPasswordResetToken,
+  type ScanCredit,
 } from '@shared/schemas/auth';
 import {
   analysisReports,
@@ -151,6 +154,17 @@ export interface IStorage {
 
   // Security log retention
   deleteOldSecurityLogs(olderThanDays?: number): Promise<number>;
+
+  // Scan credit methods
+  getAnonymousScanCount(fingerprintHash: string): Promise<number>;
+  incrementAnonymousScan(fingerprintHash: string): Promise<void>;
+  getUserBonusCreditBalance(userId: string): Promise<number>;
+  insertScanCredit(credit: { userId: string; amount: number; source: string; note?: string; expiresAt?: Date }): Promise<ScanCredit>;
+  claimShareReward(userId: string): Promise<{ granted: number } | { error: string }>;
+  setUserScanLimit(userId: string, limit: number): Promise<void>;
+  getUserScanCredits(userId: string): Promise<ScanCredit[]>;
+  getUserMonthlyScanLimit(userId: string): Promise<number | null>;
+  searchUsersByEmail(query: string, limit: number): Promise<{ id: string; email: string; name: string; plan: string; role: string; monthlyScanLimit: number | null }[]>;
 }
 
 // Columns returned for list views — excludes large text columns not needed in sidebars/tables
@@ -789,6 +803,131 @@ export class DatabaseStorage implements IStorage {
       .where(lt(securityLogs.createdAt, cutoff))
       .returning({ id: securityLogs.id });
     return result.length;
+  }
+
+  // ── Scan Credit Methods ──────────────────────────────────────────────────
+
+  async getAnonymousScanCount(fingerprintHash: string): Promise<number> {
+    const [row] = await db
+      .select({ scanCount: anonymousScans.scanCount })
+      .from(anonymousScans)
+      .where(eq(anonymousScans.fingerprintHash, fingerprintHash));
+    return row?.scanCount ?? 0;
+  }
+
+  async incrementAnonymousScan(fingerprintHash: string): Promise<void> {
+    // Upsert: insert or increment
+    await db.execute(sql`
+      INSERT INTO anonymous_scans (fingerprint_hash, scan_count, last_scan_at)
+      VALUES (${fingerprintHash}, 1, NOW())
+      ON CONFLICT (fingerprint_hash)
+      DO UPDATE SET scan_count = anonymous_scans.scan_count + 1, last_scan_at = NOW()
+    `);
+  }
+
+  async getUserBonusCreditBalance(userId: string): Promise<number> {
+    // Sum of unexpired bonus credits (source != 'monthly_reset')
+    const result = await db
+      .select({ total: sql<number>`COALESCE(SUM(amount), 0)::int` })
+      .from(scanCredits)
+      .where(
+        and(
+          eq(scanCredits.userId, userId),
+          sql`${scanCredits.source} != 'monthly_reset'`,
+          or(
+            isNull(scanCredits.expiresAt),
+            sql`${scanCredits.expiresAt} > NOW()`,
+          ),
+        ),
+      );
+    return result[0]?.total ?? 0;
+  }
+
+  async insertScanCredit(credit: {
+    userId: string;
+    amount: number;
+    source: string;
+    note?: string;
+    expiresAt?: Date;
+  }): Promise<ScanCredit> {
+    const [row] = await db
+      .insert(scanCredits)
+      .values({
+        userId: credit.userId,
+        amount: credit.amount,
+        source: credit.source,
+        note: credit.note ?? null,
+        expiresAt: credit.expiresAt ?? null,
+      })
+      .returning();
+    return row;
+  }
+
+  async claimShareReward(userId: string): Promise<{ granted: number } | { error: string }> {
+    const user = await this.getUser(userId);
+    if (!user) return { error: 'User not found' };
+
+    // Check if already claimed this calendar month
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+    if (user.lastShareRewardAt && new Date(user.lastShareRewardAt) >= monthStart) {
+      return { error: 'You have already claimed your share reward this month' };
+    }
+
+    // Grant 5 bonus credits
+    await this.insertScanCredit({
+      userId,
+      amount: 5,
+      source: 'link_copy_share',
+    });
+
+    // Update last_share_reward_at
+    await db
+      .update(users)
+      .set({ lastShareRewardAt: now, updatedAt: now })
+      .where(eq(users.id, userId));
+
+    return { granted: 5 };
+  }
+
+  async setUserScanLimit(userId: string, limit: number): Promise<void> {
+    await db
+      .update(users)
+      .set({ monthlyScanLimit: limit, updatedAt: new Date() })
+      .where(eq(users.id, userId));
+  }
+
+  async getUserScanCredits(userId: string): Promise<ScanCredit[]> {
+    return await db
+      .select()
+      .from(scanCredits)
+      .where(eq(scanCredits.userId, userId))
+      .orderBy(desc(scanCredits.createdAt));
+  }
+
+  async getUserMonthlyScanLimit(userId: string): Promise<number | null> {
+    const [row] = await db
+      .select({ monthlyScanLimit: users.monthlyScanLimit })
+      .from(users)
+      .where(eq(users.id, userId));
+    return row?.monthlyScanLimit ?? null;
+  }
+
+  async searchUsersByEmail(query: string, limit: number): Promise<{ id: string; email: string; name: string; plan: string; role: string; monthlyScanLimit: number | null }[]> {
+    const results = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        plan: users.plan,
+        role: users.role,
+        monthlyScanLimit: users.monthlyScanLimit,
+      })
+      .from(users)
+      .where(sql`${users.email} ILIKE ${'%' + query + '%'}`)
+      .limit(limit);
+    return results;
   }
 }
 

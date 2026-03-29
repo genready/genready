@@ -6,6 +6,7 @@ import { Footer } from "@/components/footer";
 import { useToast } from "@/hooks/use-toast";
 import { analyzeUrl } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
+import { SignupPromptDialog } from "@/components/signup-prompt-dialog";
 import {
   Accordion,
   AccordionContent,
@@ -27,7 +28,7 @@ function HomeJsonLd() {
     '@type': 'WebSite',
     'name': 'GenReady',
     'url': 'https://genready.ai',
-    'description': 'AI Readiness Analyzer — Check your website\'s visibility to AI search engines like ChatGPT, Perplexity, and Google AI Overviews.',
+    'description': 'AI Readiness Analyzer - Check your website\'s visibility to AI search engines like ChatGPT, Perplexity, and Google AI Overviews.',
   };
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
 }
@@ -44,10 +45,12 @@ export default function Home() {
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [initialUrl, setInitialUrl] = useState("");
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [showSignupPrompt, setShowSignupPrompt] = useState(false);
 
   useEffect(() => {
     setPageSEO({
-      title: "GenReady — AI Readiness Analyzer | Check Your Website's AI Visibility",
+      title: "GenReady - AI Readiness Analyzer | Check Your Website's AI Visibility",
       description: "Analyze your website's readiness for AI search engines like ChatGPT, Perplexity, and Google AI Overviews. Get actionable recommendations to improve your AI visibility and get cited more.",
       path: '/',
     });
@@ -63,21 +66,19 @@ export default function Home() {
 
   const handleAnalyze = async (url: string) => {
     setIsAnalyzing(true);
+    setAnalyzeError(null);
 
     try {
       const response = await analyzeUrl(url);
-      toast({
-        title: "Analysis Started",
-        description: `Job created with ID: ${response.jobId}`,
-      });
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);
-    } catch (error) {
-      toast({
-        title: "Analysis Failed",
-        description: "Failed to start analysis. Please try again.",
-        variant: "destructive",
-      });
+    } catch (error: any) {
+      const message = error?.message || "Failed to start analysis. Please try again.";
+      if (message.includes("free scan") || message.includes("Sign up")) {
+        setShowSignupPrompt(true);
+      } else {
+        setAnalyzeError(message);
+      }
     } finally {
       setIsAnalyzing(false);
     }
@@ -101,6 +102,7 @@ export default function Home() {
     <div className="flex flex-col min-h-screen bg-slate-50">
       <HomeJsonLd />
       <Header />
+      <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
 
       <main className="flex-1">
         {/* Hero Section */}
@@ -120,7 +122,7 @@ export default function Home() {
                 Analyze Your Website's AI Readiness
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                Find out how ChatGPT, Perplexity, and Google AI see your site — and what to fix so they cite you more.
+                Find out how ChatGPT, Perplexity, and Google AI see your site - and what to fix so they cite you more.
               </p>
             </motion.div>
 
@@ -133,6 +135,8 @@ export default function Home() {
                 onSubmit={handleAnalyze}
                 isLoading={isAnalyzing}
                 initialUrl={initialUrl}
+                serverError={analyzeError}
+                onErrorClear={() => setAnalyzeError(null)}
               />
             </motion.div>
           </div>
@@ -152,7 +156,7 @@ export default function Home() {
                 How it works?
               </h2>
               <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                We crawl your page the same way AI bots like Perplexity and ChatGPT do — same access methods, same content extraction, same evaluation criteria. What they see, you see.
+                We crawl your page the same way AI bots like Perplexity and ChatGPT do - same access methods, same content extraction, same evaluation criteria. What they see, you see.
               </p>
             </motion.div>
 
@@ -162,6 +166,116 @@ export default function Home() {
               <CrawlabilityPreview />
               <AIViewPreview />
             </div>
+          </div>
+        </section>
+
+        {/* Key capabilities section */}
+        <section className="py-20 md:py-28 bg-white">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <motion.div
+              className="text-center mb-14"
+              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+            >
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
+                What you get
+              </h2>
+              <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+                Everything you need to understand and improve how AI sees your website.
+              </p>
+            </motion.div>
+
+            <motion.div
+              className="space-y-4"
+              variants={staggerContainer}
+              initial={isPrerendered ? "animate" : "initial"}
+              whileInView="animate"
+              viewport={{ once: true, margin: "-50px" }}
+            >
+              {/* JS rendering detection */}
+              <motion.div
+                className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-amber-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+                variants={fadeInUp}
+              >
+                <div className="flex items-center gap-5">
+                  <div className="w-12 h-12 bg-amber-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-amber-100 transition-colors">
+                    <svg className="w-6 h-6 text-amber-600" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M12.316 3.051a1 1 0 01.633 1.265l-4 12a1 1 0 11-1.898-.632l4-12a1 1 0 011.265-.633zM5.707 6.293a1 1 0 010 1.414L3.414 10l2.293 2.293a1 1 0 11-1.414 1.414l-3-3a1 1 0 010-1.414l3-3a1 1 0 011.414 0zm8.586 0a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 10l-2.293-2.293a1 1 0 010-1.414z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-lg font-bold text-slate-900 mb-1">Fix invisible JavaScript sites</h3>
+                    <p className="text-slate-500 text-[15px] leading-relaxed">
+                      Vibe-coded with React, Next.js, or Vue? AI crawlers often can't read JS-rendered pages - your content is invisible. We detect the gap and show you how to fix it.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Content & Crawlability */}
+              <motion.div
+                className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+                variants={fadeInUp}
+              >
+                <div className="flex items-center gap-5">
+                  <div className="w-12 h-12 bg-blue-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-blue-100 transition-colors">
+                    <svg className="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" />
+                      <path fillRule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm9.707 5.707a1 1 0 00-1.414-1.414L9 12.586l-1.293-1.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-lg font-bold text-slate-900 mb-1">20+ content & crawlability checks</h3>
+                    <p className="text-slate-500 text-[15px] leading-relaxed">
+                      See exactly how AI reads your page - information density, source citations, bot access, structured data, and more. Every metric explained, every issue actionable.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* API */}
+              <motion.div
+                className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-emerald-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+                variants={fadeInUp}
+              >
+                <div className="flex items-center gap-5">
+                  <div className="w-12 h-12 bg-emerald-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-emerald-100 transition-colors">
+                    <svg className="w-6 h-6 text-emerald-600" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M12.316 3.051a1 1 0 01.633 1.265l-4 12a1 1 0 11-1.898-.632l4-12a1 1 0 011.265-.633zM5.707 6.293a1 1 0 010 1.414L3.414 10l2.293 2.293a1 1 0 11-1.414 1.414l-3-3a1 1 0 010-1.414l3-3a1 1 0 011.414 0zm8.586 0a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 10l-2.293-2.293a1 1 0 010-1.414z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-lg font-bold text-slate-900 mb-1">Build it into your workflow</h3>
+                    <p className="text-slate-500 text-[15px] leading-relaxed">
+                      Use our REST API to run AI readiness checks programmatically. Integrate into your CI pipeline, monitoring dashboards, or any app you're building.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* MCP */}
+              <motion.div
+                className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-violet-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+                variants={fadeInUp}
+              >
+                <div className="flex items-center gap-5">
+                  <div className="w-12 h-12 bg-violet-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-violet-100 transition-colors">
+                    <svg className="w-6 h-6 text-violet-600" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M13 7H7v6h6V7z" />
+                      <path fillRule="evenodd" d="M7 2a1 1 0 012 0v1h2V2a1 1 0 112 0v1h2a2 2 0 012 2v2h1a1 1 0 110 2h-1v2h1a1 1 0 110 2h-1v2a2 2 0 01-2 2h-2v1a1 1 0 11-2 0v-1H9v1a1 1 0 11-2 0v-1H5a2 2 0 01-2-2v-2H2a1 1 0 110-2h1V9H2a1 1 0 010-2h1V5a2 2 0 012-2h2V2zM5 5h10v10H5V5z" clipRule="evenodd" />
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-lg font-bold text-slate-900 mb-1">Connect your AI agent via MCP</h3>
+                    <p className="text-slate-500 text-[15px] leading-relaxed">
+                      Let your AI agent analyze pages, check scores, and act on results autonomously - using the Model Context Protocol. No manual work needed.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
           </div>
         </section>
 
@@ -227,7 +341,7 @@ export default function Home() {
                   <div className="flex-1">
                     <h3 className="text-xl font-bold text-slate-900 mb-2">Drive High-Intent Traffic</h3>
                     <p className="text-slate-600 leading-relaxed">
-                      Users asking AI for recommendations are ready to take action. When AI cites your website, you capture visitors at the moment they're making decisions—leading to higher conversion rates.
+                      Users asking AI for recommendations are ready to take action. When AI cites your website, you capture visitors at the moment they're making decisions-leading to higher conversion rates.
                     </p>
                   </div>
                 </div>
@@ -254,26 +368,6 @@ export default function Home() {
                 </div>
               </motion.div>
 
-              {/* Benefit 5 */}
-              <motion.div 
-                className="group bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 hover:-translate-y-1"
-                variants={fadeInUp}
-                data-testid="benefit-future"
-              >
-                <div className="flex items-start gap-5">
-                  <div className="w-14 h-14 bg-gradient-to-br from-pink-400 to-rose-500 rounded-xl flex-shrink-0 flex items-center justify-center shadow-lg shadow-pink-500/30 group-hover:scale-110 transition-transform duration-300">
-                    <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clipRule="evenodd" />
-                    </svg>
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-xl font-bold text-slate-900 mb-2">Future-Proof Your SEO Strategy</h3>
-                    <p className="text-slate-600 leading-relaxed">
-                      As more users turn to AI for answers, traditional SEO alone won't cut it. Prepare your website for the future of search where AI assistants become the primary discovery channel.
-                    </p>
-                  </div>
-                </div>
-              </motion.div>
             </motion.div>
           </div>
         </section>
@@ -324,7 +418,7 @@ export default function Home() {
                       To increase your chances of being cited by AI search
                       engines like Perplexity or ChatGPT, you need to focus on
                       three key areas. But first, understand that traditional
-                      SEO practices serve as the foundation — if your site isn't
+                      SEO practices serve as the foundation - if your site isn't
                       well-optimized for search engines, AI crawlers will
                       struggle to find and understand your content too.
                     </p>
@@ -333,7 +427,7 @@ export default function Home() {
                       data-testid="faq-answer-list-1"
                     >
                       <li>
-                        <strong>Build on strong SEO fundamentals</strong> —
+                        <strong>Build on strong SEO fundamentals</strong> -
                         Solid technical SEO (page speed, mobile-friendliness,
                         clean URLs, proper heading structure) is the foundation
                         that makes everything else work. AI search builds on top
@@ -343,7 +437,7 @@ export default function Home() {
                         <strong>
                           Create authoritative, well-researched content
                         </strong>{" "}
-                        — AI models prioritize sources that demonstrate
+                        - AI models prioritize sources that demonstrate
                         expertise, include citations, statistics, and quotes
                         from credible experts.
                       </li>
@@ -351,12 +445,12 @@ export default function Home() {
                         <strong>
                           Ensure your site is technically accessible
                         </strong>{" "}
-                        — Make sure AI crawlers can access your content by
+                        - Make sure AI crawlers can access your content by
                         checking your robots.txt settings and having a proper
                         sitemap.
                       </li>
                       <li>
-                        <strong>Use structured data</strong> — Implement
+                        <strong>Use structured data</strong> - Implement
                         Schema.org markup so AI can easily understand the
                         context, authorship, and topic of your content.
                       </li>
@@ -393,18 +487,18 @@ export default function Home() {
                       data-testid="faq-answer-list-2"
                     >
                       <li>
-                        <strong>It provides explicit context</strong> — Schema
+                        <strong>It provides explicit context</strong> - Schema
                         tells AI exactly what your content is about, whether
                         it's an article, product, recipe, FAQ, or other content
                         type.
                       </li>
                       <li>
-                        <strong>It identifies key entities</strong> — Author
+                        <strong>It identifies key entities</strong> - Author
                         information, organization details, and publication dates
                         help AI assess your content's credibility and freshness.
                       </li>
                       <li>
-                        <strong>It structures relationships</strong> — AI can
+                        <strong>It structures relationships</strong> - AI can
                         better understand how different pieces of information on
                         your page relate to each other.
                       </li>
@@ -489,24 +583,24 @@ export default function Home() {
                       data-testid="faq-answer-list-4"
                     >
                       <li>
-                        <strong>Monitor referral traffic</strong> — Check your
+                        <strong>Monitor referral traffic</strong> - Check your
                         analytics for traffic from domains like perplexity.ai,
                         chatgpt.com, and other AI platforms.
                       </li>
                       <li>
-                        <strong>Test specific queries</strong> — Regularly ask
+                        <strong>Test specific queries</strong> - Regularly ask
                         AI tools questions related to your expertise and see if
                         your site gets cited.
                       </li>
                       <li>
-                        <strong>Track your AI readiness score</strong> — Use our
+                        <strong>Track your AI readiness score</strong> - Use our
                         tool periodically to monitor improvements in your
                         technical setup and content quality.
                       </li>
                     </ul>
                     <p className="mt-3" data-testid="faq-answer-summary-4">
                       Focus on creating the best possible content rather than
-                      chasing a specific "rank" — AI will naturally cite you
+                      chasing a specific "rank" - AI will naturally cite you
                       more as your authority grows.
                     </p>
                   </AccordionContent>
@@ -559,13 +653,13 @@ export default function Home() {
                       data-testid="faq-answer-list-6"
                     >
                       <li>
-                        <strong>Content signals</strong> — We score 11 metrics: Facts & Details, Filler Words, Heading Structure, Topic Focus, Links to Sources, Schema Markup, Freshness, Originality, Writing Style Match, Author Info, and Tables and Lists.
+                        <strong>Content signals</strong> - We score 11 metrics: Facts & Details, Filler Words, Heading Structure, Topic Focus, Links to Sources, Schema Markup, Freshness, Originality, Writing Style Match, Author Info, and Tables and Lists.
                       </li>
                       <li>
-                        <strong>Crawlability checks</strong> — We test AI Content Visibility, AI Access Rules, Site Map, HTTPS Security, Firewall detection, Loading Speed, Page Size, Meta Tags Restrictions, Paywall Block, and Internal Links.
+                        <strong>Crawlability checks</strong> - We test AI Content Visibility, AI Access Rules, Site Map, HTTPS Security, Firewall detection, Loading Speed, Page Size, Meta Tags Restrictions, Paywall Block, and Internal Links.
                       </li>
                       <li>
-                        <strong>AI summary</strong> — An AI model reads your full report and writes a plain-language explanation of your biggest opportunities.
+                        <strong>AI summary</strong> - An AI model reads your full report and writes a plain-language explanation of your biggest opportunities.
                       </li>
                     </ul>
                     <p className="mt-3" data-testid="faq-answer-summary-6">
@@ -599,21 +693,21 @@ export default function Home() {
                       data-testid="faq-answer-list-7"
                     >
                       <li>
-                        <strong>Clear explanations</strong> — We tell you
+                        <strong>Clear explanations</strong> - We tell you
                         exactly what's working and what needs improvement in
                         plain language.
                       </li>
                       <li>
-                        <strong>Priority rankings</strong> — Issues are
+                        <strong>Priority rankings</strong> - Issues are
                         organized by impact so you know what to fix first.
                       </li>
                       <li>
-                        <strong>Specific recommendations</strong> — Not just
+                        <strong>Specific recommendations</strong> - Not just
                         "add Schema Markup" but which types of Schema would
                         benefit your specific content.
                       </li>
                       <li>
-                        <strong>Before/after guidance</strong> — Understand what
+                        <strong>Before/after guidance</strong> - Understand what
                         a good implementation looks like compared to your
                         current state.
                       </li>
@@ -650,23 +744,23 @@ export default function Home() {
                       data-testid="faq-answer-list-8"
                     >
                       <li>
-                        <strong>ChatGPT Search</strong> — OpenAI's browsing and
+                        <strong>ChatGPT Search</strong> - OpenAI's browsing and
                         search capabilities
                       </li>
                       <li>
-                        <strong>Perplexity AI</strong> — Real-time AI-powered
+                        <strong>Perplexity AI</strong> - Real-time AI-powered
                         search with citations
                       </li>
                       <li>
-                        <strong>Google AI Overviews</strong> — AI-generated
+                        <strong>Google AI Overviews</strong> - AI-generated
                         summaries in Google Search
                       </li>
                       <li>
-                        <strong>Claude</strong> — Anthropic's AI assistant with
+                        <strong>Claude</strong> - Anthropic's AI assistant with
                         web browsing
                       </li>
                       <li>
-                        <strong>Microsoft Copilot</strong> — Bing-powered AI
+                        <strong>Microsoft Copilot</strong> - Bing-powered AI
                         search
                       </li>
                     </ul>
@@ -756,11 +850,11 @@ export default function Home() {
                       data-testid="faq-answer-list-10"
                     >
                       <li>
-                        <strong>Raw HTML response</strong> — What a basic
+                        <strong>Raw HTML response</strong> - What a basic
                         crawler (or AI bot) sees without executing JavaScript
                       </li>
                       <li>
-                        <strong>Fully rendered page</strong> — What a browser
+                        <strong>Fully rendered page</strong> - What a browser
                         sees after JavaScript executes
                       </li>
                     </ul>

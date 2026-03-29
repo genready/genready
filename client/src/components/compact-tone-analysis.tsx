@@ -31,7 +31,7 @@ export function CompactToneAnalysis({ data }: CompactToneAnalysisProps) {
     );
   }
 
-  // Normalize target_audience — handle string, object {segment, knowledge_level}, or missing
+  // Normalize target_audience - handle string, object {segment, knowledge_level}, or missing
   const rawAudience = toneData.target_audience;
   const targetAudienceStr: string = typeof rawAudience === 'string'
     ? rawAudience

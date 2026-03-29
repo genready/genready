@@ -37,7 +37,7 @@ export default function Refund() {
             <h2>1. 14-day money-back guarantee</h2>
             <p>
               If you subscribe to a paid plan and it's not what you expected, you can request a{" "}
-              <strong>full refund within 14 days</strong> of your initial subscription purchase —
+              <strong>full refund within 14 days</strong> of your initial subscription purchase -
               no questions asked.
             </p>
             <p>
@@ -86,7 +86,7 @@ export default function Refund() {
                 At the end of the period, your account reverts to the <strong>Free tier</strong>{" "}
                 (10 reports/month, limited features)
               </li>
-              <li>Your account and data are <strong>not deleted</strong> — you can continue using the Free tier or re-subscribe anytime</li>
+              <li>Your account and data are <strong>not deleted</strong> - you can continue using the Free tier or re-subscribe anytime</li>
             </ul>
             <p>
               No prorated refunds are given for unused time remaining in the current billing cycle.

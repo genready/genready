@@ -47,11 +47,16 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
       fs.mkdirSync(genreadyUploads, { recursive: true });
       const imgRefs = content.match(/\/uploads\/articles\/[^\s"')]+/g) || [];
       for (const ref of imgRefs) {
-        const filename = path.basename(ref);
+        const filename = path.basename(ref.split('?')[0]); // strip query params
         const src = path.join(denUploads, filename);
         const dest = path.join(genreadyUploads, filename);
-        if (fs.existsSync(src) && !fs.existsSync(dest)) {
-          fs.copyFileSync(src, dest);
+        if (fs.existsSync(src)) {
+          // Always sync — overwrite if Den version is newer
+          const srcStat = fs.statSync(src);
+          const destExists = fs.existsSync(dest);
+          if (!destExists || srcStat.mtimeMs > fs.statSync(dest).mtimeMs) {
+            fs.copyFileSync(src, dest);
+          }
         }
       }
     } catch (syncErr) {

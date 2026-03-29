@@ -1,5 +1,23 @@
 import nlp from 'compromise';
 
+export interface SentenceDensityItem {
+  text: string;
+  density: number;
+  class: 'high' | 'medium' | 'low';
+  entities: string[];
+  entityBreakdown?: {
+    names: string[];
+    stats: string[];
+    numbers: string[];
+    terms: string[];
+  };
+  fillerWords: string[];
+  suggestion?: string;
+  claimScore: number;
+}
+
+
+
 export interface DensityAnalysis {
   entityRatio: number;
   entityScore: number;
@@ -11,21 +29,6 @@ export interface DensityAnalysis {
   nounChunkCount: number;     // filtered noun chunks
   numericCount: number;       // numbers, %, currencies, dates
   fluffWords: { word: string; count: number }[]; // top filler words found, sorted by count desc
-  sentenceDensity?: {
-    highPct: number;
-    mediumPct: number;
-    lowPct: number;
-    avgDensity: number;
-    sentences: {
-      text: string;
-      density: number;
-      class: 'high' | 'medium' | 'low';
-      entities: string[];
-      fillerWords: string[];
-      suggestion?: string;
-      claimScore: number;
-    }[];
-  };
   claimDensity?: {
     avgScore: number;
     highClaimPct: number;
@@ -77,7 +80,32 @@ const GENERIC_NOUNS = new Set([
   // Process / meta
   'step', 'steps', 'process', 'method', 'approach', 'way', 'manner',
   'need', 'needs', 'use', 'uses', 'help', 'work', 'order',
+  // Business / marketing (generic)
+  'solution', 'solutions', 'platform', 'platforms', 'tool', 'tools', 'service', 'services',
+  'product', 'products', 'team', 'teams', 'company', 'companies', 'business', 'businesses',
+  'customer', 'customers', 'client', 'clients', 'market', 'markets', 'industry', 'industries',
+  'technology', 'technologies', 'system', 'systems', 'software', 'application', 'applications',
+  'data', 'experience', 'experiences', 'value', 'growth', 'performance', 'quality', 'success',
+  'strategy', 'strategies', 'brand', 'brands', 'enterprise', 'enterprises', 'organization',
+  'organizations', 'world', 'future', 'goal', 'goals', 'challenge', 'challenges',
+  'opportunity', 'opportunities', 'insight', 'insights', 'innovation', 'innovations',
+  'resource', 'resources', 'network', 'networks', 'score', 'scores', 'request', 'requests',
+  'response', 'responses', 'second', 'seconds', 'minute', 'minutes', 'hour', 'hours',
+  'ability', 'abilities', 'benefit', 'benefits', 'advantage', 'advantages',
+  'power', 'factor', 'factors', 'aspect', 'aspects', 'element', 'elements', 'practice', 'practices',
+  'framework', 'frameworks', 'model', 'models', 'standard', 'standards', 'principle', 'principles',
+  'concept', 'concepts', 'function', 'functions', 'role', 'roles', 'task', 'tasks', 'project', 'projects',
+  'effort', 'efforts', 'measure', 'measures', 'action', 'actions', 'decision', 'decisions',
 ]);
+
+/** Determiners to strip from the beginning of noun chunks before filtering */
+const DETERMINERS = new Set([
+  'the', 'a', 'an', 'our', 'your', 'their', 'my', 'his', 'her', 'its',
+  'this', 'that', 'these', 'those', 'some', 'any', 'every', 'each',
+]);
+
+/** Strip trailing/leading punctuation from entities */
+const cleanEntity = (s: string) => s.replace(/[.,!?;:'"()]+$/, '').replace(/^['"(]+/, '').trim();
 
 /**
  * Smooth interpolation between data points for score mapping.
@@ -98,11 +126,249 @@ function interpolateScore(value: number, points: [number, number][]): number {
   return points[points.length - 1][1];
 }
 
+const FILLER_WORDS = [
+  'very', 'really', 'just', 'actually', 'basically', 'literally', 'absolutely',
+  'definitely', 'certainly', 'quite', 'rather', 'somewhat', 'extremely', 'incredibly',
+  'simply', 'truly', 'totally', 'completely', 'utterly', 'highly', 'greatly',
+  'deeply', 'strongly', 'clearly', 'obviously', 'essentially', 'virtually',
+  'practically', 'perhaps', 'maybe', 'probably', 'possibly', 'apparently',
+  'seemingly', 'arguably',
+];
+
+const FILLER_PHRASES = [
+  'in order to', 'due to the fact that', 'in spite of the fact that', 'for the purpose of',
+  'with regard to', 'with respect to', 'in regard to', 'in terms of', 'on the basis of',
+  'in the event that', 'in the process of', 'at this point in time', 'at the present time',
+  'prior to the start of', 'subsequent to', 'in close proximity to', 'a large number of',
+  'a significant number of', 'the vast majority of', 'each and every', 'first and foremost',
+  'one of the most', 'it is important to note', 'it is important to note that',
+  'it is worth noting that', 'it is worth mentioning that', 'it should be noted that',
+  'it is important to mention', 'it is important to understand', 'it is essential to understand',
+  'it is crucial to understand', 'it is interesting to note', 'what is important here is',
+  'the important thing is', 'one thing to keep in mind is', 'as a matter of fact',
+  'needless to say', 'it goes without saying', 'as you can see', 'as we all know',
+  'as you may know', 'as mentioned above', 'as previously mentioned', 'as stated earlier',
+  'as discussed above', 'as noted above', 'one could argue that', 'it could be said that',
+  'it can be argued that', 'there is no doubt that', 'it is safe to say', 'it is fair to say',
+  'it is clear that', 'it is evident that', 'it is obvious that', 'it is widely known that',
+  'it is generally accepted that', 'it is no secret that', 'it is well known that',
+  'when it comes to', 'at the end of the day', 'for all intents and purposes',
+  'the bottom line is', 'all things considered', 'having said that', 'that being said',
+  'with that being said', 'with that in mind', 'in light of the fact that',
+  'by virtue of the fact that', 'regardless of the fact that', 'the reality is that',
+  'the truth is that', 'the fact of the matter is', 'the fact that', 'the thing is',
+  'take your business to the next level', 'in today\'s fast-paced world',
+  'in today\'s digital age', 'in today\'s competitive landscape', 'in this day and age',
+  'now more than ever', 'look no further',
+];
+
+const RE_QUANTIFIER = /\d+(\.\d+)?\s*(%|percent|px|em|rem|kg|lb|lbs|mi|km|mph|kph|gb|tb|mb|hours?|days?|weeks?|months?|years?|users?|customers?|employees?|subscribers?|dollars?|usd|eur|gbp|billion|million|thousand|trillion)|\$\d[\d,.]*|€\d[\d,.]*|£\d[\d,.]*|\d+(\.\d+)?%|\d+(\.\d+)?x\b|\b(one|two|three|four|five|six|seven|eight|nine|ten)[\s-](third|quarter|half|fifth|sixth|seventh|eighth|ninth|tenth)s?\b|\b\d+\s*(billion|million|thousand|trillion)\b|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4}|\bQ[1-4]\s+\d{4}\b/i;
+const RE_ATTRIBUTION = /\b(according to|reported by|as reported by|found that|showed that|revealed that|confirmed that|demonstrated that|estimated that|published in|published by|study by|a study from|research from|a report by|a report from|findings from|evidence from|data from|survey by|analysis by|cited by|noted by|as noted by|researchers at|scientists at|analysts at|based on|as per)\b/i;
+const RE_CAUSATION = /\b(increased by|decreased by|grew by|declined by|dropped by|rose by|fell by|surged|plummeted|versus|compared to|compared with|leads to|results in|resulted in|caused by|due to|faster than|slower than|higher than|lower than|outperformed|surpassed|exceeded|ranked|correlates with|accounts for|represents|constitutes|comprises)\b/i;
+const IMPERATIVE_VERBS = new Set([
+  'click', 'visit', 'learn', 'try', 'get', 'sign', 'subscribe', 'download',
+  'read', 'check', 'see', 'go', 'start', 'join', 'explore', 'discover',
+  'find', 'buy', 'shop', 'order', 'call', 'contact', 'submit', 'enter',
+  'select', 'choose', 'watch', 'listen', 'follow', 'share', 'create',
+  'make', 'build', 'add', 'remove', 'open', 'enable', 'disable',
+]);
+const RE_VERSION = /v?\d+\.\d+/;
+const RE_HEDGING = /\b(might|could|possibly|perhaps|maybe|seemingly|arguably|probably|likely|unlikely|roughly|approximately|generally|typically)\b|\b(some say|it seems|tend to|tends to|appears to|in some cases|to some extent|sort of|kind of|more or less|may not|may be|may have)\b/i;
+const RE_DEFINITION = /\b(is a|is an|is the|are the|refers to|is defined as|is known as|known as|stands for|means that|describes)\b/i;
+const RE_TEMPORAL = /\b(in \d{4}|since \d{4}|as of \d{4}|as of (january|february|march|april|may|june|july|august|september|october|november|december)|last quarter|this quarter|last year|this year|year-over-year|quarter-over-quarter|month-over-month|YoY|QoQ|MoM)\b/i;
+
+
+
+
+
+function computeClaimDensity(sentenceData: SentenceDensityItem[]): DensityAnalysis['claimDensity'] {
+  const totalSentences = sentenceData.length;
+  if (totalSentences === 0) return undefined;
+  const avgClaimScore = sentenceData.reduce((s, d) => s + d.claimScore, 0) / totalSentences;
+  const highClaimCount = sentenceData.filter(d => d.claimScore >= 0.6).length;
+  const highClaimPct = Math.round((highClaimCount / totalSentences) * 100 * 10) / 10;
+  const claimDensityScore = interpolateScore(avgClaimScore, [
+    [0, 1], [0.15, 3], [0.30, 5], [0.45, 7], [0.60, 9], [0.75, 10],
+  ]);
+  return {
+    avgScore: Math.round(avgClaimScore * 1000) / 1000,
+    highClaimPct,
+    score: Math.round(Math.max(1, Math.min(10, claimDensityScore)) * 100) / 100,
+  };
+}
+
+function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
+  const sentDoc = nlp(sent);
+  const sentWords = sent.split(/\s+/).filter(w => w.length > 0);
+  const wordCount = sentWords.length;
+  if (wordCount === 0) return null;
+
+  const nouns: string[] = sentDoc.nouns().out('array') || [];
+  const filteredSentNouns = nouns.filter(n => {
+    const lower = n.toLowerCase().trim();
+    const words = lower.split(/\s+/);
+    if (words.length === 1 && (PRONOUNS.has(lower) || GENERIC_NOUNS.has(lower.replace(/[.,!?;:'"]+$/, '')))) return false;
+    if (words.length > 1) {
+      const wordsToCheck = DETERMINERS.has(words[0]) ? words.slice(1) : words;
+      if (wordsToCheck.length === 1 && GENERIC_NOUNS.has(wordsToCheck[0].replace(/[.,!?;:'"]+$/, ''))) {
+        const hasProperNoun = n.split(/\s+/).some(w => /^[A-Z]/.test(w) && !DETERMINERS.has(w.toLowerCase()));
+        if (!hasProperNoun) return false;
+      }
+      const headWord = words[words.length - 1];
+      const hasProperNoun = n.split(/\s+/).some(w => /^[A-Z]/.test(w));
+      if (!hasProperNoun && GENERIC_NOUNS.has(headWord)) return false;
+    }
+    return true;
+  });
+  const sentTopics: string[] = (sentDoc as any).topics?.()?.out?.('array') || [];
+  const sentNumbers: string[] = sentDoc.numbers().out('array') || [];
+
+  const entityItems = new Set<string>();
+  const entityCategories = {
+    names: new Set<string>(),
+    stats: new Set<string>(),
+    numbers: new Set<string>(),
+    terms: new Set<string>(),
+  };
+
+  for (const n of filteredSentNouns) {
+    const cleaned = cleanEntity(n.toLowerCase().trim());
+    if (!cleaned) continue;
+    entityItems.add(cleaned);
+    const hasProper = n.split(/\s+/).some(w => /^[A-Z]/.test(w) && !DETERMINERS.has(w.toLowerCase()));
+    if (hasProper) entityCategories.names.add(cleaned);
+    else entityCategories.terms.add(cleaned);
+  }
+  for (const t of sentTopics) {
+    const cleaned = cleanEntity(t.toLowerCase().trim());
+    if (!cleaned) continue;
+    entityItems.add(cleaned);
+    entityCategories.names.add(cleaned);
+  }
+  for (const num of sentNumbers) {
+    const cleaned = cleanEntity(num.toLowerCase().trim());
+    if (!cleaned) continue;
+    entityItems.add(cleaned);
+    if (/[%$€£¥]/.test(num)) entityCategories.stats.add(cleaned);
+    else entityCategories.numbers.add(cleaned);
+  }
+
+  const sentPercentages = sent.match(/\d+(\.\d+)?%/g) || [];
+  for (const p of sentPercentages) { const c = cleanEntity(p); entityItems.add(c); entityCategories.stats.add(c); }
+
+  const sentCurrencies = sent.match(/[$€£¥]\d[\d,.]+|\d[\d,.]+\s*(USD|EUR|GBP|dollars|euros)/gi) || [];
+  for (const c of sentCurrencies) { const cl = cleanEntity(c.toLowerCase()); entityItems.add(cl); entityCategories.stats.add(cl); }
+
+  const sentDateExprs = sent.match(/\b(?:Q[1-4]\s+\d{4})\b|(?:(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})\b|\b(?:in|since|by|before|after|until)\s+\d{4}\b/gi) || [];
+  for (const d of sentDateExprs) { const cl = cleanEntity(d.toLowerCase()); entityItems.add(cl); entityCategories.stats.add(cl); }
+
+  const properNounMatches = sent.match(/(?<=\s)[A-Z][a-zA-Z]*(?:\s+[A-Z][a-zA-Z]*)*/g) || [];
+  for (const pn of properNounMatches) {
+    const pnLower = pn.toLowerCase().trim();
+    const pnWords = pnLower.split(/\s+/);
+    if (pnWords.length === 1 && (GENERIC_NOUNS.has(pnLower) || DETERMINERS.has(pnLower) || PRONOUNS.has(pnLower))) continue;
+    const cl = cleanEntity(pnLower);
+    if (cl) { entityItems.add(cl); entityCategories.names.add(cl); }
+  }
+
+  const entityList = Array.from(entityItems);
+
+  const sentLower = sent.toLowerCase();
+  const sentFillers: string[] = [];
+  for (const phrase of FILLER_PHRASES) {
+    const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
+    if (regex.test(sentLower)) sentFillers.push(phrase);
+  }
+  for (const word of FILLER_WORDS) {
+    const regex = new RegExp(`\\b${word}\\b`, 'gi');
+    if (regex.test(sentLower)) sentFillers.push(word);
+  }
+
+  let claimScore = 0;
+  if (entityItems.size > 0) claimScore += 0.15;
+  if (RE_QUANTIFIER.test(sent)) claimScore += 0.20;
+  if (RE_ATTRIBUTION.test(sent)) claimScore += 0.15;
+  if (RE_CAUSATION.test(sent)) claimScore += 0.10;
+
+  const trimmedSent = sent.trim();
+  const isQuestion = trimmedSent.endsWith('?');
+  const firstWord = (sentWords[0] || '').toLowerCase().replace(/[^a-z]/g, '');
+  const isImperative = IMPERATIVE_VERBS.has(firstWord);
+  if (!isQuestion && !isImperative) claimScore += 0.10;
+
+  const hasProperNounMidSentence = sentWords.slice(1).some((w, i) => {
+    if (w === 'I' || w === 'I\'m' || w === 'I\'ve' || w === 'I\'ll' || w === 'I\'d') return false;
+    const prevWord = sentWords[i];
+    if (prevWord && /[.!?:"]$/.test(prevWord)) return false;
+    return /^[A-Z][a-z]/.test(w);
+  });
+  const hasVersionNumber = RE_VERSION.test(sent);
+  const hasPlaceNames = sentTopics.length > 0;
+  if (hasProperNounMidSentence || hasVersionNumber || hasPlaceNames) claimScore += 0.15;
+
+  if (RE_DEFINITION.test(sent)) claimScore += 0.10;
+  if (RE_TEMPORAL.test(sent)) claimScore += 0.05;
+  if (RE_HEDGING.test(sent)) claimScore -= 0.15;
+  if (sentFillers.length >= 2) claimScore -= 0.10;
+  else if (sentFillers.length === 1) claimScore -= 0.05;
+
+  claimScore = Math.max(0, Math.min(1, claimScore));
+  claimScore = Math.round(claimScore * 1000) / 1000;
+
+  const density = entityItems.size / wordCount;
+  const cls: 'high' | 'medium' | 'low' = density >= 0.25 ? 'high' : density >= 0.15 ? 'medium' : 'low';
+
+  const pronounRatio = sentWords.filter(w => PRONOUNS.has(w.toLowerCase().replace(/[.,!?;:]/g, ''))).length / wordCount;
+  const hasHedging = RE_HEDGING.test(sent);
+  const hasAttribution = RE_ATTRIBUTION.test(sent);
+  const hasQuantifier = RE_QUANTIFIER.test(sent);
+  const hasDefinition = RE_DEFINITION.test(sent);
+
+  let suggestion: string | undefined;
+  if (isQuestion) suggestion = 'Convert to a direct statement with the answer';
+  else if (isImperative) suggestion = 'CTAs are not cited — pair with an informational sentence';
+  else if (cls === 'low' && entityItems.size === 0 && sentFillers.length >= 2) suggestion = `Remove "${sentFillers[0]}" and "${sentFillers[1]}" — nothing specific to cite`;
+  else if (cls === 'low' && entityItems.size === 0 && sentFillers.length === 0) suggestion = 'Add a specific name, number, or data point';
+  else if (hasHedging && entityItems.size > 0) {
+    const hedge = sent.match(/\b(might|could|possibly|perhaps|maybe|seemingly|arguably|probably|likely|unlikely|roughly|approximately|generally|typically)\b/i);
+    suggestion = `Remove hedging ("${hedge?.[0] || 'hedge'}") — state the claim directly`;
+  } else if (hasHedging && entityItems.size === 0) {
+    const hedge = sent.match(/\b(might|could|possibly|perhaps|maybe|seemingly|arguably|probably|likely|unlikely)\b/i);
+    suggestion = `Too vague — remove "${hedge?.[0] || 'hedge'}" and add a concrete fact`;
+  } else if (pronounRatio > 0.3 && cls !== 'high') suggestion = 'Replace pronouns with specific names or references';
+  else if (wordCount > 40 && cls !== 'high') suggestion = 'Split into two shorter sentences — each becomes independently citable';
+  else if (sentFillers.length >= 2 && entityItems.size > 0) suggestion = `Good details buried in filler — remove "${sentFillers[0]}", "${sentFillers[1]}"`;
+  else if (sentFillers.length === 1 && entityItems.size > 0 && cls !== 'high') suggestion = `Remove "${sentFillers[0]}" for a cleaner sentence`;
+  else if (entityCategories.names.size > 0 && entityCategories.stats.size === 0 && entityCategories.numbers.size === 0 && cls !== 'high') suggestion = 'Add a number or statistic to strengthen this';
+  else if (hasAttribution && !hasQuantifier && cls !== 'high') suggestion = 'Good source reference — add the specific data point';
+  else if (cls === 'medium' && density >= 0.20) suggestion = 'Almost "likely cited" — one more specific detail pushes it over';
+  else if (hasQuantifier && !hasAttribution && cls !== 'high') suggestion = 'Strong data — add the source for credibility';
+  else if (hasDefinition && claimScore < 0.4) suggestion = 'Good structure — make the definition more specific';
+  else if (cls === 'medium' && entityItems.size === 0) suggestion = 'Add specifics — names, numbers, or concrete outcomes';
+  else if (cls === 'high' && sentFillers.length > 0) suggestion = `Strong sentence — removing "${sentFillers[0]}" makes it tighter`;
+
+  return {
+    text: sent,
+    density: Math.round(density * 1000) / 1000,
+    class: cls,
+    entities: entityList,
+    entityBreakdown: {
+      names: Array.from(entityCategories.names),
+      stats: Array.from(entityCategories.stats),
+      numbers: Array.from(entityCategories.numbers),
+      terms: Array.from(entityCategories.terms),
+    },
+    fillerWords: sentFillers,
+    suggestion,
+    claimScore,
+  };
+}
+
 /**
  * Analyze text density: entity-to-token ratio and fluff/bloat penalty.
  */
-export function analyzeDensity(text: string): DensityAnalysis {
-  const empty: DensityAnalysis = {
+function createEmptyDensityAnalysis(): DensityAnalysis {
+  return {
     entityRatio: 0,
     entityScore: 1,
     fluffPercentage: 0,
@@ -114,6 +380,10 @@ export function analyzeDensity(text: string): DensityAnalysis {
     numericCount: 0,
     fluffWords: [],
   };
+}
+
+export function analyzeDensity(text: string): DensityAnalysis {
+  const empty: DensityAnalysis = createEmptyDensityAnalysis();
 
   if (!text || text.trim().length === 0) return empty;
 
@@ -135,9 +405,15 @@ export function analyzeDensity(text: string): DensityAnalysis {
     const lower = noun.toLowerCase().trim();
     const words = lower.split(/\s+/);
     // Filter single-word pronouns and generic nouns; keep multi-word noun chunks if head noun is specific
-    if (words.length === 1 && (PRONOUNS.has(lower) || GENERIC_NOUNS.has(lower))) return false;
-    // For multi-word chunks, filter if the head noun (last word) is generic and no word is capitalized
+    if (words.length === 1 && (PRONOUNS.has(lower) || GENERIC_NOUNS.has(lower.replace(/[.,!?;:'"]+$/, '')))) return false;
+    // For multi-word chunks, strip leading determiner before checking
     if (words.length > 1) {
+      const wordsToCheck = DETERMINERS.has(words[0]) ? words.slice(1) : words;
+      // If after stripping it becomes single-word, check against GENERIC_NOUNS
+      if (wordsToCheck.length === 1 && GENERIC_NOUNS.has(wordsToCheck[0].replace(/[.,!?;:'"]+$/, ''))) {
+        const hasProperNoun = noun.split(/\s+/).some(w => /^[A-Z]/.test(w) && !DETERMINERS.has(w.toLowerCase()));
+        if (!hasProperNoun) return false;
+      }
       const headWord = words[words.length - 1];
       const hasProperNoun = noun.split(/\s+/).some(w => /^[A-Z]/.test(w));
       if (!hasProperNoun && GENERIC_NOUNS.has(headWord)) return false;
@@ -154,14 +430,14 @@ export function analyzeDensity(text: string): DensityAnalysis {
 
   const numericCount = numbers.length + dates.length + percentages.length + currencies.length;
 
-  // 4. Deduplicate all into a single Set (lowercase normalized)
+  // 4. Deduplicate all into a single Set (lowercase normalized, with punctuation stripped)
   const entitySet = new Set<string>();
-  for (const t of topics) entitySet.add(t.toLowerCase().trim());
-  for (const n of filteredNouns) entitySet.add(n.toLowerCase().trim());
-  for (const num of numbers) entitySet.add(num.toLowerCase().trim());
-  for (const d of dates) entitySet.add(d.toLowerCase().trim());
-  for (const p of percentages) entitySet.add(p.toLowerCase().trim());
-  for (const c of currencies) entitySet.add(c.toLowerCase().trim());
+  for (const t of topics) entitySet.add(cleanEntity(t.toLowerCase().trim()));
+  for (const n of filteredNouns) entitySet.add(cleanEntity(n.toLowerCase().trim()));
+  for (const num of numbers) entitySet.add(cleanEntity(num.toLowerCase().trim()));
+  for (const d of dates) entitySet.add(cleanEntity(d.toLowerCase().trim()));
+  for (const p of percentages) entitySet.add(cleanEntity(p.toLowerCase().trim()));
+  for (const c of currencies) entitySet.add(cleanEntity(c.toLowerCase().trim()));
 
   const entityCount = entitySet.size;
   const entityRatio = (entityCount / totalTokens) * 100;
@@ -177,26 +453,10 @@ export function analyzeDensity(text: string): DensityAnalysis {
   ]);
 
   // --- Filler/Fluff Word Detection ---
-  const FILLER_WORDS = [
-    'very', 'really', 'just', 'actually', 'basically', 'literally', 'absolutely',
-    'definitely', 'certainly', 'quite', 'rather', 'somewhat', 'extremely', 'incredibly',
-    'simply', 'truly', 'totally', 'completely', 'utterly', 'highly', 'greatly',
-    'deeply', 'strongly', 'clearly', 'obviously', 'essentially', 'virtually',
-    'practically', 'perhaps', 'maybe', 'probably', 'possibly', 'apparently',
-    'seemingly', 'arguably',
-  ];
-  const FILLER_PHRASES = [
-    'in order to', 'as a matter of fact', 'it is important to note',
-    'at the end of the day', 'the fact that', 'due to the fact that',
-    'in terms of', 'when it comes to', 'it should be noted that',
-    'needless to say', 'it goes without saying', 'for all intents and purposes',
-  ];
-
   const fluffWords: { word: string; count: number }[] = [];
   const lowerText = text.toLowerCase();
   let fillerTokenCount = 0;
 
-  // Count multi-word filler phrases first
   for (const phrase of FILLER_PHRASES) {
     const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
     const matches = lowerText.match(regex);
@@ -206,7 +466,6 @@ export function analyzeDensity(text: string): DensityAnalysis {
     }
   }
 
-  // Count single filler words
   for (const word of FILLER_WORDS) {
     const regex = new RegExp(`\\b${word}\\b`, 'gi');
     const matches = lowerText.match(regex);
@@ -218,228 +477,25 @@ export function analyzeDensity(text: string): DensityAnalysis {
   fluffWords.sort((a, b) => b.count - a.count);
   const topFluffWords = fluffWords.slice(0, 15);
 
-  // --- Filler Words (fluff based on filler words only) ---
   let fluffPercentage = (fillerTokenCount / totalTokens) * 100;
-
-  const sentences = text.split(/[.!?\n]+/).filter(s => s.trim().length > 0);
-  if (sentences.length > 0) {
-    const avgSentenceLength = totalTokens / sentences.length;
-    if (avgSentenceLength > 35) {
-      fluffPercentage += 3;
-    }
+  const plainSentences = text.split(/[.!?\n]+/).filter(s => s.trim().length > 0);
+  if (plainSentences.length > 0) {
+    const avgSentenceLength = totalTokens / plainSentences.length;
+    if (avgSentenceLength > 35) fluffPercentage += 3;
   }
 
   const fluffScore = interpolateScore(fluffPercentage, [
-    [0, 10],
-    [3, 9],
-    [6, 8],
-    [10, 7],
-    [15, 5],
-    [20, 3],
-    [30, 1],
+    [0, 10], [3, 9], [6, 8], [10, 7], [15, 5], [20, 3], [30, 1],
   ]);
 
-  // --- Sentence-Level Information Density ---
+  // Compute claim density from sentences (needed for scoring)
   const sentenceTexts: string[] = doc.sentences().out('array') || [];
-  const sentenceData: {
-    text: string;
-    density: number;
-    class: 'high' | 'medium' | 'low';
-    entities: string[];
-    fillerWords: string[];
-    suggestion?: string;
-    claimScore: number;
-  }[] = [];
-
-  // --- Claim Density Regexes ---
-  // Quantifiers: numbers with meaningful units, currencies, percentages, multipliers, fractions
-  const RE_QUANTIFIER = /\d+(\.\d+)?\s*(%|percent|px|em|rem|kg|lb|lbs|mi|km|mph|kph|gb|tb|mb|hours?|days?|weeks?|months?|years?|users?|customers?|employees?|subscribers?|dollars?|usd|eur|gbp|billion|million|thousand|trillion)|\$\d[\d,.]*|€\d[\d,.]*|£\d[\d,.]*|\d+(\.\d+)?%|\d+(\.\d+)?x\b|\b(one|two|three|four|five|six|seven|eight|nine|ten)[\s-](third|quarter|half|fifth|sixth|seventh|eighth|ninth|tenth)s?\b|\b\d+\s*(billion|million|thousand|trillion)\b|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4}|\bQ[1-4]\s+\d{4}\b/i;
-
-  // Attribution: phrases indicating sourced/cited information
-  const RE_ATTRIBUTION = /\b(according to|reported by|as reported by|found that|showed that|revealed that|confirmed that|demonstrated that|estimated that|published in|published by|study by|a study from|research from|a report by|a report from|findings from|evidence from|data from|survey by|analysis by|cited by|noted by|as noted by|researchers at|scientists at|analysts at|based on|as per)\b/i;
-
-  // Causation/comparison: words indicating measurable relationships or comparisons
-  const RE_CAUSATION = /\b(increased by|decreased by|grew by|declined by|dropped by|rose by|fell by|surged|plummeted|versus|compared to|compared with|leads to|results in|resulted in|caused by|due to|faster than|slower than|higher than|lower than|outperformed|surpassed|exceeded|ranked|correlates with|accounts for|represents|constitutes|comprises)\b/i;
-
-  // Imperative verbs: CTA/instructional language (not claims)
-  const IMPERATIVE_VERBS = new Set([
-    'click', 'visit', 'learn', 'try', 'get', 'sign', 'subscribe', 'download',
-    'read', 'check', 'see', 'go', 'start', 'join', 'explore', 'discover',
-    'find', 'buy', 'shop', 'order', 'call', 'contact', 'submit', 'enter',
-    'select', 'choose', 'watch', 'listen', 'follow', 'share', 'create',
-    'make', 'build', 'add', 'remove', 'open', 'enable', 'disable',
-  ]);
-
-  const RE_VERSION = /v?\d+\.\d+/;
-
-  // Hedging: vague/uncertain language that weakens claims
-  // Note: "may" excluded as standalone — too many false positives with month name "May"
-  const RE_HEDGING = /\b(might|could|possibly|perhaps|maybe|seemingly|arguably|probably|likely|unlikely|roughly|approximately|generally|typically)\b|\b(some say|it seems|tend to|tends to|appears to|in some cases|to some extent|sort of|kind of|more or less|may not|may be|may have)\b/i;
-
-  // Definitional patterns: "X is a Y", "X refers to", etc. — highly citable
-  const RE_DEFINITION = /\b(is a|is an|is the|are the|refers to|is defined as|is known as|known as|stands for|means that|describes)\b/i;
-
-  // Temporal anchoring: specific time references that make claims more citable
-  const RE_TEMPORAL = /\b(in \d{4}|since \d{4}|as of \d{4}|as of (january|february|march|april|may|june|july|august|september|october|november|december)|last quarter|this quarter|last year|this year|year-over-year|quarter-over-quarter|month-over-month|YoY|QoQ|MoM)\b/i;
-
+  const sentenceData: SentenceDensityItem[] = [];
   for (const sent of sentenceTexts) {
-    const sentDoc = nlp(sent);
-    const sentWords = sent.split(/\s+/).filter(w => w.length > 0);
-    const wordCount = sentWords.length;
-    if (wordCount === 0) continue;
-
-    const nouns: string[] = sentDoc.nouns().out('array') || [];
-    const filteredSentNouns = nouns.filter(n => {
-      const lower = n.toLowerCase().trim();
-      const words = lower.split(/\s+/);
-      if (words.length === 1 && (PRONOUNS.has(lower) || GENERIC_NOUNS.has(lower))) return false;
-      if (words.length > 1) {
-        const headWord = words[words.length - 1];
-        const hasProperNoun = n.split(/\s+/).some(w => /^[A-Z]/.test(w));
-        if (!hasProperNoun && GENERIC_NOUNS.has(headWord)) return false;
-      }
-      return true;
-    });
-    const sentTopics: string[] = (sentDoc as any).topics?.()?.out?.('array') || [];
-    const sentNumbers: string[] = sentDoc.numbers().out('array') || [];
-
-    const entityItems = new Set<string>();
-    for (const n of filteredSentNouns) entityItems.add(n.toLowerCase().trim());
-    for (const t of sentTopics) entityItems.add(t.toLowerCase().trim());
-    for (const num of sentNumbers) entityItems.add(num.toLowerCase().trim());
-
-    // Collect unique entity strings as they appear (for highlighting)
-    const entityList = Array.from(entityItems);
-
-    // Detect filler words in this sentence
-    const sentLower = sent.toLowerCase();
-    const sentFillers: string[] = [];
-    for (const phrase of FILLER_PHRASES) {
-      const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
-      if (regex.test(sentLower)) sentFillers.push(phrase);
-    }
-    for (const word of FILLER_WORDS) {
-      const regex = new RegExp(`\\b${word}\\b`, 'gi');
-      if (regex.test(sentLower)) sentFillers.push(word);
-    }
-
-    // --- Claim Score Computation ---
-    let claimScore = 0;
-
-    // Named entity present (+0.15)
-    if (entityItems.size > 0) claimScore += 0.15;
-
-    // Quantifier/stat present (+0.20)
-    if (RE_QUANTIFIER.test(sent)) claimScore += 0.20;
-
-    // Attribution phrase (+0.15)
-    if (RE_ATTRIBUTION.test(sent)) claimScore += 0.15;
-
-    // Causation/comparison (+0.10)
-    if (RE_CAUSATION.test(sent)) claimScore += 0.10;
-
-    // Declarative form (+0.10): not a question and not imperative
-    const trimmedSent = sent.trim();
-    const isQuestion = trimmedSent.endsWith('?');
-    const firstWord = (sentWords[0] || '').toLowerCase().replace(/[^a-z]/g, '');
-    const isImperative = IMPERATIVE_VERBS.has(firstWord);
-    if (!isQuestion && !isImperative) claimScore += 0.10;
-
-    // Specificity markers (+0.15): proper nouns mid-sentence, version numbers, place names from topics
-    // Only count capitalized words that aren't after sentence-ending punctuation or "I"
-    const hasProperNounMidSentence = sentWords.slice(1).some((w, i) => {
-      if (w === 'I' || w === 'I\'m' || w === 'I\'ve' || w === 'I\'ll' || w === 'I\'d') return false;
-      // Skip words right after sentence-ending punctuation (likely new sentence in same chunk)
-      const prevWord = sentWords[i]; // i is offset by 1 from slice
-      if (prevWord && /[.!?:"]$/.test(prevWord)) return false;
-      return /^[A-Z][a-z]/.test(w);
-    });
-    const hasVersionNumber = RE_VERSION.test(sent);
-    const hasPlaceNames = sentTopics.length > 0;
-    if (hasProperNounMidSentence || hasVersionNumber || hasPlaceNames) claimScore += 0.15;
-
-    // Definitional pattern (+0.10): "X is a Y", "refers to", etc.
-    if (RE_DEFINITION.test(sent)) claimScore += 0.10;
-
-    // Temporal anchoring (+0.05): "in 2024", "since 2020", "year-over-year"
-    if (RE_TEMPORAL.test(sent)) claimScore += 0.05;
-
-    // Hedging penalty (-0.15)
-    if (RE_HEDGING.test(sent)) claimScore -= 0.15;
-
-    // Filler penalty (-0.10 if ≥2, -0.05 if 1)
-    if (sentFillers.length >= 2) claimScore -= 0.10;
-    else if (sentFillers.length === 1) claimScore -= 0.05;
-
-    // Clamp to 0–1
-    claimScore = Math.max(0, Math.min(1, claimScore));
-    claimScore = Math.round(claimScore * 1000) / 1000;
-
-    const density = entityItems.size / wordCount;
-    const cls: 'high' | 'medium' | 'low' = density >= 0.25 ? 'high' : density >= 0.15 ? 'medium' : 'low';
-
-    // Generate micro-suggestion for low/medium density sentences
-    let suggestion: string | undefined;
-    if (cls === 'low') {
-      if (entityItems.size === 0 && sentFillers.length > 0) {
-        suggestion = `Filler-heavy: remove ${sentFillers.slice(0, 3).map(w => `"${w}"`).join(', ')}`;
-      } else if (entityItems.size === 0) {
-        suggestion = 'No named entities found — add specific names, data, or facts';
-      } else if (sentFillers.length > 0) {
-        suggestion = `Low signal with fillers: remove ${sentFillers.slice(0, 3).map(w => `"${w}"`).join(', ')}`;
-      } else {
-        // Check if mostly pronouns
-        const pronounCount = sentWords.filter(w => PRONOUNS.has(w.toLowerCase().replace(/[.,!?;:]/g, ''))).length;
-        if (pronounCount >= wordCount * 0.3) {
-          suggestion = 'Pronoun-heavy — replace with specific names or references';
-        } else {
-          suggestion = 'Low entity density — add specifics, data points, or named references';
-        }
-      }
-    } else if (cls === 'medium' && sentFillers.length >= 2) {
-      suggestion = `Could be stronger: remove ${sentFillers.slice(0, 2).map(w => `"${w}"`).join(', ')}`;
-    }
-
-    sentenceData.push({
-      text: sent,
-      density: Math.round(density * 1000) / 1000,
-      class: cls,
-      entities: entityList,
-      fillerWords: sentFillers,
-      suggestion,
-      claimScore,
-    });
+    const analyzed = analyzeSingleSentence(sent);
+    if (analyzed) sentenceData.push(analyzed);
   }
-
-  const totalSentences = sentenceData.length;
-  const highCount = sentenceData.filter(s => s.class === 'high').length;
-  const mediumCount = sentenceData.filter(s => s.class === 'medium').length;
-  const lowCount = sentenceData.filter(s => s.class === 'low').length;
-  const avgDensity = totalSentences > 0 ? sentenceData.reduce((s, d) => s + d.density, 0) / totalSentences : 0;
-
-  const sentenceDensity = totalSentences > 0 ? {
-    highPct: Math.round((highCount / totalSentences) * 100 * 10) / 10,
-    mediumPct: Math.round((mediumCount / totalSentences) * 100 * 10) / 10,
-    lowPct: Math.round((lowCount / totalSentences) * 100 * 10) / 10,
-    avgDensity: Math.round(avgDensity * 1000) / 1000,
-    sentences: sentenceData,
-  } : undefined;
-
-  // --- Claim Density Aggregate ---
-  let claimDensity: DensityAnalysis['claimDensity'];
-  if (totalSentences > 0) {
-    const avgClaimScore = sentenceData.reduce((s, d) => s + d.claimScore, 0) / totalSentences;
-    const highClaimCount = sentenceData.filter(d => d.claimScore >= 0.6).length;
-    const highClaimPct = Math.round((highClaimCount / totalSentences) * 100 * 10) / 10;
-    const claimDensityScore = interpolateScore(avgClaimScore, [
-      [0, 1], [0.15, 3], [0.30, 5], [0.45, 7], [0.60, 9], [0.75, 10],
-    ]);
-    claimDensity = {
-      avgScore: Math.round(avgClaimScore * 1000) / 1000,
-      highClaimPct,
-      score: Math.round(Math.max(1, Math.min(10, claimDensityScore)) * 100) / 100,
-    };
-  }
+  const claimDensity = computeClaimDensity(sentenceData);
 
   return {
     entityRatio: Math.round(entityRatio * 100) / 100,
@@ -452,7 +508,14 @@ export function analyzeDensity(text: string): DensityAnalysis {
     nounChunkCount,
     numericCount,
     fluffWords: topFluffWords,
-    sentenceDensity,
     claimDensity,
   };
+}
+
+export function analyzeDensityFromMarkdown(markdown: string): DensityAnalysis {
+  const empty = createEmptyDensityAnalysis();
+  if (!markdown || markdown.trim().length === 0) return empty;
+
+  // analyzeDensity already computes claimDensity from sentences
+  return analyzeDensity(markdown);
 }

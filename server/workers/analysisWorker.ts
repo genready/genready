@@ -15,6 +15,7 @@ import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
 import { hostCache } from '../utils/hostCache';
 import { emitScreenshotReady } from '../events/reportEvents';
 
+
 // ── Extracted modules ─────────────────────────────────────────────────────
 import {
   computeContentHash,
@@ -950,6 +951,9 @@ async function processAnalysisJob(jobId: string) {
 
     // JS rendering detection + visibility gap
     const isJavascriptRendered = hasSPAMarkers;
+    // Extract page type from deterministic analysis
+    const likelyPageType: string | null = (deterministicData as any)?.enhanced_schema_analysis?.likelyPageType ?? null;
+
     const jsVisibilityGap = calculateJsVisibilityGap({
       isJavascriptRendered,
       staticReadabilityWordCount,
@@ -959,6 +963,9 @@ async function processAnalysisJob(jobId: string) {
       browserRenderError,
       rawStaticSnippet,
       detectedFramework,
+      rawStaticWordCount,
+      rawRenderedWordCount,
+      pageType: likelyPageType,
     });
 
     // ── Content signals ───────────────────────────────────────────────────
@@ -971,23 +978,10 @@ async function processAnalysisJob(jobId: string) {
       uniquenessSignals,
       frontLoadedDensity,
       anaphoraResolution,
-    } = computeContentSignals(safeExtractedText, pageHtml, report.url);
+    } = computeContentSignals(safeExtractedText, pageHtml, report.url, readabilityMarkdown || undefined);
     stages['Content Signals'] = Date.now() - contentSignalsStart;
 
-    // Sentence redundancy — runs after content signals provide sentence data
-    let sentenceRedundancy: any = null;
-    try {
-      const sentenceTexts = (densitySignals.sentenceDensity?.sentences || []).map((s: any) => s.text);
-      if (sentenceTexts.length > 5) {
-        const { calculateSentenceRedundancy } = await import('../services/embeddingService');
-        sentenceRedundancy = await Promise.race([
-          calculateSentenceRedundancy(sentenceTexts),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000)),
-        ]);
-      }
-    } catch (err: any) {
-      workerLogger.warn({ err: err?.message }, 'Sentence redundancy failed');
-    }
+
 
     const deterministicDataWithTiming = {
       ...deterministicData,
@@ -998,10 +992,12 @@ async function processAnalysisJob(jobId: string) {
       uniqueness_signals: uniquenessSignals,
       front_loaded_density: frontLoadedDensity,
       anaphora_resolution: anaphoraResolution,
-      sentence_redundancy: sentenceRedundancy,
       isJavascriptRendered,
       jsVisibilityGap,
       detectedFramework,
+      rawStaticWordCount,
+      rawRenderedWordCount: renderedWithBrowser ? rawRenderedWordCount : null,
+      extractedWordCount: wordCount,
       _stageTiming: { ...stages, 'Parallel Processing (Total)': parallelDuration },
       _analysisStartTime: startTime,
     };

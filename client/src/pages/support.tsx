@@ -119,7 +119,7 @@ export default function Support() {
                 <h3 className="font-semibold text-slate-900 text-sm">Help Center</h3>
               </div>
               <p className="text-sm text-slate-600 leading-relaxed mb-3">
-                Check our help articles — your question might already be answered.
+                Check our help articles - your question might already be answered.
               </p>
               <Link href="/help">
                 <span className="text-sm font-medium text-blue-700 hover:underline cursor-pointer">

@@ -1,5 +1,5 @@
 /**
- * Plan configuration — single source of truth for all plan limits.
+ * Plan configuration - single source of truth for all plan limits.
  *
  * To add/change a plan, just edit this file. Everything else
  * (usage checks, pricing page, API limits) reads from here.
@@ -24,9 +24,6 @@ export interface PlanConfig extends PlanLimits {
     overageApi: string;
     support: string;
     history: string;
-    exportPdf: boolean;
-    teamMembers: string;
-    scheduledMonitoring: string;
   };
 }
 
@@ -34,52 +31,43 @@ export const PLANS = {
   free: {
     label: 'Free',
     reportsPerMonth: 10,
-    apiCreditsPerMonth: 5,
+    apiCreditsPerMonth: 10,
     monthlyPrice: 0,
     display: {
       reports: '10',
-      apiCredits: '5 trial',
+      apiCredits: '10 trial',
       overageReport: 'Not available',
       overageApi: 'Not available',
       support: 'Community',
       history: '30 days',
-      exportPdf: false,
-      teamMembers: '1',
-      scheduledMonitoring: '❌',
     },
   },
   starter: {
     label: 'Starter',
     reportsPerMonth: 100,
-    apiCreditsPerMonth: 20,
+    apiCreditsPerMonth: 100,
     monthlyPrice: 19.99,
     display: {
       reports: '100',
-      apiCredits: '20',
+      apiCredits: '100',
       overageReport: '$0.05',
       overageApi: '$0.08',
       support: 'Email',
       history: '90 days',
-      exportPdf: true,
-      teamMembers: '1',
-      scheduledMonitoring: '❌',
     },
   },
   pro: {
     label: 'Pro',
     reportsPerMonth: 500,
-    apiCreditsPerMonth: 200,
+    apiCreditsPerMonth: 500,
     monthlyPrice: 49.99,
     display: {
       reports: '500',
-      apiCredits: '200',
+      apiCredits: '500',
       overageReport: '$0.03',
       overageApi: '$0.05',
       support: 'Priority email',
       history: '1 year',
-      exportPdf: true,
-      teamMembers: '3',
-      scheduledMonitoring: 'Weekly',
     },
   },
   business: {
@@ -94,9 +82,6 @@ export const PLANS = {
       overageApi: '$0.03',
       support: 'Priority email',
       history: 'Unlimited',
-      exportPdf: true,
-      teamMembers: '10',
-      scheduledMonitoring: 'Daily',
     },
   },
   internal: {
@@ -111,9 +96,6 @@ export const PLANS = {
       overageApi: 'N/A',
       support: 'Direct',
       history: 'Unlimited',
-      exportPdf: true,
-      teamMembers: 'Unlimited',
-      scheduledMonitoring: 'Any',
     },
   },
 } as const satisfies Record<string, PlanConfig>;

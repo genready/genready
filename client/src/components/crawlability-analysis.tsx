@@ -1,7 +1,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { CollapsibleMetric } from "@/components/ui/collapsible-metric";
-import { AlertTriangle, Code, Monitor, EyeOff, HelpCircle } from "lucide-react";
+import { AlertTriangle, Code, Monitor, EyeOff, HelpCircle, FileText } from "lucide-react";
 import { useHelpPanel } from "@/components/ui/help-panel";
 
 // ── Interfaces ────────────────────────────────────────────────────────────
@@ -91,12 +91,19 @@ interface JsVisibilityGapData {
   severity: "low" | "medium" | "critical" | "unknown";
   renderedWithBrowser: boolean;
   detectedFramework?: string | null;
+  rawStaticWordCount?: number;
+  rawRenderedWordCount?: number;
+  pageType?: string | null;
 }
 
 interface CrawlabilityAnalysisProps {
   data: CrawlabilityReport;
   pageType?: string;
   jsVisibilityGap?: JsVisibilityGapData | null;
+  /** Raw tag-stripped word count (all visible text in HTML, before extraction) */
+  rawStaticWordCount?: number | null;
+  /** Extracted/cleaned word count (what trafilatura or Readability produced) */
+  extractedWordCount?: number | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -128,7 +135,7 @@ const Recommendation = ({ children }: { children: React.ReactNode }) => (
 
 // ── Main Component ────────────────────────────────────────────────────────
 
-export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityGap }: CrawlabilityAnalysisProps) {
+export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityGap, rawStaticWordCount, extractedWordCount }: CrawlabilityAnalysisProps) {
   const report = data;
   const { openHelp } = useHelpPanel();
 
@@ -147,23 +154,29 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
 
   const framework = jsVisibilityGap?.detectedFramework || 'a JavaScript framework';
 
+  const LISTING_PAGE_TYPES = new Set(['CollectionPage', 'CategoryPage', 'SearchResultsPage', 'HomePage', 'LandingPage']);
+  const isListingPage = jsVisibilityGap?.pageType ? LISTING_PAGE_TYPES.has(jsVisibilityGap.pageType) : false;
+
   if (!isJsRendered || !jsVisibilityGap) {
     visibilityStatus = 'pass';
     visibilityMessage = 'Your content is delivered directly in HTML. All AI bots can read it without needing to run JavaScript.';
   } else if (missingPercent == null) {
     visibilityStatus = 'average';
-    visibilityMessage = `Your site appears to be built with ${framework}. JavaScript-rendered sites are often problematic for AI crawlers because most of them (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read the raw HTML your server sends. We couldn't fully measure how much of your content is visible without JavaScript.`;
+    visibilityMessage = `Your site appears to be built with ${framework}. JavaScript-rendered sites are often problematic for AI crawlers because most of them (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript - they only read the raw HTML your server sends. We couldn't fully measure how much of your content is visible without JavaScript.`;
     visibilityRecommendation = 'Re-run the analysis or ensure your site responds to our test crawler.';
+  } else if (isListingPage && missingPercent != null && missingPercent < 10) {
+    visibilityStatus = 'pass';
+    visibilityMessage = `Your site is built with ${framework} and serves content via server-side rendering. This is a listing page - AI crawlers can read the page structure, but the indexable content is naturally limited since most text consists of short labels and navigation items rather than prose. This is expected behavior. Your individual content pages are what matter most for AI citations.`;
   } else if (missingPercent < 10) {
     visibilityStatus = 'pass';
-    visibilityMessage = `Your site is built with ${framework}, which typically poses a risk for AI visibility — most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript and can only read the raw HTML. However, your site handles this well. ${visiblePercent}% of your content is available in the initial HTML, meaning AI crawlers can see virtually all of it without needing to run JavaScript. This is likely thanks to server-side rendering (SSR) or static generation.`;
+    visibilityMessage = `Your site is built with ${framework}, which typically poses a risk for AI visibility - most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript and can only read the raw HTML. However, your site handles this well. ${visiblePercent}% of your content is available in the initial HTML, meaning AI crawlers can see virtually all of it without needing to run JavaScript. This is likely thanks to server-side rendering (SSR) or static generation.`;
   } else if (isCritical) {
     visibilityStatus = 'fail';
-    visibilityMessage = `Your site is built with ${framework}. This is a significant issue: most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read the raw HTML your server sends. Currently, ${missingPercent}% of your content is invisible to these crawlers because it only loads after JavaScript runs in a browser. Only deep crawlers like Googlebot that run a headless browser can see your full content.`;
+    visibilityMessage = `Your site is built with ${framework}. This is a significant issue: most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript - they only read the raw HTML your server sends. Currently, ${missingPercent}% of your content is invisible to these crawlers because it only loads after JavaScript runs in a browser. Only deep crawlers like Googlebot that run a headless browser can see your full content.`;
     visibilityRecommendation = 'Enable server-side rendering (SSR) or pre-render pages so AI bots receive the full content in the initial HTML response.';
   } else {
     visibilityStatus = 'average';
-    visibilityMessage = `Your site is built with ${framework}. Most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read the raw HTML. Currently, ${missingPercent}% of your content requires JavaScript to appear, which means fast AI crawlers miss that portion. Only deep crawlers like Googlebot that run a headless browser can see everything.`;
+    visibilityMessage = `Your site is built with ${framework}. Most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript - they only read the raw HTML. Currently, ${missingPercent}% of your content requires JavaScript to appear, which means fast AI crawlers miss that portion. Only deep crawlers like Googlebot that run a headless browser can see everything.`;
     visibilityRecommendation = 'Consider improving your server-side rendering to ensure all AI bots get your full content in the initial HTML.';
   }
 
@@ -182,8 +195,10 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
     : ttfb < 1500 ? 'average'
     : 'fail';
 
-  // 5. WAF
-  const wafStatus = report.wafAnalysis ? toBadge(report.wafAnalysis.status) : 'pass';
+  // 5. WAF (also account for WAF-related gate triggers, but not paywall)
+  const isWafGate = report.gate?.triggered && report.gate.reason && /waf|block|firewall/i.test(report.gate.reason);
+  const wafStatus: 'pass' | 'average' | 'fail' = isWafGate ? 'fail'
+    : report.wafAnalysis ? toBadge(report.wafAnalysis.status) : 'pass';
 
   // 6. AI Directives
   const hasDirectives = report.aiDirectives && (report.aiDirectives.noai || report.aiDirectives.noimageai || report.aiDirectives.noindex);
@@ -250,7 +265,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </div>
         )}
 
-        {/* Summary (hidden when gate warning is shown — it's redundant) */}
+        {/* Summary (hidden when gate warning is shown - it's redundant) */}
         {!report.gate?.triggered && (
           <div className="mx-5 sm:mx-6 mb-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
             <p className="text-sm text-slate-700">{report.summary}</p>
@@ -270,17 +285,13 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
             <p className="text-xs text-slate-600">{visibilityMessage}</p>
             {visibilityRecommendation && <Recommendation>{visibilityRecommendation}</Recommendation>}
 
-            {/* Details for all JS-rendered sites */}
+            {/* Details for JS-rendered sites */}
             {isJsRendered && jsVisibilityGap && (
               <>
                 <SectionLabel>Details</SectionLabel>
                 <div className="space-y-0.5">
                   {jsVisibilityGap.detectedFramework && (
                     <Detail label="Framework detected" value={jsVisibilityGap.detectedFramework} />
-                  )}
-                  <Detail label="Static HTML words" value={jsVisibilityGap.staticWordCount.toLocaleString()} />
-                  {jsVisibilityGap.renderedWordCount != null && (
-                    <Detail label="Rendered words (with JS)" value={jsVisibilityGap.renderedWordCount.toLocaleString()} />
                   )}
                   {missingPercent != null && (
                     <Detail label="Content gap" value={`${missingPercent}%`} />
@@ -325,7 +336,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
                         {visiblePercent}%
                       </span>
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Read HTML directly — no JavaScript execution</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Read HTML directly - no JavaScript execution</p>
                   </div>
 
                   {/* Deep crawlers bar */}
@@ -344,7 +355,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
                         <div className="h-full bg-emerald-500 rounded-md" style={{ width: "100%" }} />
                         <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white">100%</span>
                       </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Run JavaScript in a headless browser — slower, more expensive</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Run JavaScript in a headless browser - slower, more expensive</p>
                     </div>
                   )}
                 </div>
@@ -428,19 +439,21 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 6. WAF / Bot Blocking */}
-          <CollapsibleMetric status={wafStatus} name="Firewall" rawValue={report.wafAnalysis?.status === 'Fail' ? 'Blocking detected' : 'No blocks'}>
+          <CollapsibleMetric status={wafStatus} name="Firewall" rawValue={isWafGate ? 'Blocking detected' : report.wafAnalysis?.status === 'Fail' ? 'Blocking detected' : 'No blocks'}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
-              {report.wafAnalysis
-                ? (report.wafAnalysis.status === 'Pass'
-                  ? 'No WAF or bot blocking detected — AI crawlers can reach your content.'
-                  : report.wafAnalysis.message)
-                : 'No WAF or bot blocking detected.'}
+              {isWafGate
+                ? (report.gate?.reason || 'Firewall or challenge page is blocking AI crawlers.')
+                : report.wafAnalysis
+                  ? (report.wafAnalysis.status === 'Pass'
+                    ? 'No WAF or bot blocking detected - AI crawlers can reach your content.'
+                    : report.wafAnalysis.message)
+                  : 'No WAF or bot blocking detected.'}
             </p>
             {report.wafAnalysis?.blockedUserAgents && report.wafAnalysis.blockedUserAgents.length > 0 && (
               <p className="text-xs text-red-700 mt-1"><strong>Blocked bots:</strong> {report.wafAnalysis.blockedUserAgents.join(', ')}</p>
             )}
-            {report.wafAnalysis?.status === 'Fail' && (
+            {(report.wafAnalysis?.status === 'Fail' || isWafGate) && (
               <Recommendation>Configure your WAF to whitelist AI crawler user agents (GPTBot, ClaudeBot, PerplexityBot, Google-Extended).</Recommendation>
             )}
             <SectionLabel>How to improve</SectionLabel>
@@ -457,7 +470,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {ttfb && ttfb > 0
-                ? `${ttfb}ms — ${ttfb < 500 ? 'Fast response. AI crawlers will index quickly.' : ttfb < 1000 ? 'Acceptable speed. Some AI crawlers may timeout on slower connections.' : ttfb < 1500 ? 'Slow response. AI crawlers with tight timeouts may fail to fetch your page.' : 'Very slow. Most AI crawlers will likely timeout before receiving your content.'}`
+                ? `${ttfb}ms - ${ttfb < 500 ? 'Fast response. AI crawlers will index quickly.' : ttfb < 1000 ? 'Acceptable speed. Some AI crawlers may timeout on slower connections.' : ttfb < 1500 ? 'Slow response. AI crawlers with tight timeouts may fail to fetch your page.' : 'Very slow. Most AI crawlers will likely timeout before receiving your content.'}`
                 : 'Could not measure TTFB for this page.'}
             </p>
             {ttfb && ttfb > 0 && (
@@ -483,13 +496,13 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
                 <p className="text-xs text-slate-600 mb-2">Your page contains meta directives that restrict AI usage:</p>
                 <div className="space-y-1">
                   {report.aiDirectives!.noai && (
-                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noai</code> — AI systems are asked not to use this content</p>
+                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noai</code> - AI systems are asked not to use this content</p>
                   )}
                   {report.aiDirectives!.noimageai && (
-                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noimageai</code> — AI image training restricted</p>
+                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noimageai</code> - AI image training restricted</p>
                   )}
                   {report.aiDirectives!.noindex && (
-                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noindex</code> — Page requests no search indexing</p>
+                    <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">⚠️ <code>noindex</code> - Page requests no search indexing</p>
                   )}
                 </div>
               </>
@@ -499,7 +512,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
             <SectionLabel>How to improve</SectionLabel>
             <ul className="list-disc list-inside space-y-1">
               <Tip>Remove noai/noimageai tags if you want AI systems to cite your content</Tip>
-              <Tip>Use robots meta tags strategically — block only what you need to protect</Tip>
+              <Tip>Use robots meta tags strategically - block only what you need to protect</Tip>
             </ul>
             <LearnMore metricKey="crawl-ai-meta-directives" />
           </CollapsibleMetric>
@@ -509,7 +522,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.htmlSizeAnalysis
-                ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) — ${report.htmlSizeAnalysis.status === 'Pass' ? 'Lightweight and efficient for AI crawlers.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Moderately large. Some AI crawlers may truncate the response.' : 'Very large payload. AI crawlers are likely to truncate or skip this page.'}`
+                ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) - ${report.htmlSizeAnalysis.status === 'Pass' ? 'Lightweight and efficient for AI crawlers.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Moderately large. Some AI crawlers may truncate the response.' : 'Very large payload. AI crawlers are likely to truncate or skip this page.'}`
                 : 'HTML size data not available.'}
             </p>
             {report.htmlSizeAnalysis && (
@@ -535,7 +548,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {report.paywallDetection?.detected
-                ? 'Paywall detected — AI crawlers may not be able to access your full content.'
+                ? 'Paywall detected - AI crawlers may not be able to access your full content.'
                 : 'No paywall detected. AI crawlers can access your full content.'}
             </p>
             {report.paywallDetection?.signals && report.paywallDetection.signals.length > 0 && (
@@ -558,7 +571,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {linkScore >= 2
-                ? 'Good internal linking — helps AI crawlers discover and understand related content on your site.'
+                ? 'Good internal linking - helps AI crawlers discover and understand related content on your site.'
                 : 'Few or no internal links. AI crawlers benefit from internal links to understand your site structure.'}
             </p>
             <SectionLabel>How to improve</SectionLabel>

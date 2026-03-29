@@ -145,7 +145,7 @@ export function generateContentItems(
       category: "content",
       metric: "Facts & Details",
       problem: problemParts.join(". "),
-      fix: "Replace vague claims with named sources and data. For example, instead of saying 'many companies use…' — name specific companies and link to sources. Add concrete numbers, dates, and statistics.",
+      fix: "Replace vague claims with named sources and data. For example, instead of saying 'many companies use…' - name specific companies and link to sources. Add concrete numbers, dates, and statistics.",
     });
   }
 
@@ -207,7 +207,7 @@ export function generateContentItems(
     if (h1Entry) {
       const otherHeadings = headingDetails!.filter(h => h.level > 1).map(h => h.text);
       // Just reference the H1 and list headings for context
-      topicProblem = `Your page title is "${h1Entry.text}" — topic coherence score is ${cohesionScore.toFixed(1)}/10.${otherHeadings.length > 0 ? ` Sections: ${otherHeadings.slice(0, 5).map(t => `"${t}"`).join(", ")}${otherHeadings.length > 5 ? ` (+${otherHeadings.length - 5} more)` : ""}.` : ""}`;
+      topicProblem = `Your page title is "${h1Entry.text}" - topic coherence score is ${cohesionScore.toFixed(1)}/10.${otherHeadings.length > 0 ? ` Sections: ${otherHeadings.slice(0, 5).map(t => `"${t}"`).join(", ")}${otherHeadings.length > 5 ? ` (+${otherHeadings.length - 5} more)` : ""}.` : ""}`;
     } else {
       topicProblem = `Topic coherence score is ${cohesionScore.toFixed(1)}/10.`;
     }
@@ -384,8 +384,9 @@ export function generateCrawlabilityItems(
   if (!crawl) return items;
   const det = report?.deterministicData;
 
-  // WAF/Firewall
-  if (crawl.gate?.triggered || crawl.wafAnalysis?.status === "Fail") {
+  // WAF/Firewall (exclude paywall - that has its own checklist item)
+  const isWafGate = crawl.gate?.triggered && crawl.gate.reason && /waf|block|firewall/i.test(crawl.gate.reason);
+  if (isWafGate || crawl.wafAnalysis?.status === "Fail") {
     const blocked = crawl.wafAnalysis?.blockedUserAgents ?? [];
     items.push({
       severity: "critical",
@@ -421,7 +422,7 @@ export function generateCrawlabilityItems(
     });
   }
 
-  // Loading Speed (TTFB) — Tier 2
+  // Loading Speed (TTFB) - Tier 2
   if (crawl.ttfbMs != null && crawl.ttfbMs > 500) {
     const sev = crawl.ttfbMs > 2000 ? "high" : crawl.ttfbMs > 1000 ? "medium" : "low";
     items.push({
@@ -433,7 +434,7 @@ export function generateCrawlabilityItems(
     });
   }
 
-  // Sitemap — Tier 3
+  // Sitemap - Tier 3
   if (crawl.sitemapAnalysis && !crawl.sitemapAnalysis.isAccessibleAndValid) {
     items.push({
       severity: "low",
@@ -447,15 +448,22 @@ export function generateCrawlabilityItems(
   // AI Content Visibility (JS gap)
   const jsGap = det?.jsVisibilityGap;
   if (jsGap && jsGap.missingPercent != null && jsGap.missingPercent >= 10) {
-    const sev = jsGap.missingPercent >= 50 ? "critical" : jsGap.missingPercent >= 30 ? "high" : "medium";
-    const framework = jsGap.detectedFramework || det?.detectedFramework;
-    items.push({
-      severity: sev,
-      category: "crawlability",
-      metric: "AI Content Visibility",
-      problem: `${Math.round(jsGap.missingPercent)}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ""}.`,
-      fix: "Implement server-side rendering (SSR) or static generation so content is available without JavaScript.",
-    });
+    // Skip fix item for listing pages with small gaps - expected behavior
+    const listingTypes = new Set(['CollectionPage', 'CategoryPage', 'SearchResultsPage', 'HomePage', 'LandingPage']);
+    const jsGapPageType = jsGap.pageType || det?.enhanced_schema_analysis?.likelyPageType;
+    const isListingWithSmallGap = jsGapPageType && listingTypes.has(jsGapPageType) && jsGap.missingPercent < 10;
+
+    if (!isListingWithSmallGap) {
+      const sev = jsGap.missingPercent >= 50 ? "critical" : jsGap.missingPercent >= 30 ? "high" : "medium";
+      const framework = jsGap.detectedFramework || det?.detectedFramework;
+      items.push({
+        severity: sev,
+        category: "crawlability",
+        metric: "AI Content Visibility",
+        problem: `${Math.round(jsGap.missingPercent)}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ""}.`,
+        fix: "Implement server-side rendering (SSR) or static generation so content is available without JavaScript.",
+      });
+    }
   }
 
   // Page Size
@@ -494,12 +502,12 @@ export function generateCrawlabilityItems(
       severity: "critical",
       category: "crawlability",
       metric: "Paywall",
-      problem: "Paywall detected — AI crawlers cannot access gated content.",
+      problem: "Paywall detected - AI crawlers cannot access gated content.",
       fix: "Provide a meaningful content preview or use structured data to indicate paywalled content.",
     });
   }
 
-  // Internal Links — always low at most (only 2% of crawlability score)
+  // Internal Links - always low at most (only 2% of crawlability score)
   if (crawl.internalLinkScore != null && crawl.internalLinkScore < 2) {
     const intLinks = det?.structural_analysis?.link_analysis?.internal_links ?? 0;
     items.push({
@@ -511,7 +519,7 @@ export function generateCrawlabilityItems(
     });
   }
 
-  // Image Descriptions — always low at most (only 3% of crawlability score)
+  // Image Descriptions - always low at most (only 3% of crawlability score)
   if (crawl.altTextScore != null && crawl.altTextScore < 8) {
     const sev: "low" | null = crawl.altTextScore < 7 ? "low" : null;
     if (sev) {
@@ -548,7 +556,7 @@ export function generateCrawlabilityItems(
 
 function generateMarkdown(items: ChecklistItem[], domain: string): string {
   const grouped = groupBySeverity(items);
-  const lines: string[] = [`## Fix Checklist — ${domain}`, ""];
+  const lines: string[] = [`## Fix Checklist - ${domain}`, ""];
 
   for (const sev of ["critical", "high", "medium", "low"] as const) {
     const group = grouped[sev];
@@ -672,7 +680,7 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
                       <Square className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-slate-400" />
                       <p className="text-sm text-slate-700">
                         <span className="font-semibold text-slate-900">{item.metric}</span>
-                        {" — "}{item.problem}
+                        {" - "}{item.problem}
                         {" → "}{item.fix}
                       </p>
                     </div>

@@ -20,7 +20,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Structure': {
     title: 'Content Structure',
     description: 'How well-organized your content is for AI to parse and navigate',
-    details: 'Structure measures how well your page is organized using HTML semantic elements — headings, lists, tables, and structured data markup. AI crawlers rely on proper heading hierarchy (H1→H2→H3) to understand your content\'s outline, and they extract tables and lists as structured data. Good structure makes your content easier for AI to parse, index, and cite specific sections. To improve, ensure a clean heading hierarchy without skips, add structured data (JSON-LD), use tables for comparative data, and include lists for step-by-step content.',
+    details: 'Structure measures how well your page is organized using HTML semantic elements - headings, lists, tables, and structured data markup. AI crawlers rely on proper heading hierarchy (H1→H2→H3) to understand your content\'s outline, and they extract tables and lists as structured data. Good structure makes your content easier for AI to parse, index, and cite specific sections. To improve, ensure a clean heading hierarchy without skips, add structured data (JSON-LD), use tables for comparative data, and include lists for step-by-step content.',
   },
   'Freshness': {
     title: 'Content Freshness',
@@ -30,8 +30,8 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   },
   'Originality': {
     title: 'Content Originality',
-    description: 'How original your content is — vocabulary variety and sentence-level uniqueness',
-    details: 'Originality combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to detect adjacent sentences that convey the same information. Vocabulary diversity measures your type-token ratio — the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary. AI systems use these signals to distinguish original, high-quality content from thin, repetitive, or AI-generated filler.',
+    description: 'How original your content is - vocabulary variety and sentence-level uniqueness',
+    details: 'Originality combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to detect adjacent sentences that convey the same information. Vocabulary diversity measures your type-token ratio - the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary. AI systems use these signals to distinguish original, high-quality content from thin, repetitive, or AI-generated filler.',
   },
 
   // === Sub-metric help ===
@@ -42,8 +42,8 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   },
   'Filler Words': {
     title: 'Filler Words',
-    description: 'Percentage of filler words (stopwords, adjectives, adverbs) — lower is better',
-    details: 'This metric measures the percentage of your content made up of filler words — excessive stopwords, vague adjectives, and unnecessary adverbs that dilute your key messages. A lower percentage means leaner, more focused content that AI can extract meaningful information from more efficiently. High bloat makes it harder for AI to identify your key claims. To improve, cut unnecessary qualifiers ("very," "really," "extremely"), replace vague descriptions with specific data, and trim sentences to their essential meaning.',
+    description: 'Percentage of filler words (stopwords, adjectives, adverbs) - lower is better',
+    details: 'This metric measures the percentage of your content made up of filler words - excessive stopwords, vague adjectives, and unnecessary adverbs that dilute your key messages. A lower percentage means leaner, more focused content that AI can extract meaningful information from more efficiently. High bloat makes it harder for AI to identify your key claims. To improve, cut unnecessary qualifiers ("very," "really," "extremely"), replace vague descriptions with specific data, and trim sentences to their essential meaning.',
   },
   'Links to Sources': {
     title: 'Links to Sources',
@@ -59,7 +59,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Heading Structure': {
     title: 'Heading Structure',
     description: 'Proper H1→H2→H3 hierarchy without skips or duplicates',
-    details: 'This metric checks whether your HTML heading structure follows a clean hierarchy — a single H1, followed by H2 sections, with H3 subsections nested properly. AI crawlers use heading hierarchy to understand your content\'s outline and determine what each section covers. Skipping levels (H1→H3) or having duplicate headings confuses AI parsers. To improve, ensure exactly one H1 tag (your page title), use H2 for main sections, H3 for subsections, and never skip heading levels.',
+    details: 'This metric checks whether your HTML heading structure follows a clean hierarchy - a single H1, followed by H2 sections, with H3 subsections nested properly. AI crawlers use heading hierarchy to understand your content\'s outline and determine what each section covers. Skipping levels (H1→H3) or having duplicate headings confuses AI parsers. To improve, ensure exactly one H1 tag (your page title), use H2 for main sections, H3 for subsections, and never skip heading levels.',
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
   'Tables and Lists': {
@@ -71,11 +71,48 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Schema Markup': {
     title: 'Schema Markup',
     description: 'Whether valid structured data markup exists on the page',
-    details: 'This metric checks whether your page includes JSON-LD structured data — machine-readable markup that explicitly tells AI what your content is about, who wrote it, when it was published, and what type of content it is (Article, Product, FAQ, etc.). Structured data gives AI systems high-confidence metadata they can use without guessing. To improve, add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google\'s Structured Data Testing Tool to validate your markup.',
+    details: 'This metric checks whether your page includes JSON-LD structured data - machine-readable markup that explicitly tells AI what your content is about, who wrote it, when it was published, and what type of content it is (Article, Product, FAQ, etc.). Structured data gives AI systems high-confidence metadata they can use without guessing. To improve, add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google\'s Structured Data Testing Tool to validate your markup.',
     helpSlug: 'how-ai-crawlers-read-your-website',
+  },
+
+  'Content Visibility': {
+    title: 'Content Visibility: AI-Visible vs Filtered Words',
+    description: 'Understand how much of your page content AI search engines actually index',
+    details: `When AI search engines like ChatGPT, Perplexity, or Google AI crawl your page, they don't index everything they see. They use content extraction algorithms to separate your main content from the surrounding "page chrome" - navigation menus, headers, footers, sidebars, cookie banners, and other boilerplate elements.
+
+<h3>What the three numbers mean</h3>
+
+<table>
+<thead><tr><th>Metric</th><th>What it measures</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><strong>Total words on page</strong></td><td>Every word visible on your page - main content, nav, footer, sidebar, everything</td><td>1,444 words</td></tr>
+<tr><td><strong>AI-visible</strong></td><td>The main body content that AI search engines extract and index - this is what they actually read and may cite</td><td>628 words</td></tr>
+<tr><td><strong>Filtered out</strong></td><td>Navigation, footer, sidebar, and other boilerplate text that gets stripped away during extraction</td><td>816 words</td></tr>
+</tbody>
+</table>
+
+<h3>Why this matters</h3>
+
+<ul>
+<li><strong>Low AI-visible ratio</strong> means most of your page is boilerplate - AI has very little content to work with and cite</li>
+<li><strong>High AI-visible ratio</strong> means your page is content-rich - AI has plenty of material to index and reference</li>
+<li>A typical blog post has 60-80% AI-visible content. Landing pages and homepages are often 20-40%</li>
+</ul>
+
+<h3>How to improve</h3>
+
+<ul>
+<li>Add more substantive content to your main body area</li>
+<li>Keep navigation and footer lean - don't stuff them with keywords</li>
+<li>Use proper HTML semantic elements (<code>&lt;main&gt;</code>, <code>&lt;article&gt;</code>, <code>&lt;nav&gt;</code>, <code>&lt;footer&gt;</code>) so extractors can clearly identify your main content</li>
+<li>Avoid repeating the same links or text across multiple page sections</li>
+</ul>
+
+<div class="tip">
+<h3>💡 Tip</h3>
+<p>The AI-visible word count is a close approximation of what tools like Readability, Trafilatura, and other content extractors pull from your page - the same libraries used by AI search engines to process web content.</p>
+</div>`,
   },
 
 
 };
-
-

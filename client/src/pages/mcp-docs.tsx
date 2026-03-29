@@ -124,7 +124,7 @@ export default function McpDocs() {
 
   useEffect(() => {
     setPageSEO({
-      title: "MCP Server Installation Guide — GenReady",
+      title: "MCP Server Installation Guide - GenReady",
       description: "Connect AI agents directly to GenReady. Analyze websites from Claude Desktop, Cursor, Windsurf, and any MCP-compatible tool.",
       path: "/docs/mcp",
     });
@@ -241,7 +241,7 @@ export default function McpDocs() {
             <Section id="what-is-mcp" title="What is MCP?" icon={Cpu}>
               <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
                 <p className="text-slate-600">
-                  The <strong>Model Context Protocol (MCP)</strong> is an open standard that lets AI assistants connect to external tools and data sources. Think of it as a USB port for AI — plug in GenReady, and your AI agent can analyze websites directly.
+                  The <strong>Model Context Protocol (MCP)</strong> is an open standard that lets AI assistants connect to external tools and data sources. Think of it as a USB port for AI - plug in GenReady, and your AI agent can analyze websites directly.
                 </p>
                 <p className="text-slate-600">
                   Instead of copying URLs and pasting results, just ask your AI assistant to analyze a website. GenReady handles the rest.
@@ -278,7 +278,7 @@ export default function McpDocs() {
                           <p className="text-sm text-slate-600">
                             Create an API key at{" "}
                             <Link href="/api-keys" className="text-blue-600 hover:underline">genready.ai/api-keys</Link>.
-                            Copy it — you'll need it in step 3.
+                            Copy it - you'll need it in step 3.
                           </p>
                         </Step>
 
@@ -399,10 +399,10 @@ export default function McpDocs() {
                     <TabsContent value="sse">
                       <div className="space-y-4">
                         <p className="text-sm text-slate-600">
-                          For MCP clients that support remote connections — no local installation needed. Connect directly to GenReady's hosted endpoint.
+                          For MCP clients that support remote connections - no local installation needed. Connect directly to GenReady's hosted endpoint.
                         </p>
                         <div>
-                          <p className="text-sm text-slate-600 font-medium mb-2">Option 1 — API key as query parameter (simplest):</p>
+                          <p className="text-sm text-slate-600 font-medium mb-2">Option 1 - API key as query parameter (simplest):</p>
                           <CodeBlock language="json" code={`{
   "mcpServers": {
     "genready": {
@@ -412,7 +412,7 @@ export default function McpDocs() {
 }`} />
                         </div>
                         <div>
-                          <p className="text-sm text-slate-600 font-medium mb-2">Option 2 — API key as Authorization header:</p>
+                          <p className="text-sm text-slate-600 font-medium mb-2">Option 2 - API key as Authorization header:</p>
                           <CodeBlock language="json" code={`{
   "mcpServers": {
     "genready": {
@@ -482,7 +482,7 @@ export default function McpDocs() {
             <Section id="sample-report" title="What You'll See" icon={Terminal}>
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                 <div className="bg-slate-50 px-5 py-3 border-b border-slate-200">
-                  <p className="text-sm text-slate-500">This is a real report from the MCP server — what your AI assistant receives:</p>
+                  <p className="text-sm text-slate-500">This is a real report from the MCP server - what your AI assistant receives:</p>
                 </div>
                 <div className="p-5">
                   <CodeBlock code={`## AI Readiness Report: example.com
@@ -529,15 +529,15 @@ export default function McpDocs() {
                 {[
                   {
                     prompt: "Is my website ready for AI search engines? Check https://mysite.com",
-                    response: "I'll run a full AI readiness analysis on your site. The analysis checks both content quality and technical crawlability...\n\n**Overall Score: 72/100** — Your site has good technical foundations but could improve content structure for better AI citation."
+                    response: "I'll run a full AI readiness analysis on your site. The analysis checks both content quality and technical crawlability...\n\n**Overall Score: 72/100** - Your site has good technical foundations but could improve content structure for better AI citation."
                   },
                   {
-                    prompt: "Just run a crawlability check on https://mysite.com — I only need the technical stuff",
-                    response: "Running a crawlability-only check (faster than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and loading speed all look good. One issue: your XML sitemap lastmod dates are stale — AI crawlers use these to decide which pages to re-index."
+                    prompt: "Just run a crawlability check on https://mysite.com - I only need the technical stuff",
+                    response: "Running a crawlability-only check (faster than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and loading speed all look good. One issue: your XML sitemap lastmod dates are stale - AI crawlers use these to decide which pages to re-index."
                   },
                   {
                     prompt: "Check the status of my analysis and then get the full report",
-                    response: "Let me check... The analysis is complete (100%). Retrieving the full report now.\n\n**AI Readiness Report — mysite.com**\nOverall: 72 | Content: 65 | Crawlability: 88\n\nTop recommendations:\n1. Add outbound links to authoritative sources — 0 external citations found\n2. Add JSON-LD schema markup (Article, WebPage) for structured data\n3. Clean up heading hierarchy — multiple H1 tags detected on /blog posts"
+                    response: "Let me check... The analysis is complete (100%). Retrieving the full report now.\n\n**AI Readiness Report - mysite.com**\nOverall: 72 | Content: 65 | Crawlability: 88\n\nTop recommendations:\n1. Add outbound links to authoritative sources - 0 external citations found\n2. Add JSON-LD schema markup (Article, WebPage) for structured data\n3. Clean up heading hierarchy - multiple H1 tags detected on /blog posts"
                   },
                 ].map((conv, i) => (
                   <div key={i} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -570,7 +570,7 @@ export default function McpDocs() {
                   },
                   {
                     issue: '"Invalid API key" or "Unauthorized"',
-                    fix: <>Verify your API key is active at <Link href="/api-keys" className="text-blue-600 hover:underline">genready.ai/api-keys</Link>. Keys may have been revoked or expired. Generate a new key if needed — remember, keys are only shown once at creation.</>
+                    fix: <>Verify your API key is active at <Link href="/api-keys" className="text-blue-600 hover:underline">genready.ai/api-keys</Link>. Keys may have been revoked or expired. Generate a new key if needed - remember, keys are only shown once at creation.</>
                   },
                   {
                     issue: "Tools not showing in Claude Desktop",
@@ -578,7 +578,7 @@ export default function McpDocs() {
                   },
                   {
                     issue: "Remote SSE connection times out or hangs",
-                    fix: <>Verify your MCP client supports remote SSE connections — Claude Desktop and Cursor currently require the local <InlineCode>npx</InlineCode> setup instead. If your client does support SSE, try the <InlineCode>?apiKey=</InlineCode> query parameter format instead of the Authorization header. Maximum 5 concurrent SSE connections per API key.</>
+                    fix: <>Verify your MCP client supports remote SSE connections - Claude Desktop and Cursor currently require the local <InlineCode>npx</InlineCode> setup instead. If your client does support SSE, try the <InlineCode>?apiKey=</InlineCode> query parameter format instead of the Authorization header. Maximum 5 concurrent SSE connections per API key.</>
                   },
                   {
                     issue: "Analysis takes too long",
