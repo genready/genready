@@ -12,6 +12,8 @@ declare namespace Express {
     avatar: string | null;
     role: string;
     plan: string;
+    monthlyScanLimit: number | null;
+    lastShareRewardAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
   }
