@@ -81,7 +81,6 @@ function AdminContent() {
   const [isEditingArticle, setIsEditingArticle] = useState(false);
   const [isCreatingArticle, setIsCreatingArticle] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
   const [articleSearchQuery, setArticleSearchQuery] = useState("");
 
   const [articleFormData, setArticleFormData] = useState({
@@ -125,11 +124,10 @@ function AdminContent() {
 
   // Fetch articles for CMS
   const { data: articlesData, isLoading: articlesLoading } = useQuery<ArticlesResponse>({
-    queryKey: ['/api/cms/articles', categoryFilter, statusFilter],
+    queryKey: ['/api/cms/articles', categoryFilter],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (categoryFilter !== "all") params.append("category", categoryFilter);
-      if (statusFilter !== "all") params.append("status", statusFilter);
       const response = await fetch(`/api/cms/articles?${params.toString()}`, {
         credentials: 'include'
       });
@@ -644,7 +642,7 @@ function AdminContent() {
         
 
         <Tabs defaultValue={isAdmin ? "ai-settings" : "content-management"} className="space-y-6">
-          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-3' : 'grid-cols-1'}`}>
+          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-4' : 'grid-cols-1'}`}>
             {isAdmin && (
               <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
                 <Bot className="w-4 h-4" />
@@ -661,6 +659,12 @@ function AdminContent() {
               <BookOpen className="w-4 h-4" />
               <span>Articles</span>
             </TabsTrigger>
+            {isAdmin && (
+              <TabsTrigger value="users-credits" className="flex items-center space-x-2">
+                <User className="w-4 h-4" />
+                <span>Users & Credits</span>
+              </TabsTrigger>
+            )}
           </TabsList>
 
           {/* AI Settings Tab */}
@@ -1243,133 +1247,465 @@ function AdminContent() {
                       <SelectItem value="help">Help</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger className="w-[150px]">
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="published">Published</SelectItem>
-                    </SelectContent>
-                  </Select>
                 </div>
 
-                {articlesLoading ? (
-                  <div className="text-center py-12 text-slate-600">
-                    Loading articles...
-                  </div>
-                ) : filteredArticles.length === 0 ? (
-                  <Card>
-                    <CardContent className="text-center py-12">
-                      <FileText className="w-12 h-12 text-slate-400 mx-auto mb-4" />
-                      <h3 className="text-lg font-medium text-slate-900 mb-2">
-                        No articles found
-                      </h3>
-                      <p className="text-slate-600 mb-4">
-                        {articleSearchQuery ? "Try a different search term" : "Get started by creating your first article"}
-                      </p>
-                      {!articleSearchQuery && (
-                        <Button onClick={() => { resetArticleForm(); setIsCreatingArticle(true); }}>
-                          <Plus className="w-4 h-4 mr-2" />
-                          Create Article
-                        </Button>
+                <Tabs defaultValue="published" className="space-y-4">
+                  <TabsList className="grid w-full max-w-xs grid-cols-2">
+                    <TabsTrigger value="published" className="flex items-center gap-1.5">
+                      <Globe className="w-3.5 h-3.5" />
+                      Published
+                      {!articlesLoading && (
+                        <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
+                          {filteredArticles.filter(a => a.status === 'published').length}
+                        </Badge>
                       )}
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <div className="grid gap-4">
-                    {filteredArticles.map((article) => (
-                      <Card key={article.id} className="hover:shadow-md transition-shadow">
-                        <CardContent className="p-4">
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1">
-                                {article.category === 'blog' ? (
-                                  <BookOpen className="w-4 h-4 text-blue-500" />
-                                ) : (
-                                  <HelpCircle className="w-4 h-4 text-green-500" />
-                                )}
-                                <Badge variant={article.status === 'published' ? 'default' : 'secondary'}>
-                                  {article.status}
-                                </Badge>
-                                <Badge variant="outline" className="capitalize">
-                                  {article.category}
-                                </Badge>
-                              </div>
-                              <h3 className="font-semibold text-slate-900 truncate">
-                                {article.title}
-                              </h3>
-                              <p className="text-sm text-slate-500 mt-1">
-                                /{article.category}/{article.slug}
-                              </p>
-                              {article.excerpt && (
-                                <p className="text-sm text-slate-600 mt-2 line-clamp-2">
-                                  {article.excerpt}
-                                </p>
-                              )}
-                              <p className="text-xs text-slate-400 mt-2">
-                                Updated {new Date(article.updatedAt).toLocaleDateString()}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {article.status === 'published' && (
-                                <a
-                                  href={getArticleUrl(article)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  <Button variant="ghost" size="sm">
-                                    <Eye className="w-4 h-4" />
-                                  </Button>
-                                </a>
-                              )}
-                              <Button 
-                                variant="ghost" 
-                                size="sm"
-                                onClick={() => handleEditArticle(article)}
-                              >
-                                <Edit className="w-4 h-4" />
-                              </Button>
-                              <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                  <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700">
-                                    <Trash2 className="w-4 h-4" />
-                                  </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent>
-                                  <AlertDialogHeader>
-                                    <AlertDialogTitle>Delete Article</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                      Are you sure you want to delete "{article.title}"? This action cannot be undone.
-                                    </AlertDialogDescription>
-                                  </AlertDialogHeader>
-                                  <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction 
-                                      onClick={() => deleteArticleMutation.mutate(article.id)}
-                                      className="bg-red-600 hover:bg-red-700"
-                                    >
-                                      Delete
-                                    </AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
-                            </div>
+                    </TabsTrigger>
+                    <TabsTrigger value="drafts" className="flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5" />
+                      Drafts
+                      {!articlesLoading && (
+                        <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
+                          {filteredArticles.filter(a => a.status === 'draft').length}
+                        </Badge>
+                      )}
+                    </TabsTrigger>
+                  </TabsList>
+
+                  {(['published', 'drafts'] as const).map((tab) => {
+                    const statusValue = tab === 'drafts' ? 'draft' : 'published';
+                    const tabArticles = filteredArticles.filter(a => a.status === statusValue);
+
+                    return (
+                      <TabsContent key={tab} value={tab} className="mt-4">
+                        {articlesLoading ? (
+                          <div className="text-center py-12 text-slate-600">
+                            Loading articles...
                           </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                )}
+                        ) : tabArticles.length === 0 ? (
+                          <Card>
+                            <CardContent className="text-center py-12">
+                              <FileText className="w-12 h-12 text-slate-400 mx-auto mb-4" />
+                              <h3 className="text-lg font-medium text-slate-900 mb-2">
+                                No {tab === 'drafts' ? 'draft' : 'published'} articles
+                              </h3>
+                              <p className="text-slate-600 mb-4">
+                                {articleSearchQuery
+                                  ? "Try a different search term"
+                                  : tab === 'drafts'
+                                    ? "Articles saved as drafts will appear here"
+                                    : "Publish an article to see it here"}
+                              </p>
+                              {!articleSearchQuery && (
+                                <Button onClick={() => { resetArticleForm(); setIsCreatingArticle(true); }}>
+                                  <Plus className="w-4 h-4 mr-2" />
+                                  Create Article
+                                </Button>
+                              )}
+                            </CardContent>
+                          </Card>
+                        ) : (
+                          <div className="grid gap-4">
+                            {tabArticles.map((article) => (
+                              <Card key={article.id} className="hover:shadow-md transition-shadow">
+                                <CardContent className="p-4">
+                                  <div className="flex items-start justify-between gap-4">
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2 mb-1">
+                                        {article.category === 'blog' ? (
+                                          <BookOpen className="w-4 h-4 text-blue-500" />
+                                        ) : (
+                                          <HelpCircle className="w-4 h-4 text-green-500" />
+                                        )}
+                                        <Badge variant="outline" className="capitalize">
+                                          {article.category}
+                                        </Badge>
+                                      </div>
+                                      <h3 className="font-semibold text-slate-900 truncate">
+                                        {article.title}
+                                      </h3>
+                                      <p className="text-sm text-slate-500 mt-1">
+                                        /{article.category}/{article.slug}
+                                      </p>
+                                      {article.excerpt && (
+                                        <p className="text-sm text-slate-600 mt-2 line-clamp-2">
+                                          {article.excerpt}
+                                        </p>
+                                      )}
+                                      <p className="text-xs text-slate-400 mt-2">
+                                        Updated {new Date(article.updatedAt).toLocaleDateString()}
+                                      </p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      {article.status === 'published' && (
+                                        <a
+                                          href={getArticleUrl(article)}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
+                                          <Button variant="ghost" size="sm">
+                                            <Eye className="w-4 h-4" />
+                                          </Button>
+                                        </a>
+                                      )}
+                                      <Button 
+                                        variant="ghost" 
+                                        size="sm"
+                                        onClick={() => handleEditArticle(article)}
+                                      >
+                                        <Edit className="w-4 h-4" />
+                                      </Button>
+                                      <AlertDialog>
+                                        <AlertDialogTrigger asChild>
+                                          <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700">
+                                            <Trash2 className="w-4 h-4" />
+                                          </Button>
+                                        </AlertDialogTrigger>
+                                        <AlertDialogContent>
+                                          <AlertDialogHeader>
+                                            <AlertDialogTitle>Delete Article</AlertDialogTitle>
+                                            <AlertDialogDescription>
+                                              Are you sure you want to delete "{article.title}"? This action cannot be undone.
+                                            </AlertDialogDescription>
+                                          </AlertDialogHeader>
+                                          <AlertDialogFooter>
+                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                            <AlertDialogAction 
+                                              onClick={() => deleteArticleMutation.mutate(article.id)}
+                                              className="bg-red-600 hover:bg-red-700"
+                                            >
+                                              Delete
+                                            </AlertDialogAction>
+                                          </AlertDialogFooter>
+                                        </AlertDialogContent>
+                                      </AlertDialog>
+                                    </div>
+                                  </div>
+                                </CardContent>
+                              </Card>
+                            ))}
+                          </div>
+                        )}
+                      </TabsContent>
+                    );
+                  })}
+                </Tabs>
               </div>
             )}
           </TabsContent>
+
+          {/* Users & Credits Tab */}
+          {isAdmin && (
+            <TabsContent value="users-credits" className="space-y-6">
+              <UsersCreditsTab />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 
       <Footer />
     </div>
+  );
+}
+
+// ── Users & Credits Tab Component ─────────────────────────────────────────────
+
+function UsersCreditsTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [searchEmail, setSearchEmail] = useState("");
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Grant dialog state
+  const [grantDialog, setGrantDialog] = useState<{ open: boolean; userId: string; email: string }>({ open: false, userId: "", email: "" });
+  const [grantAmount, setGrantAmount] = useState("");
+  const [grantNote, setGrantNote] = useState("");
+  const [grantExpires, setGrantExpires] = useState("");
+
+  // Set limit dialog state
+  const [limitDialog, setLimitDialog] = useState<{ open: boolean; userId: string; email: string; currentLimit: number | null }>({ open: false, userId: "", email: "", currentLimit: null });
+  const [newLimit, setNewLimit] = useState("");
+
+  // History dialog state
+  const [historyDialog, setHistoryDialog] = useState<{ open: boolean; userId: string; email: string }>({ open: false, userId: "", email: "" });
+
+  // Fetch credit history when dialog is open
+  const { data: creditHistory, isLoading: historyLoading } = useQuery<{ credits: any[]; bonusBalance: number; monthlyScanLimit: number }>({
+    queryKey: ["/api/admin/users", historyDialog.userId, "scan-credits"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/admin/users/${historyDialog.userId}/scan-credits`);
+      return res.json();
+    },
+    enabled: historyDialog.open && !!historyDialog.userId,
+  });
+
+  const searchUsers = async () => {
+    if (!searchEmail.trim()) return;
+    setSearching(true);
+    try {
+      const res = await apiRequest("GET", `/api/admin/users/search?q=${encodeURIComponent(searchEmail.trim())}`);
+      const data = await res.json();
+      setSearchResults(data.users || []);
+    } catch {
+      toast({ variant: "destructive", description: "Failed to search users" });
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const grantMutation = useMutation({
+    mutationFn: async () => {
+      const body: any = { userId: grantDialog.userId, amount: parseInt(grantAmount) };
+      if (grantNote.trim()) body.note = grantNote.trim();
+      if (grantExpires) body.expiresAt = new Date(grantExpires).toISOString();
+      const res = await apiRequest("POST", "/api/admin/scan-credits/grant", body);
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ description: data.message });
+      setGrantDialog({ open: false, userId: "", email: "" });
+      setGrantAmount("");
+      setGrantNote("");
+      setGrantExpires("");
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users", grantDialog.userId, "scan-credits"] });
+    },
+    onError: () => {
+      toast({ variant: "destructive", description: "Failed to grant credits" });
+    },
+  });
+
+  const limitMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("PATCH", `/api/admin/users/${limitDialog.userId}/scan-limit`, {
+        monthlyScanLimit: parseInt(newLimit),
+      });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ description: data.message });
+      setLimitDialog({ open: false, userId: "", email: "", currentLimit: null });
+      setNewLimit("");
+      // Refresh search results
+      searchUsers();
+    },
+    onError: () => {
+      toast({ variant: "destructive", description: "Failed to set scan limit" });
+    },
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Users & Credits</CardTitle>
+        <CardDescription>Search users, grant scan credits, and manage limits</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Search */}
+        <div className="flex gap-2">
+          <Input
+            placeholder="Search by email..."
+            value={searchEmail}
+            onChange={(e) => setSearchEmail(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && searchUsers()}
+            className="max-w-md"
+          />
+          <Button onClick={searchUsers} disabled={searching}>
+            <Search className="w-4 h-4 mr-2" />
+            {searching ? "Searching..." : "Search"}
+          </Button>
+        </div>
+
+        {/* Results */}
+        {searchResults.length > 0 && (
+          <div className="border rounded-lg overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b">
+                <tr>
+                  <th className="text-left p-3 font-medium">Email</th>
+                  <th className="text-left p-3 font-medium">Name</th>
+                  <th className="text-left p-3 font-medium">Plan</th>
+                  <th className="text-left p-3 font-medium">Monthly Limit</th>
+                  <th className="text-left p-3 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {searchResults.map((u: any) => (
+                  <tr key={u.id} className="border-b last:border-0">
+                    <td className="p-3">{u.email}</td>
+                    <td className="p-3">{u.name}</td>
+                    <td className="p-3">
+                      <Badge variant={u.plan === "internal" ? "default" : "secondary"}>{u.plan}</Badge>
+                    </td>
+                    <td className="p-3">{u.monthlyScanLimit === -1 ? "Unlimited" : (u.monthlyScanLimit ?? 10)}</td>
+                    <td className="p-3">
+                      <div className="flex gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setGrantDialog({ open: true, userId: u.id, email: u.email })}
+                        >
+                          Grant Scans
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setLimitDialog({ open: true, userId: u.id, email: u.email, currentLimit: u.monthlyScanLimit });
+                            setNewLimit(String(u.monthlyScanLimit ?? 10));
+                          }}
+                        >
+                          Set Limit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setHistoryDialog({ open: true, userId: u.id, email: u.email })}
+                        >
+                          View History
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Grant Scans Dialog */}
+        <AlertDialog open={grantDialog.open} onOpenChange={(open) => !open && setGrantDialog({ open: false, userId: "", email: "" })}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Grant Scan Credits</AlertDialogTitle>
+              <AlertDialogDescription>
+                Grant bonus scan credits to {grantDialog.email}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-4 py-2">
+              <div>
+                <Label>Amount</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={grantAmount}
+                  onChange={(e) => setGrantAmount(e.target.value)}
+                  placeholder="e.g. 20"
+                />
+              </div>
+              <div>
+                <Label>Note (optional)</Label>
+                <Input
+                  value={grantNote}
+                  onChange={(e) => setGrantNote(e.target.value)}
+                  placeholder="e.g. Beta tester reward"
+                />
+              </div>
+              <div>
+                <Label>Expires (optional)</Label>
+                <Input
+                  type="date"
+                  value={grantExpires}
+                  onChange={(e) => setGrantExpires(e.target.value)}
+                />
+              </div>
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => grantMutation.mutate()}
+                disabled={!grantAmount || parseInt(grantAmount) < 1 || grantMutation.isPending}
+              >
+                {grantMutation.isPending ? "Granting..." : "Grant"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Set Limit Dialog */}
+        <AlertDialog open={limitDialog.open} onOpenChange={(open) => !open && setLimitDialog({ open: false, userId: "", email: "", currentLimit: null })}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Set Monthly Scan Limit</AlertDialogTitle>
+              <AlertDialogDescription>
+                Set the monthly scan limit for {limitDialog.email}. Use -1 for unlimited.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-4 py-2">
+              <div>
+                <Label>New limit (-1 for unlimited)</Label>
+                <Input
+                  type="number"
+                  min="-1"
+                  value={newLimit}
+                  onChange={(e) => setNewLimit(e.target.value)}
+                />
+              </div>
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => limitMutation.mutate()}
+                disabled={newLimit === "" || limitMutation.isPending}
+              >
+                {limitMutation.isPending ? "Saving..." : "Save"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Credit History Dialog */}
+        <AlertDialog open={historyDialog.open} onOpenChange={(open) => !open && setHistoryDialog({ open: false, userId: "", email: "" })}>
+          <AlertDialogContent className="max-w-2xl">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Credit History - {historyDialog.email}</AlertDialogTitle>
+            </AlertDialogHeader>
+            <div className="py-2">
+              {historyLoading ? (
+                <p className="text-sm text-slate-500">Loading...</p>
+              ) : creditHistory ? (
+                <div className="space-y-4">
+                  <div className="flex gap-4 text-sm">
+                    <span className="font-medium">Bonus balance: <span className="text-blue-600">{creditHistory.bonusBalance}</span></span>
+                    <span className="font-medium">Monthly limit: <span className="text-blue-600">{creditHistory.monthlyScanLimit === -1 ? "Unlimited" : creditHistory.monthlyScanLimit}</span></span>
+                  </div>
+                  {creditHistory.credits.length === 0 ? (
+                    <p className="text-sm text-slate-500">No credit history</p>
+                  ) : (
+                    <div className="border rounded-lg overflow-hidden max-h-64 overflow-y-auto">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 border-b sticky top-0">
+                          <tr>
+                            <th className="text-left p-2 font-medium">Date</th>
+                            <th className="text-left p-2 font-medium">Amount</th>
+                            <th className="text-left p-2 font-medium">Source</th>
+                            <th className="text-left p-2 font-medium">Note</th>
+                            <th className="text-left p-2 font-medium">Expires</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {creditHistory.credits.map((c: any, i: number) => (
+                            <tr key={i} className="border-b last:border-0">
+                              <td className="p-2">{new Date(c.createdAt).toLocaleDateString()}</td>
+                              <td className="p-2 font-medium text-emerald-600">+{c.amount}</td>
+                              <td className="p-2">{c.source}</td>
+                              <td className="p-2 text-slate-500">{c.note || "-"}</td>
+                              <td className="p-2 text-slate-500">{c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : "never"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Close</AlertDialogCancel>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </CardContent>
+    </Card>
   );
 }
 

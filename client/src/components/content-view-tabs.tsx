@@ -2,16 +2,73 @@ import { useState } from "react";
 import DOMPurify from "dompurify";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Copy, Check, Zap, Search, BarChart3 } from "lucide-react";
+import { Copy, Check, Zap, Search, HelpCircle } from "lucide-react";
+import { useHelpPanel } from "@/components/ui/help-panel";
 
 interface SentenceDensityItem {
   text: string;
   density: number;
   class: 'high' | 'medium' | 'low';
   entities?: string[];
+  entityBreakdown?: {
+    names: string[];
+    stats: string[];
+    numbers: string[];
+    terms: string[];
+  };
   fillerWords?: string[];
   suggestion?: string;
   claimScore?: number;
+  blockType?: 'heading' | 'paragraph' | 'list-item' | 'blockquote';
+  blockIndex?: number;
+  headingLevel?: number;
+  sectionHeading?: string;
+}
+
+/** Renders entity breakdown badges when available, otherwise falls back to count */
+function EntityBadges({ sent }: { sent: SentenceDensityItem }) {
+  const eb = sent.entityBreakdown;
+  if (!eb) {
+    // Fallback for old reports
+    const count = sent.entities?.length ?? 0;
+    return <>{count} {count === 1 ? 'detail' : 'details'}</>;
+  }
+  const parts: React.ReactNode[] = [];
+  if (eb.names.length > 0) parts.push(<span key="n" className="text-blue-600">{eb.names.length} {eb.names.length === 1 ? 'name' : 'names'}</span>);
+  if (eb.stats.length > 0) parts.push(<span key="s" className="text-emerald-600">{eb.stats.length} {eb.stats.length === 1 ? 'stat' : 'stats'}</span>);
+  if (eb.numbers.length > 0) parts.push(<span key="nu" className="text-violet-600">{eb.numbers.length} {eb.numbers.length === 1 ? 'number' : 'numbers'}</span>);
+  if (eb.terms.length > 0) parts.push(<span key="t" className="text-slate-500">{eb.terms.length} {eb.terms.length === 1 ? 'term' : 'terms'}</span>);
+  if (parts.length === 0) parts.push(<span key="z" className="text-red-400">0 details</span>);
+  return <>{parts.reduce<React.ReactNode>((prev, curr, i) => <>{prev}{i > 0 ? ' · ' : ''}{curr}</>, null)}</>;
+}
+
+/** Renders actual entity words in tooltip, grouped by category */
+function EntityTooltipDetail({ sent }: { sent: SentenceDensityItem }) {
+  const eb = sent.entityBreakdown;
+  if (!eb) {
+    // Fallback for old reports
+    const fallback = sent.entities?.join(', ');
+    return <span className="text-slate-300">{fallback || '0 details'}</span>;
+  }
+  const groups: React.ReactNode[] = [];
+  if (eb.names.length > 0) groups.push(<span key="n" className="text-blue-300">📛 {eb.names.join(', ')}</span>);
+  if (eb.stats.length > 0) groups.push(<span key="s" className="text-emerald-300">📊 {eb.stats.join(', ')}</span>);
+  if (eb.numbers.length > 0) groups.push(<span key="nu" className="text-violet-300">🔢 {eb.numbers.join(', ')}</span>);
+  if (eb.terms.length > 0) groups.push(<span key="t" className="text-slate-300">🔬 {eb.terms.join(', ')}</span>);
+  if (groups.length === 0) return <span className="text-slate-400">0 details</span>;
+
+  // Check total length to decide layout
+  const totalLen = [
+    ...(eb.names.length > 0 ? [eb.names.join(', ')] : []),
+    ...(eb.stats.length > 0 ? [eb.stats.join(', ')] : []),
+    ...(eb.numbers.length > 0 ? [eb.numbers.join(', ')] : []),
+    ...(eb.terms.length > 0 ? [eb.terms.join(', ')] : []),
+  ].join('  ').length;
+
+  if (totalLen > 60) {
+    return <>{groups.reduce<React.ReactNode>((prev, curr, i) => <>{prev}{i > 0 ? <br/> : ''}{curr}</>, null)}</>;
+  }
+  return <>{groups.reduce<React.ReactNode>((prev, curr, i) => <>{prev}{i > 0 ? '  ' : ''}{curr}</>, null)}</>;
 }
 
 interface ContentViewTabsProps {
@@ -23,6 +80,8 @@ interface ContentViewTabsProps {
   hasJsGap?: boolean;
   sentenceDensityData?: SentenceDensityItem[];
   sentenceRedundancyPairs?: { sentenceA: string; sentenceB: string; similarity: number }[];
+  rawStaticWordCount?: number;
+  extractedWordCount?: number;
 }
 
 function formatMarkdownToHtml(markdown: string): string {
@@ -163,12 +222,17 @@ function MarkdownPane({
  * Highlight entities and filler words within sentence text.
  * Returns an array of React elements with appropriate styling.
  */
-function HighlightedSentence({ text, entities, fillerWords }: {
+function HighlightedSentence({ text, entities, fillerWords, showEntities = true, showFillers = true }: {
   text: string;
   entities?: string[];
   fillerWords?: string[];
+  showEntities?: boolean;
+  showFillers?: boolean;
 }) {
-  if ((!entities || entities.length === 0) && (!fillerWords || fillerWords.length === 0)) {
+  const activeEntities = showEntities ? entities : undefined;
+  const activeFillers = showFillers ? fillerWords : undefined;
+
+  if ((!activeEntities || activeEntities.length === 0) && (!activeFillers || activeFillers.length === 0)) {
     return <>{text}</>;
   }
 
@@ -178,8 +242,8 @@ function HighlightedSentence({ text, entities, fillerWords }: {
   const lowerText = text.toLowerCase();
 
   // Find filler words first (they take priority for styling)
-  if (fillerWords) {
-    for (const filler of fillerWords) {
+  if (activeFillers) {
+    for (const filler of activeFillers) {
       const regex = new RegExp(`\\b${filler.replace(/\s+/g, '\\s+')}\\b`, 'gi');
       let match;
       while ((match = regex.exec(text)) !== null) {
@@ -189,8 +253,8 @@ function HighlightedSentence({ text, entities, fillerWords }: {
   }
 
   // Find entities
-  if (entities) {
-    for (const entity of entities) {
+  if (activeEntities) {
+    for (const entity of activeEntities) {
       const escaped = entity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(`\\b${escaped}\\b`, 'gi');
       let match;
@@ -227,7 +291,7 @@ function HighlightedSentence({ text, entities, fillerWords }: {
     }
     if (r.type === 'entity') {
       parts.push(
-        <span key={`e-${i}`} className="bg-blue-100 text-blue-900 rounded px-0.5 text-[0.85em] font-medium">
+        <span key={`e-${i}`} className="rounded px-0.5 text-[0.85em] font-medium bg-blue-100 text-blue-900">
           {r.match}
         </span>
       );
@@ -247,178 +311,34 @@ function HighlightedSentence({ text, entities, fillerWords }: {
   return <>{parts}</>;
 }
 
-/** Parse markdown into structural blocks for the heatmap */
-interface MarkdownBlock {
-  type: 'heading' | 'paragraph' | 'list-item' | 'blockquote';
-  level?: number; // heading level (1-6)
-  text: string;
-  raw: string;
-}
-
-function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
-  const lines = markdown.split('\n');
-  const blocks: MarkdownBlock[] = [];
-  let pendingParagraph = '';
-
-  const flushParagraph = () => {
-    if (pendingParagraph.trim()) {
-      blocks.push({ type: 'paragraph', text: pendingParagraph.trim(), raw: pendingParagraph.trim() });
-      pendingParagraph = '';
-    }
-  };
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    if (!trimmed) {
-      // Blank line = flush any pending paragraph
-      flushParagraph();
-      continue;
-    }
-
-    // Headings
-    const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
-    if (headingMatch) {
-      flushParagraph();
-      blocks.push({ type: 'heading', level: headingMatch[1].length, text: headingMatch[2], raw: trimmed });
-      continue;
-    }
-
-    // List items (unordered and ordered)
-    const listMatch = trimmed.match(/^(?:[-*]|\d+\.)\s+(.+)$/);
-    if (listMatch) {
-      flushParagraph();
-      blocks.push({ type: 'list-item', text: listMatch[1], raw: trimmed });
-      continue;
-    }
-
-    // Blockquotes
-    const quoteMatch = trimmed.match(/^>\s+(.+)$/);
-    if (quoteMatch) {
-      flushParagraph();
-      blocks.push({ type: 'blockquote', text: quoteMatch[1], raw: trimmed });
-      continue;
-    }
-
-    // Continuation line — append to pending paragraph
-    pendingParagraph += (pendingParagraph ? ' ' : '') + trimmed;
-  }
-
-  flushParagraph();
-  return blocks;
-}
-
-/** Match a markdown block's text to density sentences using fuzzy matching.
- *  usedIndices tracks which sentences have already been matched to prevent duplicates. */
-function findSentencesForBlock(
-  blockText: string,
-  sentenceMap: Map<string, SentenceDensityItem>,
-  allSentences: SentenceDensityItem[],
-  usedIndices: Set<number>,
-  usedTexts: Set<string>,
-): SentenceDensityItem[] {
-  // Try to split block text into sentences and match each
-  const blockSentences = blockText.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 0);
-  const matched: SentenceDensityItem[] = [];
-
-  for (const bs of blockSentences) {
-    const normalized = bs.trim();
-    if (normalized.length < 10) continue; // skip tiny fragments
-
-    // Direct match
-    const direct = sentenceMap.get(normalized);
-    if (direct) {
-      const idx = allSentences.indexOf(direct);
-      if (idx !== -1 && !usedIndices.has(idx) && !usedTexts.has(direct.text)) {
-        usedIndices.add(idx);
-        usedTexts.add(direct.text);
-        matched.push(direct);
-        continue;
-      }
-    }
-
-    // Fuzzy: find best unused sentence with significant overlap
-    let bestIdx = -1;
-    let bestOverlap = 0;
-    for (let i = 0; i < allSentences.length; i++) {
-      if (usedIndices.has(i)) continue;
-      const s = allSentences[i];
-      if (usedTexts.has(s.text)) continue;
-      // Require meaningful overlap — at least 60% of the shorter text must appear in the longer
-      const shorter = s.text.length < normalized.length ? s.text : normalized;
-      const longer = s.text.length < normalized.length ? normalized : s.text;
-      if (shorter.length < 15) continue;
-      if (longer.includes(shorter)) {
-        const overlap = shorter.length / longer.length;
-        if (overlap > bestOverlap && overlap >= 0.4) {
-          bestOverlap = overlap;
-          bestIdx = i;
-        }
-      }
-    }
-    if (bestIdx !== -1) {
-      usedIndices.add(bestIdx);
-      usedTexts.add(allSentences[bestIdx].text);
-      matched.push(allSentences[bestIdx]);
-    }
-  }
-
-  // If no individual sentences matched, try matching the whole block (unused only)
-  if (matched.length === 0 && blockText.length >= 20) {
-    for (let i = 0; i < allSentences.length; i++) {
-      if (usedIndices.has(i)) continue;
-      const s = allSentences[i];
-      if (usedTexts.has(s.text)) continue;
-      if (s.text.includes(blockText) || blockText.includes(s.text)) {
-        const shorter = s.text.length < blockText.length ? s.text : blockText;
-        const longer = s.text.length < blockText.length ? blockText : s.text;
-        if (shorter.length / longer.length >= 0.4) {
-          usedIndices.add(i);
-          usedTexts.add(s.text);
-          matched.push(s);
-          break;
-        }
-      }
-    }
-  }
-
-  return matched;
-}
-
-/** Per-section density summary bar */
-function SectionSummary({ sentences }: { sentences: SentenceDensityItem[] }) {
-  if (sentences.length === 0) return null;
-  const high = sentences.filter(s => s.class === 'high').length;
-  const med = sentences.filter(s => s.class === 'medium').length;
-  const low = sentences.filter(s => s.class === 'low').length;
-  const total = sentences.length;
-  const highPct = Math.round((high / total) * 100);
-  const medPct = Math.round((med / total) * 100);
-  const lowPct = Math.round((low / total) * 100);
-
-  return (
-    <div className="flex items-center gap-2 ml-1 mb-2 mt-1">
-      <div className="flex h-1.5 w-24 rounded-full overflow-hidden bg-slate-200">
-        {highPct > 0 && <div className="bg-emerald-400" style={{ width: `${highPct}%` }} />}
-        {medPct > 0 && <div className="bg-amber-400" style={{ width: `${medPct}%` }} />}
-        {lowPct > 0 && <div className="bg-red-400" style={{ width: `${lowPct}%` }} />}
-      </div>
-      <span className="text-[10px] text-slate-500">{highPct}% high signal</span>
-    </div>
-  );
-}
-
 /** Renders the signal heatmap view */
 function HeatmapPane({
   sentences,
   redundancyPairs,
   markdown,
+  wordCount,
+  rawStaticWordCount,
+  extractedWordCount,
 }: {
   sentences: SentenceDensityItem[];
   redundancyPairs?: { sentenceA: string; sentenceB: string; similarity: number }[];
   markdown?: string;
+  wordCount?: number;
+  rawStaticWordCount?: number;
+  extractedWordCount?: number;
 }) {
+  const [copied, setCopied] = useState(false);
   const [expandedSuggestions, setExpandedSuggestions] = useState<Set<number>>(new Set());
+  const { openHelp } = useHelpPanel();
+
+  // Per-class signal toggles (all off by default)
+  const [showHigh, setShowHigh] = useState(true);
+  const [showMedium, setShowMedium] = useState(true);
+  const [showLow, setShowLow] = useState(true);
+  const [showEntities, setShowEntities] = useState(false);
+  const [showFillers, setShowFillers] = useState(false);
+  const [showRedundancy, setShowRedundancy] = useState(false);
+
   const total = sentences.length;
   const highCount = sentences.filter(s => s.class === 'high').length;
   const mediumCount = sentences.filter(s => s.class === 'medium').length;
@@ -429,6 +349,13 @@ function HeatmapPane({
 
   const totalEntities = sentences.reduce((sum, s) => sum + (s.entities?.length || 0), 0);
   const totalFillers = sentences.reduce((sum, s) => sum + (s.fillerWords?.length || 0), 0);
+
+  // Entity breakdown totals (for new reports with entityBreakdown)
+  const hasBreakdown = sentences.length > 0 && !!sentences[0]?.entityBreakdown;
+  const totalNames = hasBreakdown ? sentences.reduce((s, sent) => s + (sent.entityBreakdown?.names.length ?? 0), 0) : 0;
+  const totalStats = hasBreakdown ? sentences.reduce((s, sent) => s + (sent.entityBreakdown?.stats.length ?? 0), 0) : 0;
+  const totalNumbers = hasBreakdown ? sentences.reduce((s, sent) => s + (sent.entityBreakdown?.numbers.length ?? 0), 0) : 0;
+  const totalTerms = hasBreakdown ? sentences.reduce((s, sent) => s + (sent.entityBreakdown?.terms.length ?? 0), 0) : 0;
 
   // Build a set of sentence texts that appear in redundancy pairs
   const redundantTexts = new Set<string>();
@@ -441,11 +368,16 @@ function HeatmapPane({
     }
   }
 
-  const classStyles = {
-    high: 'bg-emerald-50/70 border-l-2 border-emerald-400',
-    medium: 'bg-amber-50/70 border-l-2 border-amber-400',
-    low: 'bg-red-50/70 border-l-2 border-red-400',
+  /** Compute per-sentence style based on active toggles */
+  const getClassStyle = (sent: SentenceDensityItem) => {
+    if (sent.class === 'high' && showHigh) return 'bg-emerald-200/80 ring-1 ring-emerald-400/40';
+    if (sent.class === 'medium' && showMedium) return 'bg-amber-200/70 ring-1 ring-amber-400/40';
+    if (sent.class === 'low' && showLow) return 'bg-red-200/60 ring-1 ring-red-400/40';
+    return '';
   };
+
+  const shouldShowRedundancyOutline = (sent: SentenceDensityItem) =>
+    showRedundancy && redundantTexts.has(sent.text);
 
   const toggleSuggestion = (idx: number) => {
     setExpandedSuggestions(prev => {
@@ -456,32 +388,30 @@ function HeatmapPane({
     });
   };
 
-  // Build sentence lookup map
-  const sentenceMap = new Map<string, SentenceDensityItem>();
-  for (const s of sentences) {
-    sentenceMap.set(s.text.trim(), s);
-  }
-
-  // Try to render with markdown structure
-  const useStructuredView = !!markdown && markdown.trim().length > 0;
+  const hasStructuredData = sentences.length > 0 && (sentences[0] as any).blockType;
 
   const renderSentenceInline = (sent: SentenceDensityItem, idx: number) => {
-    const isRedundant = redundantTexts.has(sent.text);
-    const hasSuggestion = sent.suggestion || (isRedundant);
-    const suggestionText = isRedundant ? (sent.suggestion ? `${sent.suggestion}. Similar to nearby sentence.` : 'Similar to nearby sentence.') : sent.suggestion;
+    const isRedundant = shouldShowRedundancyOutline(sent);
+    const hasSuggestion = sent.suggestion || (redundantTexts.has(sent.text));
+    const suggestionText = redundantTexts.has(sent.text) ? (sent.suggestion ? `${sent.suggestion}. Similar to nearby sentence.` : 'Similar to nearby sentence.') : sent.suggestion;
+    const style = getClassStyle(sent);
 
     return (
       <span
         key={idx}
-        className={`inline px-1 py-0.5 rounded text-sm leading-relaxed ${classStyles[sent.class]} ${isRedundant ? 'outline outline-2 outline-dashed outline-orange-400' : ''} group/sent relative`}
+        className={`inline px-1 py-0.5 rounded text-[15px] leading-relaxed ${style} ${isRedundant ? 'outline outline-2 outline-dashed outline-orange-400' : ''} group/sent relative`}
       >
         {isRedundant && (
           <span className="inline text-[10px] bg-orange-100 text-orange-700 font-medium rounded px-1 py-0.5 mr-1">🔁</span>
         )}
-        <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} />
-        <span className="invisible group-hover/sent:visible absolute -top-10 left-0 z-20 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-xs w-max break-words">
-          {sent.class === 'high' ? 'High' : sent.class === 'medium' ? 'Medium' : 'Low'} signal · {sent.entities?.length ?? 0} {(sent.entities?.length ?? 0) === 1 ? 'entity' : 'entities'} · {sent.fillerWords?.length ?? 0} filler {(sent.fillerWords?.length ?? 0) === 1 ? 'word' : 'words'}
-        </span>
+        <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} showEntities={showEntities} showFillers={showFillers} />
+        {(suggestionText || (sent.fillerWords?.length ?? 0) > 0) && (
+          <span className={`invisible group-hover/sent:visible absolute -top-10 left-0 z-20 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-md w-max break-words`}>
+            {suggestionText && <span className="text-amber-300">💡 {suggestionText}</span>}
+            {suggestionText && (sent.fillerWords?.length ?? 0) > 0 && ' · '}
+            {(sent.fillerWords?.length ?? 0) > 0 && `${sent.fillerWords!.length} fluff`}
+          </span>
+        )}
         {hasSuggestion && (
           <button
             onClick={() => toggleSuggestion(idx)}
@@ -500,37 +430,20 @@ function HeatmapPane({
     );
   };
 
-  // Structured markdown view
-  const renderStructuredContent = () => {
-    if (!markdown) return null;
-    const blocks = parseMarkdownBlocks(markdown);
-
-    // Collect sections: a heading + all blocks until next heading of same/higher level
-    type Section = { heading: MarkdownBlock; blocks: MarkdownBlock[]; sentences: SentenceDensityItem[] };
-    const sections: Section[] = [];
-    let currentSection: Section | null = null;
-
-    // Global sentence index for suggestion toggling
+  const renderFromStructuredData = () => {
     let globalIdx = 0;
-
     const elements: React.ReactNode[] = [];
 
-    // Track which sentences have been used to prevent duplicates across blocks
-    const usedIndices = new Set<number>();
-    const usedTexts = new Set<string>();
+    let currentBlockIdx = -1;
+    let currentBlockSentences: { sent: SentenceDensityItem & { blockType?: string; blockIndex?: number; headingLevel?: number }; idx: number }[] = [];
 
-    // Track sentences per heading-section for summaries
-    let sectionSentences: SentenceDensityItem[] = [];
-    let lastHeadingLevel = 0;
+    const flushBlock = () => {
+      if (currentBlockSentences.length === 0) return;
+      const first = currentBlockSentences[0].sent;
+      const blockType = (first as any).blockType || 'paragraph';
+      const headingLevel = (first as any).headingLevel;
 
-    for (let bi = 0; bi < blocks.length; bi++) {
-      const block = blocks[bi];
-
-      if (block.type === 'heading') {
-        // Reset section sentence tracking
-        sectionSentences = [];
-        lastHeadingLevel = block.level || 0;
-
+      if (blockType === 'heading') {
         const headingClasses: Record<number, string> = {
           1: 'text-2xl font-bold mb-3 mt-4 text-slate-900',
           2: 'text-xl font-semibold mb-2 mt-5 text-slate-900',
@@ -539,89 +452,80 @@ function HeatmapPane({
           5: 'text-sm font-medium mb-1 mt-2 text-slate-700',
           6: 'text-sm font-medium mb-1 mt-2 text-slate-700',
         };
-        const Tag = `h${block.level}` as keyof JSX.IntrinsicElements;
+        const Tag = `h${headingLevel || 3}` as keyof JSX.IntrinsicElements;
         elements.push(
-          <Tag key={`h-${bi}`} className={headingClasses[block.level || 3]}>
-            {block.text.replace(/\*\*(.+?)\*\*/g, '$1')}
+          <Tag key={`h-${currentBlockIdx}`} className={headingClasses[headingLevel || 3]}>
+            {first.text.replace(/\*\*(.+?)\*\*/g, '$1')}
           </Tag>
         );
-        continue;
-      }
-
-      // Find matching sentences for this block
-      const matchedSentences = findSentencesForBlock(block.text, sentenceMap, sentences, usedIndices, usedTexts);
-      sectionSentences.push(...matchedSentences);
-
-      if (block.type === 'list-item') {
+      } else if (blockType === 'list-item') {
         elements.push(
-          <div key={`li-${bi}`} className="flex gap-2 rounded px-3 py-1 mb-0.5">
+          <div key={`li-${currentBlockIdx}`} className="flex gap-2 rounded px-3 py-1 mb-0.5">
             <span className="text-slate-400 select-none">•</span>
-            <span className="text-sm text-slate-800 leading-relaxed">
-              {matchedSentences.length > 0
-                ? matchedSentences.map((s) => renderSentenceInline(s, globalIdx++))
-                : block.text}
+            <span className="text-[15px] text-slate-800 leading-relaxed">
+              {currentBlockSentences.map(({ sent, idx }) => renderSentenceInline(sent, idx))}
             </span>
           </div>
         );
-        continue;
-      }
-
-      if (block.type === 'blockquote') {
+      } else if (blockType === 'blockquote') {
         elements.push(
-          <div key={`bq-${bi}`} className="border-l-4 border-blue-200 pl-4 my-1 text-sm text-slate-600 italic">
-            {matchedSentences.length > 0
-              ? matchedSentences.map((s) => renderSentenceInline(s, globalIdx++))
-              : block.text}
+          <div key={`bq-${currentBlockIdx}`} className="border-l-4 border-blue-200 pl-4 my-1 text-sm text-slate-600 italic">
+            {currentBlockSentences.map(({ sent, idx }) => renderSentenceInline(sent, idx))}
           </div>
         );
-        continue;
-      }
-
-      // Paragraph
-      if (matchedSentences.length > 0) {
+      } else {
         elements.push(
-          <p key={`p-${bi}`} className="mb-2 text-sm text-slate-800 leading-relaxed">
-            {matchedSentences.map((s, si) => (
+          <p key={`p-${currentBlockIdx}`} className="mb-2 text-[15px] text-slate-800 leading-relaxed">
+            {currentBlockSentences.map(({ sent, idx }, si) => (
               <span key={si}>
-                {renderSentenceInline(s, globalIdx++)}
-                {si < matchedSentences.length - 1 ? ' ' : ''}
+                {renderSentenceInline(sent, idx)}
+                {si < currentBlockSentences.length - 1 ? ' ' : ''}
               </span>
             ))}
           </p>
         );
-      } else {
-        elements.push(
-          <p key={`p-${bi}`} className="mb-2 text-sm text-slate-500 leading-relaxed">
-            {block.text}
-          </p>
-        );
       }
+
+      currentBlockSentences = [];
+    };
+
+    for (const sent of sentences) {
+      const blockIdx = (sent as any).blockIndex ?? -1;
+      if (blockIdx !== currentBlockIdx) {
+        flushBlock();
+        currentBlockIdx = blockIdx;
+      }
+      currentBlockSentences.push({ sent, idx: globalIdx++ });
     }
 
-
-
+    flushBlock();
     return elements;
   };
 
   // Flat fallback (when no markdown available)
   const renderFlatSentences = () => {
     return sentences.map((sent, i) => {
-      const isRedundant = redundantTexts.has(sent.text);
-      const hasSuggestion = sent.suggestion || isRedundant;
-      const suggestionText = isRedundant ? (sent.suggestion ? `${sent.suggestion}. Similar to nearby sentence.` : 'Similar to nearby sentence.') : sent.suggestion;
+      const isRedundant = shouldShowRedundancyOutline(sent);
+      const hasSuggestion = sent.suggestion || redundantTexts.has(sent.text);
+      const suggestionText = redundantTexts.has(sent.text) ? (sent.suggestion ? `${sent.suggestion}. Similar to nearby sentence.` : 'Similar to nearby sentence.') : sent.suggestion;
+      const style = getClassStyle(sent);
 
       return (
         <div
           key={i}
-          className={`px-3 py-1.5 rounded text-sm text-slate-800 leading-relaxed ${classStyles[sent.class]} ${isRedundant ? 'border-2 border-dashed !border-orange-400' : ''} group relative`}
+          className={`px-3 py-1.5 rounded text-[15px] text-slate-800 leading-relaxed ${style} ${isRedundant ? 'border-2 border-dashed !border-orange-400' : ''} group relative`}
         >
           {isRedundant && (
             <span className="inline-block text-[10px] bg-orange-100 text-orange-700 font-medium rounded px-1.5 py-0.5 mr-1.5 align-middle">🔁 Repetitive</span>
           )}
-          <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} />
-          <span className="invisible group-hover:visible absolute -top-10 left-2 z-10 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-xs w-max break-words">
-            {sent.class === 'high' ? 'High' : sent.class === 'medium' ? 'Medium' : 'Low'} signal · {sent.entities?.length ?? 0} {(sent.entities?.length ?? 0) === 1 ? 'entity' : 'entities'} · {sent.fillerWords?.length ?? 0} filler {(sent.fillerWords?.length ?? 0) === 1 ? 'word' : 'words'}
-          </span>
+          <HighlightedSentence text={sent.text} entities={sent.entities} fillerWords={sent.fillerWords} showEntities={showEntities} showFillers={showFillers} />
+          {(suggestionText || (sent.fillerWords?.length ?? 0) > 0) && (
+            <span className={`invisible group-hover:visible absolute -top-10 left-2 z-10 px-2.5 py-1.5 text-xs bg-slate-800 text-white rounded shadow-lg max-w-md w-max break-words`}>
+              {suggestionText && <span className="text-amber-300">💡 {suggestionText}</span>}
+              {suggestionText && (sent.fillerWords?.length ?? 0) > 0 && ' · '}
+              {(sent.fillerWords?.length ?? 0) > 0 && `${sent.fillerWords!.length} fluff`}
+            </span>
+          )}
           {hasSuggestion && (
             <button
               onClick={() => toggleSuggestion(i)}
@@ -643,66 +547,124 @@ function HeatmapPane({
 
   return (
     <div>
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-4 mb-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
-        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Legend:</span>
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-emerald-100 border border-emerald-400" />
-          <span className="text-xs text-slate-600">High signal (≥0.25)</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-amber-100 border border-amber-400" />
-          <span className="text-xs text-slate-600">Medium signal (0.15–0.25)</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-red-100 border border-red-400" />
-          <span className="text-xs text-slate-600">Low signal (&lt;0.15)</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-blue-100 border border-blue-400" />
-          <span className="text-xs text-slate-600">Entity</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-6 h-3 rounded-sm border-b-2 border-wavy border-orange-400 bg-white" />
-          <span className="text-xs text-slate-600">Filler word</span>
-        </div>
+      {/* Interactive stat toggles */}
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 mb-3 py-3 pr-3">
+        <button
+          onClick={() => setShowHigh(v => !v)}
+          className={`px-2.5 py-1.5 text-sm rounded-lg border transition-all cursor-pointer ${showHigh ? 'bg-emerald-100 text-emerald-800 border-emerald-400 font-semibold shadow-sm' : 'bg-white text-emerald-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 font-medium'}`}
+        >
+          {highPct}% likely cited
+        </button>
+        <span className="text-slate-300 text-sm">·</span>
+        <button
+          onClick={() => setShowMedium(v => !v)}
+          className={`px-2.5 py-1.5 text-sm rounded-lg border transition-all cursor-pointer ${showMedium ? 'bg-amber-100 text-amber-800 border-amber-400 font-semibold shadow-sm' : 'bg-white text-amber-700 border-slate-200 hover:border-amber-300 hover:bg-amber-50 font-medium'}`}
+        >
+          {mediumPct}% maybe cited
+        </button>
+        <span className="text-slate-300 text-sm">·</span>
+        <button
+          onClick={() => setShowLow(v => !v)}
+          className={`px-2.5 py-1.5 text-sm rounded-lg border transition-all cursor-pointer ${showLow ? 'bg-red-100 text-red-800 border-red-400 font-semibold shadow-sm' : 'bg-white text-red-600 border-slate-200 hover:border-red-300 hover:bg-red-50 font-medium'}`}
+        >
+          {lowPct}% ignored
+        </button>
+        <span className="text-slate-300 text-sm">·</span>
+        <button
+          onClick={() => setShowEntities(v => !v)}
+          className={`px-2.5 py-1.5 text-sm rounded-lg border transition-all cursor-pointer ${showEntities ? 'bg-blue-100 text-blue-800 border-blue-400 font-semibold shadow-sm' : 'bg-white text-blue-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50 font-medium'}`}
+        >
+          {totalEntities} {totalEntities === 1 ? 'detail' : 'details'}
+        </button>
+        <span className="text-slate-300 text-sm">·</span>
+        <button
+          onClick={() => setShowFillers(v => !v)}
+          className={`px-2.5 py-1.5 text-sm rounded-lg border transition-all cursor-pointer ${showFillers ? 'bg-orange-100 text-orange-800 border-orange-400 font-semibold shadow-sm' : 'bg-white text-orange-600 border-slate-200 hover:border-orange-300 hover:bg-orange-50 font-medium'}`}
+        >
+          {totalFillers} fluff
+        </button>
         {redundantTexts.size > 0 && (
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm border-2 border-dashed border-orange-400 bg-orange-50" />
-            <span className="text-xs text-slate-600">🔁 Repetitive</span>
-          </div>
-        )}
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px]">💡</span>
-          <span className="text-xs text-slate-600">Has suggestion</span>
-        </div>
-      </div>
-
-      {/* Summary stats */}
-      <div className="flex flex-wrap gap-3 mb-4 text-sm">
-        <span className="text-emerald-700 font-medium">{highPct}% high signal</span>
-        <span className="text-slate-300">·</span>
-        <span className="text-amber-700 font-medium">{mediumPct}% medium</span>
-        <span className="text-slate-300">·</span>
-        <span className="text-red-600 font-medium">{lowPct}% low signal</span>
-        {totalEntities > 0 && (
           <>
-            <span className="text-slate-300">·</span>
-            <span className="text-blue-700 font-medium">{totalEntities} entities</span>
-          </>
-        )}
-        {totalFillers > 0 && (
-          <>
-            <span className="text-slate-300">·</span>
-            <span className="text-orange-600 font-medium">{totalFillers} fillers</span>
+            <span className="text-slate-300 text-sm">·</span>
+            <button
+              onClick={() => setShowRedundancy(v => !v)}
+              className={`px-2.5 py-1.5 text-sm rounded-lg border transition-all cursor-pointer ${showRedundancy ? 'bg-orange-100 text-orange-800 border-orange-400 font-semibold shadow-sm' : 'bg-white text-orange-600 border-slate-200 hover:border-orange-300 hover:bg-orange-50 font-medium'}`}
+            >
+              🔁 {redundantTexts.size / 2} redundant
+            </button>
           </>
         )}
       </div>
 
       {/* Content */}
-      <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4 space-y-1">
-        {useStructuredView ? renderStructuredContent() : renderFlatSentences()}
+      <div className="relative bg-slate-50 border rounded-lg h-96 overflow-y-auto p-4 space-y-1">
+        {markdown && (
+          <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(markdown);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              } catch (err) {
+                console.error('Failed to copy:', err);
+              }
+            }}
+            className="absolute top-2 right-2 z-10 p-1.5 rounded-md bg-white/80 border border-slate-200 text-slate-400 hover:text-slate-600 hover:bg-white transition-colors"
+            title="Copy markdown"
+          >
+            {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+          </button>
+        )}
+        {hasStructuredData ? renderFromStructuredData() : renderFlatSentences()}
       </div>
+
+      {/* Word count */}
+      {rawStaticWordCount != null && extractedWordCount != null ? (
+        <div className="mt-4 py-3 pr-3">
+          {(() => {
+            const pct = Math.min(100, Math.round((extractedWordCount / rawStaticWordCount) * 100));
+            return (
+              <div className="relative h-7 bg-slate-300 rounded-full overflow-hidden">
+                <div
+                  className="absolute inset-y-0 left-0 bg-emerald-600 rounded-l-full transition-all duration-500"
+                  style={{ width: `${pct}%` }}
+                />
+                <div className="absolute inset-0 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-white px-3 truncate">
+                    AI-visible: {extractedWordCount.toLocaleString()} words
+                  </span>
+                  <span className="text-xs font-semibold text-slate-800 px-3 truncate text-right">
+                    Filtered: {(rawStaticWordCount - extractedWordCount).toLocaleString()} words
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
+          <div className="flex items-center justify-between mt-1.5">
+            <p className="text-xs text-slate-600">
+              Total: {rawStaticWordCount.toLocaleString()} words <span className="text-slate-500">(includes headers, navigation, footer, everything)</span>
+            </p>
+            <button
+              onClick={() => openHelp('Content Visibility')}
+              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 transition-colors ml-2 shrink-0"
+              title="Learn more about content visibility"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>Learn more</span>
+            </button>
+          </div>
+        </div>
+      ) : (wordCount != null || markdown) ? (
+        <div className="mt-4 py-3 pr-3">
+          <div className="flex items-center gap-3 text-sm text-slate-600">
+            <div>
+              <span className="font-medium">Main content:</span>{" "}
+              <span className="text-emerald-600">{(wordCount ?? countWords(markdown || '')).toLocaleString()} words</span>
+              <span className="text-slate-400 ml-1">(excluding navigation, footer, sidebars)</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -716,69 +678,35 @@ export function ContentViewTabs({
   hasJsGap,
   sentenceDensityData,
   sentenceRedundancyPairs,
+  rawStaticWordCount,
+  extractedWordCount,
 }: ContentViewTabsProps) {
-  const [crawlerView, setCrawlerView] = useState<string>("fast");
-
   // Determine if we have two distinct views
   const hasStaticMarkdown = !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
   const showDualView = hasJsGap && hasStaticMarkdown;
-  const hasHeatmap = sentenceDensityData && sentenceDensityData.length > 0;
 
-  // Single view — no JS gap or same content for both
+  const sentences = sentenceDensityData ?? [];
+
+  // Single view - always show heatmap
   if (!showDualView) {
-    // Even in single view, show tabs if heatmap data is available
-    if (hasHeatmap) {
-      return (
-        <Tabs defaultValue="content" className="w-full">
-          <TabsList className="mb-6 bg-slate-100 p-1 h-auto">
-            <TabsTrigger
-              value="content"
-              className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-blue-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
-            >
-              <Search className="h-4 w-4" />
-              <span className="text-sm">Content View</span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="heatmap"
-              className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-emerald-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
-            >
-              <BarChart3 className="h-4 w-4" />
-              <span className="text-sm">Signal Heatmap</span>
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="content" className="mt-0">
-            <MarkdownPane
-              markdown={readabilityMarkdown}
-              cleanedHtml={cleanedHtml}
-              wordCount={serverWordCount}
-              paneId="single"
-            />
-          </TabsContent>
-          <TabsContent value="heatmap" className="mt-0">
-            <HeatmapPane sentences={sentenceDensityData} redundancyPairs={sentenceRedundancyPairs} markdown={readabilityMarkdown} />
-          </TabsContent>
-        </Tabs>
-      );
-    }
-
     return (
-      <div>
-        <MarkdownPane
-          markdown={readabilityMarkdown}
-          cleanedHtml={cleanedHtml}
-          wordCount={serverWordCount}
-          paneId="single"
-        />
-      </div>
+      <HeatmapPane
+        sentences={sentences}
+        redundancyPairs={sentenceRedundancyPairs}
+        markdown={readabilityMarkdown}
+        wordCount={serverWordCount}
+        rawStaticWordCount={rawStaticWordCount}
+        extractedWordCount={extractedWordCount}
+      />
     );
   }
 
-  // Dual view — Fast Crawler vs Deep Crawler tabs (+ heatmap)
+  // Dual view - Fast Crawler vs Deep Crawler tabs, each with heatmap
   const staticWc = staticWordCount ?? countWords(readabilityStaticMarkdown!);
   const renderedWc = serverWordCount ?? countWords(readabilityMarkdown);
 
   return (
-    <Tabs defaultValue="fast" className="w-full" onValueChange={setCrawlerView}>
+    <Tabs defaultValue="fast" className="w-full">
       <TabsList className="mb-6 bg-slate-100 p-1 h-auto" data-testid="crawler-view-tabs">
         <TabsTrigger
           value="fast"
@@ -802,50 +730,37 @@ export function ContentViewTabs({
             <div className="text-xs font-normal opacity-75">Googlebot</div>
           </div>
         </TabsTrigger>
-        {hasHeatmap && (
-          <TabsTrigger
-            value="heatmap"
-            className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-emerald-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
-          >
-            <BarChart3 className="h-4 w-4" />
-            <div className="text-left">
-              <div className="text-sm">Signal Heatmap</div>
-              <div className="text-xs font-normal opacity-75">Sentence density</div>
-            </div>
-          </TabsTrigger>
-        )}
       </TabsList>
 
       <TabsContent value="fast" className="mt-0">
         <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
-          This is what Fast Crawlers see — they fetch raw HTML without executing JavaScript.{" "}
+          This is what Fast Crawlers see - they fetch raw HTML without executing JavaScript.{" "}
           <strong>{staticWc.toLocaleString()} words</strong> of main content visible.
         </div>
-        <MarkdownPane
+        <HeatmapPane
+          sentences={sentences}
+          redundancyPairs={sentenceRedundancyPairs}
           markdown={readabilityStaticMarkdown!}
           wordCount={staticWc}
-          paneId="fast"
+          rawStaticWordCount={rawStaticWordCount}
+          extractedWordCount={extractedWordCount}
         />
       </TabsContent>
 
       <TabsContent value="deep" className="mt-0">
         <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
-          This is what Deep Crawlers see — they render JavaScript with a headless browser.{" "}
+          This is what Deep Crawlers see - they render JavaScript with a headless browser.{" "}
           <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.
         </div>
-        <MarkdownPane
+        <HeatmapPane
+          sentences={sentences}
+          redundancyPairs={sentenceRedundancyPairs}
           markdown={readabilityMarkdown}
-          cleanedHtml={cleanedHtml}
           wordCount={renderedWc}
-          paneId="deep"
+          rawStaticWordCount={rawStaticWordCount}
+          extractedWordCount={extractedWordCount}
         />
       </TabsContent>
-
-      {hasHeatmap && (
-        <TabsContent value="heatmap" className="mt-0">
-          <HeatmapPane sentences={sentenceDensityData} redundancyPairs={sentenceRedundancyPairs} markdown={readabilityMarkdown} />
-        </TabsContent>
-      )}
     </Tabs>
   );
 }

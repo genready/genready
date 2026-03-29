@@ -9,6 +9,7 @@ import { AnalysisResults } from "@/components/analysis-results";
 import { AIPromptResults } from "@/components/ai-prompt-results";
 import { ContentSection } from "@/components/content-section";
 import { ContentViewTabs } from "@/components/content-view-tabs";
+import { DeterministicOptimizationPrompt } from "@/components/deterministic-optimization-prompt";
 import { AnalysisSidebar } from "@/components/analysis-sidebar";
 import { AiBotAccess } from "@/components/js-visibility-gap";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useReportScores } from "@/hooks/use-report-scores";
 import { PrintCoverPage } from "@/components/print-cover-page";
 import { PrintFixChecklistPage } from "@/components/print-fix-checklist-page";
+import { SignupPromptDialog } from "@/components/signup-prompt-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useDebugTiming } from "@/hooks/use-debug-timing";
@@ -45,11 +47,13 @@ export default function Report() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  // const [isDownloadingPdf, setIsDownloadingPdf] = useState(false); // PDF download hidden for now
   const [aiViewCopied, setAiViewCopied] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin, user } = useAuth();
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -57,7 +61,7 @@ export default function Report() {
     setSidebarCollapsed(false);
   }, [isMobile]);
 
-  // Lightweight status polling — only fetches status + finalScores (tiny payload)
+  // Lightweight status polling - only fetches status + finalScores (tiny payload)
   const {
     data: statusData,
   } = useQuery({
@@ -77,11 +81,16 @@ export default function Report() {
     },
   });
 
-  // Full report — only fetched once status is terminal (complete/failed)
+  // Full report - only fetched once status is terminal (complete/failed)
   const isTerminal = statusData?.status === "complete" || statusData?.status === "failed";
 
-  // Screenshot SSE — when report is complete but screenshot hasn't arrived yet
+  // Screenshot SSE - when report is complete but screenshot hasn't arrived yet
   const [sseScreenshotUrl, setSseScreenshotUrl] = useState<string | null>(null);
+
+  // Reset SSE screenshot when jobId changes (prevents stale screenshot from previous report)
+  useEffect(() => {
+    setSseScreenshotUrl(null);
+  }, [jobId]);
 
   useEffect(() => {
     // Only connect if report is complete and screenshot is missing
@@ -120,7 +129,7 @@ export default function Report() {
     queryKey: ["/api/report", jobId],
     queryFn: () => getAnalysisReport(jobId!),
     enabled: !!jobId && isTerminal,
-    // Don't refetch — we only need the full report once
+    // Don't refetch - we only need the full report once
     refetchInterval: false,
   });
 
@@ -195,21 +204,19 @@ export default function Report() {
     }
 
     setIsAnalyzing(true);
+    setAnalyzeError(null);
 
     try {
       const response = await analyzeUrl(processedUrl);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      toast({
-        title: "Analysis Started",
-        description: `New analysis started for ${processedUrl}`,
-      });
       setLocation(`/report/${response.jobId}`);
-    } catch (error) {
-      toast({
-        title: "Analysis Failed",
-        description: "Failed to start analysis. Please try again.",
-        variant: "destructive",
-      });
+    } catch (error: any) {
+      const message = error?.message || "Failed to start analysis. Please try again.";
+      if (message.includes("free scan") || message.includes("Sign up")) {
+        setShowSignupPrompt(true);
+      } else {
+        setAnalyzeError(message);
+      }
     } finally {
       setIsAnalyzing(false);
     }
@@ -277,8 +284,9 @@ export default function Report() {
   };
 
   const getScoreColor = (value: number) => {
-    if (value >= 85) return "emerald";
-    if (value >= 50) return "amber";
+    const rounded = Math.round(value);
+    if (rounded >= 85) return "emerald";
+    if (rounded >= 50) return "amber";
     return "red";
   };
 
@@ -286,6 +294,7 @@ export default function Report() {
 
   return (
     <HelpPanelProvider reportData={helpReportData}>
+    <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
     {isPrintMode && (
       <style>{`
         /* Print mode styles (applied via .print-mode class for Playwright, and @media print for browser print) */
@@ -459,7 +468,7 @@ export default function Report() {
               <div className="mb-8 pb-4 border-b border-slate-200">
                 <h2 className="text-2xl font-bold text-slate-900 mb-1">AI Readiness Report</h2>
                 <p className="text-sm text-slate-500">
-                  {report.url} — {report.createdAt
+                  {report.url} - {report.createdAt
                     ? new Date(report.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
                     : "Unknown date"}
                 </p>
@@ -490,23 +499,25 @@ export default function Report() {
               <div className="relative">
                 <Input
                   value={urlInput !== null ? urlInput : report.url}
-                  onChange={(e) => setUrlInput(e.target.value)}
+                  onChange={(e) => { setUrlInput(e.target.value); setAnalyzeError(null); }}
                   placeholder="Enter website URL..."
-                  className="h-16 pl-6 pr-36 text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
+                  className="h-11 sm:h-16 pl-4 sm:pl-6 pr-24 sm:pr-36 text-sm sm:text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
                   disabled={isAnalyzing}
                   data-testid="input-url"
                 />
-                <div className="absolute inset-y-0 right-0 flex items-center pr-2">
+                <div className="absolute inset-y-0 right-0 flex items-center pr-1.5 sm:pr-2">
                   <Button
                     onClick={handleAnalyze}
                     variant="primary"
                     disabled={isAnalyzing}
+                    className="text-xs sm:text-sm px-3 sm:px-4 h-8 sm:h-10"
                     data-testid="button-analyze"
                   >
                     {isAnalyzing ? (
                       <>
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                        <span>Analyzing...</span>
+                        <div className="animate-spin rounded-full h-3 w-3 sm:h-4 sm:w-4 border-b-2 border-white mr-1 sm:mr-2"></div>
+                        <span className="hidden sm:inline">Analyzing...</span>
+                        <span className="sm:hidden">...</span>
                       </>
                     ) : (
                       <span>Analyze</span>
@@ -514,6 +525,9 @@ export default function Report() {
                   </Button>
                 </div>
               </div>
+              {analyzeError && (
+                <p className="text-sm text-red-600 mt-2 pl-4">{analyzeError}</p>
+              )}
             </div>
             )}
 
@@ -569,10 +583,10 @@ export default function Report() {
                           data-testid="button-scroll-content"
                         >
                           <CircularProgress
-                            value={scores.contentScore.overall * 10}
+                            value={Math.round(scores.contentScore.overall * 10)}
                             label=""
                             color={getScoreColor(
-                              scores.contentScore.overall * 10,
+                              Math.round(scores.contentScore.overall * 10),
                             )}
                             size="sm"
                             showLabel={false}
@@ -615,6 +629,19 @@ export default function Report() {
                               navigator.clipboard.writeText(window.location.href);
                               setLinkCopied(true);
                               setTimeout(() => setLinkCopied(false), 2000);
+
+                              // Fire-and-forget: claim share reward if authenticated
+                              if (isAuthenticated) {
+                                apiRequest("POST", "/api/scan-credits/claim-share")
+                                  .then(async (res) => {
+                                    const data = await res.json();
+                                    toast({ description: data.message });
+                                    queryClient.invalidateQueries({ queryKey: ["/api/usage"] });
+                                  })
+                                  .catch(() => {
+                                    // 400 (already claimed) or 401 (not logged in) - silently ignore
+                                  });
+                              }
                             }}
                             className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                             title="Share report"
@@ -629,60 +656,7 @@ export default function Report() {
                             </span>
                           )}
                         </div>
-                        <button
-                          onClick={async () => {
-                            if (!isAuthenticated) {
-                              toast({
-                                title: "Account required",
-                                description: "Sign in or create an account to download PDF reports.",
-                                action: (
-                                  <ToastAction altText="Sign in" onClick={() => setLocation('/auth')}>
-                                    Sign in
-                                  </ToastAction>
-                                ),
-                              });
-                              return;
-                            }
-                            if (isDownloadingPdf) return;
-                            setIsDownloadingPdf(true);
-                            try {
-                              const response = await fetch(`/api/report/${jobId}/pdf`, {
-                                credentials: 'include',
-                              });
-                              if (!response.ok) {
-                                throw new Error('Failed to download PDF');
-                              }
-                              const blob = await response.blob();
-                              const url = window.URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              const domain = report?.url ? new URL(report.url).hostname : jobId;
-                              a.download = `genready-report-${domain}.pdf`;
-                              document.body.appendChild(a);
-                              a.click();
-                              window.URL.revokeObjectURL(url);
-                              document.body.removeChild(a);
-                            } catch (err) {
-                              console.error('PDF download failed:', err);
-                            } finally {
-                              setIsDownloadingPdf(false);
-                            }
-                          }}
-                          disabled={isDownloadingPdf}
-                          className={`p-2 rounded-lg transition-colors ${isDownloadingPdf ? 'text-slate-400 cursor-wait' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
-                          title={isDownloadingPdf ? "Generating PDF..." : "Download PDF"}
-                        >
-                          {isDownloadingPdf ? (
-                            <svg className="w-[22px] h-[22px] animate-spin" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                            </svg>
-                          ) : (
-                            <svg className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                          )}
-                        </button>
+                        {/* PDF download - hidden for now, re-enable later */}
                       </div>
                       )}
                     </div>
@@ -727,6 +701,7 @@ export default function Report() {
             <ContentSection
               report={report}
               contentScoreData={scores.contentScore}
+              contentVerdict={(report.deterministicData as any)?.content_insights?.pageSummary?.verdict ?? null}
             />
             </div>
 
@@ -776,31 +751,6 @@ export default function Report() {
                     This is how AI crawlers likely filter and index your page. By stripping away visual styling and complex layouts, we can see exactly what content is visible to large language models.
                   </p>
 
-                  {report.aiPromptResults &&
-                    (report.aiPromptResults as any).semantic_summary
-                      ?.result && (
-                      <div className="bg-gradient-to-r from-blue-50 to-violet-50 border border-blue-100 rounded-xl p-5 mb-6">
-                        <div className="flex items-start gap-3">
-                          <div className="flex-shrink-0 w-8 h-8 bg-gradient-to-br from-blue-500 to-violet-500 rounded-lg flex items-center justify-center">
-                            <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                            </svg>
-                          </div>
-                          <div>
-                            <p className="text-sm font-semibold text-slate-800 mb-1">
-                              AI Summary
-                            </p>
-                            <p className="text-slate-700 text-base leading-relaxed">
-                              {
-                                (report.aiPromptResults as any).semantic_summary
-                                  .result
-                              }
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
                   {report.readabilityMarkdown ? (
                     <ContentViewTabs
                       readabilityMarkdown={report.readabilityMarkdown}
@@ -811,12 +761,35 @@ export default function Report() {
                       hasJsGap={((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ?? 0) >= 10}
                       sentenceDensityData={(report.deterministicData as any)?.density_signals?.sentenceDensity?.sentences}
                       sentenceRedundancyPairs={(report.deterministicData as any)?.sentence_redundancy?.pairs}
+                      rawStaticWordCount={(report.deterministicData as any)?.rawStaticWordCount}
+                      extractedWordCount={(report.deterministicData as any)?.extractedWordCount}
                     />
                   ) : (
                     <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
                       Markdown content not available
                     </div>
                   )}
+
+                  {(report.aiPromptResults as any)?.page_description?.result && (
+                    <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
+                      <p className="text-xs font-medium text-slate-500 mb-1">How AI understands your page</p>
+                      <p className="text-sm text-slate-700 leading-relaxed">
+                        {(report.aiPromptResults as any).page_description.result}
+                      </p>
+                    </div>
+                  )}
+
+                  <DeterministicOptimizationPrompt
+                    readabilityMarkdown={report.readabilityMarkdown}
+                    sentences={(report.deterministicData as any)?.density_signals?.sentenceDensity?.sentences ?? null}
+                    pageType={(report.deterministicData as any)?.enhanced_schema_analysis?.likelyPageType ?? 'Unknown'}
+                    highPct={(report.deterministicData as any)?.density_signals?.sentenceDensity?.highPct ?? 0}
+                    mediumPct={(report.deterministicData as any)?.density_signals?.sentenceDensity?.mediumPct ?? 0}
+                    lowPct={(report.deterministicData as any)?.density_signals?.sentenceDensity?.lowPct ?? 0}
+                    issues={(report.deterministicData as any)?.content_insights?.pageSummary?.topIssues ?? []}
+                    userPlan={(user as any)?.plan ?? null}
+                    isAdmin={isAdmin}
+                  />
                 </CardContent>
               </Card>
             )}
