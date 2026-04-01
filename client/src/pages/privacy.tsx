@@ -16,7 +16,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: March 10, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: April 1, 2026</p>
         </div>
       </div>
 
@@ -26,7 +26,7 @@ export default function Privacy() {
 
             <p>
               This Privacy Policy explains how <strong>Super Easy EOOD</strong> ("we", "us", "our"),
-              a company registered in Bulgaria, collects, uses, and protects your personal data when
+              a company registered in Bulgaria (EIK 207122172, str. Iskurska 14, s. Negovan, Sofia), collects, uses, and protects your personal data when
               you use <strong>GenReady</strong> (<a href="https://genready.ai">genready.ai</a>).
             </p>
             <p>
@@ -37,8 +37,9 @@ export default function Privacy() {
             <h2>1. Who we are</h2>
             <table>
               <tbody>
-                <tr><td><strong>Company</strong></td><td>Super Easy EOOD</td></tr>
-                <tr><td><strong>Country</strong></td><td>Bulgaria</td></tr>
+                <tr><td><strong>Company</strong></td><td>Super Easy EOOD (Супер изи ЕООД)</td></tr>
+                <tr><td><strong>EIK</strong></td><td>207122172</td></tr>
+                <tr><td><strong>Address</strong></td><td>str. Iskurska 14, s. Negovan, Sofia, Bulgaria</td></tr>
                 <tr><td><strong>Owner</strong></td><td>Kristiyan Lukanov</td></tr>
                 <tr><td><strong>Contact</strong></td><td><a href="mailto:kris@genready.ai">kris@genready.ai</a></td></tr>
               </tbody>
@@ -216,6 +217,7 @@ export default function Privacy() {
             <ul>
               <li><strong>Email:</strong> <a href="mailto:kris@genready.ai">kris@genready.ai</a></li>
               <li><strong>Support page:</strong> <a href="/support">genready.ai/support</a></li>
+              <li><strong>Company:</strong> Super Easy EOOD (Супер изи ЕООД), EIK 207122172, str. Iskurska 14, s. Negovan, Sofia, Bulgaria</li>
             </ul>
 
           </div>

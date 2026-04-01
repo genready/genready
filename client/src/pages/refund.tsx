@@ -16,7 +16,7 @@ export default function Refund() {
             <span className="text-slate-800 font-medium">Refund & Cancellation Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Refund & Cancellation Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: March 16, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: April 1, 2026</p>
         </div>
       </div>
 
@@ -131,7 +131,7 @@ export default function Refund() {
             <ul>
               <li><strong>Email:</strong> <a href="mailto:kris@genready.ai">kris@genready.ai</a></li>
               <li><strong>Support page:</strong> <a href="/support">genready.ai/support</a></li>
-              <li><strong>Company:</strong> Super Easy EOOD, Bulgaria</li>
+              <li><strong>Company:</strong> Super Easy EOOD (Супер изи ЕООД), EIK 207122172, str. Iskurska 14, s. Negovan, Sofia, Bulgaria</li>
             </ul>
 
           </div>

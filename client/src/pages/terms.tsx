@@ -16,7 +16,7 @@ export default function Terms() {
             <span className="text-slate-800 font-medium">Terms of Service</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Terms of Service</h1>
-          <p className="text-slate-600 text-sm">Last updated: March 10, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: April 1, 2026</p>
         </div>
       </div>
 
@@ -125,15 +125,59 @@ export default function Terms() {
             </p>
 
             <h2>7. Pricing and payments</h2>
+
+            <h3>7.1 Plans and pricing</h3>
             <p>
-              GenReady currently offers a free tier. Paid plans may be introduced in the future. When
-              paid plans become available:
+              GenReady offers a free tier and paid subscription plans. Current pricing is
+              published on our{" "}
+              <Link href="/pricing" className="text-blue-700 hover:underline">pricing page</Link>.
+              We reserve the right to update pricing with at least 30 days' notice to existing
+              subscribers.
             </p>
-            <ul>
-              <li>Pricing and plan details will be clearly communicated before purchase</li>
-              <li>You will not be charged without your explicit consent</li>
-              <li>Payment terms and any applicable refund policy will be published at that time</li>
-            </ul>
+
+            <h3>7.2 Merchant of record</h3>
+            <p>
+              All payments are processed by <strong>Paddle.com Market Ltd</strong> (UK), which
+              acts as our <strong>merchant of record</strong>. When you purchase a paid plan,
+              your transaction is handled by Paddle, and Paddle's{" "}
+              <a href="https://www.paddle.com/legal/terms" target="_blank" rel="noopener noreferrer">
+                Terms of Service
+              </a>{" "}
+              and{" "}
+              <a href="https://www.paddle.com/legal/privacy" target="_blank" rel="noopener noreferrer">
+                Privacy Policy
+              </a>{" "}
+              apply to the payment. Paddle handles billing, invoicing, VAT/sales tax
+              collection, and currency conversion on our behalf.
+            </p>
+
+            <h3>7.3 Subscription billing</h3>
+            <p>
+              Paid subscriptions are billed on a <strong>recurring basis</strong> - either
+              monthly or annually, depending on the billing cycle you choose at checkout.
+              Your subscription <strong>automatically renews</strong> at the end of each billing
+              period unless you cancel before the renewal date. You will be charged the current
+              rate for your plan at each renewal.
+            </p>
+
+            <h3>7.4 Overage charges</h3>
+            <p>
+              Some paid plans allow usage beyond your included monthly limits at published overage
+              rates. Overage charges are billed at the end of your billing cycle. Current overage
+              rates are listed on the{" "}
+              <Link href="/pricing" className="text-blue-700 hover:underline">pricing page</Link>.
+            </p>
+
+            <h3>7.5 Refunds and cancellations</h3>
+            <p>
+              We offer a <strong>14-day money-back guarantee</strong> on your first subscription
+              purchase. After the 14-day period, no refunds are available. You can cancel your
+              subscription at any time, and you will retain access until the end of the current
+              billing period. Full details are in our{" "}
+              <Link href="/refund" className="text-blue-700 hover:underline">
+                Refund &amp; Cancellation Policy
+              </Link>.
+            </p>
 
             <h2>8. Disclaimer of warranties</h2>
             <p>
@@ -248,7 +292,7 @@ export default function Terms() {
             <ul>
               <li><strong>Email:</strong> <a href="mailto:kris@genready.ai">kris@genready.ai</a></li>
               <li><strong>Support page:</strong> <a href="/support">genready.ai/support</a></li>
-              <li><strong>Company:</strong> Super Easy EOOD, Bulgaria</li>
+              <li><strong>Company:</strong> Super Easy EOOD (Супер изи ЕООД), EIK 207122172, str. Iskurska 14, s. Negovan, Sofia, Bulgaria</li>
             </ul>
 
           </div>
