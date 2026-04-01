@@ -14,6 +14,7 @@ import articlesRouter from './routes/articles';
 import profileRouter from './routes/profile';
 import supportRouter from './routes/support';
 import scanCreditsRouter from './routes/scanCredits';
+import analyticsRouter from './routes/analytics';
 import mcpRouter from './mcp';
 import {
   setupAuth,
@@ -27,6 +28,7 @@ import {
   initializeSecurity,
   shutdownSecurity,
 } from './middleware/securityMiddleware';
+import { analyticsRequestMiddleware } from './middleware/analyticsMiddleware';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -84,6 +86,9 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   // Setup authentication
   setupAuth(app);
 
+  // Passive API analytics logging (non-blocking, logs after response)
+  app.use(analyticsRequestMiddleware);
+
   // Mount API sub-routers (prefixed)
   app.use('/api/v1', apiV1Router);
   app.use('/api/keys', apiKeysRouter);
@@ -98,6 +103,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(profileRouter);
   app.use(supportRouter);
   app.use(scanCreditsRouter);
+  app.use(analyticsRouter);
 
   // Sitemap and robots.txt (must be before static file serving)
   app.use(sitemapRouter);

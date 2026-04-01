@@ -17,6 +17,7 @@ import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCirc
 import { Link } from "wouter";
 import { Footer } from "@/components/footer";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RechartsTooltip, CartesianGrid, PieChart, Pie, Cell, BarChart, Bar } from "recharts";
 
 interface Article {
   id: string;
@@ -642,7 +643,7 @@ function AdminContent() {
         
 
         <Tabs defaultValue={isAdmin ? "ai-settings" : "content-management"} className="space-y-6">
-          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-4' : 'grid-cols-1'}`}>
+          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-5' : 'grid-cols-1'}`}>
             {isAdmin && (
               <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
                 <Bot className="w-4 h-4" />
@@ -663,6 +664,12 @@ function AdminContent() {
               <TabsTrigger value="users-credits" className="flex items-center space-x-2">
                 <User className="w-4 h-4" />
                 <span>Users & Credits</span>
+              </TabsTrigger>
+            )}
+            {isAdmin && (
+              <TabsTrigger value="analytics" className="flex items-center space-x-2">
+                <Globe className="w-4 h-4" />
+                <span>Analytics</span>
               </TabsTrigger>
             )}
           </TabsList>
@@ -1399,6 +1406,12 @@ function AdminContent() {
               <UsersCreditsTab />
             </TabsContent>
           )}
+
+          {isAdmin && (
+            <TabsContent value="analytics" className="space-y-6">
+              <AnalyticsTab />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 
@@ -1965,6 +1978,125 @@ function ArticleEditor({
           </Card>
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+function AnalyticsTab() {
+  const { data: overview } = useQuery<any>({ queryKey: ['/api/admin/analytics/overview'] });
+  const { data: signupsSeries = [] } = useQuery<any[]>({
+    queryKey: ['/api/admin/analytics/timeseries', 'signups'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/analytics/timeseries?metric=signups&period=day&days=30', { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to load signups timeseries');
+      return res.json();
+    },
+  });
+  const { data: reportsSeries = [] } = useQuery<any[]>({
+    queryKey: ['/api/admin/analytics/timeseries', 'reports'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/analytics/timeseries?metric=reports&period=day&days=30', { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to load reports timeseries');
+      return res.json();
+    },
+  });
+  const { data: funnel } = useQuery<any>({ queryKey: ['/api/admin/analytics/funnel'] });
+  const { data: referrers = [] } = useQuery<any[]>({ queryKey: ['/api/admin/analytics/referrers'] });
+  const { data: powerUsers = [] } = useQuery<any[]>({ queryKey: ['/api/admin/analytics/power-users'] });
+  const { data: recentReports = [], isLoading: reportsLoading } = useQuery<any[]>({
+    queryKey: ['/api/admin/analytics/recent-reports'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/analytics/recent-reports?limit=50', { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to load recent reports');
+      return res.json();
+    },
+  });
+
+  const pieData = overview ? Object.entries(overview.planDistribution || {}).map(([name, value]) => ({ name, value })) : [];
+  const domainData = overview?.topDomains || [];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card><CardHeader><CardDescription>Total Users</CardDescription><CardTitle>{overview?.totalUsers ?? '-'}</CardTitle></CardHeader><CardContent className="text-sm text-slate-500">Daily change: {overview?.usersDailyChange ?? 0}</CardContent></Card>
+        <Card><CardHeader><CardDescription>Total Reports</CardDescription><CardTitle>{overview?.totalReports ?? '-'}</CardTitle></CardHeader><CardContent className="text-sm text-slate-500">Daily change: {overview?.reportsDailyChange ?? 0}</CardContent></Card>
+        <Card><CardHeader><CardDescription>Active Users Today</CardDescription><CardTitle>{overview?.activeUsersToday ?? '-'}</CardTitle></CardHeader></Card>
+        <Card><CardHeader><CardDescription>Scan Success Rate</CardDescription><CardTitle>{overview?.scanSuccessRate ?? 0}%</CardTitle></CardHeader></Card>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <Card><CardHeader><CardTitle>Signups (30d)</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={signupsSeries}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis/><RechartsTooltip/><Line type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2} label={{ position: 'top', fill: '#2563eb', fontSize: 12 }}/></LineChart></ResponsiveContainer></CardContent></Card>
+        <Card><CardHeader><CardTitle>Reports (30d)</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={reportsSeries}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis/><RechartsTooltip/><Line type="monotone" dataKey="value" stroke="#16a34a" strokeWidth={2} label={{ position: 'top', fill: '#16a34a', fontSize: 12 }}/></LineChart></ResponsiveContainer></CardContent></Card>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <Card><CardHeader><CardTitle>Plan Distribution</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={pieData} dataKey="value" nameKey="name" outerRadius={100} label={({ name, value }: { name: string; value: number }) => `${name}: ${value}`}>{pieData.map((_: any, i: number) => <Cell key={i} fill={["#94a3b8","#60a5fa","#34d399","#f59e0b"][i % 4]} />)}</Pie><RechartsTooltip/></PieChart></ResponsiveContainer></CardContent></Card>
+        <Card><CardHeader><CardTitle>Top Domains</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={domainData}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="domain" hide/><YAxis/><RechartsTooltip/><Bar dataKey="count" fill="#8b5cf6" label={{ position: 'top', fill: '#8b5cf6', fontSize: 12 }}/></BarChart></ResponsiveContainer></CardContent></Card>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <Card><CardHeader><CardTitle>Conversion Funnel</CardTitle></CardHeader><CardContent className="space-y-3">{['visitors','signups','firstScan','repeatScan','paidUsers'].map((key) => { const max = Math.max(1, funnel?.visitors || 1); const value = funnel?.[key] || 0; return <div key={key}><div className="flex justify-between text-sm"><span>{key}</span><span>{value}</span></div><div className="h-2 bg-slate-100 rounded"><div className="h-2 bg-blue-500 rounded" style={{ width: String((value/max)*100) + '%' }} /></div></div>; })}</CardContent></Card>
+        <Card><CardHeader><CardTitle>Top Referrers</CardTitle></CardHeader><CardContent><table className="w-full text-sm"><thead><tr><th className="text-left">Source</th><th className="text-right">Count</th></tr></thead><tbody>{referrers.map((r: any, i: number) => <tr key={i} className="border-t"><td className="py-2">{r.source}</td><td className="text-right">{r.count}</td></tr>)}</tbody></table></CardContent></Card>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle>Power Users</CardTitle></CardHeader>
+        <CardContent>
+          <table className="w-full text-sm">
+            <thead><tr><th className="text-left pr-4">Email</th><th className="text-left pr-4">Plan</th><th className="text-left pr-4">Signup Date</th><th className="text-right pr-6">Total Scans</th><th className="text-left">Last Active</th></tr></thead>
+            <tbody>{powerUsers.map((u: any) => <tr key={u.id} className="border-t"><td className="py-2 pr-4">{u.email}</td><td className="pr-4">{u.plan}</td><td className="pr-4">{u.signupDate ? new Date(u.signupDate).toLocaleDateString() : '-'}</td><td className="text-right pr-6">{u.totalScans}</td><td>{u.lastActive ? new Date(u.lastActive).toLocaleDateString() : '-'}</td></tr>)}</tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Recent Reports</CardTitle><CardDescription>Latest analysis reports with target URLs and results</CardDescription></CardHeader>
+        <CardContent>
+          {reportsLoading ? (
+            <div className="text-center py-8 text-slate-500">Loading...</div>
+          ) : recentReports.length === 0 ? (
+            <div className="text-center py-8 text-slate-500">No reports yet</div>
+          ) : (
+            <div className="overflow-x-auto max-h-96 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-white">
+                  <tr>
+                    <th className="text-left p-2 font-medium">URL</th>
+                    <th className="text-left p-2 font-medium">User</th>
+                    <th className="text-left p-2 font-medium">Score</th>
+                    <th className="text-left p-2 font-medium">Status</th>
+                    <th className="text-left p-2 font-medium">Date</th>
+                    <th className="text-left p-2 font-medium">View</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentReports.map((r: any) => (
+                    <tr key={r.id} className="border-t hover:bg-slate-50">
+                      <td className="p-2 max-w-xs truncate" title={r.url}>
+                        <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                          {r.url.replace(/^https?:\/\//, '').slice(0, 50)}{r.url.replace(/^https?:\/\//, '').length > 50 ? '...' : ''}
+                        </a>
+                      </td>
+                      <td className="p-2 text-slate-600">{r.userEmail || (r.sessionId ? `Session: ${r.sessionId.slice(0, 8)}...` : '\u2014')}</td>
+                      <td className="p-2 font-medium">{r.overallScore != null ? `${r.overallScore}/100` : '\u2014'}</td>
+                      <td className="p-2">
+                        <Badge variant={r.status === 'completed' ? 'default' : r.status === 'failed' ? 'destructive' : 'secondary'}>
+                          {r.status}
+                        </Badge>
+                      </td>
+                      <td className="p-2 text-slate-500">{new Date(r.createdAt).toLocaleString()}</td>
+                      <td className="p-2">
+                        <a href={`/report/${r.id}`} target="_blank" rel="noopener noreferrer">
+                          <Button variant="ghost" size="sm"><Eye className="w-4 h-4" /></Button>
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

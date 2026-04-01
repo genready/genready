@@ -11,6 +11,7 @@ import { InlineMessage } from '@/components/ui/inline-message';
 import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
+import { trackEvent } from '@/lib/analytics';
 
 interface RegisterData {
   username: string;
@@ -117,6 +118,7 @@ export default function AuthPage() {
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      trackEvent('signup_completed', { method: 'password' });
       setRegisterSuccess(true);
 
       // Reset Turnstile

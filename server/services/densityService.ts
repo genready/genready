@@ -51,7 +51,7 @@ const PRONOUNS = new Set([
   'one', 'ones', 'other', 'others', 'another',
 ]);
 
-/** Generic/vague nouns that shouldn't count as entities — they carry no citable information */
+/** Generic/vague nouns that shouldn't count as entities - they carry no citable information */
 const GENERIC_NOUNS = new Set([
   // Time / frequency
   'time', 'times', 'moment', 'day', 'days', 'week', 'weeks', 'month', 'months',
@@ -326,26 +326,26 @@ function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
 
   let suggestion: string | undefined;
   if (isQuestion) suggestion = 'Convert to a direct statement with the answer';
-  else if (isImperative) suggestion = 'CTAs are not cited — pair with an informational sentence';
-  else if (cls === 'low' && entityItems.size === 0 && sentFillers.length >= 2) suggestion = `Remove "${sentFillers[0]}" and "${sentFillers[1]}" — nothing specific to cite`;
+  else if (isImperative) suggestion = 'CTAs are not cited. Pair with an informational sentence';
+  else if (cls === 'low' && entityItems.size === 0 && sentFillers.length >= 2) suggestion = `Remove "${sentFillers[0]}" and "${sentFillers[1]}", nothing specific to cite`;
   else if (cls === 'low' && entityItems.size === 0 && sentFillers.length === 0) suggestion = 'Add a specific name, number, or data point';
   else if (hasHedging && entityItems.size > 0) {
     const hedge = sent.match(/\b(might|could|possibly|perhaps|maybe|seemingly|arguably|probably|likely|unlikely|roughly|approximately|generally|typically)\b/i);
-    suggestion = `Remove hedging ("${hedge?.[0] || 'hedge'}") — state the claim directly`;
+    suggestion = `Remove hedging ("${hedge?.[0] || 'hedge'}") and state the claim directly`;
   } else if (hasHedging && entityItems.size === 0) {
     const hedge = sent.match(/\b(might|could|possibly|perhaps|maybe|seemingly|arguably|probably|likely|unlikely)\b/i);
-    suggestion = `Too vague — remove "${hedge?.[0] || 'hedge'}" and add a concrete fact`;
+    suggestion = `Too vague, remove "${hedge?.[0] || 'hedge'}" and add a concrete fact`;
   } else if (pronounRatio > 0.3 && cls !== 'high') suggestion = 'Replace pronouns with specific names or references';
-  else if (wordCount > 40 && cls !== 'high') suggestion = 'Split into two shorter sentences — each becomes independently citable';
-  else if (sentFillers.length >= 2 && entityItems.size > 0) suggestion = `Good details buried in filler — remove "${sentFillers[0]}", "${sentFillers[1]}"`;
+  else if (wordCount > 40 && cls !== 'high') suggestion = 'Split into two shorter sentences. Each becomes independently citable';
+  else if (sentFillers.length >= 2 && entityItems.size > 0) suggestion = `Good details buried in filler, remove "${sentFillers[0]}" and "${sentFillers[1]}"`;
   else if (sentFillers.length === 1 && entityItems.size > 0 && cls !== 'high') suggestion = `Remove "${sentFillers[0]}" for a cleaner sentence`;
   else if (entityCategories.names.size > 0 && entityCategories.stats.size === 0 && entityCategories.numbers.size === 0 && cls !== 'high') suggestion = 'Add a number or statistic to strengthen this';
-  else if (hasAttribution && !hasQuantifier && cls !== 'high') suggestion = 'Good source reference — add the specific data point';
-  else if (cls === 'medium' && density >= 0.20) suggestion = 'Almost "likely cited" — one more specific detail pushes it over';
-  else if (hasQuantifier && !hasAttribution && cls !== 'high') suggestion = 'Strong data — add the source for credibility';
-  else if (hasDefinition && claimScore < 0.4) suggestion = 'Good structure — make the definition more specific';
-  else if (cls === 'medium' && entityItems.size === 0) suggestion = 'Add specifics — names, numbers, or concrete outcomes';
-  else if (cls === 'high' && sentFillers.length > 0) suggestion = `Strong sentence — removing "${sentFillers[0]}" makes it tighter`;
+  else if (hasAttribution && !hasQuantifier && cls !== 'high') suggestion = 'Good source reference, add the specific data point';
+  else if (cls === 'medium' && density >= 0.20) suggestion = 'Almost "likely cited", one more specific detail pushes it over';
+  else if (hasQuantifier && !hasAttribution && cls !== 'high') suggestion = 'Strong data, add the source for credibility';
+  else if (hasDefinition && claimScore < 0.4) suggestion = 'Good structure, make the definition more specific';
+  else if (cls === 'medium' && entityItems.size === 0) suggestion = 'Add specifics: names, numbers, or concrete outcomes';
+  else if (cls === 'high' && sentFillers.length > 0) suggestion = `Strong sentence, removing "${sentFillers[0]}" makes it tighter`;
 
   return {
     text: sent,
@@ -399,7 +399,7 @@ export function analyzeDensity(text: string): DensityAnalysis {
   const topics: string[] = (doc as any).topics?.()?.out?.('array') || [];
   const topicCount = topics.length;
 
-  // 2. Noun chunks — filter out pronouns and generic nouns
+  // 2. Noun chunks - filter out pronouns and generic nouns
   const allNouns: string[] = doc.nouns().out('array') || [];
   const filteredNouns = allNouns.filter(noun => {
     const lower = noun.toLowerCase().trim();

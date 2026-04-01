@@ -131,53 +131,37 @@ export function generateContentItems(
   const entityScore = getScore("Entity-to-Token Ratio");
   if (entityScore != null && Math.round(entityScore) < 8) {
     const sev = tieredSeverity(entityScore, CONTENT_METRIC_TIER['Entity-to-Token Ratio'] ?? 2)!;
-    const wordCount = det?.helpful_content_signals?.word_count;
-    const entityCount = det?.entity_analysis?.entity_count ?? det?.entity_analysis?.total_entities;
-    const density = wordCount && entityCount ? ((entityCount / wordCount) * 100).toFixed(1) : null;
-    const problemParts = [];
-    if (entityCount != null && wordCount != null) {
-      problemParts.push(`Only ${entityCount} entities found in ${wordCount.toLocaleString()} words${density ? ` (${density}% density)` : ""}`);
-    } else {
-      problemParts.push(`Entity density is low (score: ${entityScore.toFixed(1)}/10)`);
-    }
+    const entityRatio = det?.density_signals?.entityRatio;
     items.push({
       severity: sev,
       category: "content",
       metric: "Facts & Details",
-      problem: problemParts.join(". "),
-      fix: "Replace vague claims with named sources and data. For example, instead of saying 'many companies use…' - name specific companies and link to sources. Add concrete numbers, dates, and statistics.",
+      problem: entityRatio != null
+        ? `Your content has few specific facts (${entityRatio.toFixed(1)}% of words are real names, numbers, or data).`
+        : `Your content needs more specific facts and data.`,
+      fix: "Add real names, numbers, and dates. For example, change 'many companies use this' to 'Google, Microsoft, and Amazon use this since 2023.'",
     });
   }
 
-  // 2. Filler Words (formerly Fluff/Bloat Penalty)
+  // 2. Filler Words
   const fluffScore = getScore("Filler Words") ?? getScore("Fluff/Bloat Penalty");
   if (fluffScore != null && Math.round(fluffScore) < 8) {
     const sev = tieredSeverity(fluffScore, CONTENT_METRIC_TIER['Filler Words'] ?? CONTENT_METRIC_TIER['Fluff/Bloat Penalty'] ?? 2)!;
     const fluffPct = det?.density_signals?.fluffPercentage;
     const fluffWords = det?.density_signals?.fluffWords as { word: string; count: number }[] | undefined;
-    const topFluff = Array.isArray(fluffWords) ? fluffWords.slice(0, 5) : [];
-    const parts = [];
-    if (fluffPct != null) {
-      parts.push(`Fluff percentage is ${Math.round(fluffPct)}%`);
+    const topFluff = Array.isArray(fluffWords) ? fluffWords.slice(0, 3) : [];
+    let problem = "Your content has too many filler words.";
+    if (fluffPct != null && topFluff.length > 0) {
+      problem = `${Math.round(fluffPct)}% of your content is filler. Most used: ${topFluff.map(f => `'${f.word}' (${f.count}x)`).join(", ")}.`;
+    } else if (fluffPct != null) {
+      problem = `${Math.round(fluffPct)}% of your content is filler words.`;
     }
-    if (topFluff.length > 0) {
-      const wordList = topFluff.map(f => `'${f.word}' (${f.count}×)`).join(", ");
-      parts.push(`Top filler words: ${wordList}`);
-    }
-    if (parts.length === 0) {
-      parts.push(`Fluff/bloat score is ${fluffScore.toFixed(1)}/10`);
-    }
-    const fixParts = ["Remove or replace these filler words."];
-    if (topFluff.some(f => f.word.toLowerCase() === "very")) {
-      fixParts.push("Cut 'very' + adjective into a stronger word (e.g., 'very good' → 'excellent').");
-    }
-    fixParts.push("Shorten sentences and replace vague words with precise alternatives.");
     items.push({
       severity: sev,
       category: "content",
       metric: "Filler Words",
-      problem: parts.join(". ") + ".",
-      fix: fixParts.join(" "),
+      problem,
+      fix: "Remove words like 'very', 'really', 'just', 'actually'. Replace vague phrases with specific information.",
     });
   }
 
@@ -186,14 +170,14 @@ export function generateContentItems(
   if (citationScore != null && Math.round(citationScore) < 8) {
     const sev = tieredSeverity(citationScore, CONTENT_METRIC_TIER['Outbound Citation Density'] ?? 2)!;
     const extLinks = det?.structural_analysis?.link_analysis?.external_links ?? det?.factuality_signals?.body_external_links ?? 0;
-    const wordCount = det?.helpful_content_signals?.word_count;
-    const linkContext = wordCount ? ` in ${wordCount.toLocaleString()} words` : "";
     items.push({
       severity: sev,
       category: "content",
       metric: "Links to Sources",
-      problem: `Only ${extLinks} outbound link${extLinks !== 1 ? "s" : ""}${linkContext}.`,
-      fix: "Add 3–5 citations to authoritative sources. Link to studies, official documentation, or industry reports that support your claims.",
+      problem: extLinks === 0
+        ? "No links to external sources found."
+        : `Only ${extLinks} link${extLinks !== 1 ? "s" : ""} to external sources.`,
+      fix: "Add 3-5 links to trusted sources that back up your claims (studies, official docs, reports).",
     });
   }
 
@@ -203,20 +187,14 @@ export function generateContentItems(
     const sev = tieredSeverity(cohesionScore, CONTENT_METRIC_TIER['Semantic Cohesion'] ?? 2)!;
     const headingDetails = det?.structural_signals?.heading_details as { level: number; text: string; issue?: string }[] | undefined;
     const h1Entry = Array.isArray(headingDetails) ? headingDetails.find(h => h.level === 1) : null;
-    let topicProblem: string;
-    if (h1Entry) {
-      const otherHeadings = headingDetails!.filter(h => h.level > 1).map(h => h.text);
-      // Just reference the H1 and list headings for context
-      topicProblem = `Your page title is "${h1Entry.text}" - topic coherence score is ${cohesionScore.toFixed(1)}/10.${otherHeadings.length > 0 ? ` Sections: ${otherHeadings.slice(0, 5).map(t => `"${t}"`).join(", ")}${otherHeadings.length > 5 ? ` (+${otherHeadings.length - 5} more)` : ""}.` : ""}`;
-    } else {
-      topicProblem = `Topic coherence score is ${cohesionScore.toFixed(1)}/10.`;
-    }
     items.push({
       severity: sev,
       category: "content",
       metric: "Topic Focus",
-      problem: topicProblem,
-      fix: "Ensure all sections directly support your main topic. Consider moving unrelated content to separate pages.",
+      problem: h1Entry
+        ? `Some sections don't match your page title "${h1Entry.text}".`
+        : "Parts of your content drift away from the main topic.",
+      fix: "Make sure every section relates to your main topic. Move unrelated content to a different page.",
     });
   }
 
@@ -225,38 +203,19 @@ export function generateContentItems(
   if (headingScore != null && Math.round(headingScore) < 8) {
     const sev = tieredSeverity(headingScore, CONTENT_METRIC_TIER['DOM Heading Cleanliness'] ?? 2)!;
     const h1 = det?.structural_analysis?.heading_structure?.h1_count;
-    const h2 = det?.structural_analysis?.heading_structure?.h2_count;
-    const properHierarchy = det?.structural_analysis?.heading_structure?.proper_hierarchy;
-    const headingDetails = det?.structural_signals?.heading_details as { level: number; text: string; issue?: string }[] | undefined;
     const duplicateHeadings = det?.structural_signals?.duplicate_headings as string[] | undefined;
+    const headingViolations = det?.structural_signals?.heading_hierarchy_violations ?? 0;
     const parts = [];
-    if (h1 != null && h1 !== 1) parts.push(`Found ${h1} H1 tag${h1 !== 1 ? "s" : ""} (should be exactly 1)`);
-    if (properHierarchy === false) parts.push("Heading hierarchy is broken");
-    if (h2 != null && h2 === 0) parts.push("No H2 subheadings found");
-    // Reference specific heading issues
-    const skipHeadings = Array.isArray(headingDetails)
-      ? headingDetails.filter(h => h.issue === "hierarchy_skip").slice(0, 3)
-      : [];
-    if (skipHeadings.length > 0) {
-      parts.push(`Hierarchy skip: ${skipHeadings.map(h => `H${h.level} "${h.text}"`).join(", ")}`);
-    }
-    if (Array.isArray(duplicateHeadings) && duplicateHeadings.length > 0) {
-      parts.push(`Duplicate headings: ${duplicateHeadings.slice(0, 3).map(h => `"${h}"`).join(", ")}`);
-    }
-    // Build specific fix
-    const fixParts = ["Use exactly one H1, organize content with H2/H3 subheadings."];
-    if (skipHeadings.length > 0) {
-      fixParts.push(`Move ${skipHeadings.map(h => `"${h.text}"`).join(", ")} under a proper parent heading.`);
-    }
-    if (Array.isArray(duplicateHeadings) && duplicateHeadings.length > 0) {
-      fixParts.push("Rename duplicate headings to be unique and descriptive.");
-    }
+    if (h1 === 0) parts.push("No main title (H1) found");
+    else if (h1 != null && h1 > 1) parts.push(`${h1} main titles found (should be 1)`);
+    if (headingViolations > 0) parts.push("headings skip levels (e.g. H2 jumps to H4)");
+    if (Array.isArray(duplicateHeadings) && duplicateHeadings.length > 0) parts.push(`${duplicateHeadings.length} repeated heading${duplicateHeadings.length > 1 ? "s" : ""}`);
     items.push({
       severity: sev,
       category: "content",
       metric: "Heading Structure",
-      problem: parts.length > 0 ? parts.join(". ") + "." : `Heading structure score is ${headingScore.toFixed(1)}/10.`,
-      fix: fixParts.join(" "),
+      problem: parts.length > 0 ? parts.join(", ").replace(/^./, c => c.toUpperCase()) + "." : "Heading structure needs improvement.",
+      fix: "Use one H1 for your page title. Organize sections with H2, then H3 under each H2. Don't skip levels.",
     });
   }
 
@@ -266,14 +225,14 @@ export function generateContentItems(
     const sev = tieredSeverity(tableListScore, CONTENT_METRIC_TIER['Table/List Density'] ?? 2)!;
     const lists = det?.helpful_content_signals?.lists_count ?? 0;
     const tables = det?.helpful_content_signals?.table_count ?? 0;
-    const tlWordCount = det?.helpful_content_signals?.word_count;
-    const wordCtx = tlWordCount ? ` in ${tlWordCount.toLocaleString()} words of content` : "";
     items.push({
       severity: sev,
       category: "content",
       metric: "Tables and Lists",
-      problem: `Only ${lists} list${lists !== 1 ? "s" : ""} and ${tables} table${tables !== 1 ? "s" : ""}${wordCtx}.`,
-      fix: "Break up long paragraphs into bullet lists. Add comparison tables where you discuss multiple options or features.",
+      problem: lists === 0 && tables === 0
+        ? "No tables or lists found. All content is in plain paragraphs."
+        : `Only ${lists} list${lists !== 1 ? "s" : ""} and ${tables} table${tables !== 1 ? "s" : ""} found.`,
+      fix: "Turn key points into bullet lists. Use tables to compare options or show data. AI picks up structured content much better.",
     });
   }
 
@@ -282,33 +241,19 @@ export function generateContentItems(
   if (schemaScore != null && Math.round(schemaScore) < 8) {
     const sev = tieredSeverity(schemaScore, CONTENT_METRIC_TIER['JSON-LD Schema'] ?? 2)!;
     const enhancedSchema = det?.enhanced_schema_analysis;
-    const detectedSchemas = enhancedSchema?.detectedSchemas as { type: string }[] | undefined;
     const likelyType = enhancedSchema?.likelyPageType as string | undefined;
-    const missingForEligibility = enhancedSchema?.richResultEligibility?.missingForEligibility as string[] | undefined;
-    const schemas = det?.schema_analysis?.detected_types ?? detectedSchemas ?? [];
+    const schemas = det?.schema_analysis?.detected_types ?? enhancedSchema?.detectedSchemas ?? [];
     const schemaNames = Array.isArray(schemas) ? schemas.map((s: any) => s?.type || s).filter(Boolean) : [];
-
-    let schemaProblem: string;
-    if (likelyType && schemaNames.length > 0) {
-      schemaProblem = `Page detected as "${likelyType}" but ${schemaNames.includes(likelyType) ? "schema needs improvement" : `missing ${likelyType} schema`}. Found: ${schemaNames.join(", ")}.`;
-    } else if (likelyType) {
-      schemaProblem = `Page detected as "${likelyType}" but no matching schema markup found.`;
-    } else if (schemaNames.length > 0) {
-      schemaProblem = `Detected schemas: ${schemaNames.join(", ")}, but implementation needs improvement.`;
-    } else {
-      schemaProblem = "No Article/WebPage schema markup found.";
-    }
-    if (Array.isArray(missingForEligibility) && missingForEligibility.length > 0) {
-      schemaProblem += ` Missing for rich results: ${missingForEligibility.slice(0, 5).join(", ")}.`;
-    }
-
+    const hasAny = schemaNames.length > 0;
     const schemaType = likelyType || "Article";
     items.push({
       severity: sev,
       category: "content",
       metric: "Schema Markup",
-      problem: schemaProblem,
-      fix: `Add ${schemaType} JSON-LD with these fields: headline, author, datePublished, dateModified.${Array.isArray(missingForEligibility) && missingForEligibility.length > 0 ? ` Include: ${missingForEligibility.slice(0, 5).join(", ")}.` : ""}`,
+      problem: hasAny
+        ? `Schema markup found (${schemaNames.join(", ")}) but incomplete or has errors.`
+        : "No schema markup found. AI can't read your page's metadata properly.",
+      fix: `Add ${schemaType} schema with: title, author name, publish date, and last update date. This helps AI understand what your page is about.`,
     });
   }
 
@@ -324,16 +269,16 @@ export function generateContentItems(
       problem = `Last updated ${daysAgo} day${daysAgo !== 1 ? "s" : ""} ago.`;
     } else if (pubDate) {
       const daysAgo = Math.floor((Date.now() - new Date(pubDate).getTime()) / (1000 * 60 * 60 * 24));
-      problem = `Published ${daysAgo} day${daysAgo !== 1 ? "s" : ""} ago with no update date.`;
+      problem = `Published ${daysAgo} day${daysAgo !== 1 ? "s" : ""} ago, no update date set.`;
     } else {
-      problem = "No publish or update date found in page metadata.";
+      problem = "No publish or update date found on the page.";
     }
     items.push({
       severity: sev,
       category: "content",
       metric: "Freshness",
       problem,
-      fix: "Update the page content and set dateModified to today's date in your schema markup. Add both datePublished and dateModified to your structured data.",
+      fix: "Update your content and add today's date as the last modified date. AI prefers recent content.",
     });
   }
 
@@ -343,16 +288,85 @@ export function generateContentItems(
     const sev = tieredSeverity(originalityScore, CONTENT_METRIC_TIER['Originality'] ?? 3)!;
     const sr = det?.sentence_redundancy;
     const ttrVal = det?.uniqueness_signals?.ttr;
-    const parts = [];
-    if (sr) parts.push(`${Math.round(sr.redundantPct)}% of sentences are repetitive`);
-    if (ttrVal != null) parts.push(`vocabulary diversity is ${Math.round(ttrVal * 100)}%`);
+    let problem: string;
+    if (sr && Math.round(sr.redundantPct) > 0) {
+      problem = `${Math.round(sr.redundantPct)}% of sentences say the same thing in different words.`;
+    } else if (ttrVal != null) {
+      problem = `Only ${Math.round(ttrVal * 100)}% of words are unique. Too much repetition.`;
+    } else {
+      problem = "Content uses repetitive language.";
+    }
     items.push({
       severity: sev,
       category: "content",
       metric: "Originality",
-      problem: parts.length > 0 ? parts.join(", ") + "." : `Originality score is ${originalityScore.toFixed(1)}/10.`,
-      fix: "Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.",
+      problem,
+      fix: "Make each sentence add new information. Use different words instead of repeating the same ones. Remove or combine sentences that say the same thing.",
     });
+  }
+
+  // ── Content Insights: Quick Wins & Top Issues ────────────────────────────
+  const contentInsights = det?.content_insights?.pageSummary;
+  if (contentInsights) {
+    // Track which metric areas already have items for dedup
+    const coveredMetrics = new Set(items.map(i => i.metric));
+
+    // Pattern-based dedup: map existing metrics to skip patterns
+    const skipPatterns: { metric: string; patterns: RegExp }[] = [
+      { metric: "Facts & Details", patterns: /entities|facts|names|numbers/i },
+      { metric: "Filler Words", patterns: /filler|Remove or replace/i },
+      { metric: "Heading Structure", patterns: /heading/i },
+      { metric: "Tables and Lists", patterns: /table|list/i },
+      { metric: "Freshness", patterns: /dates|freshness/i },
+      { metric: "Links to Sources", patterns: /external|citations|sources/i },
+      { metric: "Originality", patterns: /vocabulary|unique words|repetit/i },
+    ];
+
+    const shouldSkip = (text: string): boolean => {
+      for (const { metric, patterns } of skipPatterns) {
+        if (coveredMetrics.has(metric) && patterns.test(text)) return true;
+      }
+      return false;
+    };
+
+    // Add quick wins as actionable tips
+    const quickWins = contentInsights.quickWins as string[] | undefined;
+    if (Array.isArray(quickWins)) {
+      for (const win of quickWins) {
+        if (shouldSkip(win)) continue;
+        items.push({
+          severity: "medium",
+          category: "content",
+          metric: "Quick Win",
+          problem: "",
+          fix: win,
+        });
+      }
+    }
+
+    // Add top issues not already covered
+    const topIssues = contentInsights.topIssues as { type: string; count?: number; description: string; impact: string }[] | undefined;
+    if (Array.isArray(topIssues)) {
+      for (const issue of topIssues) {
+        if (shouldSkip(issue.description)) continue;
+        if (coveredMetrics.has(issue.type)) continue;
+
+        const impactMap: Record<string, "high" | "medium" | "low"> = {
+          high: "high",
+          medium: "medium",
+          low: "low",
+        };
+        const severity = impactMap[issue.impact?.toLowerCase()] ?? "medium";
+
+        items.push({
+          severity,
+          category: "content",
+          metric: issue.type,
+          problem: issue.description,
+          fix: "",
+        });
+      }
+    }
   }
 
   // 11. Author Info
@@ -365,8 +379,8 @@ export function generateContentItems(
         severity: "low",
         category: "content",
         metric: "Author Info",
-        problem: "No author information detected on the page.",
-        fix: "Add a visible author name and bio. Include author information in your Article schema markup.",
+        problem: "No author name found on the page.",
+        fix: "Add the author's name and a short bio. AI trusts content more when it knows who wrote it.",
       });
     }
   }
@@ -564,7 +578,8 @@ function generateMarkdown(items: ChecklistItem[], domain: string): string {
     const cfg = SEVERITY_CONFIG[sev];
     lines.push(`### ${cfg.emoji} ${cfg.label}`);
     for (const item of group) {
-      lines.push(`- [ ] **${item.metric}**: ${item.problem} → ${item.fix}`);
+      const parts = [item.problem, item.fix].filter(Boolean).join(" → ");
+      lines.push(`- [ ] **${item.metric}**: ${parts}`);
     }
     lines.push("");
   }
@@ -680,8 +695,8 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
                       <Square className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-slate-400" />
                       <p className="text-sm text-slate-700">
                         <span className="font-semibold text-slate-900">{item.metric}</span>
-                        {" - "}{item.problem}
-                        {" → "}{item.fix}
+                        {item.problem ? <>{" - "}{item.problem}</> : null}
+                        {item.fix ? <>{item.problem ? " → " : " - "}{item.fix}</> : null}
                       </p>
                     </div>
                   ))}

@@ -27,6 +27,7 @@ import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
 import { computeContentSignals } from './analysis/contentSignals';
 import { detectFramework, calculateJsVisibilityGap } from './analysis/jsVisibilityGap';
+import { buildContentSummary } from '../services/contentSummaryService';
 import {
   sanitizeRawHtmlForExtraction,
   sanitizeRawHtmlForExtractionAsCheerio,
@@ -983,6 +984,19 @@ async function processAnalysisJob(jobId: string) {
 
 
 
+    // Build content summary insights
+    const contentSummary = buildContentSummary({
+      densitySignals,
+      structuralSignals,
+      freshnessSignals,
+      uniquenessSignals,
+      factualitySignals,
+      frontLoadedDensity,
+      extractedWordCount: wordCount,
+      rawStaticWordCount,
+      pageType: likelyPageType || 'Unknown',
+    });
+
     const deterministicDataWithTiming = {
       ...deterministicData,
       density_signals: densitySignals,
@@ -992,6 +1006,7 @@ async function processAnalysisJob(jobId: string) {
       uniqueness_signals: uniquenessSignals,
       front_loaded_density: frontLoadedDensity,
       anaphora_resolution: anaphoraResolution,
+      content_insights: { pageSummary: contentSummary },
       isJavascriptRendered,
       jsVisibilityGap,
       detectedFramework,

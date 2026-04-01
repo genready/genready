@@ -1,7 +1,8 @@
 import { useState } from "react";
 import DOMPurify from "dompurify";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Zap, Search } from "lucide-react";
+import { Zap, Search, HelpCircle } from "lucide-react";
+import { useHelpPanel } from "@/components/ui/help-panel";
 
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
@@ -81,17 +82,58 @@ function countWords(text: string): number {
     .filter((word) => word.length > 0).length;
 }
 
+/** Renders the AI-visible vs Filtered content coverage bar */
+function CoverageBar({ rawStaticWordCount, extractedWordCount }: { rawStaticWordCount: number; extractedWordCount: number }) {
+  const { openHelp } = useHelpPanel();
+  const pct = Math.min(100, Math.round((extractedWordCount / rawStaticWordCount) * 100));
+  return (
+    <div className="mt-4">
+      <div className="relative h-7 bg-slate-300 rounded-full overflow-hidden">
+        <div
+          className="absolute inset-y-0 left-0 bg-emerald-600 rounded-l-full transition-all duration-500"
+          style={{ width: `${pct}%` }}
+        />
+        <div className="absolute inset-0 flex items-center justify-between">
+          <span className="text-xs font-semibold text-white px-3 truncate">
+            AI-visible: {extractedWordCount.toLocaleString()} words
+          </span>
+          <span className="text-xs font-semibold text-slate-800 px-3 truncate text-right">
+            Filtered: {(rawStaticWordCount - extractedWordCount).toLocaleString()} words
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center justify-between mt-1.5">
+        <p className="text-xs text-slate-500">
+          Total: {rawStaticWordCount.toLocaleString()} words <span className="text-slate-600">(includes headers, navigation, footer, everything)</span>
+        </p>
+        <button
+          onClick={() => openHelp('Content Visibility')}
+          className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 transition-colors ml-2 shrink-0"
+          title="Learn more about content visibility"
+        >
+          <HelpCircle className="w-3.5 h-3.5" />
+          <span>Learn more</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Renders a single markdown view as formatted content */
 function MarkdownPane({
   markdown,
   cleanedHtml,
   wordCount,
   paneId,
+  rawStaticWordCount,
+  extractedWordCount,
 }: {
   markdown: string;
   cleanedHtml?: string | null;
   wordCount?: number;
   paneId: string;
+  rawStaticWordCount?: number;
+  extractedWordCount?: number;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -131,19 +173,9 @@ function MarkdownPane({
         </div>
       </div>
 
-      <div className="mt-4 p-3 bg-slate-50 rounded-lg">
-        <div className="flex items-center gap-3 text-sm text-slate-600">
-          <div>
-            <span className="font-medium">Main content:</span>{" "}
-            <span className="text-emerald-600">
-              {displayWordCount.toLocaleString()} words
-            </span>
-            <span className="text-slate-400 ml-1">
-              (excluding navigation, footer, sidebars)
-            </span>
-          </div>
-        </div>
-      </div>
+      {rawStaticWordCount && extractedWordCount && rawStaticWordCount > 0 && (
+        <CoverageBar rawStaticWordCount={rawStaticWordCount} extractedWordCount={extractedWordCount} />
+      )}
     </div>
   );
 }
@@ -170,6 +202,8 @@ export function ContentViewTabs({
         cleanedHtml={cleanedHtml}
         wordCount={serverWordCount}
         paneId="single"
+        rawStaticWordCount={rawStaticWordCount}
+        extractedWordCount={extractedWordCount}
       />
     );
   }
@@ -214,6 +248,8 @@ export function ContentViewTabs({
           markdown={readabilityStaticMarkdown!}
           wordCount={staticWc}
           paneId="fast"
+          rawStaticWordCount={rawStaticWordCount}
+          extractedWordCount={extractedWordCount}
         />
       </TabsContent>
 
@@ -226,6 +262,8 @@ export function ContentViewTabs({
           markdown={readabilityMarkdown}
           wordCount={renderedWc}
           paneId="deep"
+          rawStaticWordCount={rawStaticWordCount}
+          extractedWordCount={extractedWordCount}
         />
       </TabsContent>
     </Tabs>

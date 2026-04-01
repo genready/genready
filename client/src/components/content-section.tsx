@@ -659,17 +659,21 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">AI systems prefer recent content. Clear publication and update dates help AI assess whether your information is current.</p>
           <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={freshnessValue}
-            markerLabel={freshnessMarker}
-            min={0}
-            max={500}
-            segments={[
-              { size: 0.18, color: 'green', label: '≤90 days' },
-              { size: 0.55, color: 'amber', label: '90–365 days' },
-              { size: 0.27, color: 'red', label: '>365 days' },
-            ]}
-          />
+          {daysSinceUpdate != null ? (
+            <ScoreRangeBar
+              currentValue={freshnessValue}
+              markerLabel={freshnessMarker}
+              min={0}
+              max={500}
+              segments={[
+                { size: 0.18, color: 'green', label: '≤90 days' },
+                { size: 0.55, color: 'amber', label: '90–365 days' },
+                { size: 0.27, color: 'red', label: '>365 days' },
+              ]}
+            />
+          ) : (
+            <p className="text-xs text-slate-500 italic py-2">No publication or update date detected in page metadata</p>
+          )}
           <YourResult>
             {freshnessStatus === 'good' ? 'Recently updated - AI will treat this as current content.' :
              freshnessStatus === 'warn' ? 'Getting stale - consider updating to signal freshness to AI.' :
@@ -701,10 +705,13 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   }
 
   // 11. Originality
+  // Determine if we have valid sentence redundancy data (mirrors scoring.ts logic)
+  const hasSrData = !!(sentenceRedundancy && !sentenceRedundancy.error && sentenceRedundancy.totalSentences);
+
   if (!excludedMetrics.has('Originality')) {
     allMetrics.push({
       name: 'Originality',
-      rawValue: `${r(srRedundantPct)}% repeated`,
+      rawValue: hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(ttrPct)}% unique words`,
       score: originalityScore,
       status: toBadge(originalityStatus),
       children: (
@@ -712,17 +719,32 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">AI systems prefer content that offers unique information. Repetitive sentences and limited vocabulary signal low-quality or generated content.</p>
           <SectionLabel>Your score</SectionLabel>
-          <ScoreRangeBar
-            currentValue={Math.round(srRedundantPct)}
-            markerLabel={`${r(srRedundantPct)}% repeated`}
-            min={0}
-            max={50}
-            segments={[
-              { size: 0.20, color: 'green', label: '0–10%' },
-              { size: 0.40, color: 'amber', label: '10–20%' },
-              { size: 0.40, color: 'red', label: '>20%' },
-            ]}
-          />
+          {hasSrData ? (
+            <ScoreRangeBar
+              currentValue={Math.round(srRedundantPct)}
+              markerLabel={`${r(srRedundantPct)}% repeated`}
+              min={0}
+              max={50}
+              segments={[
+                { size: 0.20, color: 'green', label: '0-10%' },
+                { size: 0.40, color: 'amber', label: '10-20%' },
+                { size: 0.40, color: 'red', label: '>20%' },
+              ]}
+            />
+          ) : (
+            <ScoreRangeBar
+              currentValue={Math.round(ttrPct)}
+              markerLabel={`${r(ttrPct)}% unique words`}
+              min={0}
+              max={80}
+              segments={[
+                { size: 0.25, color: 'red', label: '0-20%' },
+                { size: 0.25, color: 'amber', label: '20-40%' },
+                { size: 0.25, color: 'green', label: '40-60%' },
+                { size: 0.25, color: 'green', label: '60-80%' },
+              ]}
+            />
+          )}
           <YourResult>
             {originalityStatus === 'good' ? 'Original content with minimal repetition and rich vocabulary.' :
              originalityStatus === 'warn' ? 'Some repetition detected - consider varying phrasing and merging similar sentences.' :

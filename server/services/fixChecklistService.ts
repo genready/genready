@@ -86,7 +86,7 @@ function generateContentItems(
       category: "content",
       metric: "Facts & Details",
       problem: problemParts.join(". "),
-      fix: "Replace vague claims with named sources and data. For example, instead of saying 'many companies use…' — name specific companies and link to sources. Add concrete numbers, dates, and statistics.",
+      fix: "Replace vague claims with named sources and data. For example, instead of saying 'many companies use…', name specific companies and link to sources. Add concrete numbers, dates, and statistics.",
     });
   }
 
@@ -147,7 +147,7 @@ function generateContentItems(
     let topicProblem: string;
     if (h1Entry) {
       const otherHeadings = headingDetails!.filter(h => h.level > 1).map(h => h.text);
-      topicProblem = `Your page title is "${h1Entry.text}" — topic coherence score is ${cohesionScore.toFixed(1)}/10.${otherHeadings.length > 0 ? ` Sections: ${otherHeadings.slice(0, 5).map(t => `"${t}"`).join(", ")}${otherHeadings.length > 5 ? ` (+${otherHeadings.length - 5} more)` : ""}.` : ""}`;
+      topicProblem = `Your page title is "${h1Entry.text}", topic coherence score is ${cohesionScore.toFixed(1)}/10.${otherHeadings.length > 0 ? ` Sections: ${otherHeadings.slice(0, 5).map(t => `"${t}"`).join(", ")}${otherHeadings.length > 5 ? ` (+${otherHeadings.length - 5} more)` : ""}.` : ""}`;
     } else {
       topicProblem = `Topic coherence score is ${cohesionScore.toFixed(1)}/10.`;
     }
@@ -321,7 +321,7 @@ function generateCrawlabilityItems(
   if (!crawl) return items;
   const det = report?.deterministicData;
 
-  // WAF/Firewall (exclude paywall — that has its own checklist item)
+  // WAF/Firewall (exclude paywall - that has its own checklist item)
   const isWafGate = crawl.gate?.triggered && crawl.gate.reason && /waf|block|firewall/i.test(crawl.gate.reason);
   if (isWafGate || crawl.wafAnalysis?.status === "Fail") {
     const blocked = crawl.wafAnalysis?.blockedUserAgents ?? [];
@@ -432,7 +432,7 @@ function generateCrawlabilityItems(
       severity: "critical",
       category: "crawlability",
       metric: "Paywall",
-      problem: "Paywall detected — AI crawlers cannot access gated content.",
+      problem: "Paywall detected. AI crawlers cannot access gated content.",
       fix: "Provide a meaningful content preview or use structured data to indicate paywalled content.",
     });
   }

@@ -32,6 +32,7 @@ import { ScoreHistoryChart } from "@/components/score-history-chart";
 import { FixChecklist } from "@/components/fix-checklist";
 import { HelpPanelProvider } from "@/components/ui/help-panel";
 import { buildHelpReportData } from "@/lib/help-report-data";
+import { trackEvent } from "@/lib/analytics";
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -55,6 +56,10 @@ export default function Report() {
   const { toast } = useToast();
   const { isAuthenticated, isAdmin, user } = useAuth();
   const isMobile = useIsMobile();
+
+  useEffect(() => {
+    if (jobId) trackEvent('report_viewed', { reportId: jobId });
+  }, [jobId]);
 
   useEffect(() => {
     setMobileSidebarOpen(false);
@@ -207,6 +212,9 @@ export default function Report() {
     setAnalyzeError(null);
 
     try {
+      let domain = '';
+      try { domain = new URL(processedUrl).hostname; } catch {}
+      trackEvent('scan_started', { url: processedUrl, domain });
       const response = await analyzeUrl(processedUrl);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);

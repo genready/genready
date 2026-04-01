@@ -189,7 +189,7 @@ export async function isReportOverLimit(
     return { overLimit: false, usage: { used: usage.used, limit: usage.limit } };
   }
 
-  // Over base limit — for free plan users, check bonus credits
+  // Over base limit - for free plan users, check bonus credits
   if (plan === 'free' && userId) {
     const bonusBalance = await storage.getUserBonusCreditBalance(userId);
     if (bonusBalance > 0) {

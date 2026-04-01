@@ -21,6 +21,7 @@ import {
   AIViewPreview,
 } from "@/components/homepage-previews";
 import { setPageSEO } from "@/lib/seo";
+import { trackEvent } from "@/lib/analytics";
 
 function HomeJsonLd() {
   const data = {
@@ -49,6 +50,7 @@ export default function Home() {
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
 
   useEffect(() => {
+    trackEvent('page_view', { referrer: document.referrer || null, path: window.location.pathname });
     setPageSEO({
       title: "GenReady - AI Readiness Analyzer | Check Your Website's AI Visibility",
       description: "Analyze your website's readiness for AI search engines like ChatGPT, Perplexity, and Google AI Overviews. Get actionable recommendations to improve your AI visibility and get cited more.",
@@ -69,6 +71,9 @@ export default function Home() {
     setAnalyzeError(null);
 
     try {
+      let domain = '';
+      try { domain = new URL(url.startsWith('http') ? url : `https://${url}`).hostname; } catch {}
+      trackEvent('scan_started', { url, domain });
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);

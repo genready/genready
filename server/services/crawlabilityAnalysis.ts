@@ -1204,7 +1204,7 @@ function extractSchemaTypeFromUrl(url: string): string | null {
 
 // ── New signal analysis functions ─────────────────────────────────────────────
 
-/** Step 1.3 — AI Meta Directives */
+/** Step 1.3 - AI Meta Directives */
 function analyzeAiDirectives(
   $: cheerio.CheerioAPI,
   responseHeaders?: Headers | Record<string, string>,
@@ -1244,7 +1244,7 @@ function analyzeAiDirectives(
   return { noai, noimageai, noindex, raw };
 }
 
-/** Step 1.4 — HTML Payload Size / DOM Bloat */
+/** Step 1.4 - HTML Payload Size / DOM Bloat */
 function analyzeHtmlSize(html: string, $: cheerio.CheerioAPI): HtmlSizeAnalysis {
   const bytes = Buffer.byteLength(html, 'utf8');
   const domElements = $('*').length;
@@ -1262,7 +1262,7 @@ function analyzeHtmlSize(html: string, $: cheerio.CheerioAPI): HtmlSizeAnalysis 
   return { bytes, domElements, status };
 }
 
-/** Step 1.5 — Paywall Detection */
+/** Step 1.5 - Paywall Detection */
 function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
   const signals: string[] = [];
 
@@ -1323,7 +1323,7 @@ function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
   };
 }
 
-/** Step 1.6 — Alt text coverage → score (0-3 pts) */
+/** Step 1.6 - Alt text coverage → score (0-3 pts) */
 function computeAltTextScore(coveragePercent: number): number {
   if (coveragePercent >= 90) return 3;
   if (coveragePercent >= 60) return 2;
@@ -1338,29 +1338,29 @@ type ScoreableReport = Omit<CrawlabilityReport, 'overallScore' | 'summary' | 'ra
 function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number; gate: GateResult; finalScore: number } {
   let score = 0;
 
-  // HTTPS — 18 pts
+  // HTTPS - 18 pts
   if (report.httpsAnalysis.status === 'Pass') score += 18;
 
-  // robots.txt (AI agent access) — 18 pts
+  // robots.txt (AI agent access) - 18 pts
   if (report.robotsAnalysis.status === 'Pass') score += 18;
   else if (report.robotsAnalysis.status === 'Warn') score += 6;
 
-  // WAF / Bot Blocking — 15 pts
+  // WAF / Bot Blocking - 15 pts
   if (report.wafAnalysis.status === 'Pass') score += 15;
   else if (report.wafAnalysis.status === 'Warn') score += 7;
 
-  // TTFB / Latency — 10 pts
+  // TTFB / Latency - 10 pts
   const ttfb = report.ttfbMs;
   if (ttfb > 0 && ttfb < 500) score += 10;
   else if (ttfb >= 500 && ttfb < 1000) score += 7;
   else if (ttfb >= 1000 && ttfb < 1500) score += 4;
   // >1500ms or 0 (unknown) → 0 pts
 
-  // XML Sitemap — 10 pts
+  // XML Sitemap - 10 pts
   if (report.sitemapAnalysis.status === 'Pass') score += 10;
   else if (report.sitemapAnalysis.sitemapUrl) score += 3;
 
-  // AI Meta Directives — 8 pts
+  // AI Meta Directives - 8 pts
   if (!report.aiDirectives.noai && !report.aiDirectives.noimageai && !report.aiDirectives.noindex) {
     score += 8;
   } else if (report.aiDirectives.noimageai && !report.aiDirectives.noai && !report.aiDirectives.noindex) {
@@ -1368,7 +1368,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
   }
   // noai or noindex → 0
 
-  // HTML Payload Size — 7 pts (continuous formula)
+  // HTML Payload Size - 7 pts (continuous formula)
   const kb = report.htmlSizeAnalysis.bytes / 1024;
   let htmlSizeScore: number;
   if (kb < 100) {
@@ -1382,17 +1382,17 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
   // Map 0-100 → 0-7 pts
   score += Math.round((htmlSizeScore / 100) * 7 * 100) / 100;
 
-  // Paywall Detection — 5 pts
+  // Paywall Detection - 5 pts
   if (report.paywallDetection.status === 'Pass') score += 5;
 
-  // llm.txt — 4 pts
+  // llm.txt - 4 pts
   if (report.llmTxtAnalysis.status === 'Pass') score += 4;
   else if (report.llmTxtAnalysis.status === 'Warn') score += 2;
 
-  // Alt Text Coverage — 0-3 pts
+  // Alt Text Coverage - 0-3 pts
   score += report.altTextScore;
 
-  // Internal Link Presence — 2 pts
+  // Internal Link Presence - 2 pts
   score += report.internalLinkScore;
 
   // NOTE: Schema Markup is NOT scored here (moving to Content pillar in Phase 2)

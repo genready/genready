@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ChevronRight, Check, X, Sparkles, Shield, FileText, Code, ClipboardCheck, Plug, Cpu } from "lucide-react";
 import { Link } from "wouter";
 import { setPageSEO } from "@/lib/seo";
+import { trackEvent } from "@/lib/analytics";
 import { PLANS, PUBLIC_PLAN_NAMES } from "@shared/plans";
 
 /* ─── Plan data (sourced from shared config) ─── */
@@ -359,6 +360,7 @@ export default function Pricing() {
   const [annual, setAnnual] = useState(false);
 
   useEffect(() => {
+    trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: "Pricing - GenReady | Simple, Transparent Plans",
       description:
@@ -433,8 +435,17 @@ export default function Pricing() {
                     : "border border-slate-200 shadow-sm hover:shadow-md"
                 }`}
               >
+                {/* Coming Soon overlay for paid plans */}
+                {plan.monthlyPrice > 0 && (
+                  <div className="absolute inset-0 rounded-2xl bg-white/60 backdrop-blur-[2px] flex items-center justify-center z-20 pointer-events-none">
+                    <span className="bg-slate-900 text-white text-sm font-semibold px-5 py-2 rounded-full shadow-lg">
+                      Coming Soon
+                    </span>
+                  </div>
+                )}
+
                 {plan.popular && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30">
                     <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow-md">
                       <Sparkles className="w-3 h-3" />
                       Most Popular

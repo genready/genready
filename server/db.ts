@@ -8,8 +8,9 @@ import * as webhooks from '@shared/schemas/webhooks';
 import * as articles from '@shared/schemas/articles';
 import * as security from '@shared/schemas/security';
 import * as settings from '@shared/schemas/settings';
+import * as analytics from '@shared/schemas/analytics';
 
-const schema = { ...auth, ...reports, ...api, ...webhooks, ...articles, ...security, ...settings };
+const schema = { ...auth, ...reports, ...api, ...webhooks, ...articles, ...security, ...settings, ...analytics };
 import { dbLogger } from './utils/logger';
 
 // Configure WebSocket for Neon serverless with error handling
