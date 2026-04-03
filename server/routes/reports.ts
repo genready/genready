@@ -454,6 +454,9 @@ router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
       ? null
       : Math.max(0, (effectiveLimit ?? 0) - usage.reports.used);
 
+    // The user's actual subscription plan (for profile display)
+    const subscriptionPlan = (authReq.user as any)?.plan || 'free';
+
     res.json({
       used: usage.reports.used,
       limit: effectiveLimit,
@@ -461,6 +464,7 @@ router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
       isUnlimited: usage.reports.isUnlimited,
       subscribed: usage.reports.isUnlimited,
       plan: effectivePlan,
+      subscriptionPlan,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
       bonusCredits,
