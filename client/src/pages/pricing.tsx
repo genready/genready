@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import {
   Accordion,
@@ -361,7 +362,16 @@ export default function Pricing() {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
 
+  const { user } = useAuth();
+  const autoTriggeredRef = useRef(false);
+
   const handleSubscribe = useCallback(async (planName: string) => {
+    // If not authenticated, redirect to auth with plan info
+    if (!user) {
+      window.location.href = `/auth/login?plan=${planName}&returnTo=/pricing`;
+      return;
+    }
+
     setLoadingPlan(planName);
     try {
       const res = await fetch('/api/polar/checkout', {
@@ -373,7 +383,7 @@ export default function Pricing() {
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         if (res.status === 401) {
-          window.location.href = '/auth/login?redirect=/pricing';
+          window.location.href = `/auth/login?plan=${planName}&returnTo=/pricing`;
           return;
         }
         throw new Error(data.error || 'Failed to create checkout');
@@ -386,7 +396,7 @@ export default function Pricing() {
     } finally {
       setLoadingPlan(null);
     }
-  }, []);
+  }, [user]);
 
   const handleManageSubscription = useCallback(async () => {
     setPortalLoading(true);
@@ -415,6 +425,24 @@ export default function Pricing() {
       setPortalLoading(false);
     }
   }, []);
+
+  // Auto-trigger checkout when redirected back from auth with a plan param
+  useEffect(() => {
+    if (autoTriggeredRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const plan = params.get('plan');
+    const checkoutSuccess = params.get('checkout');
+
+    // Don't auto-trigger if this is a checkout success callback
+    if (checkoutSuccess === 'success') return;
+
+    if (plan && user && PUBLIC_PLAN_NAMES.includes(plan as any)) {
+      autoTriggeredRef.current = true;
+      // Clean up the URL before triggering checkout
+      window.history.replaceState({}, '', '/pricing');
+      handleSubscribe(plan);
+    }
+  }, [user, handleSubscribe]);
 
   useEffect(() => {
     trackEvent('pricing_viewed', { path: window.location.pathname });

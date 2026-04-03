@@ -125,13 +125,21 @@ export default function AuthPage() {
       setRegisterTurnstileToken('');
       registerTurnstileRef.current?.reset();
 
+      // Build redirect URL from query params
+      const params = new URLSearchParams(window.location.search);
+      const returnTo = params.get('returnTo');
+      const plan = params.get('plan');
+      let redirectUrl = returnTo || '/';
+      if (plan && returnTo) {
+        redirectUrl = `${returnTo}?plan=${plan}`;
+      }
+      if (data.user?.role === 'admin') {
+        redirectUrl = '/admin';
+      }
+
       // Short delay so user sees the success message before redirect
       setTimeout(() => {
-        if (data.user?.role === 'admin') {
-          setLocation('/admin');
-        } else {
-          setLocation('/');
-        }
+        setLocation(redirectUrl);
       }, 1500);
     },
     onError: (error: Error) => {
@@ -158,13 +166,21 @@ export default function AuthPage() {
       setLoginTurnstileToken('');
       loginTurnstileRef.current?.reset();
 
+      // Build redirect URL from query params
+      const params = new URLSearchParams(window.location.search);
+      const returnTo = params.get('returnTo');
+      const plan = params.get('plan');
+      let redirectUrl = returnTo || '/';
+      if (plan && returnTo) {
+        redirectUrl = `${returnTo}?plan=${plan}`;
+      }
+      if (data.user?.role === 'admin') {
+        redirectUrl = '/admin';
+      }
+
       // Short delay so user sees the welcome back message
       setTimeout(() => {
-        if (data.user?.role === 'admin') {
-          setLocation('/admin');
-        } else {
-          setLocation('/');
-        }
+        setLocation(redirectUrl);
       }, 1000);
     },
     onError: (error: Error) => {
@@ -411,7 +427,7 @@ export default function AuthPage() {
                 <div className="text-center text-sm text-slate-600 mt-6">
                   Don't have an account?{' '}
                   <Link
-                    href="/auth/register"
+                    href={`/auth/register${window.location.search}`}
                     className="text-blue-600 hover:text-blue-800 font-medium"
                   >
                     Create one here
@@ -568,7 +584,7 @@ export default function AuthPage() {
                 <div className="text-center text-sm text-slate-600 mt-6">
                   Already have an account?{' '}
                   <Link
-                    href="/auth/login"
+                    href={`/auth/login${window.location.search}`}
                     className="text-blue-600 hover:text-blue-800 font-medium"
                   >
                     Sign in here

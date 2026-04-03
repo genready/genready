@@ -27,8 +27,8 @@ export function AuthGuard({ children, requireAdmin = false, requireCmsAccess = f
       return <>{fallback}</>;
     }
 
-    // Redirect to login page
-    window.location.href = '/auth/login';
+    // Redirect to login page, preserving the current URL as returnTo
+    window.location.href = `/auth/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
