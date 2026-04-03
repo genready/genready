@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { useAuth } from "@/hooks/use-auth";
@@ -15,6 +15,7 @@ import { Link } from "wouter";
 import { setPageSEO } from "@/lib/seo";
 import { trackEvent } from "@/lib/analytics";
 import { PLANS, PUBLIC_PLAN_NAMES } from "@shared/plans";
+import { useEmbeddedCheckout } from "@/hooks/use-embedded-checkout";
 
 /* ─── Plan data (sourced from shared config) ─── */
 
@@ -359,44 +360,26 @@ function CellDisplay({ value }: { value: CellValue }) {
 
 export default function Pricing() {
   const [annual, setAnnual] = useState(false);
-  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
 
   const { user } = useAuth();
   const autoTriggeredRef = useRef(false);
+  const { openCheckout, loading: loadingPlan } = useEmbeddedCheckout();
 
-  const handleSubscribe = useCallback(async (planName: string) => {
+  const handleSubscribe = async (planName: string) => {
     // If not authenticated, redirect to auth with plan info
     if (!user) {
       window.location.href = `/auth/login?plan=${planName}&returnTo=/pricing`;
       return;
     }
 
-    setLoadingPlan(planName);
     try {
-      const res = await fetch('/api/polar/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ planName }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 401) {
-          window.location.href = `/auth/login?plan=${planName}&returnTo=/pricing`;
-          return;
-        }
-        throw new Error(data.error || 'Failed to create checkout');
-      }
-      const { checkoutUrl } = await res.json();
-      window.location.href = checkoutUrl;
+      await openCheckout(planName);
     } catch (err: any) {
       console.error('Checkout error:', err);
       alert(err.message || 'Something went wrong. Please try again.');
-    } finally {
-      setLoadingPlan(null);
     }
-  }, [user]);
+  };
 
   const handleManageSubscription = useCallback(async () => {
     setPortalLoading(true);
@@ -440,9 +423,12 @@ export default function Pricing() {
       autoTriggeredRef.current = true;
       // Clean up the URL before triggering checkout
       window.history.replaceState({}, '', '/pricing');
-      handleSubscribe(plan);
+      openCheckout(plan).catch((err: any) => {
+        console.error('Auto-checkout error:', err);
+        alert(err.message || 'Something went wrong. Please try again.');
+      });
     }
-  }, [user, handleSubscribe]);
+  }, [user, openCheckout]);
 
   useEffect(() => {
     trackEvent('pricing_viewed', { path: window.location.pathname });
@@ -645,7 +631,7 @@ export default function Pricing() {
                       }}
                     >
                       {loadingPlan === PUBLIC_PLAN_NAMES.find(k => PLANS[k].label === plan.name)
-                        ? "Redirecting…"
+                        ? "Loading…"
                         : plan.cta}
                     </Button>
                     )

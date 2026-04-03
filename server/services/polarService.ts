@@ -82,6 +82,7 @@ export async function createCheckoutSession(
     customerEmail,
     externalCustomerId: userId,
     successUrl: `${appBaseUrl}/profile?checkout=success`,
+    embedOrigin: appBaseUrl,
   });
 
   return { checkoutUrl: checkout.url };
