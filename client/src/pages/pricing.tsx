@@ -34,7 +34,7 @@ interface Plan {
 }
 
 const PLAN_META: Record<string, { popular?: boolean; cta: string; ctaLink?: string }> = {
-  free: { cta: "Get Started Free", ctaLink: "" },
+  free: { cta: "", ctaLink: "" },
   starter: { cta: "Subscribe" },
   pro: { cta: "Subscribe", popular: true },
   business: { cta: "Subscribe" },
