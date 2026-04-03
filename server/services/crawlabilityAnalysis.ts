@@ -1259,9 +1259,9 @@ function analyzeHtmlSize(html: string, $: cheerio.CheerioAPI): HtmlSizeAnalysis 
   const kb = bytes / 1024;
 
   let status: 'Pass' | 'Warn' | 'Fail';
-  if (kb < 100) {
+  if (kb < 150) {
     status = 'Pass';
-  } else if (kb < 200) {
+  } else if (kb < 300) {
     status = 'Warn';
   } else {
     status = 'Fail';
@@ -1374,12 +1374,12 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
   // HTML Payload Size - 7 pts (continuous formula)
   const kb = report.htmlSizeAnalysis.bytes / 1024;
   let htmlSizeScore: number;
-  if (kb < 100) {
+  if (kb < 150) {
     htmlSizeScore = 100;
-  } else if (kb <= 500) {
-    htmlSizeScore = 100 - ((kb - 100) * 0.1);
+  } else if (kb <= 600) {
+    htmlSizeScore = 100 - ((kb - 150) * (40 / 450));
   } else {
-    htmlSizeScore = 60 - ((kb - 500) * 0.15);
+    htmlSizeScore = 60 - ((kb - 600) * 0.15);
   }
   htmlSizeScore = Math.max(0, htmlSizeScore);
   // Map 0-100 → 0-7 pts
