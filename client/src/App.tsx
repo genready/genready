@@ -39,6 +39,7 @@ function Router() {
       <Route path="/settings" component={Settings} />
       <Route path="/admin" component={Admin} />
       <Route path="/profile" component={Profile} />
+      <Route path="/profile/:section" component={Profile} />
       <Route path="/blog" component={BlogList} />
       <Route path="/blog/:slug" component={ArticlePage} />
       <Route path="/help" component={HelpList} />

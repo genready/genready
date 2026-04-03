@@ -464,6 +464,12 @@ router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
       bonusCredits,
+      apiCredits: {
+        used: usage.apiCredits.used,
+        limit: usage.apiCredits.limit,
+        remaining: usage.apiCredits.remaining,
+        isUnlimited: usage.apiCredits.isUnlimited,
+      },
     });
   } catch (error) {
     console.error("Error fetching usage:", error);

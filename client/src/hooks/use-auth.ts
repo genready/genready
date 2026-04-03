@@ -9,6 +9,7 @@ export interface User {
   name: string;
   avatar: string | null;
   role: string;
+  plan?: string;
   hasPassword?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;

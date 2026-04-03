@@ -1,0 +1,78 @@
+import { ReactNode } from "react";
+import { Link, useLocation } from "wouter";
+import { cn } from "@/lib/utils";
+import { LayoutDashboard, UserCircle, CreditCard, Key } from "lucide-react";
+
+const NAV_ITEMS = [
+  { href: "/profile", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/profile/account", label: "Account", icon: UserCircle },
+  { href: "/profile/billing", label: "Billing", icon: CreditCard },
+  { href: "/profile/password", label: "Password", icon: Key },
+];
+
+interface ProfileLayoutProps {
+  children: ReactNode;
+}
+
+export function ProfileLayout({ children }: ProfileLayoutProps) {
+  const [location] = useLocation();
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-8 flex-1 w-full">
+      <h1 className="text-2xl font-bold text-slate-900 mb-6" data-testid="text-profile-title">
+        Profile Settings
+      </h1>
+
+      {/* Mobile horizontal tabs */}
+      <div className="flex gap-1 overflow-x-auto pb-4 md:hidden">
+        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          const isActive = location === href;
+          return (
+            <Link key={href} href={href}>
+              <button
+                className={cn(
+                  "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors",
+                  isActive
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="flex gap-6">
+        {/* Desktop sidebar */}
+        <nav className="hidden md:flex flex-col w-48 shrink-0 space-y-1">
+          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+            const isActive = location === href;
+            return (
+              <Link key={href} href={href}>
+                <button
+                  className={cn(
+                    "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left",
+                    isActive
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:bg-slate-100"
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </button>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Content area */}
+        <div className="flex-1 min-w-0">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
