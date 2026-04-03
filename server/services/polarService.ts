@@ -1,0 +1,116 @@
+/**
+ * Polar.sh integration service.
+ *
+ * Handles checkout session creation, customer state lookups,
+ * and customer portal sessions for subscription management.
+ */
+
+import { Polar } from '@polar-sh/sdk';
+import type { PlanName } from '@shared/plans';
+
+// ── Polar client ──────────────────────────────────────────────
+
+const polar = new Polar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN ?? '',
+  server: 'production',
+});
+
+// ── Plan ↔ Product mapping ────────────────────────────────────
+
+/** Map plan names → Polar product IDs (env vars). */
+const PLAN_TO_PRODUCT: Record<string, string | undefined> = {
+  starter: process.env.POLAR_STARTER_PRODUCT_ID,
+  pro: process.env.POLAR_PRO_PRODUCT_ID,
+  business: process.env.POLAR_BUSINESS_PRODUCT_ID,
+};
+
+/** Map Polar product IDs → GenReady plan names (env vars). */
+export const POLAR_PRODUCT_TO_PLAN: Record<string, PlanName> = {
+  ...(process.env.POLAR_STARTER_PRODUCT_ID
+    ? { [process.env.POLAR_STARTER_PRODUCT_ID]: 'starter' as PlanName }
+    : {}),
+  ...(process.env.POLAR_PRO_PRODUCT_ID
+    ? { [process.env.POLAR_PRO_PRODUCT_ID]: 'pro' as PlanName }
+    : {}),
+  ...(process.env.POLAR_BUSINESS_PRODUCT_ID
+    ? { [process.env.POLAR_BUSINESS_PRODUCT_ID]: 'business' as PlanName }
+    : {}),
+};
+
+/**
+ * Resolve the Polar product ID for a given plan name.
+ * Throws if the plan isn't mapped or env var is missing.
+ */
+export function getProductIdForPlan(planName: string): string {
+  const productId = PLAN_TO_PRODUCT[planName];
+  if (!productId) {
+    throw new Error(`No Polar product ID configured for plan "${planName}"`);
+  }
+  return productId;
+}
+
+/**
+ * Resolve a GenReady plan name from a Polar product ID.
+ * Returns undefined if not mapped.
+ */
+export function getPlanForProductId(productId: string): PlanName | undefined {
+  return POLAR_PRODUCT_TO_PLAN[productId];
+}
+
+// ── Checkout ──────────────────────────────────────────────────
+
+export interface CheckoutResult {
+  checkoutUrl: string;
+}
+
+/**
+ * Create a Polar checkout session for a given product.
+ */
+export async function createCheckoutSession(
+  productId: string,
+  customerEmail: string,
+  userId: string,
+): Promise<CheckoutResult> {
+  const appBaseUrl = process.env.APP_BASE_URL?.replace(/\/$/, '') || 'https://genready.ai';
+
+  const checkout = await polar.checkouts.create({
+    products: [productId],
+    customerEmail,
+    externalCustomerId: userId,
+    successUrl: `${appBaseUrl}/pricing?checkout=success`,
+  });
+
+  return { checkoutUrl: checkout.url };
+}
+
+// ── Customer state ────────────────────────────────────────────
+
+/**
+ * Get a customer's state by GenReady user ID (external_id).
+ */
+export async function getCustomerState(externalId: string) {
+  return polar.customers.getStateExternal({ externalId });
+}
+
+// ── Customer portal ───────────────────────────────────────────
+
+/**
+ * Get Polar customer by external ID.
+ */
+export async function getCustomerByExternalId(externalId: string) {
+  return polar.customers.getExternal({ externalId });
+}
+
+/**
+ * Create a customer portal session so the user can manage
+ * their subscription (upgrade / downgrade / cancel / invoices).
+ */
+export async function createCustomerPortalSession(customerId: string) {
+  const appBaseUrl = process.env.APP_BASE_URL?.replace(/\/$/, '') || 'https://genready.ai';
+
+  const session = await polar.customerSessions.create({
+    customerId,
+  });
+
+  return { portalUrl: session.customerPortalUrl };
+}

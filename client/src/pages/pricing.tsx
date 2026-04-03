@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ChevronRight, Check, X, Sparkles, Shield, FileText, Code, ClipboardCheck, Plug, Cpu } from "lucide-react";
+import { ChevronRight, Check, X, Sparkles, Shield, FileText, Code, ClipboardCheck, Plug, Cpu, Settings } from "lucide-react";
 import { Link } from "wouter";
 import { setPageSEO } from "@/lib/seo";
 import { trackEvent } from "@/lib/analytics";
@@ -74,8 +74,8 @@ const comparisonData: FeatureGroup[] = [
     rows: [
       { label: "Reports / month", values: ["10", "100", "500", "2,000"] },
       { label: "API credits / month", values: ["10 trial", "100", "500", "2,000"] },
-      { label: "Overage per report", values: ["Not available", "$0.05", "$0.03", "$0.025"] },
-      { label: "Overage per API call", values: ["Not available", "$0.08", "$0.05", "$0.03"] },
+      { label: "Overage per report", values: ["—", "Hard cap", "Hard cap", "Hard cap"] },
+      { label: "Overage per API call", values: ["—", "Hard cap", "Hard cap", "Hard cap"] },
     ],
   },
   {
@@ -245,7 +245,7 @@ const faqs = [
   },
   {
     q: "What happens when I exceed my monthly limit?",
-    a: "On the Free plan, you won't be able to run new analyses until your limit resets the following month. On paid plans, you can continue running analyses at the overage rates listed above. You'll always be able to view your existing reports and scores - we never lock you out of data you've already generated.",
+    a: "When you hit your monthly limit, you won't be able to run new analyses until your limit resets the following month. Upgrade to a higher plan for more capacity. You'll always be able to view your existing reports and scores - we never lock you out of data you've already generated.",
   },
   {
     q: "Can I upgrade or downgrade at any time?",
@@ -261,7 +261,7 @@ const faqs = [
   },
   {
     q: "What payment methods do you accept?",
-    a: "Payments are handled securely by Paddle, our merchant of record. You can pay with all major credit and debit cards (Visa, Mastercard, American Express), PayPal, Apple Pay, Google Pay, and wire transfer for annual Business plans. Paddle also handles VAT/sales tax automatically based on your location.",
+    a: "Payments are handled securely by Polar (polar.sh), our merchant of record. You can pay with all major credit and debit cards. Polar handles VAT/sales tax automatically based on your location.",
   },
   {
     q: "Is there a free trial for paid plans?",
@@ -300,7 +300,7 @@ function PricingJsonLd() {
       {
         "@type": "Offer",
         name: "Starter",
-        price: "19.99",
+        price: "9",
         priceCurrency: "USD",
         description: "100 reports/month, 100 API credits/month, email support",
         url: "https://genready.ai/pricing",
@@ -308,7 +308,7 @@ function PricingJsonLd() {
       {
         "@type": "Offer",
         name: "Pro",
-        price: "49.99",
+        price: "19",
         priceCurrency: "USD",
         description: "500 reports/month, priority support",
         url: "https://genready.ai/pricing",
@@ -316,7 +316,7 @@ function PricingJsonLd() {
       {
         "@type": "Offer",
         name: "Business",
-        price: "99.99",
+        price: "49",
         priceCurrency: "USD",
         description: "2,000 reports/month, priority support, webhooks",
         url: "https://genready.ai/pricing",
@@ -358,6 +358,63 @@ function CellDisplay({ value }: { value: CellValue }) {
 
 export default function Pricing() {
   const [annual, setAnnual] = useState(false);
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [portalLoading, setPortalLoading] = useState(false);
+
+  const handleSubscribe = useCallback(async (planName: string) => {
+    setLoadingPlan(planName);
+    try {
+      const res = await fetch('/api/polar/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ planName }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          window.location.href = '/auth/login?redirect=/pricing';
+          return;
+        }
+        throw new Error(data.error || 'Failed to create checkout');
+      }
+      const { checkoutUrl } = await res.json();
+      window.location.href = checkoutUrl;
+    } catch (err: any) {
+      console.error('Checkout error:', err);
+      alert(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setLoadingPlan(null);
+    }
+  }, []);
+
+  const handleManageSubscription = useCallback(async () => {
+    setPortalLoading(true);
+    try {
+      const res = await fetch('/api/polar/portal', {
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          window.location.href = '/auth/login?redirect=/pricing';
+          return;
+        }
+        if (res.status === 404) {
+          alert('No active subscription found. Subscribe to a plan first.');
+          return;
+        }
+        throw new Error(data.error || 'Failed to open portal');
+      }
+      const { portalUrl } = await res.json();
+      window.location.href = portalUrl;
+    } catch (err: any) {
+      console.error('Portal error:', err);
+      alert(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setPortalLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     trackEvent('pricing_viewed', { path: window.location.pathname });
@@ -423,6 +480,20 @@ export default function Pricing() {
           </div>
         </div>
 
+        {/* ── Manage Subscription ── */}
+        <div className="text-center pb-6">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-slate-500 hover:text-slate-700 gap-1.5"
+            disabled={portalLoading}
+            onClick={handleManageSubscription}
+          >
+            <Settings className="w-4 h-4" />
+            {portalLoading ? "Opening…" : "Manage existing subscription"}
+          </Button>
+        </div>
+
         {/* ── Pricing Cards ── */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
@@ -435,15 +506,6 @@ export default function Pricing() {
                     : "border border-slate-200 shadow-sm hover:shadow-md"
                 }`}
               >
-                {/* Coming Soon overlay for paid plans */}
-                {plan.monthlyPrice > 0 && (
-                  <div className="absolute inset-0 rounded-2xl bg-white/60 backdrop-blur-[2px] flex items-center justify-center z-20 pointer-events-none">
-                    <span className="bg-slate-900 text-white text-sm font-semibold px-5 py-2 rounded-full shadow-lg">
-                      Coming Soon
-                    </span>
-                  </div>
-                )}
-
                 {plan.popular && (
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30">
                     <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow-md">
@@ -508,16 +570,8 @@ export default function Pricing() {
                       </span>
                     </li>
                     <li className="flex items-start gap-2.5">
-                      {plan.overageReport !== "Not available" ? (
-                        <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                      ) : (
-                        <X className="w-4 h-4 text-slate-300 mt-0.5 flex-shrink-0" />
-                      )}
-                      <span>
-                        {plan.overageReport === "Not available"
-                          ? "No overage available"
-                          : <><strong className="text-slate-900">{plan.overageReport}</strong>/report overage</>}
-                      </span>
+                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                      <span>Hard-capped limits</span>
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
@@ -545,26 +599,23 @@ export default function Pricing() {
                       </Button>
                     </Link>
                   ) : (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="w-full">
-                          <Button
-                            className={`w-full h-11 text-sm font-medium ${
-                              plan.popular
-                                ? "bg-blue-600 text-white"
-                                : ""
-                            }`}
-                            variant={plan.popular ? "default" : "outline"}
-                            disabled
-                          >
-                            {plan.cta}
-                          </Button>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Coming soon</p>
-                      </TooltipContent>
-                    </Tooltip>
+                    <Button
+                      className={`w-full h-11 text-sm font-medium transition-all ${
+                        plan.popular
+                          ? "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200/50 hover:shadow-lg hover:shadow-blue-200/50"
+                          : "hover:bg-slate-50"
+                      }`}
+                      variant={plan.popular ? "default" : "outline"}
+                      disabled={loadingPlan !== null}
+                      onClick={() => {
+                        const planKey = PUBLIC_PLAN_NAMES.find(k => PLANS[k].label === plan.name);
+                        if (planKey) handleSubscribe(planKey);
+                      }}
+                    >
+                      {loadingPlan === PUBLIC_PLAN_NAMES.find(k => PLANS[k].label === plan.name)
+                        ? "Redirecting…"
+                        : plan.cta}
+                    </Button>
                   )}
                 </div>
               </div>

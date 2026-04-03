@@ -15,6 +15,7 @@ import profileRouter from './routes/profile';
 import supportRouter from './routes/support';
 import scanCreditsRouter from './routes/scanCredits';
 import analyticsRouter from './routes/analytics';
+import polarRouter from './routes/polar';
 import mcpRouter from './mcp';
 import {
   setupAuth,
@@ -94,6 +95,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use('/api/keys', apiKeysRouter);
   app.use('/api/docs', apiDocsRouter);
   app.use('/api/webhooks', webhooksRouter);
+  app.use('/api/polar', polarRouter);
   app.use('/mcp', mcpRouter);
 
   // Mount modular route files (define their own full paths)

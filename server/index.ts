@@ -172,7 +172,11 @@ app.use((req, res, next) => {
 import compression from "compression";
 app.use(compression());
 
-app.use(express.json());
+// Skip JSON parsing for Polar webhook endpoint (needs raw body for signature verification)
+app.use((req, res, next) => {
+  if (req.path === '/api/polar/webhooks') return next();
+  express.json()(req, res, next);
+});
 app.use(express.urlencoded({ extended: false }));
 
 // Cookie parsing for authentication
@@ -248,6 +252,7 @@ export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) 
     '/auth/google/',
     '/api/webhook/',  // Webhooks typically can't provide CSRF tokens
     '/api/webhooks/', // Webhook management via API
+    '/api/polar/webhooks', // Polar webhook (server-to-server, signature-verified)
     '/api/v1/',       // External API uses API key auth, not CSRF
     '/api/keys/',     // API key management
     '/mcp/',          // MCP endpoints use their own auth

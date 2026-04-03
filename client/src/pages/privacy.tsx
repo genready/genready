@@ -126,6 +126,7 @@ export default function Privacy() {
                 <tr><td><strong>Cloudflare Turnstile</strong></td><td>Bot protection (CAPTCHA)</td><td>Browser signals for verification</td></tr>
                 <tr><td><strong>Resend</strong></td><td>Transactional email</td><td>Email address (for password resets and support replies)</td></tr>
                 <tr><td><strong>AI providers</strong> (OpenAI, Anthropic, Google, Groq)</td><td>Content analysis</td><td>Extracted page text (for analysis only, not stored by providers for training)</td></tr>
+                <tr><td><strong>Polar</strong> (<a href="https://polar.sh" target="_blank" rel="noopener noreferrer">polar.sh</a>)</td><td>Payment processing (merchant of record)</td><td>Email address, billing information, payment details</td></tr>
               </tbody>
             </table>
             <p>We do not sell, rent, or trade your personal data to anyone.</p>

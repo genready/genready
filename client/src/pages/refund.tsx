@@ -54,7 +54,7 @@ export default function Refund() {
                 "Refund request" and the email address associated with your account
               </li>
               <li>
-                <strong>Contact Paddle</strong> directly through the receipt or invoice email you
+                <strong>Contact Polar</strong> directly through the receipt or invoice email you
                 received when you subscribed
               </li>
             </ul>
@@ -111,16 +111,16 @@ export default function Refund() {
               from your account settings at any time.
             </p>
 
-            <h2>7. Paddle processes all refunds</h2>
+            <h2>7. Polar processes all refunds</h2>
             <p>
               All payments for GenReady are processed by{" "}
-              <strong>Paddle.com Market Ltd</strong> (UK), our merchant of record. Paddle handles
+              <strong>Polar</strong> (<a href="https://polar.sh" target="_blank" rel="noopener noreferrer">polar.sh</a>), our merchant of record. Polar handles
               all refund processing, and refunds will be returned to the original payment method
               used during purchase.
             </p>
             <p>
-              Paddle's{" "}
-              <a href="https://www.paddle.com/legal/terms" target="_blank" rel="noopener noreferrer">Terms of Use</a>{" "}
+              Polar's{" "}
+              <a href="https://polar.sh/legal/terms" target="_blank" rel="noopener noreferrer">Terms of Use</a>{" "}
               apply to all payment transactions.
             </p>
 

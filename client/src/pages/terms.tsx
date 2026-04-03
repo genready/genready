@@ -137,17 +137,17 @@ export default function Terms() {
 
             <h3>7.2 Merchant of record</h3>
             <p>
-              All payments are processed by <strong>Paddle.com Market Ltd</strong> (UK), which
+              All payments are processed by <strong>Polar</strong> (<a href="https://polar.sh" target="_blank" rel="noopener noreferrer">polar.sh</a>), which
               acts as our <strong>merchant of record</strong>. When you purchase a paid plan,
-              your transaction is handled by Paddle, and Paddle's{" "}
-              <a href="https://www.paddle.com/legal/terms" target="_blank" rel="noopener noreferrer">
+              your transaction is handled by Polar, and Polar's{" "}
+              <a href="https://polar.sh/legal/terms" target="_blank" rel="noopener noreferrer">
                 Terms of Service
               </a>{" "}
               and{" "}
-              <a href="https://www.paddle.com/legal/privacy" target="_blank" rel="noopener noreferrer">
+              <a href="https://polar.sh/legal/privacy" target="_blank" rel="noopener noreferrer">
                 Privacy Policy
               </a>{" "}
-              apply to the payment. Paddle handles billing, invoicing, VAT/sales tax
+              apply to the payment. Polar handles billing, invoicing, VAT/sales tax
               collection, and currency conversion on our behalf.
             </p>
 

@@ -1,0 +1,181 @@
+/**
+ * Polar.sh routes — checkout, webhooks, and customer portal.
+ */
+
+import { Router, type Request, type Response } from 'express';
+import { authenticateToken, type AuthenticatedRequest } from '../auth';
+import { storage } from '../storage';
+import {
+  createCheckoutSession,
+  getProductIdForPlan,
+  getPlanForProductId,
+  getCustomerByExternalId,
+  createCustomerPortalSession,
+} from '../services/polarService';
+import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
+import express from 'express';
+
+const router = Router();
+
+// ── POST /checkout — create a Polar checkout session ─────────
+
+router.post(
+  '/checkout',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Not authenticated' });
+      }
+
+      const { planName } = req.body as { planName?: string };
+      if (!planName || !['starter', 'pro', 'business'].includes(planName)) {
+        return res.status(400).json({ error: 'Invalid plan name. Must be starter, pro, or business.' });
+      }
+
+      const productId = getProductIdForPlan(planName);
+      const { checkoutUrl } = await createCheckoutSession(productId, user.email, user.id);
+
+      return res.json({ checkoutUrl });
+    } catch (err: any) {
+      console.error('[Polar] Checkout error:', err.message);
+      return res.status(500).json({ error: 'Failed to create checkout session' });
+    }
+  },
+);
+
+// ── POST /webhooks — receive Polar webhook events ────────────
+// This endpoint needs raw body for signature verification.
+// We apply express.raw() specifically for this route.
+
+router.post(
+  '/webhooks',
+  express.raw({ type: 'application/json' }),
+  async (req: Request, res: Response) => {
+    try {
+      const webhookSecret = process.env.POLAR_WEBHOOK_SECRET;
+      if (!webhookSecret) {
+        console.error('[Polar] POLAR_WEBHOOK_SECRET not configured');
+        return res.status(500).json({ error: 'Webhook secret not configured' });
+      }
+
+      // req.body is a Buffer when express.raw() is used
+      const event = validateEvent(
+        req.body,
+        req.headers as Record<string, string>,
+        webhookSecret,
+      );
+
+      const eventType = event.type;
+      console.log(`[Polar] Webhook received: ${eventType}`);
+
+      switch (eventType) {
+        case 'subscription.created':
+        case 'subscription.updated': {
+          const subscription = event.data;
+          const externalId = subscription.customer?.externalId;
+          if (!externalId) {
+            console.warn('[Polar] Subscription event missing customer externalId');
+            return res.status(200).json({ received: true });
+          }
+
+          // Find the plan from the product ID
+          const productId = subscription.product?.id;
+          if (!productId) {
+            console.warn('[Polar] Subscription event missing product ID');
+            return res.status(200).json({ received: true });
+          }
+
+          const planName = getPlanForProductId(productId);
+          if (!planName) {
+            console.warn(`[Polar] Unknown product ID: ${productId}`);
+            return res.status(200).json({ received: true });
+          }
+
+          // Only activate if subscription is active
+          const status = subscription.status;
+          if (status === 'active' || status === 'trialing') {
+            await storage.updateUser(externalId, { plan: planName });
+            console.log(`[Polar] Updated user ${externalId} to plan: ${planName}`);
+          } else if (status === 'canceled' || status === 'unpaid' || status === 'past_due') {
+            await storage.updateUser(externalId, { plan: 'free' });
+            console.log(`[Polar] Downgraded user ${externalId} to free (status: ${status})`);
+          }
+          break;
+        }
+
+        case 'subscription.canceled': {
+          const subscription = event.data;
+          const externalId = subscription.customer?.externalId;
+          if (externalId) {
+            await storage.updateUser(externalId, { plan: 'free' });
+            console.log(`[Polar] Canceled subscription for user ${externalId}, set to free`);
+          }
+          break;
+        }
+
+        case 'order.paid': {
+          // Backup: also activate plan on successful order
+          const order = event.data;
+          const externalId = order.customer?.externalId;
+          const productId = order.product?.id;
+          if (externalId && productId) {
+            const planName = getPlanForProductId(productId);
+            if (planName) {
+              await storage.updateUser(externalId, { plan: planName });
+              console.log(`[Polar] Order paid: activated ${planName} for user ${externalId}`);
+            }
+          }
+          break;
+        }
+
+        default:
+          // Unhandled event type — acknowledge receipt
+          console.log(`[Polar] Unhandled event type: ${eventType}`);
+      }
+
+      return res.status(200).json({ received: true });
+    } catch (err: any) {
+      if (err instanceof WebhookVerificationError) {
+        console.error('[Polar] Webhook signature verification failed');
+        return res.status(403).json({ error: 'Invalid webhook signature' });
+      }
+      console.error('[Polar] Webhook processing error:', err.message);
+      return res.status(500).json({ error: 'Webhook processing failed' });
+    }
+  },
+);
+
+// ── GET /portal — create a customer portal session ───────────
+
+router.get(
+  '/portal',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Not authenticated' });
+      }
+
+      // Look up the Polar customer by GenReady user ID
+      const customer = await getCustomerByExternalId(user.id);
+      if (!customer) {
+        return res.status(404).json({ error: 'No subscription found. Please subscribe to a plan first.' });
+      }
+
+      const { portalUrl } = await createCustomerPortalSession(customer.id);
+      return res.json({ portalUrl });
+    } catch (err: any) {
+      console.error('[Polar] Portal error:', err.message);
+      // If customer not found in Polar, return a friendly error
+      if (err.statusCode === 404 || err.status === 404) {
+        return res.status(404).json({ error: 'No subscription found. Please subscribe to a plan first.' });
+      }
+      return res.status(500).json({ error: 'Failed to create portal session' });
+    }
+  },
+);
+
+export default router;
