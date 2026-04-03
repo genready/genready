@@ -69,7 +69,7 @@ function makeFullReport(overrides: any = {}) {
       },
       structural_signals: { heading_hierarchy_violations: 0, duplicate_heading_count: 0, table_list_density: 8 },
       helpful_content_signals: { word_count: 1500, lists_count: 3, table_count: 1 },
-      enhanced_schema_analysis: { schemas: [{ type: 'Article' }], likelyPageType: 'Article' },
+      enhanced_schema_analysis: { detectedSchemas: [{ type: 'Article' }], likelyPageType: 'Article' },
       schema_analysis: { structured_data_present: true, schema_errors: [] },
       technical_trust_signals: {
         meta_description_length: 150,
@@ -97,7 +97,7 @@ function makeHomepageReport(overrides: any = {}) {
     url: 'https://stripe.com/',
     deterministicData: {
       ...makeFullReport().deterministicData,
-      enhanced_schema_analysis: { schemas: [{ type: 'Organization' }], likelyPageType: 'HomePage' },
+      enhanced_schema_analysis: { detectedSchemas: [{ type: 'Organization' }], likelyPageType: 'HomePage' },
     },
     contentAuthor: null,
     ...overrides,
@@ -109,7 +109,7 @@ function makeProductReport(overrides: any = {}) {
     url: 'https://www.amazon.com/dp/B0D5H2ZPC2',
     deterministicData: {
       ...makeFullReport().deterministicData,
-      enhanced_schema_analysis: { schemas: [{ type: 'Product' }], likelyPageType: 'Product' },
+      enhanced_schema_analysis: { detectedSchemas: [{ type: 'Product' }], likelyPageType: 'Product' },
     },
     contentAuthor: null,
     ...overrides,

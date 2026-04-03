@@ -127,7 +127,10 @@ export function detectPageErrors(
     }
   }
 
-  // STEP 3: Check for authentication/login pages (always run if password field detected)
+  // STEP 3: Check for authentication/login pages
+  // Only flag as a login wall when the page has very little content beyond the form.
+  // Many legitimate sites (job boards, e-commerce, SaaS) include a login form in
+  // the header/sidebar while still serving rich public content.
   if (!shouldFail) {
     const hasPasswordField = /type\s*=\s*["']password["']/i.test(pageHtml);
 
@@ -143,7 +146,19 @@ export function detectPageErrors(
 
       const hasLoginFormAction = /action\s*=\s*["'][^"']*\/(login|signin|sign-in|auth|session|account)[^"']*["']/i.test(pageHtml);
 
-      const isLoginPage = titleIndicatesLogin || hasAuthChallengeText || hasLoginFormAction;
+      // Strong signals: title says "login" or explicit auth challenge text → likely a
+      // dedicated login page.  Weak signal: form action containing /login or /account
+      // → very common on pages that are NOT login walls.
+      const isStrongLoginSignal = titleIndicatesLogin || hasAuthChallengeText;
+      const isWeakLoginSignal = hasLoginFormAction;
+
+      // For weak signals (form action only), require that the page has minimal real
+      // content — a true login wall has almost nothing beyond the form.  Pages with
+      // 50+ words of extracted content are real pages that happen to have a login form.
+      const LOGIN_WALL_WORD_THRESHOLD = 50;
+      const pageHasRealContent = wordCount >= LOGIN_WALL_WORD_THRESHOLD;
+
+      const isLoginPage = isStrongLoginSignal || (isWeakLoginSignal && !pageHasRealContent);
 
       if (isLoginPage) {
         shouldFail = true;

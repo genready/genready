@@ -216,7 +216,8 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
   // Loading Speed (TTFB, 10 pts)
   const ttfb = ca.ttfbMs ?? 0;
   let ttfbScore = 0;
-  if (ttfb > 0 && ttfb < 500) ttfbScore = 10;
+  if (ttfb === 0) ttfbScore = 5;
+  else if (ttfb > 0 && ttfb < 500) ttfbScore = 10;
   else if (ttfb >= 500 && ttfb < 1000) ttfbScore = 7;
   else if (ttfb >= 1000 && ttfb < 1500) ttfbScore = 4;
   details.ttfb = {

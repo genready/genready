@@ -450,7 +450,7 @@ function generateCrawlabilityItems(
   }
 
   // Image Descriptions
-  if (crawl.altTextScore != null && crawl.altTextScore < 7) {
+  if (crawl.altTextScore != null && crawl.altTextScore < 2) {
     const altCoverage = det?.structural_analysis?.multimedia_analysis?.alt_text_coverage;
     const imgCount = det?.structural_analysis?.multimedia_analysis?.image_count;
     const coveragePct = altCoverage != null ? Math.round(altCoverage <= 1 ? altCoverage * 100 : altCoverage) : null;
@@ -463,7 +463,7 @@ function generateCrawlabilityItems(
       } else if (coveragePct != null) {
         imgProblem = `Alt text coverage is ${coveragePct}%.`;
       } else {
-        imgProblem = `Image description score is ${crawl.altTextScore.toFixed(1)}/10.`;
+        imgProblem = `Image description score is ${crawl.altTextScore.toFixed(1)}/3.`;
       }
       items.push({
         severity: "low",

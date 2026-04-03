@@ -182,7 +182,8 @@ function calcJsonLdSchema(report: any): number {
 
   // Check enhanced first
   if (enhanced) {
-    const hasSchema = enhanced.schemas && enhanced.schemas.length > 0;
+    const detectedSchemas = Array.isArray(enhanced.detectedSchemas) ? enhanced.detectedSchemas : [];
+    const hasSchema = detectedSchemas.length > 0;
     if (!hasSchema) {
       // Check basic
       if (basic?.structured_data_present) {
@@ -191,7 +192,8 @@ function calcJsonLdSchema(report: any): number {
       return 1;
     }
     // Has schemas - check validity
-    const errors = enhanced.validationErrors || basic?.schema_errors || [];
+    const hasSchemaErrors = detectedSchemas.some((s: any) => Array.isArray(s?.errors) && s.errors.length > 0);
+    const errors = hasSchemaErrors ? [true] : (basic?.schema_errors || []);
     if (errors.length > 0) return 4;
     return 10;
   }

@@ -381,7 +381,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 2. XML Sitemap */}
-          <CollapsibleMetric status={toBadge(report.sitemapAnalysis.status)} name="Site Map" rawValue={report.sitemapAnalysis.status === 'Pass' ? 'Found' : 'Not found'}>
+          <CollapsibleMetric status={toBadge(report.sitemapAnalysis.status)} name="Site Map" rawValue={report.sitemapAnalysis.status === 'Pass' ? 'Found' : report.sitemapAnalysis.status === 'Warn' ? 'Has issues' : 'Not found'}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{report.sitemapAnalysis.message}</p>
             {report.sitemapAnalysis.sitemapUrl && (
@@ -425,7 +425,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 5. HTTPS Security */}
-          <CollapsibleMetric status={toBadge(report.httpsAnalysis.status)} name="HTTPS Security" rawValue={report.httpsAnalysis.status === 'Pass' ? 'Enabled' : 'Not enabled'}>
+          <CollapsibleMetric status={toBadge(report.httpsAnalysis.status)} name="HTTPS Security" rawValue={report.httpsAnalysis.status === 'Pass' ? 'Enabled' : report.httpsAnalysis.status === 'Warn' ? 'Partial' : 'Not enabled'}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">{report.httpsAnalysis.message}</p>
             {report.httpsAnalysis.recommendation && <Recommendation>{report.httpsAnalysis.recommendation}</Recommendation>}
@@ -439,7 +439,7 @@ export function CrawlabilityAnalysis({ data, pageType = 'Unknown', jsVisibilityG
           </CollapsibleMetric>
 
           {/* 6. WAF / Bot Blocking */}
-          <CollapsibleMetric status={wafStatus} name="Firewall" rawValue={isWafGate ? 'Blocking detected' : report.wafAnalysis?.status === 'Fail' ? 'Blocking detected' : 'No blocks'}>
+          <CollapsibleMetric status={wafStatus} name="Firewall" rawValue={isWafGate ? 'Blocking detected' : (report.wafAnalysis?.status === 'Fail' || report.wafAnalysis?.status === 'Warn') ? 'Blocks detected' : 'No blocks'}>
             <SectionLabel>What we found</SectionLabel>
             <p className="text-xs text-slate-600">
               {isWafGate

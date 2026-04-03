@@ -488,8 +488,16 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       };
     }
 
+    const disallowBlocksAll = llmTxtContent
+      .split('\n')
+      .map(line => line.trim())
+      .filter(line => /^disallow\s*:/i.test(line))
+      .some(line => {
+        const value = line.replace(/^disallow\s*:/i, '').trim();
+        return value === '/';
+      });
+
     const blockingPatterns = [
-      /^disallow\s*:/mi,
       /^block\s*:/mi,
       /^no[- ]?crawl\s*:/mi,
       /^no[- ]?index\s*:/mi,
@@ -499,7 +507,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       /^user-agent\s*:.*\bdisallow\b/mi,
     ];
 
-    const blocksLLMs = blockingPatterns.some(pattern =>
+    const blocksLLMs = disallowBlocksAll || blockingPatterns.some(pattern =>
       pattern.test(llmTxtContent!)
     );
 
@@ -1271,7 +1279,6 @@ function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
     '[class*="paywall"]', '[id*="paywall"]',
     '[class*="subscribe-wall"]', '[id*="subscribe-wall"]',
     '[class*="login-required"]', '[id*="login-required"]',
-    '[class*="premium-content"]', '[id*="premium-content"]',
     '[class*="subscriber-only"]', '[id*="subscriber-only"]',
   ];
   for (const sel of paywallSelectors) {
@@ -1295,11 +1302,6 @@ function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
     } catch { /* invalid JSON-LD */ }
   });
 
-  // noarchive meta tag (common paywall pattern)
-  const robotsContent = $('meta[name="robots"]').attr('content') || '';
-  if (robotsContent.toLowerCase().includes('noarchive')) {
-    signals.push('meta robots contains noarchive');
-  }
 
   // Content truncation patterns
   const bodyText = $('body').text().toLowerCase();
@@ -1351,10 +1353,11 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
 
   // TTFB / Latency - 10 pts
   const ttfb = report.ttfbMs;
-  if (ttfb > 0 && ttfb < 500) score += 10;
+  if (ttfb === 0) score += 5;
+  else if (ttfb > 0 && ttfb < 500) score += 10;
   else if (ttfb >= 500 && ttfb < 1000) score += 7;
   else if (ttfb >= 1000 && ttfb < 1500) score += 4;
-  // >1500ms or 0 (unknown) → 0 pts
+  // >1500ms → 0 pts; 0 (unknown) → 5 pts neutral
 
   // XML Sitemap - 10 pts
   if (report.sitemapAnalysis.status === 'Pass') score += 10;

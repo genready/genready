@@ -91,6 +91,17 @@ function wordCountScore(wordCount: number): number {
   return 1;
 }
 
+function getThinContentThreshold(pageType: string): number {
+  const pt = (pageType || '').toLowerCase();
+
+  if (pt.includes('article') || pt.includes('blog') || pt.includes('news')) return 500;
+  if (pt.includes('documentation') || pt.includes('docs') || pt.includes('guide') || pt.includes('tutorial') || pt.includes('howto') || pt.includes('how-to')) return 300;
+  if (pt.includes('homepage') || pt === 'home' || pt.includes('landing')) return 150;
+  if (pt.includes('product')) return 200;
+
+  return 300;
+}
+
 /** Get page type expectations */
 function getPageTypeNote(pageType: string, params: BuildContentSummaryParams): string {
   const wc = params.extractedWordCount;
@@ -119,7 +130,7 @@ function getPageTypeNote(pageType: string, params: BuildContentSummaryParams): s
 
 /** Build the top issues list from all available signals */
 function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['topIssues'] {
-  const { densitySignals, structuralSignals, freshnessSignals, uniquenessSignals, factualitySignals, extractedWordCount } = params;
+  const { densitySignals, structuralSignals, freshnessSignals, uniquenessSignals, factualitySignals, extractedWordCount, pageType } = params;
 
   const issues: ContentPageSummary['topIssues'] = [];
 
@@ -146,14 +157,16 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     });
   }
 
-  // Word count (thin content)
-  const wcScore = wordCountScore(extractedWordCount);
-  if (wcScore < 7) {
+  // Word count (thin content) - page-type-aware threshold
+  const thinThreshold = getThinContentThreshold(pageType);
+  if (extractedWordCount < thinThreshold) {
+    const gap = thinThreshold - extractedWordCount;
+    const thinImpact: 'high' | 'medium' | 'low' = gap >= 250 ? 'high' : gap >= 100 ? 'medium' : 'low';
     issues.push({
       type: 'Thin Content',
       count: extractedWordCount,
-      description: `Only ${extractedWordCount} words of extractable content. AI systems generally need 500+ words to have enough context for meaningful citation.`,
-      impact: impactLevel(wcScore),
+      description: `Only ${extractedWordCount} words of extractable content for a ${pageType || 'general'} page. This page type typically needs at least ${thinThreshold} words for reliable AI citation context.`,
+      impact: thinImpact,
     });
   }
 
