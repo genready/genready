@@ -34,16 +34,9 @@ export default function ProfileDashboard() {
     staleTime: 30_000,
   });
 
-  // Use the subscription plan (not IP-whitelisted effective plan) for display
-  const planKey = ((usage?.subscriptionPlan || user?.plan) as PlanName) || "free";
+  const planKey = ((usage?.plan || user?.plan) as PlanName) || "free";
   const planConfig = PLANS[planKey] || PLANS.free;
   const isPaid = planKey !== "free";
-
-  // Show limits from the subscription plan, not the effective (IP-whitelisted) plan
-  const subReportLimit = planConfig.reportsPerMonth;
-  const subApiLimit = planConfig.apiCreditsPerMonth;
-  const subReportsUnlimited = subReportLimit === null;
-  const subApiUnlimited = subApiLimit === null;
 
   if (isLoading) {
     return (
@@ -53,13 +46,13 @@ export default function ProfileDashboard() {
     );
   }
 
-  const reportPercent = usage && !subReportsUnlimited && subReportLimit
-    ? Math.min(100, Math.round((usage.used / subReportLimit) * 100))
+  const reportPercent = usage && !usage.isUnlimited && usage.limit
+    ? Math.min(100, Math.round((usage.used / usage.limit) * 100))
     : 0;
 
   const apiCredits = usage?.apiCredits;
-  const apiPercent = apiCredits && !subApiUnlimited && subApiLimit
-    ? Math.min(100, Math.round((apiCredits.used / subApiLimit) * 100))
+  const apiPercent = apiCredits && !apiCredits.isUnlimited && apiCredits.limit
+    ? Math.min(100, Math.round((apiCredits.used / apiCredits.limit) * 100))
     : 0;
 
   return (
@@ -119,7 +112,7 @@ export default function ProfileDashboard() {
               </div>
             </CardHeader>
             <CardContent>
-              {subReportsUnlimited ? (
+              {usage.isUnlimited ? (
                 <div>
                   <p className="text-2xl font-bold">{usage.used}</p>
                   <p className="text-sm text-slate-500">Unlimited</p>
@@ -128,11 +121,11 @@ export default function ProfileDashboard() {
                 <div className="space-y-2">
                   <div className="flex items-baseline justify-between">
                     <p className="text-2xl font-bold">{usage.used}</p>
-                    <p className="text-sm text-slate-500">/ {subReportLimit}</p>
+                    <p className="text-sm text-slate-500">/ {usage.limit}</p>
                   </div>
                   <Progress value={reportPercent} className="h-2" />
                   <p className="text-xs text-slate-500">
-                    {Math.max(0, (subReportLimit ?? 0) - usage.used)} remaining
+                    {usage.remaining} remaining
                   </p>
                 </div>
               )}
@@ -148,20 +141,20 @@ export default function ProfileDashboard() {
               </div>
             </CardHeader>
             <CardContent>
-              {subApiUnlimited ? (
+              {apiCredits?.isUnlimited ? (
                 <div>
-                  <p className="text-2xl font-bold">{apiCredits?.used ?? 0}</p>
+                  <p className="text-2xl font-bold">{apiCredits.used}</p>
                   <p className="text-sm text-slate-500">Unlimited</p>
                 </div>
               ) : apiCredits ? (
                 <div className="space-y-2">
                   <div className="flex items-baseline justify-between">
                     <p className="text-2xl font-bold">{apiCredits.used}</p>
-                    <p className="text-sm text-slate-500">/ {subApiLimit}</p>
+                    <p className="text-sm text-slate-500">/ {apiCredits.limit}</p>
                   </div>
                   <Progress value={apiPercent} className="h-2" />
                   <p className="text-xs text-slate-500">
-                    {Math.max(0, (subApiLimit ?? 0) - apiCredits.used)} remaining
+                    {apiCredits.remaining} remaining
                   </p>
                 </div>
               ) : (
