@@ -19,6 +19,7 @@ const polar = new Polar({
 
 /** Map plan names → Polar product IDs (env vars). */
 const PLAN_TO_PRODUCT: Record<string, string | undefined> = {
+  free: process.env.POLAR_FREE_PRODUCT_ID,
   starter: process.env.POLAR_STARTER_PRODUCT_ID,
   pro: process.env.POLAR_PRO_PRODUCT_ID,
   business: process.env.POLAR_BUSINESS_PRODUCT_ID,

@@ -30,7 +30,7 @@ router.post(
       }
 
       const { planName } = req.body as { planName?: string };
-      if (!planName || !['starter', 'pro', 'business'].includes(planName)) {
+      if (!planName || !['free', 'starter', 'pro', 'business'].includes(planName)) {
         return res.status(400).json({ error: 'Invalid plan name. Must be starter, pro, or business.' });
       }
 

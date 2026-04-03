@@ -33,7 +33,7 @@ interface Plan {
 }
 
 const PLAN_META: Record<string, { popular?: boolean; cta: string; ctaLink?: string }> = {
-  free: { cta: "", ctaLink: "" },
+  free: { cta: "Get Started Free", ctaLink: "" },
   starter: { cta: "Subscribe" },
   pro: { cta: "Subscribe", popular: true },
   business: { cta: "Subscribe" },
@@ -73,10 +73,8 @@ const comparisonData: FeatureGroup[] = [
   {
     category: "Analysis",
     rows: [
-      { label: "Reports / month", values: ["10", "100", "500", "2,000"] },
-      { label: "API credits / month", values: ["10 trial", "100", "500", "2,000"] },
-      { label: "Overage per report", values: ["—", "Hard cap", "Hard cap", "Hard cap"] },
-      { label: "Overage per API call", values: ["—", "Hard cap", "Hard cap", "Hard cap"] },
+      { label: "Reports / month", values: ["10", "100", "250", "1,000"] },
+      { label: "API credits / month", values: ["10 trial", "100", "250", "1,000"] },
     ],
   },
   {
@@ -115,7 +113,7 @@ const comparisonData: FeatureGroup[] = [
   {
     category: "Integrations",
     rows: [
-      { label: "REST API", values: ["10 trial", "100 calls", "500 calls", "2,000 calls"] },
+      { label: "REST API", values: ["10 trial", "100 calls", "250 calls", "1,000 calls"] },
       { label: "MCP integration", values: [true, true, true, true] },
       { label: "Webhooks", values: [false, false, false, true] },
     ],
@@ -311,7 +309,7 @@ function PricingJsonLd() {
         name: "Pro",
         price: "19",
         priceCurrency: "USD",
-        description: "500 reports/month, priority support",
+        description: "250 reports/month, priority support",
         url: "https://genready.ai/pricing",
       },
       {
@@ -319,7 +317,7 @@ function PricingJsonLd() {
         name: "Business",
         price: "49",
         priceCurrency: "USD",
-        description: "2,000 reports/month, priority support, webhooks",
+        description: "1,000 reports/month, priority support, webhooks",
         url: "https://genready.ai/pricing",
       },
     ],
