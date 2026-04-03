@@ -33,7 +33,7 @@ interface Plan {
 }
 
 const PLAN_META: Record<string, { popular?: boolean; cta: string; ctaLink?: string }> = {
-  free: { cta: "Get Started", ctaLink: "/auth/register" },
+  free: { cta: "", ctaLink: "" },
   starter: { cta: "Subscribe" },
   pro: { cta: "Subscribe", popular: true },
   business: { cta: "Subscribe" },
@@ -613,20 +613,21 @@ export default function Pricing() {
                     </li>
                   </ul>
 
-                  {plan.ctaLink ? (
-                    <Link href={plan.ctaLink}>
-                      <Button
-                        className={`w-full h-11 text-sm font-medium transition-all ${
-                          plan.popular
-                            ? "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200/50 hover:shadow-lg hover:shadow-blue-200/50"
-                            : "hover:bg-slate-50"
-                        }`}
-                        variant={plan.popular ? "default" : "outline"}
-                      >
-                        {plan.cta}
-                      </Button>
-                    </Link>
-                  ) : (
+                  {plan.cta ? (
+                    plan.ctaLink ? (
+                      <Link href={plan.ctaLink}>
+                        <Button
+                          className={`w-full h-11 text-sm font-medium transition-all ${
+                            plan.popular
+                              ? "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200/50 hover:shadow-lg hover:shadow-blue-200/50"
+                              : "hover:bg-slate-50"
+                          }`}
+                          variant={plan.popular ? "default" : "outline"}
+                        >
+                          {plan.cta}
+                        </Button>
+                      </Link>
+                    ) : (
                     <Button
                       className={`w-full h-11 text-sm font-medium transition-all ${
                         plan.popular
@@ -644,7 +645,8 @@ export default function Pricing() {
                         ? "Redirecting…"
                         : plan.cta}
                     </Button>
-                  )}
+                    )
+                  ) : null}
                 </div>
               </div>
             ))}
