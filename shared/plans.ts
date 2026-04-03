@@ -14,6 +14,8 @@ export interface PlanLimits {
 
 export interface PlanConfig extends PlanLimits {
   label: string;
+  /** Short description of the plan */
+  description: string;
   /** Monthly price in USD. 0 = free, null = not publicly sold */
   monthlyPrice: number | null;
   /** Display strings for the pricing page */
@@ -30,6 +32,7 @@ export interface PlanConfig extends PlanLimits {
 export const PLANS = {
   free: {
     label: 'Free',
+    description: 'Try GenReady with 10 reports per month. No credit card required.',
     reportsPerMonth: 10,
     apiCreditsPerMonth: 10,
     monthlyPrice: 0,
@@ -44,6 +47,7 @@ export const PLANS = {
   },
   starter: {
     label: 'Starter',
+    description: 'For website owners who want to monitor and improve their AI readiness regularly.',
     reportsPerMonth: 100,
     apiCreditsPerMonth: 100,
     monthlyPrice: 9,
@@ -58,6 +62,7 @@ export const PLANS = {
   },
   pro: {
     label: 'Pro',
+    description: 'For SEO professionals and agencies managing multiple websites for AI search visibility.',
     reportsPerMonth: 250,
     apiCreditsPerMonth: 250,
     monthlyPrice: 19,
@@ -72,6 +77,7 @@ export const PLANS = {
   },
   business: {
     label: 'Business',
+    description: 'For teams and enterprises running AI readiness at scale with API integrations and priority support.',
     reportsPerMonth: 1000,
     apiCreditsPerMonth: 1000,
     monthlyPrice: 49,
@@ -86,6 +92,7 @@ export const PLANS = {
   },
   internal: {
     label: 'Internal',
+    description: 'Internal use only.',
     reportsPerMonth: null,
     apiCreditsPerMonth: null,
     monthlyPrice: null,

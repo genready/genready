@@ -20,6 +20,7 @@ import { PLANS, PUBLIC_PLAN_NAMES } from "@shared/plans";
 
 interface Plan {
   name: string;
+  description: string;
   monthlyPrice: number;
   reports: string;
   apiCredits: string;
@@ -44,6 +45,7 @@ const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
   const meta = PLAN_META[key] || { cta: "Subscribe" };
   return {
     name: cfg.label,
+    description: cfg.description,
     monthlyPrice: cfg.monthlyPrice ?? 0,
     reports: cfg.display.reports,
     apiCredits: cfg.display.apiCredits,
@@ -552,6 +554,9 @@ export default function Pricing() {
                   }`}>
                     {plan.name}
                   </h3>
+                  <p className="text-xs text-slate-500 mb-2 leading-relaxed">
+                    {plan.description}
+                  </p>
 
                   <div className="mb-1">
                     <span className={`text-4xl font-bold tracking-tight ${
