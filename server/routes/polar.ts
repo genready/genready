@@ -31,7 +31,7 @@ router.post(
 
       const { planName } = req.body as { planName?: string };
       if (!planName || !['free', 'starter', 'pro', 'business'].includes(planName)) {
-        return res.status(400).json({ error: 'Invalid plan name. Must be starter, pro, or business.' });
+        return res.status(400).json({ error: 'Invalid plan name. Must be free, starter, pro, or business.' });
       }
 
       const productId = getProductIdForPlan(planName);

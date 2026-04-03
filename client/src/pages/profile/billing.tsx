@@ -1,13 +1,15 @@
 import { useAuth } from "@/hooks/use-auth";
+import { useBillingPortal } from "@/hooks/use-billing-portal";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CreditCard, ExternalLink } from "lucide-react";
+import { CreditCard, ExternalLink, Loader2 } from "lucide-react";
 import { PLANS, type PlanName } from "@shared/plans";
 import { Link } from "wouter";
 
 export default function ProfileBilling() {
   const { user } = useAuth();
+  const { openPortal, isLoading: portalLoading } = useBillingPortal();
 
   const planKey = (user?.plan as PlanName) || "free";
   const planConfig = PLANS[planKey] || PLANS.free;
@@ -40,18 +42,14 @@ export default function ProfileBilling() {
             <Button
               variant="outline"
               size="sm"
-              onClick={async () => {
-                try {
-                  const res = await fetch("/api/polar/portal", { credentials: "include" });
-                  const data = await res.json();
-                  if (data.portalUrl) window.location.href = data.portalUrl;
-                  else alert(data.error || "Could not open billing portal");
-                } catch {
-                  alert("Failed to open billing portal");
-                }
-              }}
+              onClick={openPortal}
+              disabled={portalLoading}
             >
-              <ExternalLink className="mr-2 h-4 w-4" />
+              {portalLoading ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <ExternalLink className="mr-2 h-4 w-4" />
+              )}
               Manage Subscription
             </Button>
           ) : (

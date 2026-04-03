@@ -1,0 +1,350 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// ── Set env vars in hoisted block (runs before vi.mock and imports) ──
+vi.hoisted(() => {
+  process.env.POLAR_ACCESS_TOKEN = 'test-token';
+  process.env.POLAR_FREE_PRODUCT_ID = 'prod_free_123';
+  process.env.POLAR_STARTER_PRODUCT_ID = 'prod_starter_123';
+  process.env.POLAR_PRO_PRODUCT_ID = 'prod_pro_123';
+  process.env.POLAR_BUSINESS_PRODUCT_ID = 'prod_business_123';
+  process.env.POLAR_WEBHOOK_SECRET = 'whsec_test_secret';
+  process.env.APP_BASE_URL = 'https://test.genready.ai';
+});
+
+// ── Hoist mock fns so they're available in vi.mock factories ──
+
+const {
+  mockCheckoutsCreate,
+  mockGetStateExternal,
+  mockGetExternal,
+  mockSessionsCreate,
+  mockValidateEvent,
+  MockWebhookVerificationError,
+  mockUpdateUser,
+  mockAuthenticateToken,
+} = vi.hoisted(() => {
+  const mockAuthFn = vi.fn((_req: any, _res: any, next: any) => next());
+  return {
+    mockCheckoutsCreate: vi.fn().mockResolvedValue({ url: 'https://polar.sh/checkout/test-session' }),
+    mockGetStateExternal: vi.fn().mockResolvedValue({ id: 'cust_1' }),
+    mockGetExternal: vi.fn().mockResolvedValue({ id: 'cust_1' }),
+    mockSessionsCreate: vi.fn().mockResolvedValue({ customerPortalUrl: 'https://polar.sh/portal/test' }),
+    mockValidateEvent: vi.fn(),
+    MockWebhookVerificationError: class WebhookVerificationError extends Error {
+      constructor(msg?: string) {
+        super(msg || 'Verification failed');
+        this.name = 'WebhookVerificationError';
+      }
+    },
+    mockUpdateUser: vi.fn().mockResolvedValue({}),
+    mockAuthenticateToken: mockAuthFn,
+  };
+});
+
+// ── Mock Polar SDK ────────────────────────────────────────────
+
+vi.mock('@polar-sh/sdk', () => {
+  class MockPolar {
+    checkouts = { create: mockCheckoutsCreate };
+    customers = { getStateExternal: mockGetStateExternal, getExternal: mockGetExternal };
+    customerSessions = { create: mockSessionsCreate };
+  }
+  return { Polar: MockPolar };
+});
+
+vi.mock('@polar-sh/sdk/webhooks', () => ({
+  validateEvent: mockValidateEvent,
+  WebhookVerificationError: MockWebhookVerificationError,
+}));
+
+// ── Mock storage ──────────────────────────────────────────────
+
+vi.mock('../storage', () => ({
+  storage: {
+    updateUser: mockUpdateUser,
+    getUser: vi.fn(),
+  },
+}));
+
+// ── Mock auth middleware ──────────────────────────────────────
+
+vi.mock('../auth', () => ({
+  authenticateToken: mockAuthenticateToken,
+}));
+
+// ── Imports (after mocks) ─────────────────────────────────────
+
+import {
+  getProductIdForPlan,
+  getPlanForProductId,
+  createCheckoutSession,
+  getCustomerByExternalId,
+  createCustomerPortalSession,
+} from '../services/polarService';
+import express from 'express';
+import request from 'supertest';
+
+// ── Build a minimal express app with polar routes ─────────────
+
+async function buildApp() {
+  const app = express();
+  // JSON body parser for non-webhook routes
+  app.use((req, res, next) => {
+    if (req.path === '/api/polar/webhooks') {
+      return next();
+    }
+    express.json()(req, res, next);
+  });
+
+  const { default: polarRouter } = await import('../routes/polar');
+  app.use('/api/polar', polarRouter);
+  return app;
+}
+
+// ══════════════════════════════════════════════════════════════
+// polarService.ts unit tests
+// ══════════════════════════════════════════════════════════════
+
+describe('polarService', () => {
+  describe('getProductIdForPlan', () => {
+    it('returns correct product ID for free plan', () => {
+      expect(getProductIdForPlan('free')).toBe('prod_free_123');
+    });
+
+    it('returns correct product ID for starter plan', () => {
+      expect(getProductIdForPlan('starter')).toBe('prod_starter_123');
+    });
+
+    it('returns correct product ID for pro plan', () => {
+      expect(getProductIdForPlan('pro')).toBe('prod_pro_123');
+    });
+
+    it('returns correct product ID for business plan', () => {
+      expect(getProductIdForPlan('business')).toBe('prod_business_123');
+    });
+
+    it('throws for unknown plan name', () => {
+      expect(() => getProductIdForPlan('enterprise')).toThrow(
+        'No Polar product ID configured for plan "enterprise"',
+      );
+    });
+  });
+
+  describe('getPlanForProductId', () => {
+    it('returns free for the free product ID', () => {
+      expect(getPlanForProductId('prod_free_123')).toBe('free');
+    });
+
+    it('returns starter for the starter product ID', () => {
+      expect(getPlanForProductId('prod_starter_123')).toBe('starter');
+    });
+
+    it('returns pro for the pro product ID', () => {
+      expect(getPlanForProductId('prod_pro_123')).toBe('pro');
+    });
+
+    it('returns business for the business product ID', () => {
+      expect(getPlanForProductId('prod_business_123')).toBe('business');
+    });
+
+    it('returns undefined for unknown product ID', () => {
+      expect(getPlanForProductId('prod_unknown_999')).toBeUndefined();
+    });
+  });
+
+  describe('createCheckoutSession', () => {
+    it('returns a checkout URL', async () => {
+      const result = await createCheckoutSession('prod_starter_123', 'user@test.com', 'user-1');
+      expect(result.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
+    });
+  });
+
+  describe('getCustomerByExternalId', () => {
+    it('returns customer data', async () => {
+      const customer = await getCustomerByExternalId('user-1');
+      expect(customer).toEqual({ id: 'cust_1' });
+    });
+  });
+
+  describe('createCustomerPortalSession', () => {
+    it('returns a portal URL', async () => {
+      const result = await createCustomerPortalSession('cust_1');
+      expect(result.portalUrl).toBe('https://polar.sh/portal/test');
+    });
+  });
+});
+
+// ══════════════════════════════════════════════════════════════
+// polar.ts route tests
+// ══════════════════════════════════════════════════════════════
+
+describe('polar routes', () => {
+  let app: express.Express;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    // Reset auth to default (no user attached)
+    mockAuthenticateToken.mockImplementation((_req: any, _res: any, next: any) => next());
+    mockGetExternal.mockResolvedValue({ id: 'cust_1' });
+    mockSessionsCreate.mockResolvedValue({ customerPortalUrl: 'https://polar.sh/portal/test' });
+    mockCheckoutsCreate.mockResolvedValue({ url: 'https://polar.sh/checkout/test-session' });
+    mockUpdateUser.mockResolvedValue({});
+    app = await buildApp();
+  });
+
+  // ── POST /checkout ────────────────────────────────────────
+
+  describe('POST /api/polar/checkout', () => {
+    it('returns 401 if not authenticated', async () => {
+      const res = await request(app)
+        .post('/api/polar/checkout')
+        .send({ planName: 'starter' });
+
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('Not authenticated');
+    });
+
+    it('returns 400 for invalid plan name (authenticated)', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      app = await buildApp();
+
+      const res = await request(app)
+        .post('/api/polar/checkout')
+        .send({ planName: 'enterprise' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Invalid plan name');
+    });
+
+    it('returns checkoutUrl for valid plan', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      app = await buildApp();
+
+      const res = await request(app)
+        .post('/api/polar/checkout')
+        .send({ planName: 'starter' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
+    });
+  });
+
+  // ── POST /webhooks ────────────────────────────────────────
+
+  describe('POST /api/polar/webhooks', () => {
+    it('returns 403 for invalid signature', async () => {
+      mockValidateEvent.mockImplementation(() => {
+        throw new MockWebhookVerificationError('Invalid signature');
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'test' }));
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Invalid webhook signature');
+    });
+
+    it('updates user plan on subscription.created with active status', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.created',
+        data: {
+          customer: { externalId: 'user-1' },
+          product: { id: 'prod_pro_123' },
+          status: 'active',
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.created' }));
+
+      expect(res.status).toBe(200);
+      expect(res.body.received).toBe(true);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
+    });
+
+    it('downgrades to free on subscription.canceled', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.canceled',
+        data: {
+          customer: { externalId: 'user-2' },
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.canceled' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-2', { plan: 'free' });
+    });
+
+    it('activates plan on order.paid', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'order.paid',
+        data: {
+          customer: { externalId: 'user-3' },
+          product: { id: 'prod_business_123' },
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'order.paid' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-3', { plan: 'business' });
+    });
+  });
+
+  // ── GET /portal ───────────────────────────────────────────
+
+  describe('GET /api/polar/portal', () => {
+    it('returns 401 if not authenticated', async () => {
+      const res = await request(app).get('/api/polar/portal');
+
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('Not authenticated');
+    });
+
+    it('returns 404 if no customer found', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-no-sub', email: 'nosub@test.com' };
+        next();
+      });
+      mockGetExternal.mockRejectedValueOnce(
+        Object.assign(new Error('Not found'), { statusCode: 404 }),
+      );
+      app = await buildApp();
+
+      const res = await request(app).get('/api/polar/portal');
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toContain('No subscription found');
+    });
+
+    it('returns portalUrl for valid customer', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com' };
+        next();
+      });
+      app = await buildApp();
+
+      const res = await request(app).get('/api/polar/portal');
+
+      expect(res.status).toBe(200);
+      expect(res.body.portalUrl).toBe('https://polar.sh/portal/test');
+    });
+  });
+});

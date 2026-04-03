@@ -27,6 +27,9 @@ const PLAN_TO_PRODUCT: Record<string, string | undefined> = {
 
 /** Map Polar product IDs → GenReady plan names (env vars). */
 export const POLAR_PRODUCT_TO_PLAN: Record<string, PlanName> = {
+  ...(process.env.POLAR_FREE_PRODUCT_ID
+    ? { [process.env.POLAR_FREE_PRODUCT_ID]: 'free' as PlanName }
+    : {}),
   ...(process.env.POLAR_STARTER_PRODUCT_ID
     ? { [process.env.POLAR_STARTER_PRODUCT_ID]: 'starter' as PlanName }
     : {}),
@@ -78,7 +81,7 @@ export async function createCheckoutSession(
     products: [productId],
     customerEmail,
     externalCustomerId: userId,
-    successUrl: `${appBaseUrl}/pricing?checkout=success`,
+    successUrl: `${appBaseUrl}/profile?checkout=success`,
   });
 
   return { checkoutUrl: checkout.url };
