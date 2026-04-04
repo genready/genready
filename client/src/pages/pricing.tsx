@@ -588,10 +588,6 @@ export default function Pricing() {
                     </li>
                     <li className="flex items-start gap-2.5">
                       <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                      <span>Hard-capped limits</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
                       <span>{plan.support} support</span>
                     </li>
                     <li className="flex items-start gap-2.5">
