@@ -378,11 +378,12 @@ export const securityHeadersMiddleware = (req: any, res: any, next: any) => {
   if (!res.getHeader('Content-Security-Policy')) {
     res.setHeader('Content-Security-Policy', 
       "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://analytics.hdrobots.com; " +
       "style-src 'self' 'unsafe-inline'; " +
       "img-src 'self' data: https:; " +
       "font-src 'self' data:; " +
-      "connect-src 'self'; " +
+      "connect-src 'self' https://analytics.hdrobots.com https://api.polar.sh; " +
+      "frame-src https://polar.sh https://challenges.cloudflare.com; " +
       "frame-ancestors 'none';"
     );
   }

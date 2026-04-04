@@ -60,7 +60,7 @@ app.use(helmet({
       fontSrc: ["'self'", "https:", "data:"],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
-      frameSrc: ["https://challenges.cloudflare.com"],
+      frameSrc: ["https://challenges.cloudflare.com", "https://polar.sh"],
     },
   } : false,
   crossOriginEmbedderPolicy: false,
