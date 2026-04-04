@@ -233,6 +233,9 @@ export default function Report() {
   useEffect(() => {
     if ((report as any)?.status === "complete") {
       refetch();
+      // Refresh the usage counter so the "n free scans left" indicator
+      // reflects the scan that just completed.
+      queryClient.invalidateQueries({ queryKey: ["/api/usage"] });
     }
   }, [(report as any)?.status, refetch]);
 
@@ -832,7 +835,7 @@ export default function Report() {
                         Want to save this report, track changes over time, and scan more pages?
                       </h3>
                       <p className="text-sm text-slate-500">
-                        Create a free account to unlock 4 more scans this month.
+                        Create a free account to unlock 5 free scans every month.
                       </p>
                     </div>
                     <Button

@@ -166,7 +166,7 @@ export function Header({
 
           {/* Desktop: Usage Indicator + User Authentication */}
           <div className="hidden md:flex items-center space-x-6">
-            {usage && !usage.isUnlimited && location.startsWith('/report/') && (
+            {usage && !usage.isUnlimited && usage.remaining !== null && location.startsWith('/report/') && (
               <Link
                 href="/pricing"
                 className={`text-sm font-medium transition-colors ${
@@ -174,6 +174,7 @@ export function Header({
                     ? 'text-red-600 hover:text-red-700'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
+                data-testid="scans-left-indicator"
               >
                 {usage.plan === 'free' || usage.plan === 'anonymous'
                   ? `${usage.remaining} free scan${usage.remaining !== 1 ? 's' : ''} left`
@@ -245,7 +246,7 @@ export function Header({
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end" forceMount>
                 {/* Scan counter */}
-                {usage && !usage.isUnlimited && location.startsWith('/report/') && (
+                {usage && !usage.isUnlimited && usage.remaining !== null && location.startsWith('/report/') && (
                   <>
                     <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
                       <span className={`text-sm font-medium ${usage.remaining === 0 ? 'text-red-600' : 'text-slate-600'}`}>

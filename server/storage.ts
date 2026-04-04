@@ -808,20 +808,37 @@ export class DatabaseStorage implements IStorage {
   // ── Scan Credit Methods ──────────────────────────────────────────────────
 
   async getAnonymousScanCount(fingerprintHash: string): Promise<number> {
+    // Monthly-scoped: only count scans whose last_scan_at falls within the
+    // current UTC month. Stored scan_count is reset on the first scan of a
+    // new month via incrementAnonymousScan().
     const [row] = await db
-      .select({ scanCount: anonymousScans.scanCount })
+      .select({
+        scanCount: anonymousScans.scanCount,
+        lastScanAt: anonymousScans.lastScanAt,
+      })
       .from(anonymousScans)
       .where(eq(anonymousScans.fingerprintHash, fingerprintHash));
-    return row?.scanCount ?? 0;
+    if (!row) return 0;
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    if (!row.lastScanAt || row.lastScanAt < monthStart) return 0;
+    return row.scanCount ?? 0;
   }
 
   async incrementAnonymousScan(fingerprintHash: string): Promise<void> {
-    // Upsert: insert or increment
+    // Upsert with monthly reset: when the existing row's last_scan_at is
+    // before the start of the current UTC month, reset scan_count to 1.
     await db.execute(sql`
       INSERT INTO anonymous_scans (fingerprint_hash, scan_count, last_scan_at)
       VALUES (${fingerprintHash}, 1, NOW())
       ON CONFLICT (fingerprint_hash)
-      DO UPDATE SET scan_count = anonymous_scans.scan_count + 1, last_scan_at = NOW()
+      DO UPDATE SET
+        scan_count = CASE
+          WHEN anonymous_scans.last_scan_at < date_trunc('month', NOW() AT TIME ZONE 'UTC')
+          THEN 1
+          ELSE anonymous_scans.scan_count + 1
+        END,
+        last_scan_at = NOW()
     `);
   }
 

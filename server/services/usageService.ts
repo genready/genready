@@ -110,6 +110,10 @@ async function countMonthlyApiCredits(userId: string): Promise<number> {
 
 /**
  * Get report usage for web UI (monthly reports).
+ *
+ * Includes the user's effective monthly scan limit:
+ *  - Per-user override from `monthly_scan_limit` when set (-1 = unlimited)
+ *  - Otherwise the plan default (`reportsPerMonth`)
  */
 export async function getMonthlyReportUsage(
   plan: string,
@@ -118,7 +122,19 @@ export async function getMonthlyReportUsage(
 ): Promise<UsageInfo> {
   const limits = getPlanLimits(plan);
   const used = await countMonthlyReports(userId, sessionId);
-  return buildUsageInfo(used, limits.reportsPerMonth);
+
+  let effectiveLimit: number | null = limits.reportsPerMonth;
+
+  if (userId) {
+    const userLimit = await storage.getUserMonthlyScanLimit(userId);
+    if (userLimit === -1) {
+      effectiveLimit = null; // unlimited override
+    } else if (userLimit !== null && userLimit !== undefined) {
+      effectiveLimit = userLimit;
+    }
+  }
+
+  return buildUsageInfo(used, effectiveLimit);
 }
 
 /**
@@ -163,28 +179,15 @@ export async function isReportOverLimit(
   userId?: string,
   sessionId?: string,
 ): Promise<OverLimitInfo> {
+  // getMonthlyReportUsage now already resolves the per-user monthly_scan_limit
+  // override (including -1 → unlimited), so `usage.limit` is the effective
+  // monthly scan limit for the user.
   const usage = await getMonthlyReportUsage(plan, userId, sessionId);
   if (usage.isUnlimited) {
     return { overLimit: false, usage: { used: usage.used, limit: null } };
   }
 
-  // Check per-user scan limit override
-  if (userId) {
-    const userLimit = await storage.getUserMonthlyScanLimit(userId);
-    if (userLimit === -1) {
-      // Admin set unlimited for this user
-      return { overLimit: false, usage: { used: usage.used, limit: null } };
-    }
-    if (userLimit !== null && userLimit !== undefined) {
-      // Use per-user override instead of plan default
-      const effectiveLimit = userLimit;
-      if (usage.used < effectiveLimit) {
-        return { overLimit: false, usage: { used: usage.used, limit: effectiveLimit } };
-      }
-    }
-  }
-
-  // If within base plan limit, not over limit
+  // If within the effective monthly limit, not over limit
   if (usage.used < usage.limit!) {
     return { overLimit: false, usage: { used: usage.used, limit: usage.limit } };
   }

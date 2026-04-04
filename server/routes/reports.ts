@@ -104,18 +104,19 @@ router.post("/api/analyze", optionalAuthenticateToken as any, analyzeLimiter, as
 
     const clientIp = getClientIp(req);
 
-    // Anonymous scan gate: limit to 3 scans total for unauthenticated users
+    // Anonymous scan gate: 1 scan per calendar month (UTC) for
+    // unauthenticated users. Registered free users get 5/month.
     if (!authReq.user) {
       const userAgent = req.headers['user-agent'] || '';
       const fingerprintHash = createHash('sha256').update(clientIp + userAgent).digest('hex');
       const anonCount = await storage.getAnonymousScanCount(fingerprintHash);
       if (anonCount >= 1) {
         return res.status(403).json({
-          message: "You've used your free scan. Create an account to get 5 free scans every month!",
+          message: "You've used your free scan for this month. Create an account to get 5 free scans every month!",
           code: 'ANONYMOUS_LIMIT_REACHED',
         });
       }
-      // Increment anonymous scan count
+      // Increment anonymous scan count (monthly-scoped in storage layer)
       await storage.incrementAnonymousScan(fingerprintHash);
     }
 
