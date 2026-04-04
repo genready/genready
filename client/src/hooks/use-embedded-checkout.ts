@@ -46,14 +46,14 @@ export function useEmbeddedCheckout() {
 
       instanceRef.current = checkout;
 
-      // 3. Handle success — navigate to profile
+      // 3. Handle success - navigate to profile
       checkout.addEventListener('success', (event) => {
         event.preventDefault();
         instanceRef.current = null;
         setLocation('/profile?checkout=success');
       });
 
-      // 4. Handle close — reset state
+      // 4. Handle close - reset state
       checkout.addEventListener('close', () => {
         instanceRef.current = null;
         setLoading(null);

@@ -171,7 +171,7 @@ export default function ProfileDashboard() {
               <div className="flex items-center gap-2 text-sm text-slate-600">
                 <Calendar className="h-4 w-4" />
                 <span>
-                  Period: {usage.periodStart} — {usage.periodEnd}
+                  Period: {usage.periodStart} - {usage.periodEnd}
                 </span>
               </div>
               {usage.bonusCredits > 0 && (

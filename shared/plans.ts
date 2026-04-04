@@ -39,8 +39,8 @@ export const PLANS = {
     display: {
       reports: '10',
       apiCredits: '10 trial',
-      overageReport: '—',
-      overageApi: '—',
+      overageReport: '-',
+      overageApi: '-',
       support: 'Community',
       history: '30 days',
     },
@@ -54,8 +54,8 @@ export const PLANS = {
     display: {
       reports: '100',
       apiCredits: '100',
-      overageReport: '—',
-      overageApi: '—',
+      overageReport: '-',
+      overageApi: '-',
       support: 'Email',
       history: '90 days',
     },
@@ -69,8 +69,8 @@ export const PLANS = {
     display: {
       reports: '250',
       apiCredits: '250',
-      overageReport: '—',
-      overageApi: '—',
+      overageReport: '-',
+      overageApi: '-',
       support: 'Priority email',
       history: '1 year',
     },
@@ -84,8 +84,8 @@ export const PLANS = {
     display: {
       reports: '1,000',
       apiCredits: '1,000',
-      overageReport: '—',
-      overageApi: '—',
+      overageReport: '-',
+      overageApi: '-',
       support: 'Priority email',
       history: 'Unlimited',
     },
