@@ -821,6 +821,34 @@ export default function Report() {
                 <ScoreHistoryChart url={report.url} currentReportId={jobId} />
               </div>
             )}
+
+            {/* Signup prompt banner for anonymous users */}
+            {!isAuthenticated && !isPrintMode && (
+              <div className="mt-10 mb-4">
+                <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-2xl shadow-sm">
+                  <CardContent className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-8">
+                    <div className="text-center sm:text-left">
+                      <h3 className="text-lg font-semibold text-slate-900 mb-1">
+                        Want to save this report, track changes over time, and scan more pages?
+                      </h3>
+                      <p className="text-sm text-slate-500">
+                        Create a free account to unlock 4 more scans this month.
+                      </p>
+                    </div>
+                    <Button
+                      variant="primary"
+                      className="shrink-0 px-6"
+                      onClick={() => {
+                        const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+                        window.location.href = `/auth/register?returnTo=${returnUrl}`;
+                      }}
+                    >
+                      Create free account
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
           </>
         ) : (
           <>

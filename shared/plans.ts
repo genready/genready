@@ -33,12 +33,12 @@ export const PLANS = {
   free: {
     label: 'Free',
     description: 'Get started for free.',
-    reportsPerMonth: 10,
-    apiCreditsPerMonth: 10,
+    reportsPerMonth: 5,
+    apiCreditsPerMonth: 5,
     monthlyPrice: 0,
     display: {
-      reports: '10',
-      apiCredits: '10 trial',
+      reports: '5',
+      apiCredits: '5',
       overageReport: '-',
       overageApi: '-',
       support: 'Community',

@@ -76,8 +76,8 @@ const comparisonData: FeatureGroup[] = [
   {
     category: "Analysis",
     rows: [
-      { label: "Reports / month", values: ["10", "100", "250", "1,000"] },
-      { label: "API credits / month", values: ["10 trial", "100", "250", "1,000"] },
+      { label: "Reports / month", values: ["5", "100", "250", "1,000"] },
+      { label: "API credits / month", values: ["5", "100", "250", "1,000"] },
     ],
   },
   {
@@ -116,7 +116,7 @@ const comparisonData: FeatureGroup[] = [
   {
     category: "Integrations",
     rows: [
-      { label: "REST API", values: ["10 trial", "100 calls", "250 calls", "1,000 calls"] },
+      { label: "REST API", values: ["5", "100 calls", "250 calls", "1,000 calls"] },
       { label: "MCP integration", values: [true, true, true, true] },
       { label: "Webhooks", values: [false, false, false, true] },
     ],
@@ -267,7 +267,7 @@ const faqs = [
   },
   {
     q: "Is there a free trial for paid plans?",
-    a: "We don't offer time-limited trials, but our Free plan gives you 10 reports per month at no cost - forever. It's the best way to experience GenReady before committing to a paid plan.",
+    a: "We don't offer time-limited trials, but our Free plan gives you 5 reports per month at no cost - forever. It's the best way to experience GenReady before committing to a paid plan.",
   },
   {
     q: "Can I cancel anytime?",
@@ -296,7 +296,7 @@ function PricingJsonLd() {
         name: "Free",
         price: "0",
         priceCurrency: "USD",
-        description: "10 reports/month, 10 API credits/month, community support",
+        description: "5 reports/month, 5 API credits/month, community support",
         url: "https://genready.ai/pricing",
       },
       {
@@ -435,7 +435,7 @@ export default function Pricing() {
     setPageSEO({
       title: "Pricing - GenReady | Simple, Transparent Plans",
       description:
-        "Start free with 10 reports/month. Upgrade for more analyses, API access, and priority support. Annual billing saves you 2 months.",
+        "Start free with 5 reports/month. Upgrade for more analyses, API access, and priority support. Annual billing saves you 2 months.",
       path: "/pricing",
     });
   }, []);

@@ -109,9 +109,9 @@ router.post("/api/analyze", optionalAuthenticateToken as any, analyzeLimiter, as
       const userAgent = req.headers['user-agent'] || '';
       const fingerprintHash = createHash('sha256').update(clientIp + userAgent).digest('hex');
       const anonCount = await storage.getAnonymousScanCount(fingerprintHash);
-      if (anonCount >= 3) {
+      if (anonCount >= 1) {
         return res.status(403).json({
-          message: "You've used your 3 free scans. Sign up to get 7 more free scans every month!",
+          message: "You've used your free scan. Create an account to get 5 free scans every month!",
           code: 'ANONYMOUS_LIMIT_REACHED',
         });
       }
@@ -433,7 +433,7 @@ router.get("/api/usage", optionalAuthenticateToken as any, async (req, res) => {
       const userAgent = req.headers['user-agent'] || '';
       const fingerprintHash = createHash('sha256').update(clientIp + userAgent).digest('hex');
       const anonUsed = await storage.getAnonymousScanCount(fingerprintHash);
-      const anonLimit = 3;
+      const anonLimit = 1;
       return res.json({
         used: anonUsed,
         limit: anonLimit,

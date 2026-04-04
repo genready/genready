@@ -22,9 +22,9 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50">
             <Sparkles className="h-6 w-6 text-blue-600" />
           </div>
-          <DialogTitle className="text-xl">You still have 7 free scans</DialogTitle>
+          <DialogTitle className="text-xl">Get 4 more free scans</DialogTitle>
           <DialogDescription className="text-base mt-2">
-            Sign up to use your remaining <span className="font-semibold text-slate-900">7 scans</span>. Free accounts get 10 scans per month.
+            Create a free account to unlock <span className="font-semibold text-slate-900">4 more scans</span> this month. Free accounts get 5 scans per month.
             <br />
             Need more? <Link href="/pricing" className="text-blue-600 hover:underline">See plans</Link>.
           </DialogDescription>

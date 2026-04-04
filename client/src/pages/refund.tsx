@@ -84,7 +84,7 @@ export default function Refund() {
               <li>You won't be charged again after cancellation</li>
               <li>
                 At the end of the period, your account reverts to the <strong>Free tier</strong>{" "}
-                (10 reports/month, limited features)
+                (5 reports/month, limited features)
               </li>
               <li>Your account and data are <strong>not deleted</strong> - you can continue using the Free tier or re-subscribe anytime</li>
             </ul>
