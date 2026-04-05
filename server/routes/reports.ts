@@ -640,6 +640,62 @@ router.patch("/api/report/:jobId/positions", authenticateToken as any, async (re
   }
 });
 
+// Admin: reset anonymous scan counts + rate-limit buckets for an IP (defaults to requester)
+router.post(
+  "/api/admin/reset-ip-counts",
+  authenticateToken as any,
+  requireAdmin as any,
+  async (req, res) => {
+    try {
+      const targetIp =
+        (typeof req.body?.ipAddress === 'string' && req.body.ipAddress.trim()) ||
+        getClientIp(req);
+      const userAgent = (req.headers['user-agent'] as string) || '';
+      const fingerprintHash = createHash('sha256')
+        .update(targetIp + userAgent)
+        .digest('hex');
+
+      // Clear DB-tracked anonymous monthly usage for this fingerprint
+      const anonymousDeleted = await storage.resetAnonymousScan(fingerprintHash);
+
+      // Clear in-memory express-rate-limit buckets for this IP
+      let rateLimitersCleared = 0;
+      try {
+        anonymousAnalyzeLimiter.resetKey(targetIp);
+        rateLimitersCleared++;
+      } catch (e) {
+        console.warn('Failed to reset anonymous limiter key:', e);
+      }
+      try {
+        authenticatedAnalyzeLimiter.resetKey(targetIp);
+        rateLimitersCleared++;
+      } catch (e) {
+        console.warn('Failed to reset authenticated limiter key (ip):', e);
+      }
+      // The authenticated limiter keys by `user-<id>` when a user is logged in
+      const authReq = req as AuthenticatedRequest;
+      if (authReq.user?.id) {
+        try {
+          authenticatedAnalyzeLimiter.resetKey(`user-${authReq.user.id}`);
+          rateLimitersCleared++;
+        } catch (e) {
+          console.warn('Failed to reset authenticated limiter key (user):', e);
+        }
+      }
+
+      res.json({
+        message: 'IP counts reset',
+        ipAddress: targetIp,
+        anonymousScansDeleted: anonymousDeleted,
+        rateLimitersCleared,
+      });
+    } catch (error) {
+      console.error('Error resetting IP counts:', error);
+      res.status(500).json({ message: 'Failed to reset IP counts' });
+    }
+  },
+);
+
 // Get recent analysis reports for admin use
 router.get("/api/admin/recent-analyses", authenticateToken as any, requireAdmin as any, async (req, res) => {
   try {

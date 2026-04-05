@@ -910,6 +910,8 @@ function AdminContent() {
                 </div>
               </CardContent>
             </Card>
+
+            <DevToolsCard />
           </TabsContent>
 
           {/* AI Prompts Tab */}
@@ -1717,6 +1719,56 @@ function UsersCreditsTab() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Dev Tools Card ────────────────────────────────────────────────────────────
+
+function DevToolsCard() {
+  const { toast } = useToast();
+  const [lastResult, setLastResult] = useState<string | null>(null);
+
+  const resetMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('/api/admin/reset-ip-counts', 'POST', {});
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      const msg = `Reset counts for ${data.ipAddress} - rows deleted: ${data.anonymousScansDeleted}, limiters cleared: ${data.rateLimitersCleared}`;
+      setLastResult(msg);
+      toast({ description: msg });
+    },
+    onError: (err: any) => {
+      const msg = err?.message || 'Failed to reset IP counts';
+      setLastResult(`Error: ${msg}`);
+      toast({ variant: 'destructive', description: msg });
+    },
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Dev Tools</CardTitle>
+        <CardDescription>
+          Admin-only maintenance actions. Resetting IP counts clears the
+          anonymous monthly scan tally and in-memory rate-limit buckets for
+          your current IP so you can test freely.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Button
+          onClick={() => resetMutation.mutate()}
+          disabled={resetMutation.isPending}
+          variant="outline"
+        >
+          <RefreshCw className={`w-4 h-4 mr-2 ${resetMutation.isPending ? 'animate-spin' : ''}`} />
+          {resetMutation.isPending ? 'Resetting...' : 'Reset My IP Counts'}
+        </Button>
+        {lastResult && (
+          <p className="text-sm text-slate-500">{lastResult}</p>
+        )}
       </CardContent>
     </Card>
   );

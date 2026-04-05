@@ -158,6 +158,7 @@ export interface IStorage {
   // Scan credit methods
   getAnonymousScanCount(fingerprintHash: string): Promise<number>;
   incrementAnonymousScan(fingerprintHash: string): Promise<void>;
+  resetAnonymousScan(fingerprintHash: string): Promise<number>;
   getUserBonusCreditBalance(userId: string): Promise<number>;
   insertScanCredit(credit: { userId: string; amount: number; source: string; note?: string; expiresAt?: Date }): Promise<ScanCredit>;
   claimShareReward(userId: string): Promise<{ granted: number } | { error: string }>;
@@ -840,6 +841,15 @@ export class DatabaseStorage implements IStorage {
         END,
         last_scan_at = NOW()
     `);
+  }
+
+  async resetAnonymousScan(fingerprintHash: string): Promise<number> {
+    // Delete the row for this fingerprint. Returns number of rows removed.
+    const result = await db
+      .delete(anonymousScans)
+      .where(eq(anonymousScans.fingerprintHash, fingerprintHash))
+      .returning({ id: anonymousScans.id });
+    return result.length;
   }
 
   async getUserBonusCreditBalance(userId: string): Promise<number> {
