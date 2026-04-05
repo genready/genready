@@ -55,11 +55,13 @@ const mockedFetchWithTimeout = vi.mocked(fetchWithTimeout);
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /** Set up default mocks for a clean analysis run */
-function setupDefaultMocks(overrides: {
-  robotsTxt?: { content: string | null; status: 'success' | 'not_found' | 'error' };
-  sitemapContent?: { content: string | null; status: 'success' | 'not_found' | 'error' };
-  llmTxtResponse?: { ok: boolean; status: number; text: () => Promise<string>; headers: Headers };
-} = {}) {
+function setupDefaultMocks(
+  overrides: {
+    robotsTxt?: { content: string | null; status: 'success' | 'not_found' | 'error' };
+    sitemapContent?: { content: string | null; status: 'success' | 'not_found' | 'error' };
+    llmTxtResponse?: { ok: boolean; status: number; text: () => Promise<string>; headers: Headers };
+  } = {},
+) {
   // robots.txt
   mockedFetchRobotsTxt.mockResolvedValue(
     overrides.robotsTxt ?? { content: null, status: 'not_found' },
@@ -77,9 +79,7 @@ function setupDefaultMocks(overrides: {
     text: async () => '',
     headers: new Headers(),
   };
-  mockedFetchWithTimeout.mockResolvedValue(
-    (overrides.llmTxtResponse ?? defaultLlmResponse) as any,
-  );
+  mockedFetchWithTimeout.mockResolvedValue((overrides.llmTxtResponse ?? defaultLlmResponse) as any);
 }
 
 const MINIMAL_HTML = '<html><head></head><body><p>Hello</p></body></html>';
@@ -234,7 +234,12 @@ describe('robots.txt Analysis', () => {
   it('should handle fetch error for robots.txt gracefully', async () => {
     mockedFetchRobotsTxt.mockRejectedValue(new Error('Network error'));
     mockedFetchSitemap.mockResolvedValue({ content: null, status: 'not_found' });
-    mockedFetchWithTimeout.mockResolvedValue({ ok: false, status: 404, text: async () => '', headers: new Headers() } as any);
+    mockedFetchWithTimeout.mockResolvedValue({
+      ok: false,
+      status: 404,
+      text: async () => '',
+      headers: new Headers(),
+    } as any);
 
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
     expect(report.robotsAnalysis.status).toBe('Fail');
@@ -341,7 +346,8 @@ describe('AI Directives Analysis', () => {
 
   it('should detect combined directives in single meta tag', async () => {
     setupDefaultMocks();
-    const html = '<html><head><meta name="robots" content="noai, noimageai, noindex"></head><body></body></html>';
+    const html =
+      '<html><head><meta name="robots" content="noai, noimageai, noindex"></head><body></body></html>';
     const report = await analyzeCrawlability('https://example.com', html);
     expect(report.aiDirectives.noai).toBe(true);
     expect(report.aiDirectives.noimageai).toBe(true);
@@ -379,7 +385,7 @@ describe('AI Directives Analysis', () => {
 // ─── HTML Size Analysis ─────────────────────────────────────────────────────
 
 describe('HTML Size Analysis', () => {
-  it('should pass for small HTML (<100KB)', async () => {
+  it('should pass for small HTML (<150KB)', async () => {
     setupDefaultMocks();
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
     expect(report.htmlSizeAnalysis.status).toBe('Pass');
@@ -387,18 +393,18 @@ describe('HTML Size Analysis', () => {
     expect(report.htmlSizeAnalysis.domElements).toBeGreaterThan(0);
   });
 
-  it('should warn for medium HTML (100-200KB)', async () => {
+  it('should warn for medium HTML (150-300KB)', async () => {
     setupDefaultMocks();
-    // Generate ~150KB of HTML
-    const bigBody = '<div>' + 'x'.repeat(150 * 1024) + '</div>';
+    // Generate ~200KB of HTML (lands firmly in Warn band)
+    const bigBody = '<div>' + 'x'.repeat(200 * 1024) + '</div>';
     const html = `<html><head></head><body>${bigBody}</body></html>`;
     const report = await analyzeCrawlability('https://example.com', html);
     expect(report.htmlSizeAnalysis.status).toBe('Warn');
   });
 
-  it('should fail for large HTML (>200KB)', async () => {
+  it('should fail for large HTML (>300KB)', async () => {
     setupDefaultMocks();
-    const hugeBody = '<div>' + 'x'.repeat(250 * 1024) + '</div>';
+    const hugeBody = '<div>' + 'x'.repeat(320 * 1024) + '</div>';
     const html = `<html><head></head><body>${hugeBody}</body></html>`;
     const report = await analyzeCrawlability('https://example.com', html);
     expect(report.htmlSizeAnalysis.status).toBe('Fail');
@@ -426,7 +432,8 @@ describe('Paywall Detection', () => {
 
   it('should detect paywall from truncation text', async () => {
     setupDefaultMocks();
-    const html = '<html><body><p>Article start...</p><p>Subscribe to continue reading this article.</p></body></html>';
+    const html =
+      '<html><body><p>Article start...</p><p>Subscribe to continue reading this article.</p></body></html>';
     const report = await analyzeCrawlability('https://example.com', html);
     expect(report.paywallDetection.detected).toBe(true);
   });
@@ -438,7 +445,9 @@ describe('Paywall Detection', () => {
     </head><body></body></html>`;
     const report = await analyzeCrawlability('https://example.com', html);
     expect(report.paywallDetection.detected).toBe(true);
-    expect(report.paywallDetection.signals.some(s => s.includes('isAccessibleForFree'))).toBe(true);
+    expect(report.paywallDetection.signals.some((s) => s.includes('isAccessibleForFree'))).toBe(
+      true,
+    );
   });
 
   it('should trigger severe gate when paywall is detected', async () => {
@@ -474,7 +483,8 @@ describe('Scoring & Summary', () => {
     setupDefaultMocks({
       robotsTxt: { content: 'User-agent: *\nDisallow: /\n', status: 'success' },
     });
-    const html = '<html><head><meta name="robots" content="noai, noindex"></head><body><div class="paywall-overlay">Pay up</div></body></html>';
+    const html =
+      '<html><head><meta name="robots" content="noai, noindex"></head><body><div class="paywall-overlay">Pay up</div></body></html>';
     const report = await analyzeCrawlability('http://insecure.com', html);
     expect(report.overallScore).toBeLessThanOrEqual(10);
     expect(report.gate.triggered).toBe(true);
@@ -538,31 +548,41 @@ describe('Scoring & Summary', () => {
 describe('Alt Text & Internal Link Scores', () => {
   it('should give 3 points for >=90% alt text coverage', async () => {
     setupDefaultMocks();
-    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { altTextCoverage: 95 });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, {
+      altTextCoverage: 95,
+    });
     expect(report.altTextScore).toBe(3);
   });
 
   it('should give 2 points for 60-89% alt text coverage', async () => {
     setupDefaultMocks();
-    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { altTextCoverage: 75 });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, {
+      altTextCoverage: 75,
+    });
     expect(report.altTextScore).toBe(2);
   });
 
   it('should give 0 points for <30% alt text coverage', async () => {
     setupDefaultMocks();
-    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { altTextCoverage: 10 });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, {
+      altTextCoverage: 10,
+    });
     expect(report.altTextScore).toBe(0);
   });
 
   it('should give 2 points when internal links exist', async () => {
     setupDefaultMocks();
-    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { internalLinkCount: 5 });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, {
+      internalLinkCount: 5,
+    });
     expect(report.internalLinkScore).toBe(2);
   });
 
   it('should give 0 points when no internal links', async () => {
     setupDefaultMocks();
-    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { internalLinkCount: 0 });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, {
+      internalLinkCount: 0,
+    });
     expect(report.internalLinkScore).toBe(0);
   });
 });
