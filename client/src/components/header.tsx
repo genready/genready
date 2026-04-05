@@ -11,10 +11,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
+import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useUsage } from '@/hooks/use-usage';
 import { useState, useEffect } from 'react';
+import { PLANS } from '@shared/plans';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 import type { Article } from '@shared/schemas/articles';
 
@@ -34,6 +36,8 @@ export function Header({
   const logout = useLogout();
   const { data: usage } = useUsage();
   const [logoError, setLogoError] = useState(false);
+  const [showSignupPrompt, setShowSignupPrompt] = useState(false);
+  const freeScansQuota = PLANS.free.reportsPerMonth ?? 5;
 
   const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
     queryKey: ['/api/logo'],
@@ -181,6 +185,16 @@ export function Header({
                   : `${usage.remaining} scan${usage.remaining !== 1 ? 's' : ''} left`}
               </Link>
             )}
+            {usage && usage.plan === 'anonymous' && location.startsWith('/report/') && (
+              <button
+                type="button"
+                onClick={() => setShowSignupPrompt(true)}
+                className="text-sm font-medium text-blue-600 hover:text-blue-700 transition-colors"
+                data-testid="scans-left-indicator-anon"
+              >
+                Get {freeScansQuota} more free scans
+              </button>
+            )}
             {isAuthenticated ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -258,6 +272,16 @@ export function Header({
                     <DropdownMenuSeparator />
                   </>
                 )}
+                {usage && usage.plan === 'anonymous' && location.startsWith('/report/') && (
+                  <>
+                    <DropdownMenuItem onClick={() => setShowSignupPrompt(true)}>
+                      <span className="text-sm font-medium text-blue-600">
+                        Get {freeScansQuota} more free scans
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
 
                 {/* Nav links */}
                 {hasBlogArticles && (
@@ -316,6 +340,7 @@ export function Header({
           </div>
         </div>
       </div>
+      <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
     </header>
   );
 }

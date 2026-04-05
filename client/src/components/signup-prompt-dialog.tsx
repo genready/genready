@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { Sparkles } from "lucide-react";
+import { PLANS } from "@shared/plans";
 
 interface SignupPromptDialogProps {
   open: boolean;
@@ -15,6 +16,9 @@ interface SignupPromptDialogProps {
 }
 
 export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogProps) {
+  const freeQuota = PLANS.free.reportsPerMonth ?? 5;
+  // Anonymous visitors have already used 1 free scan; they get (quota - 1) more on signup.
+  const moreScans = Math.max(0, freeQuota - 1);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -22,9 +26,9 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50">
             <Sparkles className="h-6 w-6 text-blue-600" />
           </div>
-          <DialogTitle className="text-xl">Get 4 more free scans</DialogTitle>
+          <DialogTitle className="text-xl">Get {moreScans} more free scans</DialogTitle>
           <DialogDescription className="text-base mt-2">
-            Create a free account to unlock <span className="font-semibold text-slate-900">4 more scans</span> this month. Free accounts get 5 scans per month.
+            Create a free account to unlock <span className="font-semibold text-slate-900">{moreScans} more scans</span> this month. Free accounts get {freeQuota} scans per month.
             <br />
             Need more? <Link href="/pricing" className="text-blue-600 hover:underline">See plans</Link>.
           </DialogDescription>
