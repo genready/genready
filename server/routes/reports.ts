@@ -143,6 +143,16 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       authReq.user?.id ? undefined : sessionId,
     );
 
+    if (usageLimitCheck.overLimit) {
+      return res.status(403).json({
+        message: `You've used all ${usageLimitCheck.usage.limit} scans for this billing period. Upgrade your plan for more.`,
+        code: 'SCAN_LIMIT_REACHED',
+        used: usageLimitCheck.usage.used,
+        limit: usageLimitCheck.usage.limit,
+        plan: effectivePlan,
+      });
+    }
+
     const reportData = {
       ...validatedData,
       url: urlValidation.sanitizedUrl || validatedData.url,
@@ -158,16 +168,6 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       : undefined;
 
     const report = await storage.createAnalysisReport(reportData, userContext);
-
-    if (usageLimitCheck.overLimit) {
-      await storage.updateAnalysisReport(
-        report.id,
-        {
-          finalScores: { limitedView: true } as any,
-        },
-        userContext,
-      );
-    }
 
     startAnalysisWorker(report.id);
 

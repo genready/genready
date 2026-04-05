@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { analyzeUrl } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import { SignupPromptDialog } from "@/components/signup-prompt-dialog";
+import { UpgradePromptDialog } from "@/components/upgrade-prompt-dialog";
 import {
   Accordion,
   AccordionContent,
@@ -48,6 +49,7 @@ export default function Home() {
   const [initialUrl, setInitialUrl] = useState("");
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
+  const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
 
   useEffect(() => {
     trackEvent('page_view', { referrer: document.referrer || null, path: window.location.pathname });
@@ -79,8 +81,10 @@ export default function Home() {
       setLocation(`/report/${response.jobId}`);
     } catch (error: any) {
       const message = error?.message || "Failed to start analysis. Please try again.";
-      if (message.includes("free scan") || message.includes("Sign up")) {
+      if (message.includes("ANONYMOUS_LIMIT_REACHED") || message.includes("free scan") || message.includes("Sign up")) {
         setShowSignupPrompt(true);
+      } else if (message.includes("SCAN_LIMIT_REACHED") || message.includes("Upgrade your plan")) {
+        setShowUpgradePrompt(true);
       } else {
         setAnalyzeError(message);
       }
@@ -108,6 +112,7 @@ export default function Home() {
       <HomeJsonLd />
       <Header />
       <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
+      <UpgradePromptDialog open={showUpgradePrompt} onOpenChange={setShowUpgradePrompt} />
 
       <main className="flex-1">
         {/* Hero Section */}
