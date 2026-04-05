@@ -511,6 +511,7 @@ export default function Report() {
                 <Input
                   value={urlInput !== null ? urlInput : report.url}
                   onChange={(e) => { setUrlInput(e.target.value); setAnalyzeError(null); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !isAnalyzing) handleAnalyze(); }}
                   placeholder="Enter website URL..."
                   className="h-11 sm:h-16 pl-4 sm:pl-6 pr-24 sm:pr-36 text-sm sm:text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
                   disabled={isAnalyzing}
