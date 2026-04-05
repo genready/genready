@@ -1094,6 +1094,10 @@ async function processAnalysisJob(jobId: string) {
       readabilityStaticMarkdown,
       llmData,
       finalScores: {
+        // Preserve fields set by the route layer before the worker started
+        // (e.g. limitedView, apiScope, source, apiKeyId) — otherwise the
+        // gating logic in routes/reports.ts loses context.
+        ...((report.finalScores as any) ?? {}),
         overall: clientOverallScore,
         content_score: clientContentScore,
         crawlability_score: clientCrawlabilityScore,
