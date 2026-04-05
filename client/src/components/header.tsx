@@ -166,7 +166,7 @@ export function Header({
 
           {/* Desktop: Usage Indicator + User Authentication */}
           <div className="hidden md:flex items-center space-x-6">
-            {usage && !usage.isUnlimited && usage.remaining !== null && location.startsWith('/report/') && (
+            {usage && !usage.isUnlimited && usage.remaining !== null && usage.plan !== 'anonymous' && location.startsWith('/report/') && (
               <Link
                 href="/pricing"
                 className={`text-sm font-medium transition-colors ${
@@ -246,7 +246,7 @@ export function Header({
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end" forceMount>
                 {/* Scan counter */}
-                {usage && !usage.isUnlimited && usage.remaining !== null && location.startsWith('/report/') && (
+                {usage && !usage.isUnlimited && usage.remaining !== null && usage.plan !== 'anonymous' && location.startsWith('/report/') && (
                   <>
                     <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
                       <span className={`text-sm font-medium ${usage.remaining === 0 ? 'text-red-600' : 'text-slate-600'}`}>
