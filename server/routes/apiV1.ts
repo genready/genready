@@ -12,7 +12,12 @@ import { transformReportForApi, transformReportSummary } from '../utils/apiRespo
 import { storage } from '../storage';
 import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
-import { isApiCreditOverLimit, getFullUsage, getMonthPeriod, resolveEffectivePlan } from '../services/usageService';
+import {
+  isApiCreditOverLimit,
+  getFullUsage,
+  getMonthPeriod,
+  resolveEffectivePlan,
+} from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import { apiUsageLog } from '@shared/schemas/api';
@@ -489,7 +494,7 @@ router.get(
         getClientIp(req),
       );
       const usage = await getFullUsage(effectivePlan, req.user!.id);
-      const period = getMonthPeriod();
+      const period = await getMonthPeriod(req.user!.id);
 
       return apiResponse(res, 200, {
         plan: effectivePlan,

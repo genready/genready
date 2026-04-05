@@ -4,11 +4,11 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Link } from "wouter";
-import { Sparkles } from "lucide-react";
-import { PLANS } from "@shared/plans";
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Link } from 'wouter';
+import { Sparkles } from 'lucide-react';
+import { PLANS } from '@shared/plans';
 
 interface SignupPromptDialogProps {
   open: boolean;
@@ -17,8 +17,9 @@ interface SignupPromptDialogProps {
 
 export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogProps) {
   const freeQuota = PLANS.free.reportsPerMonth ?? 5;
-  // Anonymous visitors have already used 1 free scan; they get (quota - 1) more on signup.
-  const moreScans = Math.max(0, freeQuota - 1);
+  // Signing up grants a fresh monthly quota on top of the anonymous scan(s)
+  // already used, so we advertise the full quota.
+  const moreScans = freeQuota;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -28,9 +29,15 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
           </div>
           <DialogTitle className="text-xl">Get {moreScans} more free scans</DialogTitle>
           <DialogDescription className="text-base mt-2">
-            Create a free account to unlock <span className="font-semibold text-slate-900">{moreScans} more scans</span> this month. Free accounts get {freeQuota} scans per month.
+            Create a free account to unlock{' '}
+            <span className="font-semibold text-slate-900">{moreScans} more scans</span> this month.
+            Free accounts get {freeQuota} scans per month.
             <br />
-            Need more? <Link href="/pricing" className="text-blue-600 hover:underline">See plans</Link>.
+            Need more?{' '}
+            <Link href="/pricing" className="text-blue-600 hover:underline">
+              See plans
+            </Link>
+            .
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 mt-4">
@@ -38,7 +45,9 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
             className="w-full"
             size="lg"
             onClick={() => {
-              const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+              const returnUrl = encodeURIComponent(
+                window.location.pathname + window.location.search,
+              );
               window.location.href = `/auth/google?returnTo=${returnUrl}`;
             }}
           >
@@ -63,7 +72,7 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
             Sign up with Google
           </Button>
           <div className="text-center text-sm text-slate-500">
-            or{" "}
+            or{' '}
             <Link href="/auth/login" className="text-blue-600 hover:underline">
               register with email
             </Link>

@@ -4,6 +4,7 @@ import { apiUsageLog } from '@shared/schemas/api';
 import { sql, and, eq, gte, lt } from 'drizzle-orm';
 import { getPlanLimits, type PlanName } from '@shared/plans';
 import { storage } from '../storage';
+import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
 
 const WHITELISTED_IPS = ['62.182.112.158'];
 
@@ -25,11 +26,19 @@ export interface OverLimitInfo {
   usage: { used: number; limit: number | null };
 }
 
-function getMonthBounds(): { start: Date; end: Date } {
-  const now = new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  return { start, end };
+/**
+ * Resolve the active monthly window for a user or anonymous session.
+ * - Registered users → anniversary of their createdAt
+ * - Anonymous users (sessionId only) → calendar month UTC
+ */
+async function resolveMonthBounds(userId?: string): Promise<{ start: Date; end: Date }> {
+  if (userId) {
+    const user = await storage.getUser(userId);
+    if (user?.createdAt) {
+      return getAnniversaryMonthBounds(new Date(user.createdAt));
+    }
+  }
+  return getCalendarMonthBounds();
 }
 
 export function isWhitelistedIp(ip: string): boolean {
@@ -66,7 +75,7 @@ function buildUsageInfo(used: number, limit: number | null): UsageInfo {
 async function countMonthlyReports(userId?: string, sessionId?: string): Promise<number> {
   if (!userId && !sessionId) return 0;
 
-  const { start, end } = getMonthBounds();
+  const { start, end } = await resolveMonthBounds(userId);
   const conditions = [];
 
   if (userId) {
@@ -90,7 +99,7 @@ async function countMonthlyReports(userId?: string, sessionId?: string): Promise
  * Count API v1 /analyze calls this month for a user.
  */
 async function countMonthlyApiCredits(userId: string): Promise<number> {
-  const { start, end } = getMonthBounds();
+  const { start, end } = await resolveMonthBounds(userId);
 
   const result = await db
     .select({ count: sql<number>`count(*)::int` })
@@ -140,10 +149,7 @@ export async function getMonthlyReportUsage(
 /**
  * Get API credit usage for API v1.
  */
-export async function getMonthlyApiCreditUsage(
-  plan: string,
-  userId: string,
-): Promise<UsageInfo> {
+export async function getMonthlyApiCreditUsage(plan: string, userId: string): Promise<UsageInfo> {
   const limits = getPlanLimits(plan);
   const used = await countMonthlyApiCredits(userId);
   return buildUsageInfo(used, limits.apiCreditsPerMonth);
@@ -214,10 +220,7 @@ export async function isReportOverLimit(
 /**
  * Check if the user is over their API CREDIT limit (API v1).
  */
-export async function isApiCreditOverLimit(
-  plan: string,
-  userId: string,
-): Promise<OverLimitInfo> {
+export async function isApiCreditOverLimit(plan: string, userId: string): Promise<OverLimitInfo> {
   const usage = await getMonthlyApiCreditUsage(plan, userId);
   if (usage.isUnlimited) {
     return { overLimit: false, usage: { used: usage.used, limit: null } };
@@ -252,8 +255,10 @@ export async function isOverLimit(
   return isReportOverLimit(plan, userId, sessionId);
 }
 
-export function getMonthPeriod(): { periodStart: string; periodEnd: string } {
-  const { start, end } = getMonthBounds();
+export async function getMonthPeriod(
+  userId?: string,
+): Promise<{ periodStart: string; periodEnd: string }> {
+  const { start, end } = await resolveMonthBounds(userId);
   const lastDay = new Date(end.getTime() - 86400000);
   return {
     periodStart: start.toISOString().split('T')[0],
