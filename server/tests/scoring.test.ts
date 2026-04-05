@@ -1,48 +1,13 @@
-/**
- * Scoring System Tests
- * Run with: npx tsx server/tests/scoring.test.ts
- */
+import { describe, it, expect } from 'vitest';
 import {
   calculateDetailedContentScore,
   calculateTotalAIReadinessScore,
   contentCategories,
   isHomepage,
-  ContentScoreResult,
 } from '../../shared/scoring';
 
-let passed = 0;
-let failed = 0;
-const failures: string[] = [];
-
-function assert(condition: boolean, name: string, details?: string) {
-  if (condition) {
-    passed++;
-    console.log(`  ✅ ${name}`);
-  } else {
-    failed++;
-    const msg = `  ❌ ${name}${details ? ` — ${details}` : ''}`;
-    console.log(msg);
-    failures.push(msg);
-  }
-}
-
-function assertApprox(actual: number, expected: number, tolerance: number, name: string) {
-  assert(
-    Math.abs(actual - expected) <= tolerance,
-    name,
-    `expected ~${expected}, got ${actual}`
-  );
-}
-
-function assertRange(actual: number, min: number, max: number, name: string) {
-  assert(
-    actual >= min && actual <= max,
-    name,
-    `expected ${min}-${max}, got ${actual}`
-  );
-}
-
-// ── Helpers ──────────────────────────────────────────────────────────────
+// Current weights in shared/scoring.ts:
+//   Density: 0.35 | Factuality: 0.25 | Structure: 0.20 | Freshness: 0.10 | Originality: 0.10
 
 function makeMinimalReport(overrides: any = {}) {
   return {
@@ -64,30 +29,59 @@ function makeFullReport(overrides: any = {}) {
       factuality_signals: { body_external_link_density: 2.0 },
       structural_analysis: {
         heading_structure: { h1_count: 1, proper_hierarchy: true },
-        semantic_elements: { article_count: 1, section_count: 2, figure_count: 1, figcaption_count: 0, aside_count: 0, details_count: 0 },
+        semantic_elements: {
+          article_count: 1,
+          section_count: 2,
+          figure_count: 1,
+          figcaption_count: 0,
+          aside_count: 0,
+          details_count: 0,
+        },
         link_analysis: { external_links: 5 },
       },
-      structural_signals: { heading_hierarchy_violations: 0, duplicate_heading_count: 0, table_list_density: 8 },
+      structural_signals: {
+        heading_hierarchy_violations: 0,
+        duplicate_heading_count: 0,
+        table_list_density: 8,
+      },
       helpful_content_signals: { word_count: 1500, lists_count: 3, table_count: 1 },
-      enhanced_schema_analysis: { detectedSchemas: [{ type: 'Article' }], likelyPageType: 'Article' },
+      enhanced_schema_analysis: {
+        detectedSchemas: [{ type: 'Article' }],
+        likelyPageType: 'Article',
+      },
       schema_analysis: { structured_data_present: true, schema_errors: [] },
       technical_trust_signals: {
         meta_description_length: 150,
         meta_description_present: true,
-        og_completeness: { has_og_title: true, has_og_description: true, has_og_image: true, has_og_url: true, has_og_type: true, has_twitter_card: true },
+        og_completeness: {
+          has_og_title: true,
+          has_og_description: true,
+          has_og_image: true,
+          has_og_url: true,
+          has_og_type: true,
+          has_twitter_card: true,
+        },
       },
       freshness_signals: { temporal_word_density: 1.5 },
       uniqueness_signals: { ttr: 0.55 },
-      authoritativeness_signals: { author_bio_present: true, contact_info_present: true, social_media_links: 2 },
+      authoritativeness_signals: {
+        author_bio_present: true,
+        contact_info_present: true,
+        social_media_links: 2,
+      },
     },
     aiPromptResults: {
       vector_consensus: { score: 7.5 },
       stats: { llmVerification: { verifiedCount: 3, uniquenessScore: 7 } },
-      tone_analysis: { result: JSON.stringify({ audience_tone_analysis: { suitability_assessment: 'Good match' } }) },
+      tone_analysis: {
+        result: JSON.stringify({
+          audience_tone_analysis: { suitability_assessment: 'Good match' },
+        }),
+      },
     },
     contentAuthor: 'John Doe',
-    contentPublishedDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(), // 30 days ago
-    contentLastUpdatedDate: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), // 5 days ago
+    contentPublishedDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+    contentLastUpdatedDate: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
     ...overrides,
   };
 }
@@ -97,7 +91,10 @@ function makeHomepageReport(overrides: any = {}) {
     url: 'https://stripe.com/',
     deterministicData: {
       ...makeFullReport().deterministicData,
-      enhanced_schema_analysis: { detectedSchemas: [{ type: 'Organization' }], likelyPageType: 'HomePage' },
+      enhanced_schema_analysis: {
+        detectedSchemas: [{ type: 'Organization' }],
+        likelyPageType: 'HomePage',
+      },
     },
     contentAuthor: null,
     ...overrides,
@@ -109,171 +106,42 @@ function makeProductReport(overrides: any = {}) {
     url: 'https://www.amazon.com/dp/B0D5H2ZPC2',
     deterministicData: {
       ...makeFullReport().deterministicData,
-      enhanced_schema_analysis: { detectedSchemas: [{ type: 'Product' }], likelyPageType: 'Product' },
+      enhanced_schema_analysis: {
+        detectedSchemas: [{ type: 'Product' }],
+        likelyPageType: 'Product',
+      },
     },
     contentAuthor: null,
     ...overrides,
   });
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// TEST SUITE: Content Scoring
-// ═══════════════════════════════════════════════════════════════════════════
-
-console.log('\n══ Content Scoring Tests ══');
-
-// --- Category weights ---
-console.log('\n── Category Weights ──');
-{
-  const weights = contentCategories.map(c => ({ name: c.name, weight: c.weight }));
-  assert(weights.find(w => w.name === 'Density')?.weight === 0.32, 'Density weight = 32%');
-  assert(weights.find(w => w.name === 'Factuality')?.weight === 0.25, 'Factuality weight = 25%');
-  assert(weights.find(w => w.name === 'Structure')?.weight === 0.20, 'Structure weight = 20%');
-  assert(weights.find(w => w.name === 'Freshness')?.weight === 0.13, 'Freshness weight = 13%');
-  assert(weights.find(w => w.name === 'Uniqueness')?.weight === 0.10, 'Uniqueness weight = 10%');
-
-  const total = contentCategories.reduce((s, c) => s + c.weight, 0);
-  assertApprox(total, 1.0, 0.001, 'Category weights sum to 1.0');
-}
-
-// --- Empty report (no crashes, neutral scores) ---
-console.log('\n── Empty Report ──');
-{
-  const report = makeMinimalReport();
-  let result: ContentScoreResult;
-  try {
-    result = calculateDetailedContentScore(report);
-    assert(true, 'No crash on empty report');
-    assertRange(result.overall, 0, 10, 'Overall score in valid range (0-10)');
-    assert(Object.keys(result.categories).length > 0, 'Has category results');
-
-    // Check all categories have scores
-    for (const [name, cat] of Object.entries(result.categories)) {
-      if (cat.score === -1) continue; // excluded
-      assertRange(cat.score, 0, 10, `Category ${name} score in range`);
-    }
-  } catch (e: any) {
-    assert(false, `Empty report threw: ${e.message}`);
-  }
-}
-
-// --- Full article report ---
-console.log('\n── Full Article Report ──');
-{
-  const report = makeFullReport();
-  const result = calculateDetailedContentScore(report);
-
-  // All 5 categories should be active for Article page type
-  assert(result.categories['Density']?.score > 0, 'Density category active');
-  assert(result.categories['Factuality']?.score > 0, 'Factuality category active');
-  assert(result.categories['Structure']?.score > 0, 'Structure category active');
-  assert(result.categories['Freshness']?.score > 0, 'Freshness category active');
-  assert(result.categories['Uniqueness']?.score > 0, 'Uniqueness category active');
-
-  // Verify weights are original (no redistribution for articles)
-  assertApprox(result.categories['Density'].weight, 0.32, 0.001, 'Density weight unchanged for article');
-  assertApprox(result.categories['Freshness'].weight, 0.13, 0.001, 'Freshness weight unchanged for article');
-
-  // Good content should score reasonably high
-  assertRange(result.overall, 4, 10, 'Full article overall score reasonable');
-
-  // Author modifier should be positive (has author)
-  assert(result.modifiers.author > 0, `Author modifier positive (${result.modifiers.author})`);
-}
-
-// --- Homepage (Freshness excluded) ---
-console.log('\n── Homepage — Freshness Exclusion ──');
-{
-  const report = makeHomepageReport();
-  const result = calculateDetailedContentScore(report);
-
-  assert(result.categories['Freshness']?.score === -1, 'Freshness excluded for homepage');
-  assert(result.categories['Freshness']?.weight === 0, 'Freshness weight = 0 for homepage');
-  assert(result.isHomepageOptimized === true, 'isHomepageOptimized = true');
-
-  // Remaining weights should redistribute
-  const activeWeightSum = Object.values(result.categories)
-    .filter(c => c.score !== -1)
-    .reduce((s, c) => s + c.weight, 0);
-  assertApprox(activeWeightSum, 1.0, 0.01, 'Active weights redistribute to sum ~1.0');
-
-  // Density should get higher adjusted weight
-  assert(result.categories['Density'].weight > 0.30, 'Density weight increased after redistribution');
-}
-
-// --- Product page (Freshness excluded via pageType) ---
-console.log('\n── Product Page — Freshness Exclusion ──');
-{
-  const report = makeProductReport();
-  const result = calculateDetailedContentScore(report);
-
-  assert(result.categories['Freshness']?.score === -1, 'Freshness excluded for product page');
-  assert(result.modifiers.author === 0, 'No author modifier for product page');
-}
-
-// --- Density: entity ratio ---
-console.log('\n── Density Metrics ──');
-{
-  const highEntity = makeMinimalReport({
-    deterministicData: { density_signals: { entityScore: 9, fluffScore: 9 } },
-  });
-  const lowEntity = makeMinimalReport({
-    deterministicData: { density_signals: { entityScore: 2, fluffScore: 2 } },
-  });
-
-  const highResult = calculateDetailedContentScore(highEntity);
-  const lowResult = calculateDetailedContentScore(lowEntity);
-
-  const highDensity = highResult.categories['Density']?.score ?? 0;
-  const lowDensity = lowResult.categories['Density']?.score ?? 0;
-  assert(highDensity > lowDensity, `High entity/low fluff (${highDensity.toFixed(1)}) > low entity/high fluff (${lowDensity.toFixed(1)})`);
-}
-
-// --- Uniqueness: TTR ---
-console.log('\n── Uniqueness Metrics ──');
-{
-  const highTTR = makeMinimalReport({
-    deterministicData: { uniqueness_signals: { ttr: 0.7 } },
-  });
-  const lowTTR = makeMinimalReport({
-    deterministicData: { uniqueness_signals: { ttr: 0.15 } },
-  });
-
-  const highResult = calculateDetailedContentScore(highTTR);
-  const lowResult = calculateDetailedContentScore(lowTTR);
-
-  const highScore = highResult.categories['Uniqueness']?.metrics['Lexical Diversity (TTR)'] ?? 0;
-  const lowScore = lowResult.categories['Uniqueness']?.metrics['Lexical Diversity (TTR)'] ?? 0;
-  assert(highScore > lowScore, `High TTR (${highScore.toFixed(1)}) > Low TTR (${lowScore.toFixed(1)})`);
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// TEST SUITE: isHomepage
-// ═══════════════════════════════════════════════════════════════════════════
-
-console.log('\n══ isHomepage Tests ══');
-{
-  assert(isHomepage('https://stripe.com/') === true, 'stripe.com/ is homepage');
-  assert(isHomepage('https://stripe.com') === true, 'stripe.com is homepage');
-  assert(isHomepage('https://example.com/index.html') === true, '/index.html is homepage');
-  assert(isHomepage('https://example.com/home') === true, '/home is homepage');
-  assert(isHomepage('https://example.com/en') === true, '/en (2-letter lang) is homepage');
-  assert(isHomepage('https://example.com/blog/article') === false, '/blog/article is NOT homepage');
-  assert(isHomepage('https://example.com/products/123') === false, '/products/123 is NOT homepage');
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// TEST SUITE: Crawlability Scoring (via calculateTotalAIReadinessScore)
-// ═══════════════════════════════════════════════════════════════════════════
-
-console.log('\n══ Crawlability — Total Score Tests ══');
-
 function makeCrawlabilityReport(crawlOverrides: any = {}) {
   const defaultCrawl = {
     httpsAnalysis: { status: 'Pass', message: '', recommendation: null },
-    robotsAnalysis: { status: 'Pass', message: '', recommendation: null, isAccessible: true, blockedGenerativeAgents: [], robotsUrl: '' },
-    llmTxtAnalysis: { status: 'Pass', message: '', recommendation: null, isPresent: true, blocksLLMs: false, llmTxtUrl: '' },
-    sitemapAnalysis: { status: 'Pass', message: '', recommendation: null, sitemapUrl: 'https://example.com/sitemap.xml', isAccessibleAndValid: true },
+    robotsAnalysis: {
+      status: 'Pass',
+      message: '',
+      recommendation: null,
+      isAccessible: true,
+      blockedGenerativeAgents: [],
+      robotsUrl: '',
+    },
+    llmTxtAnalysis: {
+      status: 'Pass',
+      message: '',
+      recommendation: null,
+      isPresent: true,
+      blocksLLMs: false,
+      llmTxtUrl: '',
+    },
+    sitemapAnalysis: {
+      status: 'Pass',
+      message: '',
+      recommendation: null,
+      sitemapUrl: 'https://example.com/sitemap.xml',
+      isAccessibleAndValid: true,
+    },
     schemaAnalysis: { status: 'Pass', message: '', recommendation: null, detectedSchemas: [] },
     wafAnalysis: { status: 'Pass', message: '', blockedUserAgents: [], responseCode: 200 },
     ttfbMs: 200,
@@ -289,8 +157,6 @@ function makeCrawlabilityReport(crawlOverrides: any = {}) {
     ...crawlOverrides,
   };
 
-  // Calculate the overallScore for the test
-  // Max possible: HTTPS(18) + robots(18) + WAF(15) + TTFB(10) + sitemap(10) + aiDir(8) + htmlSize(7) + paywall(5) + llm(4) + alt(3) + internal(2) = 100
   return makeFullReport({
     deterministicData: {
       ...makeFullReport().deterministicData,
@@ -299,173 +165,309 @@ function makeCrawlabilityReport(crawlOverrides: any = {}) {
   });
 }
 
-// --- All pass → high crawlability score ---
-{
-  const report = makeCrawlabilityReport();
-  const crawl = report.deterministicData.crawlability_analysis;
-  // Manually calculate expected crawl score
-  // HTTPS:18 + robots:18 + WAF:15 + TTFB:10 + sitemap:10 + aiDir:8 + htmlSize:7 + paywall:5 + llm:4 + alt:3 + internal:2 = 100
-  crawl.overallScore = 100;
-
-  const total = calculateTotalAIReadinessScore(report);
-  // content * 10 * 0.5 + crawl * 0.5 = content_pct * 0.5 + 100 * 0.5
-  assertRange(total, 50, 100, `All-pass crawlability: total score ${total} should be 50-100`);
-}
-
-// --- WAF blocks → gate caps crawlability at 10 ---
-{
-  const report = makeCrawlabilityReport({
-    wafAnalysis: { status: 'Fail', message: 'Blocked', blockedUserAgents: ['GPTBot', 'PerplexityBot', 'ClaudeBot'], responseCode: 403 },
-  });
-  report.deterministicData.crawlability_analysis.overallScore = 10; // gate-capped
-  report.deterministicData.crawlability_analysis.gate = { triggered: true, level: 'fatal', cap: 10, reason: 'WAF blocks AI bots' };
-
-  const total = calculateTotalAIReadinessScore(report);
-  // crawlability = 10, so max = content*0.5 + 10*0.5 = content*0.5 + 5
-  assertRange(total, 0, 55, `WAF blocked: total score ${total} should be low`);
-}
-
-// --- HTTPS missing → gate caps at 30 ---
-{
-  const report = makeCrawlabilityReport({
-    httpsAnalysis: { status: 'Fail', message: 'No HTTPS', recommendation: null },
-  });
-  report.deterministicData.crawlability_analysis.overallScore = 30; // gate-capped
-  report.deterministicData.crawlability_analysis.gate = { triggered: true, level: 'severe', cap: 30, reason: 'HTTPS missing' };
-
-  const total = calculateTotalAIReadinessScore(report);
-  // crawlability = 30, so total = content*0.5 + 30*0.5 = content*0.5 + 15
-  assertRange(total, 0, 65, `HTTPS missing: total score ${total} capped`);
-}
-
-// --- Verify total formula ---
-console.log('\n── Total Score Formula ──');
-{
-  // Fixed crawlability score, known content score
-  const report = makeCrawlabilityReport();
-  report.deterministicData.crawlability_analysis.overallScore = 80;
-
-  const contentResult = calculateDetailedContentScore(report);
-  const expectedTotal = Math.round(contentResult.overall * 10 * 0.5 + 80 * 0.5);
-  const actualTotal = calculateTotalAIReadinessScore(report);
-
-  assertApprox(actualTotal, expectedTotal, 1, `Total formula: expected ${expectedTotal}, got ${actualTotal}`);
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
-// TEST SUITE: Edge Cases
+// Category weights
 // ═══════════════════════════════════════════════════════════════════════════
 
-console.log('\n══ Edge Case Tests ══');
+describe('contentCategories weights', () => {
+  const weights = contentCategories.map((c) => ({ name: c.name, weight: c.weight }));
 
-// --- No density_signals ---
-{
-  const report = makeMinimalReport({ deterministicData: {} });
-  try {
-    const result = calculateDetailedContentScore(report);
-    assert(true, 'No density_signals: no crash');
-    assertRange(result.overall, 0, 10, 'No density_signals: score in range');
-  } catch (e: any) {
-    assert(false, `No density_signals crashed: ${e.message}`);
-  }
-}
-
-// --- No vector_consensus ---
-{
-  const report = makeMinimalReport({ aiPromptResults: {} });
-  try {
-    const result = calculateDetailedContentScore(report);
-    assert(true, 'No vector_consensus: no crash');
-  } catch (e: any) {
-    assert(false, `No vector_consensus crashed: ${e.message}`);
-  }
-}
-
-// --- No factuality_signals ---
-{
-  const report = makeMinimalReport({
-    deterministicData: { density_signals: { entityScore: 5, fluffScore: 5 } },
+  it('Density weight = 35%', () => {
+    expect(weights.find((w) => w.name === 'Density')?.weight).toBe(0.35);
   });
-  try {
-    const result = calculateDetailedContentScore(report);
-    assert(true, 'No factuality_signals: no crash');
-  } catch (e: any) {
-    assert(false, `No factuality_signals crashed: ${e.message}`);
-  }
-}
 
-// --- No heading structure ---
-{
-  const report = makeMinimalReport({
-    deterministicData: { structural_analysis: {} },
+  it('Factuality weight = 25%', () => {
+    expect(weights.find((w) => w.name === 'Factuality')?.weight).toBe(0.25);
   });
-  try {
-    const result = calculateDetailedContentScore(report);
-    assert(true, 'No heading structure: no crash');
-  } catch (e: any) {
-    assert(false, `No heading structure crashed: ${e.message}`);
-  }
-}
 
-// --- No freshness_signals ---
-{
-  const report = makeMinimalReport({
-    deterministicData: { freshness_signals: {} },
+  it('Structure weight = 20%', () => {
+    expect(weights.find((w) => w.name === 'Structure')?.weight).toBe(0.2);
   });
-  try {
-    const result = calculateDetailedContentScore(report);
-    assert(true, 'No freshness_signals: no crash');
-  } catch (e: any) {
-    assert(false, `No freshness_signals crashed: ${e.message}`);
-  }
-}
 
-// --- No uniqueness_signals ---
-{
-  const report = makeMinimalReport({
-    deterministicData: { uniqueness_signals: {} },
+  it('Freshness weight = 10%', () => {
+    expect(weights.find((w) => w.name === 'Freshness')?.weight).toBe(0.1);
   });
-  try {
-    const result = calculateDetailedContentScore(report);
-    assert(true, 'No uniqueness_signals: no crash');
-  } catch (e: any) {
-    assert(false, `No uniqueness_signals crashed: ${e.message}`);
-  }
-}
 
-// --- URL with no protocol (edge) ---
-{
-  const report = makeMinimalReport({ url: '' });
-  try {
-    const result = calculateDetailedContentScore(report);
-    assert(true, 'Empty URL: no crash');
-  } catch (e: any) {
-    assert(false, `Empty URL crashed: ${e.message}`);
-  }
-}
+  it('Originality weight = 10%', () => {
+    expect(weights.find((w) => w.name === 'Originality')?.weight).toBe(0.1);
+  });
 
-// --- Null crawlability_analysis ---
-{
-  const report = makeMinimalReport({ deterministicData: {} });
-  try {
+  it('category weights sum to 1.0', () => {
+    const total = contentCategories.reduce((s, c) => s + c.weight, 0);
+    expect(Math.abs(total - 1.0)).toBeLessThan(0.001);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Content scoring — calculateDetailedContentScore
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('calculateDetailedContentScore', () => {
+  describe('empty report', () => {
+    it('does not crash on a minimal report', () => {
+      expect(() => calculateDetailedContentScore(makeMinimalReport())).not.toThrow();
+    });
+
+    it('returns an overall score in the 0..10 range', () => {
+      const result = calculateDetailedContentScore(makeMinimalReport());
+      expect(result.overall).toBeGreaterThanOrEqual(0);
+      expect(result.overall).toBeLessThanOrEqual(10);
+    });
+
+    it('returns results for all category buckets', () => {
+      const result = calculateDetailedContentScore(makeMinimalReport());
+      expect(Object.keys(result.categories).length).toBeGreaterThan(0);
+      for (const [name, cat] of Object.entries(result.categories)) {
+        if (cat.score === -1) continue; // excluded
+        expect(cat.score, `Category ${name} out of range`).toBeGreaterThanOrEqual(0);
+        expect(cat.score, `Category ${name} out of range`).toBeLessThanOrEqual(10);
+      }
+    });
+  });
+
+  describe('full article report', () => {
+    const result = calculateDetailedContentScore(makeFullReport());
+
+    it('activates Density category', () => {
+      expect(result.categories['Density']?.score).toBeGreaterThan(0);
+    });
+    it('activates Factuality category', () => {
+      expect(result.categories['Factuality']?.score).toBeGreaterThan(0);
+    });
+    it('activates Structure category', () => {
+      expect(result.categories['Structure']?.score).toBeGreaterThan(0);
+    });
+    it('activates Freshness category', () => {
+      expect(result.categories['Freshness']?.score).toBeGreaterThan(0);
+    });
+    it('activates Originality category', () => {
+      expect(result.categories['Originality']?.score).toBeGreaterThan(0);
+    });
+
+    it('preserves base Density weight (0.35) for articles', () => {
+      expect(Math.abs(result.categories['Density'].weight - 0.35)).toBeLessThan(0.001);
+    });
+    it('preserves base Freshness weight (0.10) for articles', () => {
+      expect(Math.abs(result.categories['Freshness'].weight - 0.1)).toBeLessThan(0.001);
+    });
+
+    it('produces a reasonable overall score', () => {
+      expect(result.overall).toBeGreaterThanOrEqual(4);
+      expect(result.overall).toBeLessThanOrEqual(10);
+    });
+
+    it('applies a positive author modifier when author info is present', () => {
+      expect(result.modifiers.author).toBeGreaterThan(0);
+    });
+  });
+
+  describe('homepage — Freshness exclusion + weight redistribution', () => {
+    const result = calculateDetailedContentScore(makeHomepageReport());
+
+    it('excludes Freshness for homepages', () => {
+      expect(result.categories['Freshness']?.score).toBe(-1);
+    });
+    it('zeros Freshness weight for homepages', () => {
+      expect(result.categories['Freshness']?.weight).toBe(0);
+    });
+    it('flags isHomepageOptimized', () => {
+      expect(result.isHomepageOptimized).toBe(true);
+    });
+    it('redistributes active weights to sum ~1.0', () => {
+      const activeWeightSum = Object.values(result.categories)
+        .filter((c) => c.score !== -1)
+        .reduce((s, c) => s + c.weight, 0);
+      expect(Math.abs(activeWeightSum - 1.0)).toBeLessThan(0.01);
+    });
+    it('bumps Density weight after redistribution (>0.35)', () => {
+      expect(result.categories['Density'].weight).toBeGreaterThan(0.35);
+    });
+  });
+
+  describe('product page — Freshness exclusion + no author modifier', () => {
+    const result = calculateDetailedContentScore(makeProductReport());
+
+    it('excludes Freshness for product pages', () => {
+      expect(result.categories['Freshness']?.score).toBe(-1);
+    });
+    it('applies no author modifier for product pages', () => {
+      expect(result.modifiers.author).toBe(0);
+    });
+  });
+
+  describe('Density metrics', () => {
+    it('high entity-ratio scores higher than low entity-ratio', () => {
+      const high = calculateDetailedContentScore(
+        makeMinimalReport({
+          deterministicData: { density_signals: { entityScore: 9, fluffScore: 9 } },
+        }),
+      );
+      const low = calculateDetailedContentScore(
+        makeMinimalReport({
+          deterministicData: { density_signals: { entityScore: 2, fluffScore: 2 } },
+        }),
+      );
+      expect(high.categories['Density']?.score ?? 0).toBeGreaterThan(
+        low.categories['Density']?.score ?? 0,
+      );
+    });
+  });
+
+  describe('Originality metrics', () => {
+    it('high TTR scores higher than low TTR', () => {
+      const high = calculateDetailedContentScore(
+        makeMinimalReport({
+          deterministicData: { uniqueness_signals: { ttr: 0.7 } },
+        }),
+      );
+      const low = calculateDetailedContentScore(
+        makeMinimalReport({
+          deterministicData: { uniqueness_signals: { ttr: 0.15 } },
+        }),
+      );
+      expect(high.categories['Originality']?.score ?? 0).toBeGreaterThan(
+        low.categories['Originality']?.score ?? 0,
+      );
+    });
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// isHomepage
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('isHomepage', () => {
+  it.each([
+    ['https://stripe.com/', true],
+    ['https://stripe.com', true],
+    ['https://example.com/index.html', true],
+    ['https://example.com/home', true],
+    ['https://example.com/en', true],
+    ['https://example.com/blog/article', false],
+    ['https://example.com/products/123', false],
+  ])('%s → %s', (url, expected) => {
+    expect(isHomepage(url)).toBe(expected);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Total score — calculateTotalAIReadinessScore
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('calculateTotalAIReadinessScore', () => {
+  it('returns a high score when all crawlability checks pass', () => {
+    const report = makeCrawlabilityReport();
+    report.deterministicData.crawlability_analysis.overallScore = 100;
     const total = calculateTotalAIReadinessScore(report);
-    assert(true, 'No crawlability_analysis: no crash');
-    assertRange(total, 0, 100, 'No crawlability: score in range');
-  } catch (e: any) {
-    assert(false, `No crawlability crashed: ${e.message}`);
-  }
-}
+    expect(total).toBeGreaterThanOrEqual(50);
+    expect(total).toBeLessThanOrEqual(100);
+  });
+
+  it('returns a low score when WAF blocks AI bots (gate-capped)', () => {
+    const report = makeCrawlabilityReport({
+      wafAnalysis: {
+        status: 'Fail',
+        message: 'Blocked',
+        blockedUserAgents: ['GPTBot', 'PerplexityBot', 'ClaudeBot'],
+        responseCode: 403,
+      },
+    });
+    report.deterministicData.crawlability_analysis.overallScore = 10;
+    report.deterministicData.crawlability_analysis.gate = {
+      triggered: true,
+      level: 'fatal',
+      cap: 10,
+      reason: 'WAF blocks AI bots',
+    };
+    const total = calculateTotalAIReadinessScore(report);
+    expect(total).toBeGreaterThanOrEqual(0);
+    expect(total).toBeLessThanOrEqual(55);
+  });
+
+  it('caps total when HTTPS is missing (severe gate)', () => {
+    const report = makeCrawlabilityReport({
+      httpsAnalysis: { status: 'Fail', message: 'No HTTPS', recommendation: null },
+    });
+    report.deterministicData.crawlability_analysis.overallScore = 30;
+    report.deterministicData.crawlability_analysis.gate = {
+      triggered: true,
+      level: 'severe',
+      cap: 30,
+      reason: 'HTTPS missing',
+    };
+    const total = calculateTotalAIReadinessScore(report);
+    expect(total).toBeGreaterThanOrEqual(0);
+    expect(total).toBeLessThanOrEqual(65);
+  });
+
+  it('follows the total formula: content * 10 * 0.5 + crawl * 0.5', () => {
+    const report = makeCrawlabilityReport();
+    report.deterministicData.crawlability_analysis.overallScore = 80;
+    const contentResult = calculateDetailedContentScore(report);
+    const expected = Math.round(contentResult.overall * 10 * 0.5 + 80 * 0.5);
+    const actual = calculateTotalAIReadinessScore(report);
+    expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
+  });
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
-// RESULTS
+// Edge cases — defensive against missing/malformed signals
 // ═══════════════════════════════════════════════════════════════════════════
 
-console.log('\n' + '═'.repeat(60));
-console.log(`Results: ${passed} passed, ${failed} failed`);
-if (failures.length > 0) {
-  console.log('\nFailed tests:');
-  failures.forEach(f => console.log(f));
-}
-console.log('═'.repeat(60));
+describe('edge cases', () => {
+  it('does not crash without density_signals', () => {
+    const result = calculateDetailedContentScore(makeMinimalReport({ deterministicData: {} }));
+    expect(result.overall).toBeGreaterThanOrEqual(0);
+    expect(result.overall).toBeLessThanOrEqual(10);
+  });
 
-process.exit(failed > 0 ? 1 : 0);
+  it('does not crash without vector_consensus', () => {
+    expect(() =>
+      calculateDetailedContentScore(makeMinimalReport({ aiPromptResults: {} })),
+    ).not.toThrow();
+  });
+
+  it('does not crash without factuality_signals', () => {
+    expect(() =>
+      calculateDetailedContentScore(
+        makeMinimalReport({
+          deterministicData: { density_signals: { entityScore: 5, fluffScore: 5 } },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('does not crash without heading structure', () => {
+    expect(() =>
+      calculateDetailedContentScore(
+        makeMinimalReport({ deterministicData: { structural_analysis: {} } }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('does not crash without freshness_signals', () => {
+    expect(() =>
+      calculateDetailedContentScore(
+        makeMinimalReport({ deterministicData: { freshness_signals: {} } }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('does not crash without uniqueness_signals', () => {
+    expect(() =>
+      calculateDetailedContentScore(
+        makeMinimalReport({ deterministicData: { uniqueness_signals: {} } }),
+      ),
+    ).not.toThrow();
+  });
+
+  it('does not crash with an empty URL', () => {
+    expect(() => calculateDetailedContentScore(makeMinimalReport({ url: '' }))).not.toThrow();
+  });
+
+  it('does not crash without crawlability_analysis', () => {
+    const total = calculateTotalAIReadinessScore(makeMinimalReport({ deterministicData: {} }));
+    expect(total).toBeGreaterThanOrEqual(0);
+    expect(total).toBeLessThanOrEqual(100);
+  });
+});
