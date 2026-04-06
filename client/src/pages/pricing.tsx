@@ -10,13 +10,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  Check,
-  X,
-  Sparkles,
-  Shield,
-  FileText,
-} from 'lucide-react';
+import { Check, X, Sparkles, Shield, FileText } from 'lucide-react';
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
@@ -47,7 +41,7 @@ const PLAN_META: Record<
 > = {
   free: { cta: 'Start scanning free', ctaLink: '/' },
   starter: { cta: 'Get 100 reports/mo' },
-  pro: { cta: 'Start your Pro plan', popular: true, popularLabel: 'Most chosen by SEO teams' },
+  pro: { cta: 'Start your Pro plan', popular: true, popularLabel: 'Best value' },
   business: { cta: 'Scale with Business' },
 };
 
