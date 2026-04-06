@@ -15,7 +15,7 @@ interface CachedKeyEntry {
   cachedAt: number;
 }
 
-const API_KEY_CACHE_TTL_MS = 45_000; // 45 seconds
+const API_KEY_CACHE_TTL_MS = 30_000; // 30 seconds — tighter window for revoked key propagation
 const apiKeyCache = new Map<string, CachedKeyEntry>();
 // Reverse map so we can invalidate by key row ID (used by revoke/delete/rotate)
 const keyIdToHash = new Map<string, string>();

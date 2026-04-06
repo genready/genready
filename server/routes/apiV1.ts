@@ -230,7 +230,7 @@ router.post(
           });
 
           if (!currentReport) {
-            return apiError(res, 500, 'INTERNAL_ERROR', 'Report disappeared during processing');
+            return apiError(res, 404, 'NOT_FOUND', 'Report was deleted or access revoked');
           }
 
           if (currentReport.status === 'complete') {
@@ -481,11 +481,19 @@ router.delete(
         );
       }
 
-      await storage.updateAnalysisReport(
-        id,
-        { status: 'cancelled' as any, errorMessage: 'Cancelled by user via API' },
-        { userId: req.user!.id, role: req.user!.role },
+      // Atomic conditional update — prevents TOCTOU race where two concurrent
+      // cancellations both pass the status check and both refund a credit.
+      const { db: database } = await import('../db');
+      const cancelResult = await database.execute(
+        sql`UPDATE analysis_reports
+            SET status = 'cancelled', error_message = 'Cancelled by user via API', updated_at = NOW()
+            WHERE id = ${id} AND status = ANY(${cancellableStatuses})
+            RETURNING id`,
       );
+
+      if (!cancelResult.rows.length) {
+        return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
+      }
 
       // Refund trial credit if the user is on a plan with no monthly API credits
       const effectivePlan = resolveEffectivePlan(
@@ -496,11 +504,8 @@ router.delete(
       const planLimits = getPlanLimits(effectivePlan);
       if (planLimits.apiCreditsPerMonth === 0) {
         // Refund by incrementing trial credits (capped at initial grant of 10)
-        const { db: database } = await import('../db');
-        const { sql: sqlTag } = await import('drizzle-orm');
-        const { users } = await import('@shared/schemas/auth');
         await database.execute(
-          sqlTag`UPDATE users SET trial_api_credits = LEAST(trial_api_credits + 1, 10) WHERE id = ${req.user!.id}`,
+          sql`UPDATE users SET trial_api_credits = LEAST(trial_api_credits + 1, 10) WHERE id = ${req.user!.id}`,
         );
       }
 
@@ -593,6 +598,7 @@ router.get(
           limit,
           total,
           totalPages,
+          hasMore: page < totalPages,
         },
       });
     } catch (error) {
