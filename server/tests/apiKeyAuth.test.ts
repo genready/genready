@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Response, NextFunction } from 'express';
-import { apiKeyAuth, requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 
 // Mock dependencies
 vi.mock('../services/apiKeyService', () => ({
@@ -17,6 +16,38 @@ vi.mock('../middleware/securityMiddleware', () => ({
   getClientIp: vi.fn(() => '203.0.113.1'),
 }));
 
+vi.mock('../db', () => ({
+  db: {
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({
+        where: vi.fn(() => ({
+          limit: vi.fn().mockResolvedValue([]),
+        })),
+      })),
+    })),
+    execute: vi.fn().mockResolvedValue({ rows: [] }),
+    update: vi.fn(() => ({
+      set: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([]),
+      })),
+    })),
+  },
+}));
+
+vi.mock('@shared/schemas/security', () => ({
+  ipBlocks: {
+    ipAddress: 'ip_address',
+    blockedUntil: 'blocked_until',
+    isBlocked: 'is_blocked',
+    violationCount: 'violation_count',
+  },
+}));
+
+import {
+  apiKeyAuth,
+  requireScope,
+  type ApiKeyAuthenticatedRequest,
+} from '../middleware/apiKeyAuth';
 import { validateApiKey } from '../services/apiKeyService';
 import { storage } from '../storage';
 
@@ -150,6 +181,46 @@ describe('apiKeyAuth middleware', () => {
 
     expect(res.status).toHaveBeenCalledWith(500);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('should use RATE_LIMITED error code for 429 responses', async () => {
+    // Send MAX_FAILURES (5) failed attempts to trigger block
+    for (let i = 0; i < 5; i++) {
+      mockedValidateApiKey.mockResolvedValue(null as any);
+      const req = createMockReq({ authorization: 'Bearer gr_live_test1234567890' });
+      const res = createMockRes();
+      await apiKeyAuth(req, res, next);
+    }
+
+    // Next attempt should be blocked
+    const req = createMockReq({ authorization: 'Bearer gr_live_test1234567890' });
+    const res = createMockRes();
+    await apiKeyAuth(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(429);
+    const body = (res.json as any).mock.calls[0][0];
+    expect(body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('should set Retry-After header on brute-force block', async () => {
+    // Trigger block
+    for (let i = 0; i < 5; i++) {
+      mockedValidateApiKey.mockResolvedValue(null as any);
+      const req = createMockReq({ authorization: 'Bearer gr_live_test1234567890' });
+      const res = createMockRes();
+      await apiKeyAuth(req, res, next);
+    }
+
+    const req = createMockReq({ authorization: 'Bearer gr_live_test1234567890' });
+    const res = createMockRes();
+    await apiKeyAuth(req, res, next);
+
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', expect.any(String));
+    const retryAfter = parseInt(
+      (res.setHeader as any).mock.calls.find((c: any) => c[0] === 'Retry-After')?.[1],
+    );
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(900);
   });
 });
 

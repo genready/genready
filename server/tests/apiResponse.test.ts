@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { generateRequestId, apiResponse, apiError } from '../utils/apiResponse';
+import { generateRequestId, apiResponse, apiError, API_ERROR_CODES } from '../utils/apiResponse';
 
 function createMockRes() {
   const res: any = {
@@ -81,5 +81,29 @@ describe('apiError', () => {
 
     const body = res.json.mock.calls[0][0];
     expect(body.data).toBeUndefined();
+  });
+});
+
+describe('API_ERROR_CODES', () => {
+  it('should contain all expected error codes', () => {
+    expect(API_ERROR_CODES.INVALID_URL).toBe('INVALID_URL');
+    expect(API_ERROR_CODES.INVALID_SCOPE).toBe('INVALID_SCOPE');
+    expect(API_ERROR_CODES.INVALID_ID).toBe('INVALID_ID');
+    expect(API_ERROR_CODES.INVALID_FILTER).toBe('INVALID_FILTER');
+    expect(API_ERROR_CODES.VALIDATION_ERROR).toBe('VALIDATION_ERROR');
+    expect(API_ERROR_CODES.UNAUTHORIZED).toBe('UNAUTHORIZED');
+    expect(API_ERROR_CODES.CREDITS_EXHAUSTED).toBe('CREDITS_EXHAUSTED');
+    expect(API_ERROR_CODES.FORBIDDEN).toBe('FORBIDDEN');
+    expect(API_ERROR_CODES.NOT_FOUND).toBe('NOT_FOUND');
+    expect(API_ERROR_CODES.NOT_CANCELLABLE).toBe('NOT_CANCELLABLE');
+    expect(API_ERROR_CODES.RATE_LIMITED).toBe('RATE_LIMITED');
+    expect(API_ERROR_CODES.INTERNAL_ERROR).toBe('INTERNAL_ERROR');
+    expect(API_ERROR_CODES.ANALYSIS_FAILED).toBe('ANALYSIS_FAILED');
+  });
+
+  it('should use RATE_LIMITED not TOO_MANY_REQUESTS', () => {
+    // Verify the canonical code for 429 is RATE_LIMITED everywhere
+    expect(API_ERROR_CODES).not.toHaveProperty('TOO_MANY_REQUESTS');
+    expect(API_ERROR_CODES.RATE_LIMITED).toBe('RATE_LIMITED');
   });
 });
