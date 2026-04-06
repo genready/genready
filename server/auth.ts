@@ -147,6 +147,9 @@ function getJWTSecret(): string {
 
   // Validate secret strength
   if (secret.length < 32) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_SECRET must be at least 32 characters long in production!');
+    }
     console.warn('⚠️  JWT_SECRET should be at least 32 characters long for security');
   }
 
@@ -450,11 +453,8 @@ export function setupAuth(app: Express) {
         return res.status(401).json({ message: 'Invalid username or password' });
       }
 
-      // Skip Turnstile verification for admin users or in development mode
-      const shouldSkipTurnstile = user.role === 'admin' || process.env.NODE_ENV === 'development';
-
-      if (!shouldSkipTurnstile) {
-        // Verify Turnstile token for non-admin users in production
+      // Verify Turnstile CAPTCHA (skip only in development mode)
+      if (process.env.NODE_ENV !== 'development') {
         const turnstileToken = req.body.turnstileToken;
         if (!turnstileToken) {
           return res.status(400).json({ message: 'CAPTCHA verification required' });
@@ -466,8 +466,6 @@ export function setupAuth(app: Express) {
             .status(400)
             .json({ message: 'CAPTCHA verification failed. Please try again.' });
         }
-      } else if (user.role === 'admin') {
-        console.log(`Admin user ${user.username} logged in without Turnstile verification`);
       }
 
       // Create JWT token
@@ -498,6 +496,10 @@ export function setupAuth(app: Express) {
       }
 
       res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
+
+      // Rotate session ID to prevent session fixation
+      const newSessionId = randomBytes(32).toString('hex');
+      res.cookie('sessionId', newSessionId, SESSION_COOKIE_OPTIONS);
 
       // Return user without password
       const { password, ...userResponse } = user;

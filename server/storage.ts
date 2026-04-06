@@ -358,7 +358,13 @@ export class DatabaseStorage implements IStorage {
       return this.withRlsContext(userContext, async (client) => {
         // Convert camelCase keys to snake_case for SQL (Issue #12)
         const camelToSnake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-        const updateFields = Object.keys(updates).filter((key) => key !== 'id');
+        // Allowlist of updatable columns to prevent column injection
+        const ALLOWED_COLUMNS = new Set([
+          'url', 'status', 'errorMessage', 'currentStage', 'finalScores',
+          'contentAnalysis', 'crawlabilityChecks', 'recommendations',
+          'aiAnalysis', 'fetchedContent', 'metadata',
+        ]);
+        const updateFields = Object.keys(updates).filter((key) => key !== 'id' && ALLOWED_COLUMNS.has(key));
         const setClause = updateFields
           .map((field, index) => `${camelToSnake(field)} = $${index + 2}`)
           .join(', ');

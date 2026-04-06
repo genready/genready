@@ -48,13 +48,19 @@ app.get('/_health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+// Generate per-request CSP nonce middleware (must run before Helmet)
+app.use((_req: any, res: Response, next: NextFunction) => {
+  res.locals.cspNonce = randomBytes(16).toString('base64');
+  next();
+});
+
 // Security: Enhanced Helmet configuration for production-ready security
 app.use(helmet({
   contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://challenges.cloudflare.com", "https://analytics.hdrobots.com"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'", ((_req: any, res: any) => `'nonce-${res.locals.cspNonce}'`) as any, "https://challenges.cloudflare.com", "https://analytics.hdrobots.com"],
+      styleSrc: ["'self'", "'unsafe-inline'"],  // styles need unsafe-inline for Tailwind/inline styles
       imgSrc: ["'self'", "data:", "https:"],
       connectSrc: ["'self'", "https://challenges.cloudflare.com", "https://analytics.hdrobots.com"],
       fontSrc: ["'self'", "https:", "data:"],
@@ -67,7 +73,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" },
   hsts: process.env.NODE_ENV === 'production' ? {
     maxAge: 31536000,
-    includeSubDomains: false,
+    includeSubDomains: true,
     preload: false
   } : false,
   noSniff: true,

@@ -374,11 +374,11 @@ export const securityHeadersMiddleware = (req: any, res: any, next: any) => {
   // X-Frame-Options
   res.setHeader('X-Frame-Options', 'DENY');
   
-  // Content-Security-Policy (basic)
+  // Content-Security-Policy (fallback — only applied if Helmet didn't set one)
   if (!res.getHeader('Content-Security-Policy')) {
-    res.setHeader('Content-Security-Policy', 
+    res.setHeader('Content-Security-Policy',
       "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://analytics.hdrobots.com; " +
+      "script-src 'self' https://analytics.hdrobots.com; " +
       "style-src 'self' 'unsafe-inline'; " +
       "img-src 'self' data: https:; " +
       "font-src 'self' data:; " +
