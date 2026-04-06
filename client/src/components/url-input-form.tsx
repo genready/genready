@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Globe, Shield } from "lucide-react";
+import { useState, useEffect, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Globe, Shield } from 'lucide-react';
 
 interface UrlInputFormProps {
   onSubmit: (url: string) => void;
@@ -10,6 +10,8 @@ interface UrlInputFormProps {
   initialUrl?: string;
   serverError?: string | null;
   onErrorClear?: () => void;
+  autoFocus?: boolean;
+  variant?: 'light' | 'dark';
 }
 
 interface ValidationState {
@@ -19,8 +21,16 @@ interface ValidationState {
   info?: string;
 }
 
-export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onErrorClear }: UrlInputFormProps) {
-  const [url, setUrl] = useState(initialUrl || "");
+export function UrlInputForm({
+  onSubmit,
+  isLoading,
+  initialUrl,
+  serverError,
+  onErrorClear,
+  autoFocus = false,
+  variant = 'light',
+}: UrlInputFormProps) {
+  const [url, setUrl] = useState(initialUrl || '');
   const [validation, setValidation] = useState<ValidationState>({ isValid: true });
   const [hasInteracted, setHasInteracted] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,10 +64,10 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onE
 
   const validateUrlInput = (inputUrl: string) => {
     const trimmedUrl = inputUrl.trim();
-    
+
     // Check for empty input
     if (!trimmedUrl) {
-      setValidation({ isValid: false, error: "Please enter a URL" });
+      setValidation({ isValid: false, error: 'Please enter a URL' });
       return;
     }
 
@@ -73,88 +83,94 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onE
 
       // Check for valid hostname format
       const hostname = urlObj.hostname;
-      
+
       // Hostname must contain at least one dot (for TLD) or be an IP address
       const hasValidDomain = hostname.includes('.') || /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
-      
+
       if (!hasValidDomain) {
-        setValidation({ 
-          isValid: false, 
-          error: "Please enter a valid domain name (e.g., example.com)" 
+        setValidation({
+          isValid: false,
+          error: 'Please enter a valid domain name (e.g., example.com)',
         });
         return;
       }
 
       // Check for basic domain name validity (no spaces, valid characters)
-      if (!/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(hostname)) {
-        setValidation({ 
-          isValid: false, 
-          error: "Domain name contains invalid characters" 
+      if (
+        !/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(
+          hostname,
+        )
+      ) {
+        setValidation({
+          isValid: false,
+          error: 'Domain name contains invalid characters',
         });
         return;
       }
 
       // Check for suspicious patterns
-      if (hostname === 'localhost' || 
-          hostname === '127.0.0.1' ||
-          hostname.startsWith('192.168.') ||
-          hostname.startsWith('10.') ||
-          hostname.startsWith('172.')) {
-        setValidation({ 
-          isValid: false, 
-          error: "Local and private network URLs are not allowed for security reasons" 
+      if (
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname.startsWith('192.168.') ||
+        hostname.startsWith('10.') ||
+        hostname.startsWith('172.')
+      ) {
+        setValidation({
+          isValid: false,
+          error: 'Local and private network URLs are not allowed for security reasons',
         });
         return;
       }
 
       // Check for non-HTTP(S) protocols
       if (!['http:', 'https:'].includes(urlObj.protocol)) {
-        setValidation({ 
-          isValid: false, 
-          error: `Only HTTP and HTTPS protocols are allowed. Found: ${urlObj.protocol}` 
+        setValidation({
+          isValid: false,
+          error: `Only HTTP and HTTPS protocols are allowed. Found: ${urlObj.protocol}`,
         });
         return;
       }
 
       // Check URL length
       if (processedUrl.length > 2048) {
-        setValidation({ 
-          isValid: false, 
-          error: "URL is too long (maximum 2048 characters)" 
+        setValidation({
+          isValid: false,
+          error: 'URL is too long (maximum 2048 characters)',
         });
         return;
       }
 
       // Warn about HTTP (but allow it)
       if (urlObj.protocol === 'http:') {
-        setValidation({ 
-          isValid: true, 
-          warning: "This site uses HTTP instead of HTTPS. The analysis will proceed, but the site may have security limitations.",
-          info: "We recommend analyzing sites that use HTTPS for better security."
+        setValidation({
+          isValid: true,
+          warning:
+            'This site uses HTTP instead of HTTPS. The analysis will proceed, but the site may have security limitations.',
+          info: 'We recommend analyzing sites that use HTTPS for better security.',
         });
         return;
       }
 
       // All checks passed
-      setValidation({ 
+      setValidation({
         isValid: true,
-        info: "URL looks good! Ready to analyze."
+        info: 'URL looks good! Ready to analyze.',
       });
-
     } catch {
-      setValidation({ 
-        isValid: false, 
-        error: "Please enter a valid URL format (e.g., https://example.com)" 
+      setValidation({
+        isValid: false,
+        error: 'Please enter a valid URL format (e.g., https://example.com)',
       });
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!url.trim()) {
       setHasInteracted(true);
-      setValidation({ isValid: false, error: "Enter a valid URL" });
+      setValidation({ isValid: false, error: 'Enter a valid URL' });
       return;
     }
 
@@ -165,25 +181,27 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onE
 
     try {
       const urlObj = new URL(processedUrl);
-      
+
       // Final security check before submission
-      if (urlObj.hostname === 'localhost' || 
-          urlObj.hostname === '127.0.0.1' ||
-          urlObj.hostname.startsWith('192.168.') ||
-          urlObj.hostname.startsWith('10.') ||
-          urlObj.hostname.startsWith('172.')) {
-        setValidation({ 
-          isValid: false, 
-          error: "Local and private network URLs are not allowed for security reasons" 
+      if (
+        urlObj.hostname === 'localhost' ||
+        urlObj.hostname === '127.0.0.1' ||
+        urlObj.hostname.startsWith('192.168.') ||
+        urlObj.hostname.startsWith('10.') ||
+        urlObj.hostname.startsWith('172.')
+      ) {
+        setValidation({
+          isValid: false,
+          error: 'Local and private network URLs are not allowed for security reasons',
         });
         return;
       }
 
       onSubmit(processedUrl);
     } catch {
-      setValidation({ 
-        isValid: false, 
-        error: "Please enter a valid URL format" 
+      setValidation({
+        isValid: false,
+        error: 'Please enter a valid URL format',
       });
     }
   };
@@ -191,12 +209,15 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onE
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="flex items-center gap-2">
-        <Label htmlFor="url-input" className="block text-sm font-medium text-slate-700">
+        <Label
+          htmlFor="url-input"
+          className={`block text-sm font-medium ${variant === 'dark' ? 'text-white' : 'text-slate-700'}`}
+        >
           Website URL
         </Label>
-        <Shield className="h-4 w-4 text-slate-400" />
+        <Shield className={`h-4 w-4 ${variant === 'dark' ? 'text-slate-300' : 'text-slate-400'}`} />
       </div>
-      
+
       <div className="relative">
         <Input
           ref={inputRef}
@@ -213,21 +234,21 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onE
             if (!hasInteracted) setHasInteracted(true);
           }}
           className={`pl-6 pr-36 text-lg h-16 bg-white rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md ${
-            hasInteracted && validation.error 
-              ? 'border-red-400 focus:border-red-500' 
+            hasInteracted && validation.error
+              ? 'border-red-400 focus:border-red-500'
               : hasInteracted && validation.warning
-              ? 'border-yellow-400 focus:border-yellow-500'
-              : hasInteracted && validation.info && validation.isValid
-              ? 'border-emerald-400 focus:border-emerald-500'
-              : 'border-slate-200 focus:border-blue-500'
+                ? 'border-yellow-400 focus:border-yellow-500'
+                : hasInteracted && validation.info && validation.isValid
+                  ? 'border-emerald-400 focus:border-emerald-500'
+                  : 'border-slate-200 focus:border-blue-500'
           }`}
           disabled={isLoading}
-          autoFocus
+          autoFocus={autoFocus}
           data-testid="input-url"
         />
         <div className="absolute inset-y-0 right-0 flex items-center pr-2">
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             variant="primary"
             disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
             data-testid="button-analyze"
@@ -243,21 +264,21 @@ export function UrlInputForm({ onSubmit, isLoading, initialUrl, serverError, onE
           </Button>
         </div>
       </div>
-      
+
       {serverError ? (
-        <p className="text-sm text-red-600 pl-2">
+        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-red-400' : 'text-red-600'}`}>
           {serverError}
         </p>
       ) : hasInteracted && validation.error ? (
-        <p className="text-sm text-red-600 pl-2">
+        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-red-400' : 'text-red-600'}`}>
           {validation.error}
         </p>
       ) : hasInteracted && validation.warning ? (
-        <p className="text-sm text-yellow-600 pl-2">
+        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-yellow-400' : 'text-yellow-600'}`}>
           {validation.warning}
         </p>
       ) : !hasInteracted ? (
-        <p className="text-sm text-slate-500 pl-2">
+        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>
           Enter a public website URL to analyze.
         </p>
       ) : null}

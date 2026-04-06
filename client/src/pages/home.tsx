@@ -128,13 +128,6 @@ export default function Home() {
 
       <main className="flex-1">
         {/* Urgency banner */}
-        <div className="bg-amber-50 border-b border-amber-200">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 text-center">
-            <p className="text-sm text-amber-900 font-medium">
-              AI search is growing fast. Most websites aren't ready. Find out where yours stands.
-            </p>
-          </div>
-        </div>
 
         {/* Hero Section */}
         <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/50 to-violet-50/30 py-20 md:py-28">
@@ -169,21 +162,31 @@ export default function Home() {
                 initialUrl={initialUrl}
                 serverError={analyzeError}
                 onErrorClear={() => setAnalyzeError(null)}
+                autoFocus
               />
             </motion.div>
           </div>
         </section>
 
         {/* Pain-solution bridge */}
-        <section className="py-12 bg-white border-b border-slate-100">
-          <div className="max-w-2xl mx-auto px-4 sm:px-6 text-center">
-            <p className="text-lg text-slate-600 leading-relaxed">
-              AI engines skip pages they can't crawl. They ignore content they can't parse. They
-              cite competitors whose pages are optimized.{' '}
-              <span className="font-semibold text-slate-900">
-                GenReady shows you what's broken and what to fix first.
+        <section className="py-6 bg-white border-b border-slate-100">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6 text-sm text-slate-500">
+              <span>
+                AI can't see your site <span className="text-slate-400 mx-1">&rarr;</span>{' '}
+                <span className="text-slate-700 font-medium">skipped</span>
               </span>
-            </p>
+              <span className="hidden sm:inline text-slate-300">&middot;</span>
+              <span>
+                AI can't understand it <span className="text-slate-400 mx-1">&rarr;</span>{' '}
+                <span className="text-slate-700 font-medium">ignored</span>
+              </span>
+              <span className="hidden sm:inline text-slate-300">&middot;</span>
+              <span>
+                Competitors show up <span className="text-slate-400 mx-1">&rarr;</span>{' '}
+                <span className="text-slate-700 font-medium">you don't</span>
+              </span>
+            </div>
           </div>
         </section>
 
@@ -902,6 +905,7 @@ export default function Home() {
               isLoading={isAnalyzing}
               serverError={analyzeError}
               onErrorClear={() => setAnalyzeError(null)}
+              variant="dark"
             />
           </div>
         </section>
