@@ -52,6 +52,35 @@ export function apiResponse(
 }
 
 /**
+ * Canonical API error codes. Use these instead of ad-hoc strings.
+ */
+export const API_ERROR_CODES = {
+  // 400
+  INVALID_URL: 'INVALID_URL',
+  INVALID_SCOPE: 'INVALID_SCOPE',
+  INVALID_ID: 'INVALID_ID',
+  INVALID_FILTER: 'INVALID_FILTER',
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  // 401
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  // 402
+  CREDITS_EXHAUSTED: 'CREDITS_EXHAUSTED',
+  // 403
+  FORBIDDEN: 'FORBIDDEN',
+  // 404
+  NOT_FOUND: 'NOT_FOUND',
+  // 409
+  NOT_CANCELLABLE: 'NOT_CANCELLABLE',
+  // 429
+  RATE_LIMITED: 'RATE_LIMITED',
+  // 500
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+  ANALYSIS_FAILED: 'ANALYSIS_FAILED',
+} as const;
+
+export type ApiErrorCode = (typeof API_ERROR_CODES)[keyof typeof API_ERROR_CODES];
+
+/**
  * Shorthand for error responses.
  */
 export function apiError(

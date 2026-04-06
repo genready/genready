@@ -3,9 +3,15 @@ import { validateApiKey, type ValidatedApiKey } from '../services/apiKeyService'
 import { storage } from '../storage';
 import type { User } from '@shared/schemas/auth';
 import { getClientIp } from './securityMiddleware';
-import { apiError, generateRequestId } from '../utils/apiResponse';
+import { apiError, generateRequestId, API_ERROR_CODES } from '../utils/apiResponse';
+import { db } from '../db';
+import { ipBlocks } from '@shared/schemas/security';
+import { eq, sql } from 'drizzle-orm';
 
-// Brute-force protection: track failed attempts per IP
+// ── Brute-force protection ──────────────────────────────────────────────────
+// Hybrid: in-memory cache for fast lookups, backed by ipBlocks table for
+// persistence across restarts and multi-instance deployments.
+
 interface FailedAttempt {
   count: number;
   blockedUntil: number | null;
@@ -15,19 +21,17 @@ interface FailedAttempt {
 const failedAttempts = new Map<string, FailedAttempt>();
 const MAX_FAILURES = 5;
 const BLOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-const STALE_ENTRY_MS = 15 * 60 * 1000; // 15 minutes — remove stale unblocked entries
+const STALE_ENTRY_MS = 15 * 60 * 1000;
 
-// Clean up old entries every 5 minutes (covers both expired blocks and stale low-count entries)
+// Clean up old in-memory entries every 5 minutes
 const failedAttemptsCleanupInterval = setInterval(
   () => {
     const now = Date.now();
     failedAttempts.forEach((attempt, ip) => {
-      // Remove expired blocks
       if (attempt.blockedUntil && attempt.blockedUntil < now) {
         failedAttempts.delete(ip);
         return;
       }
-      // Remove stale entries that never reached the block threshold
       if (!attempt.blockedUntil && now - attempt.lastAttempt > STALE_ENTRY_MS) {
         failedAttempts.delete(ip);
       }
@@ -35,41 +39,94 @@ const failedAttemptsCleanupInterval = setInterval(
   },
   5 * 60 * 1000,
 );
-
-// Allow graceful shutdown without the interval keeping the process alive
 failedAttemptsCleanupInterval.unref();
 
+/** Record a failed auth attempt in memory and persist to DB. */
 function recordFailure(ip: string): void {
   const existing = failedAttempts.get(ip);
   const count = (existing?.count ?? 0) + 1;
   const now = Date.now();
+  const blocked = count >= MAX_FAILURES;
 
-  if (count >= MAX_FAILURES) {
-    failedAttempts.set(ip, {
-      count,
-      blockedUntil: now + BLOCK_DURATION_MS,
-      lastAttempt: now,
-    });
-  } else {
-    failedAttempts.set(ip, { count, blockedUntil: null, lastAttempt: now });
-  }
+  failedAttempts.set(ip, {
+    count,
+    blockedUntil: blocked ? now + BLOCK_DURATION_MS : null,
+    lastAttempt: now,
+  });
+
+  // Persist to DB (fire-and-forget)
+  const blockedUntilDate = blocked ? new Date(now + BLOCK_DURATION_MS) : null;
+  db.execute(sql`
+    INSERT INTO ip_blocks (ip_address, violation_count, is_blocked, blocked_until, blocked_reason, last_violation_at, first_violation_at)
+    VALUES (${ip}, ${count}, ${blocked}, ${blockedUntilDate}, ${blocked ? 'API key brute force' : null}, NOW(), NOW())
+    ON CONFLICT (ip_address) DO UPDATE SET
+      violation_count = ip_blocks.violation_count + 1,
+      is_blocked = ${blocked},
+      blocked_until = COALESCE(${blockedUntilDate}, ip_blocks.blocked_until),
+      blocked_reason = COALESCE(${blocked ? 'API key brute force' : null}, ip_blocks.blocked_reason),
+      blocked_at = ${blocked ? sql`NOW()` : sql`ip_blocks.blocked_at`},
+      last_violation_at = NOW(),
+      updated_at = NOW()
+  `).catch((err) => console.error('Failed to persist brute-force record:', err));
 }
 
-function isBlocked(ip: string): boolean {
-  const attempt = failedAttempts.get(ip);
-  if (!attempt?.blockedUntil) return false;
-  if (Date.now() > attempt.blockedUntil) {
-    failedAttempts.delete(ip);
-    return false;
+/** Check if an IP is blocked. Checks memory first, falls back to DB on miss. */
+async function isBlocked(ip: string): Promise<{ blocked: boolean; retryAfterSec: number }> {
+  // Fast path: check in-memory cache
+  const cached = failedAttempts.get(ip);
+  if (cached?.blockedUntil) {
+    if (Date.now() > cached.blockedUntil) {
+      failedAttempts.delete(ip);
+      return { blocked: false, retryAfterSec: 0 };
+    }
+    return {
+      blocked: true,
+      retryAfterSec: Math.ceil((cached.blockedUntil - Date.now()) / 1000),
+    };
   }
-  return true;
+
+  // Slow path: check DB (handles restarts and other instances)
+  try {
+    const [row] = await db
+      .select({ blockedUntil: ipBlocks.blockedUntil, isBlocked: ipBlocks.isBlocked })
+      .from(ipBlocks)
+      .where(eq(ipBlocks.ipAddress, ip))
+      .limit(1);
+
+    if (row?.isBlocked && row.blockedUntil && new Date() < row.blockedUntil) {
+      // Hydrate in-memory cache from DB
+      const blockedUntilMs = row.blockedUntil.getTime();
+      failedAttempts.set(ip, {
+        count: MAX_FAILURES,
+        blockedUntil: blockedUntilMs,
+        lastAttempt: Date.now(),
+      });
+      return {
+        blocked: true,
+        retryAfterSec: Math.ceil((blockedUntilMs - Date.now()) / 1000),
+      };
+    }
+  } catch {
+    // DB unavailable — fall through to allow request (fail open)
+  }
+
+  return { blocked: false, retryAfterSec: 0 };
 }
 
+/** Clear failures on successful auth. */
 function clearFailures(ip: string): void {
+  if (!failedAttempts.has(ip)) return;
   failedAttempts.delete(ip);
+
+  // Clear in DB (fire-and-forget)
+  db.update(ipBlocks)
+    .set({ violationCount: 0, isBlocked: false, blockedUntil: null, updatedAt: new Date() })
+    .where(eq(ipBlocks.ipAddress, ip))
+    .catch(() => {});
 }
 
-// Extend Express Request to carry API key info
+// ── Express types ───────────────────────────────────────────────────────────
+
 export interface ApiKeyAuthenticatedRequest extends Request {
   user?: User;
   apiKey?: ValidatedApiKey;
@@ -97,7 +154,7 @@ export async function apiKeyAuth(
     return apiError(
       res,
       401,
-      'UNAUTHORIZED',
+      API_ERROR_CODES.UNAUTHORIZED,
       'Missing or invalid Authorization header. Expected: Bearer <api_key>',
     );
   }
@@ -106,22 +163,19 @@ export async function apiKeyAuth(
 
   // Only process keys with our prefix
   if (!key.startsWith('gr_live_') && !key.startsWith('gr_test_')) {
-    return apiError(res, 401, 'UNAUTHORIZED', 'Invalid API key format');
+    return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'Invalid API key format');
   }
 
   const ip = getClientIp(req);
 
   // Check brute-force block
-  if (isBlocked(ip)) {
-    const attempt = failedAttempts.get(ip);
-    const retryAfterSec = attempt?.blockedUntil
-      ? Math.ceil((attempt.blockedUntil - Date.now()) / 1000)
-      : 900;
-    res.setHeader('Retry-After', String(retryAfterSec));
+  const blockStatus = await isBlocked(ip);
+  if (blockStatus.blocked) {
+    res.setHeader('Retry-After', String(blockStatus.retryAfterSec));
     return apiError(
       res,
       429,
-      'TOO_MANY_REQUESTS',
+      API_ERROR_CODES.RATE_LIMITED,
       'Too many failed authentication attempts. Please try again later.',
     );
   }
@@ -131,13 +185,13 @@ export async function apiKeyAuth(
 
     if (!validatedKey) {
       recordFailure(ip);
-      return apiError(res, 401, 'UNAUTHORIZED', 'Invalid or expired API key');
+      return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'Invalid or expired API key');
     }
 
     // Look up the user
     const user = await storage.getUser(validatedKey.userId);
     if (!user) {
-      return apiError(res, 401, 'UNAUTHORIZED', 'API key owner not found');
+      return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'API key owner not found');
     }
 
     // Clear failures on success
@@ -149,7 +203,7 @@ export async function apiKeyAuth(
     next();
   } catch (err) {
     console.error('API key auth error:', err);
-    return apiError(res, 500, 'INTERNAL_ERROR', 'Authentication failed');
+    return apiError(res, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Authentication failed');
   }
 }
 
@@ -159,11 +213,16 @@ export async function apiKeyAuth(
 export function requireScope(scope: string) {
   return (req: ApiKeyAuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.apiKey) {
-      return apiError(res, 401, 'UNAUTHORIZED', 'API key required');
+      return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'API key required');
     }
 
     if (!req.apiKey.scopes.includes(scope)) {
-      return apiError(res, 403, 'FORBIDDEN', `API key does not have the required scope: ${scope}`);
+      return apiError(
+        res,
+        403,
+        API_ERROR_CODES.FORBIDDEN,
+        `API key does not have the required scope: ${scope}`,
+      );
     }
 
     next();
