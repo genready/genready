@@ -58,6 +58,23 @@ export {
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 const activeJobs = new Map<string, boolean>();
 
+/**
+ * Check if a job has been cancelled. Throws CancelledError to exit the pipeline.
+ */
+class CancelledError extends Error {
+  constructor(jobId: string) {
+    super(`Analysis ${jobId} was cancelled`);
+    this.name = 'CancelledError';
+  }
+}
+
+async function checkCancelled(jobId: string): Promise<void> {
+  const report = await storage.getAnalysisReport(jobId);
+  if (report?.status === 'cancelled') {
+    throw new CancelledError(jobId);
+  }
+}
+
 // ── Exported helpers for graceful shutdown ──────────────────────────────────
 
 export function hasActiveJobs(): boolean {
@@ -384,6 +401,9 @@ async function processAnalysisJob(jobId: string) {
       return;
     }
 
+    // ── Check cancellation before starting ─────────────────────────────────
+    await checkCancelled(jobId);
+
     // ── PASS 1: Plain HTTP fetch ──────────────────────────────────────────
     await storage.updateAnalysisReport(jobId, {
       status: 'fetching',
@@ -618,6 +638,7 @@ async function processAnalysisJob(jobId: string) {
     let rawRenderedWordCount: number = 0;
 
     if (quickJsCheck) {
+      await checkCancelled(jobId);
       workerLogger.info(
         `[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`,
       );
@@ -730,6 +751,7 @@ async function processAnalysisJob(jobId: string) {
       });
 
     // Stage 1: Deterministic Analysis
+    await checkCancelled(jobId);
     await storage.updateAnalysisReport(jobId, {
       status: 'processing',
       currentStage: 'Analyzing content...',
@@ -767,6 +789,7 @@ async function processAnalysisJob(jobId: string) {
     }
 
     // ── Parallel: Quotes/Stats + AI Prompts ───────────────────────────────
+    await checkCancelled(jobId);
     await storage.updateAnalysisReport(jobId, {
       status: 'analyzing_ai',
       currentStage: 'Running AI analysis...',
@@ -1043,6 +1066,7 @@ async function processAnalysisJob(jobId: string) {
     };
 
     // Update UI progress for AI stage 2
+    await checkCancelled(jobId);
     await storage.updateAnalysisReport(jobId, {
       currentStage: 'Finalizing analysis...',
     });
@@ -1139,6 +1163,12 @@ async function processAnalysisJob(jobId: string) {
       );
     });
   } catch (error) {
+    // Don't overwrite cancelled status
+    if (error instanceof CancelledError) {
+      workerLogger.info({ jobId }, `Analysis ${jobId} cancelled by user`);
+      return;
+    }
+
     workerLogger.error({ err: error, jobId }, `Error processing analysis job ${jobId}`);
 
     let errorMessage = 'An unexpected error occurred while analyzing the website.';

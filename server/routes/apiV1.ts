@@ -189,13 +189,18 @@ router.post(
       );
 
       // Store scope + API key ID in finalScores metadata (best-effort — worker defaults to 'full' if missing)
-      await storage.updateAnalysisReport(
-        report.id,
-        { finalScores: { apiScope: scope, source: 'api', apiKeyId: req.apiKey!.id } as any },
-        { userId: req.user!.id, role: req.user!.role },
-      ).catch((err) => {
-        console.warn(`[API] Failed to store scope metadata for report ${report.id}:`, err?.message);
-      });
+      await storage
+        .updateAnalysisReport(
+          report.id,
+          { finalScores: { apiScope: scope, source: 'api', apiKeyId: req.apiKey!.id } as any },
+          { userId: req.user!.id, role: req.user!.role },
+        )
+        .catch((err) => {
+          console.warn(
+            `[API] Failed to store scope metadata for report ${report.id}:`,
+            err?.message,
+          );
+        });
 
       // Start the analysis worker
       startAnalysisWorker(report.id);
@@ -208,7 +213,9 @@ router.post(
 
         // Track client disconnection to stop polling early
         let clientDisconnected = false;
-        req.on('close', () => { clientDisconnected = true; });
+        req.on('close', () => {
+          clientDisconnected = true;
+        });
 
         while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
           await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
@@ -435,6 +442,80 @@ router.get(
       }
       console.error('API v1 get report error:', error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch report');
+    }
+  },
+);
+
+// ── DELETE /reports/:id ───────────────────────────────────────────────────
+
+router.delete(
+  '/reports/:id',
+  requireScope('analyze'),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    try {
+      const { id } = req.params;
+      if (!UUID_REGEX.test(id)) {
+        return apiError(res, 400, 'INVALID_ID', 'Invalid report ID format');
+      }
+
+      const report = await storage.getAnalysisReport(id, {
+        userId: req.user!.id,
+        role: req.user!.role,
+      });
+
+      if (!report) {
+        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+      }
+
+      // Only allow cancellation of in-progress analyses
+      const cancellableStatuses = ['queued', 'processing', 'fetching', 'rendering', 'analyzing_ai'];
+      if (!cancellableStatuses.includes(report.status)) {
+        return apiError(
+          res,
+          409,
+          'NOT_CANCELLABLE',
+          `Report cannot be cancelled — status is '${report.status}'`,
+        );
+      }
+
+      await storage.updateAnalysisReport(
+        id,
+        { status: 'cancelled' as any, errorMessage: 'Cancelled by user via API' },
+        { userId: req.user!.id, role: req.user!.role },
+      );
+
+      // Refund trial credit if the user is on a plan with no monthly API credits
+      const effectivePlan = resolveEffectivePlan(
+        (req.user as any)?.plan,
+        req.user!.role,
+        getClientIp(req),
+      );
+      const planLimits = getPlanLimits(effectivePlan);
+      if (planLimits.apiCreditsPerMonth === 0) {
+        // Refund by incrementing trial credits (capped at initial grant of 10)
+        const { db: database } = await import('../db');
+        const { sql: sqlTag } = await import('drizzle-orm');
+        const { users } = await import('@shared/schemas/auth');
+        await database.execute(
+          sqlTag`UPDATE users SET trial_api_credits = LEAST(trial_api_credits + 1, 10) WHERE id = ${req.user!.id}`,
+        );
+      }
+
+      return apiResponse(res, 200, {
+        reportId: id,
+        status: 'cancelled',
+        message: 'Analysis cancelled. API credit refunded.',
+      });
+    } catch (error: any) {
+      if (
+        error?.code === '42501' ||
+        error?.message?.includes('permission') ||
+        error?.message?.includes('policy')
+      ) {
+        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+      }
+      console.error('API v1 cancel report error:', error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to cancel report');
     }
   },
 );

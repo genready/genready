@@ -449,45 +449,73 @@ const troubleshootingArticles: SeedArticle[] = [
       'A complete guide to reading your GenReady AI Readiness report — what each score means and how to prioritise improvements.',
     content: `
 <h2>How scoring works</h2>
-<p>Your GenReady AI Readiness report analyses your page across multiple dimensions and produces scores at three levels: <strong>individual metrics</strong>, <strong>category scores</strong>, and an <strong>overall AI Readiness score</strong>.</p>
+<p>Your GenReady report analyses your page across multiple dimensions and produces scores at three levels: <strong>individual metrics</strong>, <strong>two main categories</strong>, and an <strong>overall AI Readiness score</strong>.</p>
 
-<h3>Overall score (0–100)</h3>
-<p>This is a weighted average of all category scores, giving you a single number that represents how ready your page is for AI discovery and citation. The weightings reflect what matters most for AI visibility.</p>
+<h3>Overall AI Readiness score (0-100)</h3>
+<p>Your overall score is a 50/50 blend of your Content score and your Crawlability score:</p>
+<p><strong>AI Readiness = 50% Content + 50% Crawlability</strong></p>
 
 <table>
 <thead><tr><th>Score range</th><th>Rating</th><th>What it means</th></tr></thead>
 <tbody>
-<tr><td>80–100</td><td>Excellent</td><td>Your page is well-optimised for AI crawlers and answer engines</td></tr>
-<tr><td>60–79</td><td>Good</td><td>Solid foundation with room for improvement in specific areas</td></tr>
-<tr><td>40–59</td><td>Fair</td><td>Several areas need attention — AI may struggle with your content</td></tr>
-<tr><td>20–39</td><td>Poor</td><td>Significant issues preventing AI from accessing or understanding your content</td></tr>
-<tr><td>0–19</td><td>Critical</td><td>Major blockers — your content is likely invisible to AI systems</td></tr>
+<tr><td>85-100</td><td><strong>Excellent</strong></td><td>Your page is well-optimized for AI crawlers and answer engines</td></tr>
+<tr><td>50-84</td><td><strong>Needs Work</strong></td><td>Solid foundation with room for improvement in specific areas</td></tr>
+<tr><td>0-49</td><td><strong>Poor</strong></td><td>Significant issues preventing AI from accessing or understanding your content</td></tr>
 </tbody>
 </table>
 
-<h3>Category scores</h3>
-<p>Your report is divided into categories, each covering a different aspect of AI readiness:</p>
-<ul>
-<li><strong>Content Quality</strong> — Information density, structure, readability, and depth</li>
-<li><strong>Crawlability</strong> — Whether AI bots can actually access and parse your content</li>
-<li><strong>Structured Data</strong> — Schema markup, meta tags, and machine-readable signals</li>
-<li><strong>Authority Signals</strong> — Authorship, freshness, citations, and trust indicators</li>
-</ul>
+<h3>Content score</h3>
+<p>The Content score evaluates the quality and structure of your page content. It is made up of five weighted categories:</p>
 
-<h3>Individual metrics</h3>
-<p>Each category contains specific metrics (like Entity-to-Token Ratio or Heading Hierarchy). These are scored as <strong>Good</strong>, <strong>Average</strong>, or <strong>Low</strong>, with an explanation of what was found and how to improve.</p>
+<table>
+<thead><tr><th>Category</th><th>Weight</th><th>What it measures</th></tr></thead>
+<tbody>
+<tr><td><strong>Density</strong></td><td>35%</td><td>How information-rich your content is (entity density, claim density, filler words)</td></tr>
+<tr><td><strong>Factuality</strong></td><td>25%</td><td>Use of citations and topical consistency (outbound links, semantic cohesion)</td></tr>
+<tr><td><strong>Structure</strong></td><td>20%</td><td>How well your content is organized (heading hierarchy, tables/lists, schema markup)</td></tr>
+<tr><td><strong>Freshness</strong></td><td>10%</td><td>How recently your content was published or updated (excluded for homepages)</td></tr>
+<tr><td><strong>Originality</strong></td><td>10%</td><td>How unique and non-generic your content is</td></tr>
+</tbody>
+</table>
+
+<h3>Crawlability score (0-100)</h3>
+<p>The Crawlability score measures whether AI bots can actually reach and read your content. It checks things like HTTPS, robots.txt, response speed, sitemap, JavaScript rendering, and more.</p>
+
+<p>Some issues act as hard caps on your Crawlability score. For example, if your robots.txt blocks all AI crawlers, your Crawlability score cannot go above 10 regardless of other factors.</p>
+
+<table>
+<thead><tr><th>Score range</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>85-100</td><td>Excellent crawlability - your site is well-optimized for AI agents</td></tr>
+<tr><td>60-84</td><td>Good crawlability with room for improvement</td></tr>
+<tr><td>30-59</td><td>Significant issues - AI agents may have difficulty accessing your content</td></tr>
+<tr><td>0-29</td><td>Critical failures - AI agents are likely blocked from your content</td></tr>
+</tbody>
+</table>
+
+<h3>Individual metrics (0-10)</h3>
+<p>Each category contains specific metrics scored on a 0-10 scale. These are shown with a status label:</p>
+
+<table>
+<thead><tr><th>Score</th><th>Status</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>8-10</td><td><strong>Pass</strong></td><td>This area is in good shape</td></tr>
+<tr><td>4-7</td><td><strong>Average</strong></td><td>There is room for improvement</td></tr>
+<tr><td>0-3</td><td><strong>Fail</strong></td><td>This area needs attention</td></tr>
+</tbody>
+</table>
 
 <h2>How to read your report</h2>
 <ol>
-<li><strong>Start with the overall score</strong> — Get the big picture</li>
-<li><strong>Check category scores</strong> — Identify which areas are weakest</li>
-<li><strong>Dive into red/low metrics</strong> — These are your highest-impact improvement opportunities</li>
-<li><strong>Read the recommendations</strong> — Each metric includes actionable advice</li>
-<li><strong>Prioritise fixes</strong> — Start with Crawlability issues (if content isn't visible, nothing else matters), then Content Quality, then Structured Data</li>
+<li><strong>Start with the overall score</strong> - get the big picture</li>
+<li><strong>Check Content and Crawlability</strong> - identify which half is pulling your score down</li>
+<li><strong>Look at failing metrics (red)</strong> - these are your highest-impact improvement opportunities</li>
+<li><strong>Read the recommendations</strong> - each metric includes specific advice on how to improve</li>
+<li><strong>Prioritize Crawlability first</strong> - if AI bots cannot reach your content, nothing else matters</li>
 </ol>
 
 <h2>Score calculations</h2>
-<p>Scores are calculated by analysing the actual content of your page — not estimated or approximated. GenReady fetches your page the same way an AI crawler would, extracts the content, and runs each metric against the extracted text and HTML.</p>
+<p>Scores are calculated by analysing the actual content of your page - not estimated or approximated. GenReady fetches your page the same way an AI crawler would, extracts the content, and runs each metric against the extracted text and HTML.</p>
 
 <p>This means your score reflects <strong>exactly what AI crawlers see</strong>, not what human visitors see in a browser. If your content is JavaScript-rendered and invisible to crawlers, your score will reflect that reality.</p>
 
