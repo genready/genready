@@ -25,6 +25,7 @@ import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { getPlanLimits } from '@shared/plans';
 import {
   createWebhook,
   updateWebhook,
@@ -59,8 +60,8 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
         responseTimeMs,
         ip: getClientIp(req),
         userAgent: req.headers['user-agent']?.slice(0, 500),
-      }).catch(() => {
-        /* fire-and-forget */
+      }).catch((err) => {
+        console.warn('[API] Usage logging failed:', err?.message || err);
       });
     }
   });
@@ -173,13 +174,12 @@ router.post(
       }
 
       // Deduct trial credit for plans with no monthly API credits (free/starter)
-      const { getPlanLimits } = await import('@shared/plans');
       const planLimits = getPlanLimits(effectivePlan);
       if (planLimits.apiCreditsPerMonth === 0) {
         await deductTrialApiCredit(req.user!.id);
       }
 
-      // Create the analysis report
+      // Create the analysis report, then store scope metadata
       const report = await storage.createAnalysisReport(
         {
           url: urlValidation.sanitizedUrl || url,
@@ -188,12 +188,14 @@ router.post(
         { userId: req.user!.id, role: req.user!.role },
       );
 
-      // Store the scope + API key ID in finalScores metadata for later retrieval
+      // Store scope + API key ID in finalScores metadata (best-effort — worker defaults to 'full' if missing)
       await storage.updateAnalysisReport(
         report.id,
         { finalScores: { apiScope: scope, source: 'api', apiKeyId: req.apiKey!.id } as any },
         { userId: req.user!.id, role: req.user!.role },
-      );
+      ).catch((err) => {
+        console.warn(`[API] Failed to store scope metadata for report ${report.id}:`, err?.message);
+      });
 
       // Start the analysis worker
       startAnalysisWorker(report.id);
@@ -204,8 +206,13 @@ router.post(
         const pollIntervalMs = 2_000;
         const startTime = Date.now();
 
-        while (Date.now() - startTime < maxWaitMs) {
+        // Track client disconnection to stop polling early
+        let clientDisconnected = false;
+        req.on('close', () => { clientDisconnected = true; });
+
+        while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
           await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+          if (clientDisconnected) break;
 
           const currentReport = await storage.getAnalysisReport(report.id, {
             userId: req.user!.id,

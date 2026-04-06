@@ -6,9 +6,11 @@ import { getPlanLimits, type PlanName } from '@shared/plans';
 import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
 
-const WHITELISTED_IPS: string[] = process.env.USAGE_WHITELISTED_IPS
-  ? process.env.USAGE_WHITELISTED_IPS.split(',').map(ip => ip.trim()).filter(Boolean)
-  : [];
+const WHITELISTED_IPS: Set<string> = new Set(
+  process.env.USAGE_WHITELISTED_IPS
+    ? process.env.USAGE_WHITELISTED_IPS.split(',').map(ip => ip.trim()).filter(Boolean)
+    : [],
+);
 
 export interface UsageInfo {
   used: number;
@@ -44,7 +46,7 @@ async function resolveMonthBounds(userId?: string): Promise<{ start: Date; end: 
 }
 
 export function isWhitelistedIp(ip: string): boolean {
-  return WHITELISTED_IPS.includes(ip);
+  return WHITELISTED_IPS.has(ip);
 }
 
 /**
@@ -237,17 +239,13 @@ export async function isApiCreditOverLimit(plan: string, userId: string): Promis
     };
   }
 
-  // No monthly credits — check one-time trial credits
+  // No monthly credits — check one-time trial credits (trialApiCredits tracks remaining balance)
   const user = await storage.getUser(userId);
-  const trialCredits = user?.trialApiCredits ?? 0;
-  if (trialCredits > 0) {
-    // Count total lifetime API calls (not just this month) to compare against trial balance
-    return { overLimit: false, usage: { used: usage.used, limit: trialCredits } };
-  }
-
+  const trialRemaining = user?.trialApiCredits ?? 0;
+  const trialTotal = 10; // initial grant
   return {
-    overLimit: true,
-    usage: { used: usage.used, limit: 0 },
+    overLimit: trialRemaining <= 0,
+    usage: { used: trialTotal - trialRemaining, limit: trialTotal },
   };
 }
 
