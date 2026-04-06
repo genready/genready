@@ -30,9 +30,7 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
           <DialogTitle className="text-xl">Get {moreScans} more free scans</DialogTitle>
           <DialogDescription className="text-base mt-2">
             Create a free account to unlock{' '}
-            <span className="font-semibold text-slate-900">{moreScans} more scans</span> this month.
-            Free accounts get {freeQuota} scans per month.
-            <br />
+            <span className="font-semibold text-slate-900">{moreScans} more scans</span> this month.{' '}
             Need more?{' '}
             <Link href="/pricing" className="text-blue-600 hover:underline">
               See plans
