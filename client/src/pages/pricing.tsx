@@ -307,11 +307,12 @@ function PricingJsonLd() {
 function formatPrice(monthly: number, annual: boolean): string {
   if (monthly === 0) return 'Free';
   const price = annual ? (monthly * 10) / 12 : monthly;
-  return `$${price.toFixed(2)}`;
+  return price % 1 === 0 ? `$${price}` : `$${price.toFixed(2)}`;
 }
 
 function formatAnnualTotal(monthly: number): string {
-  return `$${(monthly * 10).toFixed(2)}`;
+  const total = monthly * 10;
+  return total % 1 === 0 ? `$${total}` : `$${total.toFixed(2)}`;
 }
 
 function CellDisplay({ value }: { value: CellValue }) {
@@ -469,7 +470,7 @@ export default function Pricing() {
                       {formatPrice(plan.monthlyPrice, annual)}
                     </span>
                     {plan.monthlyPrice > 0 && (
-                      <span className="text-slate-400 text-sm ml-1">/mo</span>
+                      <span className="text-slate-400 text-sm ml-1">per month</span>
                     )}
                   </div>
                   {plan.monthlyPrice > 0 && annual && (
