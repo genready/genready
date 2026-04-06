@@ -6,7 +6,9 @@ import { getPlanLimits, type PlanName } from '@shared/plans';
 import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
 
-const WHITELISTED_IPS = ['62.182.112.158'];
+const WHITELISTED_IPS: string[] = process.env.USAGE_WHITELISTED_IPS
+  ? process.env.USAGE_WHITELISTED_IPS.split(',').map(ip => ip.trim()).filter(Boolean)
+  : [];
 
 export interface UsageInfo {
   used: number;
@@ -250,17 +252,15 @@ export async function isApiCreditOverLimit(plan: string, userId: string): Promis
 }
 
 /**
- * Deduct one trial API credit from a user (for free/starter plans with no monthly credits).
+ * Atomically deduct one trial API credit from a user (for free/starter plans with no monthly credits).
+ * Uses a single UPDATE with WHERE guard to prevent race conditions.
  * Returns true if a credit was deducted, false if none remaining.
  */
 export async function deductTrialApiCredit(userId: string): Promise<boolean> {
-  const user = await storage.getUser(userId);
-  if (!user || (user.trialApiCredits ?? 0) <= 0) return false;
-
-  await storage.updateUser(userId, {
-    trialApiCredits: (user.trialApiCredits ?? 0) - 1,
-  } as any);
-  return true;
+  const result = await db.execute(
+    sql`UPDATE users SET trial_api_credits = trial_api_credits - 1, updated_at = NOW() WHERE id = ${userId} AND trial_api_credits > 0`,
+  );
+  return (result as any).rowCount > 0;
 }
 
 // ── Backward-compatible wrappers ──────────────────────────────────────────

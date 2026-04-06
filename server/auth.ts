@@ -292,7 +292,8 @@ export function setupAuth(app: Express) {
         // Redirect to returnTo if set, admin if admin, otherwise home
         const returnTo = req.cookies?.['auth-return-to'];
         res.clearCookie('auth-return-to');
-        const redirectUrl = returnTo && returnTo.startsWith('/') ? returnTo : (user.role === 'admin' ? '/admin' : '/');
+        const isSafePath = (p: string) => /^\/(?!\/)/.test(p);
+        const redirectUrl = returnTo && isSafePath(returnTo) ? returnTo : (user.role === 'admin' ? '/admin' : '/');
         res.redirect(redirectUrl);
       } catch (error) {
         console.error('Authentication error:', error);
