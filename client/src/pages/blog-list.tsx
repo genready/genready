@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
-import { useState, useMemo, useEffect } from "react";
-import { Calendar, BookOpen, Clock, ChevronRight, ArrowRight } from "lucide-react";
-import { setPageSEO } from "@/lib/seo";
-import { Footer } from "@/components/footer";
-import { Header } from "@/components/header";
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'wouter';
+import { useState, useMemo, useEffect } from 'react';
+import { Calendar, BookOpen, Clock, ChevronRight, ArrowRight } from 'lucide-react';
+import { setPageSEO } from '@/lib/seo';
+import { Footer } from '@/components/footer';
+import { Header } from '@/components/header';
 
 interface Article {
   id: string;
@@ -27,19 +27,25 @@ interface ArticlesResponse {
 // ── Utilities ─────────────────────────────────────────────────────────────────
 
 function readTime(content: string): number {
-  const words = content.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(w => w.length > 1).length;
+  const words = content
+    .replace(/<[^>]+>/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1).length;
   return Math.max(1, Math.ceil(words / 200));
 }
 
 function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('en-US', {
-    year: 'numeric', month: 'long', day: 'numeric',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
   });
 }
 
 // Derive a display category from article title/excerpt for client-side filtering
 function deriveCategory(a: Article): string {
   const text = `${a.title} ${a.excerpt ?? ''}`.toLowerCase();
+  if (/^how to /i.test(a.title)) return 'How to';
   if (/crawl|crawler|bot|spider|gptbot|claudebot|perplexity/i.test(text)) return 'AI Crawlers';
   if (/javascript|js|render|ssr|spa|react|vue|angular|next\.?js/i.test(text)) return 'Technical';
   if (/content|word.?count|quote|statistic|extract/i.test(text)) return 'Content Strategy';
@@ -49,12 +55,13 @@ function deriveCategory(a: Article): string {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  'AI Crawlers':      'bg-blue-100 text-blue-700',
-  'Technical':        'bg-violet-100 text-violet-700',
+  'How to': 'bg-cyan-100 text-cyan-700',
+  'AI Crawlers': 'bg-blue-100 text-blue-700',
+  Technical: 'bg-violet-100 text-violet-700',
   'Content Strategy': 'bg-amber-100 text-amber-700',
-  'Authority':        'bg-emerald-100 text-emerald-700',
-  'SEO':              'bg-pink-100 text-pink-700',
-  'Insights':         'bg-slate-100 text-slate-600',
+  Authority: 'bg-emerald-100 text-emerald-700',
+  SEO: 'bg-pink-100 text-pink-700',
+  Insights: 'bg-slate-100 text-slate-600',
 };
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -70,7 +77,9 @@ function ReadTimeBadge({ minutes }: { minutes: number }) {
 
 function CategoryBadge({ category }: { category: string }) {
   return (
-    <span className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_COLORS[category] ?? CATEGORY_COLORS['Insights']}`}>
+    <span
+      className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_COLORS[category] ?? CATEGORY_COLORS['Insights']}`}
+    >
       {category}
     </span>
   );
@@ -106,7 +115,8 @@ function HeroCard({ article }: { article: Article }) {
                 <p className="text-white/90 text-sm line-clamp-2 max-w-2xl">{article.excerpt}</p>
               )}
               <div className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-white">
-                Read article <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                Read article{' '}
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </div>
             </div>
           </div>
@@ -122,10 +132,13 @@ function HeroCard({ article }: { article: Article }) {
               {article.title}
             </h2>
             {article.excerpt && (
-              <p className="text-white/90 text-base line-clamp-3 max-w-2xl mb-5">{article.excerpt}</p>
+              <p className="text-white/90 text-base line-clamp-3 max-w-2xl mb-5">
+                {article.excerpt}
+              </p>
             )}
             <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-              Read article <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              Read article{' '}
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>
           </div>
         )}
@@ -180,7 +193,8 @@ export default function BlogList() {
   useEffect(() => {
     setPageSEO({
       title: 'Blog - GenReady | AI Readiness Insights & Guides',
-      description: 'Practical advice on AI content visibility, crawler behaviour, structured data, and how to get your website cited by ChatGPT, Perplexity, and Google AI Overviews.',
+      description:
+        'Practical advice on AI content visibility, crawler behaviour, structured data, and how to get your website cited by ChatGPT, Perplexity, and Google AI Overviews.',
       path: '/blog',
     });
   }, []);
@@ -219,19 +233,19 @@ export default function BlogList() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12">
           <div className="flex items-center gap-3 mb-2">
             <BookOpen className="w-6 h-6 text-blue-700" />
-            <span className="text-sm font-semibold text-blue-700 uppercase tracking-wide">Blog</span>
+            <span className="text-sm font-semibold text-blue-700 uppercase tracking-wide">
+              Blog
+            </span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">
-            Insights & Guides
-          </h1>
+          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Insights & Guides</h1>
           <p className="text-slate-700 max-w-xl">
-            Practical advice on AI content visibility, crawler behaviour, and how to improve your GenReady score.
+            Practical advice on AI content visibility, crawler behaviour, and how to improve your
+            GenReady score.
           </p>
         </div>
       </div>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-10">
-
         {/* ── Category filter tabs ─────────────────────────────────────────── */}
         {!isLoading && categories.length > 1 && (
           <div className="flex gap-2 flex-wrap mb-4">
@@ -240,9 +254,10 @@ export default function BlogList() {
                 key={cat}
                 onClick={() => setActiveCategory(cat)}
                 className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all border
-                  ${activeCategory === cat
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                    : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400 hover:text-slate-900'
+                  ${
+                    activeCategory === cat
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400 hover:text-slate-900'
                   }`}
               >
                 {cat}
@@ -264,10 +279,15 @@ export default function BlogList() {
           <div className="text-center py-20 text-slate-600">
             <BookOpen className="w-10 h-10 mx-auto mb-3 text-slate-400" />
             <p className="font-medium text-slate-700">
-              {activeCategory === 'All' ? 'No posts published yet.' : `No posts in "${activeCategory}" yet.`}
+              {activeCategory === 'All'
+                ? 'No posts published yet.'
+                : `No posts in "${activeCategory}" yet.`}
             </p>
             {activeCategory !== 'All' && (
-              <button onClick={() => setActiveCategory('All')} className="mt-2 text-sm text-blue-700 hover:underline">
+              <button
+                onClick={() => setActiveCategory('All')}
+                className="mt-2 text-sm text-blue-700 hover:underline"
+              >
                 View all posts
               </button>
             )}

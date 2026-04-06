@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -14,13 +14,13 @@ import {
   Zap,
   Search,
   HelpCircle,
-} from "lucide-react";
+} from 'lucide-react';
 
 interface JsVisibilityGapData {
   staticWordCount: number;
   renderedWordCount: number | null;
   missingPercent: number | null;
-  severity: "low" | "medium" | "critical" | "unknown";
+  severity: 'low' | 'medium' | 'critical' | 'unknown';
   staticSnippet?: string;
   renderedWithBrowser: boolean;
   browserRenderError?: string;
@@ -59,13 +59,7 @@ function Tier1StaticPage() {
 
 // ─── Tier 2: JS framework with good SSR (gap < 10%) ────────────────────────
 
-function Tier2GoodSSR({
-  gap,
-  frameworkName,
-}: {
-  gap: JsVisibilityGapData;
-  frameworkName: string;
-}) {
+function Tier2GoodSSR({ gap, frameworkName }: { gap: JsVisibilityGapData; frameworkName: string }) {
   return (
     <div className="mb-6 rounded-xl border border-emerald-200 overflow-hidden shadow-sm">
       <div className="h-1.5 bg-emerald-500" />
@@ -79,7 +73,7 @@ function Tier2GoodSSR({
           </p>
           {gap.renderedWordCount != null && (
             <p className="text-xs text-slate-500 mt-2">
-              Static: {gap.staticWordCount.toLocaleString()} words · Rendered:{" "}
+              Static: {gap.staticWordCount.toLocaleString()} words · Rendered:{' '}
               {gap.renderedWordCount.toLocaleString()} words
             </p>
           )}
@@ -96,7 +90,7 @@ function CriticalBanner({ gap }: { gap: JsVisibilityGapData }) {
 
   const scrollToCrawlability = (e: React.MouseEvent) => {
     e.preventDefault();
-    document.getElementById("crawlability")?.scrollIntoView({ behavior: "smooth" });
+    document.getElementById('crawlability')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -129,22 +123,22 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
 
   const sev = isCritical
     ? {
-        ribbon: "bg-red-500",
-        border: "border-red-200",
-        bg: "bg-red-50",
-        icon: "text-red-600",
-        badgeBg: "bg-red-100 text-red-700 border-red-200",
-        barColor: "bg-red-500",
-        barTrack: "bg-red-100",
+        ribbon: 'bg-red-500',
+        border: 'border-red-200',
+        bg: 'bg-red-50',
+        icon: 'text-red-600',
+        badgeBg: 'bg-red-100 text-red-700 border-red-200',
+        barColor: 'bg-red-500',
+        barTrack: 'bg-red-100',
       }
     : {
-        ribbon: "bg-amber-500",
-        border: "border-amber-200",
-        bg: "bg-amber-50",
-        icon: "text-amber-600",
-        badgeBg: "bg-amber-100 text-amber-700 border-amber-200",
-        barColor: "bg-amber-500",
-        barTrack: "bg-amber-100",
+        ribbon: 'bg-amber-500',
+        border: 'border-amber-200',
+        bg: 'bg-amber-50',
+        icon: 'text-amber-600',
+        badgeBg: 'bg-amber-100 text-amber-700 border-amber-200',
+        barColor: 'bg-amber-500',
+        barTrack: 'bg-amber-100',
       };
 
   return (
@@ -164,7 +158,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
             <span
               className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border ${sev.badgeBg}`}
             >
-              {isCritical ? "Critical Gap" : "Partial Gap"}
+              {isCritical ? 'Critical Gap' : 'Partial Gap'}
             </span>
           </div>
 
@@ -176,8 +170,8 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
               </>
             ) : (
               <>
-                Some of your content requires JavaScript to load. Fast AI crawlers like GPTBot
-                and ClaudeBot may miss <strong>{missingPercent}%</strong> of your content.
+                Some of your content requires JavaScript to load. Fast AI crawlers like GPTBot and
+                ClaudeBot may miss <strong>{missingPercent}%</strong> of your content.
               </>
             )}
           </p>
@@ -186,11 +180,11 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
           {gap.renderedWordCount != null && (
             <div className="mt-3 text-sm text-slate-700 space-y-1">
               <p>
-                Fast Crawlers (GPTBot, ClaudeBot) see{" "}
+                Fast Crawlers (GPTBot, ClaudeBot) see{' '}
                 <strong>{gap.staticWordCount.toLocaleString()} words</strong> of your content.
               </p>
               <p>
-                Deep Crawlers (Googlebot) see{" "}
+                Deep Crawlers (Googlebot) see{' '}
                 <strong>{gap.renderedWordCount.toLocaleString()} words</strong> of your content.
               </p>
               <p className="font-semibold">
@@ -219,7 +213,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
               </span>
             </div>
             <div className="h-6 rounded-md bg-emerald-100 overflow-hidden relative">
-              <div className="h-full bg-emerald-500 rounded-md" style={{ width: "100%" }} />
+              <div className="h-full bg-emerald-500 rounded-md" style={{ width: '100%' }} />
               <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white">
                 100%
               </span>
@@ -246,7 +240,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 style={{
                   width: `${missingPercent}%`,
                   backgroundImage:
-                    "repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(239,68,68,0.15) 3px, rgba(239,68,68,0.15) 6px)",
+                    'repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(239,68,68,0.15) 3px, rgba(239,68,68,0.15) 6px)',
                 }}
               >
                 {missingPercent >= 20 && (
@@ -271,8 +265,8 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 {missingPercent}% of your content is invisible to AI
               </span>
               <p className="text-sm text-slate-600 mt-0.5">
-                Most AI crawlers can only see{" "}
-                <strong>{gap.staticWordCount.toLocaleString()}</strong> of your{" "}
+                Most AI crawlers can only see{' '}
+                <strong>{gap.staticWordCount.toLocaleString()}</strong> of your{' '}
                 <strong>{gap.renderedWordCount.toLocaleString()}</strong> words.
               </p>
             </div>
@@ -304,8 +298,8 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 <span className="text-xs text-blue-600">GPTBot, ClaudeBot, PerplexityBot</span>
               </div>
               <p className="text-sm text-blue-800">
-                Fetch HTML like a traditional bot - no JavaScript execution. Cheap and fast,
-                used for most AI indexing and citation.
+                Fetch HTML like a traditional bot - no JavaScript execution. Cheap and fast, used
+                for most AI indexing and citation.
               </p>
             </div>
             <div className="rounded-lg border border-purple-100 bg-purple-50 p-4">
@@ -320,8 +314,8 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
               </p>
             </div>
             <p className="text-sm text-slate-600 bg-slate-50 rounded-lg px-4 py-3 border border-slate-200">
-              Your content is currently only fully accessible to deep crawlers. Fast crawlers
-              miss <strong>{missingPercent}%</strong> of your page.
+              Your content is currently only fully accessible to deep crawlers. Fast crawlers miss{' '}
+              <strong>{missingPercent}%</strong> of your page.
             </p>
           </div>
         )}
@@ -353,7 +347,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
             </p>
             <div className="space-y-1.5">
               <a
-                href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers"
+                href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers-ssr-ssg-and-pre-rendering-guide"
                 className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium transition-colors"
               >
                 <Code className="h-3.5 w-3.5 shrink-0" />
@@ -377,7 +371,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
 // ─── Tier 3 Unknown: JS detected but no rendered data ───────────────────────
 
 function Tier3Unknown({ gap }: { gap: JsVisibilityGapData }) {
-  const frameworkName = gap.detectedFramework || "a JavaScript framework";
+  const frameworkName = gap.detectedFramework || 'a JavaScript framework';
   return (
     <div className="mb-6 rounded-xl border border-slate-200 overflow-hidden shadow-sm">
       <div className="h-1.5 bg-slate-500" />
@@ -386,13 +380,13 @@ function Tier3Unknown({ gap }: { gap: JsVisibilityGapData }) {
         <div>
           <span className="font-semibold text-slate-900">AI Crawler Compatibility</span>
           <p className="text-sm text-slate-700 mt-1">
-            Your site uses <strong>{frameworkName}</strong>. The AI bot raw view shows{" "}
+            Your site uses <strong>{frameworkName}</strong>. The AI bot raw view shows{' '}
             <strong>{gap.staticWordCount.toLocaleString()} words</strong> of main content.
           </p>
           <p className="text-xs text-slate-500 mt-1">
             {gap.playwrightDisabled
-              ? "Enable headless browser rendering to measure the full visibility gap."
-              : "Browser rendering encountered an error - try re-analyzing the page."}
+              ? 'Enable headless browser rendering to measure the full visibility gap.'
+              : 'Browser rendering encountered an error - try re-analyzing the page.'}
           </p>
         </div>
       </div>
@@ -405,11 +399,7 @@ function Tier3Unknown({ gap }: { gap: JsVisibilityGapData }) {
 export function JsVisibilityGap({ gap }: { gap: JsVisibilityGapData }) {
   // Legacy single-prop usage - delegate to AiBotAccess
   return (
-    <AiBotAccess
-      gap={gap}
-      isJavascriptRendered={true}
-      detectedFramework={gap.detectedFramework}
-    />
+    <AiBotAccess gap={gap} isJavascriptRendered={true} detectedFramework={gap.detectedFramework} />
   );
 }
 
@@ -446,18 +436,18 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
 
   const sev = isCritical
     ? {
-        border: "border-red-200",
-        bg: "bg-red-50",
-        icon: "text-red-600",
-        barColor: "bg-red-500",
-        barTrack: "bg-red-100",
+        border: 'border-red-200',
+        bg: 'bg-red-50',
+        icon: 'text-red-600',
+        barColor: 'bg-red-500',
+        barTrack: 'bg-red-100',
       }
     : {
-        border: "border-amber-200",
-        bg: "bg-amber-50",
-        icon: "text-amber-600",
-        barColor: "bg-amber-500",
-        barTrack: "bg-amber-100",
+        border: 'border-amber-200',
+        bg: 'bg-amber-50',
+        icon: 'text-amber-600',
+        barColor: 'bg-amber-500',
+        barTrack: 'bg-amber-100',
       };
 
   return (
@@ -470,9 +460,7 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
           <AlertTriangle className={`mt-0.5 h-5 w-5 shrink-0 ${sev.icon}`} />
         )}
         <div className="flex-1 min-w-0">
-          <span className="font-semibold text-slate-900">
-            AI Crawler Content Visibility
-          </span>
+          <span className="font-semibold text-slate-900">AI Crawler Content Visibility</span>
           <p className="text-sm text-slate-700 mt-1">
             {isCritical ? (
               <>
@@ -481,7 +469,7 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
               </>
             ) : (
               <>
-                Some content requires JavaScript. Fast AI crawlers may miss{" "}
+                Some content requires JavaScript. Fast AI crawlers may miss{' '}
                 <strong>{missingPercent}%</strong> of your content.
               </>
             )}
@@ -490,12 +478,10 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
           {gap.renderedWordCount != null && (
             <div className="mt-2 text-sm text-slate-700 space-y-0.5">
               <p>
-                Fast Crawlers see{" "}
-                <strong>{gap.staticWordCount.toLocaleString()} words</strong>
+                Fast Crawlers see <strong>{gap.staticWordCount.toLocaleString()} words</strong>
               </p>
               <p>
-                Deep Crawlers see{" "}
-                <strong>{gap.renderedWordCount.toLocaleString()} words</strong>
+                Deep Crawlers see <strong>{gap.renderedWordCount.toLocaleString()} words</strong>
               </p>
             </div>
           )}
@@ -520,7 +506,7 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
               </span>
             </div>
             <div className="h-5 rounded-md bg-emerald-100 overflow-hidden relative">
-              <div className="h-full bg-emerald-500 rounded-md" style={{ width: "100%" }} />
+              <div className="h-full bg-emerald-500 rounded-md" style={{ width: '100%' }} />
               <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white">
                 100%
               </span>
@@ -547,7 +533,7 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
                 style={{
                   width: `${missingPercent}%`,
                   backgroundImage:
-                    "repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(239,68,68,0.15) 3px, rgba(239,68,68,0.15) 6px)",
+                    'repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(239,68,68,0.15) 3px, rgba(239,68,68,0.15) 6px)',
                 }}
               >
                 {missingPercent >= 20 && (
@@ -623,7 +609,7 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
         {isCritical && (
           <div className="mt-3 pt-3 border-t border-slate-200 space-y-1.5">
             <a
-              href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers"
+              href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers-ssr-ssg-and-pre-rendering-guide"
               className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium"
             >
               <Code className="h-3.5 w-3.5 shrink-0" />

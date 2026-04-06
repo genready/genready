@@ -1,18 +1,13 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { 
-  CheckCircle, 
-  AlertTriangle, 
-  AlertCircle,
-  Code
-} from "lucide-react";
-import { 
-  getSimplifiedAnalysis, 
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { CheckCircle, AlertTriangle, AlertCircle, Code } from 'lucide-react';
+import {
+  getSimplifiedAnalysis,
   type DetectedSchema,
   type HealthCheck,
   type HeroEntity,
-  type GapCheck
-} from "@/lib/schema-utils";
+  type GapCheck,
+} from '@/lib/schema-utils';
 
 interface SchemaScoreBreakdown {
   syntaxScore: number;
@@ -80,21 +75,23 @@ function TrafficLightHealthCheck({ healthCheck }: { healthCheck: HealthCheck }) 
               </Badge>
             )}
           </div>
-          <p className={`text-lg font-semibold ${healthCheck.color}`}>
-            {healthCheck.statusText}
-          </p>
+          <p className={`text-lg font-semibold ${healthCheck.color}`}>{healthCheck.statusText}</p>
           <p className="text-sm text-slate-500 mt-1">
-            {healthCheck.status === 'critical' && 'Syntax is broken - Google cannot read this schema.'}
+            {healthCheck.status === 'critical' &&
+              'Syntax is broken - Google cannot read this schema.'}
             {healthCheck.status === 'needs-work' && !healthCheck.isValid && (
               <span>
                 Add schema markup to help search engines understand your content.{' '}
-                <a href="/help/schema-markup-guide" className="text-primary font-medium hover:underline">
+                <a href="/help/json-ld-schema" className="text-primary font-medium hover:underline">
                   Learn how
                 </a>
               </span>
             )}
-            {healthCheck.status === 'needs-work' && healthCheck.isValid && 'Valid code, but missing the main entity or critical fields.'}
-            {healthCheck.status === 'healthy' && 'Valid code with main entity found and no critical errors.'}
+            {healthCheck.status === 'needs-work' &&
+              healthCheck.isValid &&
+              'Valid code, but missing the main entity or critical fields.'}
+            {healthCheck.status === 'healthy' &&
+              'Valid code with main entity found and no critical errors.'}
           </p>
         </div>
       </div>
@@ -112,9 +109,7 @@ function MainEntityDisplay({ heroEntity }: { heroEntity: HeroEntity | null }) {
           </div>
           <div>
             <p className="text-sm text-slate-500 mb-1">Main Entity</p>
-            <p className="text-lg font-semibold text-slate-600">
-              Unable to determine page type
-            </p>
+            <p className="text-lg font-semibold text-slate-600">Unable to determine page type</p>
           </div>
         </div>
       </div>
@@ -127,16 +122,16 @@ function MainEntityDisplay({ heroEntity }: { heroEntity: HeroEntity | null }) {
   const borderColor = heroEntity.found ? 'border-primary/20' : 'border-slate-200';
 
   return (
-    <div className={`p-6 rounded-xl border-2 ${borderColor} ${heroEntity.found ? 'bg-blue-50/50' : 'bg-slate-50'}`}>
+    <div
+      className={`p-6 rounded-xl border-2 ${borderColor} ${heroEntity.found ? 'bg-blue-50/50' : 'bg-slate-50'}`}
+    >
       <div className="flex items-center gap-4">
         <div className={`w-16 h-16 rounded-xl ${bgColor} flex items-center justify-center`}>
           <IconComponent className={`w-8 h-8 ${iconColor}`} />
         </div>
         <div className="flex-1">
           <p className="text-sm text-slate-500 mb-1">Main Entity</p>
-          <p className="text-xl font-bold text-slate-900">
-            {heroEntity.displayName}
-          </p>
+          <p className="text-xl font-bold text-slate-900">{heroEntity.displayName}</p>
           <p className={`text-sm mt-1 ${heroEntity.found ? 'text-emerald-600' : 'text-amber-600'}`}>
             {heroEntity.statusText}
           </p>
@@ -162,9 +157,7 @@ function ActionPlan({ gapCheck }: { gapCheck: GapCheck }) {
         <span className="text-2xl">{gapCheck.icon}</span>
         <div className="flex-1">
           <p className="text-sm text-slate-500 mb-1 font-medium">Action Plan</p>
-          <p className={`text-base font-semibold ${textColor}`}>
-            {gapCheck.message}
-          </p>
+          <p className={`text-base font-semibold ${textColor}`}>{gapCheck.message}</p>
         </div>
       </div>
     </div>
@@ -173,13 +166,13 @@ function ActionPlan({ gapCheck }: { gapCheck: GapCheck }) {
 
 export function EnhancedSchemaAnalysis({ data }: EnhancedSchemaAnalysisProps) {
   if (!data) return null;
-  
+
   const likelyPageType = data.likelyPageType || 'Unknown';
   const detectedSchemas = data.detectedSchemas || [];
-  
+
   const { healthCheck, heroEntity, gapCheck } = getSimplifiedAnalysis(
     detectedSchemas,
-    likelyPageType
+    likelyPageType,
   );
 
   return (
@@ -188,18 +181,16 @@ export function EnhancedSchemaAnalysis({ data }: EnhancedSchemaAnalysisProps) {
         <div className="flex items-center gap-3 mb-6">
           <Code className="w-6 h-6 text-primary" />
           <div>
-            <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-              Schema Health Check
-            </h3>
+            <h3 className="text-lg sm:text-xl font-semibold text-slate-900">Schema Health Check</h3>
             <p className="text-sm text-slate-500">Structured Data Analysis</p>
           </div>
         </div>
 
         <div className="space-y-4">
           <TrafficLightHealthCheck healthCheck={healthCheck} />
-          
+
           <MainEntityDisplay heroEntity={heroEntity} />
-          
+
           <ActionPlan gapCheck={gapCheck} />
         </div>
 
