@@ -32,13 +32,13 @@ export interface PlanConfig extends PlanLimits {
 export const PLANS = {
   free: {
     label: 'Free',
-    description: 'Try out the tool.',
+    description: 'To try it out.',
     reportsPerMonth: 5,
-    apiCreditsPerMonth: 5,
+    apiCreditsPerMonth: 0,
     monthlyPrice: 0,
     display: {
       reports: '5',
-      apiCredits: '5',
+      apiCredits: '',
       overageReport: '-',
       overageApi: '-',
       support: 'Community',
@@ -49,11 +49,11 @@ export const PLANS = {
     label: 'Starter',
     description: 'For solo site owners.',
     reportsPerMonth: 100,
-    apiCreditsPerMonth: 100,
+    apiCreditsPerMonth: 0,
     monthlyPrice: 9,
     display: {
       reports: '100',
-      apiCredits: '100',
+      apiCredits: '',
       overageReport: '-',
       overageApi: '-',
       support: 'Email',

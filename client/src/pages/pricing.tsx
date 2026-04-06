@@ -81,7 +81,7 @@ const comparisonData: FeatureGroup[] = [
     category: 'Analysis',
     rows: [
       { label: 'Reports / month', values: ['5', '100', '500', '3,000'] },
-      { label: 'API credits / month', values: ['5', '100', '500', '3,000'] },
+      { label: 'API credits / month', values: ['-', '-', '500', '3,000'] },
     ],
   },
   {
@@ -120,7 +120,7 @@ const comparisonData: FeatureGroup[] = [
   {
     category: 'Integrations',
     rows: [
-      { label: 'REST API', values: ['5', '100 calls', '500 calls', '3,000 calls'] },
+      { label: 'REST API', values: [false, false, '500 calls', '3,000 calls'] },
       { label: 'MCP integration', values: [true, true, true, true] },
       { label: 'Webhooks', values: [false, false, false, true] },
     ],
@@ -268,7 +268,7 @@ function PricingJsonLd() {
         name: 'Free',
         price: '0',
         priceCurrency: 'USD',
-        description: '5 reports/month, 5 API credits/month, community support',
+        description: '5 reports/month, community support',
         url: 'https://genready.ai/pricing',
       },
       {
@@ -276,7 +276,7 @@ function PricingJsonLd() {
         name: 'Starter',
         price: '9',
         priceCurrency: 'USD',
-        description: '100 reports/month, 100 API credits/month, email support',
+        description: '100 reports/month, email support',
         url: 'https://genready.ai/pricing',
       },
       {
@@ -495,12 +495,14 @@ export default function Pricing() {
                         <strong className="text-slate-900">{plan.reports}</strong> reports/mo
                       </span>
                     </li>
+                    {plan.apiCredits && (
                     <li className="flex items-start gap-2.5">
                       <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
                       <span>
                         <strong className="text-slate-900">{plan.apiCredits}</strong> API credits/mo
                       </span>
                     </li>
+                    )}
                     <li className="flex items-start gap-2.5">
                       <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
                       <span>{plan.support} support</span>
