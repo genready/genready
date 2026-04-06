@@ -140,6 +140,12 @@ const RETRY_BACKOFFS_MS = [30_000, 120_000, 600_000];
 const MAX_RETRIES = RETRY_BACKOFFS_MS.length;
 const MAX_FAIL_COUNT = 10; // auto-deactivate after this many consecutive failures
 
+/** Add +/- 20% random jitter to prevent thundering herd on retries */
+function addJitter(baseMs: number): number {
+  const jitterRange = baseMs * 0.2;
+  return Math.round(baseMs + Math.random() * jitterRange * 2 - jitterRange);
+}
+
 /**
  * Attempt a single HTTP delivery to the webhook endpoint.
  * Returns result without any retry scheduling — caller decides what to do.
@@ -239,7 +245,7 @@ export async function deliverWebhook(
       durationMs,
       deliveryStatus: isSuccess ? 'delivered' : 'pending',
       retryCount: 0,
-      nextRetryAt: isSuccess ? null : new Date(Date.now() + RETRY_BACKOFFS_MS[0]),
+      nextRetryAt: isSuccess ? null : new Date(Date.now() + addJitter(RETRY_BACKOFFS_MS[0])),
     })
     .returning({ id: webhookDeliveries.id })
     .catch((err) => {
@@ -284,18 +290,32 @@ let retryInterval: ReturnType<typeof setInterval> | null = null;
 
 async function processRetryQueue(): Promise<void> {
   try {
-    // Fetch up to 10 deliveries due for retry
-    const due = await db
-      .select()
-      .from(webhookDeliveries)
-      .where(
-        and(
-          eq(webhookDeliveries.deliveryStatus, 'pending'),
-          sql`${webhookDeliveries.nextRetryAt} <= NOW()`,
-        ),
-      )
-      .limit(10);
+    // Phase 1: Atomically claim rows using FOR UPDATE SKIP LOCKED.
+    // This prevents concurrent retry processors from picking the same deliveries.
+    // Also reclaim stuck rows that stayed in 'processing' for >5 minutes (crash recovery).
+    const due: (typeof webhookDeliveries.$inferSelect)[] = await db.transaction(async (tx) => {
+      const rows = await tx.execute(sql`
+        SELECT * FROM webhook_deliveries
+        WHERE (
+          (delivery_status = 'pending' AND next_retry_at <= NOW())
+          OR (delivery_status = 'processing' AND next_retry_at <= NOW() - INTERVAL '5 minutes')
+        )
+        ORDER BY next_retry_at ASC
+        LIMIT 10
+        FOR UPDATE SKIP LOCKED
+      `);
+      if (!rows.rows.length) return [];
 
+      const ids = rows.rows.map((r: any) => r.id);
+      await tx.execute(sql`
+        UPDATE webhook_deliveries
+        SET delivery_status = 'processing'
+        WHERE id = ANY(${ids})
+      `);
+      return rows.rows as any;
+    });
+
+    // Phase 2: Deliver outside the transaction (no row locks held during HTTP calls)
     for (const delivery of due) {
       try {
         const webhook = await getWebhookById(delivery.webhookId);
@@ -377,11 +397,12 @@ async function processRetryQueue(): Promise<void> {
           await db
             .update(webhookDeliveries)
             .set({
+              deliveryStatus: 'pending',
               statusCode,
               responseBody,
               durationMs,
               attempt: attemptNum,
-              nextRetryAt: new Date(Date.now() + nextBackoff),
+              nextRetryAt: new Date(Date.now() + addJitter(nextBackoff)),
               retryCount: newRetryCount,
             })
             .where(eq(webhookDeliveries.id, delivery.id));
@@ -397,6 +418,12 @@ async function processRetryQueue(): Promise<void> {
             .where(eq(apiWebhooks.id, delivery.webhookId));
         }
       } catch (err) {
+        // On error, reset status back to pending so the delivery is retried
+        await db
+          .update(webhookDeliveries)
+          .set({ deliveryStatus: 'pending' })
+          .where(eq(webhookDeliveries.id, delivery.id))
+          .catch(() => {});
         workerLogger.error({ err, deliveryId: delivery.id }, 'Error processing webhook retry');
       }
     }

@@ -113,6 +113,11 @@ export async function apiKeyAuth(
 
   // Check brute-force block
   if (isBlocked(ip)) {
+    const attempt = failedAttempts.get(ip);
+    const retryAfterSec = attempt?.blockedUntil
+      ? Math.ceil((attempt.blockedUntil - Date.now()) / 1000)
+      : 900;
+    res.setHeader('Retry-After', String(retryAfterSec));
     return apiError(
       res,
       429,

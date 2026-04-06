@@ -81,6 +81,7 @@ const apiRateLimiter = rateLimit({
     return apiReq.apiKey?.id || getClientIp(req);
   },
   handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
     apiError(res, 429, 'RATE_LIMITED', 'Too many requests. Please slow down.', {
       retryAfterSeconds: 60,
     });
@@ -100,6 +101,7 @@ const pingRateLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => getClientIp(req),
   handler: (_req, res) => {
+    res.setHeader('Retry-After', '60');
     apiError(res, 429, 'RATE_LIMITED', 'Too many requests. Please slow down.', {
       retryAfterSeconds: 60,
     });
@@ -207,8 +209,8 @@ router.post(
 
       // Synchronous mode: wait for completion
       if (options.waitForCompletion) {
-        const maxWaitMs = 120_000; // 120 seconds
-        const pollIntervalMs = 2_000;
+        const maxWaitMs = 90_000; // 90 seconds
+        let pollIntervalMs = 500; // start fast, back off exponentially
         const startTime = Date.now();
 
         // Track client disconnection to stop polling early
@@ -219,6 +221,7 @@ router.post(
 
         while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
           await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+          pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
           if (clientDisconnected) break;
 
           const currentReport = await storage.getAnalysisReport(report.id, {
@@ -534,17 +537,39 @@ router.get(
       // Build filter params for DB query
       const filterParams: { status?: string; since?: Date; urlContains?: string } = {};
 
+      const VALID_REPORT_STATUSES = [
+        'queued',
+        'processing',
+        'complete',
+        'failed',
+        'error',
+        'cancelled',
+      ] as const;
       const statusFilter = req.query.status as string;
       if (statusFilter) {
+        if (!VALID_REPORT_STATUSES.includes(statusFilter as any)) {
+          return apiError(
+            res,
+            400,
+            'INVALID_FILTER',
+            `Invalid status filter. Allowed values: ${VALID_REPORT_STATUSES.join(', ')}`,
+          );
+        }
         filterParams.status = statusFilter;
       }
 
       const sinceFilter = req.query.since as string;
       if (sinceFilter) {
         const sinceDate = new Date(sinceFilter);
-        if (!isNaN(sinceDate.getTime())) {
-          filterParams.since = sinceDate;
+        if (isNaN(sinceDate.getTime())) {
+          return apiError(
+            res,
+            400,
+            'INVALID_FILTER',
+            'Invalid "since" date format. Use ISO 8601 (e.g., 2025-01-01T00:00:00Z)',
+          );
         }
+        filterParams.since = sinceDate;
       }
 
       const urlFilter = req.query.url as string;
@@ -629,48 +654,34 @@ router.get(
       const userId = req.user!.id;
       const { db: database } = await import('../db');
 
-      // Daily API calls
-      const apiCallsResult = await database
-        .select({
-          date: sql<string>`date(${apiUsageLog.createdAt} AT TIME ZONE 'UTC')`,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(apiUsageLog)
-        .where(
-          and(
-            eq(apiUsageLog.userId, userId),
-            gte(apiUsageLog.createdAt, monthStart),
-            lt(apiUsageLog.createdAt, monthEnd),
-          ),
-        )
-        .groupBy(sql`date(${apiUsageLog.createdAt} AT TIME ZONE 'UTC')`)
-        .orderBy(sql`date(${apiUsageLog.createdAt} AT TIME ZONE 'UTC')`);
+      // Single UNION ALL query instead of two separate round-trips
+      const result = await database.execute(sql`
+        SELECT date(created_at AT TIME ZONE 'UTC') AS date,
+               'api_calls' AS source,
+               count(*)::int AS count
+        FROM api_usage_log
+        WHERE user_id = ${userId}
+          AND created_at >= ${monthStart}
+          AND created_at < ${monthEnd}
+        GROUP BY 1
+        UNION ALL
+        SELECT date(created_at AT TIME ZONE 'UTC') AS date,
+               'reports' AS source,
+               count(*)::int AS count
+        FROM analysis_reports
+        WHERE user_id = ${userId}
+          AND created_at >= ${monthStart}
+          AND created_at < ${monthEnd}
+        GROUP BY 1
+        ORDER BY date
+      `);
 
-      // Daily reports
-      const reportsResult = await database
-        .select({
-          date: sql<string>`date(${analysisReports.createdAt} AT TIME ZONE 'UTC')`,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(analysisReports)
-        .where(
-          and(
-            eq(analysisReports.userId, userId),
-            gte(analysisReports.createdAt, monthStart),
-            lt(analysisReports.createdAt, monthEnd),
-          ),
-        )
-        .groupBy(sql`date(${analysisReports.createdAt} AT TIME ZONE 'UTC')`)
-        .orderBy(sql`date(${analysisReports.createdAt} AT TIME ZONE 'UTC')`);
-
-      // Merge
+      // Merge unified result set
       const dayMap = new Map<string, { apiCalls: number; reports: number }>();
-      for (const row of apiCallsResult) {
-        dayMap.set(row.date, { apiCalls: row.count, reports: 0 });
-      }
-      for (const row of reportsResult) {
+      for (const row of result.rows as any[]) {
         const existing = dayMap.get(row.date) || { apiCalls: 0, reports: 0 };
-        existing.reports = row.count;
+        if (row.source === 'api_calls') existing.apiCalls = row.count;
+        else existing.reports = row.count;
         dayMap.set(row.date, existing);
       }
 
