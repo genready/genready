@@ -178,8 +178,11 @@ export default function Home() {
         <section className="py-12 bg-white border-b border-slate-100">
           <div className="max-w-2xl mx-auto px-4 sm:px-6 text-center">
             <p className="text-lg text-slate-600 leading-relaxed">
-              AI engines skip pages they can't crawl. They ignore content they can't parse. They cite competitors whose pages are optimized.{' '}
-              <span className="font-semibold text-slate-900">Find out where your site stands.</span>
+              AI engines skip pages they can't crawl. They ignore content they can't parse. They
+              cite competitors whose pages are optimized.{' '}
+              <span className="font-semibold text-slate-900">
+                GenReady shows you what's broken and what to fix first.
+              </span>
             </p>
           </div>
         </section>
@@ -220,9 +223,12 @@ export default function Home() {
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
             >
-              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">What you get the moment you scan</h2>
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
+                What you get the moment you scan
+              </h2>
               <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                The same full analysis on every scan - crawlability, content intelligence, and prioritized fixes.
+                The same full analysis on every scan - crawlability, content intelligence, and
+                prioritized fixes.
               </p>
             </motion.div>
 
@@ -253,7 +259,9 @@ export default function Home() {
                       Catch what AI crawlers can't read
                     </h3>
                     <p className="text-slate-500 text-[15px] leading-relaxed">
-                      React, Next.js, Vue, and SPA frameworks can make your content invisible to AI crawlers like GPTBot and PerplexityBot. We flag the problem and tell you exactly how to fix it.
+                      React, Next.js, Vue, and SPA frameworks can make your content invisible to AI
+                      crawlers like GPTBot and PerplexityBot. We flag the problem and tell you
+                      exactly how to fix it.
                     </p>
                   </div>
                 </div>
@@ -280,7 +288,9 @@ export default function Home() {
                       20+ checks that take hours to run manually
                     </h3>
                     <p className="text-slate-500 text-[15px] leading-relaxed">
-                      Information density, source citations, bot access, structured data, heading hierarchy, freshness signals - we check everything that determines whether an AI will cite your page or skip it.
+                      Information density, source citations, bot access, structured data, heading
+                      hierarchy, freshness signals - we check everything that determines whether an
+                      AI will cite your page or skip it.
                     </p>
                   </div>
                 </div>
@@ -310,7 +320,8 @@ export default function Home() {
                       Drop it into any pipeline
                     </h3>
                     <p className="text-slate-500 text-[15px] leading-relaxed">
-                      Full REST API with the same analysis you get in the dashboard. Wire it into your CI/CD, your monitoring stack, or your client reporting tools.
+                      Full REST API with the same analysis you get in the dashboard. Wire it into
+                      your CI/CD, your monitoring stack, or your client reporting tools.
                     </p>
                   </div>
                 </div>
@@ -341,7 +352,9 @@ export default function Home() {
                       Give your AI agent the keys
                     </h3>
                     <p className="text-slate-500 text-[15px] leading-relaxed">
-                      Use Model Context Protocol to let your AI agent analyze pages, read scores, and act on results without human involvement. This is how AI-native teams operate.
+                      Use Model Context Protocol to let your AI agent analyze pages, read scores,
+                      and act on results without human involvement. This is how AI-native teams
+                      operate.
                     </p>
                   </div>
                 </div>
@@ -364,7 +377,8 @@ export default function Home() {
                 What happens when AI can't read your site
               </h2>
               <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                AI search is replacing traditional search for a growing share of queries. If your pages aren't optimized, you're losing traffic to competitors who are.
+                AI search is replacing traditional search for a growing share of queries. If your
+                pages aren't optimized, you're losing traffic to competitors who are.
               </p>
             </motion.div>
 
@@ -397,7 +411,9 @@ export default function Home() {
                       Your content disappears from AI answers
                     </h3>
                     <p className="text-slate-600 leading-relaxed">
-                      ChatGPT, Perplexity, and Google AI Overviews cite sources they can crawl and parse. If your page isn't optimized, it gets skipped - and a competitor's page gets cited instead.
+                      ChatGPT, Perplexity, and Google AI Overviews cite sources they can crawl and
+                      parse. If your page isn't optimized, it gets skipped - and a competitor's page
+                      gets cited instead.
                     </p>
                   </div>
                 </div>
@@ -424,7 +440,9 @@ export default function Home() {
                       You lose high-intent visitors to competitors
                     </h3>
                     <p className="text-slate-600 leading-relaxed">
-                      People asking AI for recommendations are ready to act. When AI cites a competitor instead of you, you lose visitors at the exact moment they're making decisions.
+                      People asking AI for recommendations are ready to act. When AI cites a
+                      competitor instead of you, you lose visitors at the exact moment they're
+                      making decisions.
                     </p>
                   </div>
                 </div>
@@ -451,7 +469,9 @@ export default function Home() {
                       Fixing it manually takes hours per page
                     </h3>
                     <p className="text-slate-600 leading-relaxed">
-                      Checking robots.txt, structured data, content density, JS rendering, heading hierarchy - GenReady runs 20+ checks in 30 seconds and tells you exactly what to fix first.
+                      Checking robots.txt, structured data, content density, JS rendering, heading
+                      hierarchy - GenReady runs 20+ checks in 30 seconds and tells you exactly what
+                      to fix first.
                     </p>
                   </div>
                 </div>
@@ -876,9 +896,7 @@ export default function Home() {
             <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">
               Your competitors are already optimizing for AI search
             </h2>
-            <p className="text-slate-300 mb-8">
-              How long before your pages stop showing up?
-            </p>
+            <p className="text-slate-300 mb-8">How long before your pages stop showing up?</p>
             <UrlInputForm
               onSubmit={handleAnalyze}
               isLoading={isAnalyzing}
