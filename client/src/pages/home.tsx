@@ -483,6 +483,19 @@ export default function Home() {
           </div>
         </section>
 
+        {/* Pain-solution bridge */}
+        <section className="py-12 bg-white border-b border-slate-100">
+          <div className="max-w-2xl mx-auto px-4 sm:px-6 text-center">
+            <p className="text-lg text-slate-600 leading-relaxed">
+              AI engines skip pages they can't crawl. They ignore content they can't parse. They
+              cite competitors whose pages are optimized.{' '}
+              <span className="font-semibold text-slate-900">
+                GenReady shows you what's broken and what to fix first.
+              </span>
+            </p>
+          </div>
+        </section>
+
         {/* FAQ Section */}
         <section className="py-20 md:py-28 bg-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
