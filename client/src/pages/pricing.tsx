@@ -16,10 +16,6 @@ import {
   Sparkles,
   Shield,
   FileText,
-  Code,
-  ClipboardCheck,
-  Plug,
-  Cpu,
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
@@ -567,86 +563,6 @@ export default function Pricing() {
           <p className="text-center text-sm text-slate-500 mt-6">
             Not sure yet? Start with the free plan. Upgrade only when you see the value.
           </p>
-        </section>
-
-        {/* ── Key capabilities ── */}
-        <section className="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-6">
-          <h2 className="text-2xl font-bold text-slate-900 mb-2 text-center">
-            What you get the moment you sign up
-          </h2>
-          <p className="text-slate-500 text-center mb-8">
-            Every plan runs the same full analysis. The only difference is how many pages you can
-            scan.
-          </p>
-          <div className="space-y-3">
-            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-amber-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-center gap-5">
-                <div className="w-12 h-12 bg-amber-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-amber-100 transition-colors">
-                  <Code className="w-6 h-6 text-amber-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">
-                    Catch what AI crawlers can't read
-                  </h3>
-                  <p className="text-slate-500 text-[15px] leading-relaxed">
-                    React, Next.js, Vue, and SPA frameworks can make your content invisible to AI
-                    crawlers like GPTBot and PerplexityBot. GenReady flags the problem and tells you
-                    exactly how to fix it - before your pages vanish from AI answers.
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-center gap-5">
-                <div className="w-12 h-12 bg-blue-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-blue-100 transition-colors">
-                  <ClipboardCheck className="w-6 h-6 text-blue-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">
-                    20+ checks that take hours to run manually
-                  </h3>
-                  <p className="text-slate-500 text-[15px] leading-relaxed">
-                    Information density, source citations, bot access, structured data, heading
-                    hierarchy, freshness signals - we check everything that determines whether an AI
-                    will cite your page or skip it. Each check comes with a fix.
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-emerald-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-center gap-5">
-                <div className="w-12 h-12 bg-emerald-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-emerald-100 transition-colors">
-                  <Plug className="w-6 h-6 text-emerald-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">
-                    Drop it into any pipeline
-                  </h3>
-                  <p className="text-slate-500 text-[15px] leading-relaxed">
-                    Full REST API with the same analysis you get in the dashboard. Wire it into your
-                    CI/CD, your monitoring stack, or your client reporting tools. Every plan
-                    includes API access.
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-violet-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-center gap-5">
-                <div className="w-12 h-12 bg-violet-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-violet-100 transition-colors">
-                  <Cpu className="w-6 h-6 text-violet-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">
-                    Give your AI agent the keys
-                  </h3>
-                  <p className="text-slate-500 text-[15px] leading-relaxed">
-                    Use Model Context Protocol to let your AI agent analyze pages, read scores, and
-                    act on results without human involvement. This is how AI-native teams operate.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
         </section>
 
         {/* ── Detailed Comparison Table ── */}
