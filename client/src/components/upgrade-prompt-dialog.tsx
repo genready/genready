@@ -49,7 +49,7 @@ export function UpgradePromptDialog({
               <>You've reached your monthly scan limit. </>
             )}
             {isFree
-              ? 'Upgrade to a paid plan for up to 1,000 scans per month.'
+              ? 'Upgrade to a paid plan to keep scanning.'
               : 'Upgrade your plan to get more scans.'}
           </DialogDescription>
         </DialogHeader>
