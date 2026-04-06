@@ -32,7 +32,7 @@ export interface PlanConfig extends PlanLimits {
 export const PLANS = {
   free: {
     label: 'Free',
-    description: 'Get started for free.',
+    description: 'See what AI engines see when they look at your site. No credit card, no catch.',
     reportsPerMonth: 5,
     apiCreditsPerMonth: 5,
     monthlyPrice: 0,
@@ -47,7 +47,7 @@ export const PLANS = {
   },
   starter: {
     label: 'Starter',
-    description: 'For website owners tracking AI readiness.',
+    description: 'For site owners who want to stay ahead of the AI search shift.',
     reportsPerMonth: 100,
     apiCreditsPerMonth: 100,
     monthlyPrice: 9,
@@ -62,7 +62,7 @@ export const PLANS = {
   },
   pro: {
     label: 'Pro',
-    description: 'For SEO pros and agencies.',
+    description: 'The plan agencies use to audit client sites and prove AI readiness.',
     reportsPerMonth: 250,
     apiCreditsPerMonth: 250,
     monthlyPrice: 19,
@@ -77,7 +77,7 @@ export const PLANS = {
   },
   business: {
     label: 'Business',
-    description: 'For teams running AI readiness at scale.',
+    description: 'Everything you need to run AI readiness at scale. 1,000 reports, webhooks, unlimited history.',
     reportsPerMonth: 1000,
     apiCreditsPerMonth: 1000,
     monthlyPrice: 49,

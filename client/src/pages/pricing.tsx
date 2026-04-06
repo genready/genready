@@ -30,15 +30,16 @@ interface Plan {
   support: string;
   history: string;
   popular?: boolean;
+  popularLabel?: string;
   cta: string;
   ctaLink?: string;
 }
 
-const PLAN_META: Record<string, { popular?: boolean; cta: string; ctaLink?: string }> = {
-  free: { cta: "", ctaLink: "" },
-  starter: { cta: "Subscribe" },
-  pro: { cta: "Subscribe", popular: true },
-  business: { cta: "Subscribe" },
+const PLAN_META: Record<string, { popular?: boolean; popularLabel?: string; cta: string; ctaLink?: string }> = {
+  free: { cta: "Start scanning free", ctaLink: "/" },
+  starter: { cta: "Get 100 reports/mo" },
+  pro: { cta: "Start your Pro plan", popular: true, popularLabel: "Most chosen by SEO teams" },
+  business: { cta: "Scale with Business" },
 };
 
 const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
@@ -239,43 +240,43 @@ const accentStyles: Record<string, { border: string; dot: string; heading: strin
 const faqs = [
   {
     q: "What counts as one analysis report?",
-    a: "Each URL you submit for analysis counts as one report. If you scan the same URL again (for example, after making improvements), that counts as a new report. The analysis includes crawlability checks (robots.txt, sitemap, structured data, WAF detection, and more), content intelligence (readability, information density, tone analysis), and actionable recommendations.",
+    a: "Each URL you scan counts as one report. Re-scanning the same URL after making changes counts as a new report - and that is the whole point. You fix what we flag, scan again, and watch your score climb. Every report includes crawlability checks, content intelligence scoring, and prioritized fix recommendations.",
   },
   {
     q: "What are API credits and how do they work?",
-    a: "API credits let you run analyses programmatically via our REST API or MCP integration. Each API call that triggers a full analysis consumes one credit. API credits are separate from the web-based report limit - you get both allocations each month.",
+    a: "API credits let you run the same full analysis programmatically - through our REST API or MCP integration. One API call that triggers a full analysis uses one credit. Your API credits are separate from your dashboard report limit, so you get both allocations every month.",
   },
   {
-    q: "What happens when I exceed my monthly limit?",
-    a: "When you hit your monthly limit, you won't be able to run new analyses until your limit resets the following month. Upgrade to a higher plan for more capacity. You'll always be able to view your existing reports and scores - we never lock you out of data you've already generated.",
+    q: "What happens if I hit my monthly limit?",
+    a: "You won't lose access to any reports you've already generated. You just can't run new scans until your next billing cycle starts. If you're consistently hitting your limit, that's a good sign - it means you're actively improving. Upgrading takes 30 seconds and kicks in immediately.",
   },
   {
     q: "Can I upgrade or downgrade at any time?",
-    a: "Yes. You can change your plan at any time from your account settings. When upgrading, you'll get immediate access to the higher tier's limits. When downgrading, the change takes effect at the start of your next billing cycle.",
+    a: "Yes, with no hoops to jump through. Upgrades take effect immediately so you get instant access to higher limits. Downgrades apply at your next billing cycle so you keep the value you paid for.",
   },
   {
-    q: "Do unused credits roll over to the next month?",
-    a: "No, unused reports and API credits reset at the start of each billing cycle. We've found this keeps pricing simple and predictable for everyone.",
+    q: "Do unused credits roll over?",
+    a: "No. Reports and API credits reset each billing cycle. We considered rollover, but it adds complexity that makes pricing harder to understand. Simple and predictable beats complicated and confusing.",
   },
   {
     q: "How does billing work?",
-    a: "Paid plans are billed monthly or annually (with 2 months free on annual billing). Your billing cycle starts the day you subscribe, and you'll be charged on that same date each month or year.",
+    a: "Paid plans bill monthly or annually. Annual billing saves you 2 full months - pay for 10, use 12. Your cycle starts the day you subscribe.",
   },
   {
     q: "What payment methods do you accept?",
-    a: "Payments are handled securely by Polar (polar.sh), our merchant of record. You can pay with all major credit and debit cards. Polar handles VAT/sales tax automatically based on your location.",
+    a: "All major credit and debit cards. Payments are processed securely through Polar (polar.sh), our merchant of record. They handle VAT and sales tax automatically based on your location.",
   },
   {
-    q: "Is there a free trial for paid plans?",
-    a: "We don't offer time-limited trials, but our Free plan gives you 5 reports per month at no cost - forever. It's the best way to experience GenReady before committing to a paid plan.",
+    q: "Is there a free trial?",
+    a: "Better than a trial - the Free plan gives you 5 reports a month forever. No credit card, no time limit. Use it as long as you want. When you need more volume, you'll already know exactly what you're paying for.",
   },
   {
     q: "Can I cancel anytime?",
-    a: "Absolutely. There are no contracts or cancellation fees. You can cancel from your account settings at any time, and you'll retain access to your paid plan features until the end of your current billing period.",
+    a: "Anytime. No contracts, no cancellation fees. Cancel from your account settings and you keep access through the end of your paid period. We'd rather earn your business every month than lock you in.",
   },
   {
-    q: "Do you offer discounts for annual billing?",
-    a: "Yes! Annual billing saves you 2 months - you pay for 10 months and get 12. The discount is applied automatically when you select the annual billing toggle on this page.",
+    q: "Why should I pay for AI readiness analysis?",
+    a: "Because AI search is replacing traditional search for a growing share of queries, and most websites aren't ready. You could manually check your robots.txt, test your structured data, audit your content density, verify your JS rendering, review your heading hierarchy - or you could let GenReady do all 20+ checks in 30 seconds and tell you exactly what to fix. The question isn't whether this is worth $9/month. The question is what your invisible pages are costing you right now.",
   },
 ];
 
@@ -433,9 +434,9 @@ export default function Pricing() {
   useEffect(() => {
     trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
-      title: "Pricing - GenReady | Simple, Transparent Plans",
+      title: "Pricing - GenReady | AI Readiness Analysis for Your Website",
       description:
-        "Start free with 5 reports/month. Upgrade for more analyses, API access, and priority support. Annual billing saves you 2 months.",
+        "Scan any page for AI search readiness. 20+ crawlability and content checks in 30 seconds. Free plan available. See what AI engines see.",
       path: "/pricing",
     });
   }, []);
@@ -444,6 +445,16 @@ export default function Pricing() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
       <PricingJsonLd />
+
+      {/* ── Urgency banner ── */}
+      <div className="bg-amber-50 border-b border-amber-200">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 text-center">
+          <p className="text-sm text-amber-900 font-medium">
+            AI search is growing fast. Most websites aren't ready.{' '}
+            <Link href="/" className="underline hover:text-amber-700">Find out where yours stands</Link>.
+          </p>
+        </div>
+      </div>
 
       {/* ── Page header / Hero ── */}
       <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
@@ -456,10 +467,10 @@ export default function Pricing() {
             <span className="text-slate-800 font-medium">Pricing</span>
           </div>
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
-            Simple, transparent pricing
+            Fix your pages before AI search leaves you behind
           </h1>
-          <p className="text-lg text-slate-500 max-w-lg mx-auto">
-            Start free. Upgrade when you need more.
+          <p className="text-lg text-slate-500 max-w-xl mx-auto">
+            Scan any page. See exactly what to fix. Increase your AI visibility.
           </p>
         </div>
       </div>
@@ -508,6 +519,14 @@ export default function Pricing() {
           </Button>
         </div>
 
+        {/* ── Pain-solution bridge ── */}
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 pb-10 text-center">
+          <p className="text-slate-600 leading-relaxed">
+            AI engines skip pages they can't crawl. They ignore content they can't parse. They cite competitors whose pages are optimized.{' '}
+            <span className="font-semibold text-slate-900">GenReady shows you what's broken and what to fix first.</span>
+          </p>
+        </div>
+
         {/* ── Pricing Cards ── */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
@@ -524,7 +543,7 @@ export default function Pricing() {
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30">
                     <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow-md">
                       <Sparkles className="w-3 h-3" />
-                      Most Popular
+                      {plan.popularLabel || 'Most Popular'}
                     </span>
                   </div>
                 )}
@@ -636,15 +655,20 @@ export default function Pricing() {
               </div>
             ))}
           </div>
+
+          {/* Risk reversal */}
+          <p className="text-center text-sm text-slate-500 mt-6">
+            Not sure yet? Start with the free plan. Upgrade only when you see the value.
+          </p>
         </section>
 
         {/* ── Key capabilities ── */}
         <section className="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-6">
           <h2 className="text-2xl font-bold text-slate-900 mb-2 text-center">
-            What every plan includes
+            What you get the moment you sign up
           </h2>
           <p className="text-slate-500 text-center mb-8">
-            Core capabilities that come with every GenReady plan.
+            Every plan runs the same full analysis. The only difference is how many pages you can scan.
           </p>
           <div className="space-y-3">
             <div className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-amber-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow">
@@ -653,9 +677,9 @@ export default function Pricing() {
                   <Code className="w-6 h-6 text-amber-600" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">Fix invisible JavaScript sites</h3>
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">Catch what AI crawlers can't read</h3>
                   <p className="text-slate-500 text-[15px] leading-relaxed">
-                    Vibe-coded with React, Next.js, or Vue? AI crawlers often can't read JS-rendered pages - your content is invisible. We detect the gap and show you how to fix it.
+                    React, Next.js, Vue, and SPA frameworks can make your content invisible to AI crawlers like GPTBot and PerplexityBot. GenReady flags the problem and tells you exactly how to fix it - before your pages vanish from AI answers.
                   </p>
                 </div>
               </div>
@@ -666,9 +690,9 @@ export default function Pricing() {
                   <ClipboardCheck className="w-6 h-6 text-blue-600" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">20+ content & crawlability checks</h3>
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">20+ checks that take hours to run manually</h3>
                   <p className="text-slate-500 text-[15px] leading-relaxed">
-                    See exactly how AI reads your page - information density, source citations, bot access, structured data, and more. Every metric explained, every issue actionable.
+                    Information density, source citations, bot access, structured data, heading hierarchy, freshness signals - we check everything that determines whether an AI will cite your page or skip it. Each check comes with a fix.
                   </p>
                 </div>
               </div>
@@ -679,9 +703,9 @@ export default function Pricing() {
                   <Plug className="w-6 h-6 text-emerald-600" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">Build it into your workflow</h3>
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">Drop it into any pipeline</h3>
                   <p className="text-slate-500 text-[15px] leading-relaxed">
-                    Use our REST API to run AI readiness checks programmatically. Integrate into your CI pipeline, monitoring dashboards, or any app you're building.
+                    Full REST API with the same analysis you get in the dashboard. Wire it into your CI/CD, your monitoring stack, or your client reporting tools. Every plan includes API access.
                   </p>
                 </div>
               </div>
@@ -692,9 +716,9 @@ export default function Pricing() {
                   <Cpu className="w-6 h-6 text-violet-600" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-lg font-bold text-slate-900 mb-1">Connect your AI agent via MCP</h3>
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">Give your AI agent the keys</h3>
                   <p className="text-slate-500 text-[15px] leading-relaxed">
-                    Let your AI agent analyze pages, check scores, and act on results autonomously - using the Model Context Protocol. No manual work needed.
+                    Use Model Context Protocol to let your AI agent analyze pages, read scores, and act on results without human involvement. This is how AI-native teams operate.
                   </p>
                 </div>
               </div>
@@ -705,10 +729,10 @@ export default function Pricing() {
         {/* ── Detailed Comparison Table ── */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           <h2 className="text-2xl font-bold text-slate-900 mb-2 text-center">
-            Detailed feature comparison
+            Every check we run on your page
           </h2>
           <p className="text-slate-500 text-center mb-8">
-            See exactly what you get with each plan.
+            This is what separates sites that get cited by AI from sites that get ignored.
           </p>
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
@@ -800,14 +824,14 @@ export default function Pricing() {
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(59,130,246,0.15),_transparent_60%)]" />
             <div className="relative">
               <h2 className="text-2xl font-bold text-white mb-3">
-                Need more?
+                Running 1,000+ pages through AI readiness checks?
               </h2>
               <p className="text-slate-300 mb-6 max-w-md mx-auto">
-                Contact us for custom volume pricing tailored to your organization's needs.
+                We build custom plans for agencies and enterprises that need volume, dedicated support, and SLA guarantees. Tell us what you need.
               </p>
               <Link href="/support">
                 <Button variant="outline" className="bg-white text-slate-900 hover:bg-slate-100 border-0 shadow-lg shadow-black/20 h-11 px-6">
-                  Contact Us
+                  Talk to us about enterprise
                 </Button>
               </Link>
             </div>
