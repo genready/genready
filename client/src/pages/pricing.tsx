@@ -80,8 +80,8 @@ const comparisonData: FeatureGroup[] = [
   {
     category: 'Analysis',
     rows: [
-      { label: 'Reports / month', values: ['5', '100', '250', '1,000'] },
-      { label: 'API credits / month', values: ['5', '100', '250', '1,000'] },
+      { label: 'Reports / month', values: ['5', '100', '500', '3,000'] },
+      { label: 'API credits / month', values: ['5', '100', '500', '3,000'] },
     ],
   },
   {
@@ -120,7 +120,7 @@ const comparisonData: FeatureGroup[] = [
   {
     category: 'Integrations',
     rows: [
-      { label: 'REST API', values: ['5', '100 calls', '250 calls', '1,000 calls'] },
+      { label: 'REST API', values: ['5', '100 calls', '500 calls', '3,000 calls'] },
       { label: 'MCP integration', values: [true, true, true, true] },
       { label: 'Webhooks', values: [false, false, false, true] },
     ],
@@ -282,17 +282,17 @@ function PricingJsonLd() {
       {
         '@type': 'Offer',
         name: 'Pro',
-        price: '19',
+        price: '29',
         priceCurrency: 'USD',
-        description: '250 reports/month, priority support',
+        description: '500 reports/month, priority support',
         url: 'https://genready.ai/pricing',
       },
       {
         '@type': 'Offer',
         name: 'Business',
-        price: '49',
+        price: '99',
         priceCurrency: 'USD',
-        description: '1,000 reports/month, priority support, webhooks',
+        description: '3,000 reports/month, priority support, webhooks',
         url: 'https://genready.ai/pricing',
       },
     ],
@@ -655,7 +655,7 @@ export default function Pricing() {
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(59,130,246,0.15),_transparent_60%)]" />
             <div className="relative">
               <h2 className="text-2xl font-bold text-white mb-3">
-                Running 1,000+ pages through AI readiness checks?
+                Running 3,000+ pages through AI readiness checks?
               </h2>
               <p className="text-slate-300 mb-6 max-w-md mx-auto">
                 We build custom plans for agencies and enterprises that need volume, dedicated

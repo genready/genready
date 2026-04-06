@@ -63,12 +63,12 @@ export const PLANS = {
   pro: {
     label: 'Pro',
     description: 'For developers and freelancers.',
-    reportsPerMonth: 250,
-    apiCreditsPerMonth: 250,
-    monthlyPrice: 19,
+    reportsPerMonth: 500,
+    apiCreditsPerMonth: 500,
+    monthlyPrice: 29,
     display: {
-      reports: '250',
-      apiCredits: '250',
+      reports: '500',
+      apiCredits: '500',
       overageReport: '-',
       overageApi: '-',
       support: 'Priority email',
@@ -78,12 +78,12 @@ export const PLANS = {
   business: {
     label: 'Business',
     description: 'For agencies and SEO teams.',
-    reportsPerMonth: 1000,
-    apiCreditsPerMonth: 1000,
-    monthlyPrice: 49,
+    reportsPerMonth: 3000,
+    apiCreditsPerMonth: 3000,
+    monthlyPrice: 99,
     display: {
-      reports: '1,000',
-      apiCredits: '1,000',
+      reports: '3,000',
+      apiCredits: '3,000',
       overageReport: '-',
       overageApi: '-',
       support: 'Priority email',
@@ -113,14 +113,20 @@ export type PlanName = keyof typeof PLANS;
 export const PLAN_NAMES = Object.keys(PLANS) as PlanName[];
 
 /** Public plans (shown on pricing page) */
-export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as Exclude<PlanName, 'internal'>[];
+export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as Exclude<
+  PlanName,
+  'internal'
+>[];
 
 export function getPlanLimits(plan: string | undefined | null): PlanLimits {
   const key = (plan ?? 'free') as PlanName;
   const config = PLANS[key];
   if (!config) {
     // Unknown plan → fall back to free
-    return { reportsPerMonth: PLANS.free.reportsPerMonth, apiCreditsPerMonth: PLANS.free.apiCreditsPerMonth };
+    return {
+      reportsPerMonth: PLANS.free.reportsPerMonth,
+      apiCreditsPerMonth: PLANS.free.apiCreditsPerMonth,
+    };
   }
   return { reportsPerMonth: config.reportsPerMonth, apiCreditsPerMonth: config.apiCreditsPerMonth };
 }
