@@ -168,28 +168,6 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Pain-solution bridge */}
-        <section className="py-6 bg-white border-b border-slate-100">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6">
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6 text-sm text-slate-500">
-              <span>
-                AI can't see your site <span className="text-slate-400 mx-1">&rarr;</span>{' '}
-                <span className="text-slate-700 font-medium">skipped</span>
-              </span>
-              <span className="hidden sm:inline text-slate-300">&middot;</span>
-              <span>
-                AI can't understand it <span className="text-slate-400 mx-1">&rarr;</span>{' '}
-                <span className="text-slate-700 font-medium">ignored</span>
-              </span>
-              <span className="hidden sm:inline text-slate-300">&middot;</span>
-              <span>
-                Competitors show up <span className="text-slate-400 mx-1">&rarr;</span>{' '}
-                <span className="text-slate-700 font-medium">you don't</span>
-              </span>
-            </div>
-          </div>
-        </section>
-
         {/* How it works Section */}
         <section className="py-20 md:py-28 bg-slate-50">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -912,9 +890,7 @@ export default function Home() {
             <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">
               Fix your pages and increase your AI visibility
             </h2>
-            <p className="text-slate-300 mb-8">
-              Scan any page. See exactly what to fix.
-            </p>
+            <p className="text-slate-300 mb-8">Scan any page. See exactly what to fix.</p>
             <UrlInputForm
               onSubmit={handleAnalyze}
               isLoading={isAnalyzing}
