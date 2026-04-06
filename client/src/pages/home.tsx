@@ -910,9 +910,9 @@ export default function Home() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(59,130,246,0.15),_transparent_60%)]" />
           <div className="relative max-w-2xl mx-auto px-4 sm:px-6 text-center">
             <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">
-              Your competitors are already optimizing for AI search
+              Fix your pages before AI search leaves you behind
             </h2>
-            <p className="text-slate-300 mb-8">How long before your pages stop showing up?</p>
+            <p className="text-slate-300 mb-8">Scan any page. See exactly what to fix. Increase your AI visibility.</p>
             <UrlInputForm
               onSubmit={handleAnalyze}
               isLoading={isAnalyzing}
