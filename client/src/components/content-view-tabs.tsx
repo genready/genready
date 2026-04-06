@@ -190,6 +190,8 @@ export function ContentViewTabs({
   rawStaticWordCount,
   extractedWordCount,
 }: ContentViewTabsProps) {
+  const { openHelp } = useHelpPanel();
+
   // Determine if we have two distinct views
   const hasStaticMarkdown = !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
   const showDualView = hasJsGap && hasStaticMarkdown;
@@ -242,7 +244,14 @@ export function ContentViewTabs({
       <TabsContent value="fast" className="mt-0">
         <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
           This is what Fast Crawlers see - they fetch raw HTML without executing JavaScript.{" "}
-          <strong>{staticWc.toLocaleString()} words</strong> of main content visible.
+          <strong>{staticWc.toLocaleString()} words</strong> of main content visible.{" "}
+          <button
+            onClick={() => openHelp('Fast vs Deep Crawlers')}
+            className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 transition-colors"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span>Learn more</span>
+          </button>
         </div>
         <MarkdownPane
           markdown={readabilityStaticMarkdown!}
@@ -256,7 +265,14 @@ export function ContentViewTabs({
       <TabsContent value="deep" className="mt-0">
         <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
           This is what Deep Crawlers see - they render JavaScript with a headless browser.{" "}
-          <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.
+          <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.{" "}
+          <button
+            onClick={() => openHelp('Fast vs Deep Crawlers')}
+            className="inline-flex items-center gap-1 text-purple-600 hover:text-purple-800 transition-colors"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span>Learn more</span>
+          </button>
         </div>
         <MarkdownPane
           markdown={readabilityMarkdown}

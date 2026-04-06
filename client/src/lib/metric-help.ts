@@ -75,6 +75,49 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
 
+  'Fast vs Deep Crawlers': {
+    title: 'Fast Crawlers vs Deep Crawlers',
+    description: 'Understand why some AI bots see your full page and others see almost nothing',
+    details: `Not all AI bots visit your website the same way. Some are fast but limited, while others take more time and see everything. This difference can mean your content is invisible to certain AI search engines.
+
+<h3>Fast Crawlers</h3>
+
+<p><strong>Examples:</strong> GPTBot (ChatGPT), ClaudeBot (Claude), PerplexityBot</p>
+
+<p>Fast Crawlers download your page's source code but <strong>do not run JavaScript</strong>. They only see content that exists in the raw HTML file your server sends back.</p>
+
+<p>If your website uses JavaScript to load content (common with React, Angular, Vue, or single-page apps), Fast Crawlers may see a nearly empty page - even though human visitors see everything just fine.</p>
+
+<h3>Deep Crawlers</h3>
+
+<p><strong>Example:</strong> Googlebot</p>
+
+<p>Deep Crawlers open your page in a full browser environment, just like a human would. They <strong>wait for JavaScript to run</strong> and see the final page with all content loaded.</p>
+
+<p>This means Deep Crawlers usually see everything on your page, including content that Fast Crawlers miss.</p>
+
+<h3>Why this matters</h3>
+
+<ul>
+<li>If Fast Crawlers see <strong>much less content</strong> than Deep Crawlers, it means ChatGPT, Claude, and Perplexity are missing most of your page</li>
+<li>These AI search engines can't cite content they can't see</li>
+<li>The bigger the gap between the two, the more urgent it is to fix</li>
+</ul>
+
+<h3>How to fix it</h3>
+
+<ul>
+<li><strong>Server-side rendering (SSR)</strong> - render your pages on the server so the HTML already contains all content</li>
+<li><strong>Static site generation (SSG)</strong> - pre-build pages as complete HTML files</li>
+<li><strong>Hybrid approach</strong> - use SSR for important content and client-side rendering for interactive elements only</li>
+</ul>
+
+<div class="tip">
+<h3>💡 Tip</h3>
+<p>Compare the word counts shown for Fast Crawlers and Deep Crawlers. If the Fast Crawler count is much lower, your most important content is likely invisible to most AI search engines.</p>
+</div>`,
+  },
+
   'Content Visibility': {
     title: 'Content Visibility: AI-Visible vs Filtered Words',
     description: 'Understand how much of your page content AI search engines actually index',
