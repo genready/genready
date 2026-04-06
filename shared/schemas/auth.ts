@@ -15,6 +15,7 @@ export const users = pgTable("users", {
   role: varchar("role", { length: 20 }).notNull().default("user"), // user, admin
   plan: varchar("plan", { length: 20 }).notNull().default("free"), // free, starter, pro, business, internal
   monthlyScanLimit: integer("monthly_scan_limit").default(10),
+  trialApiCredits: integer("trial_api_credits").notNull().default(10),
   lastShareRewardAt: timestamp("last_share_reward_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`NOW()`)

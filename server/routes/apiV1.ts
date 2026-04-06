@@ -14,6 +14,7 @@ import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
 import {
   isApiCreditOverLimit,
+  deductTrialApiCredit,
   getFullUsage,
   getMonthPeriod,
   resolveEffectivePlan,
@@ -165,10 +166,17 @@ router.post(
       const usageLimitCheck = await isApiCreditOverLimit(effectivePlan, req.user!.id);
 
       if (usageLimitCheck.overLimit) {
-        return apiError(res, 402, 'CREDITS_EXHAUSTED', 'Monthly API credit limit reached', {
+        return apiError(res, 402, 'CREDITS_EXHAUSTED', 'API credit limit reached', {
           used: usageLimitCheck.usage.used,
           limit: usageLimitCheck.usage.limit,
         });
+      }
+
+      // Deduct trial credit for plans with no monthly API credits (free/starter)
+      const { getPlanLimits } = await import('@shared/plans');
+      const planLimits = getPlanLimits(effectivePlan);
+      if (planLimits.apiCreditsPerMonth === 0) {
+        await deductTrialApiCredit(req.user!.id);
       }
 
       // Create the analysis report

@@ -81,7 +81,7 @@ const comparisonData: FeatureGroup[] = [
     category: 'Analysis',
     rows: [
       { label: 'Reports / month', values: ['5', '100', '500', '3,000'] },
-      { label: 'API credits / month', values: ['-', '-', '500', '3,000'] },
+      { label: 'API credits / month', values: ['10 trial', '10 trial', '500', '3,000'] },
     ],
   },
   {
@@ -120,8 +120,8 @@ const comparisonData: FeatureGroup[] = [
   {
     category: 'Integrations',
     rows: [
-      { label: 'REST API', values: [false, false, '500 calls', '3,000 calls'] },
-      { label: 'MCP integration', values: [true, true, true, true] },
+      { label: 'REST API', values: ['10 trial calls', '10 trial calls', '500 calls', '3,000 calls'] },
+      { label: 'MCP integration', values: [false, false, true, true] },
       { label: 'Webhooks', values: [false, false, false, true] },
     ],
   },
@@ -495,13 +495,32 @@ export default function Pricing() {
                         <strong className="text-slate-900">{plan.reports}</strong> reports/mo
                       </span>
                     </li>
-                    {plan.apiCredits && (
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                      <span>
-                        <strong className="text-slate-900">{plan.apiCredits}</strong> API credits/mo
-                      </span>
-                    </li>
+                    {plan.apiCredits ? (
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                        <span>
+                          <strong className="text-slate-900">{plan.apiCredits}</strong> API
+                          credits/mo
+                        </span>
+                      </li>
+                    ) : (
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                        <span>
+                          <strong className="text-slate-900">10</strong> trial API calls
+                        </span>
+                      </li>
+                    )}
+                    {plan.apiCredits ? (
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+                        <span>MCP integration</span>
+                      </li>
+                    ) : (
+                      <li className="flex items-start gap-2.5 text-slate-400">
+                        <X className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                        <span>MCP integration</span>
+                      </li>
                     )}
                     <li className="flex items-start gap-2.5">
                       <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />

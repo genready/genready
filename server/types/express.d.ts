@@ -13,6 +13,7 @@ declare namespace Express {
     role: string;
     plan: string;
     monthlyScanLimit: number | null;
+    trialApiCredits: number;
     lastShareRewardAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
