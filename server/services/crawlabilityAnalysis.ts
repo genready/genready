@@ -64,8 +64,9 @@ export interface CrawlabilityReport {
   aiDirectives: AiDirectives;
   htmlSizeAnalysis: HtmlSizeAnalysis;
   paywallDetection: PaywallDetection;
-  altTextScore: number;  // 0-3 points
-  internalLinkScore: number;  // 0 or 2 points
+  altTextScore: number; // 0-3 points
+  internalLinkScore: number; // 0 or 2 points
+  jsVisibilityGapPercent: number | null; // 0-100, null = unknown
   rawScore: number;
   gate: GateResult;
   overallScore: number; // Final score after gate caps (0-100)
@@ -77,8 +78,9 @@ export interface CrawlabilityExtraData {
   responseHeaders?: Headers | Record<string, string>;
   ttfbMs?: number;
   normalStatusCode?: number;
-  altTextCoverage?: number;  // 0-100 percentage
+  altTextCoverage?: number; // 0-100 percentage
   internalLinkCount?: number;
+  jsVisibilityGapPercent?: number | null; // 0-100 from jsVisibilityGap, null = unknown
 }
 
 // Main orchestrator function
@@ -98,11 +100,16 @@ export async function analyzeCrawlability(
     } else {
       // Fallback to fetching if not provided (for backward compatibility)
       try {
-        const response = await fetchWithTimeout(targetUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)'
-          }
-        }, 8000);
+        const response = await fetchWithTimeout(
+          targetUrl,
+          {
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)',
+            },
+          },
+          8000,
+        );
 
         if (response.ok) {
           htmlContent = await response.text();
@@ -115,26 +122,27 @@ export async function analyzeCrawlability(
     // 2. Call each sub-analysis function
     // Run synchronous check first
     const httpsAnalysis = checkHttps(url);
-    
+
     // Compute HTML-based signals synchronously (cheerio is already loaded)
     const $ = cheerio.load(htmlContent);
     const aiDirectives = analyzeAiDirectives($, extraData?.responseHeaders);
     const htmlSizeAnalysis = analyzeHtmlSize(htmlContent, $);
     const paywallDetection = detectPaywall($);
-    
+
     // Run ALL independent async operations in parallel for better performance
-    const [robotsResult, llmTxtResult, schemaAnalysis, sitemapAnalysis, wafAnalysis] = await Promise.all([
-      analyzeRobotsTxt(url),
-      analyzeLlmTxt(url),
-      analyzeSchema(htmlContent, targetUrl),
-      analyzeSitemap(url, undefined),
-      detectWafBlocking(targetUrl, extraData?.normalStatusCode ?? 200),
-    ]);
-    
+    const [robotsResult, llmTxtResult, schemaAnalysis, sitemapAnalysis, wafAnalysis] =
+      await Promise.all([
+        analyzeRobotsTxt(url),
+        analyzeLlmTxt(url),
+        analyzeSchema(htmlContent, targetUrl),
+        analyzeSitemap(url, undefined),
+        detectWafBlocking(targetUrl, extraData?.normalStatusCode ?? 200),
+      ]);
+
     // Extract robots analysis and content from combined result
     const robotsAnalysis = robotsResult.analysis;
     const robotsContent = robotsResult.content;
-    
+
     // If robots.txt had sitemap directive and initial sitemap analysis failed, retry with robots content
     let finalSitemapAnalysis = sitemapAnalysis;
     if (!sitemapAnalysis.isAccessibleAndValid && robotsContent) {
@@ -143,7 +151,7 @@ export async function analyzeCrawlability(
         finalSitemapAnalysis = await analyzeSitemap(url, robotsContent);
       }
     }
-    
+
     // Create llm.txt analysis result
     const llmTxtAnalysis = createLlmTxtAnalysisResult(llmTxtResult);
 
@@ -153,6 +161,9 @@ export async function analyzeCrawlability(
     // Alt text & internal link scores from structural analysis
     const altTextScore = computeAltTextScore(extraData?.altTextCoverage ?? 0);
     const internalLinkScore = (extraData?.internalLinkCount ?? 0) > 0 ? 2 : 0;
+
+    // JS visibility gap (may be null if not yet computed — will be patched later)
+    const jsVisibilityGapPercent = extraData?.jsVisibilityGapPercent ?? null;
 
     // 3. Assemble report without final score
     const reportWithoutScore = {
@@ -168,6 +179,7 @@ export async function analyzeCrawlability(
       paywallDetection,
       altTextScore,
       internalLinkScore,
+      jsVisibilityGapPercent,
     };
 
     // 4. Calculate raw score + gate system
@@ -194,8 +206,18 @@ export async function analyzeCrawlability(
       recommendation: 'Please try again or contact support if the issue persists.',
     };
 
-    const defaultWaf: WafDetectionResult = { status: 'Pass', message: 'Not tested', blockedUserAgents: [], responseCode: 0 };
-    const defaultAiDirectives: AiDirectives = { noai: false, noimageai: false, noindex: false, raw: [] };
+    const defaultWaf: WafDetectionResult = {
+      status: 'Pass',
+      message: 'Not tested',
+      blockedUserAgents: [],
+      responseCode: 0,
+    };
+    const defaultAiDirectives: AiDirectives = {
+      noai: false,
+      noimageai: false,
+      noindex: false,
+      raw: [],
+    };
     const defaultHtmlSize: HtmlSizeAnalysis = { bytes: 0, domElements: 0, status: 'Pass' };
     const defaultPaywall: PaywallDetection = { detected: false, signals: [], status: 'Pass' };
     const defaultGate: GateResult = { triggered: false, level: null, cap: 100, reason: null };
@@ -230,12 +252,39 @@ export async function analyzeCrawlability(
       paywallDetection: defaultPaywall,
       altTextScore: 0,
       internalLinkScore: 0,
+      jsVisibilityGapPercent: null,
       rawScore: 0,
       gate: defaultGate,
       overallScore: 0,
       summary: 'Analysis could not be completed due to technical errors.',
     };
   }
+}
+
+/**
+ * Recalculate crawlability score with the JS visibility gap factored in.
+ * Called from the worker after jsVisibilityGap is computed (which happens
+ * after the initial crawlability analysis).
+ */
+export function recalculateCrawlabilityWithJsGap(
+  report: CrawlabilityReport,
+  jsVisibilityGapPercent: number | null,
+): CrawlabilityReport {
+  if (jsVisibilityGapPercent === report.jsVisibilityGapPercent) {
+    return report; // no change
+  }
+
+  const updated = { ...report, jsVisibilityGapPercent };
+  const { rawScore, gate, finalScore } = calculateCrawlabilityScore(updated);
+  const summary = generateSummary(finalScore);
+
+  return {
+    ...updated,
+    rawScore,
+    gate,
+    overallScore: finalScore,
+    summary,
+  };
 }
 
 // A. HTTPS Analysis
@@ -250,16 +299,15 @@ function checkHttps(url: URL): AnalysisResult {
     return {
       status: 'Fail',
       message: 'Site is not secure (does not use HTTPS).',
-      recommendation: 'Migrate to HTTPS by installing an SSL certificate on your server. This is a critical trust signal for both users and AI agents.',
+      recommendation:
+        'Migrate to HTTPS by installing an SSL certificate on your server. This is a critical trust signal for both users and AI agents.',
     };
   }
 }
 
-
-
 // Helper function to check if robots.txt blocks all agents universally
 function isUniversallyBlocked(robotsContent: string): boolean {
-  const lines = robotsContent.split('\n').map(line => line.trim());
+  const lines = robotsContent.split('\n').map((line) => line.trim());
   let foundUserAgentWildcard = false;
 
   for (const line of lines) {
@@ -284,9 +332,12 @@ function isUniversallyBlocked(robotsContent: string): boolean {
 }
 
 // Helper function to parse robots.txt for specific generative agents
-function parseRobotsForGenerativeAgents(robotsContent: string, generativeAgents: string[]): string[] {
+function parseRobotsForGenerativeAgents(
+  robotsContent: string,
+  generativeAgents: string[],
+): string[] {
   const blockedAgents: string[] = [];
-  const lines = robotsContent.split('\n').map(line => line.trim());
+  const lines = robotsContent.split('\n').map((line) => line.trim());
 
   // Parse all user-agent blocks
   const userAgentBlocks: { userAgent: string; disallowRules: string[] }[] = [];
@@ -329,14 +380,17 @@ function parseRobotsForGenerativeAgents(robotsContent: string, generativeAgents:
 }
 
 // Helper function to check if a specific agent is blocked
-function isAgentBlocked(agent: string, userAgentBlocks: { userAgent: string; disallowRules: string[] }[]): boolean {
+function isAgentBlocked(
+  agent: string,
+  userAgentBlocks: { userAgent: string; disallowRules: string[] }[],
+): boolean {
   const lowerAgent = agent.toLowerCase();
 
   // Check for specific user-agent block first
   for (const block of userAgentBlocks) {
     if (block.userAgent.toLowerCase() === lowerAgent) {
       // Found specific block for this agent
-      return block.disallowRules.some(rule => rule === '/' || rule === '/*');
+      return block.disallowRules.some((rule) => rule === '/' || rule === '/*');
     }
   }
 
@@ -344,7 +398,7 @@ function isAgentBlocked(agent: string, userAgentBlocks: { userAgent: string; dis
   for (const block of userAgentBlocks) {
     if (block.userAgent === '*') {
       // Found wildcard block - only blocked if root path is disallowed
-      return block.disallowRules.some(rule => rule === '/' || rule === '/*');
+      return block.disallowRules.some((rule) => rule === '/' || rule === '/*');
     }
   }
 
@@ -373,7 +427,8 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
     return {
       status: 'Fail',
       message: 'llm.txt file is present and blocks LLM crawlers.',
-      recommendation: 'Review your llm.txt file. If you want LLMs to access your content for training or answering questions, consider removing blocking directives.',
+      recommendation:
+        'Review your llm.txt file. If you want LLMs to access your content for training or answering questions, consider removing blocking directives.',
       isPresent: true,
       blocksLLMs: true,
       llmTxtUrl: llmTxtResult.llmTxtUrl,
@@ -390,8 +445,6 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
   };
 }
 
-
-
 // Helper function to check llm.txt file (with caching)
 async function analyzeLlmTxt(domainUrl: URL): Promise<{
   isPresent: boolean;
@@ -405,7 +458,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
     // Check cache first
     const cached = hostCache.get(hostname, 'llm.txt');
     let llmTxtContent: string | null = null;
-    
+
     if (cached) {
       console.log(`Using cached llm.txt for ${hostname}`);
       if (cached.status === 'not_found' || cached.status === 'error') {
@@ -419,10 +472,12 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       const cachedContent = cached.content?.toLowerCase() || null;
       if (cachedContent) {
         const trimmedCached = cachedContent.trim();
-        if (trimmedCached.startsWith('<!doctype') || 
-            trimmedCached.startsWith('<html') || 
-            trimmedCached.startsWith('<head') ||
-            trimmedCached.includes('</html>')) {
+        if (
+          trimmedCached.startsWith('<!doctype') ||
+          trimmedCached.startsWith('<html') ||
+          trimmedCached.startsWith('<head') ||
+          trimmedCached.includes('</html>')
+        ) {
           console.log(`Cached llm.txt for ${hostname} contains HTML, invalidating cache`);
           hostCache.set(hostname, 'llm.txt', null, 'not_found');
           return {
@@ -459,14 +514,16 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       }
 
       const rawContent = await response.text();
-      
+
       // Additional check: if the content looks like HTML, treat as not found
       // This catches cases where content-type header is wrong or missing
       const trimmedContent = rawContent.trim().toLowerCase();
-      if (trimmedContent.startsWith('<!doctype') || 
-          trimmedContent.startsWith('<html') || 
-          trimmedContent.startsWith('<head') ||
-          trimmedContent.includes('</html>')) {
+      if (
+        trimmedContent.startsWith('<!doctype') ||
+        trimmedContent.startsWith('<html') ||
+        trimmedContent.startsWith('<head') ||
+        trimmedContent.includes('</html>')
+      ) {
         console.log(`llm.txt for ${hostname} contains HTML content, treating as not found`);
         hostCache.set(hostname, 'llm.txt', null, 'not_found');
         return {
@@ -490,26 +547,25 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
 
     const disallowBlocksAll = llmTxtContent
       .split('\n')
-      .map(line => line.trim())
-      .filter(line => /^disallow\s*:/i.test(line))
-      .some(line => {
+      .map((line) => line.trim())
+      .filter((line) => /^disallow\s*:/i.test(line))
+      .some((line) => {
         const value = line.replace(/^disallow\s*:/i, '').trim();
         return value === '/';
       });
 
     const blockingPatterns = [
-      /^block\s*:/mi,
-      /^no[- ]?crawl\s*:/mi,
-      /^no[- ]?index\s*:/mi,
-      /^forbidden\s*:/mi,
-      /^opt[- ]?out\s*:/mi,
-      /^access[- ]?denied\s*:/mi,
-      /^user-agent\s*:.*\bdisallow\b/mi,
+      /^block\s*:/im,
+      /^no[- ]?crawl\s*:/im,
+      /^no[- ]?index\s*:/im,
+      /^forbidden\s*:/im,
+      /^opt[- ]?out\s*:/im,
+      /^access[- ]?denied\s*:/im,
+      /^user-agent\s*:.*\bdisallow\b/im,
     ];
 
-    const blocksLLMs = disallowBlocksAll || blockingPatterns.some(pattern =>
-      pattern.test(llmTxtContent!)
-    );
+    const blocksLLMs =
+      disallowBlocksAll || blockingPatterns.some((pattern) => pattern.test(llmTxtContent!));
 
     return {
       isPresent: true,
@@ -529,13 +585,25 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
 
 // B. Robots.txt / LLM.txt Analysis
 // Returns both the analysis result AND the raw content to avoid duplicate fetches
-async function analyzeRobotsTxt(domainUrl: URL): Promise<{ analysis: CrawlabilityReport['robotsAnalysis']; content: string | null }> {
-  const generativeAgents = ['Google-Extended', 'PerplexityBot', 'anthropic-ai', 'ChatGPT-User', 'Claude-Web', 'OAI-Device'];
+async function analyzeRobotsTxt(
+  domainUrl: URL,
+): Promise<{ analysis: CrawlabilityReport['robotsAnalysis']; content: string | null }> {
+  const generativeAgents = [
+    'Google-Extended',
+    'PerplexityBot',
+    'anthropic-ai',
+    'ChatGPT-User',
+    'Claude-Web',
+    'OAI-Device',
+  ];
   const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
   const hostname = domainUrl.hostname;
 
   try {
-    const { content: robotsContent, status } = await fetchRobotsTxt(hostname, `${domainUrl.protocol}//${domainUrl.host}`);
+    const { content: robotsContent, status } = await fetchRobotsTxt(
+      hostname,
+      `${domainUrl.protocol}//${domainUrl.host}`,
+    );
 
     if (status !== 'success' || !robotsContent) {
       return {
@@ -560,7 +628,8 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<{ analysis: Crawlabilit
         analysis: {
           status: 'Fail',
           message: 'All crawlers, including AI agents, are blocked by robots.txt.',
-          recommendation: 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
+          recommendation:
+            'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
           isAccessible: true,
           blockedGenerativeAgents: generativeAgents,
           robotsUrl,
@@ -611,7 +680,10 @@ async function analyzeRobotsTxt(domainUrl: URL): Promise<{ analysis: Crawlabilit
 }
 
 // C. Sitemap Availability Analysis (with caching by full URL)
-async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<CrawlabilityReport['sitemapAnalysis']> {
+async function analyzeSitemap(
+  domainUrl: URL,
+  robotsContent?: string,
+): Promise<CrawlabilityReport['sitemapAnalysis']> {
   let sitemapUrl: string | null = null;
 
   // First, check the robotsContent for a Sitemap: directive
@@ -635,7 +707,8 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
     return {
       status: 'Fail',
       message: 'No sitemap.xml found or declared.',
-      recommendation: 'Create and submit a sitemap.xml file. It provides a roadmap of your site, helping AI agents discover all your important content efficiently.',
+      recommendation:
+        'Create and submit a sitemap.xml file. It provides a roadmap of your site, helping AI agents discover all your important content efficiently.',
       sitemapUrl: null,
       isAccessibleAndValid: false,
     };
@@ -650,7 +723,8 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
       return {
         status: 'Fail',
         message: 'Sitemap found but could not be accessed (404 or other error).',
-        recommendation: 'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
+        recommendation:
+          'Ensure your sitemap.xml file exists at the declared location and is accessible to crawlers.',
         sitemapUrl,
         isAccessibleAndValid: false,
       };
@@ -691,7 +765,8 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
       return {
         status: 'Fail',
         message: 'Sitemap found but it is malformed or not valid XML.',
-        recommendation: 'Validate your sitemap.xml file using an online tool. Common issues include unencoded characters or broken tags. Fixing this ensures crawlers can read it.',
+        recommendation:
+          'Validate your sitemap.xml file using an online tool. Common issues include unencoded characters or broken tags. Fixing this ensures crawlers can read it.',
         sitemapUrl,
         isAccessibleAndValid: false,
       };
@@ -709,109 +784,109 @@ async function analyzeSitemap(domainUrl: URL, robotsContent?: string): Promise<C
 }
 
 // Helper function to generate specific, actionable schema recommendations
-function generateSchemaRecommendation(
-  schemaAnalysis: any,
-  url: string
-): string {
+function generateSchemaRecommendation(schemaAnalysis: any, url: string): string {
   const recommendations: string[] = [];
 
   // No schema detected - provide specific implementation examples
   if (schemaAnalysis.total_schemas_count === 0) {
     // Determine page type from URL patterns
     const isHomePage = url === '/' || url === '' || url.endsWith('/index.html');
-    const isBlogPost = url.includes('/blog/') || url.includes('/article/') || url.includes('/post/');
+    const isBlogPost =
+      url.includes('/blog/') || url.includes('/article/') || url.includes('/post/');
     const isProduct = url.includes('/product/') || url.includes('/shop/') || url.includes('/item/');
     const isFAQ = url.includes('/faq') || url.includes('/help') || url.includes('/support');
 
     if (isHomePage) {
       recommendations.push(
         '🏠 **Homepage Schema Implementation:**\n' +
-        'Add this JSON-LD script before </head>:\n' +
-        '```json\n' +
-        '<script type="application/ld+json">\n' +
-        '{\n' +
-        '  "@context": "https://schema.org",\n' +
-        '  "@type": "WebSite",\n' +
-        '  "name": "Your Site Name",\n' +
-        '  "url": "https://yoursite.com",\n' +
-        '  "description": "Brief site description",\n' +
-        '  "potentialAction": {\n' +
-        '    "@type": "SearchAction",\n' +
-        '    "target": "https://yoursite.com/search?q={search_term_string}",\n' +
-        '    "query-input": "required name=search_term_string"\n' +
-        '  }\n' +
-        '}\n' +
-        '</script>\n' +
-        '```'
+          'Add this JSON-LD script before </head>:\n' +
+          '```json\n' +
+          '<script type="application/ld+json">\n' +
+          '{\n' +
+          '  "@context": "https://schema.org",\n' +
+          '  "@type": "WebSite",\n' +
+          '  "name": "Your Site Name",\n' +
+          '  "url": "https://yoursite.com",\n' +
+          '  "description": "Brief site description",\n' +
+          '  "potentialAction": {\n' +
+          '    "@type": "SearchAction",\n' +
+          '    "target": "https://yoursite.com/search?q={search_term_string}",\n' +
+          '    "query-input": "required name=search_term_string"\n' +
+          '  }\n' +
+          '}\n' +
+          '</script>\n' +
+          '```',
       );
     } else if (isBlogPost) {
       recommendations.push(
         '📝 **Article Schema Implementation:**\n' +
-        'Add this JSON-LD for blog posts:\n' +
-        '```json\n' +
-        '<script type="application/ld+json">\n' +
-        '{\n' +
-        '  "@context": "https://schema.org",\n' +
-        '  "@type": "Article",\n' +
-        '  "headline": "Your Article Title",\n' +
-        '  "author": {\n' +
-        '    "@type": "Person",\n' +
-        '    "name": "Author Name"\n' +
-        '  },\n' +
-        '  "datePublished": "2024-01-01",\n' +
-        '  "dateModified": "2024-01-02",\n' +
-        '  "description": "Article summary",\n' +
-        '  "image": "https://yoursite.com/image.jpg"\n' +
-        '}\n' +
-        '</script>\n' +
-        '```'
+          'Add this JSON-LD for blog posts:\n' +
+          '```json\n' +
+          '<script type="application/ld+json">\n' +
+          '{\n' +
+          '  "@context": "https://schema.org",\n' +
+          '  "@type": "Article",\n' +
+          '  "headline": "Your Article Title",\n' +
+          '  "author": {\n' +
+          '    "@type": "Person",\n' +
+          '    "name": "Author Name"\n' +
+          '  },\n' +
+          '  "datePublished": "2024-01-01",\n' +
+          '  "dateModified": "2024-01-02",\n' +
+          '  "description": "Article summary",\n' +
+          '  "image": "https://yoursite.com/image.jpg"\n' +
+          '}\n' +
+          '</script>\n' +
+          '```',
       );
     } else if (isProduct) {
       recommendations.push(
         '🛍️ **Product Schema Implementation:**\n' +
-        'Add this JSON-LD for product pages:\n' +
-        '```json\n' +
-        '<script type="application/ld+json">\n' +
-        '{\n' +
-        '  "@context": "https://schema.org",\n' +
-        '  "@type": "Product",\n' +
-        '  "name": "Product Name",\n' +
-        '  "description": "Product description",\n' +
-        '  "image": "https://yoursite.com/product-image.jpg",\n' +
-        '  "offers": {\n' +
-        '    "@type": "Offer",\n' +
-        '    "price": "99.99",\n' +
-        '    "priceCurrency": "USD",\n' +
-        '    "availability": "https://schema.org/InStock"\n' +
-        '  }\n' +
-        '}\n' +
-        '</script>\n' +
-        '```'
+          'Add this JSON-LD for product pages:\n' +
+          '```json\n' +
+          '<script type="application/ld+json">\n' +
+          '{\n' +
+          '  "@context": "https://schema.org",\n' +
+          '  "@type": "Product",\n' +
+          '  "name": "Product Name",\n' +
+          '  "description": "Product description",\n' +
+          '  "image": "https://yoursite.com/product-image.jpg",\n' +
+          '  "offers": {\n' +
+          '    "@type": "Offer",\n' +
+          '    "price": "99.99",\n' +
+          '    "priceCurrency": "USD",\n' +
+          '    "availability": "https://schema.org/InStock"\n' +
+          '  }\n' +
+          '}\n' +
+          '</script>\n' +
+          '```',
       );
     } else {
       recommendations.push(
         '📄 **General Page Schema Implementation:**\n' +
-        'Add this basic WebPage schema:\n' +
-        '```json\n' +
-        '<script type="application/ld+json">\n' +
-        '{\n' +
-        '  "@context": "https://schema.org",\n' +
-        '  "@type": "WebPage",\n' +
-        '  "name": "Page Title",\n' +
-        '  "description": "Page description",\n' +
-        '  "url": "' + url + '"\n' +
-        '}\n' +
-        '</script>\n' +
-        '```'
+          'Add this basic WebPage schema:\n' +
+          '```json\n' +
+          '<script type="application/ld+json">\n' +
+          '{\n' +
+          '  "@context": "https://schema.org",\n' +
+          '  "@type": "WebPage",\n' +
+          '  "name": "Page Title",\n' +
+          '  "description": "Page description",\n' +
+          '  "url": "' +
+          url +
+          '"\n' +
+          '}\n' +
+          '</script>\n' +
+          '```',
       );
     }
 
     recommendations.push(
       '\n**Quick Implementation Steps:**\n' +
-      '1. Copy the relevant schema above\n' +
-      '2. Replace placeholder values with your actual content\n' +
-      '3. Add the script tag in your HTML <head> section\n' +
-      '4. Validate using: https://validator.schema.org/'
+        '1. Copy the relevant schema above\n' +
+        '2. Replace placeholder values with your actual content\n' +
+        '3. Add the script tag in your HTML <head> section\n' +
+        '4. Validate using: https://validator.schema.org/',
     );
 
     return recommendations.join('\n');
@@ -851,7 +926,9 @@ function generateSchemaRecommendation(
         } else if (error.includes('datePublished')) {
           recommendations.push('   → Fix: Use ISO 8601 format: "2024-01-01T10:00:00Z"');
         } else if (error.includes('image')) {
-          recommendations.push('   → Fix: Add absolute URL for image: "https://yoursite.com/image.jpg"');
+          recommendations.push(
+            '   → Fix: Add absolute URL for image: "https://yoursite.com/image.jpg"',
+          );
         } else if (error.includes('@context')) {
           recommendations.push('   → Fix: Add "@context": "https://schema.org" at the beginning');
         }
@@ -861,7 +938,7 @@ function generateSchemaRecommendation(
     // Add specific missing properties for detected schemas
     if (schemaAnalysis.detailed_schemas.length > 0) {
       const schemasWithMissing = schemaAnalysis.detailed_schemas.filter(
-        (s: any) => s.requiredPropertiesMissing && s.requiredPropertiesMissing.length > 0
+        (s: any) => s.requiredPropertiesMissing && s.requiredPropertiesMissing.length > 0,
       );
 
       if (schemasWithMissing.length > 0) {
@@ -875,9 +952,11 @@ function generateSchemaRecommendation(
       }
     }
 
-    recommendations.push('\n**Validation Tools:**\n' +
-      '• Google Rich Results Test: https://search.google.com/test/rich-results\n' +
-      '• Schema.org Validator: https://validator.schema.org/');
+    recommendations.push(
+      '\n**Validation Tools:**\n' +
+        '• Google Rich Results Test: https://search.google.com/test/rich-results\n' +
+        '• Schema.org Validator: https://validator.schema.org/',
+    );
 
     return recommendations.join('\n');
   }
@@ -897,7 +976,9 @@ function generateSchemaRecommendation(
     // Provide schema-specific enhancements
     schemaAnalysis.detailed_schemas.forEach((schema: any) => {
       if (schema.validationScore < 80) {
-        recommendations.push(`\n**Enhance your ${schema.type} schema (Current score: ${schema.validationScore}/100):**`);
+        recommendations.push(
+          `\n**Enhance your ${schema.type} schema (Current score: ${schema.validationScore}/100):**`,
+        );
 
         // Suggest additional properties based on schema type
         const enhancements = getSchemaEnhancements(schema.type, schema.properties);
@@ -910,24 +991,28 @@ function generateSchemaRecommendation(
       }
     });
 
-    recommendations.push('\n**Best Practices:**\n' +
-      '• Include high-resolution images (1200x630px minimum)\n' +
-      '• Add breadcrumb navigation schema\n' +
-      '• Link related entities with @id references\n' +
-      '• Use Schema.org\'s latest vocabulary updates\n' +
-      '• Monitor performance in Google Search Console');
+    recommendations.push(
+      '\n**Best Practices:**\n' +
+        '• Include high-resolution images (1200x630px minimum)\n' +
+        '• Add breadcrumb navigation schema\n' +
+        '• Link related entities with @id references\n' +
+        "• Use Schema.org's latest vocabulary updates\n" +
+        '• Monitor performance in Google Search Console',
+    );
 
     return recommendations.join('\n');
   }
 
   // Schema is good - provide optimization tips
-  return '✅ **Your schema is well-implemented!**\n\n' +
+  return (
+    '✅ **Your schema is well-implemented!**\n\n' +
     '**Next-level optimizations:**\n' +
     '• Consider adding Review or AggregateRating schemas if applicable\n' +
     '• Implement FAQ schema for common questions\n' +
     '• Add Organization schema with social profiles\n' +
-    '• Use Schema.org\'s latest vocabulary updates\n' +
-    '• Monitor performance in Google Search Console';
+    "• Use Schema.org's latest vocabulary updates\n" +
+    '• Monitor performance in Google Search Console'
+  );
 }
 
 // Helper function to get property examples
@@ -939,7 +1024,7 @@ function getPropertyExample(schemaType: string, property: string): string {
       datePublished: '2024-01-01T10:00:00Z',
       dateModified: '2024-01-02T15:30:00Z',
       image: 'https://yoursite.com/article-image.jpg',
-      publisher: '{"@type": "Organization", "name": "Your Site Name"}'
+      publisher: '{"@type": "Organization", "name": "Your Site Name"}',
     },
     Product: {
       name: 'Product Name',
@@ -947,13 +1032,13 @@ function getPropertyExample(schemaType: string, property: string): string {
       image: 'https://yoursite.com/product-image.jpg',
       price: '99.99',
       priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock'
+      availability: 'https://schema.org/InStock',
     },
     WebPage: {
       name: 'Page Title',
       description: 'Page description for search engines',
-      url: 'https://yoursite.com/page-url'
-    }
+      url: 'https://yoursite.com/page-url',
+    },
   };
 
   return examples[schemaType]?.[property] || 'Your value here';
@@ -967,7 +1052,7 @@ function getSchemaEnhancements(schemaType: string, currentProperties: string[]):
       'articleBody: Full text content',
       'keywords: Relevant keywords as comma-separated list',
       'articleSection: Category or section name',
-      'thumbnailUrl: Smaller image for previews'
+      'thumbnailUrl: Smaller image for previews',
     ],
     Product: [
       'brand: {"@type": "Brand", "name": "Brand Name"}',
@@ -975,33 +1060,36 @@ function getSchemaEnhancements(schemaType: string, currentProperties: string[]):
       'aggregateRating: Customer ratings if available',
       'review: Individual customer reviews',
       'category: Product category',
-      'manufacturer: Manufacturer details'
+      'manufacturer: Manufacturer details',
     ],
     WebPage: [
       'breadcrumb: Navigation path to this page',
       'mainEntity: Primary content of the page',
       'speakable: Key sections for voice assistants',
       'primaryImageOfPage: Main image URL',
-      'lastReviewed: Date of last content review'
+      'lastReviewed: Date of last content review',
     ],
     Organization: [
       'logo: Company logo URL',
       'sameAs: Social media profile URLs',
       'contactPoint: Customer service details',
       'address: Physical address',
-      'founder: Founder information'
-    ]
+      'founder: Founder information',
+    ],
   };
 
   const suggested = recommendations[schemaType] || [];
-  return suggested.filter(rec => {
+  return suggested.filter((rec) => {
     const propName = rec.split(':')[0];
     return !currentProperties.includes(propName);
   });
 }
 
 // D. Schema Markup Analysis
-async function analyzeSchema(htmlContent: string, url: string = ''): Promise<CrawlabilityReport['schemaAnalysis']> {
+async function analyzeSchema(
+  htmlContent: string,
+  url: string = '',
+): Promise<CrawlabilityReport['schemaAnalysis']> {
   if (!htmlContent) {
     return {
       status: 'Fail',
@@ -1016,10 +1104,10 @@ async function analyzeSchema(htmlContent: string, url: string = ''): Promise<Cra
     const { analyzeSchemaMarkup } = await import('./schemaService');
     const schemaAnalysis = await analyzeSchemaMarkup(url, htmlContent);
 
-    const detectedSchemas = schemaAnalysis.detailed_schemas.map(schema => ({
+    const detectedSchemas = schemaAnalysis.detailed_schemas.map((schema) => ({
       type: schema.type,
       isValid: schema.valid,
-      format: schema.format || 'json-ld' // Default to json-ld if format is not specified by the service
+      format: schema.format || 'json-ld', // Default to json-ld if format is not specified by the service
     }));
 
     const hasErrors = schemaAnalysis.schema_errors.length > 0;
@@ -1061,7 +1149,6 @@ async function analyzeSchema(htmlContent: string, url: string = ''): Promise<Cra
       recommendation,
       detectedSchemas,
     };
-
   } catch (error) {
     console.error('Enhanced schema analysis failed, falling back to basic analysis:', error);
     // Fallback to original basic analysis
@@ -1084,18 +1171,18 @@ function analyzeSchemaBasic(htmlContent: string): CrawlabilityReport['schemaAnal
       const schemaData = JSON.parse(scriptContent);
       const schemaTypes = extractSchemaTypes(schemaData);
 
-      schemaTypes.forEach(type => {
+      schemaTypes.forEach((type) => {
         detectedSchemas.push({
           type: type,
           isValid: true,
-          format: 'json-ld'
+          format: 'json-ld',
         });
       });
     } catch (error) {
       detectedSchemas.push({
         type: 'Invalid JSON-LD',
         isValid: false,
-        format: 'json-ld'
+        format: 'json-ld',
       });
       hasInvalidSchema = true;
     }
@@ -1107,11 +1194,11 @@ function analyzeSchemaBasic(htmlContent: string): CrawlabilityReport['schemaAnal
     const itemtype = $(element).attr('itemtype');
     if (itemtype) {
       const schemaType = extractSchemaTypeFromUrl(itemtype);
-      if (schemaType && !detectedSchemas.some(s => s.type === schemaType)) {
+      if (schemaType && !detectedSchemas.some((s) => s.type === schemaType)) {
         detectedSchemas.push({
           type: schemaType,
           isValid: true,
-          format: 'microdata'
+          format: 'microdata',
         });
       }
     }
@@ -1123,12 +1210,14 @@ function analyzeSchemaBasic(htmlContent: string): CrawlabilityReport['schemaAnal
     const typeofValue = $(element).attr('typeof');
     if (typeofValue) {
       // Handle both full URLs and short forms
-      const schemaType = typeofValue.includes('://') ? extractSchemaTypeFromUrl(typeofValue) : typeofValue;
-      if (schemaType && !detectedSchemas.some(s => s.type === schemaType)) {
+      const schemaType = typeofValue.includes('://')
+        ? extractSchemaTypeFromUrl(typeofValue)
+        : typeofValue;
+      if (schemaType && !detectedSchemas.some((s) => s.type === schemaType)) {
         detectedSchemas.push({
           type: schemaType,
           isValid: true,
-          format: 'rdfa'
+          format: 'rdfa',
         });
       }
     }
@@ -1139,7 +1228,8 @@ function analyzeSchemaBasic(htmlContent: string): CrawlabilityReport['schemaAnal
     return {
       status: 'Fail',
       message: 'No structured data (Schema.org markup) was detected.',
-      recommendation: 'Implement Schema markup to describe your content to AI. For a general page, start with "WebPage" schema. For specific content, use "Article", "FAQPage", or "Product" schema.',
+      recommendation:
+        'Implement Schema markup to describe your content to AI. For a general page, start with "WebPage" schema. For specific content, use "Article", "FAQPage", or "Product" schema.',
       detectedSchemas: [],
     };
   }
@@ -1149,13 +1239,14 @@ function analyzeSchemaBasic(htmlContent: string): CrawlabilityReport['schemaAnal
     return {
       status: 'Warn',
       message: 'Structured data is present but contains errors.',
-      recommendation: 'One or more of your schema blocks is not valid JSON. Use Google\'s Rich Results Test to debug the specific syntax errors.',
+      recommendation:
+        "One or more of your schema blocks is not valid JSON. Use Google's Rich Results Test to debug the specific syntax errors.",
       detectedSchemas,
     };
   }
 
   // Success case
-  const schemaTypesList = detectedSchemas.map(s => s.type).join(', ');
+  const schemaTypesList = detectedSchemas.map((s) => s.type).join(', ');
   return {
     status: 'Pass',
     message: `Valid structured data detected: ${schemaTypesList}`,
@@ -1182,7 +1273,7 @@ function extractSchemaTypes(schemaData: any): string[] {
 
   // Handle array of objects
   if (Array.isArray(schemaData)) {
-    schemaData.forEach(item => {
+    schemaData.forEach((item) => {
       types.push(...extractSchemaTypes(item));
     });
   }
@@ -1195,7 +1286,7 @@ function extractSchemaTypes(schemaData: any): string[] {
   }
 
   // Recursively check nested objects for additional schema types
-  Object.values(schemaData).forEach(value => {
+  Object.values(schemaData).forEach((value) => {
     if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       types.push(...extractSchemaTypes(value));
     }
@@ -1276,10 +1367,14 @@ function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
 
   // CSS classes/IDs containing paywall-related terms
   const paywallSelectors = [
-    '[class*="paywall"]', '[id*="paywall"]',
-    '[class*="subscribe-wall"]', '[id*="subscribe-wall"]',
-    '[class*="login-required"]', '[id*="login-required"]',
-    '[class*="subscriber-only"]', '[id*="subscriber-only"]',
+    '[class*="paywall"]',
+    '[id*="paywall"]',
+    '[class*="subscribe-wall"]',
+    '[id*="subscribe-wall"]',
+    '[class*="login-required"]',
+    '[id*="login-required"]',
+    '[class*="subscriber-only"]',
+    '[id*="subscriber-only"]',
   ];
   for (const sel of paywallSelectors) {
     if ($(sel).length > 0) {
@@ -1299,17 +1394,23 @@ function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
       if (Array.isArray(data)) data.forEach(checkObj);
       else checkObj(data);
       if (data?.['@graph']) (data['@graph'] as any[]).forEach(checkObj);
-    } catch { /* invalid JSON-LD */ }
+    } catch {
+      /* invalid JSON-LD */
+    }
   });
-
 
   // Content truncation patterns
   const bodyText = $('body').text().toLowerCase();
   const truncationPatterns = [
-    'subscribe to continue', 'sign in to read', 'members only',
-    'subscribe to read', 'log in to continue reading',
-    'this content is for subscribers', 'premium subscribers only',
-    'unlock this article', 'become a member to read',
+    'subscribe to continue',
+    'sign in to read',
+    'members only',
+    'subscribe to read',
+    'log in to continue reading',
+    'this content is for subscribers',
+    'premium subscribers only',
+    'unlock this article',
+    'become a member to read',
   ];
   for (const pattern of truncationPatterns) {
     if (bodyText.includes(pattern)) {
@@ -1337,7 +1438,11 @@ function computeAltTextScore(coveragePercent: number): number {
 
 type ScoreableReport = Omit<CrawlabilityReport, 'overallScore' | 'summary' | 'rawScore' | 'gate'>;
 
-function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number; gate: GateResult; finalScore: number } {
+function calculateCrawlabilityScore(report: ScoreableReport): {
+  rawScore: number;
+  gate: GateResult;
+  finalScore: number;
+} {
   let score = 0;
 
   // HTTPS - 18 pts
@@ -1366,7 +1471,11 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
   // AI Meta Directives - 8 pts
   if (!report.aiDirectives.noai && !report.aiDirectives.noimageai && !report.aiDirectives.noindex) {
     score += 8;
-  } else if (report.aiDirectives.noimageai && !report.aiDirectives.noai && !report.aiDirectives.noindex) {
+  } else if (
+    report.aiDirectives.noimageai &&
+    !report.aiDirectives.noai &&
+    !report.aiDirectives.noindex
+  ) {
     score += 4; // noimageai only → partial
   }
   // noai or noindex → 0
@@ -1377,9 +1486,9 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
   if (kb < 150) {
     htmlSizeScore = 100;
   } else if (kb <= 600) {
-    htmlSizeScore = 100 - ((kb - 150) * (40 / 450));
+    htmlSizeScore = 100 - (kb - 150) * (40 / 450);
   } else {
-    htmlSizeScore = 60 - ((kb - 600) * 0.15);
+    htmlSizeScore = 60 - (kb - 600) * 0.15;
   }
   htmlSizeScore = Math.max(0, htmlSizeScore);
   // Map 0-100 → 0-7 pts
@@ -1397,6 +1506,17 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
 
   // Internal Link Presence - 2 pts
   score += report.internalLinkScore;
+
+  // JS Visibility Gap — penalise when most content requires JS to render
+  // This is the most impactful crawlability signal: if AI crawlers can't see
+  // the content, nothing else matters much.
+  // Weight: up to -15 pts deduction (scaled linearly from 30-100% gap)
+  const jsGap = report.jsVisibilityGapPercent;
+  if (jsGap != null && jsGap >= 30) {
+    // 30% gap → 0 pt deduction, 100% gap → 15 pt deduction
+    const deduction = Math.min(15, ((jsGap - 30) / 70) * 15);
+    score -= deduction;
+  }
 
   // NOTE: Schema Markup is NOT scored here (moving to Content pillar in Phase 2)
 
@@ -1423,12 +1543,23 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
     }
   }
 
+  // Fatal (cap at 15): JS visibility gap ≥ 90% — virtually no content visible
+  if (jsGap != null && jsGap >= 90) {
+    if (lowestCap > 15) {
+      lowestCap = 15;
+      gateLevel = 'fatal';
+      gateReason = `${Math.round(jsGap)}% of content invisible to AI crawlers (JavaScript rendering required)`;
+    }
+  }
+
   // Severe (cap at 30): AI meta noai/noindex, paywall detected, HTTPS missing
   if (report.aiDirectives.noai || report.aiDirectives.noindex) {
     if (lowestCap > 30) {
       lowestCap = 30;
       gateLevel = 'severe';
-      gateReason = report.aiDirectives.noai ? 'AI meta directive: noai' : 'AI meta directive: noindex';
+      gateReason = report.aiDirectives.noai
+        ? 'AI meta directive: noai'
+        : 'AI meta directive: noindex';
     }
   }
   if (report.paywallDetection.detected) {
@@ -1446,12 +1577,33 @@ function calculateCrawlabilityScore(report: ScoreableReport): { rawScore: number
     }
   }
 
+  // Severe (cap at 35): JS visibility gap 50-89%
+  if (jsGap != null && jsGap >= 50 && jsGap < 90) {
+    if (lowestCap > 35) {
+      lowestCap = 35;
+      gateLevel = 'severe';
+      gateReason = `${Math.round(jsGap)}% of content invisible to AI crawlers (JavaScript rendering required)`;
+    }
+  }
+
   // Major (cap at 50): robots.txt blocks SOME AI agents
-  if (report.robotsAnalysis.status === 'Warn' && report.robotsAnalysis.blockedGenerativeAgents.length > 0) {
+  if (
+    report.robotsAnalysis.status === 'Warn' &&
+    report.robotsAnalysis.blockedGenerativeAgents.length > 0
+  ) {
     if (lowestCap > 50) {
       lowestCap = 50;
       gateLevel = 'major';
       gateReason = `robots.txt blocks some AI agents: ${report.robotsAnalysis.blockedGenerativeAgents.join(', ')}`;
+    }
+  }
+
+  // Major (cap at 55): JS visibility gap 30-49%
+  if (jsGap != null && jsGap >= 30 && jsGap < 50) {
+    if (lowestCap > 55) {
+      lowestCap = 55;
+      gateLevel = 'major';
+      gateReason = `${Math.round(jsGap)}% of content invisible to AI crawlers (JavaScript rendering required)`;
     }
   }
 

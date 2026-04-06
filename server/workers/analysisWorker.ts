@@ -11,10 +11,12 @@ import path from 'path';
 import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from '@shared/scoring';
 import { workerLogger } from '../utils/logger';
 import { renderWithBrowser } from '../services/browserRenderer';
-import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
+import {
+  analyzeCrawlability,
+  recalculateCrawlabilityWithJsGap,
+} from '../services/crawlabilityAnalysis';
 import { hostCache } from '../utils/hostCache';
 import { emitScreenshotReady } from '../events/reportEvents';
-
 
 // ── Extracted modules ─────────────────────────────────────────────────────
 import {
@@ -440,6 +442,8 @@ async function processAnalysisJob(jobId: string) {
                 ?.multimedia_analysis?.alt_text_coverage,
               internalLinkCount: (clonedReport.deterministicData as any)?.structural_analysis
                 ?.link_analysis?.internal_links,
+              jsVisibilityGapPercent:
+                (clonedReport.deterministicData as any)?.jsVisibilityGap?.missingPercent ?? null,
             });
             workerLogger.info(
               `[cache] Fresh crawlability score: ${freshCrawlability.overallScore} (was ${(clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 'unknown'})`,
@@ -671,8 +675,12 @@ async function processAnalysisJob(jobId: string) {
     const extractedText = extractedContent.text;
     let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
-    const contentPublishedDate = extractedContent.publishedDate ? new Date(extractedContent.publishedDate) : null;
-    const contentLastUpdatedDate = extractedContent.lastUpdatedDate ? new Date(extractedContent.lastUpdatedDate) : null;
+    const contentPublishedDate = extractedContent.publishedDate
+      ? new Date(extractedContent.publishedDate)
+      : null;
+    const contentLastUpdatedDate = extractedContent.lastUpdatedDate
+      ? new Date(extractedContent.lastUpdatedDate)
+      : null;
 
     const safeExtractedText = extractedText || '';
     const wordCount = safeExtractedText
@@ -923,7 +931,7 @@ async function processAnalysisJob(jobId: string) {
         const pageTitle = titleMatch ? titleMatch[1].trim() : '';
         const h1Match = staticHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
         const h1Text = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : '';
-        if (!pageTitle && !h1Text || !extractedText || extractedText.length < 100) {
+        if ((!pageTitle && !h1Text) || !extractedText || extractedText.length < 100) {
           return { vector_consensus: null };
         }
         const { calculateVectorConsensus } = await import('../services/embeddingService');
@@ -953,7 +961,8 @@ async function processAnalysisJob(jobId: string) {
     // JS rendering detection + visibility gap
     const isJavascriptRendered = hasSPAMarkers;
     // Extract page type from deterministic analysis
-    const likelyPageType: string | null = (deterministicData as any)?.enhanced_schema_analysis?.likelyPageType ?? null;
+    const likelyPageType: string | null =
+      (deterministicData as any)?.enhanced_schema_analysis?.likelyPageType ?? null;
 
     const jsVisibilityGap = calculateJsVisibilityGap({
       isJavascriptRendered,
@@ -979,10 +988,13 @@ async function processAnalysisJob(jobId: string) {
       uniquenessSignals,
       frontLoadedDensity,
       anaphoraResolution,
-    } = computeContentSignals(safeExtractedText, pageHtml, report.url, readabilityMarkdown || undefined);
+    } = computeContentSignals(
+      safeExtractedText,
+      pageHtml,
+      report.url,
+      readabilityMarkdown || undefined,
+    );
     stages['Content Signals'] = Date.now() - contentSignalsStart;
-
-
 
     // Build content summary insights
     const contentSummary = buildContentSummary({
@@ -996,6 +1008,19 @@ async function processAnalysisJob(jobId: string) {
       rawStaticWordCount,
       pageType: likelyPageType || 'Unknown',
     });
+
+    // Recalculate crawlability score now that JS visibility gap is known
+    const jsGapPercent = jsVisibilityGap?.missingPercent ?? null;
+    if (jsGapPercent != null && (deterministicData as any).crawlability_analysis) {
+      const updatedCrawl = recalculateCrawlabilityWithJsGap(
+        (deterministicData as any).crawlability_analysis,
+        jsGapPercent,
+      );
+      (deterministicData as any).crawlability_analysis = updatedCrawl;
+      workerLogger.info(
+        `Crawlability score adjusted for JS gap (${jsGapPercent}%): ${updatedCrawl.overallScore}`,
+      );
+    }
 
     const deterministicDataWithTiming = {
       ...deterministicData,
@@ -1104,7 +1129,6 @@ async function processAnalysisJob(jobId: string) {
       },
       aiPromptResults,
       contentHash,
-
     });
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
