@@ -99,4 +99,18 @@ export class GenReadyClient {
   async getStatus(reportId: string): Promise<any> {
     return this.request("GET", `/reports/${reportId}/status`);
   }
+
+  async listReports(params: { page?: number; limit?: number; status?: string; url?: string } = {}): Promise<any> {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set("page", String(params.page));
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.status) qs.set("status", params.status);
+    if (params.url) qs.set("url", params.url);
+    const query = qs.toString();
+    return this.request("GET", `/reports${query ? `?${query}` : ""}`);
+  }
+
+  async getUsage(): Promise<any> {
+    return this.request("GET", "/usage");
+  }
 }

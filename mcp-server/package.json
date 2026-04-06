@@ -1,6 +1,6 @@
 {
   "name": "@genready/mcp-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MCP server for GenReady AI Readiness Analyzer — analyze any website's AI readiness from Claude Desktop, Cursor, Windsurf, or any MCP client.",
   "main": "dist/index.js",
   "type": "module",
