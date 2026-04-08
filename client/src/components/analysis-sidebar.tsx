@@ -220,14 +220,6 @@ export function AnalysisSidebar({
       initialPageParam: 0,
     });
 
-  // Fetch the current report separately so it always appears in the sidebar,
-  // even if the session-based my-reports query doesn't own it (e.g. shared link,
-  // or the report was created while authenticated and the user later signed out).
-  const { data: currentReport } = useQuery<AnalysisReport>({
-    queryKey: ['/api/report', jobId],
-    enabled: !!jobId,
-  });
-
   const deleteMutation = useMutation({
     mutationFn: async (reportId: string) => {
       await apiRequest(`/api/report/${reportId}`, 'DELETE');
@@ -289,15 +281,7 @@ export function AnalysisSidebar({
     };
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  const allReports = useMemo(() => {
-    const reports = data?.pages.flatMap((page) => page.reports) ?? [];
-    // If the current report isn't in the list (e.g. shared link or session mismatch),
-    // prepend it so it always appears in the sidebar.
-    if (currentReport && jobId && !reports.some((r) => r.id === jobId)) {
-      return [currentReport, ...reports];
-    }
-    return reports;
-  }, [data, currentReport, jobId]);
+  const allReports = data?.pages.flatMap((page) => page.reports) ?? [];
 
   const groupedReports = useMemo(() => {
     const groups: Record<DateGroup, AnalysisReport[]> = {
