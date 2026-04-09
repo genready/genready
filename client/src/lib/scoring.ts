@@ -28,8 +28,6 @@ export interface ReadinessDescription {
   color: string;
 }
 
-
-
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 function interpolateScore(value: number, points: [number, number][]): number {
@@ -47,11 +45,25 @@ function interpolateScore(value: number, points: [number, number][]): number {
 }
 
 const FRESHNESS_EXCLUDED_PAGE_TYPES = [
-  'Product', 'CategoryPage', 'CollectionPage', 'SearchResultsPage',
-  'ContactPage', 'CheckoutPage', 'HomePage', 'LandingPage',
-  'LocalBusiness', 'Organization', 'Service', 'SoftwareApplication',
-  'MobileApplication', 'WebApplication', 'RealEstateListing', 'Vehicle',
-  'JobPosting', 'Event', 'FAQPage',
+  'Product',
+  'CategoryPage',
+  'CollectionPage',
+  'SearchResultsPage',
+  'ContactPage',
+  'CheckoutPage',
+  'HomePage',
+  'LandingPage',
+  'LocalBusiness',
+  'Organization',
+  'Service',
+  'SoftwareApplication',
+  'MobileApplication',
+  'WebApplication',
+  'RealEstateListing',
+  'Vehicle',
+  'JobPosting',
+  'Event',
+  'FAQPage',
 ];
 
 // ── isHomepage ────────────────────────────────────────────────────────────
@@ -61,18 +73,26 @@ export const isHomepage = (url: string): boolean => {
     const parsed = new URL(url);
     const pathname = parsed.pathname.toLowerCase();
     if (
-      pathname === '/' || pathname === '' ||
-      pathname === '/index.html' || pathname === '/index.htm' ||
-      pathname === '/index.php' || pathname === '/home' ||
-      pathname === '/home.html' || pathname === '/default.html' ||
-      pathname === '/default.htm' || pathname === '/main.html' ||
+      pathname === '/' ||
+      pathname === '' ||
+      pathname === '/index.html' ||
+      pathname === '/index.htm' ||
+      pathname === '/index.php' ||
+      pathname === '/home' ||
+      pathname === '/home.html' ||
+      pathname === '/default.html' ||
+      pathname === '/default.htm' ||
+      pathname === '/main.html' ||
       pathname === '/index'
-    ) return true;
-    const pathParts = pathname.split('/').filter(p => p.length > 0);
+    )
+      return true;
+    const pathParts = pathname.split('/').filter((p) => p.length > 0);
     if (pathParts.length === 0) return true;
     if (pathParts.length === 1 && pathParts[0].length <= 3) return true;
     return false;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 };
 
 // ── Metric calculations (read pre-computed server-side signals) ───────────
@@ -97,20 +117,48 @@ function calcFluffPenalty(report: any): number {
 }
 
 function calcOutboundCitationDensity(report: any): number {
-  const ARTICLE_PAGE_TYPES = ['Article', 'BlogPosting', 'NewsArticle', 'HowTo', 'Review', 'TechArticle', 'ScholarlyArticle', 'Report', 'WebPage'];
-  const pageType = (report.deterministicData as any)?.enhanced_schema_analysis?.likelyPageType || '';
+  const ARTICLE_PAGE_TYPES = [
+    'Article',
+    'BlogPosting',
+    'NewsArticle',
+    'HowTo',
+    'Review',
+    'TechArticle',
+    'ScholarlyArticle',
+    'Report',
+    'WebPage',
+  ];
+  const pageType =
+    (report.deterministicData as any)?.enhanced_schema_analysis?.likelyPageType || '';
   const hasAuthor = !!(report.deterministicData as any)?.enhanced_schema_analysis?.author;
-  const hasPublishedDate = !!(report.deterministicData as any)?.enhanced_schema_analysis?.datePublished;
-  const isArticleLike = ARTICLE_PAGE_TYPES.includes(pageType) || (!pageType && (hasAuthor || hasPublishedDate));
+  const hasPublishedDate = !!(report.deterministicData as any)?.enhanced_schema_analysis
+    ?.datePublished;
+  const isArticleLike =
+    ARTICLE_PAGE_TYPES.includes(pageType) || (!pageType && (hasAuthor || hasPublishedDate));
 
-  const articleCurve: [number, number][] = [[0, 1], [0.5, 3], [1.0, 5], [2.0, 7], [3.0, 9], [5.0, 10]];
-  const nonArticleCurve: [number, number][] = [[0, 3], [1.0, 5], [3.0, 6], [5.0, 7], [10.0, 8], [20.0, 9]];
+  const articleCurve: [number, number][] = [
+    [0, 1],
+    [0.5, 3],
+    [1.0, 5],
+    [2.0, 7],
+    [3.0, 9],
+    [5.0, 10],
+  ];
+  const nonArticleCurve: [number, number][] = [
+    [0, 3],
+    [1.0, 5],
+    [3.0, 6],
+    [5.0, 7],
+    [10.0, 8],
+    [20.0, 9],
+  ];
   const curve = isArticleLike ? articleCurve : nonArticleCurve;
 
   const fs = (report.deterministicData as any)?.factuality_signals;
   const bodyDensity = fs?.body_external_link_density ?? 0;
   // Also compute density from structural link analysis (whole page)
-  const ext = (report.deterministicData as any)?.structural_analysis?.link_analysis?.external_links || 0;
+  const ext =
+    (report.deterministicData as any)?.structural_analysis?.link_analysis?.external_links || 0;
   const wc = (report.deterministicData as any)?.helpful_content_signals?.word_count || 1;
   const fullPageDensity = (ext / wc) * 1000;
   // Use whichever is higher - body-only detection can miss links when content area detection fails
@@ -123,7 +171,9 @@ function calcSemanticCohesion(report: any): number {
     const vc = report.aiPromptResults?.vector_consensus;
     if (!vc || vc.score === undefined || vc.score === null) return -1; // signal: exclude from scoring
     return Math.max(1, Math.min(10, vc.score));
-  } catch { return -1; }
+  } catch {
+    return -1;
+  }
 }
 
 function calcDOMHeadingCleanliness(report: any): number {
@@ -132,7 +182,8 @@ function calcDOMHeadingCleanliness(report: any): number {
   let score = 10;
   if ((hs.h1_count || 0) === 0) score -= 3;
   if ((hs.h1_count || 0) > 1) score -= 2;
-  const violations = (report.deterministicData as any)?.structural_signals?.heading_hierarchy_violations;
+  const violations = (report.deterministicData as any)?.structural_signals
+    ?.heading_hierarchy_violations;
   if (violations !== undefined) score -= violations * 1.5;
   else if (hs.proper_hierarchy === false) score -= 3;
   const dupes = (report.deterministicData as any)?.structural_signals?.duplicate_heading_count;
@@ -146,10 +197,15 @@ function calcTableListDensity(report: any): number {
     const lists = (report.deterministicData as any)?.helpful_content_signals?.lists_count || 0;
     const tables = (report.deterministicData as any)?.helpful_content_signals?.table_count || 0;
     if (lists === 0 && tables === 0) return 1;
-    return Math.min(10, 1 + (lists * 0.5) + (tables * 1.5));
+    return Math.min(10, 1 + lists * 0.5 + tables * 1.5);
   }
   return interpolateScore(ss.table_list_density, [
-    [0, 1], [2, 3], [5, 5], [10, 7], [15, 9], [20, 10],
+    [0, 1],
+    [2, 3],
+    [5, 5],
+    [10, 7],
+    [15, 9],
+    [20, 10],
   ]);
 }
 
@@ -178,10 +234,16 @@ function calcMetadataFreshness(report: any): number {
   let mostRecentDate: Date | null = null;
 
   if (lastUpdatedDate) {
-    try { const d = new Date(lastUpdatedDate); if (!isNaN(d.getTime())) mostRecentDate = d; } catch {}
+    try {
+      const d = new Date(lastUpdatedDate);
+      if (!isNaN(d.getTime())) mostRecentDate = d;
+    } catch {}
   }
   if (publishedDate) {
-    try { const d = new Date(publishedDate); if (!isNaN(d.getTime()) && (!mostRecentDate || d > mostRecentDate)) mostRecentDate = d; } catch {}
+    try {
+      const d = new Date(publishedDate);
+      if (!isNaN(d.getTime()) && (!mostRecentDate || d > mostRecentDate)) mostRecentDate = d;
+    } catch {}
   }
 
   if (!mostRecentDate) return 5;
@@ -189,7 +251,7 @@ function calcMetadataFreshness(report: any): number {
   const now = new Date();
   const daysOld = Math.floor((now.getTime() - mostRecentDate.getTime()) / (1000 * 60 * 60 * 24));
   if (daysOld < 0) return 5;
-  const dateScore = Math.max(0, 1 - (daysOld / 365)) * 10;
+  const dateScore = Math.max(0, 1 - daysOld / 365) * 10;
   const baseScore = Math.max(0, Math.min(10, dateScore));
 
   // Minor bonus from temporal references (up to +1 point)
@@ -200,16 +262,23 @@ function calcMetadataFreshness(report: any): number {
   return Math.max(0, Math.min(10, baseScore + temporalBonus));
 }
 
-function calcOriginality(report: any): number {
-  // Primary signal: sentence redundancy via embeddings (70%)
-  const sr = (report.deterministicData as any)?.sentence_redundancy
-    || report.aiPromptResults?.sentence_redundancy;
+function calcContentRepetition(report: any): number {
+  // Primary signal: sentence redundancy via all-pairs embedding comparison (70%)
+  const sr =
+    (report.deterministicData as any)?.sentence_redundancy ||
+    report.aiPromptResults?.sentence_redundancy;
   let redundancyScore = 5; // neutral if unavailable
   let hasRedundancy = false;
   if (sr && !sr.error && sr.totalSentences) {
     const goodPct = 100 - sr.redundantPct;
+    // Curve shifted for all-pairs comparison (produces higher redundantPct than adjacent-only)
     redundancyScore = interpolateScore(goodPct, [
-      [50, 1], [60, 3], [70, 5], [80, 7], [90, 9], [100, 10],
+      [30, 1],
+      [45, 3],
+      [60, 5],
+      [75, 7],
+      [88, 9],
+      [100, 10],
     ]);
     hasRedundancy = true;
   }
@@ -219,7 +288,12 @@ function calcOriginality(report: any): number {
   let ttrScore = 5;
   if (us && us.ttr !== undefined) {
     ttrScore = interpolateScore(us.ttr * 100, [
-      [0, 1], [20, 3], [35, 5], [50, 7], [65, 9], [80, 10],
+      [0, 1],
+      [20, 3],
+      [35, 5],
+      [50, 7],
+      [65, 9],
+      [80, 10],
     ]);
   }
 
@@ -239,29 +313,39 @@ export const contentCategories: ContentCategory[] = [
     metrics: [
       { name: 'Entity-to-Token Ratio', weightInCategory: 0.35, calculate: calcEntityRatio },
       { name: 'Claim Density', weightInCategory: 0.35, calculate: calcClaimDensity },
-      { name: 'Filler Words', weightInCategory: 0.30, calculate: calcFluffPenalty },
+      { name: 'Filler Words', weightInCategory: 0.3, calculate: calcFluffPenalty },
     ],
   },
   {
     name: 'Factuality',
     weight: 0.25,
+    excludeForHomepage: true,
+    excludeForPageTypes: FRESHNESS_EXCLUDED_PAGE_TYPES,
     metrics: [
-      { name: 'Outbound Citation Density', weightInCategory: 0.50, calculate: calcOutboundCitationDensity },
-      { name: 'Semantic Cohesion', weightInCategory: 0.50, calculate: calcSemanticCohesion },
+      {
+        name: 'Outbound Citation Density',
+        weightInCategory: 0.5,
+        calculate: calcOutboundCitationDensity,
+      },
+      { name: 'Semantic Cohesion', weightInCategory: 0.5, calculate: calcSemanticCohesion },
     ],
   },
   {
     name: 'Structure',
-    weight: 0.20,
+    weight: 0.2,
     metrics: [
-      { name: 'DOM Heading Cleanliness', weightInCategory: 0.40, calculate: calcDOMHeadingCleanliness },
+      {
+        name: 'DOM Heading Cleanliness',
+        weightInCategory: 0.4,
+        calculate: calcDOMHeadingCleanliness,
+      },
       { name: 'Table/List Density', weightInCategory: 0.35, calculate: calcTableListDensity },
       { name: 'JSON-LD Schema', weightInCategory: 0.25, calculate: calcJsonLdSchema },
     ],
   },
   {
     name: 'Freshness',
-    weight: 0.10,
+    weight: 0.1,
     excludeForHomepage: true,
     excludeForPageTypes: FRESHNESS_EXCLUDED_PAGE_TYPES,
     metrics: [
@@ -269,15 +353,13 @@ export const contentCategories: ContentCategory[] = [
     ],
   },
   {
-    name: 'Originality',
-    weight: 0.10,
+    name: 'Content Repetition',
+    weight: 0.1,
     metrics: [
-      { name: 'Originality', weightInCategory: 1.0, calculate: calcOriginality },
+      { name: 'Content Repetition', weightInCategory: 1.0, calculate: calcContentRepetition },
     ],
   },
 ];
-
-
 
 // ── Tone modifier ─────────────────────────────────────────────────────────
 
@@ -287,8 +369,10 @@ export const calculateToneAudienceAlignment = (report: any): number => {
   if (!toneAnalysis?.result) return 1.0;
 
   try {
-    const parsedToneData = typeof toneAnalysis.result === 'string'
-      ? JSON.parse(toneAnalysis.result) : toneAnalysis.result;
+    const parsedToneData =
+      typeof toneAnalysis.result === 'string'
+        ? JSON.parse(toneAnalysis.result)
+        : toneAnalysis.result;
     const toneData = parsedToneData.audience_tone_analysis || parsedToneData;
     const suitability = toneData?.suitability_assessment?.toLowerCase() || '';
 
@@ -297,7 +381,9 @@ export const calculateToneAudienceAlignment = (report: any): number => {
     if (suitability.includes('fair') || suitability.includes('moderate')) return 1.0;
     if (suitability.includes('poor') || suitability.includes('mismatch')) return 0.99;
     return 1.0;
-  } catch { return 1.0; }
+  } catch {
+    return 1.0;
+  }
 };
 
 // ── Main content scoring ──────────────────────────────────────────────────
@@ -305,7 +391,8 @@ export const calculateToneAudienceAlignment = (report: any): number => {
 export const calculateDetailedContentScore = (report: any): ContentScoreResult => {
   const url = report.url || '';
   const isHomepageUrl = isHomepage(url);
-  const pageType: string = (report.deterministicData as any)?.enhanced_schema_analysis?.likelyPageType || '';
+  const pageType: string =
+    (report.deterministicData as any)?.enhanced_schema_analysis?.likelyPageType || '';
 
   const activeCategories: ContentCategory[] = [];
   const excludedNames: string[] = [];
@@ -319,7 +406,10 @@ export const calculateDetailedContentScore = (report: any): ContentScoreResult =
   }
 
   const activeBaseWeight = activeCategories.reduce((s, c) => s + c.weight, 0);
-  const categoryResults: Record<string, { score: number; weight: number; metrics: Record<string, number> }> = {};
+  const categoryResults: Record<
+    string,
+    { score: number; weight: number; metrics: Record<string, number> }
+  > = {};
   let overall = 0;
 
   for (const cat of activeCategories) {
@@ -375,7 +465,13 @@ export const calculateDetailedContentScore = (report: any): ContentScoreResult =
     breakdown[`_cat_${catName}`] = catResult.score;
   }
 
-  return { overall, categories: categoryResults, isHomepageOptimized: isHomepageUrl, modifiers: { author: authorMod, tone: toneMod }, breakdown };
+  return {
+    overall,
+    categories: categoryResults,
+    isHomepageOptimized: isHomepageUrl,
+    modifiers: { author: authorMod, tone: toneMod },
+    breakdown,
+  };
 };
 
 // ── Total score ───────────────────────────────────────────────────────────
@@ -385,8 +481,6 @@ export const calculateTotalAIReadinessScore = (report: any): number => {
   const contentScore = calculateDetailedContentScore(report).overall * 10;
   return Math.round(contentScore * 0.5 + crawlability * 0.5);
 };
-
-
 
 // ── Crawlability issues ───────────────────────────────────────────────────
 
@@ -400,10 +494,25 @@ export const getCriticalCrawlabilityIssues = (report: any): CriticalCrawlability
   const issues: CriticalCrawlabilityIssue[] = [];
   const ca = (report.deterministicData as any)?.crawlability_analysis;
   if (!ca) return issues;
-  if (ca.httpsAnalysis?.status === 'Fail') issues.push({ type: 'https', label: 'HTTPS Not Enabled', description: 'Site is not using HTTPS, which prevents secure access by AI agents.' });
+  if (ca.httpsAnalysis?.status === 'Fail')
+    issues.push({
+      type: 'https',
+      label: 'HTTPS Not Enabled',
+      description: 'Site is not using HTTPS, which prevents secure access by AI agents.',
+    });
   const blocked = ca.robotsAnalysis?.blockedGenerativeAgents || [];
-  if (blocked.length > 0) issues.push({ type: 'robots', label: 'Robots.txt Blocking AI Agents', description: `Your robots.txt blocks these AI agents: ${blocked.join(', ')}` });
-  if (ca.llmTxtAnalysis?.blocksLLMs === true) issues.push({ type: 'llmTxt', label: 'LLM.txt Blocking Access', description: 'Your llm.txt file is blocking LLM crawlers from accessing your content.' });
+  if (blocked.length > 0)
+    issues.push({
+      type: 'robots',
+      label: 'Robots.txt Blocking AI Agents',
+      description: `Your robots.txt blocks these AI agents: ${blocked.join(', ')}`,
+    });
+  if (ca.llmTxtAnalysis?.blocksLLMs === true)
+    issues.push({
+      type: 'llmTxt',
+      label: 'LLM.txt Blocking Access',
+      description: 'Your llm.txt file is blocking LLM crawlers from accessing your content.',
+    });
   return issues;
 };
 

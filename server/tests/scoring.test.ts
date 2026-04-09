@@ -7,7 +7,7 @@ import {
 } from '../../shared/scoring';
 
 // Current weights in shared/scoring.ts:
-//   Density: 0.35 | Factuality: 0.25 | Structure: 0.20 | Freshness: 0.10 | Originality: 0.10
+//   Density: 0.35 | Factuality: 0.25 | Structure: 0.20 | Freshness: 0.10 | Content Repetition: 0.10
 
 function makeMinimalReport(overrides: any = {}) {
   return {
@@ -188,8 +188,8 @@ describe('contentCategories weights', () => {
     expect(weights.find((w) => w.name === 'Freshness')?.weight).toBe(0.1);
   });
 
-  it('Originality weight = 10%', () => {
-    expect(weights.find((w) => w.name === 'Originality')?.weight).toBe(0.1);
+  it('Content Repetition weight = 10%', () => {
+    expect(weights.find((w) => w.name === 'Content Repetition')?.weight).toBe(0.1);
   });
 
   it('category weights sum to 1.0', () => {
@@ -240,8 +240,8 @@ describe('calculateDetailedContentScore', () => {
     it('activates Freshness category', () => {
       expect(result.categories['Freshness']?.score).toBeGreaterThan(0);
     });
-    it('activates Originality category', () => {
-      expect(result.categories['Originality']?.score).toBeGreaterThan(0);
+    it('activates Content Repetition category', () => {
+      expect(result.categories['Content Repetition']?.score).toBeGreaterThan(0);
     });
 
     it('preserves base Density weight (0.35) for articles', () => {
@@ -313,7 +313,7 @@ describe('calculateDetailedContentScore', () => {
     });
   });
 
-  describe('Originality metrics', () => {
+  describe('Content Repetition metrics', () => {
     it('high TTR scores higher than low TTR', () => {
       const high = calculateDetailedContentScore(
         makeMinimalReport({
@@ -325,8 +325,8 @@ describe('calculateDetailedContentScore', () => {
           deterministicData: { uniqueness_signals: { ttr: 0.15 } },
         }),
       );
-      expect(high.categories['Originality']?.score ?? 0).toBeGreaterThan(
-        low.categories['Originality']?.score ?? 0,
+      expect(high.categories['Content Repetition']?.score ?? 0).toBeGreaterThan(
+        low.categories['Content Repetition']?.score ?? 0,
       );
     });
   });

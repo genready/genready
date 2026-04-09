@@ -16,7 +16,7 @@ const EMBEDDING_MODELS = [
 ];
 
 export interface VectorConsensusResult {
-  score: number | null;    // 0-10, null if unavailable
+  score: number | null; // 0-10, null if unavailable
   chunkCount: number;
   topSimilarities: number[]; // top 3 raw cosine scores
   median?: number;
@@ -25,11 +25,12 @@ export interface VectorConsensusResult {
 }
 
 export interface SentenceRedundancyResult {
-  redundantPct: number;        // % of sentences that are >85% similar to a neighbor
+  redundantPct: number; // % of sentences that are >78% similar to ANY other sentence
   totalSentences: number;
   redundantCount: number;
-  avgSimilarity: number;       // average adjacent similarity
-  pairs: { sentenceA: string; sentenceB: string; similarity: number }[];  // top 5 most redundant pairs
+  avgSimilarity: number; // average of all pairwise similarities
+  maxSimilarity: number; // highest similarity found across all pairs
+  pairs: { sentenceA: string; sentenceB: string; similarity: number; distance: number }[]; // top 5 most redundant pairs
   error?: string;
 }
 
@@ -110,7 +111,9 @@ function cosineSimilarity(a: number[], b: number[]): number {
  * 15s overall deadline, 5s per provider, tries each model in EMBEDDING_MODELS order.
  * Returns array of embedding vectors or null on total failure.
  */
-async function fetchEmbeddings(inputs: string[]): Promise<{ embeddings: number[][] | null; error: string }> {
+async function fetchEmbeddings(
+  inputs: string[],
+): Promise<{ embeddings: number[][] | null; error: string }> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     return { embeddings: null, error: 'OPENROUTER_API_KEY not configured' };
@@ -139,7 +142,7 @@ async function fetchEmbeddings(inputs: string[]): Promise<{ embeddings: number[]
           response = await fetch('https://openrouter.ai/api/v1/embeddings', {
             method: 'POST',
             headers: {
-              'Authorization': `Bearer ${apiKey}`,
+              Authorization: `Bearer ${apiKey}`,
               'Content-Type': 'application/json',
               'HTTP-Referer': 'https://genready.ai',
               'X-Title': 'GenReady',
@@ -196,7 +199,13 @@ async function fetchEmbeddings(inputs: string[]): Promise<{ embeddings: number[]
  */
 function cohesionScore(median: number): number {
   const curve: [number, number][] = [
-    [0.0, 0], [0.3, 1], [0.5, 3], [0.6, 5], [0.7, 7], [0.8, 9], [0.9, 10],
+    [0.0, 0],
+    [0.3, 1],
+    [0.5, 3],
+    [0.6, 5],
+    [0.7, 7],
+    [0.8, 9],
+    [0.9, 10],
   ];
   if (median <= curve[0][0]) return curve[0][1];
   if (median >= curve[curve.length - 1][0]) return curve[curve.length - 1][1];
@@ -235,7 +244,12 @@ export async function calculateVectorConsensus(
 
     const chunks = chunkText(bodyText);
     if (chunks.length === 0) {
-      return { score: null, chunkCount: 0, topSimilarities: [], error: 'No chunks extracted from body text' };
+      return {
+        score: null,
+        chunkCount: 0,
+        topSimilarities: [],
+        error: 'No chunks extracted from body text',
+      };
     }
 
     // Batch: anchor first, then all chunks
@@ -250,7 +264,7 @@ export async function calculateVectorConsensus(
     const chunkVectors = embeddings.slice(1);
 
     // Compute cosine similarities between anchor and each chunk
-    const similarities = chunkVectors.map(chunkVec => cosineSimilarity(anchorVector, chunkVec));
+    const similarities = chunkVectors.map((chunkVec) => cosineSimilarity(anchorVector, chunkVec));
 
     // Sort ascending for median calculation
     const sorted = [...similarities].sort((a, b) => a - b);
@@ -261,10 +275,12 @@ export async function calculateVectorConsensus(
 
     // Per-section drift detection
     const DRIFT_THRESHOLD = 0.5;
-    const driftingChunks = chunks.map((chunk, i) => ({
-      text: chunk.slice(0, 150),
-      similarity: similarities[i],
-    })).filter(c => c.similarity < DRIFT_THRESHOLD);
+    const driftingChunks = chunks
+      .map((chunk, i) => ({
+        text: chunk.slice(0, 150),
+        similarity: similarities[i],
+      }))
+      .filter((c) => c.similarity < DRIFT_THRESHOLD);
 
     return {
       score: cohesionScore(median),
@@ -285,8 +301,9 @@ export async function calculateVectorConsensus(
 
 /**
  * Detect redundant/repetitive sentences by computing cosine similarity
- * between adjacent sentences using vector embeddings.
- * Sentences with >85% similarity to their neighbor are considered redundant.
+ * between ALL sentence pairs using vector embeddings.
+ * Sentences with >78% similarity to any other sentence are considered redundant.
+ * All-pairs comparison catches non-adjacent repetition (e.g., restated conclusions).
  */
 export async function calculateSentenceRedundancy(
   sentences: string[],
@@ -296,13 +313,14 @@ export async function calculateSentenceRedundancy(
     totalSentences: sentences.length,
     redundantCount: 0,
     avgSimilarity: 0,
+    maxSimilarity: 0,
     pairs: [],
     error,
   });
 
   try {
     // Filter out very short sentences (< 5 words)
-    const meaningful = sentences.filter(s => s.trim().split(/\s+/).length >= 5);
+    const meaningful = sentences.filter((s) => s.trim().split(/\s+/).length >= 5);
     if (meaningful.length < 2) {
       return neutral('Not enough meaningful sentences for redundancy analysis');
     }
@@ -315,46 +333,65 @@ export async function calculateSentenceRedundancy(
       return neutral(error);
     }
 
-    // Compute cosine similarity between each pair of adjacent sentences
-    const adjacentSimilarities: { sentenceA: string; sentenceB: string; similarity: number; index: number }[] = [];
+    // All-pairs comparison: N*(N-1)/2 cosine ops (max 1,225 for 50 sentences)
+    const allPairs: {
+      sentenceA: string;
+      sentenceB: string;
+      similarity: number;
+      indexA: number;
+      indexB: number;
+    }[] = [];
+    let simSum = 0;
+    let maxSim = 0;
+
     for (let i = 0; i < embeddings.length - 1; i++) {
-      const sim = cosineSimilarity(embeddings[i], embeddings[i + 1]);
-      adjacentSimilarities.push({
-        sentenceA: capped[i],
-        sentenceB: capped[i + 1],
-        similarity: sim,
-        index: i,
-      });
+      for (let j = i + 1; j < embeddings.length; j++) {
+        const sim = cosineSimilarity(embeddings[i], embeddings[j]);
+        simSum += sim;
+        if (sim > maxSim) maxSim = sim;
+        if (sim > 0.78) {
+          allPairs.push({
+            sentenceA: capped[i],
+            sentenceB: capped[j],
+            similarity: sim,
+            indexA: i,
+            indexB: j,
+          });
+        }
+      }
     }
 
-    // Count redundant pairs (similarity > 0.85)
-    const redundantPairs = adjacentSimilarities.filter(p => p.similarity > 0.85);
+    const totalPairCount = (embeddings.length * (embeddings.length - 1)) / 2;
+
     // Count unique sentences involved in redundancy
     const redundantSentenceIndices = new Set<number>();
-    for (const p of redundantPairs) {
-      redundantSentenceIndices.add(p.index);
-      redundantSentenceIndices.add(p.index + 1);
+    for (const p of allPairs) {
+      redundantSentenceIndices.add(p.indexA);
+      redundantSentenceIndices.add(p.indexB);
     }
 
     const redundantCount = redundantSentenceIndices.size;
     const redundantPct = capped.length > 0 ? (redundantCount / capped.length) * 100 : 0;
 
-    // Average adjacent similarity
-    const avgSimilarity = adjacentSimilarities.length > 0
-      ? adjacentSimilarities.reduce((sum, p) => sum + p.similarity, 0) / adjacentSimilarities.length
-      : 0;
+    const avgSimilarity = totalPairCount > 0 ? simSum / totalPairCount : 0;
 
-    // Top 5 most redundant pairs sorted by similarity desc
-    const topPairs = [...adjacentSimilarities]
+    // Top 5 most redundant pairs sorted by similarity desc, with distance
+    const topPairs = [...allPairs]
       .sort((a, b) => b.similarity - a.similarity)
       .slice(0, 5)
-      .map(({ sentenceA, sentenceB, similarity }) => ({ sentenceA, sentenceB, similarity }));
+      .map(({ sentenceA, sentenceB, similarity, indexA, indexB }) => ({
+        sentenceA,
+        sentenceB,
+        similarity,
+        distance: indexB - indexA,
+      }));
 
     return {
       redundantPct: Math.round(redundantPct * 10) / 10,
       totalSentences: capped.length,
       redundantCount,
       avgSimilarity: Math.round(avgSimilarity * 1000) / 1000,
+      maxSimilarity: Math.round(maxSim * 1000) / 1000,
       pairs: topPairs,
     };
   } catch (err: any) {

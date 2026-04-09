@@ -56,7 +56,8 @@ function recordFailure(ip: string): void {
 
   // Persist to DB (fire-and-forget)
   const blockedUntilDate = blocked ? new Date(now + BLOCK_DURATION_MS) : null;
-  db.execute(sql`
+  db.execute(
+    sql`
     INSERT INTO ip_blocks (ip_address, violation_count, is_blocked, blocked_until, blocked_reason, last_violation_at, first_violation_at)
     VALUES (${ip}, ${count}, ${blocked}, ${blockedUntilDate}, ${blocked ? 'API key brute force' : null}, NOW(), NOW())
     ON CONFLICT (ip_address) DO UPDATE SET
@@ -67,7 +68,8 @@ function recordFailure(ip: string): void {
       blocked_at = ${blocked ? sql`NOW()` : sql`ip_blocks.blocked_at`},
       last_violation_at = NOW(),
       updated_at = NOW()
-  `).catch((err) => console.error('Failed to persist brute-force record:', err));
+  `,
+  ).catch((err) => console.error('Failed to persist brute-force record:', err));
 }
 
 /** Check if an IP is blocked. Checks memory first, falls back to DB on miss. */

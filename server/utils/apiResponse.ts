@@ -1,5 +1,5 @@
-import type { Response } from "express";
-import { randomUUID } from "crypto";
+import type { Response } from 'express';
+import { randomUUID } from 'crypto';
 
 export interface ApiErrorBody {
   code: string;
@@ -20,7 +20,7 @@ export interface ApiResponseEnvelope {
  * Generate a prefixed request ID.
  */
 export function generateRequestId(): string {
-  return `req_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  return `req_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
 }
 
 /**
@@ -30,7 +30,7 @@ export function apiResponse(
   res: Response,
   statusCode: number,
   data?: any,
-  error?: ApiErrorBody
+  error?: ApiErrorBody,
 ): void {
   const requestId = (res as any).__requestId || generateRequestId();
 
@@ -88,7 +88,7 @@ export function apiError(
   statusCode: number,
   code: string,
   message: string,
-  details?: Record<string, any>
+  details?: Record<string, any>,
 ): void {
   apiResponse(res, statusCode, undefined, { code, message, details });
 }

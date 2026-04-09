@@ -31,7 +31,7 @@ function formatMetric(key: string, detail: any): string {
     table_list_density: (d) => `Tables and Lists${score}`,
     json_ld_schema: (d) => `Schema Markup${score}`,
     metadata_freshness: (d) => `Freshness${d.publishedDate ? ` (published: ${d.publishedDate})` : ""}${score}`,
-    originality: (d) => `Originality: ${d.redundantPct ?? 0}% repeated${d.ttr ? `, TTR: ${d.ttr}` : ""}${score}`,
+    content_repetition: (d) => `Content Repetition: ${d.redundantPct ?? 0}% repeated${d.ttr ? `, TTR: ${d.ttr}` : ""}${score}`,
     author_bonus: (d) => `Author Info: ${d.hasAuthor ? d.authorName || "Present" : "Not found"}${score}`,
     tone_alignment: (d) => `Writing Style Match: ${d.dominantTone ?? "N/A"}${score}`,
     // Crawlability
@@ -58,7 +58,7 @@ const CONTENT_KEYS = [
   "outbound_citations", "semantic_cohesion",
   "heading_cleanliness", "table_list_density", "json_ld_schema",
   "metadata_freshness",
-  "originality",
+  "content_repetition",
   "author_bonus", "tone_alignment",
 ];
 const CRAWL_KEYS = [

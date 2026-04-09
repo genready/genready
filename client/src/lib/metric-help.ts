@@ -33,11 +33,12 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'Freshness measures how recently your content was published or last updated, with a minor bonus for temporal references (dates, years, "recently") in the text. AI systems increasingly prefer fresh content, especially for topics that change over time. Pages with clear publication dates and recent updates get prioritized in AI-generated answers. To improve freshness, add visible publication and modification dates using proper HTML time tags, reference current years and recent events, and regularly review and update older articles.',
     helpSlug: 'content-freshness-and-ai-readiness',
   },
-  Originality: {
-    title: 'Content Originality',
-    description: 'How original your content is - vocabulary variety and sentence-level uniqueness',
+  'Content Repetition': {
+    title: 'Content Repetition',
+    description:
+      'How much your content repeats itself - sentence similarity and vocabulary diversity',
     details:
-      'Originality combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to detect adjacent sentences that convey the same information. Vocabulary diversity measures your type-token ratio - the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary. AI systems use these signals to distinguish original, high-quality content from thin, repetitive, or AI-generated filler.',
+      'Content Repetition combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to compare all sentence pairs across your page, detecting repeated ideas even when they appear far apart. Vocabulary diversity measures your type-token ratio - the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary. AI systems use these signals to distinguish high-quality content from thin, repetitive, or AI-generated filler.',
   },
 
   // === Sub-metric help ===

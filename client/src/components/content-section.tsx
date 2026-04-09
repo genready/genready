@@ -1,22 +1,30 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { CircularProgress } from "@/components/ui/circular-progress";
-import { CollapsibleMetric, getMetricStatus } from "@/components/ui/collapsible-metric";
-import { ScoreRangeBar } from "@/components/ui/score-range-bar";
-import { CompactToneAnalysis } from "./compact-tone-analysis";
-import { useHelpPanel } from "@/components/ui/help-panel";
-import { metricHelpContent } from "@/lib/metric-help";
-import { contentCategories, type ContentScoreResult } from "@/lib/scoring";
-import { HelpCircle } from "lucide-react";
+import { Card, CardContent } from '@/components/ui/card';
+import { CircularProgress } from '@/components/ui/circular-progress';
+import { CollapsibleMetric, getMetricStatus } from '@/components/ui/collapsible-metric';
+import { ScoreRangeBar } from '@/components/ui/score-range-bar';
+import { CompactToneAnalysis } from './compact-tone-analysis';
+import { useHelpPanel } from '@/components/ui/help-panel';
+import { metricHelpContent } from '@/lib/metric-help';
+import { contentCategories, type ContentScoreResult } from '@/lib/scoring';
+import { HelpCircle } from 'lucide-react';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-function getSignalStatus(value: number, goodThreshold: number, warnThreshold: number): 'good' | 'warn' | 'bad' {
+function getSignalStatus(
+  value: number,
+  goodThreshold: number,
+  warnThreshold: number,
+): 'good' | 'warn' | 'bad' {
   if (value >= goodThreshold) return 'good';
   if (value >= warnThreshold) return 'warn';
   return 'bad';
 }
 
-function getInverseSignalStatus(value: number, goodThreshold: number, warnThreshold: number): 'good' | 'warn' | 'bad' {
+function getInverseSignalStatus(
+  value: number,
+  goodThreshold: number,
+  warnThreshold: number,
+): 'good' | 'warn' | 'bad' {
   if (value <= goodThreshold) return 'good';
   if (value <= warnThreshold) return 'warn';
   return 'bad';
@@ -30,9 +38,14 @@ function parseToneData(report: any) {
   const toneAnalysis = (report.aiPromptResults as any)?.tone_analysis;
   if (!toneAnalysis?.result) return null;
   try {
-    const parsed = typeof toneAnalysis.result === 'string' ? JSON.parse(toneAnalysis.result) : toneAnalysis.result;
+    const parsed =
+      typeof toneAnalysis.result === 'string'
+        ? JSON.parse(toneAnalysis.result)
+        : toneAnalysis.result;
     return { raw: toneAnalysis.result, data: parsed.audience_tone_analysis || parsed };
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // ── Props ──────────────────────────────────────────────────────────────────
@@ -87,7 +100,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const topicCount = det?.density_signals?.topicCount ?? 0;
   const nounPhraseCount = det?.density_signals?.nounChunkCount ?? 0;
   const numberDateCount = det?.density_signals?.numericCount ?? 0;
-  const totalTokens = det?.density_signals?.totalTokens ?? det?.helpful_content_signals?.word_count ?? 0;
+  const totalTokens =
+    det?.density_signals?.totalTokens ?? det?.helpful_content_signals?.word_count ?? 0;
   const entityStatus = getSignalStatus(Math.round(entityScore), 8, 4);
 
   // 2. Filler Words (formerly Fluff/Bloat Penalty)
@@ -112,7 +126,6 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const effectiveCitations = Math.max(bodyExternalLinks, externalLinks);
   const citationDensityPer1k = totalTokens > 0 ? (effectiveCitations / totalTokens) * 1000 : 0;
   const citationStatus = getSignalStatus(Math.round(citationScore), 8, 4);
-
 
   // 5. Semantic Cohesion
   const vectorConsensus = ai?.vector_consensus;
@@ -140,8 +153,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const headingIssues: string[] = [];
   if (h1Count === 0) headingIssues.push('No H1 tag found');
   if (h1Count > 1) headingIssues.push(`Multiple H1 tags (${h1Count})`);
-  if (headingViolations > 0) headingIssues.push(`${headingViolations} hierarchy skip${headingViolations > 1 ? 's' : ''}`);
-  if (duplicateCount > 0) headingIssues.push(`${duplicateCount} duplicate heading${duplicateCount > 1 ? 's' : ''}`);
+  if (headingViolations > 0)
+    headingIssues.push(`${headingViolations} hierarchy skip${headingViolations > 1 ? 's' : ''}`);
+  if (duplicateCount > 0)
+    headingIssues.push(`${duplicateCount} duplicate heading${duplicateCount > 1 ? 's' : ''}`);
 
   // 7. Table/List Density
   const tableListDensity = det?.structural_signals?.table_list_density ?? 0;
@@ -161,12 +176,15 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const hasSchema = schemas.length > 0 || basicSchema?.structured_data_present;
   const jsonLdStatus = getSignalStatus(Math.round(jsonLdScore), 8, 4);
   const jsonLdRaw = !hasSchema ? 'Missing' : 'Present';
-  const jsonLdMarker = jsonLdStatus === 'good' ? 'Valid' : jsonLdStatus === 'warn' ? 'Has errors' : 'No schema';
+  const jsonLdMarker =
+    jsonLdStatus === 'good' ? 'Valid' : jsonLdStatus === 'warn' ? 'Has errors' : 'No schema';
 
   // 10. Metadata Freshness
   const freshnessScore = metricScores['Metadata Freshness'] ?? 5;
-  const publishedDate = report.contentPublishedDate || det?.enhanced_schema_analysis?.datePublished || '';
-  const lastUpdatedDate = report.contentLastUpdatedDate || det?.enhanced_schema_analysis?.dateModified || '';
+  const publishedDate =
+    report.contentPublishedDate || det?.enhanced_schema_analysis?.datePublished || '';
+  const lastUpdatedDate =
+    report.contentLastUpdatedDate || det?.enhanced_schema_analysis?.dateModified || '';
   const mostRecentDateStr = lastUpdatedDate || publishedDate;
   let daysSinceUpdate: number | null = null;
   if (mostRecentDateStr) {
@@ -191,12 +209,14 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const freshnessValue = daysSinceUpdate ?? 500;
   const freshnessStatus = getSignalStatus(Math.round(freshnessScore), 8, 4);
 
-  // 11. Originality
-  const originalityScore = metricScores['Originality'] ?? 5;
+  // 11. Content Repetition
+  const originalityScore = metricScores['Content Repetition'] ?? 5;
   const originalityStatus = getSignalStatus(Math.round(originalityScore), 8, 4);
-  const sentenceRedundancy = det?.sentence_redundancy || (report.aiPromptResults as any)?.sentence_redundancy;
+  const sentenceRedundancy =
+    det?.sentence_redundancy || (report.aiPromptResults as any)?.sentence_redundancy;
   const srRedundantPct = sentenceRedundancy?.redundantPct ?? 0;
-  const srPairs: { sentenceA: string; sentenceB: string; similarity: number }[] = sentenceRedundancy?.pairs ?? [];
+  const srPairs: { sentenceA: string; sentenceB: string; similarity: number }[] =
+    sentenceRedundancy?.pairs ?? [];
   const ttr = det?.uniqueness_signals?.ttr ?? 0;
   const ttrPct = ttr * 100;
 
@@ -237,7 +257,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
 
   // Helper for section headings in expanded content
   const SectionLabel = ({ children }: { children: React.ReactNode }) => (
-    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-4 mb-1 first:mt-0">{children}</p>
+    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-4 mb-1 first:mt-0">
+      {children}
+    </p>
   );
   const YourResult = ({ children }: { children: React.ReactNode }) => (
     <p className="text-sm text-slate-600 mt-1">{children}</p>
@@ -262,7 +284,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI systems extract named entities (people, places, numbers) to build knowledge. A higher entity ratio means more citable facts per word.</p>
+          <p className="text-xs text-slate-600">
+            AI systems extract named entities (people, places, numbers) to build knowledge. A higher
+            entity ratio means more citable facts per word.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={Math.round(entityRatio)}
@@ -270,15 +295,17 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             min={0}
             max={25}
             segments={[
-              { size: 0.20, color: 'red', label: '<5%' },
-              { size: 0.20, color: 'amber', label: '5–10%' },
-              { size: 0.60, color: 'green', label: '≥10%' },
+              { size: 0.2, color: 'red', label: '<5%' },
+              { size: 0.2, color: 'amber', label: '5–10%' },
+              { size: 0.6, color: 'green', label: '≥10%' },
             ]}
           />
           <YourResult>
-            {entityStatus === 'good' ? 'Rich in real information - your content is packed with specific, citable entities.' :
-             entityStatus === 'warn' ? 'Average information density - adding more specific names, numbers and dates would help.' :
-             'Low on facts - your content needs more specific entities, names, and data points.'}
+            {entityStatus === 'good'
+              ? 'Rich in real information - your content is packed with specific, citable entities.'
+              : entityStatus === 'warn'
+                ? 'Average information density - adding more specific names, numbers and dates would help.'
+                : 'Low on facts - your content needs more specific entities, names, and data points.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -310,7 +337,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">Filler words and padding phrases dilute your key messages. AI extracts information more efficiently from lean, focused content.</p>
+          <p className="text-xs text-slate-600">
+            Filler words and padding phrases dilute your key messages. AI extracts information more
+            efficiently from lean, focused content.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={Math.round(fluffPercentage)}
@@ -324,29 +354,104 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             ]}
           />
           <YourResult>
-            {fluffStatus === 'good' ? 'Clean, concise writing with minimal filler words.' :
-             fluffStatus === 'warn' ? 'Some filler detected - trimming padding phrases would sharpen your content.' :
-             'Too many filler words - padding phrases are diluting your key messages.'}
+            {fluffStatus === 'good'
+              ? 'Clean, concise writing with minimal filler words.'
+              : fluffStatus === 'warn'
+                ? 'Some filler detected - trimming padding phrases would sharpen your content.'
+                : 'Too many filler words - padding phrases are diluting your key messages.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail label="Word count" value={wordCount} />
             {paragraphCount > 0 && <Detail label="Paragraphs" value={paragraphCount} />}
-            <Detail label="Avg sentence length" value={<>{r(avgSentenceLength)} words{avgSentenceLength > 25 ? <span className="text-amber-600 ml-1">(long - aim for under 25)</span> : avgSentenceLength < 10 ? <span className="text-amber-600 ml-1">(very short)</span> : <span className="text-emerald-600 ml-1">(good)</span>}</>} />
-            <Detail label="Reading ease" value={<>{r(readingEase)}/100 <span className="text-slate-400">({readingEase >= 80 ? 'very easy' : readingEase >= 60 ? 'standard' : readingEase >= 30 ? 'difficult' : 'very difficult'})</span></>} />
-            <Detail label="Grade level" value={<>{r(gradeLevel)} <span className="text-slate-400">({gradeLevel <= 8 ? 'general audience' : gradeLevel <= 12 ? 'high school' : 'academic'})</span></>} />
-            {complexWords > 15 && <Detail label="Complex words" value={<><span className="text-amber-600">{r(complexWords)}%</span> <span className="text-slate-400">(aim for under 15%)</span></>} />}
-            {passiveVoice > 10 && <Detail label="Passive voice" value={<><span className="text-amber-600">{r(passiveVoice)}%</span> <span className="text-slate-400">(aim for under 10%)</span></>} />}
+            <Detail
+              label="Avg sentence length"
+              value={
+                <>
+                  {r(avgSentenceLength)} words
+                  {avgSentenceLength > 25 ? (
+                    <span className="text-amber-600 ml-1">(long - aim for under 25)</span>
+                  ) : avgSentenceLength < 10 ? (
+                    <span className="text-amber-600 ml-1">(very short)</span>
+                  ) : (
+                    <span className="text-emerald-600 ml-1">(good)</span>
+                  )}
+                </>
+              }
+            />
+            <Detail
+              label="Reading ease"
+              value={
+                <>
+                  {r(readingEase)}/100{' '}
+                  <span className="text-slate-400">
+                    (
+                    {readingEase >= 80
+                      ? 'very easy'
+                      : readingEase >= 60
+                        ? 'standard'
+                        : readingEase >= 30
+                          ? 'difficult'
+                          : 'very difficult'}
+                    )
+                  </span>
+                </>
+              }
+            />
+            <Detail
+              label="Grade level"
+              value={
+                <>
+                  {r(gradeLevel)}{' '}
+                  <span className="text-slate-400">
+                    (
+                    {gradeLevel <= 8
+                      ? 'general audience'
+                      : gradeLevel <= 12
+                        ? 'high school'
+                        : 'academic'}
+                    )
+                  </span>
+                </>
+              }
+            />
+            {complexWords > 15 && (
+              <Detail
+                label="Complex words"
+                value={
+                  <>
+                    <span className="text-amber-600">{r(complexWords)}%</span>{' '}
+                    <span className="text-slate-400">(aim for under 15%)</span>
+                  </>
+                }
+              />
+            )}
+            {passiveVoice > 10 && (
+              <Detail
+                label="Passive voice"
+                value={
+                  <>
+                    <span className="text-amber-600">{r(passiveVoice)}%</span>{' '}
+                    <span className="text-slate-400">(aim for under 10%)</span>
+                  </>
+                }
+              />
+            )}
           </div>
           {(() => {
-            const fluffWords = det?.density_signals?.fluffWords as { word: string; count: number }[] | undefined;
+            const fluffWords = det?.density_signals?.fluffWords as
+              | { word: string; count: number }[]
+              | undefined;
             if (fluffWords && fluffWords.length > 0) {
               return (
                 <>
                   <SectionLabel>Filler words found</SectionLabel>
                   <div className="flex flex-wrap gap-1.5">
                     {fluffWords.map((fw) => (
-                      <span key={fw.word} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800">
+                      <span
+                        key={fw.word}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800"
+                      >
                         {fw.word} <span className="font-semibold">({fw.count})</span>
                       </span>
                     ))}
@@ -377,7 +482,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">Outbound links to credible sources signal well-researched content. AI trusts pages that cite their sources.</p>
+          <p className="text-xs text-slate-600">
+            Outbound links to credible sources signal well-researched content. AI trusts pages that
+            cite their sources.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={effectiveCitations}
@@ -385,19 +493,24 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             min={0}
             max={10}
             segments={[
-              { size: 0.10, color: 'red', label: '0' },
-              { size: 0.20, color: 'amber', label: '1–2' },
-              { size: 0.70, color: 'green', label: '≥3' },
+              { size: 0.1, color: 'red', label: '0' },
+              { size: 0.2, color: 'amber', label: '1–2' },
+              { size: 0.7, color: 'green', label: '≥3' },
             ]}
           />
           <YourResult>
-            {citationStatus === 'good' ? 'Good citation practice - your content links to external sources.' :
-             citationStatus === 'warn' ? 'Few citations - adding more source links would boost credibility.' :
-             'No outbound citations - AI may see your claims as unsupported.'}
+            {citationStatus === 'good'
+              ? 'Good citation practice - your content links to external sources.'
+              : citationStatus === 'warn'
+                ? 'Few citations - adding more source links would boost credibility.'
+                : 'No outbound citations - AI may see your claims as unsupported.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            <Detail label="Citation density" value={`${r(citationDensityPer1k)} per 1,000 tokens`} />
+            <Detail
+              label="Citation density"
+              value={`${r(citationDensityPer1k)} per 1,000 tokens`}
+            />
             <Detail label="Internal links" value={internalLinks} />
             <Detail label="External links" value={externalLinks} />
           </div>
@@ -422,7 +535,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI checks whether your body content delivers on what the title promises. High cohesion means confident topic matching.</p>
+          <p className="text-xs text-slate-600">
+            AI checks whether your body content delivers on what the title promises. High cohesion
+            means confident topic matching.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={Math.round(cohesionRaw)}
@@ -430,24 +546,38 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             min={0}
             max={10}
             segments={[
-              { size: 0.40, color: 'red', label: '<4' },
-              { size: 0.40, color: 'amber', label: '4–8' },
-              { size: 0.20, color: 'green', label: '≥8' },
+              { size: 0.4, color: 'red', label: '<4' },
+              { size: 0.4, color: 'amber', label: '4–8' },
+              { size: 0.2, color: 'green', label: '≥8' },
             ]}
           />
           <YourResult>
-            {cohesionStatus === 'good' ? 'Excellent alignment between your title and content.' :
-             cohesionStatus === 'warn' ? 'Moderate cohesion - some sections may drift from the main topic.' :
-             'Low cohesion - your content may not deliver on what the title promises.'}
+            {cohesionStatus === 'good'
+              ? 'Excellent alignment between your title and content.'
+              : cohesionStatus === 'warn'
+                ? 'Moderate cohesion - some sections may drift from the main topic.'
+                : 'Low cohesion - your content may not deliver on what the title promises.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail label="Chunks analyzed" value={chunkCount} />
-            {vectorConsensus?.median != null && <Detail label="Median similarity" value={`${Math.round(vectorConsensus.median * 100)}%`} />}
-            {bestSimilarity > 0 && <Detail label="Best chunk-to-title similarity" value={`${r(bestSimilarity * 100)}%`} />}
+            {vectorConsensus?.median != null && (
+              <Detail
+                label="Median similarity"
+                value={`${Math.round(vectorConsensus.median * 100)}%`}
+              />
+            )}
+            {bestSimilarity > 0 && (
+              <Detail
+                label="Best chunk-to-title similarity"
+                value={`${r(bestSimilarity * 100)}%`}
+              />
+            )}
           </div>
           {(() => {
-            const drifting = vectorConsensus?.driftingChunks as { text: string; similarity: number }[] | undefined;
+            const drifting = vectorConsensus?.driftingChunks as
+              | { text: string; similarity: number }[]
+              | undefined;
             if (drifting && drifting.length > 0) {
               return (
                 <>
@@ -455,8 +585,12 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
                   <div className="space-y-2">
                     {drifting.map((chunk: { text: string; similarity: number }, i: number) => (
                       <div key={i} className="p-2 bg-amber-50 rounded border border-amber-100">
-                        <p className="text-xs text-slate-600 line-clamp-2">&quot;{chunk.text}&quot;</p>
-                        <p className="text-[10px] text-amber-700 mt-1">{Math.round(chunk.similarity * 100)}% relevance to title</p>
+                        <p className="text-xs text-slate-600 line-clamp-2">
+                          &quot;{chunk.text}&quot;
+                        </p>
+                        <p className="text-[10px] text-amber-700 mt-1">
+                          {Math.round(chunk.similarity * 100)}% relevance to title
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -486,7 +620,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI uses heading hierarchy to understand your content's structure. Clean H1→H2→H3 order helps AI parse and cite specific sections.</p>
+          <p className="text-xs text-slate-600">
+            AI uses heading hierarchy to understand your content's structure. Clean H1→H2→H3 order
+            helps AI parse and cite specific sections.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={Math.round(headingScore)}
@@ -494,32 +631,59 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             min={0}
             max={10}
             segments={[
-              { size: 0.40, color: 'red', label: 'Broken' },
-              { size: 0.40, color: 'amber', label: 'Minor issues' },
-              { size: 0.20, color: 'green', label: 'Clean' },
+              { size: 0.4, color: 'red', label: 'Broken' },
+              { size: 0.4, color: 'amber', label: 'Minor issues' },
+              { size: 0.2, color: 'green', label: 'Clean' },
             ]}
           />
           <YourResult>
-            {headingIssues.length === 0 ? 'Clean heading hierarchy - well-structured for AI parsing.' :
-             `Found ${headingIssues.length} issue${headingIssues.length > 1 ? 's' : ''} with your heading structure.`}
+            {headingIssues.length === 0
+              ? 'Clean heading hierarchy - well-structured for AI parsing.'
+              : `Found ${headingIssues.length} issue${headingIssues.length > 1 ? 's' : ''} with your heading structure.`}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail label="H1 tags" value={h1Count} />
             <Detail label="H2 tags" value={h2Count} />
             <Detail label="H3 tags" value={h3Count} />
-            {(h4Count > 0 || h5Count > 0 || h6Count > 0) && <Detail label="H4–H6 tags" value={h4Count + h5Count + h6Count} />}
+            {(h4Count > 0 || h5Count > 0 || h6Count > 0) && (
+              <Detail label="H4–H6 tags" value={h4Count + h5Count + h6Count} />
+            )}
             <Detail label="Total headings" value={totalHeadings} />
-            <Detail label="Proper hierarchy" value={properHierarchy && headingViolations === 0 ? 'Yes' : 'No'} />
-            {headingViolations > 0 && <Detail label="Hierarchy violations" value={<><span className="text-amber-600">{headingViolations}</span> <span className="text-slate-400">(e.g., H1 → H3 skips H2)</span></>} />}
-            {duplicateCount > 0 && <Detail label="Duplicate headings" value={<span className="text-amber-600">{duplicateCount}</span>} />}
+            <Detail
+              label="Proper hierarchy"
+              value={properHierarchy && headingViolations === 0 ? 'Yes' : 'No'}
+            />
+            {headingViolations > 0 && (
+              <Detail
+                label="Hierarchy violations"
+                value={
+                  <>
+                    <span className="text-amber-600">{headingViolations}</span>{' '}
+                    <span className="text-slate-400">(e.g., H1 → H3 skips H2)</span>
+                  </>
+                }
+              />
+            )}
+            {duplicateCount > 0 && (
+              <Detail
+                label="Duplicate headings"
+                value={<span className="text-amber-600">{duplicateCount}</span>}
+              />
+            )}
           </div>
           {(() => {
-            const headingDetailsData = det?.structural_signals?.heading_details as { level: number; text: string; issue?: string }[] | undefined;
+            const headingDetailsData = det?.structural_signals?.heading_details as
+              | { level: number; text: string; issue?: string }[]
+              | undefined;
             if (headingDetailsData && headingDetailsData.length > 0) {
-              const issueHeadings = headingDetailsData.filter(h => h.issue);
+              const issueHeadings = headingDetailsData.filter((h) => h.issue);
               if (issueHeadings.length === 0) {
-                return <p className="text-xs text-emerald-600 mt-2">All headings are properly structured</p>;
+                return (
+                  <p className="text-xs text-emerald-600 mt-2">
+                    All headings are properly structured
+                  </p>
+                );
               }
               return (
                 <div className="mt-2 space-y-0.5">
@@ -527,8 +691,16 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
                     <div key={i} className="flex items-center gap-1.5 text-xs">
                       <span className="text-slate-600 font-mono">H{h.level}:</span>
                       <span className="text-slate-600 truncate">"{h.text}"</span>
-                      {h.issue === 'duplicate' && <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700">duplicate</span>}
-                      {h.issue === 'hierarchy_skip' && <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-700">hierarchy skip</span>}
+                      {h.issue === 'duplicate' && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700">
+                          duplicate
+                        </span>
+                      )}
+                      {h.issue === 'hierarchy_skip' && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-700">
+                          hierarchy skip
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -557,7 +729,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">Tables and lists are easy for AI to parse and extract into direct answers. Structured content gets cited more often.</p>
+          <p className="text-xs text-slate-600">
+            Tables and lists are easy for AI to parse and extract into direct answers. Structured
+            content gets cited more often.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={Math.round(tableListDensity)}
@@ -565,15 +740,17 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             min={0}
             max={25}
             segments={[
-              { size: 0.20, color: 'red', label: '<5%' },
-              { size: 0.20, color: 'amber', label: '5–10%' },
-              { size: 0.60, color: 'green', label: '≥10%' },
+              { size: 0.2, color: 'red', label: '<5%' },
+              { size: 0.2, color: 'amber', label: '5–10%' },
+              { size: 0.6, color: 'green', label: '≥10%' },
             ]}
           />
           <YourResult>
-            {tableListStatus === 'good' ? 'Good use of structured elements - tables and lists help AI extract your content.' :
-             tableListStatus === 'warn' ? 'Some structured content - adding more lists or tables would help.' :
-             'Very little structured content - AI struggles to extract specific data from plain paragraphs.'}
+            {tableListStatus === 'good'
+              ? 'Good use of structured elements - tables and lists help AI extract your content.'
+              : tableListStatus === 'warn'
+                ? 'Some structured content - adding more lists or tables would help.'
+                : 'Very little structured content - AI struggles to extract specific data from plain paragraphs.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -581,7 +758,12 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             <Detail label="Lists found" value={listsCount} />
             <Detail label="Tables found" value={tableCount} />
             {faqSections > 0 && <Detail label="FAQ sections" value={faqSections} />}
-            {totalTokens > 0 && <Detail label="Structured content" value={`${r(tableListDensity * totalTokens / 100)} words out of ${totalTokens} total (${r(tableListDensity)}%)`} />}
+            {totalTokens > 0 && (
+              <Detail
+                label="Structured content"
+                value={`${r((tableListDensity * totalTokens) / 100)} words out of ${totalTokens} total (${r(tableListDensity)}%)`}
+              />
+            )}
           </div>
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
@@ -604,7 +786,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">JSON-LD structured data tells AI exactly what your content is about, who wrote it, and when - without guessing.</p>
+          <p className="text-xs text-slate-600">
+            JSON-LD structured data tells AI exactly what your content is about, who wrote it, and
+            when - without guessing.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
             currentValue={jsonLdScore}
@@ -612,25 +797,31 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             min={0}
             max={10}
             segments={[
-              { size: 0.40, color: 'red', label: 'No schema' },
-              { size: 0.20, color: 'amber', label: 'Has errors' },
-              { size: 0.40, color: 'green', label: 'Valid' },
+              { size: 0.4, color: 'red', label: 'No schema' },
+              { size: 0.2, color: 'amber', label: 'Has errors' },
+              { size: 0.4, color: 'green', label: 'Valid' },
             ]}
           />
           <YourResult>
-            {jsonLdStatus === 'good' ? 'Valid structured data found - AI can parse your content metadata with confidence.' :
-             jsonLdStatus === 'warn' ? 'Schema found but has validation errors that may confuse AI parsers.' :
-             'No structured data - AI has to guess your content type, author, and dates.'}
+            {jsonLdStatus === 'good'
+              ? 'Valid structured data found - AI can parse your content metadata with confidence.'
+              : jsonLdStatus === 'warn'
+                ? 'Schema found but has validation errors that may confuse AI parsers.'
+                : 'No structured data - AI has to guess your content type, author, and dates.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            {schemaTypes.length > 0 && <Detail label="Schemas found" value={schemaTypes.join(', ')} />}
+            {schemaTypes.length > 0 && (
+              <Detail label="Schemas found" value={schemaTypes.join(', ')} />
+            )}
             {validationErrors.length > 0 && (
               <>
                 <p className="text-xs text-slate-400 mt-1 mb-0.5">Validation errors:</p>
                 <ul className="list-disc list-inside space-y-0.5">
                   {validationErrors.slice(0, 5).map((err: any, i: number) => (
-                    <li key={i} className="text-xs text-red-500">{typeof err === 'string' ? err : err?.message || JSON.stringify(err)}</li>
+                    <li key={i} className="text-xs text-red-500">
+                      {typeof err === 'string' ? err : err?.message || JSON.stringify(err)}
+                    </li>
                   ))}
                 </ul>
               </>
@@ -657,7 +848,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI systems prefer recent content. Clear publication and update dates help AI assess whether your information is current.</p>
+          <p className="text-xs text-slate-600">
+            AI systems prefer recent content. Clear publication and update dates help AI assess
+            whether your information is current.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           {daysSinceUpdate != null ? (
             <ScoreRangeBar
@@ -672,19 +866,32 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               ]}
             />
           ) : (
-            <p className="text-xs text-slate-500 italic py-2">No publication or update date detected in page metadata</p>
+            <p className="text-xs text-slate-500 italic py-2">
+              No publication or update date detected in page metadata
+            </p>
           )}
           <YourResult>
-            {freshnessStatus === 'good' ? 'Recently updated - AI will treat this as current content.' :
-             freshnessStatus === 'warn' ? 'Getting stale - consider updating to signal freshness to AI.' :
-             daysSinceUpdate == null ? 'No date found - AI cannot assess how fresh your content is.' :
-             'Outdated - AI may skip this in favor of newer sources.'}
+            {freshnessStatus === 'good'
+              ? 'Recently updated - AI will treat this as current content.'
+              : freshnessStatus === 'warn'
+                ? 'Getting stale - consider updating to signal freshness to AI.'
+                : daysSinceUpdate == null
+                  ? 'No date found - AI cannot assess how fresh your content is.'
+                  : 'Outdated - AI may skip this in favor of newer sources.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            <Detail label="Published" value={publishedDate ? formatDate(publishedDate) : 'Not found'} />
-            <Detail label="Last updated" value={lastUpdatedDate ? formatDate(lastUpdatedDate) : 'Not found'} />
-            {daysSinceUpdate != null && <Detail label="Days since update" value={daysSinceUpdate} />}
+            <Detail
+              label="Published"
+              value={publishedDate ? formatDate(publishedDate) : 'Not found'}
+            />
+            <Detail
+              label="Last updated"
+              value={lastUpdatedDate ? formatDate(lastUpdatedDate) : 'Not found'}
+            />
+            {daysSinceUpdate != null && (
+              <Detail label="Days since update" value={daysSinceUpdate} />
+            )}
           </div>
           {(() => {
             const tempRefs = det?.freshness_signals?.temporal_references ?? 0;
@@ -704,20 +911,27 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
     });
   }
 
-  // 11. Originality
+  // 11. Content Repetition
   // Determine if we have valid sentence redundancy data (mirrors scoring.ts logic)
-  const hasSrData = !!(sentenceRedundancy && !sentenceRedundancy.error && sentenceRedundancy.totalSentences);
+  const hasSrData = !!(
+    sentenceRedundancy &&
+    !sentenceRedundancy.error &&
+    sentenceRedundancy.totalSentences
+  );
 
-  if (!excludedMetrics.has('Originality')) {
+  if (!excludedMetrics.has('Content Repetition')) {
     allMetrics.push({
-      name: 'Originality',
+      name: 'Content Repetition',
       rawValue: hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(ttrPct)}% unique words`,
       score: originalityScore,
       status: toBadge(originalityStatus),
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI systems prefer content that offers unique information. Repetitive sentences and limited vocabulary signal low-quality or generated content.</p>
+          <p className="text-xs text-slate-600">
+            AI systems deprioritize content with repeated ideas and limited vocabulary. This metric
+            detects similar sentences across your entire page, not just adjacent ones.
+          </p>
           <SectionLabel>Your score</SectionLabel>
           {hasSrData ? (
             <ScoreRangeBar
@@ -726,9 +940,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               min={0}
               max={50}
               segments={[
-                { size: 0.20, color: 'green', label: '0-10%' },
-                { size: 0.40, color: 'amber', label: '10-20%' },
-                { size: 0.40, color: 'red', label: '>20%' },
+                { size: 0.2, color: 'green', label: '0-10%' },
+                { size: 0.4, color: 'amber', label: '10-20%' },
+                { size: 0.4, color: 'red', label: '>20%' },
               ]}
             />
           ) : (
@@ -746,9 +960,11 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             />
           )}
           <YourResult>
-            {originalityStatus === 'good' ? 'Original content with minimal repetition and rich vocabulary.' :
-             originalityStatus === 'warn' ? 'Some repetition detected - consider varying phrasing and merging similar sentences.' :
-             'High repetition or limited vocabulary - AI may see this as low-quality content.'}
+            {originalityStatus === 'good'
+              ? 'Low repetition with rich vocabulary - content reads as unique.'
+              : originalityStatus === 'warn'
+                ? 'Some repetition detected - consider varying phrasing and merging similar sentences.'
+                : 'High repetition or limited vocabulary - AI may see this as low-quality or generated content.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -760,13 +976,30 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               <SectionLabel>Most similar sentences</SectionLabel>
               <div className="space-y-2">
                 {srPairs.slice(0, 3).map((pair, i) => (
-                  <div key={i} className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-xs">
+                  <div
+                    key={i}
+                    className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-xs"
+                  >
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="font-medium text-orange-700">Pair {i + 1}</span>
-                      <span className="text-orange-600 font-mono">{(pair.similarity * 100).toFixed(1)}% similar</span>
+                      <span className="text-orange-600 font-mono">
+                        {(pair.similarity * 100).toFixed(1)}% similar
+                      </span>
                     </div>
-                    <p className="text-slate-600 italic mb-1">"{pair.sentenceA.length > 120 ? pair.sentenceA.slice(0, 120) + '…' : pair.sentenceA}"</p>
-                    <p className="text-slate-600 italic">"{pair.sentenceB.length > 120 ? pair.sentenceB.slice(0, 120) + '…' : pair.sentenceB}"</p>
+                    <p className="text-slate-600 italic mb-1">
+                      "
+                      {pair.sentenceA.length > 120
+                        ? pair.sentenceA.slice(0, 120) + '…'
+                        : pair.sentenceA}
+                      "
+                    </p>
+                    <p className="text-slate-600 italic">
+                      "
+                      {pair.sentenceB.length > 120
+                        ? pair.sentenceB.slice(0, 120) + '…'
+                        : pair.sentenceB}
+                      "
+                    </p>
                   </div>
                 ))}
               </div>
@@ -788,16 +1021,37 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
     allMetrics.push({
       name: 'Writing Style Match',
       rawValue: toneSuitability || 'Analyzed',
-      score: toneSuitability.toLowerCase().includes('excellent') || toneSuitability.toLowerCase().includes('perfect') ? 9 :
-             toneSuitability.toLowerCase().includes('good') || toneSuitability.toLowerCase().includes('suitable') ? 7 :
-             toneSuitability.toLowerCase().includes('fair') || toneSuitability.toLowerCase().includes('moderate') ? 5 :
-             toneSuitability.toLowerCase().includes('poor') || toneSuitability.toLowerCase().includes('mismatch') ? 2 : 5,
-      status: toneSuitability.toLowerCase().includes('excellent') || toneSuitability.toLowerCase().includes('perfect') || toneSuitability.toLowerCase().includes('good') || toneSuitability.toLowerCase().includes('suitable') ? 'pass' :
-              toneSuitability.toLowerCase().includes('fair') || toneSuitability.toLowerCase().includes('moderate') ? 'average' : 'fail',
+      score:
+        toneSuitability.toLowerCase().includes('excellent') ||
+        toneSuitability.toLowerCase().includes('perfect')
+          ? 9
+          : toneSuitability.toLowerCase().includes('good') ||
+              toneSuitability.toLowerCase().includes('suitable')
+            ? 7
+            : toneSuitability.toLowerCase().includes('fair') ||
+                toneSuitability.toLowerCase().includes('moderate')
+              ? 5
+              : toneSuitability.toLowerCase().includes('poor') ||
+                  toneSuitability.toLowerCase().includes('mismatch')
+                ? 2
+                : 5,
+      status:
+        toneSuitability.toLowerCase().includes('excellent') ||
+        toneSuitability.toLowerCase().includes('perfect') ||
+        toneSuitability.toLowerCase().includes('good') ||
+        toneSuitability.toLowerCase().includes('suitable')
+          ? 'pass'
+          : toneSuitability.toLowerCase().includes('fair') ||
+              toneSuitability.toLowerCase().includes('moderate')
+            ? 'average'
+            : 'fail',
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
-          <p className="text-xs text-slate-600">AI evaluates whether your writing tone matches your target audience. Mismatched tone reduces citation confidence.</p>
+          <p className="text-xs text-slate-600">
+            AI evaluates whether your writing tone matches your target audience. Mismatched tone
+            reduces citation confidence.
+          </p>
           <CompactToneAnalysis data={toneInfo.raw} />
         </>
       ),
@@ -820,7 +1074,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           />
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Content Analysis</h2>
-            <p className="text-xs text-slate-500">How well your content performs across AI readiness signals</p>
+            <p className="text-xs text-slate-500">
+              How well your content performs across AI readiness signals
+            </p>
           </div>
         </div>
 
@@ -834,7 +1090,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         {/* Divider */}
         <div className="flex items-center gap-2 px-5 sm:px-6 mb-1">
           <div className="flex-1 h-px bg-slate-200" />
-          <span className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">Ordered by importance</span>
+          <span className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">
+            Ordered by importance
+          </span>
           <div className="flex-1 h-px bg-slate-200" />
         </div>
 

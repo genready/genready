@@ -149,9 +149,8 @@ router.post(
       if (!parsed.success) {
         const firstIssue = parsed.error.issues[0];
         const path = firstIssue?.path?.[0];
-        const code = path === 'scope' ? 'INVALID_SCOPE'
-          : path === 'url' ? 'INVALID_URL'
-          : 'VALIDATION_ERROR';
+        const code =
+          path === 'scope' ? 'INVALID_SCOPE' : path === 'url' ? 'INVALID_URL' : 'VALIDATION_ERROR';
         return apiError(res, 400, code, firstIssue?.message || 'Invalid request body');
       }
 

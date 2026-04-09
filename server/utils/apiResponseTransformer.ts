@@ -145,17 +145,19 @@ function transformContentDetails(
     };
   }
 
-  // Originality (merged: sentence redundancy + lexical diversity)
-  const originalityScore = contentScore.breakdown?.['Originality'];
-  if (originalityScore !== undefined) {
+  // Content Repetition (merged: sentence redundancy + lexical diversity)
+  const contentRepetitionScore = contentScore.breakdown?.['Content Repetition'];
+  if (contentRepetitionScore !== undefined) {
     const sr = det?.sentence_redundancy;
     const usOrig = det?.uniqueness_signals;
-    details.originality = {
-      score: originalityScore,
+    const repetitionDetail = {
+      score: contentRepetitionScore,
       redundantPct: sr?.redundantPct ?? 0,
       ttr: usOrig?.ttr ? Math.round(usOrig.ttr * 100) / 100 : null,
-      verdict: verdict(originalityScore),
+      verdict: verdict(contentRepetitionScore),
     };
+    details.content_repetition = repetitionDetail;
+    details.originality = repetitionDetail; // deprecated alias
   }
 
   // Writing Style Match (tone alignment)

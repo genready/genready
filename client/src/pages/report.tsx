@@ -224,7 +224,11 @@ export default function Report() {
       setLocation(`/report/${response.jobId}`);
     } catch (error: any) {
       const message = error?.message || 'Failed to start analysis. Please try again.';
-      if (message.includes('ANONYMOUS_LIMIT_REACHED') || message.includes('free scan') || message.includes('Sign up')) {
+      if (
+        message.includes('ANONYMOUS_LIMIT_REACHED') ||
+        message.includes('free scan') ||
+        message.includes('Sign up')
+      ) {
         setShowSignupPrompt(true);
       } else if (message.includes('SCAN_LIMIT_REACHED') || message.includes('Upgrade your plan')) {
         setShowUpgradePrompt(true);

@@ -7,8 +7,8 @@ import type { ContentScoreResult } from '@shared/scoring';
 // ── Interfaces ────────────────────────────────────────────────────────────
 
 export interface ChecklistItem {
-  severity: "critical" | "high" | "medium" | "low";
-  category: "content" | "crawlability";
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  category: 'content' | 'crawlability';
   metric: string;
   problem: string;
   fix: string;
@@ -29,9 +29,9 @@ const CONTENT_METRIC_TIER: Record<string, ImportanceTier> = {
   'JSON-LD Schema': 2,
   'Metadata Freshness': 2,
   'Table/List Density': 2,
-  'Originality': 3,
+  'Content Repetition': 3,
   'Tone Analysis': 3,
-  'author_bonus': 3,
+  author_bonus: 3,
 };
 
 const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -39,16 +39,18 @@ const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2
 function tieredSeverity(
   score: number,
   tier: ImportanceTier,
-): "critical" | "high" | "medium" | "low" | null {
+): 'critical' | 'high' | 'medium' | 'low' | null {
   if (score >= 8) return null;
 
-  const scoreRange: 'bad' | 'weak' | 'okay' =
-    score <= 3 ? 'bad' : score <= 6 ? 'weak' : 'okay';
+  const scoreRange: 'bad' | 'weak' | 'okay' = score <= 3 ? 'bad' : score <= 6 ? 'weak' : 'okay';
 
-  const matrix: Record<ImportanceTier, Record<'bad' | 'weak' | 'okay', "critical" | "high" | "medium" | "low" | null>> = {
-    1: { bad: 'critical', weak: 'high',   okay: 'medium' },
-    2: { bad: 'high',     weak: 'medium', okay: 'low' },
-    3: { bad: 'medium',   weak: 'low',    okay: null },
+  const matrix: Record<
+    ImportanceTier,
+    Record<'bad' | 'weak' | 'okay', 'critical' | 'high' | 'medium' | 'low' | null>
+  > = {
+    1: { bad: 'critical', weak: 'high', okay: 'medium' },
+    2: { bad: 'high', weak: 'medium', okay: 'low' },
+    3: { bad: 'medium', weak: 'low', okay: null },
   };
 
   return matrix[tier][scoreRange];
@@ -56,10 +58,7 @@ function tieredSeverity(
 
 // ── Content checklist generation ──────────────────────────────────────────
 
-function generateContentItems(
-  report: any,
-  contentScoreData: ContentScoreResult,
-): ChecklistItem[] {
+function generateContentItems(report: any, contentScoreData: ContentScoreResult): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   const det = report?.deterministicData;
   const breakdown = contentScoreData?.breakdown ?? {};
@@ -69,7 +68,7 @@ function generateContentItems(
   };
 
   // 1. Facts & Details (Entity-to-Token Ratio)
-  const entityScore = getScore("Entity-to-Token Ratio");
+  const entityScore = getScore('Entity-to-Token Ratio');
   if (entityScore != null && Math.round(entityScore) < 8) {
     const sev = tieredSeverity(entityScore, CONTENT_METRIC_TIER['Entity-to-Token Ratio'] ?? 2)!;
     const wordCount = det?.helpful_content_signals?.word_count;
@@ -77,208 +76,256 @@ function generateContentItems(
     const density = wordCount && entityCount ? ((entityCount / wordCount) * 100).toFixed(1) : null;
     const problemParts = [];
     if (entityCount != null && wordCount != null) {
-      problemParts.push(`Only ${entityCount} entities found in ${wordCount.toLocaleString()} words${density ? ` (${density}% density)` : ""}`);
+      problemParts.push(
+        `Only ${entityCount} entities found in ${wordCount.toLocaleString()} words${density ? ` (${density}% density)` : ''}`,
+      );
     } else {
       problemParts.push(`Entity density is low (score: ${entityScore.toFixed(1)}/10)`);
     }
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Facts & Details",
-      problem: problemParts.join(". "),
+      category: 'content',
+      metric: 'Facts & Details',
+      problem: problemParts.join('. '),
       fix: "Replace vague claims with named sources and data. For example, instead of saying 'many companies use…', name specific companies and link to sources. Add concrete numbers, dates, and statistics.",
     });
   }
 
   // 2. Filler Words
-  const fluffScore = getScore("Filler Words") ?? getScore("Fluff/Bloat Penalty");
+  const fluffScore = getScore('Filler Words') ?? getScore('Fluff/Bloat Penalty');
   if (fluffScore != null && Math.round(fluffScore) < 8) {
     const sev = tieredSeverity(fluffScore, CONTENT_METRIC_TIER['Filler Words'] ?? 2)!;
     const fluffPct = det?.density_signals?.fluffPercentage;
-    const fluffWords = det?.density_signals?.fluffWords as { word: string; count: number }[] | undefined;
+    const fluffWords = det?.density_signals?.fluffWords as
+      | { word: string; count: number }[]
+      | undefined;
     const topFluff = Array.isArray(fluffWords) ? fluffWords.slice(0, 5) : [];
     const parts = [];
     if (fluffPct != null) {
       parts.push(`Fluff percentage is ${Math.round(fluffPct)}%`);
     }
     if (topFluff.length > 0) {
-      const wordList = topFluff.map(f => `'${f.word}' (${f.count}×)`).join(", ");
+      const wordList = topFluff.map((f) => `'${f.word}' (${f.count}×)`).join(', ');
       parts.push(`Top filler words: ${wordList}`);
     }
     if (parts.length === 0) {
       parts.push(`Fluff/bloat score is ${fluffScore.toFixed(1)}/10`);
     }
-    const fixParts = ["Remove or replace these filler words."];
-    if (topFluff.some(f => f.word.toLowerCase() === "very")) {
-      fixParts.push("Cut 'very' + adjective into a stronger word (e.g., 'very good' → 'excellent').");
+    const fixParts = ['Remove or replace these filler words.'];
+    if (topFluff.some((f) => f.word.toLowerCase() === 'very')) {
+      fixParts.push(
+        "Cut 'very' + adjective into a stronger word (e.g., 'very good' → 'excellent').",
+      );
     }
-    fixParts.push("Shorten sentences and replace vague words with precise alternatives.");
+    fixParts.push('Shorten sentences and replace vague words with precise alternatives.');
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Filler Words",
-      problem: parts.join(". ") + ".",
-      fix: fixParts.join(" "),
+      category: 'content',
+      metric: 'Filler Words',
+      problem: parts.join('. ') + '.',
+      fix: fixParts.join(' '),
     });
   }
 
   // 3. Links to Sources (Outbound Citation Density)
-  const citationScore = getScore("Outbound Citation Density");
+  const citationScore = getScore('Outbound Citation Density');
   if (citationScore != null && Math.round(citationScore) < 8) {
-    const sev = tieredSeverity(citationScore, CONTENT_METRIC_TIER['Outbound Citation Density'] ?? 2)!;
-    const extLinks = det?.structural_analysis?.link_analysis?.external_links ?? det?.factuality_signals?.body_external_links ?? 0;
+    const sev = tieredSeverity(
+      citationScore,
+      CONTENT_METRIC_TIER['Outbound Citation Density'] ?? 2,
+    )!;
+    const extLinks =
+      det?.structural_analysis?.link_analysis?.external_links ??
+      det?.factuality_signals?.body_external_links ??
+      0;
     const wordCount = det?.helpful_content_signals?.word_count;
-    const linkContext = wordCount ? ` in ${wordCount.toLocaleString()} words` : "";
+    const linkContext = wordCount ? ` in ${wordCount.toLocaleString()} words` : '';
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Links to Sources",
-      problem: `Only ${extLinks} outbound link${extLinks !== 1 ? "s" : ""}${linkContext}.`,
-      fix: "Add 3–5 citations to authoritative sources. Link to studies, official documentation, or industry reports that support your claims.",
+      category: 'content',
+      metric: 'Links to Sources',
+      problem: `Only ${extLinks} outbound link${extLinks !== 1 ? 's' : ''}${linkContext}.`,
+      fix: 'Add 3–5 citations to authoritative sources. Link to studies, official documentation, or industry reports that support your claims.',
     });
   }
 
   // 4. Topic Focus (Semantic Cohesion)
-  const cohesionScore = getScore("Semantic Cohesion");
+  const cohesionScore = getScore('Semantic Cohesion');
   if (cohesionScore != null && Math.round(cohesionScore) < 8) {
     const sev = tieredSeverity(cohesionScore, CONTENT_METRIC_TIER['Semantic Cohesion'] ?? 2)!;
-    const headingDetails = det?.structural_signals?.heading_details as { level: number; text: string; issue?: string }[] | undefined;
-    const h1Entry = Array.isArray(headingDetails) ? headingDetails.find(h => h.level === 1) : null;
+    const headingDetails = det?.structural_signals?.heading_details as
+      | { level: number; text: string; issue?: string }[]
+      | undefined;
+    const h1Entry = Array.isArray(headingDetails)
+      ? headingDetails.find((h) => h.level === 1)
+      : null;
     let topicProblem: string;
     if (h1Entry) {
-      const otherHeadings = headingDetails!.filter(h => h.level > 1).map(h => h.text);
-      topicProblem = `Your page title is "${h1Entry.text}", topic coherence score is ${cohesionScore.toFixed(1)}/10.${otherHeadings.length > 0 ? ` Sections: ${otherHeadings.slice(0, 5).map(t => `"${t}"`).join(", ")}${otherHeadings.length > 5 ? ` (+${otherHeadings.length - 5} more)` : ""}.` : ""}`;
+      const otherHeadings = headingDetails!.filter((h) => h.level > 1).map((h) => h.text);
+      topicProblem = `Your page title is "${h1Entry.text}", topic coherence score is ${cohesionScore.toFixed(1)}/10.${
+        otherHeadings.length > 0
+          ? ` Sections: ${otherHeadings
+              .slice(0, 5)
+              .map((t) => `"${t}"`)
+              .join(
+                ', ',
+              )}${otherHeadings.length > 5 ? ` (+${otherHeadings.length - 5} more)` : ''}.`
+          : ''
+      }`;
     } else {
       topicProblem = `Topic coherence score is ${cohesionScore.toFixed(1)}/10.`;
     }
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Topic Focus",
+      category: 'content',
+      metric: 'Topic Focus',
       problem: topicProblem,
-      fix: "Ensure all sections directly support your main topic. Consider moving unrelated content to separate pages.",
+      fix: 'Ensure all sections directly support your main topic. Consider moving unrelated content to separate pages.',
     });
   }
 
   // 5. Heading Structure (DOM Heading Cleanliness)
-  const headingScore = getScore("DOM Heading Cleanliness");
+  const headingScore = getScore('DOM Heading Cleanliness');
   if (headingScore != null && Math.round(headingScore) < 8) {
     const sev = tieredSeverity(headingScore, CONTENT_METRIC_TIER['DOM Heading Cleanliness'] ?? 2)!;
     const h1 = det?.structural_analysis?.heading_structure?.h1_count;
     const h2 = det?.structural_analysis?.heading_structure?.h2_count;
     const properHierarchy = det?.structural_analysis?.heading_structure?.proper_hierarchy;
-    const headingDetails = det?.structural_signals?.heading_details as { level: number; text: string; issue?: string }[] | undefined;
+    const headingDetails = det?.structural_signals?.heading_details as
+      | { level: number; text: string; issue?: string }[]
+      | undefined;
     const duplicateHeadings = det?.structural_signals?.duplicate_headings as string[] | undefined;
     const parts = [];
-    if (h1 != null && h1 !== 1) parts.push(`Found ${h1} H1 tag${h1 !== 1 ? "s" : ""} (should be exactly 1)`);
-    if (properHierarchy === false) parts.push("Heading hierarchy is broken");
-    if (h2 != null && h2 === 0) parts.push("No H2 subheadings found");
+    if (h1 != null && h1 !== 1)
+      parts.push(`Found ${h1} H1 tag${h1 !== 1 ? 's' : ''} (should be exactly 1)`);
+    if (properHierarchy === false) parts.push('Heading hierarchy is broken');
+    if (h2 != null && h2 === 0) parts.push('No H2 subheadings found');
     const skipHeadings = Array.isArray(headingDetails)
-      ? headingDetails.filter(h => h.issue === "hierarchy_skip").slice(0, 3)
+      ? headingDetails.filter((h) => h.issue === 'hierarchy_skip').slice(0, 3)
       : [];
     if (skipHeadings.length > 0) {
-      parts.push(`Hierarchy skip: ${skipHeadings.map(h => `H${h.level} "${h.text}"`).join(", ")}`);
+      parts.push(
+        `Hierarchy skip: ${skipHeadings.map((h) => `H${h.level} "${h.text}"`).join(', ')}`,
+      );
     }
     if (Array.isArray(duplicateHeadings) && duplicateHeadings.length > 0) {
-      parts.push(`Duplicate headings: ${duplicateHeadings.slice(0, 3).map(h => `"${h}"`).join(", ")}`);
+      parts.push(
+        `Duplicate headings: ${duplicateHeadings
+          .slice(0, 3)
+          .map((h) => `"${h}"`)
+          .join(', ')}`,
+      );
     }
-    const fixParts = ["Use exactly one H1, organize content with H2/H3 subheadings."];
+    const fixParts = ['Use exactly one H1, organize content with H2/H3 subheadings.'];
     if (skipHeadings.length > 0) {
-      fixParts.push(`Move ${skipHeadings.map(h => `"${h.text}"`).join(", ")} under a proper parent heading.`);
+      fixParts.push(
+        `Move ${skipHeadings.map((h) => `"${h.text}"`).join(', ')} under a proper parent heading.`,
+      );
     }
     if (Array.isArray(duplicateHeadings) && duplicateHeadings.length > 0) {
-      fixParts.push("Rename duplicate headings to be unique and descriptive.");
+      fixParts.push('Rename duplicate headings to be unique and descriptive.');
     }
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Heading Structure",
-      problem: parts.length > 0 ? parts.join(". ") + "." : `Heading structure score is ${headingScore.toFixed(1)}/10.`,
-      fix: fixParts.join(" "),
+      category: 'content',
+      metric: 'Heading Structure',
+      problem:
+        parts.length > 0
+          ? parts.join('. ') + '.'
+          : `Heading structure score is ${headingScore.toFixed(1)}/10.`,
+      fix: fixParts.join(' '),
     });
   }
 
   // 6. Tables and Lists (Table/List Density)
-  const tableListScore = getScore("Table/List Density");
+  const tableListScore = getScore('Table/List Density');
   if (tableListScore != null && Math.round(tableListScore) < 8) {
     const sev = tieredSeverity(tableListScore, CONTENT_METRIC_TIER['Table/List Density'] ?? 2)!;
     const lists = det?.helpful_content_signals?.lists_count ?? 0;
     const tables = det?.helpful_content_signals?.table_count ?? 0;
     const tlWordCount = det?.helpful_content_signals?.word_count;
-    const wordCtx = tlWordCount ? ` in ${tlWordCount.toLocaleString()} words of content` : "";
+    const wordCtx = tlWordCount ? ` in ${tlWordCount.toLocaleString()} words of content` : '';
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Tables and Lists",
-      problem: `Only ${lists} list${lists !== 1 ? "s" : ""} and ${tables} table${tables !== 1 ? "s" : ""}${wordCtx}.`,
-      fix: "Break up long paragraphs into bullet lists. Add comparison tables where you discuss multiple options or features.",
+      category: 'content',
+      metric: 'Tables and Lists',
+      problem: `Only ${lists} list${lists !== 1 ? 's' : ''} and ${tables} table${tables !== 1 ? 's' : ''}${wordCtx}.`,
+      fix: 'Break up long paragraphs into bullet lists. Add comparison tables where you discuss multiple options or features.',
     });
   }
 
   // 7. Schema Markup (JSON-LD Schema)
-  const schemaScore = getScore("JSON-LD Schema");
+  const schemaScore = getScore('JSON-LD Schema');
   if (schemaScore != null && Math.round(schemaScore) < 8) {
     const sev = tieredSeverity(schemaScore, CONTENT_METRIC_TIER['JSON-LD Schema'] ?? 2)!;
     const enhancedSchema = det?.enhanced_schema_analysis;
     const detectedSchemas = enhancedSchema?.detectedSchemas as { type: string }[] | undefined;
     const likelyType = enhancedSchema?.likelyPageType as string | undefined;
-    const missingForEligibility = enhancedSchema?.richResultEligibility?.missingForEligibility as string[] | undefined;
+    const missingForEligibility = enhancedSchema?.richResultEligibility?.missingForEligibility as
+      | string[]
+      | undefined;
     const schemas = det?.schema_analysis?.detected_types ?? detectedSchemas ?? [];
-    const schemaNames = Array.isArray(schemas) ? schemas.map((s: any) => s?.type || s).filter(Boolean) : [];
+    const schemaNames = Array.isArray(schemas)
+      ? schemas.map((s: any) => s?.type || s).filter(Boolean)
+      : [];
 
     let schemaProblem: string;
     if (likelyType && schemaNames.length > 0) {
-      schemaProblem = `Page detected as "${likelyType}" but ${schemaNames.includes(likelyType) ? "schema needs improvement" : `missing ${likelyType} schema`}. Found: ${schemaNames.join(", ")}.`;
+      schemaProblem = `Page detected as "${likelyType}" but ${schemaNames.includes(likelyType) ? 'schema needs improvement' : `missing ${likelyType} schema`}. Found: ${schemaNames.join(', ')}.`;
     } else if (likelyType) {
       schemaProblem = `Page detected as "${likelyType}" but no matching schema markup found.`;
     } else if (schemaNames.length > 0) {
-      schemaProblem = `Detected schemas: ${schemaNames.join(", ")}, but implementation needs improvement.`;
+      schemaProblem = `Detected schemas: ${schemaNames.join(', ')}, but implementation needs improvement.`;
     } else {
-      schemaProblem = "No Article/WebPage schema markup found.";
+      schemaProblem = 'No Article/WebPage schema markup found.';
     }
     if (Array.isArray(missingForEligibility) && missingForEligibility.length > 0) {
-      schemaProblem += ` Missing for rich results: ${missingForEligibility.slice(0, 5).join(", ")}.`;
+      schemaProblem += ` Missing for rich results: ${missingForEligibility.slice(0, 5).join(', ')}.`;
     }
 
-    const schemaType = likelyType || "Article";
+    const schemaType = likelyType || 'Article';
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Schema Markup",
+      category: 'content',
+      metric: 'Schema Markup',
       problem: schemaProblem,
-      fix: `Add ${schemaType} JSON-LD with these fields: headline, author, datePublished, dateModified.${Array.isArray(missingForEligibility) && missingForEligibility.length > 0 ? ` Include: ${missingForEligibility.slice(0, 5).join(", ")}.` : ""}`,
+      fix: `Add ${schemaType} JSON-LD with these fields: headline, author, datePublished, dateModified.${Array.isArray(missingForEligibility) && missingForEligibility.length > 0 ? ` Include: ${missingForEligibility.slice(0, 5).join(', ')}.` : ''}`,
     });
   }
 
   // 8. Freshness (Metadata Freshness)
-  const freshnessScore = getScore("Metadata Freshness");
+  const freshnessScore = getScore('Metadata Freshness');
   if (freshnessScore != null && Math.round(freshnessScore) < 8) {
     const sev = tieredSeverity(freshnessScore, CONTENT_METRIC_TIER['Metadata Freshness'] ?? 2)!;
     const pubDate = report?.contentPublishedDate;
     const updDate = report?.contentLastUpdatedDate;
     let problem: string;
     if (updDate) {
-      const daysAgo = Math.floor((Date.now() - new Date(updDate).getTime()) / (1000 * 60 * 60 * 24));
-      problem = `Last updated ${daysAgo} day${daysAgo !== 1 ? "s" : ""} ago.`;
+      const daysAgo = Math.floor(
+        (Date.now() - new Date(updDate).getTime()) / (1000 * 60 * 60 * 24),
+      );
+      problem = `Last updated ${daysAgo} day${daysAgo !== 1 ? 's' : ''} ago.`;
     } else if (pubDate) {
-      const daysAgo = Math.floor((Date.now() - new Date(pubDate).getTime()) / (1000 * 60 * 60 * 24));
-      problem = `Published ${daysAgo} day${daysAgo !== 1 ? "s" : ""} ago with no update date.`;
+      const daysAgo = Math.floor(
+        (Date.now() - new Date(pubDate).getTime()) / (1000 * 60 * 60 * 24),
+      );
+      problem = `Published ${daysAgo} day${daysAgo !== 1 ? 's' : ''} ago with no update date.`;
     } else {
-      problem = "No publish or update date found in page metadata.";
+      problem = 'No publish or update date found in page metadata.';
     }
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Freshness",
+      category: 'content',
+      metric: 'Freshness',
       problem,
       fix: "Update the page content and set dateModified to today's date in your schema markup. Add both datePublished and dateModified to your structured data.",
     });
   }
 
-  // 9. Originality
-  const originalityScore = getScore("Originality");
-  if (originalityScore != null && Math.round(originalityScore) < 8) {
-    const sev = tieredSeverity(originalityScore, CONTENT_METRIC_TIER['Originality'] ?? 3)!;
+  // 9. Content Repetition
+  const contentRepScore = getScore('Content Repetition');
+  if (contentRepScore != null && Math.round(contentRepScore) < 8) {
+    const sev = tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)!;
     const sr = det?.sentence_redundancy;
     const ttrVal = det?.uniqueness_signals?.ttr;
     const parts = [];
@@ -286,10 +333,13 @@ function generateContentItems(
     if (ttrVal != null) parts.push(`vocabulary diversity is ${Math.round(ttrVal * 100)}%`);
     items.push({
       severity: sev,
-      category: "content",
-      metric: "Originality",
-      problem: parts.length > 0 ? parts.join(", ") + "." : `Originality score is ${originalityScore.toFixed(1)}/10.`,
-      fix: "Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.",
+      category: 'content',
+      metric: 'Content Repetition',
+      problem:
+        parts.length > 0
+          ? parts.join(', ') + '.'
+          : `Content repetition score is ${contentRepScore.toFixed(1)}/10.`,
+      fix: 'Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.',
     });
   }
 
@@ -299,11 +349,11 @@ function generateContentItems(
     const overallLow = contentScoreData?.overall != null && contentScoreData.overall < 8;
     if (overallLow) {
       items.push({
-        severity: "low",
-        category: "content",
-        metric: "Author Info",
-        problem: "No author information detected on the page.",
-        fix: "Add a visible author name and bio. Include author information in your Article schema markup.",
+        severity: 'low',
+        category: 'content',
+        metric: 'Author Info',
+        problem: 'No author information detected on the page.',
+        fix: 'Add a visible author name and bio. Include author information in your Article schema markup.',
       });
     }
   }
@@ -313,26 +363,25 @@ function generateContentItems(
 
 // ── Crawlability checklist generation ─────────────────────────────────────
 
-function generateCrawlabilityItems(
-  report: any,
-  crawl: any,
-): ChecklistItem[] {
+function generateCrawlabilityItems(report: any, crawl: any): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   if (!crawl) return items;
   const det = report?.deterministicData;
 
   // WAF/Firewall (exclude paywall - that has its own checklist item)
-  const isWafGate = crawl.gate?.triggered && crawl.gate.reason && /waf|block|firewall/i.test(crawl.gate.reason);
-  if (isWafGate || crawl.wafAnalysis?.status === "Fail") {
+  const isWafGate =
+    crawl.gate?.triggered && crawl.gate.reason && /waf|block|firewall/i.test(crawl.gate.reason);
+  if (isWafGate || crawl.wafAnalysis?.status === 'Fail') {
     const blocked = crawl.wafAnalysis?.blockedUserAgents ?? [];
     items.push({
-      severity: "critical",
-      category: "crawlability",
-      metric: "Firewall",
-      problem: blocked.length > 0
-        ? `WAF is blocking: ${blocked.join(", ")}.`
-        : "Firewall is blocking AI crawlers.",
-      fix: "Whitelist AI crawler user agents in your firewall/WAF configuration.",
+      severity: 'critical',
+      category: 'crawlability',
+      metric: 'Firewall',
+      problem:
+        blocked.length > 0
+          ? `WAF is blocking: ${blocked.join(', ')}.`
+          : 'Firewall is blocking AI crawlers.',
+      fix: 'Whitelist AI crawler user agents in your firewall/WAF configuration.',
     });
   }
 
@@ -340,88 +389,99 @@ function generateCrawlabilityItems(
   const blockedAgents = crawl.robotsAnalysis?.blockedGenerativeAgents ?? [];
   if (blockedAgents.length > 0) {
     items.push({
-      severity: "high",
-      category: "crawlability",
-      metric: "AI Access Rules",
-      problem: `${blockedAgents.join(", ")} ${blockedAgents.length === 1 ? "is" : "are"} blocked in robots.txt.`,
-      fix: "Review your robots.txt and consider allowing AI crawlers access to your content.",
+      severity: 'high',
+      category: 'crawlability',
+      metric: 'AI Access Rules',
+      problem: `${blockedAgents.join(', ')} ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt.`,
+      fix: 'Review your robots.txt and consider allowing AI crawlers access to your content.',
     });
   }
 
   // HTTPS
-  if (crawl.httpsAnalysis?.status && crawl.httpsAnalysis.status !== "Pass") {
+  if (crawl.httpsAnalysis?.status && crawl.httpsAnalysis.status !== 'Pass') {
     items.push({
-      severity: "critical",
-      category: "crawlability",
-      metric: "HTTPS",
-      problem: crawl.httpsAnalysis.message || "Site is not served over HTTPS.",
+      severity: 'critical',
+      category: 'crawlability',
+      metric: 'HTTPS',
+      problem: crawl.httpsAnalysis.message || 'Site is not served over HTTPS.',
       fix: "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt.",
     });
   }
 
   // Loading Speed (TTFB)
   if (crawl.ttfbMs != null && crawl.ttfbMs > 500) {
-    const sev = crawl.ttfbMs > 2000 ? "high" as const : crawl.ttfbMs > 1000 ? "medium" as const : "low" as const;
+    const sev =
+      crawl.ttfbMs > 2000
+        ? ('high' as const)
+        : crawl.ttfbMs > 1000
+          ? ('medium' as const)
+          : ('low' as const);
     items.push({
       severity: sev,
-      category: "crawlability",
-      metric: "Loading Speed",
-      problem: `TTFB is ${Math.round(crawl.ttfbMs).toLocaleString()}ms.${crawl.ttfbMs > 1000 ? " For comparison, fast sites respond in under 200ms." : " Aim for under 500ms."}`,
-      fix: "Optimize server response time with caching, CDN, and efficient backend processing.",
+      category: 'crawlability',
+      metric: 'Loading Speed',
+      problem: `TTFB is ${Math.round(crawl.ttfbMs).toLocaleString()}ms.${crawl.ttfbMs > 1000 ? ' For comparison, fast sites respond in under 200ms.' : ' Aim for under 500ms.'}`,
+      fix: 'Optimize server response time with caching, CDN, and efficient backend processing.',
     });
   }
 
   // Sitemap
   if (crawl.sitemapAnalysis && !crawl.sitemapAnalysis.isAccessibleAndValid) {
     items.push({
-      severity: "low",
-      category: "crawlability",
-      metric: "Site Map",
-      problem: "No valid XML sitemap found.",
-      fix: "Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.",
+      severity: 'low',
+      category: 'crawlability',
+      metric: 'Site Map',
+      problem: 'No valid XML sitemap found.',
+      fix: 'Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.',
     });
   }
 
   // AI Content Visibility (JS gap)
   const jsGap = det?.jsVisibilityGap;
   if (jsGap && jsGap.missingPercent != null && jsGap.missingPercent >= 10) {
-    const sev = jsGap.missingPercent >= 50 ? "critical" as const : jsGap.missingPercent >= 30 ? "high" as const : "medium" as const;
+    const sev =
+      jsGap.missingPercent >= 50
+        ? ('critical' as const)
+        : jsGap.missingPercent >= 30
+          ? ('high' as const)
+          : ('medium' as const);
     const framework = jsGap.detectedFramework || det?.detectedFramework;
     items.push({
       severity: sev,
-      category: "crawlability",
-      metric: "AI Content Visibility",
-      problem: `${Math.round(jsGap.missingPercent)}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ""}.`,
-      fix: "Implement server-side rendering (SSR) or static generation so content is available without JavaScript.",
+      category: 'crawlability',
+      metric: 'AI Content Visibility',
+      problem: `${Math.round(jsGap.missingPercent)}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ''}.`,
+      fix: 'Implement server-side rendering (SSR) or static generation so content is available without JavaScript.',
     });
   }
 
   // Page Size
-  if (crawl.htmlSizeAnalysis && crawl.htmlSizeAnalysis.status !== "Pass") {
-    const kb = crawl.htmlSizeAnalysis.bytes != null ? (crawl.htmlSizeAnalysis.bytes / 1024).toFixed(0) : "?";
+  if (crawl.htmlSizeAnalysis && crawl.htmlSizeAnalysis.status !== 'Pass') {
+    const kb =
+      crawl.htmlSizeAnalysis.bytes != null ? (crawl.htmlSizeAnalysis.bytes / 1024).toFixed(0) : '?';
     const domEls = crawl.htmlSizeAnalysis.domElements;
     items.push({
-      severity: "medium",
-      category: "crawlability",
-      metric: "Page Size",
-      problem: `Page is ${kb} KB${domEls ? ` with ${domEls.toLocaleString()} DOM elements` : ""}. Aim for under 100 KB${domEls ? " and 1,500 elements" : ""}.`,
-      fix: "Reduce page size by removing unused code, optimizing images, and simplifying DOM structure.",
+      severity: 'medium',
+      category: 'crawlability',
+      metric: 'Page Size',
+      problem: `Page is ${kb} KB${domEls ? ` with ${domEls.toLocaleString()} DOM elements` : ''}. Aim for under 100 KB${domEls ? ' and 1,500 elements' : ''}.`,
+      fix: 'Reduce page size by removing unused code, optimizing images, and simplifying DOM structure.',
     });
   }
 
   // Meta Tag Restrictions
   if (crawl.aiDirectives) {
     const restrictions: string[] = [];
-    if (crawl.aiDirectives.noai) restrictions.push("noai");
-    if (crawl.aiDirectives.noimageai) restrictions.push("noimageai");
-    if (crawl.aiDirectives.noindex) restrictions.push("noindex");
+    if (crawl.aiDirectives.noai) restrictions.push('noai');
+    if (crawl.aiDirectives.noimageai) restrictions.push('noimageai');
+    if (crawl.aiDirectives.noindex) restrictions.push('noindex');
     if (restrictions.length > 0) {
       items.push({
-        severity: restrictions.includes("noindex") ? "critical" : "medium",
-        category: "crawlability",
-        metric: "Meta Tag Restrictions",
-        problem: `Restrictive meta tags found: ${restrictions.join(", ")}.`,
-        fix: "Review and remove restrictive meta tags if you want AI systems to index your content.",
+        severity: restrictions.includes('noindex') ? 'critical' : 'medium',
+        category: 'crawlability',
+        metric: 'Meta Tag Restrictions',
+        problem: `Restrictive meta tags found: ${restrictions.join(', ')}.`,
+        fix: 'Review and remove restrictive meta tags if you want AI systems to index your content.',
       });
     }
   }
@@ -429,11 +489,11 @@ function generateCrawlabilityItems(
   // Paywall
   if (crawl.paywallDetection?.detected) {
     items.push({
-      severity: "critical",
-      category: "crawlability",
-      metric: "Paywall",
-      problem: "Paywall detected. AI crawlers cannot access gated content.",
-      fix: "Provide a meaningful content preview or use structured data to indicate paywalled content.",
+      severity: 'critical',
+      category: 'crawlability',
+      metric: 'Paywall',
+      problem: 'Paywall detected. AI crawlers cannot access gated content.',
+      fix: 'Provide a meaningful content preview or use structured data to indicate paywalled content.',
     });
   }
 
@@ -441,11 +501,11 @@ function generateCrawlabilityItems(
   if (crawl.internalLinkScore != null && crawl.internalLinkScore < 2) {
     const intLinks = det?.structural_analysis?.link_analysis?.internal_links ?? 0;
     items.push({
-      severity: "low",
-      category: "crawlability",
-      metric: "Internal Links",
-      problem: `Only ${intLinks} internal link${intLinks !== 1 ? "s" : ""} found. Well-connected pages typically have 10–20+ internal links.`,
-      fix: "Add more internal links to related pages on your site. Link to relevant articles, categories, and resource pages.",
+      severity: 'low',
+      category: 'crawlability',
+      metric: 'Internal Links',
+      problem: `Only ${intLinks} internal link${intLinks !== 1 ? 's' : ''} found. Well-connected pages typically have 10–20+ internal links.`,
+      fix: 'Add more internal links to related pages on your site. Link to relevant articles, categories, and resource pages.',
     });
   }
 
@@ -453,7 +513,8 @@ function generateCrawlabilityItems(
   if (crawl.altTextScore != null && crawl.altTextScore < 2) {
     const altCoverage = det?.structural_analysis?.multimedia_analysis?.alt_text_coverage;
     const imgCount = det?.structural_analysis?.multimedia_analysis?.image_count;
-    const coveragePct = altCoverage != null ? Math.round(altCoverage <= 1 ? altCoverage * 100 : altCoverage) : null;
+    const coveragePct =
+      altCoverage != null ? Math.round(altCoverage <= 1 ? altCoverage * 100 : altCoverage) : null;
 
     if (coveragePct == null || coveragePct < 100) {
       let imgProblem: string;
@@ -466,11 +527,11 @@ function generateCrawlabilityItems(
         imgProblem = `Image description score is ${crawl.altTextScore.toFixed(1)}/3.`;
       }
       items.push({
-        severity: "low",
-        category: "crawlability",
-        metric: "Image Descriptions",
+        severity: 'low',
+        category: 'crawlability',
+        metric: 'Image Descriptions',
         problem: imgProblem,
-        fix: "Add descriptive alt text to all images so AI systems can understand your visual content.",
+        fix: 'Add descriptive alt text to all images so AI systems can understand your visual content.',
       });
     }
   }

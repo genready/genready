@@ -586,7 +586,7 @@ const troubleshootingArticles: SeedArticle[] = [
     slug: 'report-not-loading',
     metricKey: 'report-not-loading',
     excerpt:
-      'Troubleshooting steps when your GenReady report won\'t load, is stuck, or shows incomplete results.',
+      "Troubleshooting steps when your GenReady report won't load, is stuck, or shows incomplete results.",
     content: `
 <h2>Common loading issues</h2>
 <p>If your GenReady report isn't loading or appears stuck, here are the most common causes and solutions.</p>

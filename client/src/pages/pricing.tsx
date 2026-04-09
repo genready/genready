@@ -112,7 +112,7 @@ const comparisonData: FeatureGroup[] = [
       { label: 'Tables & lists usage', values: [true, true, true, true] },
       { label: 'Schema markup validation', values: [true, true, true, true] },
       { label: 'Content date signals', values: [true, true, true, true] },
-      { label: 'Originality & repetition check', values: [true, true, true, true] },
+      { label: 'Content repetition check', values: [true, true, true, true] },
       { label: 'Tone & audience fit', values: [true, true, true, true] },
       { label: 'Content visibility analysis', values: [true, true, true, true] },
     ],
@@ -120,7 +120,10 @@ const comparisonData: FeatureGroup[] = [
   {
     category: 'Integrations',
     rows: [
-      { label: 'REST API', values: ['10 trial calls', '10 trial calls', '500 calls', '3,000 calls'] },
+      {
+        label: 'REST API',
+        values: ['10 trial calls', '10 trial calls', '500 calls', '3,000 calls'],
+      },
       { label: 'MCP integration', values: [false, false, true, true] },
       { label: 'Webhooks', values: [false, false, false, true] },
     ],
@@ -183,9 +186,9 @@ const contentIntelligenceGroups = [
     items: ['Heading hierarchy check', 'Tables & lists usage', 'Schema markup validation'],
   },
   {
-    heading: 'Freshness & Originality',
+    heading: 'Freshness & Content Repetition',
     accent: 'amber',
-    items: ['Content date signals', 'Originality & repetition check'],
+    items: ['Content date signals', 'Content repetition check'],
   },
   {
     heading: 'AI-Powered Insights',

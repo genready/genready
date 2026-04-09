@@ -1,8 +1,8 @@
-import { useState } from "react";
-import DOMPurify from "dompurify";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Zap, Search, HelpCircle } from "lucide-react";
-import { useHelpPanel } from "@/components/ui/help-panel";
+import { useState } from 'react';
+import DOMPurify from 'dompurify';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Zap, Search, HelpCircle } from 'lucide-react';
+import { useHelpPanel } from '@/components/ui/help-panel';
 
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
@@ -17,9 +17,7 @@ interface ContentViewTabsProps {
 
 function formatMarkdownToHtml(markdown: string): string {
   // Normalize list markers: collapse extra whitespace after - * or digit. to single space
-  let html = markdown
-    .replace(/^([-*])\s+/gm, '$1 ')
-    .replace(/^(\d+\.)\s+/gm, '$1 ');
+  let html = markdown.replace(/^([-*])\s+/gm, '$1 ').replace(/^(\d+\.)\s+/gm, '$1 ');
 
   // Collapse blank lines between consecutive list items so they group into one list
   html = html
@@ -30,9 +28,9 @@ function formatMarkdownToHtml(markdown: string): string {
     .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
     .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
     .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
-    .replace(/^#### (.+)$/gm, "<h4>$1</h4>")
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, "<em>$1</em>")
+    .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, '<em>$1</em>')
     .replace(
       /\[(.+?)\]\((.+?)\)/g,
       '<a href="$2" class="text-blue-600 no-underline hover:underline">$1</a>',
@@ -44,46 +42,50 @@ function formatMarkdownToHtml(markdown: string): string {
 
   html = html.replace(/((?:^[-*] .+$\n?)+)/gm, (match) => {
     const items = match
-      .split("\n")
+      .split('\n')
       .filter((line) => line.trim())
-      .map((line) => `<li class="ml-4">${line.replace(/^[-*] /, "")}</li>`)
-      .join("\n");
+      .map((line) => `<li class="ml-4">${line.replace(/^[-*] /, '')}</li>`)
+      .join('\n');
     return `<ul class="list-disc pl-4 my-1">\n${items}\n</ul>`;
   });
 
   html = html.replace(/((?:^\d+\. .+$\n?)+)/gm, (match) => {
     const items = match
-      .split("\n")
+      .split('\n')
       .filter((line) => line.trim())
-      .map((line) => `<li class="ml-4">${line.replace(/^\d+\. /, "")}</li>`)
-      .join("\n");
+      .map((line) => `<li class="ml-4">${line.replace(/^\d+\. /, '')}</li>`)
+      .join('\n');
     return `<ol class="list-decimal pl-4 my-1">\n${items}\n</ol>`;
   });
 
   // Convert paragraph breaks and newlines, but skip newlines inside list/ol tags
   html = html
     .replace(/\n\n/g, "</p><p class='mb-3'>")
-    .replace(/(<\/li>)\n/g, "$1")
-    .replace(/\n(<li[\s>])/g, "$1")
-    .replace(/(<ul[^>]*>)\n/g, "$1")
-    .replace(/\n(<\/ul>)/g, "$1")
-    .replace(/(<ol[^>]*>)\n/g, "$1")
-    .replace(/\n(<\/ol>)/g, "$1")
-    .replace(/(<\/ul>)\n/g, "$1")
-    .replace(/(<\/ol>)\n/g, "$1")
-    .replace(/\n/g, "<br>");
+    .replace(/(<\/li>)\n/g, '$1')
+    .replace(/\n(<li[\s>])/g, '$1')
+    .replace(/(<ul[^>]*>)\n/g, '$1')
+    .replace(/\n(<\/ul>)/g, '$1')
+    .replace(/(<ol[^>]*>)\n/g, '$1')
+    .replace(/\n(<\/ol>)/g, '$1')
+    .replace(/(<\/ul>)\n/g, '$1')
+    .replace(/(<\/ol>)\n/g, '$1')
+    .replace(/\n/g, '<br>');
 
   return html;
 }
 
 function countWords(text: string): number {
-  return text
-    .split(/\s+/)
-    .filter((word) => word.length > 0).length;
+  return text.split(/\s+/).filter((word) => word.length > 0).length;
 }
 
 /** Renders the AI-visible vs Filtered content coverage bar */
-function CoverageBar({ rawStaticWordCount, extractedWordCount }: { rawStaticWordCount: number; extractedWordCount: number }) {
+function CoverageBar({
+  rawStaticWordCount,
+  extractedWordCount,
+}: {
+  rawStaticWordCount: number;
+  extractedWordCount: number;
+}) {
   const { openHelp } = useHelpPanel();
   const pct = Math.min(100, Math.round((extractedWordCount / rawStaticWordCount) * 100));
   return (
@@ -104,7 +106,8 @@ function CoverageBar({ rawStaticWordCount, extractedWordCount }: { rawStaticWord
       </div>
       <div className="flex items-center justify-between mt-1.5">
         <p className="text-xs text-slate-500">
-          Total: {rawStaticWordCount.toLocaleString()} words <span className="text-slate-600">(includes headers, navigation, footer, everything)</span>
+          Total: {rawStaticWordCount.toLocaleString()} words{' '}
+          <span className="text-slate-600">(includes headers, navigation, footer, everything)</span>
         </p>
         <button
           onClick={() => openHelp('Content Visibility')}
@@ -139,15 +142,15 @@ function MarkdownPane({
 
   const handleCopy = async () => {
     const textToCopy = markdown
-      .replace(/^#{1,6}\s+/gm, "")
-      .replace(/\*\*(.+?)\*\*/g, "$1")
-      .replace(/\*(.+?)\*/g, "$1")
-      .replace(/\[(.+?)\]\(.+?\)/g, "$1")
-      .replace(/^>\s+/gm, "")
-      .replace(/^[\*\-]\s+/gm, "")
-      .replace(/^\d+\.\s+/gm, "")
-      .replace(/`(.+?)`/g, "$1")
-      .replace(/```[\s\S]*?```/g, "")
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/\*(.+?)\*/g, '$1')
+      .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+      .replace(/^>\s+/gm, '')
+      .replace(/^[\*\-]\s+/gm, '')
+      .replace(/^\d+\.\s+/gm, '')
+      .replace(/`(.+?)`/g, '$1')
+      .replace(/```[\s\S]*?```/g, '')
       .trim();
 
     try {
@@ -155,7 +158,7 @@ function MarkdownPane({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      console.error("Failed to copy:", err);
+      console.error('Failed to copy:', err);
     }
   };
 
@@ -174,7 +177,10 @@ function MarkdownPane({
       </div>
 
       {rawStaticWordCount && extractedWordCount && rawStaticWordCount > 0 && (
-        <CoverageBar rawStaticWordCount={rawStaticWordCount} extractedWordCount={extractedWordCount} />
+        <CoverageBar
+          rawStaticWordCount={rawStaticWordCount}
+          extractedWordCount={extractedWordCount}
+        />
       )}
     </div>
   );
@@ -193,7 +199,8 @@ export function ContentViewTabs({
   const { openHelp } = useHelpPanel();
 
   // Determine if we have two distinct views
-  const hasStaticMarkdown = !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
+  const hasStaticMarkdown =
+    !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
   const showDualView = hasJsGap && hasStaticMarkdown;
 
   // Single view - show MarkdownPane
@@ -243,8 +250,8 @@ export function ContentViewTabs({
 
       <TabsContent value="fast" className="mt-0">
         <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
-          This is what Fast Crawlers see - they fetch raw HTML without executing JavaScript.{" "}
-          <strong>{staticWc.toLocaleString()} words</strong> of main content visible.{" "}
+          This is what Fast Crawlers see - they fetch raw HTML without executing JavaScript.{' '}
+          <strong>{staticWc.toLocaleString()} words</strong> of main content visible.{' '}
           <button
             onClick={() => openHelp('Fast vs Deep Crawlers')}
             className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 transition-colors"
@@ -264,8 +271,8 @@ export function ContentViewTabs({
 
       <TabsContent value="deep" className="mt-0">
         <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
-          This is what Deep Crawlers see - they render JavaScript with a headless browser.{" "}
-          <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.{" "}
+          This is what Deep Crawlers see - they render JavaScript with a headless browser.{' '}
+          <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.{' '}
           <button
             onClick={() => openHelp('Fast vs Deep Crawlers')}
             className="inline-flex items-center gap-1 text-purple-600 hover:text-purple-800 transition-colors"
