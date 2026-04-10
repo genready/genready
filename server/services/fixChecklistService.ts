@@ -328,10 +328,11 @@ function generateContentItems(report: any, contentScoreData: ContentScoreResult)
   if (contentRepScore != null && Math.round(contentRepScore) < 8) {
     const sev = tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)!;
     const sr = det?.sentence_redundancy;
-    const ttrVal = det?.uniqueness_signals?.ttr;
+    const usData = det?.uniqueness_signals;
+    const realUniquePct = usData?.totalTokens > 0 ? Math.round((usData.uniqueTokens / usData.totalTokens) * 100) : null;
     const parts = [];
     if (sr) parts.push(`${Math.round(sr.redundantPct)}% of sentences are repetitive`);
-    if (ttrVal != null) parts.push(`vocabulary diversity is ${Math.round(ttrVal * 100)}%`);
+    if (realUniquePct != null) parts.push(`only ${realUniquePct}% of words are unique`);
     items.push({
       severity: sev,
       category: 'content',

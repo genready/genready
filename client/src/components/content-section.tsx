@@ -217,8 +217,11 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const srRedundantPct = sentenceRedundancy?.redundantPct ?? 0;
   const srPairs: { sentenceA: string; sentenceB: string; similarity: number }[] =
     sentenceRedundancy?.pairs ?? [];
-  const ttr = det?.uniqueness_signals?.ttr ?? 0;
-  const ttrPct = ttr * 100;
+  const ttrNormalized = det?.uniqueness_signals?.ttr ?? 0;
+  const ttrNormalizedPct = ttrNormalized * 100;
+  const uniqueTokens = det?.uniqueness_signals?.uniqueTokens ?? 0;
+  const ttrTotalTokens = det?.uniqueness_signals?.totalTokens ?? 0;
+  const uniqueWordPct = ttrTotalTokens > 0 ? (uniqueTokens / ttrTotalTokens) * 100 : 0;
 
   // 12. AI Text Detection
   const aiTextSignals = det?.ai_text_signals;
@@ -931,7 +934,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Content Repetition')) {
     allMetrics.push({
       name: 'Content Repetition',
-      rawValue: hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(ttrPct)}% unique words`,
+      rawValue: hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(uniqueWordPct)}% unique words`,
       score: originalityScore,
       status: toBadge(originalityStatus),
       children: (
@@ -956,8 +959,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             />
           ) : (
             <ScoreRangeBar
-              currentValue={Math.round(ttrPct)}
-              markerLabel={`${r(ttrPct)}% unique words`}
+              currentValue={Math.round(uniqueWordPct)}
+              markerLabel={`${r(uniqueWordPct)}% unique words`}
               min={0}
               max={80}
               segments={[
@@ -978,7 +981,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail label="Repeated content" value={`${r(srRedundantPct)}%`} />
-            <Detail label="Vocabulary diversity" value={`${r(ttrPct)}% unique words`} />
+            <Detail label="Unique words" value={ttrTotalTokens > 0 ? `${r(uniqueWordPct)}% (${uniqueTokens.toLocaleString()} of ${ttrTotalTokens.toLocaleString()})` : 'N/A'} />
           </div>
           {srPairs.length > 0 && (
             <>

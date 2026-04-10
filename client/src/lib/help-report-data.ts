@@ -112,12 +112,13 @@ export function buildHelpReportData(report: any): HelpReportData {
   };
 
   const srData = det?.sentence_redundancy;
-  const ttrData = det?.uniqueness_signals?.ttr;
+  const usUnique = det?.uniqueness_signals;
+  const realUniquePct = usUnique?.totalTokens > 0 ? Math.round((usUnique.uniqueTokens / usUnique.totalTokens) * 100) : null;
   data['Content Repetition'] = {
     value: srData
-      ? `${r(srData.redundantPct)}% repeated${ttrData ? `, ${r(ttrData * 100)}% unique words` : ''}`
-      : ttrData
-        ? `${r(ttrData * 100)}% unique words`
+      ? `${r(srData.redundantPct)}% repeated${realUniquePct != null ? `, ${realUniquePct}% unique words` : ''}`
+      : realUniquePct != null
+        ? `${realUniquePct}% unique words`
         : 'Not available',
     summary:
       srData && srData.redundantPct <= 10

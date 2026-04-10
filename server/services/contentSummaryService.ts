@@ -39,7 +39,7 @@ interface BuildContentSummaryParams {
     duplicate_heading_count: number;
   };
   freshnessSignals: { temporal_word_density: number };
-  uniquenessSignals: { ttr: number };
+  uniquenessSignals: { ttr: number; uniqueTokens: number; totalTokens: number };
   factualitySignals: { body_external_link_density: number };
   frontLoadedDensity: { score: number };
   extractedWordCount: number;
@@ -234,10 +234,13 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
   // Vocabulary diversity (TTR)
   const ttr = ttrScore(uniquenessSignals.ttr);
   if (ttr < 5) {
+    const realUniquePct = uniquenessSignals.totalTokens > 0
+      ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100)
+      : Math.round(uniquenessSignals.ttr * 100);
     issues.push({
       type: 'Vocabulary Diversity',
-      count: Math.round(uniquenessSignals.ttr * 100),
-      description: `Only ${(uniquenessSignals.ttr * 100).toFixed(0)}% unique words, indicating repetitive language. Varied vocabulary helps AI distinguish your content from generic sources.`,
+      count: realUniquePct,
+      description: `Only ${realUniquePct}% of words are unique (${uniquenessSignals.uniqueTokens.toLocaleString()} unique out of ${uniquenessSignals.totalTokens.toLocaleString()} total), indicating repetitive language. Varied vocabulary helps AI distinguish your content from generic sources.`,
       impact: impactLevel(ttr),
     });
   }
@@ -521,8 +524,8 @@ function buildVerdict(params: BuildContentSummaryParams): string {
     {
       name: 'vocabulary',
       score: ttrScore(uniquenessSignals.ttr),
-      posMsg: `Diverse vocabulary with ${(uniquenessSignals.ttr * 100).toFixed(0)}% unique words`,
-      negMsg: `Low vocabulary diversity (${(uniquenessSignals.ttr * 100).toFixed(0)}% unique words) makes content harder for AI to distinguish`,
+      posMsg: `Diverse vocabulary with ${uniquenessSignals.totalTokens > 0 ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100) : Math.round(uniquenessSignals.ttr * 100)}% unique words`,
+      negMsg: `Low vocabulary diversity (${uniquenessSignals.totalTokens > 0 ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100) : Math.round(uniquenessSignals.ttr * 100)}% unique words) makes content harder for AI to distinguish`,
     },
     {
       name: 'frontLoading',

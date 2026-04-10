@@ -347,12 +347,13 @@ export function generateContentItems(
   if (contentRepScore != null && Math.round(contentRepScore) < 8) {
     const sev = tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)!;
     const sr = det?.sentence_redundancy;
-    const ttrVal = det?.uniqueness_signals?.ttr;
+    const usData = det?.uniqueness_signals;
+    const realUniquePct = usData?.totalTokens > 0 ? Math.round((usData.uniqueTokens / usData.totalTokens) * 100) : null;
     let problem: string;
     if (sr && Math.round(sr.redundantPct) > 0) {
       problem = `${Math.round(sr.redundantPct)}% of sentences say the same thing in different words.`;
-    } else if (ttrVal != null) {
-      problem = `Only ${Math.round(ttrVal * 100)}% of words are unique. Too much repetition.`;
+    } else if (realUniquePct != null) {
+      problem = `Only ${realUniquePct}% of words are unique. Too much repetition.`;
     } else {
       problem = 'Content uses repetitive language.';
     }

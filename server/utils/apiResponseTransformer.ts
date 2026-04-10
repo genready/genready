@@ -150,10 +150,15 @@ function transformContentDetails(
   if (contentRepetitionScore !== undefined) {
     const sr = det?.sentence_redundancy;
     const usOrig = det?.uniqueness_signals;
+    const uniqueWordPct = usOrig?.totalTokens > 0
+      ? Math.round((usOrig.uniqueTokens / usOrig.totalTokens) * 100)
+      : null;
     const repetitionDetail = {
       score: contentRepetitionScore,
       redundantPct: sr?.redundantPct ?? 0,
-      ttr: usOrig?.ttr ? Math.round(usOrig.ttr * 100) / 100 : null,
+      uniqueWordPct,
+      uniqueTokens: usOrig?.uniqueTokens ?? null,
+      totalTokens: usOrig?.totalTokens ?? null,
       verdict: verdict(contentRepetitionScore),
     };
     details.content_repetition = repetitionDetail;
