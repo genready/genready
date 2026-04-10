@@ -23,6 +23,7 @@ import {
 } from '../services/usageService';
 import { getBrowser } from '../services/browserRenderer';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
+import { getNextUtcMidnight } from '../services/scanQuota';
 import { createHash } from 'crypto';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -144,12 +145,48 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
     );
 
     if (usageLimitCheck.overLimit) {
+      if (usageLimitCheck.reason === 'daily_exhausted') {
+        console.log('[quota] free user hit daily wall', {
+          userId: authReq.user?.id,
+          event: 'free_user_hit_daily_wall',
+          resetAt: usageLimitCheck.resetAt,
+        });
+        return res.status(429).json({
+          message: "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
+          code: 'DAILY_LIMIT_REACHED',
+          reason: 'daily_exhausted',
+          resetAt: usageLimitCheck.resetAt,
+          plan: effectivePlan,
+        });
+      }
       return res.status(403).json({
         message: `You've used all ${usageLimitCheck.usage.limit} scans for this billing period. Upgrade your plan for more.`,
         code: 'SCAN_LIMIT_REACHED',
+        reason: usageLimitCheck.reason ?? 'monthly_exhausted',
         used: usageLimitCheck.usage.used,
         limit: usageLimitCheck.usage.limit,
         plan: effectivePlan,
+      });
+    }
+
+    // If the scan is allowed by consuming the welcome bucket, decrement it
+    // BEFORE kicking off the analysis. Matches existing semantics where
+    // failed scans still count against quota.
+    if (usageLimitCheck.bucket === 'welcome' && authReq.user?.id) {
+      const consumeResult = await storage.consumeWelcomeCredit(authReq.user.id);
+      if (!consumeResult.consumed) {
+        // Race: someone else drained the balance between check and consume.
+        return res.status(429).json({
+          message: "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
+          code: 'DAILY_LIMIT_REACHED',
+          reason: 'daily_exhausted',
+          resetAt: getNextUtcMidnight().toISOString(),
+          plan: effectivePlan,
+        });
+      }
+      console.log('[quota] welcome credit consumed', {
+        userId: authReq.user.id,
+        event: 'welcome_credit_consumed',
       });
     }
 
