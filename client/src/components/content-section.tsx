@@ -118,13 +118,14 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
 
   // 3. Outbound Citation Density
   const bodyExternalLinks = det?.factuality_signals?.body_external_links ?? 0;
+  const bodyLinkDensity = det?.factuality_signals?.body_external_link_density ?? 0;
   const citationScore = metricScores['Outbound Citation Density'] ?? 5;
   const linkAnalysis = det?.structural_analysis?.link_analysis;
   const internalLinks = linkAnalysis?.internal_links ?? 0;
-  const externalLinks = linkAnalysis?.external_links ?? 0;
-  // Use the higher count - body-only detection can miss links when content area detection fails
-  const effectiveCitations = Math.max(bodyExternalLinks, externalLinks);
-  const citationDensityPer1k = totalTokens > 0 ? (effectiveCitations / totalTokens) * 1000 : 0;
+  const totalPageExternalLinks = linkAnalysis?.external_links ?? 0;
+  // Display body-only links as "citations in content" - these are the real source references.
+  // Whole-page count includes nav/footer links which aren't citations.
+  const contentCitations = bodyExternalLinks;
   const citationStatus = getSignalStatus(Math.round(citationScore), 8, 4);
 
   // 5. Semantic Cohesion
@@ -488,7 +489,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Outbound Citation Density')) {
     allMetrics.push({
       name: 'Links to Sources',
-      rawValue: `${effectiveCitations} links`,
+      rawValue: `${contentCitations} in content`,
       score: citationScore,
       status: toBadge(citationStatus as 'good' | 'warn' | 'bad'),
       children: (
@@ -500,8 +501,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
-            currentValue={effectiveCitations}
-            markerLabel={`${effectiveCitations} links`}
+            currentValue={contentCitations}
+            markerLabel={`${contentCitations} source links`}
             min={0}
             max={10}
             segments={[
@@ -520,11 +521,13 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail
-              label="Citation density"
-              value={`${r(citationDensityPer1k)} per 1,000 tokens`}
+              label="Source links in content"
+              value={`${contentCitations}${totalTokens > 0 ? ` (${r(bodyLinkDensity)} per 1,000 words)` : ''}`}
             />
+            {totalPageExternalLinks > contentCitations && (
+              <Detail label="External links on page (incl. nav/footer)" value={totalPageExternalLinks} />
+            )}
             <Detail label="Internal links" value={internalLinks} />
-            <Detail label="External links" value={externalLinks} />
           </div>
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
@@ -766,16 +769,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            <Detail label="Density" value={`${r(tableListDensity)}%`} />
+            <Detail label="Structured content" value={`${r(tableListDensity)}% of words`} />
             <Detail label="Lists found" value={listsCount} />
             <Detail label="Tables found" value={tableCount} />
             {faqSections > 0 && <Detail label="FAQ sections" value={faqSections} />}
-            {totalTokens > 0 && (
-              <Detail
-                label="Structured content"
-                value={`${r((tableListDensity * totalTokens) / 100)} words out of ${totalTokens} total (${r(tableListDensity)}%)`}
-              />
-            )}
           </div>
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
@@ -981,7 +978,14 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail label="Repeated content" value={`${r(srRedundantPct)}%`} />
-            <Detail label="Unique words" value={ttrTotalTokens > 0 ? `${r(uniqueWordPct)}% (${uniqueTokens.toLocaleString()} of ${ttrTotalTokens.toLocaleString()})` : 'N/A'} />
+            <Detail
+              label="Unique words"
+              value={
+                ttrTotalTokens > 0
+                  ? `${r(uniqueWordPct)}% (${uniqueTokens.toLocaleString()} of ${ttrTotalTokens.toLocaleString()})`
+                  : 'N/A'
+              }
+            />
           </div>
           {srPairs.length > 0 && (
             <>

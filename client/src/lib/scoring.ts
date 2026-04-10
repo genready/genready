@@ -155,15 +155,16 @@ function calcOutboundCitationDensity(report: any): number {
   const curve = isArticleLike ? articleCurve : nonArticleCurve;
 
   const fs = (report.deterministicData as any)?.factuality_signals;
-  const bodyDensity = fs?.body_external_link_density ?? 0;
-  // Also compute density from structural link analysis (whole page)
+  if (fs && fs.body_external_link_density !== undefined) {
+    // Prefer body-only density (excludes nav/footer links which aren't citations)
+    return interpolateScore(fs.body_external_link_density, curve);
+  }
+  // Fallback: whole-page count when body detection is unavailable
   const ext =
     (report.deterministicData as any)?.structural_analysis?.link_analysis?.external_links || 0;
   const wc = (report.deterministicData as any)?.helpful_content_signals?.word_count || 1;
   const fullPageDensity = (ext / wc) * 1000;
-  // Use whichever is higher - body-only detection can miss links when content area detection fails
-  const effectiveDensity = Math.max(bodyDensity, fullPageDensity);
-  return interpolateScore(effectiveDensity, curve);
+  return interpolateScore(fullPageDensity, curve);
 }
 
 function calcSemanticCohesion(report: any): number {
