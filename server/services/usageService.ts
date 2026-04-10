@@ -5,6 +5,7 @@ import { sql, and, eq, gte, lt } from 'drizzle-orm';
 import { getPlanLimits, type PlanName } from '@shared/plans';
 import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
+import { getNextUtcMidnight } from './scanQuota';
 
 const WHITELISTED_IPS: Set<string> = new Set(
   process.env.USAGE_WHITELISTED_IPS
@@ -97,6 +98,57 @@ async function countMonthlyReports(userId?: string, sessionId?: string): Promise
     .where(and(...conditions));
 
   return result[0]?.count ?? 0;
+}
+
+/**
+ * Count analysis reports created by this user within today's UTC window
+ * [today 00:00 UTC, tomorrow 00:00 UTC).
+ *
+ * Anonymous users are not daily-throttled — only registered users pass userId.
+ */
+async function countTodayReports(userId: string): Promise<number> {
+  const now = new Date();
+  const startOfDay = new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+      0,
+      0,
+      0,
+      0,
+    ),
+  );
+  const endOfDay = getNextUtcMidnight(now);
+
+  const result = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(analysisReports)
+    .where(
+      and(
+        eq(analysisReports.userId, userId),
+        gte(analysisReports.createdAt, startOfDay),
+        lt(analysisReports.createdAt, endOfDay),
+      ),
+    );
+
+  return result[0]?.count ?? 0;
+}
+
+/**
+ * Get daily report usage for a user. Only meaningful for plans with
+ * `reportsPerDay !== null` (currently only `free`).
+ */
+export async function getDailyReportUsage(
+  plan: string,
+  userId: string,
+): Promise<UsageInfo> {
+  const limits = getPlanLimits(plan);
+  if (limits.reportsPerDay === null) {
+    return buildUsageInfo(0, null); // not daily-throttled
+  }
+  const used = await countTodayReports(userId);
+  return buildUsageInfo(used, limits.reportsPerDay);
 }
 
 /**
