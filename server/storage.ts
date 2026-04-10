@@ -160,6 +160,8 @@ export interface IStorage {
   incrementAnonymousScan(fingerprintHash: string): Promise<void>;
   resetAnonymousScan(fingerprintHash: string): Promise<number>;
   getUserBonusCreditBalance(userId: string): Promise<number>;
+  grantWelcomeCredits(userId: string, amount?: number): Promise<{ granted: boolean }>;
+  consumeWelcomeCredit(userId: string): Promise<{ consumed: boolean }>;
   insertScanCredit(credit: { userId: string; amount: number; source: string; note?: string; expiresAt?: Date }): Promise<ScanCredit>;
   claimShareReward(userId: string): Promise<{ granted: number } | { error: string }>;
   setUserScanLimit(userId: string, limit: number): Promise<void>;
@@ -894,6 +896,72 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return row;
+  }
+
+  /**
+   * Grant N welcome scan credits to a user. Idempotent: if the user already
+   * has any row in scan_credits with source starting with 'welcome', this is
+   * a no-op and returns { granted: false }.
+   */
+  async grantWelcomeCredits(
+    userId: string,
+    amount: number = 5,
+  ): Promise<{ granted: boolean }> {
+    // Idempotency guard: look for any prior welcome grant.
+    const existing = await db
+      .select({ id: scanCredits.id })
+      .from(scanCredits)
+      .where(
+        and(
+          eq(scanCredits.userId, userId),
+          sql`${scanCredits.source} LIKE 'welcome%'`,
+        ),
+      )
+      .limit(1);
+
+    if (existing.length > 0) {
+      return { granted: false };
+    }
+
+    const expiresAt = new Date();
+    expiresAt.setUTCFullYear(expiresAt.getUTCFullYear() + 1);
+
+    await this.insertScanCredit({
+      userId,
+      amount,
+      source: 'welcome',
+      note: 'Welcome bonus on registration',
+      expiresAt,
+    });
+
+    return { granted: true };
+  }
+
+  /**
+   * Atomically consume one welcome/bonus credit by inserting a -1 entry.
+   * Uses a CTE to check balance and conditionally insert in a single
+   * statement, preventing the balance from going negative under normal load.
+   *
+   * Returns { consumed: true } if a credit was deducted, { consumed: false }
+   * if the balance was already zero.
+   */
+  async consumeWelcomeCredit(userId: string): Promise<{ consumed: boolean }> {
+    const result = await db.execute(sql`
+      WITH balance AS (
+        SELECT COALESCE(SUM(amount), 0)::int AS total
+        FROM scan_credits
+        WHERE user_id = ${userId}
+          AND source != 'monthly_reset'
+          AND (expires_at IS NULL OR expires_at > NOW())
+      )
+      INSERT INTO scan_credits (user_id, amount, source, note)
+      SELECT ${userId}, -1, 'welcome_use', 'Consumed by daily wall bypass'
+      FROM balance
+      WHERE balance.total > 0
+      RETURNING id
+    `);
+
+    return { consumed: (result as any).rowCount > 0 };
   }
 
   async claimShareReward(userId: string): Promise<{ granted: number } | { error: string }> {
