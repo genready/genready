@@ -5,7 +5,7 @@ import { sql, and, eq, gte, lt } from 'drizzle-orm';
 import { getPlanLimits, type PlanName } from '@shared/plans';
 import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
-import { getNextUtcMidnight } from './scanQuota';
+import { decideFreeScanQuota, getNextUtcMidnight } from './scanQuota';
 
 const WHITELISTED_IPS: Set<string> = new Set(
   process.env.USAGE_WHITELISTED_IPS
@@ -29,6 +29,12 @@ export interface ReportAndApiUsage {
 export interface OverLimitInfo {
   overLimit: boolean;
   usage: { used: number; limit: number | null };
+  /** Why the user is blocked (only set when overLimit = true). */
+  reason?: 'daily_exhausted' | 'monthly_exhausted';
+  /** When the block lifts (ISO timestamp, only set for daily_exhausted). */
+  resetAt?: string;
+  /** Which bucket will be consumed if allowed (only set when overLimit = false). */
+  bucket?: 'daily' | 'welcome' | 'monthly';
 }
 
 /**
@@ -233,7 +239,7 @@ export async function getFullUsage(
 
 /**
  * Check if the user is over their REPORT limit (web UI).
- * For FREE plan users: if over base limit, check for bonus credits from scan_credits table.
+ * For FREE plan logged-in users: routes through daily + welcome quota logic.
  * Also respects per-user monthly_scan_limit override (-1 = unlimited).
  */
 export async function isReportOverLimit(
@@ -241,35 +247,87 @@ export async function isReportOverLimit(
   userId?: string,
   sessionId?: string,
 ): Promise<OverLimitInfo> {
-  // getMonthlyReportUsage now already resolves the per-user monthly_scan_limit
-  // override (including -1 → unlimited), so `usage.limit` is the effective
-  // monthly scan limit for the user.
-  const usage = await getMonthlyReportUsage(plan, userId, sessionId);
-  if (usage.isUnlimited) {
-    return { overLimit: false, usage: { used: usage.used, limit: null } };
-  }
+  const limits = getPlanLimits(plan);
 
-  // If within the effective monthly limit, not over limit
-  if (usage.used < usage.limit!) {
-    return { overLimit: false, usage: { used: usage.used, limit: usage.limit } };
-  }
-
-  // Over base limit - for free plan users, check bonus credits
-  if (plan === 'free' && userId) {
-    const bonusBalance = await storage.getUserBonusCreditBalance(userId);
-    if (bonusBalance > 0) {
-      // They have bonus credits; effective limit = base + bonus
-      const effectiveLimit = usage.limit! + bonusBalance;
+  // Per-user override always wins, regardless of plan defaults.
+  if (userId) {
+    const userLimit = await storage.getUserMonthlyScanLimit(userId);
+    if (userLimit === -1) {
       return {
-        overLimit: usage.used >= effectiveLimit,
-        usage: { used: usage.used, limit: effectiveLimit },
+        overLimit: false,
+        usage: { used: 0, limit: null },
+        bucket: 'monthly',
       };
     }
+    if (userLimit !== null && userLimit !== undefined) {
+      // User has an explicit monthly override — fall back to legacy monthly logic.
+      const usage = await getMonthlyReportUsage(plan, userId, sessionId);
+      if (usage.used < usage.limit!) {
+        return {
+          overLimit: false,
+          usage: { used: usage.used, limit: usage.limit },
+          bucket: 'monthly',
+        };
+      }
+      return {
+        overLimit: true,
+        usage: { used: usage.used, limit: usage.limit },
+        reason: 'monthly_exhausted',
+      };
+    }
+  }
+
+  // Daily-throttled plans (currently only `free` with a logged-in user).
+  if (limits.reportsPerDay !== null && userId) {
+    const dailyUsage = await getDailyReportUsage(plan, userId);
+    const welcomeBalance = await storage.getUserBonusCreditBalance(userId);
+    const resetAt = getNextUtcMidnight();
+
+    const decision = decideFreeScanQuota({
+      dailyUsed: dailyUsage.used,
+      dailyLimit: dailyUsage.limit!,
+      welcomeBalance,
+      resetAt,
+    });
+
+    if (decision.allowed) {
+      return {
+        overLimit: false,
+        usage: { used: dailyUsage.used, limit: dailyUsage.limit },
+        bucket: decision.bucket,
+      };
+    }
+
+    return {
+      overLimit: true,
+      usage: { used: dailyUsage.used, limit: dailyUsage.limit },
+      reason: 'daily_exhausted',
+      resetAt: decision.resetAt.toISOString(),
+    };
+  }
+
+  // Legacy monthly path (anonymous users, paid plans, free without daily limit).
+  const usage = await getMonthlyReportUsage(plan, userId, sessionId);
+  if (usage.isUnlimited) {
+    return {
+      overLimit: false,
+      usage: { used: usage.used, limit: null },
+      bucket: 'monthly',
+    };
+  }
+
+  if (usage.used < usage.limit!) {
+    return {
+      overLimit: false,
+      usage: { used: usage.used, limit: usage.limit },
+      bucket: 'monthly',
+    };
   }
 
   return {
     overLimit: true,
     usage: { used: usage.used, limit: usage.limit },
+    reason: 'monthly_exhausted',
   };
 }
 
