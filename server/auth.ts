@@ -237,6 +237,11 @@ export function setupAuth(app: Express) {
                   role: 'user',
                 });
                 isNewGoogleUser = true;
+                try {
+                  await storage.grantWelcomeCredits(user.id, 5);
+                } catch (err) {
+                  console.error('Failed to grant welcome credits (Google signup):', err);
+                }
               }
             }
 
@@ -378,6 +383,12 @@ export function setupAuth(app: Express) {
           name: userData.username, // Use username as display name
           role,
         });
+
+        try {
+          await storage.grantWelcomeCredits(user.id, 5);
+        } catch (err) {
+          console.error('Failed to grant welcome credits (password signup):', err);
+        }
 
         // Create JWT token
         const token = jwt.sign(
