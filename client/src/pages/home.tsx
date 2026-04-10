@@ -23,6 +23,7 @@ import {
 } from '@/components/homepage-previews';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
+import { AiTrafficCalculator } from '@/components/ai-traffic-calculator';
 
 function HomeJsonLd() {
   const data = {
@@ -184,6 +185,7 @@ export default function Home() {
             </motion.div>
 
             <motion.div
+              id="hero-scan-form"
               initial={isPrerendered ? false : { opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.2 }}
@@ -225,6 +227,9 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        {/* AI Traffic Calculator */}
+        <AiTrafficCalculator />
 
         {/* Key capabilities section */}
         <section className="py-20 md:py-28 bg-white">
