@@ -176,6 +176,11 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       const consumeResult = await storage.consumeWelcomeCredit(authReq.user.id);
       if (!consumeResult.consumed) {
         // Race: someone else drained the balance between check and consume.
+        console.log('[quota] free user hit daily wall', {
+          userId: authReq.user?.id,
+          event: 'free_user_hit_daily_wall',
+          reason: 'race_on_welcome_consume',
+        });
         return res.status(429).json({
           message: "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
           code: 'DAILY_LIMIT_REACHED',
