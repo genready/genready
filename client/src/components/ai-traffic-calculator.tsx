@@ -37,20 +37,7 @@ const CITATION_BOOST = 0.35; // Extra clicks for cited vs non-cited sites (Brigh
 const MONTHLY_RATE_GROWTH = 0.015; // 1.5pp per month
 const RATE_CAP = 0.95;
 
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -191,7 +178,7 @@ export function AiTrafficCalculator() {
           </div>
 
           {/* Controls row */}
-          <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 sm:items-end mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-4 sm:gap-6 items-start mb-8">
             {/* Industry dropdown */}
             <div className="sm:w-56">
               <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
@@ -211,22 +198,33 @@ export function AiTrafficCalculator() {
             </div>
 
             {/* Traffic slider */}
-            <div className="flex-1">
+            <div>
               <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
                 Monthly search visits
               </label>
-              <input
-                type="range"
-                min={0}
-                max={SLIDER_STEPS.length - 1}
-                step={1}
-                value={sliderIndex}
-                onChange={(e) => setSliderIndex(Number(e.target.value))}
-                className="w-full accent-blue-600"
-              />
-              <div className="flex justify-between text-[11px] text-slate-400 mt-0.5">
+              <div className="relative">
+                <input
+                  type="range"
+                  min={0}
+                  max={SLIDER_STEPS.length - 1}
+                  step={1}
+                  value={sliderIndex}
+                  onChange={(e) => setSliderIndex(Number(e.target.value))}
+                  className="w-full accent-blue-600"
+                />
+                {/* Value label positioned under the thumb */}
+                <div
+                  className="absolute text-xs font-semibold text-blue-700 -translate-x-1/2 pointer-events-none"
+                  style={{
+                    left: `calc(${(sliderIndex / (SLIDER_STEPS.length - 1)) * 100}%)`,
+                    top: '24px',
+                  }}
+                >
+                  {formatNumber(traffic)}
+                </div>
+              </div>
+              <div className="flex justify-between text-xs font-medium text-slate-500 mt-5">
                 <span>1K</span>
-                <span className="font-medium text-slate-600">{formatNumber(traffic)}</span>
                 <span>500K</span>
               </div>
             </div>
