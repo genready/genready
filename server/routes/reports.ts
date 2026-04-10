@@ -548,6 +548,9 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
       bonusCredits,
+      dailyReports: usage.dailyReports ?? null,
+      welcomeCreditsRemaining: usage.welcomeCreditsRemaining ?? null,
+      nextResetAt: usage.nextResetAt ?? null,
       apiCredits: {
         used: usage.apiCredits.used,
         limit: usage.apiCredits.limit,

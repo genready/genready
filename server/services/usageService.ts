@@ -23,6 +23,9 @@ export interface UsageInfo {
 export interface ReportAndApiUsage {
   reports: UsageInfo;
   apiCredits: UsageInfo;
+  dailyReports?: UsageInfo;
+  welcomeCreditsRemaining?: number;
+  nextResetAt?: string;
   plan: string;
 }
 
@@ -230,11 +233,22 @@ export async function getFullUsage(
   const reportCount = await countMonthlyReports(userId, sessionId);
   const apiCreditCount = userId ? await countMonthlyApiCredits(userId) : 0;
 
-  return {
+  const base: ReportAndApiUsage = {
     reports: buildUsageInfo(reportCount, limits.reportsPerMonth),
     apiCredits: buildUsageInfo(apiCreditCount, limits.apiCreditsPerMonth),
     plan,
   };
+
+  // Daily-throttled plans (currently only free + logged in) get extra fields.
+  if (limits.reportsPerDay !== null && userId) {
+    const dailyUsage = await getDailyReportUsage(plan, userId);
+    const welcomeBalance = await storage.getUserBonusCreditBalance(userId);
+    base.dailyReports = dailyUsage;
+    base.welcomeCreditsRemaining = Math.max(0, welcomeBalance);
+    base.nextResetAt = getNextUtcMidnight().toISOString();
+  }
+
+  return base;
 }
 
 /**
