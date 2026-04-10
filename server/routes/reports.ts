@@ -25,6 +25,7 @@ import { getBrowser } from '../services/browserRenderer';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
 import { getNextUtcMidnight } from '../services/scanQuota';
 import { createHash } from 'crypto';
+import { isUnlimitedPlan } from '@shared/plans';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -527,22 +528,37 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       });
     }
 
-    const effectiveLimit = usage.reports.isUnlimited
+    // Derive isUnlimited from the plan, not from a single bucket.
+    // Free plan has reportsPerMonth=null but reportsPerDay=1 — the bucket-level
+    // isUnlimited flag would incorrectly flag free users as unlimited.
+    const planIsUnlimited = isUnlimitedPlan(effectivePlan);
+
+    // For daily-throttled plans (currently only free), the top-level
+    // used/limit/remaining fields mirror the daily bucket so existing UI
+    // (dashboard card, etc.) shows sensible numbers.
+    const isDailyThrottled = usage.dailyReports != null;
+
+    const topUsed = isDailyThrottled
+      ? usage.dailyReports!.used
+      : usage.reports.used;
+    const topLimit = planIsUnlimited
       ? null
-      : (usage.reports.limit ?? 0) + bonusCredits;
-    const effectiveRemaining = usage.reports.isUnlimited
+      : isDailyThrottled
+        ? usage.dailyReports!.limit
+        : (usage.reports.limit ?? 0) + bonusCredits;
+    const topRemaining = planIsUnlimited
       ? null
-      : Math.max(0, (effectiveLimit ?? 0) - usage.reports.used);
+      : Math.max(0, (topLimit ?? 0) - topUsed);
 
     // The user's actual subscription plan (for profile display)
     const subscriptionPlan = (authReq.user as any)?.plan || 'free';
 
     res.json({
-      used: usage.reports.used,
-      limit: effectiveLimit,
-      remaining: effectiveRemaining,
-      isUnlimited: usage.reports.isUnlimited,
-      subscribed: usage.reports.isUnlimited,
+      used: topUsed,
+      limit: topLimit,
+      remaining: topRemaining,
+      isUnlimited: planIsUnlimited,
+      subscribed: planIsUnlimited,
       plan: effectivePlan,
       subscriptionPlan,
       periodStart: period.periodStart,
