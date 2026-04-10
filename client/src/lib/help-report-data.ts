@@ -129,6 +129,24 @@ export function buildHelpReportData(report: any): HelpReportData {
             : 'Repetition data not available.',
   };
 
+  const aiText = det?.ai_text_signals;
+  if (aiText && aiText.score >= 0) {
+    data['AI Text'] = {
+      value:
+        aiText.verdict === 'pass'
+          ? 'Human-written'
+          : aiText.verdict === 'warn'
+            ? 'Mixed signals'
+            : 'AI-generated',
+      summary:
+        aiText.verdict === 'pass'
+          ? 'Content appears authentically human-written.'
+          : aiText.verdict === 'warn'
+            ? `Some AI patterns detected (${aiText.triggeredFamilies} signal types). Consider reviewing for authenticity.`
+            : `Strong AI-generation patterns detected (${aiText.triggeredFamilies} signal types). AI search engines will likely deprioritize this content.`,
+    };
+  }
+
   // ── Crawlability metrics ─────────────────────────────────────────
 
   if (crawl) {

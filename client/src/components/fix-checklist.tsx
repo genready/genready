@@ -75,6 +75,7 @@ const CONTENT_METRIC_TIER: Record<string, ImportanceTier> = {
   'Metadata Freshness': 2, // Freshness
   'Table/List Density': 2, // Tables & Lists
   'Content Repetition': 3, // Content Repetition
+  'AI Text': 1, // AI Text Detection (high priority - heavily penalizes score)
   'Tone Analysis': 3, // Writing Style
   author_bonus: 3, // Author Info
 };
@@ -364,6 +365,25 @@ export function generateContentItems(
     });
   }
 
+  // 11. AI Text Detection
+  const aiTextScore = getScore('AI Text');
+  if (aiTextScore != null && Math.round(aiTextScore) < 7) {
+    const sev = tieredSeverity(aiTextScore, CONTENT_METRIC_TIER['AI Text'] ?? 1)!;
+    const aiSignals = det?.ai_text_signals;
+    const phrases = aiSignals?.topTellPhrases?.slice(0, 3) ?? [];
+    let problem = 'Content shows patterns typical of AI-generated text.';
+    if (phrases.length > 0) {
+      problem = `AI-typical phrases detected: "${phrases.join('", "')}"`;
+    }
+    items.push({
+      severity: sev,
+      category: 'content',
+      metric: 'AI Text',
+      problem,
+      fix: 'Rewrite in your own voice. Replace AI-typical phrases, add personal experience and unique insights, and vary your sentence structure naturally.',
+    });
+  }
+
   // ── Content Insights: Quick Wins & Top Issues ────────────────────────────
   const contentInsights = det?.content_insights?.pageSummary;
   if (contentInsights) {
@@ -379,6 +399,7 @@ export function generateContentItems(
       { metric: 'Freshness', patterns: /dates|freshness/i },
       { metric: 'Links to Sources', patterns: /external|citations|sources/i },
       { metric: 'Content Repetition', patterns: /vocabulary|unique words|repetit/i },
+      { metric: 'AI Text', patterns: /ai.generated|ai.typical|human.written|ai.text/i },
     ];
 
     const shouldSkip = (text: string): boolean => {

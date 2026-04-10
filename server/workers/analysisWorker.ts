@@ -1011,11 +1011,13 @@ async function processAnalysisJob(jobId: string) {
       uniquenessSignals,
       frontLoadedDensity,
       anaphoraResolution,
+      aiTextSignals,
     } = computeContentSignals(
       safeExtractedText,
       pageHtml,
       report.url,
       readabilityMarkdown || undefined,
+      likelyPageType || undefined,
     );
     stages['Content Signals'] = Date.now() - contentSignalsStart;
 
@@ -1030,6 +1032,7 @@ async function processAnalysisJob(jobId: string) {
       extractedWordCount: wordCount,
       rawStaticWordCount,
       pageType: likelyPageType || 'Unknown',
+      aiTextSignals,
     });
 
     // Recalculate crawlability score now that JS visibility gap is known
@@ -1054,6 +1057,7 @@ async function processAnalysisJob(jobId: string) {
       uniqueness_signals: uniquenessSignals,
       front_loaded_density: frontLoadedDensity,
       anaphora_resolution: anaphoraResolution,
+      ai_text_signals: aiTextSignals,
       content_insights: { pageSummary: contentSummary },
       isJavascriptRendered,
       jsVisibilityGap,

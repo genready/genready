@@ -99,8 +99,18 @@ const METRICS: MetricDefinition[] = [
     description:
       'Detects repeated sentences and limited vocabulary using all-pairs embedding comparison. AI systems deprioritize repetitive or templated content.',
     category: 'content',
-    subcategory: 'Content Repetition',
-    weight: 1.0,
+    subcategory: 'Originality',
+    weight: 0.5,
+  },
+  // AI Text Detection
+  {
+    key: 'ai_text',
+    displayName: 'AI Text',
+    description:
+      'Detects AI-generated content patterns including AI-typical phrases, overused vocabulary, uniform structure, and punctuation patterns. AI search engines heavily penalize AI-generated content.',
+    category: 'content',
+    subcategory: 'Originality',
+    weight: 0.5,
   },
   // Deprecated (absorbed into Content Repetition)
   {

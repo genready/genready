@@ -40,8 +40,20 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     details:
       'Content Repetition combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to compare all sentence pairs across your page, detecting repeated ideas even when they appear far apart. Vocabulary diversity measures your type-token ratio - the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary. AI systems use these signals to distinguish high-quality content from thin, repetitive, or AI-generated filler.',
   },
+  Originality: {
+    title: 'Originality',
+    description: 'How original and authentically human your content is',
+    details:
+      'Originality measures two dimensions: whether your content repeats itself (Content Repetition) and whether it shows signs of being AI-generated (AI Text). AI search engines like Google and Perplexity strongly prefer original, human-written content with authentic voice and expertise. Content that appears AI-generated gets heavily deprioritized regardless of how well-structured or factual it is. To improve originality, write in your own voice, add personal experience and unique insights, vary your sentence structure naturally, and avoid AI-typical phrases and vocabulary.',
+  },
 
   // === Sub-metric help ===
+  'AI Text': {
+    title: 'AI Text Detection',
+    description: 'Whether your content appears human-written or AI-generated',
+    details:
+      'This metric analyzes your text for patterns commonly found in AI-generated content: overuse of em dashes, AI-typical phrases like "delve into" or "stands as a testament," vocabulary overused by AI models like "comprehensive," "leverage," and "streamline," uniform paragraph and sentence structure, and statistical patterns in word distribution. AI search engines heavily penalize content that appears AI-generated, preferring authentic human perspectives with original insights. To improve, rewrite with your own voice, add personal experiences and anecdotes, vary your sentence structure naturally, and replace AI-typical phrases with your own wording.',
+  },
   'Facts & Details': {
     title: 'Facts & Details',
     description: 'Ratio of named entities and per-sentence information density',

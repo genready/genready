@@ -6,6 +6,7 @@
  */
 
 import type { DensityAnalysis } from './densityService';
+import type { AITextAnalysis } from './aiTextService';
 
 export interface ContentPageSummary {
   verdict: string;
@@ -44,6 +45,7 @@ interface BuildContentSummaryParams {
   extractedWordCount: number;
   rawStaticWordCount: number;
   pageType: string;
+  aiTextSignals?: AITextAnalysis;
 }
 
 /** Score thresholds for impact classification */
@@ -95,7 +97,15 @@ function getThinContentThreshold(pageType: string): number {
   const pt = (pageType || '').toLowerCase();
 
   if (pt.includes('article') || pt.includes('blog') || pt.includes('news')) return 500;
-  if (pt.includes('documentation') || pt.includes('docs') || pt.includes('guide') || pt.includes('tutorial') || pt.includes('howto') || pt.includes('how-to')) return 300;
+  if (
+    pt.includes('documentation') ||
+    pt.includes('docs') ||
+    pt.includes('guide') ||
+    pt.includes('tutorial') ||
+    pt.includes('howto') ||
+    pt.includes('how-to')
+  )
+    return 300;
   if (pt.includes('homepage') || pt === 'home' || pt.includes('landing')) return 150;
   if (pt.includes('product')) return 200;
 
@@ -119,7 +129,12 @@ function getPageTypeNote(pageType: string, params: BuildContentSummaryParams): s
   if (pt.includes('landing')) {
     return `Landing pages balance persuasion with specifics. AI systems value concrete claims over marketing language. ${wc} words detected.`;
   }
-  if (pt.includes('documentation') || pt.includes('docs') || pt.includes('guide') || pt.includes('tutorial')) {
+  if (
+    pt.includes('documentation') ||
+    pt.includes('docs') ||
+    pt.includes('guide') ||
+    pt.includes('tutorial')
+  ) {
     return `Documentation pages benefit from structured content with code examples, tables, and step-by-step details. ${wc} words detected.`;
   }
   if (pt.includes('faq') || pt.includes('help')) {
@@ -130,7 +145,15 @@ function getPageTypeNote(pageType: string, params: BuildContentSummaryParams): s
 
 /** Build the top issues list from all available signals */
 function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['topIssues'] {
-  const { densitySignals, structuralSignals, freshnessSignals, uniquenessSignals, factualitySignals, extractedWordCount, pageType } = params;
+  const {
+    densitySignals,
+    structuralSignals,
+    freshnessSignals,
+    uniquenessSignals,
+    factualitySignals,
+    extractedWordCount,
+    pageType,
+  } = params;
 
   const issues: ContentPageSummary['topIssues'] = [];
 
@@ -148,7 +171,10 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
   // Fluff/filler
   if (densitySignals.fluffScore < 7) {
     const impact = impactLevel(densitySignals.fluffScore);
-    const topFluff = densitySignals.fluffWords.slice(0, 3).map(f => `"${f.word}"`).join(', ');
+    const topFluff = densitySignals.fluffWords
+      .slice(0, 3)
+      .map((f) => `"${f.word}"`)
+      .join(', ');
     issues.push({
       type: 'Filler Words',
       count: densitySignals.fluffWords.reduce((sum, f) => sum + f.count, 0),
@@ -161,7 +187,8 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
   const thinThreshold = getThinContentThreshold(pageType);
   if (extractedWordCount < thinThreshold) {
     const gap = thinThreshold - extractedWordCount;
-    const thinImpact: 'high' | 'medium' | 'low' = gap >= 250 ? 'high' : gap >= 100 ? 'medium' : 'low';
+    const thinImpact: 'high' | 'medium' | 'low' =
+      gap >= 250 ? 'high' : gap >= 100 ? 'medium' : 'low';
     issues.push({
       type: 'Thin Content',
       count: extractedWordCount,
@@ -175,14 +202,19 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
   if (hScore < 7) {
     const parts: string[] = [];
     if (structuralSignals.heading_hierarchy_violations > 0) {
-      parts.push(`${structuralSignals.heading_hierarchy_violations} heading level skip${structuralSignals.heading_hierarchy_violations > 1 ? 's' : ''}`);
+      parts.push(
+        `${structuralSignals.heading_hierarchy_violations} heading level skip${structuralSignals.heading_hierarchy_violations > 1 ? 's' : ''}`,
+      );
     }
     if (structuralSignals.duplicate_heading_count > 0) {
-      parts.push(`${structuralSignals.duplicate_heading_count} duplicate heading${structuralSignals.duplicate_heading_count > 1 ? 's' : ''}`);
+      parts.push(
+        `${structuralSignals.duplicate_heading_count} duplicate heading${structuralSignals.duplicate_heading_count > 1 ? 's' : ''}`,
+      );
     }
     issues.push({
       type: 'Heading Structure',
-      count: structuralSignals.heading_hierarchy_violations + structuralSignals.duplicate_heading_count,
+      count:
+        structuralSignals.heading_hierarchy_violations + structuralSignals.duplicate_heading_count,
       description: `Heading issues: ${parts.join(', ')}. Clean headings help AI understand your content structure.`,
       impact: impactLevel(hScore),
     });
@@ -232,6 +264,28 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     });
   }
 
+  // AI Text detection
+  const aiText = params.aiTextSignals;
+  if (aiText && aiText.score >= 0 && aiText.score < 6) {
+    const phraseList = aiText.topTellPhrases
+      .slice(0, 3)
+      .map((p) => `"${p}"`)
+      .join(', ');
+    const wordList = aiText.topTellWords
+      .slice(0, 3)
+      .map((w) => `"${w.word}"`)
+      .join(', ');
+    const parts: string[] = [];
+    if (phraseList) parts.push(`AI-typical phrases like ${phraseList}`);
+    if (wordList) parts.push(`overused vocabulary like ${wordList}`);
+    issues.push({
+      type: 'AI-Generated Text',
+      count: aiText.triggeredFamilies,
+      description: `Content shows signs of AI generation${parts.length > 0 ? ': ' + parts.join(', and ') : ''}. AI search engines like Google and Perplexity deprioritize AI-generated content in favor of human expertise.`,
+      impact: aiText.verdict === 'fail' ? 'high' : 'medium',
+    });
+  }
+
   // Claim density
   if (densitySignals.claimDensity && densitySignals.claimDensity.score < 5) {
     issues.push({
@@ -249,55 +303,101 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
 }
 
 /** Generate specific, actionable quick wins based on weak signals */
-function buildQuickWins(params: BuildContentSummaryParams, issues: ContentPageSummary['topIssues']): string[] {
-  const { densitySignals, structuralSignals, freshnessSignals, factualitySignals, extractedWordCount } = params;
+function buildQuickWins(
+  params: BuildContentSummaryParams,
+  issues: ContentPageSummary['topIssues'],
+): string[] {
+  const {
+    densitySignals,
+    structuralSignals,
+    freshnessSignals,
+    factualitySignals,
+    extractedWordCount,
+  } = params;
   const wins: string[] = [];
 
   // Filler word specific advice
   if (densitySignals.fluffScore < 7 && densitySignals.fluffWords.length > 0) {
     const topTwo = densitySignals.fluffWords.slice(0, 2);
     if (topTwo.length >= 2) {
-      wins.push(`Remove or replace "${topTwo[0].word}" (${topTwo[0].count}x) and "${topTwo[1].word}" (${topTwo[1].count}x) with specific details.`);
+      wins.push(
+        `Remove or replace "${topTwo[0].word}" (${topTwo[0].count}x) and "${topTwo[1].word}" (${topTwo[1].count}x) with specific details.`,
+      );
     } else if (topTwo.length === 1) {
-      wins.push(`Replace "${topTwo[0].word}" (used ${topTwo[0].count} times) with concrete facts or named examples.`);
+      wins.push(
+        `Replace "${topTwo[0].word}" (used ${topTwo[0].count} times) with concrete facts or named examples.`,
+      );
     }
   }
 
   // Entity density advice
   if (densitySignals.entityScore < 7) {
     if (densitySignals.numericCount < 3) {
-      wins.push('Add specific numbers, percentages, or data points. Quantified claims are more citable than qualitative ones.');
+      wins.push(
+        'Add specific numbers, percentages, or data points. Quantified claims are more citable than qualitative ones.',
+      );
     } else {
-      wins.push('Replace vague references like "industry leaders" or "experts agree" with specific names, companies, or sources.');
+      wins.push(
+        'Replace vague references like "industry leaders" or "experts agree" with specific names, companies, or sources.',
+      );
     }
   }
 
   // Structural advice
   if (structuralSignals.heading_hierarchy_violations > 0) {
-    wins.push(`Fix ${structuralSignals.heading_hierarchy_violations} heading hierarchy skip${structuralSignals.heading_hierarchy_violations > 1 ? 's' : ''} (e.g., jumping from H2 to H4). Consistent hierarchy helps AI parse content sections.`);
+    wins.push(
+      `Fix ${structuralSignals.heading_hierarchy_violations} heading hierarchy skip${structuralSignals.heading_hierarchy_violations > 1 ? 's' : ''} (e.g., jumping from H2 to H4). Consistent hierarchy helps AI parse content sections.`,
+    );
   }
   if (structuralSignals.table_list_density < 2 && densitySignals.totalTokens > 200) {
-    wins.push('Add a comparison table or bulleted list of key points. Structured data is easier for AI to extract and cite.');
+    wins.push(
+      'Add a comparison table or bulleted list of key points. Structured data is easier for AI to extract and cite.',
+    );
   }
 
   // Freshness advice
   if (freshnessSignals.temporal_word_density < 2) {
-    wins.push('Add dates to your most recent claims and include timeframes like "as of 2024" or "in Q3 2024" to improve freshness signals.');
+    wins.push(
+      'Add dates to your most recent claims and include timeframes like "as of 2024" or "in Q3 2024" to improve freshness signals.',
+    );
   }
 
   // External citation advice
   if (factualitySignals.body_external_link_density < 2) {
-    wins.push('Link to 2-3 authoritative external sources that back up your key claims. This builds credibility with AI systems.');
+    wins.push(
+      'Link to 2-3 authoritative external sources that back up your key claims. This builds credibility with AI systems.',
+    );
   }
 
   // Thin content advice
   if (extractedWordCount < 500) {
-    wins.push(`Expand content from ${extractedWordCount} to at least 500 words. Add specific examples, case studies, or data to give AI systems enough context.`);
+    wins.push(
+      `Expand content from ${extractedWordCount} to at least 500 words. Add specific examples, case studies, or data to give AI systems enough context.`,
+    );
+  }
+
+  // AI text advice
+  const aiText = params.aiTextSignals;
+  if (aiText && aiText.score >= 0 && aiText.score < 6) {
+    if (aiText.topTellPhrases.length > 0) {
+      const topPhrase = aiText.topTellPhrases[0];
+      wins.push(
+        `Replace AI-typical phrases like "${topPhrase}" with your own natural voice. AI search engines reward authentic human writing.`,
+      );
+    }
+    if (aiText.topTellWords.length > 0 && aiText.topTellWords[0].count >= 2) {
+      const topWord = aiText.topTellWords[0];
+      wins.push(
+        `The word "${topWord.word}" appears ${topWord.count} times — a hallmark of AI writing. Use more specific, varied language.`,
+      );
+    }
   }
 
   // Claim density advice
   if (densitySignals.claimDensity && densitySignals.claimDensity.avgScore < 0.4) {
-    wins.push('Rewrite vague sentences to include at least one specific fact, name, or number each. Every sentence should carry citable information.');
+    wins.push(
+      'Rewrite vague sentences to include at least one specific fact, name, or number each. Every sentence should carry citable information.',
+    );
   }
 
   return wins.slice(0, 4);
@@ -316,7 +416,7 @@ function buildStats(params: BuildContentSummaryParams): ContentPageSummary['stat
   let lowCount = 0;
 
   if (densitySignals.claimDensity) {
-    highCount = Math.round(estimatedSentences * densitySignals.claimDensity.highClaimPct / 100);
+    highCount = Math.round((estimatedSentences * densitySignals.claimDensity.highClaimPct) / 100);
     // Estimate medium as sentences with moderate claim scores
     const remainingSentences = estimatedSentences - highCount;
     if (densitySignals.claimDensity.avgScore >= 0.4) {
@@ -353,7 +453,8 @@ function buildStats(params: BuildContentSummaryParams): ContentPageSummary['stat
 
   // Estimate over-length sentences
   const avgWordsPerSentence = extractedWordCount / estimatedSentences;
-  const overLengthRatio = avgWordsPerSentence > 25 ? Math.min(0.4, (avgWordsPerSentence - 25) / 30) : 0;
+  const overLengthRatio =
+    avgWordsPerSentence > 25 ? Math.min(0.4, (avgWordsPerSentence - 25) / 30) : 0;
   const sentencesOverLength = Math.round(estimatedSentences * overLengthRatio);
 
   return {
@@ -361,7 +462,7 @@ function buildStats(params: BuildContentSummaryParams): ContentPageSummary['stat
     highCount,
     mediumCount,
     lowCount,
-    topFillerWords: densitySignals.fluffWords.slice(0, 5).map(f => f.word),
+    topFillerWords: densitySignals.fluffWords.slice(0, 5).map((f) => f.word),
     avgClaimScore: densitySignals.claimDensity?.avgScore ?? 0,
     sentencesWithNoEntities,
     sentencesWithHedging,
@@ -371,7 +472,14 @@ function buildStats(params: BuildContentSummaryParams): ContentPageSummary['stat
 
 /** Build the verdict string from signals */
 function buildVerdict(params: BuildContentSummaryParams): string {
-  const { densitySignals, structuralSignals, factualitySignals, uniquenessSignals, frontLoadedDensity, extractedWordCount } = params;
+  const {
+    densitySignals,
+    structuralSignals,
+    factualitySignals,
+    uniquenessSignals,
+    frontLoadedDensity,
+    extractedWordCount,
+  } = params;
 
   // Thin content gets a direct call-out
   if (extractedWordCount < 200) {

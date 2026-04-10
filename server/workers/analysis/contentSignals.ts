@@ -1,7 +1,8 @@
-import * as cheerio from "cheerio";
-import nlp from "compromise";
-import { analyzeDensity, analyzeDensityFromMarkdown } from "../../services/densityService";
-import { analyzeAnaphora, type AnaphoraAnalysis } from "../../services/anaphoraService";
+import * as cheerio from 'cheerio';
+import nlp from 'compromise';
+import { analyzeDensity, analyzeDensityFromMarkdown } from '../../services/densityService';
+import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
+import { analyzeAIText, type AITextAnalysis } from '../../services/aiTextService';
 
 /**
  * Compute all content pillar signals: density, factuality, freshness, uniqueness, structural.
@@ -25,6 +26,7 @@ export interface ContentSignals {
     frontLoadedSections: number;
   };
   anaphoraResolution: AnaphoraAnalysis;
+  aiTextSignals: AITextAnalysis;
 }
 
 export function computeContentSignals(
@@ -32,6 +34,7 @@ export function computeContentSignals(
   pageHtml: string,
   url: string,
   readabilityMarkdown?: string,
+  pageType?: string,
 ): ContentSignals {
   const safeExtractedText = extractedText || '';
 
@@ -47,7 +50,13 @@ export function computeContentSignals(
     $f('nav, header, footer, aside').remove();
     const contentArea = $f('main, article, [role="main"]');
     const searchIn = contentArea.length > 0 ? contentArea : $f('body');
-    const baseDomain = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
+    const baseDomain = (() => {
+      try {
+        return new URL(url).hostname;
+      } catch {
+        return '';
+      }
+    })();
     let bodyExternalLinks = 0;
     searchIn.find('a[href]').each((_: number, el: any) => {
       const href = $f(el).attr('href');
@@ -125,7 +134,10 @@ export function computeContentSignals(
 
     contentText = contentText.replace(/https?:\/\/[^\s]+/gi, '');
     contentText = contentText.replace(/\bv?\d+\.\d+(\.\d+)*/gi, '');
-    contentText = contentText.replace(/\b(HTTP|TLS|SSL|Node|Python|Ruby|Go|PHP|Java)\s*\/?\s*\d+(\.\d+)*/gi, '');
+    contentText = contentText.replace(
+      /\b(HTTP|TLS|SSL|Node|Python|Ruby|Go|PHP|Java)\s*\/?\s*\d+(\.\d+)*/gi,
+      '',
+    );
 
     let temporalRefs = 0;
     try {
@@ -139,22 +151,34 @@ export function computeContentSignals(
       temporalRefs += uniqueYears.size;
     }
 
-    const recencyMatches = contentText.match(/\b(recently|updated|latest|new|current|today|this year|this month)\b/gi);
+    const recencyMatches = contentText.match(
+      /\b(recently|updated|latest|new|current|today|this year|this month)\b/gi,
+    );
     if (recencyMatches) temporalRefs += recencyMatches.length;
 
     const totalTokens = densitySignals.totalTokens || 1;
     const density = (temporalRefs / totalTokens) * 1000;
-    return { temporal_word_density: Math.round(density * 100) / 100, temporal_references: temporalRefs };
+    return {
+      temporal_word_density: Math.round(density * 100) / 100,
+      temporal_references: temporalRefs,
+    };
   })();
 
   // 5. Uniqueness signals: TTR (Type-Token Ratio)
   const uniquenessSignals = (() => {
-    const tokens = safeExtractedText.split(/\s+/).filter((w: string) => w.length > 0).map((w: string) => w.toLowerCase());
+    const tokens = safeExtractedText
+      .split(/\s+/)
+      .filter((w: string) => w.length > 0)
+      .map((w: string) => w.toLowerCase());
     if (tokens.length === 0) return { ttr: 0, uniqueTokens: 0, totalTokens: 0 };
     const uniqueTokens = new Set(tokens).size;
     const ttr = uniqueTokens / Math.sqrt(tokens.length);
     const normalizedTtr = Math.min(1, ttr / 45);
-    return { ttr: Math.round(normalizedTtr * 1000) / 1000, uniqueTokens, totalTokens: tokens.length };
+    return {
+      ttr: Math.round(normalizedTtr * 1000) / 1000,
+      uniqueTokens,
+      totalTokens: tokens.length,
+    };
   })();
 
   // 6. Front-loaded density (inverted pyramid): Q1 vs rest per section
@@ -164,10 +188,15 @@ export function computeContentSignals(
 
     // Find content sections under H2/H3 headings
     const headingEls = $fl('h2, h3').toArray();
-    const sections: { heading: string; q1Density: number; restDensity: number; frontLoaded: boolean }[] = [];
+    const sections: {
+      heading: string;
+      q1Density: number;
+      restDensity: number;
+      frontLoaded: boolean;
+    }[] = [];
 
     function measureDensity(text: string): number {
-      const words = text.split(/\s+/).filter(w => w.length > 0);
+      const words = text.split(/\s+/).filter((w) => w.length > 0);
       if (words.length === 0) return 0;
       const doc = nlp(text);
       const nouns: string[] = doc.nouns().out('array') || [];
@@ -194,7 +223,7 @@ export function computeContentSignals(
         el = el.next();
       }
 
-      const words = sectionText.split(/\s+/).filter(w => w.length > 0);
+      const words = sectionText.split(/\s+/).filter((w) => w.length > 0);
       if (words.length < 20) continue; // Skip very short sections
 
       // Split into 4 quarters
@@ -215,13 +244,20 @@ export function computeContentSignals(
     }
 
     const totalSections = sections.length;
-    const frontLoadedSections = sections.filter(s => s.frontLoaded).length;
+    const frontLoadedSections = sections.filter((s) => s.frontLoaded).length;
 
     let score = 5; // default when no sections
     if (totalSections > 0) {
       const pct = (frontLoadedSections / totalSections) * 100;
       const interpolated = (() => {
-        const points: [number, number][] = [[0, 1], [20, 3], [40, 5], [60, 7], [80, 9], [100, 10]];
+        const points: [number, number][] = [
+          [0, 1],
+          [20, 3],
+          [40, 5],
+          [60, 7],
+          [80, 9],
+          [100, 10],
+        ];
         if (pct <= points[0][0]) return points[0][1];
         if (pct >= points[points.length - 1][0]) return points[points.length - 1][1];
         for (let i = 0; i < points.length - 1; i++) {
@@ -243,5 +279,17 @@ export function computeContentSignals(
   // 7. Anaphora resolution analysis
   const anaphoraResolution = analyzeAnaphora(safeExtractedText);
 
-  return { densitySignals, factualitySignals, structuralSignals, freshnessSignals, uniquenessSignals, frontLoadedDensity, anaphoraResolution };
+  // 8. AI text detection
+  const aiTextSignals = analyzeAIText(safeExtractedText, pageType);
+
+  return {
+    densitySignals,
+    factualitySignals,
+    structuralSignals,
+    freshnessSignals,
+    uniquenessSignals,
+    frontLoadedDensity,
+    anaphoraResolution,
+    aiTextSignals,
+  };
 }

@@ -186,9 +186,9 @@ const contentIntelligenceGroups = [
     items: ['Heading hierarchy check', 'Tables & lists usage', 'Schema markup validation'],
   },
   {
-    heading: 'Freshness & Content Repetition',
+    heading: 'Freshness & Originality',
     accent: 'amber',
-    items: ['Content date signals', 'Content repetition check'],
+    items: ['Content date signals', 'Content repetition check', 'AI text detection'],
   },
   {
     heading: 'AI-Powered Insights',

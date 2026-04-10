@@ -18,7 +18,7 @@ export interface ContentScoreResult {
   overall: number;
   categories: Record<string, { score: number; weight: number; metrics: Record<string, number> }>;
   isHomepageOptimized: boolean;
-  modifiers: { author: number; tone: number };
+  modifiers: { author: number; tone: number; aiText: number };
   /** @deprecated - kept for backward compat; use categories */
   breakdown: Record<string, number>;
 }
@@ -304,12 +304,18 @@ function calcContentRepetition(report: any): number {
   return Math.max(1, Math.min(10, ttrScore));
 }
 
+function calcAIText(report: any): number {
+  const ats = (report.deterministicData as any)?.ai_text_signals;
+  if (!ats || ats.score < 0) return -1;
+  return ats.score;
+}
+
 // ── Content Categories ────────────────────────────────────────────────────
 
 export const contentCategories: ContentCategory[] = [
   {
     name: 'Density',
-    weight: 0.35,
+    weight: 0.33,
     metrics: [
       { name: 'Entity-to-Token Ratio', weightInCategory: 0.35, calculate: calcEntityRatio },
       { name: 'Claim Density', weightInCategory: 0.35, calculate: calcClaimDensity },
@@ -345,7 +351,7 @@ export const contentCategories: ContentCategory[] = [
   },
   {
     name: 'Freshness',
-    weight: 0.1,
+    weight: 0.09,
     excludeForHomepage: true,
     excludeForPageTypes: FRESHNESS_EXCLUDED_PAGE_TYPES,
     metrics: [
@@ -353,10 +359,11 @@ export const contentCategories: ContentCategory[] = [
     ],
   },
   {
-    name: 'Content Repetition',
-    weight: 0.1,
+    name: 'Originality',
+    weight: 0.13,
     metrics: [
-      { name: 'Content Repetition', weightInCategory: 1.0, calculate: calcContentRepetition },
+      { name: 'Content Repetition', weightInCategory: 0.5, calculate: calcContentRepetition },
+      { name: 'AI Text', weightInCategory: 0.5, calculate: calcAIText },
     ],
   },
 ];
@@ -455,7 +462,26 @@ export const calculateDetailedContentScore = (report: any): ContentScoreResult =
   const toneMultiplier = calculateToneAudienceAlignment(report);
   const toneMod = (toneMultiplier - 1.0) * overall;
 
-  overall = Math.max(0, Math.min(10, overall + authorMod + toneMod));
+  overall = overall + authorMod + toneMod;
+
+  // AI Text penalty multiplier
+  const ats = (report.deterministicData as any)?.ai_text_signals;
+  let aiTextMod = 0;
+  if (ats && ats.score >= 0) {
+    const aiTextMultiplier = interpolateScore(ats.score, [
+      [1, 0.55],
+      [3, 0.75],
+      [5, 0.9],
+      [7, 0.98],
+      [8, 1.0],
+      [10, 1.0],
+    ]);
+    const penalizedOverall = overall * aiTextMultiplier;
+    aiTextMod = penalizedOverall - overall;
+    overall = penalizedOverall;
+  }
+
+  overall = Math.max(0, Math.min(10, overall));
 
   const breakdown: Record<string, number> = {};
   for (const [catName, catResult] of Object.entries(categoryResults)) {
@@ -469,7 +495,7 @@ export const calculateDetailedContentScore = (report: any): ContentScoreResult =
     overall,
     categories: categoryResults,
     isHomepageOptimized: isHomepageUrl,
-    modifiers: { author: authorMod, tone: toneMod },
+    modifiers: { author: authorMod, tone: toneMod, aiText: aiTextMod },
     breakdown,
   };
 };

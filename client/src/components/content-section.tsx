@@ -220,7 +220,16 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const ttr = det?.uniqueness_signals?.ttr ?? 0;
   const ttrPct = ttr * 100;
 
-  // 12. Tone Analysis (score not from categories - use modifier or a fixed display)
+  // 12. AI Text Detection
+  const aiTextSignals = det?.ai_text_signals;
+  const aiTextScore = metricScores['AI Text'] ?? -1;
+  const aiTextVerdict: 'pass' | 'warn' | 'fail' = aiTextSignals?.verdict ?? 'pass';
+  const aiTextConfidence: string = aiTextSignals?.confidence ?? 'low';
+  const aiTextTriggered: number = aiTextSignals?.triggeredFamilies ?? 0;
+  const aiTextPhrases: string[] = aiTextSignals?.topTellPhrases ?? [];
+  const aiTextWords: { word: string; count: number }[] = aiTextSignals?.topTellWords ?? [];
+
+  // 13. Tone Analysis (score not from categories - use modifier or a fixed display)
   // Tone doesn't have a numeric metric score in contentCategories, treat as informational
 
   // ── Help link helper ─────────────────────────────────────────────────────
@@ -1016,7 +1025,117 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
     });
   }
 
-  // 12. Tone Analysis
+  // 12. AI Text Detection
+  if (!excludedMetrics.has('AI Text') && aiTextSignals && aiTextScore >= 0) {
+    const aiTextBadge =
+      aiTextVerdict === 'pass' ? 'pass' : aiTextVerdict === 'warn' ? 'average' : 'fail';
+    const confidenceLabel =
+      aiTextConfidence === 'high'
+        ? 'High confidence'
+        : aiTextConfidence === 'medium'
+          ? 'Medium confidence'
+          : 'Low confidence';
+    const confidenceSubtitle =
+      aiTextTriggered > 0
+        ? `${confidenceLabel} \u00B7 ${aiTextTriggered} signal type${aiTextTriggered !== 1 ? 's' : ''} flagged`
+        : confidenceLabel;
+
+    allMetrics.push({
+      name: 'AI Text',
+      rawValue:
+        aiTextVerdict === 'pass' ? 'Human' : aiTextVerdict === 'warn' ? 'Mixed' : 'AI detected',
+      score: aiTextScore,
+      status: aiTextBadge,
+      children: (
+        <>
+          <SectionLabel>Why it matters</SectionLabel>
+          <p className="text-xs text-slate-600">
+            AI search engines like Google and Perplexity deprioritize AI-generated content. Content
+            with a human voice, original insights, and natural writing patterns is far more likely
+            to be cited in AI search results.
+          </p>
+          <SectionLabel>Your score</SectionLabel>
+          <ScoreRangeBar
+            currentValue={Math.round(aiTextScore * 10)}
+            markerLabel={`${r(aiTextScore)}/10`}
+            min={0}
+            max={100}
+            segments={[
+              { size: 0.4, color: 'red', label: 'AI generated' },
+              { size: 0.3, color: 'amber', label: 'Mixed' },
+              { size: 0.3, color: 'green', label: 'Human' },
+            ]}
+          />
+          <YourResult>
+            {aiTextVerdict === 'pass'
+              ? 'Content appears human-written with natural language patterns.'
+              : aiTextVerdict === 'warn'
+                ? 'Some AI-generated patterns detected. Review and add more personal voice.'
+                : 'Content shows strong AI-generation patterns. Rewrite with human expertise and natural voice.'}
+          </YourResult>
+
+          {/* Confidence badge */}
+          <div className="mt-3 mb-1">
+            <span
+              className={`inline-flex items-center text-xs font-medium px-2.5 py-1 rounded-full ${
+                aiTextConfidence === 'high'
+                  ? 'bg-slate-100 text-slate-700'
+                  : aiTextConfidence === 'medium'
+                    ? 'bg-slate-50 text-slate-600'
+                    : 'bg-slate-50 text-slate-500'
+              }`}
+            >
+              {confidenceSubtitle}
+            </span>
+          </div>
+
+          {/* Detected phrases */}
+          {aiTextPhrases.length > 0 && (
+            <>
+              <SectionLabel>AI-typical phrases found</SectionLabel>
+              <div className="flex flex-wrap gap-1.5">
+                {aiTextPhrases.slice(0, 8).map((phrase, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex text-xs bg-red-50 text-red-700 border border-red-200 rounded px-2 py-0.5"
+                  >
+                    "{phrase}"
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* Detected vocabulary */}
+          {aiTextWords.length > 0 && (
+            <>
+              <SectionLabel>AI-overused vocabulary</SectionLabel>
+              <div className="flex flex-wrap gap-1.5">
+                {aiTextWords.slice(0, 8).map((item, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded px-2 py-0.5"
+                  >
+                    {item.word} ({item.count}x)
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+
+          <SectionLabel>How to improve</SectionLabel>
+          <ul className="list-disc list-inside space-y-1">
+            <Tip>Replace AI-typical phrases with your own natural voice</Tip>
+            <Tip>Add personal experience, anecdotes, and original insights</Tip>
+            <Tip>Use varied sentence structure and conversational tone</Tip>
+            <Tip>Include specific examples from your own expertise</Tip>
+          </ul>
+        </>
+      ),
+    });
+  }
+
+  // 13. Tone Analysis
   if (toneInfo) {
     allMetrics.push({
       name: 'Writing Style Match',

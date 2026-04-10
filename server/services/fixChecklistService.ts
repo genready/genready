@@ -30,6 +30,7 @@ const CONTENT_METRIC_TIER: Record<string, ImportanceTier> = {
   'Metadata Freshness': 2,
   'Table/List Density': 2,
   'Content Repetition': 3,
+  'AI Text': 1,
   'Tone Analysis': 3,
   author_bonus: 3,
 };
@@ -343,7 +344,36 @@ function generateContentItems(report: any, contentScoreData: ContentScoreResult)
     });
   }
 
-  // 10. Author Info
+  // 10. AI Text Detection
+  const aiTextScore = getScore('AI Text');
+  if (aiTextScore != null && Math.round(aiTextScore) < 7) {
+    const sev = tieredSeverity(aiTextScore, CONTENT_METRIC_TIER['AI Text'] ?? 1)!;
+    const aiSignals = det?.ai_text_signals;
+    const phrases = (aiSignals?.topTellPhrases as string[])?.slice(0, 3) ?? [];
+    const aiWords =
+      (aiSignals?.topTellWords as { word: string; count: number }[])?.slice(0, 3) ?? [];
+    const parts: string[] = [];
+    if (phrases.length > 0) {
+      parts.push(`AI-typical phrases detected: "${phrases.join('", "')}"`);
+    }
+    if (aiWords.length > 0) {
+      parts.push(
+        `overused AI vocabulary: ${aiWords.map((w) => `"${w.word}" (${w.count}×)`).join(', ')}`,
+      );
+    }
+    items.push({
+      severity: sev,
+      category: 'content',
+      metric: 'AI Text',
+      problem:
+        parts.length > 0
+          ? parts.join('. ') + '.'
+          : `Content shows AI-generated text patterns (score: ${aiTextScore.toFixed(1)}/10).`,
+      fix: 'Rewrite in your own voice. Replace AI-typical phrases like "delve into" and "leverage" with natural alternatives. Add personal experience, unique insights, and varied sentence structure.',
+    });
+  }
+
+  // 11. Author Info
   const author = report?.contentAuthor;
   if (!author) {
     const overallLow = contentScoreData?.overall != null && contentScoreData.overall < 8;

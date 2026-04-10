@@ -7,7 +7,7 @@ import {
 } from '../../shared/scoring';
 
 // Current weights in shared/scoring.ts:
-//   Density: 0.35 | Factuality: 0.25 | Structure: 0.20 | Freshness: 0.10 | Content Repetition: 0.10
+//   Density: 0.33 | Factuality: 0.25 | Structure: 0.20 | Freshness: 0.09 | Originality: 0.13
 
 function makeMinimalReport(overrides: any = {}) {
   return {
@@ -172,8 +172,8 @@ function makeCrawlabilityReport(crawlOverrides: any = {}) {
 describe('contentCategories weights', () => {
   const weights = contentCategories.map((c) => ({ name: c.name, weight: c.weight }));
 
-  it('Density weight = 35%', () => {
-    expect(weights.find((w) => w.name === 'Density')?.weight).toBe(0.35);
+  it('Density weight = 33%', () => {
+    expect(weights.find((w) => w.name === 'Density')?.weight).toBe(0.33);
   });
 
   it('Factuality weight = 25%', () => {
@@ -184,12 +184,12 @@ describe('contentCategories weights', () => {
     expect(weights.find((w) => w.name === 'Structure')?.weight).toBe(0.2);
   });
 
-  it('Freshness weight = 10%', () => {
-    expect(weights.find((w) => w.name === 'Freshness')?.weight).toBe(0.1);
+  it('Freshness weight = 9%', () => {
+    expect(weights.find((w) => w.name === 'Freshness')?.weight).toBe(0.09);
   });
 
-  it('Content Repetition weight = 10%', () => {
-    expect(weights.find((w) => w.name === 'Content Repetition')?.weight).toBe(0.1);
+  it('Originality weight = 13%', () => {
+    expect(weights.find((w) => w.name === 'Originality')?.weight).toBe(0.13);
   });
 
   it('category weights sum to 1.0', () => {
@@ -240,15 +240,15 @@ describe('calculateDetailedContentScore', () => {
     it('activates Freshness category', () => {
       expect(result.categories['Freshness']?.score).toBeGreaterThan(0);
     });
-    it('activates Content Repetition category', () => {
-      expect(result.categories['Content Repetition']?.score).toBeGreaterThan(0);
+    it('activates Originality category', () => {
+      expect(result.categories['Originality']?.score).toBeGreaterThan(0);
     });
 
-    it('preserves base Density weight (0.35) for articles', () => {
-      expect(Math.abs(result.categories['Density'].weight - 0.35)).toBeLessThan(0.001);
+    it('preserves base Density weight (0.33) for articles', () => {
+      expect(Math.abs(result.categories['Density'].weight - 0.33)).toBeLessThan(0.001);
     });
-    it('preserves base Freshness weight (0.10) for articles', () => {
-      expect(Math.abs(result.categories['Freshness'].weight - 0.1)).toBeLessThan(0.001);
+    it('preserves base Freshness weight (0.09) for articles', () => {
+      expect(Math.abs(result.categories['Freshness'].weight - 0.09)).toBeLessThan(0.001);
     });
 
     it('produces a reasonable overall score', () => {
@@ -313,7 +313,7 @@ describe('calculateDetailedContentScore', () => {
     });
   });
 
-  describe('Content Repetition metrics', () => {
+  describe('Originality metrics', () => {
     it('high TTR scores higher than low TTR', () => {
       const high = calculateDetailedContentScore(
         makeMinimalReport({
@@ -325,8 +325,8 @@ describe('calculateDetailedContentScore', () => {
           deterministicData: { uniqueness_signals: { ttr: 0.15 } },
         }),
       );
-      expect(high.categories['Content Repetition']?.score ?? 0).toBeGreaterThan(
-        low.categories['Content Repetition']?.score ?? 0,
+      expect(high.categories['Originality']?.score ?? 0).toBeGreaterThan(
+        low.categories['Originality']?.score ?? 0,
       );
     });
   });

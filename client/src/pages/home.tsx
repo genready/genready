@@ -118,10 +118,7 @@ export default function Home() {
           plan: body.plan as string | undefined,
         });
         setShowUpgradePrompt(true);
-      } else if (
-        message.includes('free scan') ||
-        message.includes('Sign up')
-      ) {
+      } else if (message.includes('free scan') || message.includes('Sign up')) {
         // Fallback for older/legacy error messages without structured codes.
         setShowSignupPrompt(true);
       } else {

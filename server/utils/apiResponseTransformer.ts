@@ -157,7 +157,21 @@ function transformContentDetails(
       verdict: verdict(contentRepetitionScore),
     };
     details.content_repetition = repetitionDetail;
-    details.originality = repetitionDetail; // deprecated alias
+  }
+
+  // AI Text Detection
+  const aiTextScore = contentScore.breakdown?.['AI Text'];
+  if (aiTextScore !== undefined) {
+    const ats = det?.ai_text_signals;
+    details.ai_text = {
+      score: aiTextScore,
+      verdict: ats?.verdict ?? verdict(aiTextScore),
+      confidence: ats?.confidence ?? 'low',
+      aiFingerprint: ats?.aiFingerprint ?? 0,
+      triggeredFamilies: ats?.triggeredFamilies ?? 0,
+      topTellPhrases: ats?.topTellPhrases?.slice(0, 10) ?? [],
+      topTellWords: ats?.topTellWords?.slice(0, 10) ?? [],
+    };
   }
 
   // Writing Style Match (tone alignment)
