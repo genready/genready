@@ -15,6 +15,8 @@ import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useUsage } from '@/hooks/use-usage';
+import { getScanCounterState } from '@/lib/scan-counter-text';
+import { NextScanCountdown } from '@/components/next-scan-countdown';
 import { useState, useEffect } from 'react';
 import { PLANS } from '@shared/plans';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
@@ -169,24 +171,36 @@ export function Header({
           {/* Desktop: Usage Indicator + User Authentication */}
           <div className="hidden md:flex items-center space-x-6">
             {usage &&
-              !usage.isUnlimited &&
-              usage.remaining !== null &&
               usage.plan !== 'anonymous' &&
-              location.startsWith('/report/') && (
-                <Link
-                  href="/pricing"
-                  className={`text-sm font-medium transition-colors ${
-                    usage.remaining === 0
-                      ? 'text-red-600 hover:text-red-700'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                  data-testid="scans-left-indicator"
-                >
-                  {usage.plan === 'free' || usage.plan === 'anonymous'
-                    ? `${usage.remaining} free scan${usage.remaining !== 1 ? 's' : ''} left`
-                    : `${usage.remaining} scan${usage.remaining !== 1 ? 's' : ''} left`}
-                </Link>
-              )}
+              !usage.isUnlimited &&
+              location.startsWith('/report/') &&
+              (() => {
+                const state = getScanCounterState(usage);
+                if (state.kind === 'free-daily-used') {
+                  return (
+                    <Link
+                      href="/pricing"
+                      className="text-sm font-medium text-amber-600 hover:text-amber-700 transition-colors"
+                      data-testid="scans-left-indicator"
+                    >
+                      <NextScanCountdown resetAt={usage.nextResetAt} />
+                    </Link>
+                  );
+                }
+                return (
+                  <Link
+                    href="/pricing"
+                    className={`text-sm font-medium transition-colors ${
+                      state.warning
+                        ? 'text-red-600 hover:text-red-700'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                    data-testid="scans-left-indicator"
+                  >
+                    {state.label}
+                  </Link>
+                );
+              })()}
             {usage &&
               usage.plan === 'anonymous' &&
               usage.used > 0 &&
@@ -266,23 +280,36 @@ export function Header({
               <DropdownMenuContent className="w-56" align="end" forceMount>
                 {/* Scan counter */}
                 {usage &&
-                  !usage.isUnlimited &&
-                  usage.remaining !== null &&
                   usage.plan !== 'anonymous' &&
-                  location.startsWith('/report/') && (
-                    <>
-                      <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
-                        <span
-                          className={`text-sm font-medium ${usage.remaining === 0 ? 'text-red-600' : 'text-slate-600'}`}
+                  !usage.isUnlimited &&
+                  location.startsWith('/report/') &&
+                  (() => {
+                    const state = getScanCounterState(usage);
+                    return (
+                      <>
+                        <DropdownMenuItem
+                          onClick={() => (window.location.href = '/pricing')}
                         >
-                          {usage.plan === 'free' || usage.plan === 'anonymous'
-                            ? `${usage.remaining} free scan${usage.remaining !== 1 ? 's' : ''} left`
-                            : `${usage.remaining} scan${usage.remaining !== 1 ? 's' : ''} left`}
-                        </span>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
-                  )}
+                          <span
+                            className={`text-sm font-medium ${
+                              state.kind === 'free-daily-used'
+                                ? 'text-amber-600'
+                                : state.warning
+                                  ? 'text-red-600'
+                                  : 'text-slate-600'
+                            }`}
+                          >
+                            {state.kind === 'free-daily-used' ? (
+                              <NextScanCountdown resetAt={usage.nextResetAt} />
+                            ) : (
+                              state.label
+                            )}
+                          </span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    );
+                  })()}
                 {usage &&
                   usage.plan === 'anonymous' &&
                   usage.used > 0 &&
