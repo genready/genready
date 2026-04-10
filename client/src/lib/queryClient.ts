@@ -1,23 +1,48 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 import { getSessionId } from "./session";
 
+interface ApiErrorBody {
+  message?: string;
+  error?: string;
+  code?: string;
+  reason?: string;
+  resetAt?: string | null;
+  used?: number;
+  limit?: number | null;
+  plan?: string;
+  [key: string]: unknown;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: ApiErrorBody;
+
+  constructor(status: number, body: ApiErrorBody, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
+    let body: ApiErrorBody = {};
     let errorMessage = text;
-    
+
     try {
-      const json = JSON.parse(text);
-      if (json.message) {
-        errorMessage = json.message;
-      } else if (json.error) {
-        errorMessage = json.error;
+      body = JSON.parse(text) as ApiErrorBody;
+      if (body.message) {
+        errorMessage = body.message;
+      } else if (body.error) {
+        errorMessage = body.error;
       }
     } catch {
       errorMessage = text || res.statusText;
     }
-    
-    throw new Error(errorMessage);
+
+    throw new ApiError(res.status, body, errorMessage);
   }
 }
 

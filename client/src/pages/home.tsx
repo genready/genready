@@ -5,7 +5,7 @@ import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { useToast } from '@/hooks/use-toast';
 import { analyzeUrl } from '@/lib/api';
-import { queryClient } from '@/lib/queryClient';
+import { queryClient, ApiError } from '@/lib/queryClient';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import {
@@ -52,6 +52,13 @@ export default function Home() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
+  const [upgradePromptData, setUpgradePromptData] = useState<{
+    reason?: 'daily_exhausted' | 'monthly_exhausted';
+    resetAt?: string | null;
+    used?: number;
+    limit?: number;
+    plan?: string;
+  }>({});
 
   useEffect(() => {
     trackEvent('page_view', {
@@ -88,15 +95,35 @@ export default function Home() {
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);
     } catch (error: any) {
+      const isApiError = error instanceof ApiError;
+      const body = isApiError ? error.body : {};
       const message = error?.message || 'Failed to start analysis. Please try again.';
-      if (
-        message.includes('ANONYMOUS_LIMIT_REACHED') ||
+      const code = body?.code;
+
+      if (code === 'ANONYMOUS_LIMIT_REACHED') {
+        setShowSignupPrompt(true);
+      } else if (code === 'DAILY_LIMIT_REACHED') {
+        setUpgradePromptData({
+          reason: 'daily_exhausted',
+          resetAt: (body.resetAt as string | null | undefined) ?? null,
+          plan: body.plan as string | undefined,
+        });
+        setShowUpgradePrompt(true);
+      } else if (code === 'SCAN_LIMIT_REACHED') {
+        setUpgradePromptData({
+          reason: 'monthly_exhausted',
+          resetAt: null,
+          used: body.used as number | undefined,
+          limit: (body.limit as number | null | undefined) ?? undefined,
+          plan: body.plan as string | undefined,
+        });
+        setShowUpgradePrompt(true);
+      } else if (
         message.includes('free scan') ||
         message.includes('Sign up')
       ) {
+        // Fallback for older/legacy error messages without structured codes.
         setShowSignupPrompt(true);
-      } else if (message.includes('SCAN_LIMIT_REACHED') || message.includes('Upgrade your plan')) {
-        setShowUpgradePrompt(true);
       } else {
         setAnalyzeError(message);
       }
@@ -124,7 +151,15 @@ export default function Home() {
       <HomeJsonLd />
       <Header />
       <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
-      <UpgradePromptDialog open={showUpgradePrompt} onOpenChange={setShowUpgradePrompt} />
+      <UpgradePromptDialog
+        open={showUpgradePrompt}
+        onOpenChange={setShowUpgradePrompt}
+        plan={upgradePromptData.plan}
+        reason={upgradePromptData.reason}
+        resetAt={upgradePromptData.resetAt}
+        used={upgradePromptData.used}
+        limit={upgradePromptData.limit}
+      />
 
       <main className="flex-1">
         {/* Urgency banner */}
@@ -701,10 +736,10 @@ export default function Home() {
                     </p>
                     <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-6">
                       <li>
-                        <strong>Content signals</strong> - We score 11 metrics: Facts & Details,
+                        <strong>Content signals</strong> - We score 12 metrics: Facts & Details,
                         Filler Words, Heading Structure, Topic Focus, Links to Sources, Schema
-                        Markup, Freshness, Originality, Writing Style Match, Author Info, and Tables
-                        and Lists.
+                        Markup, Freshness, Originality, AI Text, Writing Style Match, Author Info,
+                        and Tables and Lists.
                       </li>
                       <li>
                         <strong>Crawlability checks</strong> - We test AI Content Visibility, AI
