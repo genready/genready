@@ -6,8 +6,10 @@
  */
 
 export interface PlanLimits {
-  /** Monthly report limit (web UI). null = unlimited */
+  /** Monthly report limit (web UI). null = unlimited / not enforced */
   reportsPerMonth: number | null;
+  /** Daily report limit (web UI). null = not daily-throttled */
+  reportsPerDay: number | null;
   /** Monthly API credit limit (API v1 /analyze calls). null = unlimited */
   apiCreditsPerMonth: number | null;
 }
@@ -33,11 +35,12 @@ export const PLANS = {
   free: {
     label: 'Free',
     description: 'To try it out.',
-    reportsPerMonth: 5,
+    reportsPerMonth: null,
+    reportsPerDay: 1,
     apiCreditsPerMonth: 0,
     monthlyPrice: 0,
     display: {
-      reports: '5',
+      reports: '1 per day + 5 welcome',
       apiCredits: '',
       overageReport: '-',
       overageApi: '-',
@@ -49,6 +52,7 @@ export const PLANS = {
     label: 'Starter',
     description: 'For solo site owners.',
     reportsPerMonth: 100,
+    reportsPerDay: null,
     apiCreditsPerMonth: 0,
     monthlyPrice: 9,
     display: {
@@ -64,6 +68,7 @@ export const PLANS = {
     label: 'Pro',
     description: 'For developers and freelancers.',
     reportsPerMonth: 500,
+    reportsPerDay: null,
     apiCreditsPerMonth: 500,
     monthlyPrice: 29,
     display: {
@@ -79,6 +84,7 @@ export const PLANS = {
     label: 'Business',
     description: 'For agencies and SEO teams.',
     reportsPerMonth: 3000,
+    reportsPerDay: null,
     apiCreditsPerMonth: 3000,
     monthlyPrice: 99,
     display: {
@@ -94,6 +100,7 @@ export const PLANS = {
     label: 'Internal',
     description: 'Internal use only.',
     reportsPerMonth: null,
+    reportsPerDay: null,
     apiCreditsPerMonth: null,
     monthlyPrice: null,
     display: {
@@ -125,13 +132,22 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
     // Unknown plan → fall back to free
     return {
       reportsPerMonth: PLANS.free.reportsPerMonth,
+      reportsPerDay: PLANS.free.reportsPerDay,
       apiCreditsPerMonth: PLANS.free.apiCreditsPerMonth,
     };
   }
-  return { reportsPerMonth: config.reportsPerMonth, apiCreditsPerMonth: config.apiCreditsPerMonth };
+  return {
+    reportsPerMonth: config.reportsPerMonth,
+    reportsPerDay: config.reportsPerDay,
+    apiCreditsPerMonth: config.apiCreditsPerMonth,
+  };
 }
 
 export function isUnlimitedPlan(plan: string | undefined | null): boolean {
   const limits = getPlanLimits(plan);
-  return limits.reportsPerMonth === null && limits.apiCreditsPerMonth === null;
+  return (
+    limits.reportsPerMonth === null &&
+    limits.reportsPerDay === null &&
+    limits.apiCreditsPerMonth === null
+  );
 }
