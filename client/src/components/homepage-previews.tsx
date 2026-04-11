@@ -274,41 +274,7 @@ export function CrawlabilityPreview() {
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 order-2 md:order-1">
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
-            <div className="flex items-center gap-2 mb-4">
-              <CircularProgress
-                value={85}
-                label=""
-                color="emerald"
-                size="xs"
-                showLabel={false}
-              />
-              <h4 className="text-sm font-semibold text-slate-900">Crawlability Analysis</h4>
-            </div>
-            
-            <div className="divide-y divide-slate-100">
-              {crawlMetrics.map((metric) => {
-                const config = statusConfig[metric.status];
-                return (
-                  <div key={metric.name} className="flex items-center gap-2 py-2.5 px-1">
-                    <div className="flex-shrink-0" style={{ minWidth: '56px' }}>
-                      <Badge variant="secondary" className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}>
-                        <config.icon className="w-2.5 h-2.5" strokeWidth={2.5} />
-                        {config.label}
-                      </Badge>
-                    </div>
-                    <span className="flex-1 text-xs text-slate-800 truncate">
-                      {metric.name}<span className="text-slate-400 mx-1">–</span><span className="text-slate-800">{metric.rawValue}</span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="text-[14px] text-slate-500 text-center mt-3">and 5 more crawlability checks</p>
-          </div>
-        </div>
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center order-1 md:order-2">
+        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center">
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/30">
               <MapIcon className="w-6 h-6 text-white" />
@@ -340,6 +306,40 @@ export function CrawlabilityPreview() {
               </span>
             </li>
           </ul>
+        </div>
+        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
+            <div className="flex items-center gap-2 mb-4">
+              <CircularProgress
+                value={85}
+                label=""
+                color="emerald"
+                size="xs"
+                showLabel={false}
+              />
+              <h4 className="text-sm font-semibold text-slate-900">Crawlability Analysis</h4>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {crawlMetrics.map((metric) => {
+                const config = statusConfig[metric.status];
+                return (
+                  <div key={metric.name} className="flex items-center gap-2 py-2.5 px-1">
+                    <div className="flex-shrink-0" style={{ minWidth: '56px' }}>
+                      <Badge variant="secondary" className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}>
+                        <config.icon className="w-2.5 h-2.5" strokeWidth={2.5} />
+                        {config.label}
+                      </Badge>
+                    </div>
+                    <span className="flex-1 text-xs text-slate-800 truncate">
+                      {metric.name}<span className="text-slate-400 mx-1">-</span><span className="text-slate-800">{metric.rawValue}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-[14px] text-slate-500 text-center mt-3">and 5 more crawlability checks</p>
+          </div>
         </div>
       </div>
     </motion.div>
@@ -401,7 +401,7 @@ Contact us today to get started...`;
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center">
+        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center order-1 md:order-2">
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-slate-600 to-slate-800 rounded-xl flex items-center justify-center shadow-lg shadow-slate-500/30">
               <Eye className="w-6 h-6 text-white" />
@@ -434,7 +434,7 @@ Contact us today to get started...`;
             </li>
           </ul>
         </div>
-        <div className="bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
+        <div className="bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 order-2 md:order-1">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-4 border border-slate-200">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
