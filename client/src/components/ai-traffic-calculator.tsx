@@ -101,7 +101,7 @@ export function AiTrafficCalculator() {
                   top: '24px',
                 }}
               >
-                {formatNumber(traffic)}
+                {formatNumber(traffic)} monthly visits
               </div>
             </div>
             <div className="flex justify-between text-xs font-medium text-slate-600 mt-5">
@@ -160,14 +160,6 @@ export function AiTrafficCalculator() {
                 {Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries now get AI
                 answers
               </span>
-              <a
-                href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-slate-500 hover:text-slate-700 underline shrink-0"
-              >
-                BrightEdge
-              </a>
             </div>
 
             {/* Step 2: Queries with AI answers */}
@@ -198,14 +190,6 @@ export function AiTrafficCalculator() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
               </svg>
               <span>Organic clicks drop 61% when AI answers appear</span>
-              <a
-                href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-slate-500 hover:text-slate-700 underline shrink-0"
-              >
-                Seer Interactive
-              </a>
             </div>
 
             {/* Step 3: Clicks lost to AI */}
@@ -236,14 +220,6 @@ export function AiTrafficCalculator() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
               </svg>
               <span>Optimized sites recover 35% more clicks via AI citations</span>
-              <a
-                href="https://www.brightedge.com/blog/structured-data-ai-search-era"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-slate-500 hover:text-slate-700 underline shrink-0"
-              >
-                BrightEdge
-              </a>
             </div>
 
             {/* Step 4: Recoverable traffic (the punchline) */}
@@ -269,46 +245,46 @@ export function AiTrafficCalculator() {
             </div>
           </div>
 
-          {/* Industry selector */}
-          <div className="mt-6">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
-              Your industry
-            </label>
-            <select
-              value={industryIndex}
-              onChange={(e) => setIndustryIndex(Number(e.target.value))}
-              className="w-full sm:w-64 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              {INDUSTRIES.map((ind, i) => (
-                <option key={ind.label} value={i}>
-                  {ind.label} ({Math.round(ind.rate * 100)}% AI answer rate)
-                </option>
-              ))}
-            </select>
+          {/* Industry selector (left) + Sources (right) */}
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mt-6">
+            <div>
+              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
+                Your industry
+              </label>
+              <select
+                value={industryIndex}
+                onChange={(e) => setIndustryIndex(Number(e.target.value))}
+                className="w-full sm:w-64 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                {INDUSTRIES.map((ind, i) => (
+                  <option key={ind.label} value={i}>
+                    {ind.label} ({Math.round(ind.rate * 100)}% AI answer rate)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed sm:text-right">
+              Based on{' '}
+              <a
+                href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-slate-700"
+              >
+                BrightEdge
+              </a>{' '}
+              and{' '}
+              <a
+                href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-slate-700"
+              >
+                Seer Interactive
+              </a>{' '}
+              research
+            </p>
           </div>
-
-          {/* Sources */}
-          <p className="text-[11px] text-slate-500 leading-relaxed mt-8">
-            Based on{' '}
-            <a
-              href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-slate-700"
-            >
-              BrightEdge
-            </a>{' '}
-            and{' '}
-            <a
-              href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-slate-700"
-            >
-              Seer Interactive
-            </a>{' '}
-            research
-          </p>
         </motion.div>
       </div>
     </section>
