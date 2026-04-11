@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { ChevronDown } from 'lucide-react';
 
 // ── Data constants ──────────────────────────────────────────────────────────
 
@@ -18,12 +19,13 @@ const INDUSTRIES = [
   { label: 'Local Services', rate: 0.15 },
 ] as const;
 
+const DEFAULT_INDUSTRY_INDEX = 6; // "Other" (40%) as default for cold visitors
+
 const SLIDER_STEPS = [1000, 2000, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000];
 const DEFAULT_SLIDER_INDEX = 3; // 10K
-const DEFAULT_INDUSTRY_INDEX = 2; // Technology / SaaS
 
-const CTR_DROP = 0.61; // Organic CTR drop when AI answers appear (Seer Interactive)
-const CITATION_BOOST = 0.35; // Extra clicks for cited vs non-cited sites (BrightEdge)
+const CTR_DROP = 0.61;
+const CITATION_BOOST = 0.35;
 
 const TRAFFIC_PRESETS = [
   { label: 'Small site', range: '1-5K', index: 2 },
@@ -52,6 +54,7 @@ const isPrerendered =
 export function AiTrafficCalculator() {
   const [sliderIndex, setSliderIndex] = useState(DEFAULT_SLIDER_INDEX);
   const [industryIndex, setIndustryIndex] = useState(DEFAULT_INDUSTRY_INDEX);
+  const [showIndustry, setShowIndustry] = useState(false);
 
   const traffic = SLIDER_STEPS[sliderIndex];
   const industry = INDUSTRIES[industryIndex];
@@ -75,7 +78,6 @@ export function AiTrafficCalculator() {
     }
   };
 
-  // Bar width percentages (relative to traffic as 100%)
   const maxVal = traffic;
   const barPct = (val: number) => Math.max(4, (val / maxVal) * 100);
 
@@ -93,59 +95,35 @@ export function AiTrafficCalculator() {
           <h2 className="text-xl md:text-2xl font-bold text-slate-900 mb-2">
             How much AI search traffic are you missing?
           </h2>
-          <p className="text-sm text-slate-500 mb-6">
+          <p className="text-sm text-slate-600 mb-6">
             How many visitors find your site through Google each month?
           </p>
 
-          {/* Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-4 sm:gap-6 items-start mb-4">
-            {/* Industry dropdown */}
-            <div className="sm:w-56">
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
-                Your industry
-              </label>
-              <select
-                value={industryIndex}
-                onChange={(e) => setIndustryIndex(Number(e.target.value))}
-                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          {/* Slider - single primary input */}
+          <div className="mb-2">
+            <div className="relative">
+              <input
+                type="range"
+                min={0}
+                max={SLIDER_STEPS.length - 1}
+                step={1}
+                value={sliderIndex}
+                onChange={(e) => setSliderIndex(Number(e.target.value))}
+                className="w-full accent-blue-600"
+              />
+              <div
+                className="absolute text-xs font-semibold text-blue-700 -translate-x-1/2 pointer-events-none"
+                style={{
+                  left: `calc(${(sliderIndex / (SLIDER_STEPS.length - 1)) * 100}%)`,
+                  top: '24px',
+                }}
               >
-                {INDUSTRIES.map((ind, i) => (
-                  <option key={ind.label} value={i}>
-                    {ind.label}
-                  </option>
-                ))}
-              </select>
+                {formatNumber(traffic)}
+              </div>
             </div>
-
-            {/* Traffic slider */}
-            <div>
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
-                Monthly Google visitors
-              </label>
-              <div className="relative">
-                <input
-                  type="range"
-                  min={0}
-                  max={SLIDER_STEPS.length - 1}
-                  step={1}
-                  value={sliderIndex}
-                  onChange={(e) => setSliderIndex(Number(e.target.value))}
-                  className="w-full accent-blue-600"
-                />
-                <div
-                  className="absolute text-xs font-semibold text-blue-700 -translate-x-1/2 pointer-events-none"
-                  style={{
-                    left: `calc(${(sliderIndex / (SLIDER_STEPS.length - 1)) * 100}%)`,
-                    top: '24px',
-                  }}
-                >
-                  {formatNumber(traffic)}
-                </div>
-              </div>
-              <div className="flex justify-between text-xs font-medium text-slate-500 mt-5">
-                <span>1K</span>
-                <span>500K</span>
-              </div>
+            <div className="flex justify-between text-xs font-medium text-slate-600 mt-5">
+              <span>1K</span>
+              <span>500K</span>
             </div>
           </div>
 
@@ -158,7 +136,7 @@ export function AiTrafficCalculator() {
                 className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                   sliderIndex === preset.index
                     ? 'bg-blue-50 border-blue-300 text-blue-700'
-                    : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-800'
                 }`}
               >
                 {preset.label} ({preset.range})
@@ -171,7 +149,9 @@ export function AiTrafficCalculator() {
             {/* Step 1: Your monthly traffic */}
             <div>
               <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-medium text-slate-700">Your monthly search traffic</span>
+                <span className="text-sm font-medium text-slate-700">
+                  Your monthly search traffic
+                </span>
                 <span className="text-sm font-bold text-slate-900">{formatNumber(traffic)}</span>
               </div>
               <div className="h-8 rounded-lg bg-blue-100 overflow-hidden">
@@ -183,16 +163,29 @@ export function AiTrafficCalculator() {
             </div>
 
             {/* Arrow */}
-            <div className="flex items-center gap-2 pl-4 text-xs text-slate-400">
-              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            <div className="flex items-center gap-2 pl-4 text-xs text-slate-600">
+              <svg
+                className="w-4 h-4 shrink-0 text-slate-400"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 14l-7 7m0 0l-7-7m7 7V3"
+                />
               </svg>
-              <span>{Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries now get AI answers</span>
+              <span>
+                {Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries now get AI
+                answers
+              </span>
               <a
                 href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-slate-400 hover:text-slate-500 underline"
+                className="text-slate-500 hover:text-slate-700 underline shrink-0"
               >
                 BrightEdge
               </a>
@@ -201,7 +194,9 @@ export function AiTrafficCalculator() {
             {/* Step 2: Queries with AI answers */}
             <div>
               <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-medium text-slate-700">Queries where AI answers appear</span>
+                <span className="text-sm font-medium text-slate-700">
+                  Queries where AI answers appear
+                </span>
                 <span className="text-sm font-bold text-slate-900">{formatNumber(aiQueries)}</span>
               </div>
               <div className="h-8 rounded-lg bg-amber-100 overflow-hidden">
@@ -213,16 +208,26 @@ export function AiTrafficCalculator() {
             </div>
 
             {/* Arrow */}
-            <div className="flex items-center gap-2 pl-4 text-xs text-slate-400">
-              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            <div className="flex items-center gap-2 pl-4 text-xs text-slate-600">
+              <svg
+                className="w-4 h-4 shrink-0 text-slate-400"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 14l-7 7m0 0l-7-7m7 7V3"
+                />
               </svg>
               <span>Organic clicks drop 61% when AI answers appear</span>
               <a
                 href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-slate-400 hover:text-slate-500 underline"
+                className="text-slate-500 hover:text-slate-700 underline shrink-0"
               >
                 Seer Interactive
               </a>
@@ -231,7 +236,9 @@ export function AiTrafficCalculator() {
             {/* Step 3: Clicks lost to AI */}
             <div>
               <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-medium text-slate-700">Clicks displaced by AI answers</span>
+                <span className="text-sm font-medium text-slate-700">
+                  Clicks displaced by AI answers
+                </span>
                 <span className="text-sm font-bold text-slate-900">{formatNumber(lostClicks)}</span>
               </div>
               <div className="h-8 rounded-lg bg-orange-100 overflow-hidden">
@@ -243,16 +250,26 @@ export function AiTrafficCalculator() {
             </div>
 
             {/* Arrow */}
-            <div className="flex items-center gap-2 pl-4 text-xs text-slate-400">
-              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            <div className="flex items-center gap-2 pl-4 text-xs text-slate-600">
+              <svg
+                className="w-4 h-4 shrink-0 text-slate-400"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 14l-7 7m0 0l-7-7m7 7V3"
+                />
               </svg>
               <span>Optimized sites recover 35% more clicks via AI citations</span>
               <a
                 href="https://www.brightedge.com/blog/structured-data-ai-search-era"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-slate-400 hover:text-slate-500 underline"
+                className="text-slate-500 hover:text-slate-700 underline shrink-0"
               >
                 BrightEdge
               </a>
@@ -261,9 +278,12 @@ export function AiTrafficCalculator() {
             {/* Step 4: Recoverable traffic (the punchline) */}
             <div className="rounded-xl bg-amber-50 border border-amber-200 p-4">
               <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-semibold text-amber-800">Traffic you could recover</span>
-                <span className="text-2xl md:text-3xl font-bold text-amber-600">
-                  ~{formatNumber(recoverable)}<span className="text-sm font-medium text-amber-500">/mo</span>
+                <span className="text-sm font-semibold text-amber-900">
+                  Traffic you could recover
+                </span>
+                <span className="text-2xl md:text-3xl font-bold text-amber-700">
+                  ~{formatNumber(recoverable)}
+                  <span className="text-sm font-medium text-amber-600">/mo</span>
                 </span>
               </div>
               <div className="h-8 rounded-lg bg-amber-200 overflow-hidden">
@@ -272,21 +292,50 @@ export function AiTrafficCalculator() {
                   style={{ width: `${barPct(recoverable)}%` }}
                 />
               </div>
-              <p className="text-xs text-amber-600 mt-2">
+              <p className="text-xs text-amber-700 mt-2">
                 AI search visitors convert at 3-5x the rate of traditional search
               </p>
             </div>
           </div>
 
-          {/* CTA */}
+          {/* Optional industry selector (expandable) */}
+          <button
+            onClick={() => setShowIndustry(!showIndustry)}
+            className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 mt-5 transition-colors"
+          >
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${showIndustry ? 'rotate-180' : ''}`}
+            />
+            Customize by industry
+            {industryIndex !== DEFAULT_INDUSTRY_INDEX && (
+              <span className="text-blue-600">({industry.label})</span>
+            )}
+          </button>
+          {showIndustry && (
+            <div className="mt-2">
+              <select
+                value={industryIndex}
+                onChange={(e) => setIndustryIndex(Number(e.target.value))}
+                className="w-full sm:w-64 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                {INDUSTRIES.map((ind, i) => (
+                  <option key={ind.label} value={i}>
+                    {ind.label} ({Math.round(ind.rate * 100)}% AI answer rate)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* CTA + sources */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mt-8">
-            <p className="text-[10px] text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-slate-500 leading-relaxed">
               Based on{' '}
               <a
                 href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline hover:text-slate-500"
+                className="underline hover:text-slate-700"
               >
                 BrightEdge
               </a>{' '}
@@ -295,7 +344,7 @@ export function AiTrafficCalculator() {
                 href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline hover:text-slate-500"
+                className="underline hover:text-slate-700"
               >
                 Seer Interactive
               </a>{' '}
