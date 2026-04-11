@@ -1,14 +1,4 @@
-import { useState, useMemo } from 'react';
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Customized,
-} from 'recharts';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 
 // ── Data constants ──────────────────────────────────────────────────────────
@@ -34,16 +24,15 @@ const DEFAULT_INDUSTRY_INDEX = 2; // Technology / SaaS
 
 const CTR_DROP = 0.61; // Organic CTR drop when AI answers appear (Seer Interactive)
 const CITATION_BOOST = 0.35; // Extra clicks for cited vs non-cited sites (BrightEdge)
-const MONTHLY_RATE_GROWTH = 0.015; // 1.5pp per month
-const RATE_CAP = 0.95;
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const TRAFFIC_PRESETS = [
+  { label: 'Small site', range: '1-5K', index: 2 },
+  { label: 'Growing', range: '5-25K', index: 4 },
+  { label: 'Established', range: '25-100K', index: 6 },
+  { label: 'High traffic', range: '100K+', index: 8 },
+];
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
-
-function calcMissedTraffic(traffic: number, rate: number): number {
-  return traffic * rate * CTR_DROP * CITATION_BOOST;
-}
 
 function roundEstimate(n: number): number {
   if (n >= 10_000) return Math.round(n / 1000) * 1000;
@@ -53,75 +42,6 @@ function roundEstimate(n: number): number {
 
 function formatNumber(n: number): string {
   return n.toLocaleString('en-US');
-}
-
-function generateChartData(traffic: number, baseRate: number) {
-  return MONTHS.map((month, i) => {
-    const rate = Math.min(RATE_CAP, baseRate + i * MONTHLY_RATE_GROWTH);
-    const missed = calcMissedTraffic(traffic, rate);
-    return { month, traffic, missed: Math.round(missed) };
-  });
-}
-
-// ── Inline area labels (rendered via Recharts Customized) ───────────────────
-
-function AreaLabels(props: any) {
-  const { formattedGraphicalItems } = props;
-  if (!formattedGraphicalItems || formattedGraphicalItems.length < 2) return null;
-
-  const trafficArea = formattedGraphicalItems[0];
-  const missedArea = formattedGraphicalItems[1];
-
-  const trafficPoints = trafficArea?.props?.points;
-  const missedPoints = missedArea?.props?.points;
-
-  if (!trafficPoints?.length || !missedPoints?.length) return null;
-
-  // Place "Your search traffic" label in the middle of the blue area
-  const midIdx = Math.floor(trafficPoints.length / 2);
-  const trafficMidPoint = trafficPoints[midIdx];
-  // Y position: halfway between bottom of chart and top of traffic area
-  const trafficLabelY = trafficMidPoint
-    ? trafficMidPoint.y + (trafficPoints[0]?.y !== undefined ? 30 : 0)
-    : 0;
-
-  // Place "Missed AI traffic" label in the middle of the amber area
-  const missedMidPoint = missedPoints[midIdx];
-  const trafficAtMid = trafficPoints[midIdx];
-  // Y position: halfway between traffic top and missed top
-  const missedLabelY =
-    missedMidPoint && trafficAtMid ? missedMidPoint.y + (trafficAtMid.y - missedMidPoint.y) / 2 : 0;
-
-  return (
-    <g>
-      {trafficMidPoint && trafficLabelY > 0 && (
-        <text
-          x={trafficMidPoint.x}
-          y={trafficLabelY}
-          textAnchor="middle"
-          fill="#3b82f6"
-          fontSize={12}
-          fontWeight={600}
-          opacity={0.7}
-        >
-          Your search traffic
-        </text>
-      )}
-      {missedMidPoint && missedLabelY > 0 && (
-        <text
-          x={missedMidPoint.x}
-          y={missedLabelY}
-          textAnchor="middle"
-          fill="#b45309"
-          fontSize={12}
-          fontWeight={600}
-          opacity={0.8}
-        >
-          Missed AI traffic
-        </text>
-      )}
-    </g>
-  );
 }
 
 // ── Component ───────────────────────────────────────────────────────────────
@@ -135,11 +55,12 @@ export function AiTrafficCalculator() {
 
   const traffic = SLIDER_STEPS[sliderIndex];
   const industry = INDUSTRIES[industryIndex];
-  const missedNow = roundEstimate(calcMissedTraffic(traffic, industry.rate));
-  const chartData = useMemo(
-    () => generateChartData(traffic, industry.rate),
-    [traffic, industry.rate],
-  );
+  const aiRate = industry.rate;
+
+  // Funnel steps
+  const aiQueries = Math.round(traffic * aiRate);
+  const lostClicks = Math.round(aiQueries * CTR_DROP);
+  const recoverable = roundEstimate(Math.round(lostClicks * CITATION_BOOST));
 
   const handleScanClick = () => {
     const heroForm = document.getElementById('hero-scan-form');
@@ -154,6 +75,10 @@ export function AiTrafficCalculator() {
     }
   };
 
+  // Bar width percentages (relative to traffic as 100%)
+  const maxVal = traffic;
+  const barPct = (val: number) => Math.max(4, (val / maxVal) * 100);
+
   return (
     <section className="py-20 md:py-28 bg-white">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -164,21 +89,16 @@ export function AiTrafficCalculator() {
           viewport={{ once: true }}
           transition={{ duration: 0.5 }}
         >
-          {/* Header + headline number */}
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
-            <h2 className="text-xl md:text-2xl font-bold text-slate-900">
-              How much AI search traffic are you missing?
-            </h2>
-            <div className="text-right sm:text-right shrink-0">
-              <p className="text-3xl md:text-4xl font-bold text-amber-600">
-                ~{formatNumber(missedNow)}
-              </p>
-              <p className="text-sm text-slate-500">visits/month you could be getting</p>
-            </div>
-          </div>
+          {/* Header */}
+          <h2 className="text-xl md:text-2xl font-bold text-slate-900 mb-2">
+            How much AI search traffic are you missing?
+          </h2>
+          <p className="text-sm text-slate-500 mb-6">
+            How many visitors find your site through Google each month?
+          </p>
 
-          {/* Controls row */}
-          <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-4 sm:gap-6 items-start mb-8">
+          {/* Controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-4 sm:gap-6 items-start mb-4">
             {/* Industry dropdown */}
             <div className="sm:w-56">
               <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
@@ -200,7 +120,7 @@ export function AiTrafficCalculator() {
             {/* Traffic slider */}
             <div>
               <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
-                Monthly search visits
+                Monthly Google visitors
               </label>
               <div className="relative">
                 <input
@@ -212,7 +132,6 @@ export function AiTrafficCalculator() {
                   onChange={(e) => setSliderIndex(Number(e.target.value))}
                   className="w-full accent-blue-600"
                 />
-                {/* Value label positioned under the thumb */}
                 <div
                   className="absolute text-xs font-semibold text-blue-700 -translate-x-1/2 pointer-events-none"
                   style={{
@@ -230,96 +149,158 @@ export function AiTrafficCalculator() {
             </div>
           </div>
 
-          {/* Full-width chart */}
-          <div className="w-full">
-            <ResponsiveContainer width="100%" height={380}>
-              <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fontSize: 12, fill: '#94a3b8' }}
-                  axisLine={{ stroke: '#e2e8f0' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#94a3b8' }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v: number) =>
-                    v >= 1000 ? `${Math.round(v / 1000)}K` : String(v)
-                  }
-                />
-                <Tooltip
-                  formatter={(value: number, name: string) => [
-                    formatNumber(value),
-                    name === 'traffic' ? 'Your search traffic' : 'Missed AI traffic',
-                  ]}
-                  labelFormatter={(label: string) => `${label} 2026`}
-                  contentStyle={{
-                    fontSize: 12,
-                    borderRadius: 8,
-                    border: '1px solid #e2e8f0',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="traffic"
-                  stackId="1"
-                  stroke="#3b82f6"
-                  fill="#93c5fd"
-                  strokeWidth={2}
-                  animationDuration={300}
-                  name="traffic"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="missed"
-                  stackId="1"
-                  stroke="#d97706"
-                  fill="#fbbf24"
-                  fillOpacity={0.5}
-                  strokeWidth={2}
-                  animationDuration={300}
-                  name="missed"
-                />
-                <Customized component={AreaLabels} />
-              </AreaChart>
-            </ResponsiveContainer>
+          {/* Preset quick-pick buttons */}
+          <div className="flex flex-wrap gap-2 mb-8">
+            {TRAFFIC_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                onClick={() => setSliderIndex(preset.index)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  sliderIndex === preset.index
+                    ? 'bg-blue-50 border-blue-300 text-blue-700'
+                    : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
+                }`}
+              >
+                {preset.label} ({preset.range})
+              </button>
+            ))}
           </div>
 
-          {/* Bottom row: math + CTA + sources */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mt-6">
-            <div className="space-y-1">
-              <p className="text-xs text-slate-500 leading-relaxed">
-                {Math.round(industry.rate * 100)}% of {industry.label.toLowerCase()} queries trigger
-                AI answers. Optimized sites recover 35% more clicks.
-              </p>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                AI search visitors convert at 3-5x the rate of traditional search.
-              </p>
-              <p className="text-[10px] text-slate-400 leading-relaxed">
-                Based on{' '}
-                <a
-                  href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline hover:text-slate-500"
-                >
-                  BrightEdge
-                </a>{' '}
-                and{' '}
-                <a
-                  href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline hover:text-slate-500"
-                >
-                  Seer Interactive
-                </a>{' '}
-                research
+          {/* Vertical funnel */}
+          <div className="space-y-3">
+            {/* Step 1: Your monthly traffic */}
+            <div>
+              <div className="flex items-baseline justify-between mb-1">
+                <span className="text-sm font-medium text-slate-700">Your monthly search traffic</span>
+                <span className="text-sm font-bold text-slate-900">{formatNumber(traffic)}</span>
+              </div>
+              <div className="h-8 rounded-lg bg-blue-100 overflow-hidden">
+                <div
+                  className="h-full bg-blue-400 rounded-lg transition-all duration-300"
+                  style={{ width: `${barPct(traffic)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Arrow */}
+            <div className="flex items-center gap-2 pl-4 text-xs text-slate-400">
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+              <span>{Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries now get AI answers</span>
+              <a
+                href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-400 hover:text-slate-500 underline"
+              >
+                BrightEdge
+              </a>
+            </div>
+
+            {/* Step 2: Queries with AI answers */}
+            <div>
+              <div className="flex items-baseline justify-between mb-1">
+                <span className="text-sm font-medium text-slate-700">Queries where AI answers appear</span>
+                <span className="text-sm font-bold text-slate-900">{formatNumber(aiQueries)}</span>
+              </div>
+              <div className="h-8 rounded-lg bg-amber-100 overflow-hidden">
+                <div
+                  className="h-full bg-amber-400 rounded-lg transition-all duration-300"
+                  style={{ width: `${barPct(aiQueries)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Arrow */}
+            <div className="flex items-center gap-2 pl-4 text-xs text-slate-400">
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+              <span>Organic clicks drop 61% when AI answers appear</span>
+              <a
+                href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-400 hover:text-slate-500 underline"
+              >
+                Seer Interactive
+              </a>
+            </div>
+
+            {/* Step 3: Clicks lost to AI */}
+            <div>
+              <div className="flex items-baseline justify-between mb-1">
+                <span className="text-sm font-medium text-slate-700">Clicks displaced by AI answers</span>
+                <span className="text-sm font-bold text-slate-900">{formatNumber(lostClicks)}</span>
+              </div>
+              <div className="h-8 rounded-lg bg-orange-100 overflow-hidden">
+                <div
+                  className="h-full bg-orange-400 rounded-lg transition-all duration-300"
+                  style={{ width: `${barPct(lostClicks)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Arrow */}
+            <div className="flex items-center gap-2 pl-4 text-xs text-slate-400">
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+              <span>Optimized sites recover 35% more clicks via AI citations</span>
+              <a
+                href="https://www.brightedge.com/blog/structured-data-ai-search-era"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-400 hover:text-slate-500 underline"
+              >
+                BrightEdge
+              </a>
+            </div>
+
+            {/* Step 4: Recoverable traffic (the punchline) */}
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-4">
+              <div className="flex items-baseline justify-between mb-1">
+                <span className="text-sm font-semibold text-amber-800">Traffic you could recover</span>
+                <span className="text-2xl md:text-3xl font-bold text-amber-600">
+                  ~{formatNumber(recoverable)}<span className="text-sm font-medium text-amber-500">/mo</span>
+                </span>
+              </div>
+              <div className="h-8 rounded-lg bg-amber-200 overflow-hidden">
+                <div
+                  className="h-full bg-amber-500 rounded-lg transition-all duration-300"
+                  style={{ width: `${barPct(recoverable)}%` }}
+                />
+              </div>
+              <p className="text-xs text-amber-600 mt-2">
+                AI search visitors convert at 3-5x the rate of traditional search
               </p>
             </div>
+          </div>
+
+          {/* CTA */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mt-8">
+            <p className="text-[10px] text-slate-400 leading-relaxed">
+              Based on{' '}
+              <a
+                href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-slate-500"
+              >
+                BrightEdge
+              </a>{' '}
+              and{' '}
+              <a
+                href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-slate-500"
+              >
+                Seer Interactive
+              </a>{' '}
+              research
+            </p>
             <button
               onClick={handleScanClick}
               className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors text-sm"
