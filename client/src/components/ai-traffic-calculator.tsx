@@ -53,17 +53,23 @@ const isPrerendered =
 export function AiTrafficCalculator() {
   const [sliderIndex, setSliderIndex] = useState(DEFAULT_SLIDER_INDEX);
   const [industryIndex, setIndustryIndex] = useState(DEFAULT_INDUSTRY_INDEX);
-  const traffic = SLIDER_STEPS[sliderIndex];
+
+  const currentTraffic = SLIDER_STEPS[sliderIndex];
   const industry = INDUSTRIES[industryIndex];
   const aiRate = industry.rate;
 
-  // Funnel steps
-  const aiQueries = Math.round(traffic * aiRate);
-  const lostClicks = Math.round(aiQueries * CTR_DROP);
-  const recoverable = roundEstimate(Math.round(lostClicks * CITATION_BOOST));
+  // Current traffic is what survived after AI displacement.
+  // Original = current / (1 - aiRate * ctrDrop)
+  // Displaced = original - current
+  // Recoverable = displaced * citationBoost
+  const survivalRate = 1 - aiRate * CTR_DROP;
+  const originalTraffic = currentTraffic / survivalRate;
+  const displacedByAI = originalTraffic - currentTraffic;
+  const recoverable = roundEstimate(Math.round(displacedByAI * CITATION_BOOST));
+  const optimizedTotal = currentTraffic + recoverable;
 
-  const maxVal = traffic;
-  const barPct = (val: number) => Math.max(4, (val / maxVal) * 100);
+  // Bar widths: optimizedTotal is 100%, currentTraffic is proportional
+  const currentPct = (currentTraffic / optimizedTotal) * 100;
 
   return (
     <section className="py-20 md:py-28 bg-white">
@@ -82,7 +88,7 @@ export function AiTrafficCalculator() {
             How many visitors find your site through Google each month?
           </p>
 
-          {/* Slider - single primary input */}
+          {/* Slider */}
           <div className="mb-2">
             <div className="relative">
               <input
@@ -102,17 +108,19 @@ export function AiTrafficCalculator() {
                   transform: `translateX(${sliderIndex <= 1 ? '0%' : sliderIndex >= SLIDER_STEPS.length - 2 ? '-100%' : '-50%'})`,
                 }}
               >
-                {formatNumber(traffic)} monthly visits
+                {formatNumber(currentTraffic)} monthly visits
               </div>
             </div>
             <div className="flex justify-between text-xs font-medium text-slate-600 mt-5">
               <span className={sliderIndex <= 1 ? 'opacity-0' : ''}>1K</span>
-              <span className={sliderIndex >= SLIDER_STEPS.length - 2 ? 'opacity-0' : ''}>500K</span>
+              <span className={sliderIndex >= SLIDER_STEPS.length - 2 ? 'opacity-0' : ''}>
+                500K
+              </span>
             </div>
           </div>
 
           {/* Preset quick-pick buttons */}
-          <div className="flex flex-wrap gap-2 mb-8">
+          <div className="flex flex-wrap gap-2 mb-10">
             {TRAFFIC_PRESETS.map((preset) => (
               <button
                 key={preset.label}
@@ -128,126 +136,68 @@ export function AiTrafficCalculator() {
             ))}
           </div>
 
-          {/* Vertical funnel */}
-          <div className="space-y-3">
-            {/* Step 1: Your monthly traffic */}
+          {/* Two-bar comparison */}
+          <div className="space-y-6">
+            {/* Bar 1: Today */}
             <div>
-              <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-medium text-slate-700">
-                  Your monthly search traffic
+              <div className="flex items-baseline justify-between mb-2">
+                <span className="text-sm font-medium text-slate-700">Today</span>
+                <span className="text-lg font-bold text-slate-900">
+                  {formatNumber(currentTraffic)} visits/mo
                 </span>
-                <span className="text-sm font-bold text-slate-900">{formatNumber(traffic)}</span>
               </div>
-              <div className="h-8 rounded-lg bg-blue-100 overflow-hidden">
+              <div className="h-10 rounded-lg bg-slate-100 overflow-hidden">
                 <div
                   className="h-full bg-blue-400 rounded-lg transition-all duration-300"
-                  style={{ width: `${barPct(traffic)}%` }}
+                  style={{ width: `${currentPct}%` }}
                 />
               </div>
             </div>
 
-            {/* Arrow */}
-            <div className="flex items-center gap-2 pl-4 text-xs text-slate-600">
-              <svg
-                className="w-4 h-4 shrink-0 text-slate-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-              </svg>
-              <span>
-                {Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries now get AI
-                answers
+            {/* Explanation line */}
+            <p className="text-sm text-slate-600 px-1">
+              {Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries show AI
+              answers. Optimized sites recover 35% of displaced clicks.
+            </p>
+
+            {/* Bar 2: With AI optimization */}
+            <div>
+              <div className="flex items-baseline justify-between mb-2">
+                <span className="text-sm font-medium text-emerald-700">With AI optimization</span>
+                <span className="text-lg font-bold text-slate-900">
+                  {formatNumber(optimizedTotal)} visits/mo
+                </span>
+              </div>
+              <div className="h-10 rounded-lg bg-slate-100 overflow-hidden flex">
+                <div
+                  className="h-full bg-blue-400 transition-all duration-300 shrink-0"
+                  style={{ width: `${currentPct}%` }}
+                />
+                <div
+                  className="h-full bg-emerald-400 transition-all duration-300"
+                  style={{ width: `${100 - currentPct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Gain callout */}
+            <div className="flex items-center gap-3 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3">
+              <span className="text-2xl md:text-3xl font-bold text-emerald-700">
+                +{formatNumber(recoverable)}
               </span>
-            </div>
-
-            {/* Step 2: Queries with AI answers */}
-            <div>
-              <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-medium text-slate-700">
-                  Queries where AI answers appear
-                </span>
-                <span className="text-sm font-bold text-slate-900">{formatNumber(aiQueries)}</span>
+              <div>
+                <p className="text-sm font-medium text-emerald-800">
+                  extra visits per month
+                </p>
+                <p className="text-xs text-emerald-600">
+                  AI search visitors convert at 3-5x the rate of traditional search
+                </p>
               </div>
-              <div className="h-8 rounded-lg bg-amber-100 overflow-hidden">
-                <div
-                  className="h-full bg-amber-400 rounded-lg transition-all duration-300"
-                  style={{ width: `${barPct(aiQueries)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Arrow */}
-            <div className="flex items-center gap-2 pl-4 text-xs text-slate-600">
-              <svg
-                className="w-4 h-4 shrink-0 text-slate-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-              </svg>
-              <span>Organic clicks drop 61% when AI answers appear</span>
-            </div>
-
-            {/* Step 3: Clicks lost to AI */}
-            <div>
-              <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-medium text-slate-700">
-                  Clicks displaced by AI answers
-                </span>
-                <span className="text-sm font-bold text-slate-900">{formatNumber(lostClicks)}</span>
-              </div>
-              <div className="h-8 rounded-lg bg-orange-100 overflow-hidden">
-                <div
-                  className="h-full bg-orange-400 rounded-lg transition-all duration-300"
-                  style={{ width: `${barPct(lostClicks)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Arrow */}
-            <div className="flex items-center gap-2 pl-4 text-xs text-slate-600">
-              <svg
-                className="w-4 h-4 shrink-0 text-slate-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-              </svg>
-              <span>Optimized sites recover 35% more clicks via AI citations</span>
-            </div>
-
-            {/* Step 4: Recoverable traffic (the punchline) */}
-            <div className="rounded-xl bg-amber-50 border border-amber-200 p-4">
-              <div className="flex items-baseline justify-between mb-1">
-                <span className="text-sm font-semibold text-amber-900">
-                  Traffic you could recover
-                </span>
-                <span className="text-2xl md:text-3xl font-bold text-amber-700">
-                  ~{formatNumber(recoverable)}
-                  <span className="text-sm font-medium text-amber-600">/mo</span>
-                </span>
-              </div>
-              <div className="h-8 rounded-lg bg-amber-200 overflow-hidden">
-                <div
-                  className="h-full bg-amber-500 rounded-lg transition-all duration-300"
-                  style={{ width: `${barPct(recoverable)}%` }}
-                />
-              </div>
-              <p className="text-xs text-amber-700 mt-2">
-                AI search visitors convert at 3-5x the rate of traditional search
-              </p>
             </div>
           </div>
 
           {/* Industry selector (left) + Sources (right) */}
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mt-6">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mt-8">
             <div>
               <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
                 Your industry
