@@ -235,7 +235,7 @@ export default function Home() {
         <AiTrafficCalculator />
 
         {/* Key capabilities section */}
-        <section className="py-20 md:py-28 bg-white">
+        <section className="py-20 md:py-28 bg-gradient-to-br from-violet-50/30 via-white to-slate-50">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div
               className="text-center mb-14"
