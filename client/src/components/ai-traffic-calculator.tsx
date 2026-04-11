@@ -65,19 +65,6 @@ export function AiTrafficCalculator() {
   const lostClicks = Math.round(aiQueries * CTR_DROP);
   const recoverable = roundEstimate(Math.round(lostClicks * CITATION_BOOST));
 
-  const handleScanClick = () => {
-    const heroForm = document.getElementById('hero-scan-form');
-    if (heroForm) {
-      heroForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => {
-        const input = heroForm.querySelector<HTMLInputElement>(
-          'input[type="text"], input[type="url"]',
-        );
-        input?.focus();
-      }, 600);
-    }
-  };
-
   const maxVal = traffic;
   const barPct = (val: number) => Math.max(4, (val / maxVal) * 100);
 
@@ -85,7 +72,6 @@ export function AiTrafficCalculator() {
     <section className="py-20 md:py-28 bg-white">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div
-          className="border border-slate-200 rounded-2xl p-6 md:p-10"
           initial={isPrerendered ? false : { opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
@@ -315,36 +301,28 @@ export function AiTrafficCalculator() {
             </div>
           )}
 
-          {/* CTA + sources */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mt-8">
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              Based on{' '}
-              <a
-                href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline hover:text-slate-700"
-              >
-                BrightEdge
-              </a>{' '}
-              and{' '}
-              <a
-                href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline hover:text-slate-700"
-              >
-                Seer Interactive
-              </a>{' '}
-              research
-            </p>
-            <button
-              onClick={handleScanClick}
-              className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors text-sm"
+          {/* Sources */}
+          <p className="text-[11px] text-slate-500 leading-relaxed mt-8">
+            Based on{' '}
+            <a
+              href="https://www.brightedge.com/resources/weekly-ai-search-insights/ai-overviews-healthcare-insights-for-finance"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-slate-700"
             >
-              Scan your site free
-            </button>
-          </div>
+              BrightEdge
+            </a>{' '}
+            and{' '}
+            <a
+              href="https://www.seerinteractive.com/insights/aio-impact-on-google-ctr-september-2025-update"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-slate-700"
+            >
+              Seer Interactive
+            </a>{' '}
+            research
+          </p>
         </motion.div>
       </div>
     </section>
