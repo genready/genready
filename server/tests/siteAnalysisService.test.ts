@@ -1,0 +1,87 @@
+import { describe, it, expect, vi } from 'vitest';
+
+// DB is not used in pure-logic tests but the module imports it at top level
+vi.mock('../db', () => ({ db: {} }));
+
+import {
+  PAGE_TYPE_WEIGHTS,
+  sampleUrls,
+  aggregateScores,
+  type ClassifiedUrl,
+  type PageReportScores,
+} from '../services/siteAnalysisService';
+
+describe('sampleUrls', () => {
+  const urls: ClassifiedUrl[] = [
+    { url: 'https://e.com/', pageType: 'homepage' },
+    ...Array.from({ length: 50 }, (_, i) => ({
+      url: `https://e.com/blog/${i}`,
+      pageType: 'blog_post' as const,
+    })),
+    ...Array.from({ length: 30 }, (_, i) => ({
+      url: `https://e.com/products/${i}`,
+      pageType: 'product' as const,
+    })),
+    ...Array.from({ length: 20 }, (_, i) => ({
+      url: `https://e.com/info/${i}`,
+      pageType: 'informational' as const,
+    })),
+  ];
+
+  it('returns all urls when under the cap', () => {
+    const result = sampleUrls(urls.slice(0, 10), 100);
+    expect(result.length).toBe(10);
+  });
+
+  it('samples proportionally when over the cap', () => {
+    const result = sampleUrls(urls, 25);
+    expect(result.length).toBe(25);
+    const counts = result.reduce<Record<string, number>>((acc, r) => {
+      acc[r.pageType] = (acc[r.pageType] ?? 0) + 1;
+      return acc;
+    }, {});
+    expect(counts.homepage).toBeGreaterThan(0);
+    expect(counts.blog_post).toBeGreaterThan(0);
+    expect(counts.product).toBeGreaterThan(0);
+  });
+
+  it('prefers higher-weight types when rounding', () => {
+    const result = sampleUrls(urls, 5);
+    expect(result.length).toBe(5);
+    expect(result.some((r) => r.pageType === 'homepage')).toBe(true);
+  });
+
+  it('returns empty array for empty input', () => {
+    expect(sampleUrls([], 10)).toEqual([]);
+  });
+});
+
+describe('aggregateScores', () => {
+  it('computes weighted average by page type', () => {
+    const reports: PageReportScores[] = [
+      { pageType: 'homepage', overall: 100, content: 100, crawlability: 100 },
+      { pageType: 'blog_post', overall: 50, content: 50, crawlability: 50 },
+    ];
+    const agg = aggregateScores(reports);
+    const expectedOverall =
+      (100 * PAGE_TYPE_WEIGHTS.homepage + 50 * PAGE_TYPE_WEIGHTS.blog_post) /
+      (PAGE_TYPE_WEIGHTS.homepage + PAGE_TYPE_WEIGHTS.blog_post);
+    expect(agg.overall).toBeCloseTo(expectedOverall, 2);
+  });
+
+  it('returns per-type breakdown', () => {
+    const reports: PageReportScores[] = [
+      { pageType: 'blog_post', overall: 60, content: 70, crawlability: 50 },
+      { pageType: 'blog_post', overall: 40, content: 30, crawlability: 50 },
+    ];
+    const agg = aggregateScores(reports);
+    expect(agg.byType.blog_post.overall).toBe(50);
+    expect(agg.byType.blog_post.count).toBe(2);
+  });
+
+  it('returns zero scores on empty input', () => {
+    const agg = aggregateScores([]);
+    expect(agg.overall).toBe(0);
+    expect(Object.keys(agg.byType).length).toBe(0);
+  });
+});
