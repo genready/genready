@@ -95,18 +95,19 @@ export function AiTrafficCalculator() {
                 className="w-full accent-blue-600"
               />
               <div
-                className="absolute text-xs font-semibold text-blue-700 -translate-x-1/2 pointer-events-none"
+                className="absolute text-xs font-semibold text-blue-700 pointer-events-none whitespace-nowrap"
                 style={{
                   left: `calc(${(sliderIndex / (SLIDER_STEPS.length - 1)) * 100}%)`,
                   top: '24px',
+                  transform: `translateX(${sliderIndex <= 1 ? '0%' : sliderIndex >= SLIDER_STEPS.length - 2 ? '-100%' : '-50%'})`,
                 }}
               >
                 {formatNumber(traffic)} monthly visits
               </div>
             </div>
             <div className="flex justify-between text-xs font-medium text-slate-600 mt-5">
-              <span>1K</span>
-              <span>500K</span>
+              <span className={sliderIndex <= 1 ? 'opacity-0' : ''}>1K</span>
+              <span className={sliderIndex >= SLIDER_STEPS.length - 2 ? 'opacity-0' : ''}>500K</span>
             </div>
           </div>
 
