@@ -12,6 +12,14 @@ export interface PlanLimits {
   reportsPerDay: number | null;
   /** Monthly API credit limit (API v1 /analyze calls). null = unlimited */
   apiCreditsPerMonth: number | null;
+  /** Number of registered domains allowed. 0 = none, null = unlimited */
+  registeredDomains: number | null;
+  /** Site analyses per month. 0 = none, 'weekly' = ~4/month, null = unlimited */
+  siteAnalysesPerMonth: number | 'weekly' | null;
+  /** One-off (non-domain) scans per month. null = unlimited */
+  oneOffScansPerMonth: number | null;
+  /** Hard per-run page cap for a site analysis crawl */
+  siteAnalysisPageCap: number;
 }
 
 export interface PlanConfig extends PlanLimits {
@@ -38,6 +46,10 @@ export const PLANS = {
     reportsPerMonth: null,
     reportsPerDay: 1,
     apiCreditsPerMonth: 0,
+    registeredDomains: 0,
+    siteAnalysesPerMonth: 0,
+    oneOffScansPerMonth: null,
+    siteAnalysisPageCap: 10,
     monthlyPrice: 0,
     display: {
       reports: '1 per day + 5 welcome',
@@ -54,6 +66,10 @@ export const PLANS = {
     reportsPerMonth: 100,
     reportsPerDay: null,
     apiCreditsPerMonth: 0,
+    registeredDomains: 1,
+    siteAnalysesPerMonth: 1,
+    oneOffScansPerMonth: 100,
+    siteAnalysisPageCap: 50,
     monthlyPrice: 9,
     display: {
       reports: '100',
@@ -70,6 +86,10 @@ export const PLANS = {
     reportsPerMonth: 500,
     reportsPerDay: null,
     apiCreditsPerMonth: 500,
+    registeredDomains: 3,
+    siteAnalysesPerMonth: 2,
+    oneOffScansPerMonth: 500,
+    siteAnalysisPageCap: 200,
     monthlyPrice: 29,
     display: {
       reports: '500',
@@ -86,6 +106,10 @@ export const PLANS = {
     reportsPerMonth: 3000,
     reportsPerDay: null,
     apiCreditsPerMonth: 3000,
+    registeredDomains: 10,
+    siteAnalysesPerMonth: 'weekly',
+    oneOffScansPerMonth: 3000,
+    siteAnalysisPageCap: 1000,
     monthlyPrice: 99,
     display: {
       reports: '3,000',
@@ -102,6 +126,10 @@ export const PLANS = {
     reportsPerMonth: null,
     reportsPerDay: null,
     apiCreditsPerMonth: null,
+    registeredDomains: null,
+    siteAnalysesPerMonth: null,
+    oneOffScansPerMonth: null,
+    siteAnalysisPageCap: 5000,
     monthlyPrice: null,
     display: {
       reports: 'Unlimited',
@@ -134,12 +162,20 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
       reportsPerMonth: PLANS.free.reportsPerMonth,
       reportsPerDay: PLANS.free.reportsPerDay,
       apiCreditsPerMonth: PLANS.free.apiCreditsPerMonth,
+      registeredDomains: PLANS.free.registeredDomains,
+      siteAnalysesPerMonth: PLANS.free.siteAnalysesPerMonth,
+      oneOffScansPerMonth: PLANS.free.oneOffScansPerMonth,
+      siteAnalysisPageCap: PLANS.free.siteAnalysisPageCap,
     };
   }
   return {
     reportsPerMonth: config.reportsPerMonth,
     reportsPerDay: config.reportsPerDay,
     apiCreditsPerMonth: config.apiCreditsPerMonth,
+    registeredDomains: config.registeredDomains,
+    siteAnalysesPerMonth: config.siteAnalysesPerMonth,
+    oneOffScansPerMonth: config.oneOffScansPerMonth,
+    siteAnalysisPageCap: config.siteAnalysisPageCap,
   };
 }
 
@@ -148,6 +184,30 @@ export function isUnlimitedPlan(plan: string | undefined | null): boolean {
   return (
     limits.reportsPerMonth === null &&
     limits.reportsPerDay === null &&
-    limits.apiCreditsPerMonth === null
+    limits.apiCreditsPerMonth === null &&
+    limits.registeredDomains === null &&
+    limits.siteAnalysesPerMonth === null &&
+    limits.oneOffScansPerMonth === null
   );
+}
+
+export type DomainLimits = Pick<
+  PlanLimits,
+  'registeredDomains' | 'siteAnalysesPerMonth' | 'oneOffScansPerMonth'
+>;
+
+/** Hard per-run page cap for a site analysis, by plan. */
+export function getSiteAnalysisPageCap(plan: string | undefined | null): number {
+  const key = (plan ?? 'free') as PlanName;
+  const config = PLANS[key];
+  return config ? config.siteAnalysisPageCap : PLANS.free.siteAnalysisPageCap;
+}
+
+export function getDomainLimits(plan: string | undefined | null): DomainLimits {
+  const limits = getPlanLimits(plan);
+  return {
+    registeredDomains: limits.registeredDomains,
+    siteAnalysesPerMonth: limits.siteAnalysesPerMonth,
+    oneOffScansPerMonth: limits.oneOffScansPerMonth,
+  };
 }
