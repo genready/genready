@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown } from 'lucide-react';
 
 // ── Data constants ──────────────────────────────────────────────────────────
 
@@ -54,8 +53,6 @@ const isPrerendered =
 export function AiTrafficCalculator() {
   const [sliderIndex, setSliderIndex] = useState(DEFAULT_SLIDER_INDEX);
   const [industryIndex, setIndustryIndex] = useState(DEFAULT_INDUSTRY_INDEX);
-  const [showIndustry, setShowIndustry] = useState(false);
-
   const traffic = SLIDER_STEPS[sliderIndex];
   const industry = INDUSTRIES[industryIndex];
   const aiRate = industry.rate;
@@ -272,34 +269,23 @@ export function AiTrafficCalculator() {
             </div>
           </div>
 
-          {/* Optional industry selector (expandable) */}
-          <button
-            onClick={() => setShowIndustry(!showIndustry)}
-            className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 mt-5 transition-colors"
-          >
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${showIndustry ? 'rotate-180' : ''}`}
-            />
-            Customize by industry
-            {industryIndex !== DEFAULT_INDUSTRY_INDEX && (
-              <span className="text-blue-600">({industry.label})</span>
-            )}
-          </button>
-          {showIndustry && (
-            <div className="mt-2">
-              <select
-                value={industryIndex}
-                onChange={(e) => setIndustryIndex(Number(e.target.value))}
-                className="w-full sm:w-64 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              >
-                {INDUSTRIES.map((ind, i) => (
-                  <option key={ind.label} value={i}>
-                    {ind.label} ({Math.round(ind.rate * 100)}% AI answer rate)
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {/* Industry selector */}
+          <div className="mt-6">
+            <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
+              Your industry
+            </label>
+            <select
+              value={industryIndex}
+              onChange={(e) => setIndustryIndex(Number(e.target.value))}
+              className="w-full sm:w-64 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            >
+              {INDUSTRIES.map((ind, i) => (
+                <option key={ind.label} value={i}>
+                  {ind.label} ({Math.round(ind.rate * 100)}% AI answer rate)
+                </option>
+              ))}
+            </select>
+          </div>
 
           {/* Sources */}
           <p className="text-[11px] text-slate-500 leading-relaxed mt-8">
