@@ -35,7 +35,9 @@ export function TrustSection() {
   useEffect(() => {
     fetch('/api/stats')
       .then((r) => r.json())
-      .then((data) => setStats({ totalScans: data.totalScans ?? 0, avgScanTime: data.avgScanTime ?? 3.8 }))
+      .then((data) =>
+        setStats({ totalScans: data.totalScans ?? 0, avgScanTime: data.avgScanTime ?? 3.8 }),
+      )
       .catch(() => {});
   }, []);
 
@@ -75,7 +77,7 @@ export function TrustSection() {
             {/* Avg scan time */}
             <div className="text-center">
               <p className="text-2xl md:text-3xl font-bold text-slate-900">
-                {stats ? formatTime(stats.avgScanTime) : '3.8s'}
+                3.8s
               </p>
               <p className="text-sm text-slate-500 mt-1">Avg. analysis time</p>
             </div>
