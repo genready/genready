@@ -19,7 +19,7 @@ const INDUSTRIES = [
   { label: 'Local Services', rate: 0.15 },
 ] as const;
 
-const DEFAULT_INDUSTRY_INDEX = 6; // "Other" (40%) as default for cold visitors
+const DEFAULT_INDUSTRY_INDEX = 2; // Technology / SaaS
 
 const SLIDER_STEPS = [1000, 2000, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000];
 const DEFAULT_SLIDER_INDEX = 3; // 10K
@@ -171,11 +171,7 @@ export function AiTrafficCalculator() {
                 stroke="currentColor"
                 strokeWidth={2}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19 14l-7 7m0 0l-7-7m7 7V3"
-                />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
               </svg>
               <span>
                 {Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries now get AI
@@ -216,11 +212,7 @@ export function AiTrafficCalculator() {
                 stroke="currentColor"
                 strokeWidth={2}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19 14l-7 7m0 0l-7-7m7 7V3"
-                />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
               </svg>
               <span>Organic clicks drop 61% when AI answers appear</span>
               <a
@@ -258,11 +250,7 @@ export function AiTrafficCalculator() {
                 stroke="currentColor"
                 strokeWidth={2}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19 14l-7 7m0 0l-7-7m7 7V3"
-                />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
               </svg>
               <span>Optimized sites recover 35% more clicks via AI citations</span>
               <a
