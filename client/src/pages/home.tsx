@@ -24,6 +24,7 @@ import {
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { AiTrafficCalculator } from '@/components/ai-traffic-calculator';
+import { TrustSection } from '@/components/trust-section';
 
 function HomeJsonLd() {
   const data = {
@@ -229,6 +230,8 @@ export default function Home() {
         </section>
 
         {/* AI Traffic Calculator */}
+        <TrustSection />
+
         <AiTrafficCalculator />
 
         {/* Key capabilities section */}

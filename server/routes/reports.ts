@@ -82,6 +82,25 @@ const analyzeLimiter = (req: any, res: any, next: any) => {
   }
 };
 
+// Public platform stats (cached 5 minutes)
+let statsCache: { data: any; expiresAt: number } | null = null;
+router.get('/api/stats', async (_req, res) => {
+  try {
+    if (statsCache && Date.now() < statsCache.expiresAt) {
+      return res.json(statsCache.data);
+    }
+    const { pool } = await import('../db');
+    const result = await pool.query(
+      "SELECT count(*)::int AS total FROM analysis_reports WHERE status = 'complete'",
+    );
+    const data = { totalScans: result.rows[0]?.total ?? 0 };
+    statsCache = { data, expiresAt: Date.now() + 5 * 60 * 1000 };
+    res.json(data);
+  } catch {
+    res.json({ totalScans: 0 });
+  }
+});
+
 // Create analysis job endpoint
 router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, async (req, res) => {
   try {
@@ -153,7 +172,8 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
           resetAt: usageLimitCheck.resetAt,
         });
         return res.status(429).json({
-          message: "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
+          message:
+            "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
           code: 'DAILY_LIMIT_REACHED',
           reason: 'daily_exhausted',
           resetAt: usageLimitCheck.resetAt,
@@ -183,7 +203,8 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
           reason: 'race_on_welcome_consume',
         });
         return res.status(429).json({
-          message: "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
+          message:
+            "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
           code: 'DAILY_LIMIT_REACHED',
           reason: 'daily_exhausted',
           resetAt: getNextUtcMidnight().toISOString(),
@@ -538,17 +559,13 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     // (dashboard card, etc.) shows sensible numbers.
     const isDailyThrottled = usage.dailyReports != null;
 
-    const topUsed = isDailyThrottled
-      ? usage.dailyReports!.used
-      : usage.reports.used;
+    const topUsed = isDailyThrottled ? usage.dailyReports!.used : usage.reports.used;
     const topLimit = planIsUnlimited
       ? null
       : isDailyThrottled
         ? usage.dailyReports!.limit
         : (usage.reports.limit ?? 0) + bonusCredits;
-    const topRemaining = planIsUnlimited
-      ? null
-      : Math.max(0, (topLimit ?? 0) - topUsed);
+    const topRemaining = planIsUnlimited ? null : Math.max(0, (topLimit ?? 0) - topUsed);
 
     // The user's actual subscription plan (for profile display)
     const subscriptionPlan = (authReq.user as any)?.plan || 'free';
