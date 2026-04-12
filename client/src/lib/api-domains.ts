@@ -22,7 +22,10 @@ export interface SiteAnalysisSummary {
     overall?: number;
     content?: number;
     crawlability?: number;
-    byType?: Record<string, { overall: number; content: number; crawlability: number; count: number }>;
+    byType?: Record<
+      string,
+      { overall: number; content: number; crawlability: number; count: number }
+    >;
   } | null;
   startedAt: string | null;
   completedAt: string | null;
@@ -56,6 +59,23 @@ export interface SiteAnalysisDetail {
     errorMessage: string | null;
   };
   pages: SiteAnalysisPageRow[];
+}
+
+export interface AffectedPage {
+  reportId: string;
+  url: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  problem: string;
+}
+
+export interface AggregatedIssue {
+  metric: string;
+  category: 'content' | 'crawlability';
+  maxSeverity: 'critical' | 'high' | 'medium' | 'low';
+  affectedPageCount: number;
+  affectedPages: AffectedPage[];
+  commonFix: string;
+  commonProblem: string;
 }
 
 export const domainsApi = {
@@ -92,5 +112,9 @@ export const siteAnalysesApi = {
   curate: async (id: string, selectedUrls: string[]) => {
     const res = await apiRequest(`/api/site-analyses/${id}/curate`, 'POST', { selectedUrls });
     return (await res.json()) as { status: string };
+  },
+  getIssues: async (id: string) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/issues`, 'GET');
+    return (await res.json()) as { issues: AggregatedIssue[] };
   },
 };
