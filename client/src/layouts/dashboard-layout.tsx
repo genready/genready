@@ -20,11 +20,11 @@ export default function DashboardLayout() {
         />
         <main className="flex-1 overflow-y-auto">
           <Switch>
-            <Route path="/dashboard/report/:jobId" component={Report} />
-            <Route path="/dashboard/domains/:id/analyze" component={SiteAnalysisProgressPage} />
-            <Route path="/dashboard/domains/:id" component={DomainDashboardPage} />
-            <Route path="/dashboard/domains" component={DomainsPage} />
-            <Route path="/dashboard">
+            <Route path="/report/:jobId" component={Report} />
+            <Route path="/domains/:id/analyze" component={SiteAnalysisProgressPage} />
+            <Route path="/domains/:id" component={DomainDashboardPage} />
+            <Route path="/domains" component={DomainsPage} />
+            <Route path="/">
               {() => <DashboardOverview />}
             </Route>
           </Switch>

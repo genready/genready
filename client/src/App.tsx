@@ -1,38 +1,55 @@
-import { Switch, Route } from "wouter";
-import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/not-found";
-import Home from "@/pages/home";
-import Report from "@/pages/report";
-import Settings from "@/pages/settings";
-import Admin from "@/pages/admin";
-import Auth from "@/pages/auth";
-import ForgotPassword from "@/pages/forgot-password";
-import ResetPassword from "@/pages/reset-password";
-import Profile from "@/pages/profile";
-import BlogList from "@/pages/blog-list";
-import HelpList from "@/pages/help-list";
-import ArticlePage from "@/pages/article";
-import Support from "@/pages/support";
-import Privacy from "@/pages/privacy";
-import Terms from "@/pages/terms";
-import DomainsPage from "@/pages/domains";
-import DomainDashboardPage from "@/pages/domain-dashboard";
-import SiteAnalysisProgressPage from "@/pages/site-analysis-progress";
-import { lazy, Suspense } from "react";
+import { Switch, Route } from 'wouter';
+import { queryClient } from './lib/queryClient';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import NotFound from '@/pages/not-found';
+import Home from '@/pages/home';
+import Report from '@/pages/report';
+import Settings from '@/pages/settings';
+import Admin from '@/pages/admin';
+import Auth from '@/pages/auth';
+import ForgotPassword from '@/pages/forgot-password';
+import ResetPassword from '@/pages/reset-password';
+import Profile from '@/pages/profile';
+import BlogList from '@/pages/blog-list';
+import HelpList from '@/pages/help-list';
+import ArticlePage from '@/pages/article';
+import Support from '@/pages/support';
+import Privacy from '@/pages/privacy';
+import Terms from '@/pages/terms';
+import DomainsPage from '@/pages/domains';
+import DomainDashboardPage from '@/pages/domain-dashboard';
+import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
+import { lazy, Suspense, useEffect } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { useLocation } from 'wouter';
 
-const Pricing = lazy(() => import("@/pages/pricing"));
-const ApiDocs = lazy(() => import("@/pages/api-docs"));
-const ApiKeys = lazy(() => import("@/pages/api-keys"));
-const McpDocs = lazy(() => import("@/pages/mcp-docs"));
-const Refund = lazy(() => import("@/pages/refund"));
+const Pricing = lazy(() => import('@/pages/pricing'));
+const ApiDocs = lazy(() => import('@/pages/api-docs'));
+const ApiKeys = lazy(() => import('@/pages/api-keys'));
+const McpDocs = lazy(() => import('@/pages/mcp-docs'));
+const Refund = lazy(() => import('@/pages/refund'));
+const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
+
+function HomeOrDashboard() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const [, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [isAuthenticated, isLoading, navigate]);
+
+  if (isLoading || isAuthenticated) return null;
+  return <Home />;
+}
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/" component={HomeOrDashboard} />
       <Route path="/auth" component={Auth} />
       <Route path="/auth/login" component={Auth} />
       <Route path="/auth/register" component={Auth} />
@@ -50,14 +67,51 @@ function Router() {
       <Route path="/support" component={Support} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
-      <Route path="/pricing">{() => <Suspense fallback={<div />}><Pricing /></Suspense>}</Route>
-      <Route path="/docs/api">{() => <Suspense fallback={<div />}><ApiDocs /></Suspense>}</Route>
-      <Route path="/api-keys">{() => <Suspense fallback={<div />}><ApiKeys /></Suspense>}</Route>
-      <Route path="/docs/mcp">{() => <Suspense fallback={<div />}><McpDocs /></Suspense>}</Route>
-      <Route path="/refund">{() => <Suspense fallback={<div />}><Refund /></Suspense>}</Route>
+      <Route path="/pricing">
+        {() => (
+          <Suspense fallback={<div />}>
+            <Pricing />
+          </Suspense>
+        )}
+      </Route>
+      <Route path="/docs/api">
+        {() => (
+          <Suspense fallback={<div />}>
+            <ApiDocs />
+          </Suspense>
+        )}
+      </Route>
+      <Route path="/api-keys">
+        {() => (
+          <Suspense fallback={<div />}>
+            <ApiKeys />
+          </Suspense>
+        )}
+      </Route>
+      <Route path="/docs/mcp">
+        {() => (
+          <Suspense fallback={<div />}>
+            <McpDocs />
+          </Suspense>
+        )}
+      </Route>
+      <Route path="/refund">
+        {() => (
+          <Suspense fallback={<div />}>
+            <Refund />
+          </Suspense>
+        )}
+      </Route>
       <Route path="/domains" component={DomainsPage} />
       <Route path="/domains/:id/analyze" component={SiteAnalysisProgressPage} />
       <Route path="/domains/:id" component={DomainDashboardPage} />
+      <Route path="/dashboard" nest>
+        {() => (
+          <Suspense fallback={<div />}>
+            <DashboardLayout />
+          </Suspense>
+        )}
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );
