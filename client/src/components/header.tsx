@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
+import { DomainPicker } from '@/components/domain-picker';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -155,6 +156,7 @@ export function Header({
               >
                 Docs
               </Link>
+              {isAuthenticated && <DomainPicker />}
               {hasCmsAccess && (
                 <Link
                   href="/admin"
@@ -334,6 +336,11 @@ export function Header({
                 <DropdownMenuItem onClick={() => (window.location.href = '/docs/api')}>
                   Docs
                 </DropdownMenuItem>
+                {isAuthenticated && (
+                  <DropdownMenuItem onClick={() => (window.location.href = '/domains')}>
+                    Domains
+                  </DropdownMenuItem>
+                )}
                 {hasCmsAccess && (
                   <DropdownMenuItem onClick={() => (window.location.href = '/admin')}>
                     {isAdmin ? 'Admin' : 'Content'}

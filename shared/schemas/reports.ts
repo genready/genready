@@ -27,6 +27,7 @@ export const analysisReports = pgTable("analysis_reports", {
   readabilityStaticMarkdown: text("readability_static_markdown"), // Readability markdown from static HTML (used for Fast Crawler view)
   contentHash: varchar("content_hash", { length: 64 }), // SHA-256 hash of stripped static HTML for cache dedup
   currentStage: text("current_stage"), // Live sub-stage label shown in the progress tracker; cleared on completion
+  domainId: uuid("domain_id"), // FK to domains.id - created via migration, nullable
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`NOW()`)
 }, (table) => [
@@ -35,6 +36,7 @@ export const analysisReports = pgTable("analysis_reports", {
   index("idx_analysis_reports_created_at").on(table.createdAt),
   index("idx_analysis_reports_user_id_created_at").on(table.userId, table.createdAt),
   index("idx_analysis_reports_session_id_user_id").on(table.sessionId, table.userId),
+  index("idx_analysis_reports_domain_id").on(table.domainId),
 ]);
 
 export const insertAnalysisReportSchema = createInsertSchema(analysisReports).pick({

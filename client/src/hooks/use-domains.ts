@@ -1,0 +1,61 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { domainsApi, siteAnalysesApi } from '../lib/api-domains';
+
+export function useDomainsList() {
+  return useQuery({
+    queryKey: ['domains'],
+    queryFn: () => domainsApi.list(),
+  });
+}
+
+export function useDomain(id: string | undefined) {
+  return useQuery({
+    queryKey: ['domain', id],
+    queryFn: () => domainsApi.get(id!),
+    enabled: !!id,
+  });
+}
+
+export function useCreateDomain() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: domainsApi.create,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['domains'] }),
+  });
+}
+
+export function useVerifyDomain(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (method: 'dns' | 'meta' | 'file') => domainsApi.verify(id, method),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['domain', id] });
+      qc.invalidateQueries({ queryKey: ['domains'] });
+    },
+  });
+}
+
+export function useStartSiteAnalysis(domainId: string) {
+  return useMutation({ mutationFn: () => domainsApi.startSiteAnalysis(domainId) });
+}
+
+export function useSiteAnalysis(id: string | undefined) {
+  return useQuery({
+    queryKey: ['site-analysis', id],
+    queryFn: () => siteAnalysesApi.get(id!),
+    enabled: !!id,
+    refetchInterval: (query) => {
+      const status = query.state?.data?.siteAnalysis?.status;
+      if (status === 'complete' || status === 'failed') return false;
+      return 2000;
+    },
+  });
+}
+
+export function useCurateSiteAnalysis(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (selectedUrls: string[]) => siteAnalysesApi.curate(id, selectedUrls),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['site-analysis', id] }),
+  });
+}

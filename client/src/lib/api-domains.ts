@@ -1,0 +1,96 @@
+import { apiRequest } from './queryClient';
+
+export interface Domain {
+  id: string;
+  userId: string;
+  hostname: string;
+  displayName: string | null;
+  verificationStatus: 'unverified' | 'verified' | 'failed';
+  verificationMethod: 'dns' | 'meta' | 'file' | null;
+  verificationToken: string;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface SiteAnalysisSummary {
+  id: string;
+  status: string;
+  totalPages: number;
+  completedPages: number;
+  failedPages: number;
+  aggregateScores: {
+    overall?: number;
+    content?: number;
+    crawlability?: number;
+    byType?: Record<string, { overall: number; content: number; crawlability: number; count: number }>;
+  } | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface ClassifiedUrl {
+  url: string;
+  pageType: string;
+}
+
+export interface SiteAnalysisPageRow {
+  id: string;
+  url: string;
+  pageType: string;
+  weight: string;
+  status: string;
+  analysisReportId: string | null;
+  report: {
+    id: string;
+    finalScores: { overall?: number; content_score?: number; crawlability_score?: number } | null;
+    status: string;
+  } | null;
+}
+
+export interface SiteAnalysisDetail {
+  siteAnalysis: SiteAnalysisSummary & {
+    domainId: string;
+    discoveredUrls: ClassifiedUrl[] | null;
+    pageTypeDistribution: Record<string, number> | null;
+    errorMessage: string | null;
+  };
+  pages: SiteAnalysisPageRow[];
+}
+
+export const domainsApi = {
+  list: async () => {
+    const res = await apiRequest('/api/domains', 'GET');
+    return (await res.json()) as { domains: Domain[] };
+  },
+  create: async (input: { hostname: string; displayName?: string }) => {
+    const res = await apiRequest('/api/domains', 'POST', input);
+    return (await res.json()) as { domain: Domain };
+  },
+  get: async (id: string) => {
+    const res = await apiRequest(`/api/domains/${id}`, 'GET');
+    return (await res.json()) as { domain: Domain; latestSiteAnalysis: SiteAnalysisSummary | null };
+  },
+  verify: async (id: string, method: 'dns' | 'meta' | 'file') => {
+    const res = await apiRequest(`/api/domains/${id}/verify`, 'POST', { method });
+    return (await res.json()) as { status: 'verified' | 'failed' };
+  },
+  archive: async (id: string) => {
+    await apiRequest(`/api/domains/${id}`, 'DELETE');
+  },
+  startSiteAnalysis: async (id: string) => {
+    const res = await apiRequest(`/api/domains/${id}/site-analyses`, 'POST');
+    return (await res.json()) as { siteAnalysisId: string };
+  },
+};
+
+export const siteAnalysesApi = {
+  get: async (id: string) => {
+    const res = await apiRequest(`/api/site-analyses/${id}`, 'GET');
+    return (await res.json()) as SiteAnalysisDetail;
+  },
+  curate: async (id: string, selectedUrls: string[]) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/curate`, 'POST', { selectedUrls });
+    return (await res.json()) as { status: string };
+  },
+};

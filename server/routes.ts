@@ -9,6 +9,7 @@ import apiKeysRouter from './routes/apiKeys';
 import apiDocsRouter from './routes/apiDocs';
 import webhooksRouter from './routes/webhooks';
 import reportsRouter from './routes/reports';
+import domainsRouter from './routes/domains';
 import settingsRouter from './routes/settings';
 import articlesRouter from './routes/articles';
 import profileRouter from './routes/profile';
@@ -100,6 +101,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
 
   // Mount modular route files (define their own full paths)
   app.use(reportsRouter);
+  app.use(domainsRouter);
   app.use(settingsRouter);
   app.use(articlesRouter);
   app.use(profileRouter);

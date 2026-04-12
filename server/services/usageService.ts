@@ -1,8 +1,10 @@
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { apiUsageLog } from '@shared/schemas/api';
-import { sql, and, eq, gte, lt } from 'drizzle-orm';
-import { getPlanLimits, type PlanName } from '@shared/plans';
+import { sql, and, eq, gte, lt, isNull, desc } from 'drizzle-orm';
+import { getPlanLimits, getDomainLimits, type PlanName } from '@shared/plans';
+import { siteAnalyses } from '@shared/schemas/domains';
+import { findVerifiedDomainForUrl } from './domainService';
 import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
 import { decideFreeScanQuota, getNextUtcMidnight } from './scanQuota';
@@ -409,4 +411,124 @@ export async function getMonthPeriod(
     periodStart: start.toISOString().split('T')[0],
     periodEnd: lastDay.toISOString().split('T')[0],
   };
+}
+
+// ── Domain-aware quota checks ─────────────────────────────────────────────
+
+export interface CanScanUrlInput {
+  userId: string;
+  plan: string;
+  url: string;
+}
+
+export type CanScanUrlReason =
+  | 'within_registered_domain'
+  | 'one_off_allowed'
+  | 'one_off_exhausted';
+
+export interface CanScanUrlResult {
+  allowed: boolean;
+  reason: CanScanUrlReason;
+  remainingOneOff?: number;
+  domainId?: string;
+}
+
+export async function canScanUrl(input: CanScanUrlInput): Promise<CanScanUrlResult> {
+  const domain = await findVerifiedDomainForUrl(input.userId, input.url);
+  if (domain) {
+    return {
+      allowed: true,
+      reason: 'within_registered_domain',
+      domainId: domain.id,
+    };
+  }
+
+  const limits = getDomainLimits(input.plan);
+  if (limits.oneOffScansPerMonth === null) {
+    return { allowed: true, reason: 'one_off_allowed' };
+  }
+
+  const { start, end } = await resolveMonthBounds(input.userId);
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(analysisReports)
+    .where(
+      and(
+        eq(analysisReports.userId, input.userId),
+        isNull(analysisReports.domainId),
+        gte(analysisReports.createdAt, start),
+        lt(analysisReports.createdAt, end),
+      ),
+    );
+  const used = rows[0]?.count ?? 0;
+  const remaining = limits.oneOffScansPerMonth - used;
+
+  if (remaining <= 0) {
+    return { allowed: false, reason: 'one_off_exhausted', remainingOneOff: 0 };
+  }
+  return { allowed: true, reason: 'one_off_allowed', remainingOneOff: remaining };
+}
+
+export interface CanStartSiteAnalysisInput {
+  userId: string;
+  plan: string;
+  domainId: string;
+}
+
+export interface CanStartSiteAnalysisResult {
+  allowed: boolean;
+  reason?: string;
+  nextAvailable?: Date;
+}
+
+export async function canStartSiteAnalysis(
+  input: CanStartSiteAnalysisInput,
+): Promise<CanStartSiteAnalysisResult> {
+  const limits = getDomainLimits(input.plan);
+
+  if (limits.siteAnalysesPerMonth === null) {
+    return { allowed: true };
+  }
+
+  if (limits.siteAnalysesPerMonth === 0) {
+    return { allowed: false, reason: 'plan_does_not_include_site_analysis' };
+  }
+
+  if (limits.siteAnalysesPerMonth === 'weekly') {
+    const rows = await db
+      .select({ createdAt: siteAnalyses.createdAt })
+      .from(siteAnalyses)
+      .where(eq(siteAnalyses.domainId, input.domainId))
+      .orderBy(desc(siteAnalyses.createdAt))
+      .limit(1);
+    const lastRun = rows[0]?.createdAt ?? null;
+    if (!lastRun) return { allowed: true };
+    const sevenDaysMs = 7 * 24 * 3600 * 1000;
+    const lastMs = new Date(lastRun).getTime();
+    if (Date.now() - lastMs < sevenDaysMs) {
+      return {
+        allowed: false,
+        reason: 'weekly_cap_reached',
+        nextAvailable: new Date(lastMs + sevenDaysMs),
+      };
+    }
+    return { allowed: true };
+  }
+
+  const { start, end } = await resolveMonthBounds(input.userId);
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(siteAnalyses)
+    .where(
+      and(
+        eq(siteAnalyses.userId, input.userId),
+        gte(siteAnalyses.createdAt, start),
+        lt(siteAnalyses.createdAt, end),
+      ),
+    );
+  const count = rows[0]?.count ?? 0;
+  if (count >= (limits.siteAnalysesPerMonth as number)) {
+    return { allowed: false, reason: 'monthly_cap_reached' };
+  }
+  return { allowed: true };
 }
