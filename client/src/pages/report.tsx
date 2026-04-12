@@ -1,4 +1,4 @@
-import { useParams, useLocation } from 'wouter';
+import { useParams, useLocation, Link } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { getAnalysisReport, analyzeUrl } from '@/lib/api';
@@ -407,6 +407,11 @@ export default function Report() {
                   }
                 />
               </>
+            )}
+            {!isPrintMode && (report as any).domainId && (
+              <div className="text-sm text-gray-500 mb-3">
+                <Link href="/domains" className="hover:text-gray-700">&larr; Back to domains</Link>
+              </div>
             )}
             {isFailed ? (
               <div className="max-w-2xl mx-auto">
