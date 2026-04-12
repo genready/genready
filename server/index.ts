@@ -472,6 +472,10 @@ process.on('SIGINT',  () => { gracefulShutdown('SIGINT').catch(console.error); }
   const { startCleanupScheduler } = await import("./cleanup");
   startCleanupScheduler();
 
+  // Start verification recheck for registered domains
+  const { startVerificationRecheckSchedule } = await import("./jobs/verificationRecheck");
+  startVerificationRecheckSchedule();
+
   // Serve uploaded files (screenshots, etc.) from /uploads/
   const uploadsDir = path.join(process.cwd(), "uploads");
   app.use("/uploads", express.static(uploadsDir, {
