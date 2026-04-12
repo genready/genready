@@ -5,6 +5,7 @@ import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { extractSitemapUrls, isSitemapIndex } from './sitemapParser';
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { runSpiderCrawl } from './spiderCrawler';
 
 export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
   homepage: 3.0,
@@ -32,10 +33,7 @@ export interface AggregateScores {
   overall: number;
   content: number;
   crawlability: number;
-  byType: Record<
-    string,
-    { overall: number; content: number; crawlability: number; count: number }
-  >;
+  byType: Record<string, { overall: number; content: number; crawlability: number; count: number }>;
 }
 
 const MAX_SAMPLE_FETCHES = 20;
@@ -54,7 +52,7 @@ export function sampleUrls(urls: ClassifiedUrl[], cap: number): ClassifiedUrl[] 
 
   const totalWeight = Array.from(buckets.entries()).reduce(
     (sum, [type, list]) => sum + PAGE_TYPE_WEIGHTS[type] * list.length,
-    0
+    0,
   );
 
   const quotas = new Map<PageType, number>();
@@ -69,7 +67,7 @@ export function sampleUrls(urls: ClassifiedUrl[], cap: number): ClassifiedUrl[] 
 
   // Distribute remaining slots to highest-weight types first
   const sortedByWeight = Array.from(buckets.keys()).sort(
-    (a, b) => PAGE_TYPE_WEIGHTS[b] - PAGE_TYPE_WEIGHTS[a]
+    (a, b) => PAGE_TYPE_WEIGHTS[b] - PAGE_TYPE_WEIGHTS[a],
   );
   let remaining = cap - assigned;
   for (const type of sortedByWeight) {
@@ -150,7 +148,7 @@ export function aggregateScores(reports: PageReportScores[]): AggregateScores {
 
 export async function startDiscovery(
   userId: string,
-  domainId: string
+  domainId: string,
 ): Promise<{ siteAnalysisId: string }> {
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, domainId));
   if (!domainRow || domainRow.userId !== userId) {
@@ -199,11 +197,33 @@ async function runDiscovery(siteAnalysisId: string, hostname: string): Promise<v
   const sameDomain = Array.from(collected).filter((u) => belongsToHost(u, hostname));
 
   if (sameDomain.length === 0) {
+    // Fallback to spider crawl
+    const spiderResults = await runSpiderCrawl({ hostname });
+    if (spiderResults.length === 0) {
+      await db
+        .update(siteAnalyses)
+        .set({
+          status: 'failed',
+          errorMessage:
+            'Could not discover any pages. The site has no sitemap and no crawlable internal links from the homepage.',
+        })
+        .where(eq(siteAnalyses.id, siteAnalysisId));
+      return;
+    }
+
+    const distribution = spiderResults.reduce<Record<string, number>>((acc, r) => {
+      acc[r.pageType] = (acc[r.pageType] ?? 0) + 1;
+      return acc;
+    }, {});
+
     await db
       .update(siteAnalyses)
       .set({
-        status: 'failed',
-        errorMessage: 'No sitemap URLs discovered. Provide a sitemap at /sitemap.xml.',
+        status: 'awaiting_curation',
+        discoveredUrls: spiderResults,
+        pageTypeDistribution: distribution,
+        totalPages: spiderResults.length,
+        errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
       })
       .where(eq(siteAnalyses.id, siteAnalysisId));
     return;
@@ -219,7 +239,7 @@ async function runDiscovery(siteAnalysisId: string, hostname: string): Promise<v
       } catch {
         /* ignore */
       }
-    })
+    }),
   );
 
   const classified: ClassifiedUrl[] = sameDomain.map((url) => {
@@ -273,7 +293,7 @@ export async function submitCuration(
   siteAnalysisId: string,
   userId: string,
   selectedUrls: string[],
-  planCap: number
+  planCap: number,
 ): Promise<void> {
   const [row] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, siteAnalysisId));
   if (!row || row.userId !== userId) throw new Error('site analysis not found');
@@ -310,7 +330,7 @@ export async function submitCuration(
         pageType: s.pageType,
         weight: String(PAGE_TYPE_WEIGHTS[s.pageType]),
         status: 'pending' as const,
-      }))
+      })),
     );
   }
 }
