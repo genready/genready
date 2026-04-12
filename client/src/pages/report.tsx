@@ -34,6 +34,7 @@ import { FixChecklist } from '@/components/fix-checklist';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
 import { trackEvent } from '@/lib/analytics';
+import { useDashboardContext } from '@/contexts/dashboard-context';
 
 const SCREENSHOT_HEIGHT = 400;
 
@@ -55,6 +56,7 @@ export default function Report() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin, user } = useAuth();
+  const { insideDashboard } = useDashboardContext();
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -254,7 +256,7 @@ export default function Report() {
   if (!currentStatus || (isTerminal && !report)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
-        <Header />
+        {!insideDashboard && <Header />}
         <div className="flex-1 flex items-center justify-center px-4 py-12">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
@@ -269,7 +271,7 @@ export default function Report() {
   if (!isTerminal) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
-        <Header />
+        {!insideDashboard && <Header />}
         <div className="flex-1 flex items-center justify-center px-4 py-12">
           <ProgressTracker report={statusData as any} />
         </div>
@@ -371,7 +373,7 @@ export default function Report() {
         className={`flex min-h-screen ${isPrintMode ? 'print-mode bg-white' : 'bg-slate-50'}`}
         {...(isPrintMode && isComplete && report ? { 'data-print-ready': 'true' } : {})}
       >
-        {isComplete && !isPrintMode && (
+        {isComplete && !isPrintMode && !insideDashboard && (
           <AnalysisSidebar
             isCollapsed={sidebarCollapsed}
             onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -381,7 +383,7 @@ export default function Report() {
           />
         )}
         <div className="flex flex-col flex-1 min-w-0">
-          {!isPrintMode && (
+          {!isPrintMode && !insideDashboard && (
             <Header
               hideLogo={!isMobile || !isComplete}
               showMobileMenuButton={isMobile && isComplete}
@@ -410,7 +412,9 @@ export default function Report() {
             )}
             {!isPrintMode && (report as any).domainId && (
               <div className="text-sm text-gray-500 mb-3">
-                <Link href="/domains" className="hover:text-gray-700">&larr; Back to domains</Link>
+                <Link href="/domains" className="hover:text-gray-700">
+                  &larr; Back to domains
+                </Link>
               </div>
             )}
             {isFailed ? (

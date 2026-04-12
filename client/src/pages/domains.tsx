@@ -4,11 +4,13 @@ import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import type { Domain } from '../lib/api-domains';
+import { useDashboardContext } from '@/contexts/dashboard-context';
 
 export default function DomainsPage() {
   const { data, isLoading } = useDomainsList();
   const [addOpen, setAddOpen] = useState(false);
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
+  const { insideDashboard } = useDashboardContext();
 
   if (isLoading) {
     return <div className="max-w-4xl mx-auto p-6 text-gray-500">Loading...</div>;
@@ -41,10 +43,7 @@ export default function DomainsPage() {
             className="border border-gray-200 rounded-xl p-4 flex justify-between items-center hover:border-gray-300 transition-colors"
           >
             <div>
-              <Link
-                href={`/domains/${d.id}`}
-                className="font-medium text-blue-700 hover:underline"
-              >
+              <Link href={insideDashboard ? `/dashboard/domains/${d.id}` : `/domains/${d.id}`} className="font-medium text-blue-700 hover:underline">
                 {d.hostname}
               </Link>
               <div className="text-sm text-gray-500 mt-0.5">
@@ -69,7 +68,11 @@ export default function DomainsPage() {
 
       <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={() => {}} />
       {verifyDomain && (
-        <DomainVerificationModal domain={verifyDomain} open={true} onClose={() => setVerifyDomain(null)} />
+        <DomainVerificationModal
+          domain={verifyDomain}
+          open={true}
+          onClose={() => setVerifyDomain(null)}
+        />
       )}
     </div>
   );
