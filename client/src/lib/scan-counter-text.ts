@@ -15,8 +15,7 @@ export interface ScanCounterState {
  * Everyone else keeps the legacy "X scans left" string.
  */
 export function getScanCounterState(usage: UsageData): ScanCounterState {
-  const isFreeDailyThrottled =
-    usage.plan === 'free' && usage.dailyReports != null;
+  const isFreeDailyThrottled = usage.plan === 'free' && usage.dailyReports != null;
 
   if (isFreeDailyThrottled) {
     const dailyRemaining = usage.dailyReports?.remaining ?? 0;

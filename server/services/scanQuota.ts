@@ -27,9 +27,7 @@ export type FreeScanQuotaDecision =
  *  2. Welcome bonus (if any remaining)
  *  3. Blocked
  */
-export function decideFreeScanQuota(
-  input: FreeScanQuotaInput,
-): FreeScanQuotaDecision {
+export function decideFreeScanQuota(input: FreeScanQuotaInput): FreeScanQuotaDecision {
   if (input.dailyUsed < input.dailyLimit) {
     return { allowed: true, bucket: 'daily' };
   }
@@ -49,14 +47,6 @@ export function decideFreeScanQuota(
  */
 export function getNextUtcMidnight(now: Date = new Date()): Date {
   return new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate() + 1,
-      0,
-      0,
-      0,
-      0,
-    ),
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0),
   );
 }

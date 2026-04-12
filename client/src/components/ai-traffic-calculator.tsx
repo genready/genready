@@ -156,8 +156,8 @@ export function AiTrafficCalculator() {
 
             {/* Explanation line */}
             <p className="text-sm text-slate-600 px-1">
-              {Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries show AI
-              answers. Optimized sites recover 35% of displaced clicks.
+              {Math.round(aiRate * 100)}% of {industry.label.toLowerCase()} queries show AI answers.
+              Optimized sites recover 35% of displaced clicks.
             </p>
 
             {/* Bar 2: With AI optimization */}
@@ -186,9 +186,7 @@ export function AiTrafficCalculator() {
                 +{formatNumber(recoverable)}
               </span>
               <div>
-                <p className="text-sm font-medium text-emerald-800">
-                  extra visits per month
-                </p>
+                <p className="text-sm font-medium text-emerald-800">extra visits per month</p>
                 <p className="text-xs text-emerald-600">
                   AI search visitors convert at 3-5x the rate of traditional search
                 </p>

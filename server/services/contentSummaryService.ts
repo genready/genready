@@ -234,9 +234,10 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
   // Vocabulary diversity (TTR)
   const ttr = ttrScore(uniquenessSignals.ttr);
   if (ttr < 5) {
-    const realUniquePct = uniquenessSignals.totalTokens > 0
-      ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100)
-      : Math.round(uniquenessSignals.ttr * 100);
+    const realUniquePct =
+      uniquenessSignals.totalTokens > 0
+        ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100)
+        : Math.round(uniquenessSignals.ttr * 100);
     issues.push({
       type: 'Vocabulary Diversity',
       count: realUniquePct,

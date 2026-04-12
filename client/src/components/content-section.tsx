@@ -525,7 +525,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               value={`${contentCitations}${totalTokens > 0 ? ` (${r(bodyLinkDensity)} per 1,000 words)` : ''}`}
             />
             {totalPageExternalLinks > contentCitations && (
-              <Detail label="External links on page (incl. nav/footer)" value={totalPageExternalLinks} />
+              <Detail
+                label="External links on page (incl. nav/footer)"
+                value={totalPageExternalLinks}
+              />
             )}
             <Detail label="Internal links" value={internalLinks} />
           </div>

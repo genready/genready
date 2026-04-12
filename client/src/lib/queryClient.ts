@@ -1,5 +1,5 @@
-import { QueryClient, QueryFunction } from "@tanstack/react-query";
-import { getSessionId } from "./session";
+import { QueryClient, QueryFunction } from '@tanstack/react-query';
+import { getSessionId } from './session';
 
 interface ApiErrorBody {
   message?: string;
@@ -52,15 +52,15 @@ async function getCsrfToken(): Promise<string> {
   if (csrfToken) {
     return csrfToken;
   }
-  
+
   const res = await fetch('/api/csrf-token', {
     credentials: 'include',
   });
-  
+
   if (!res.ok) {
     throw new Error('Failed to fetch CSRF token');
   }
-  
+
   const data = await res.json();
   csrfToken = data.csrfToken;
   return csrfToken as string;
@@ -71,41 +71,39 @@ export async function apiRequest(
   method: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const headers: Record<string, string> = data ? { "Content-Type": "application/json" } : {};
-  
+  const headers: Record<string, string> = data ? { 'Content-Type': 'application/json' } : {};
+
   // Always include session ID for tracking unregistered user reports
   headers['X-Session-Id'] = getSessionId();
-  
+
   if (method !== 'GET' && method !== 'HEAD') {
     const token = await getCsrfToken();
     headers['X-CSRF-Token'] = token;
   }
-  
+
   const res = await fetch(url, {
     method,
     headers,
     body: data ? JSON.stringify(data) : undefined,
-    credentials: "include",
+    credentials: 'include',
   });
 
   await throwIfResNotOk(res);
   return res;
 }
 
-type UnauthorizedBehavior = "returnNull" | "throw";
-export const getQueryFn: <T>(options: {
-  on401: UnauthorizedBehavior;
-}) => QueryFunction<T> =
+type UnauthorizedBehavior = 'returnNull' | 'throw';
+export const getQueryFn: <T>(options: { on401: UnauthorizedBehavior }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
-    const res = await fetch(queryKey.join("/") as string, {
-      credentials: "include",
+    const res = await fetch(queryKey.join('/') as string, {
+      credentials: 'include',
       headers: {
         'X-Session-Id': getSessionId(),
       },
     });
 
-    if (unauthorizedBehavior === "returnNull" && res.status === 401) {
+    if (unauthorizedBehavior === 'returnNull' && res.status === 401) {
       return null;
     }
 
@@ -116,7 +114,7 @@ export const getQueryFn: <T>(options: {
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      queryFn: getQueryFn({ on401: "throw" }),
+      queryFn: getQueryFn({ on401: 'throw' }),
       refetchInterval: false,
       refetchOnWindowFocus: false,
       staleTime: Infinity,

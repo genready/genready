@@ -266,7 +266,11 @@ export function setupAuth(app: Express) {
   app.get('/auth/google', (req: Request, res: Response, next: NextFunction) => {
     // Store returnTo in session cookie so we can redirect after OAuth callback
     if (req.query.returnTo) {
-      res.cookie('auth-return-to', req.query.returnTo as string, { httpOnly: true, maxAge: 5 * 60 * 1000, sameSite: 'lax' });
+      res.cookie('auth-return-to', req.query.returnTo as string, {
+        httpOnly: true,
+        maxAge: 5 * 60 * 1000,
+        sameSite: 'lax',
+      });
     }
     passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
   });
@@ -301,7 +305,8 @@ export function setupAuth(app: Express) {
         const returnTo = req.cookies?.['auth-return-to'];
         res.clearCookie('auth-return-to');
         const isSafePath = (p: string) => /^\/(?!\/)/.test(p);
-        const redirectUrl = returnTo && isSafePath(returnTo) ? returnTo : (user.role === 'admin' ? '/admin' : '/');
+        const redirectUrl =
+          returnTo && isSafePath(returnTo) ? returnTo : user.role === 'admin' ? '/admin' : '/';
         res.redirect(redirectUrl);
       } catch (error) {
         console.error('Authentication error:', error);

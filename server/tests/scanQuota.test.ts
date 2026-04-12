@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  decideFreeScanQuota,
-  getNextUtcMidnight,
-} from '../services/scanQuota';
+import { decideFreeScanQuota, getNextUtcMidnight } from '../services/scanQuota';
 
 describe('getNextUtcMidnight', () => {
   it('returns next UTC midnight from a mid-day time', () => {

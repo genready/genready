@@ -113,7 +113,10 @@ export function buildHelpReportData(report: any): HelpReportData {
 
   const srData = det?.sentence_redundancy;
   const usUnique = det?.uniqueness_signals;
-  const realUniquePct = usUnique?.totalTokens > 0 ? Math.round((usUnique.uniqueTokens / usUnique.totalTokens) * 100) : null;
+  const realUniquePct =
+    usUnique?.totalTokens > 0
+      ? Math.round((usUnique.uniqueTokens / usUnique.totalTokens) * 100)
+      : null;
   data['Content Repetition'] = {
     value: srData
       ? `${r(srData.redundantPct)}% repeated${realUniquePct != null ? `, ${realUniquePct}% unique words` : ''}`

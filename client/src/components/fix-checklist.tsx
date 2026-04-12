@@ -348,7 +348,8 @@ export function generateContentItems(
     const sev = tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)!;
     const sr = det?.sentence_redundancy;
     const usData = det?.uniqueness_signals;
-    const realUniquePct = usData?.totalTokens > 0 ? Math.round((usData.uniqueTokens / usData.totalTokens) * 100) : null;
+    const realUniquePct =
+      usData?.totalTokens > 0 ? Math.round((usData.uniqueTokens / usData.totalTokens) * 100) : null;
     let problem: string;
     if (sr && Math.round(sr.redundantPct) > 0) {
       problem = `${Math.round(sr.redundantPct)}% of sentences say the same thing in different words.`;

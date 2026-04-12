@@ -162,12 +162,30 @@ export interface IStorage {
   getUserBonusCreditBalance(userId: string): Promise<number>;
   grantWelcomeCredits(userId: string, amount?: number): Promise<{ granted: boolean }>;
   consumeWelcomeCredit(userId: string): Promise<{ consumed: boolean }>;
-  insertScanCredit(credit: { userId: string; amount: number; source: string; note?: string; expiresAt?: Date }): Promise<ScanCredit>;
+  insertScanCredit(credit: {
+    userId: string;
+    amount: number;
+    source: string;
+    note?: string;
+    expiresAt?: Date;
+  }): Promise<ScanCredit>;
   claimShareReward(userId: string): Promise<{ granted: number } | { error: string }>;
   setUserScanLimit(userId: string, limit: number): Promise<void>;
   getUserScanCredits(userId: string): Promise<ScanCredit[]>;
   getUserMonthlyScanLimit(userId: string): Promise<number | null>;
-  searchUsersByEmail(query: string, limit: number): Promise<{ id: string; email: string; name: string; plan: string; role: string; monthlyScanLimit: number | null }[]>;
+  searchUsersByEmail(
+    query: string,
+    limit: number,
+  ): Promise<
+    {
+      id: string;
+      email: string;
+      name: string;
+      plan: string;
+      role: string;
+      monthlyScanLimit: number | null;
+    }[]
+  >;
 }
 
 // Columns returned for list views — excludes large text columns not needed in sidebars/tables
@@ -362,11 +380,21 @@ export class DatabaseStorage implements IStorage {
         const camelToSnake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
         // Allowlist of updatable columns to prevent column injection
         const ALLOWED_COLUMNS = new Set([
-          'url', 'status', 'errorMessage', 'currentStage', 'finalScores',
-          'contentAnalysis', 'crawlabilityChecks', 'recommendations',
-          'aiAnalysis', 'fetchedContent', 'metadata',
+          'url',
+          'status',
+          'errorMessage',
+          'currentStage',
+          'finalScores',
+          'contentAnalysis',
+          'crawlabilityChecks',
+          'recommendations',
+          'aiAnalysis',
+          'fetchedContent',
+          'metadata',
         ]);
-        const updateFields = Object.keys(updates).filter((key) => key !== 'id' && ALLOWED_COLUMNS.has(key));
+        const updateFields = Object.keys(updates).filter(
+          (key) => key !== 'id' && ALLOWED_COLUMNS.has(key),
+        );
         const setClause = updateFields
           .map((field, index) => `${camelToSnake(field)} = $${index + 2}`)
           .join(', ');
@@ -869,10 +897,7 @@ export class DatabaseStorage implements IStorage {
         and(
           eq(scanCredits.userId, userId),
           sql`${scanCredits.source} != 'monthly_reset'`,
-          or(
-            isNull(scanCredits.expiresAt),
-            sql`${scanCredits.expiresAt} > NOW()`,
-          ),
+          or(isNull(scanCredits.expiresAt), sql`${scanCredits.expiresAt} > NOW()`),
         ),
       );
     return result[0]?.total ?? 0;
@@ -903,20 +928,12 @@ export class DatabaseStorage implements IStorage {
    * has any row in scan_credits with source starting with 'welcome', this is
    * a no-op and returns { granted: false }.
    */
-  async grantWelcomeCredits(
-    userId: string,
-    amount: number = 5,
-  ): Promise<{ granted: boolean }> {
+  async grantWelcomeCredits(userId: string, amount: number = 5): Promise<{ granted: boolean }> {
     // Idempotency guard: look for any prior welcome grant.
     const existing = await db
       .select({ id: scanCredits.id })
       .from(scanCredits)
-      .where(
-        and(
-          eq(scanCredits.userId, userId),
-          sql`${scanCredits.source} LIKE 'welcome%'`,
-        ),
-      )
+      .where(and(eq(scanCredits.userId, userId), sql`${scanCredits.source} LIKE 'welcome%'`))
       .limit(1);
 
     if (existing.length > 0) {
@@ -1015,7 +1032,19 @@ export class DatabaseStorage implements IStorage {
     return row?.monthlyScanLimit ?? null;
   }
 
-  async searchUsersByEmail(query: string, limit: number): Promise<{ id: string; email: string; name: string; plan: string; role: string; monthlyScanLimit: number | null }[]> {
+  async searchUsersByEmail(
+    query: string,
+    limit: number,
+  ): Promise<
+    {
+      id: string;
+      email: string;
+      name: string;
+      plan: string;
+      role: string;
+      monthlyScanLimit: number | null;
+    }[]
+  > {
     const results = await db
       .select({
         id: users.id,

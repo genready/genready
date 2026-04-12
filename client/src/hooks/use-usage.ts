@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery } from '@tanstack/react-query';
 
 export interface UsageInfo {
   used: number;
@@ -25,7 +25,7 @@ export interface UsageData {
 
 export function useUsage() {
   return useQuery<UsageData>({
-    queryKey: ["/api/usage"],
+    queryKey: ['/api/usage'],
     refetchInterval: 60000,
   });
 }

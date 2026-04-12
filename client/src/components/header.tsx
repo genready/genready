@@ -287,9 +287,7 @@ export function Header({
                     const state = getScanCounterState(usage);
                     return (
                       <>
-                        <DropdownMenuItem
-                          onClick={() => (window.location.href = '/pricing')}
-                        >
+                        <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
                           <span
                             className={`text-sm font-medium ${
                               state.kind === 'free-daily-used'

@@ -329,7 +329,8 @@ function generateContentItems(report: any, contentScoreData: ContentScoreResult)
     const sev = tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)!;
     const sr = det?.sentence_redundancy;
     const usData = det?.uniqueness_signals;
-    const realUniquePct = usData?.totalTokens > 0 ? Math.round((usData.uniqueTokens / usData.totalTokens) * 100) : null;
+    const realUniquePct =
+      usData?.totalTokens > 0 ? Math.round((usData.uniqueTokens / usData.totalTokens) * 100) : null;
     const parts = [];
     if (sr) parts.push(`${Math.round(sr.redundantPct)}% of sentences are repetitive`);
     if (realUniquePct != null) parts.push(`only ${realUniquePct}% of words are unique`);

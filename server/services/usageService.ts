@@ -9,7 +9,9 @@ import { decideFreeScanQuota, getNextUtcMidnight } from './scanQuota';
 
 const WHITELISTED_IPS: Set<string> = new Set(
   process.env.USAGE_WHITELISTED_IPS
-    ? process.env.USAGE_WHITELISTED_IPS.split(',').map(ip => ip.trim()).filter(Boolean)
+    ? process.env.USAGE_WHITELISTED_IPS.split(',')
+        .map((ip) => ip.trim())
+        .filter(Boolean)
     : [],
 );
 
@@ -118,15 +120,7 @@ async function countMonthlyReports(userId?: string, sessionId?: string): Promise
 async function countTodayReports(userId: string): Promise<number> {
   const now = new Date();
   const startOfDay = new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      0,
-      0,
-      0,
-      0,
-    ),
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
   );
   const endOfDay = getNextUtcMidnight(now);
 
@@ -148,10 +142,7 @@ async function countTodayReports(userId: string): Promise<number> {
  * Get daily report usage for a user. Only meaningful for plans with
  * `reportsPerDay !== null` (currently only `free`).
  */
-export async function getDailyReportUsage(
-  plan: string,
-  userId: string,
-): Promise<UsageInfo> {
+export async function getDailyReportUsage(plan: string, userId: string): Promise<UsageInfo> {
   const limits = getPlanLimits(plan);
   if (limits.reportsPerDay === null) {
     return buildUsageInfo(0, null); // not daily-throttled

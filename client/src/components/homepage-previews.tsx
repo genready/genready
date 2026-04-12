@@ -1,22 +1,21 @@
-import { useState } from "react";
-import { motion } from "framer-motion";
+import { useState } from 'react';
+import { motion } from 'framer-motion';
 
 const isPrerenderedPage =
-  typeof document !== "undefined" &&
-  !!document.querySelector('meta[name="x-prerendered"]');
-import { CircularProgress } from "@/components/ui/circular-progress";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { 
-  FileText, 
-  Map as MapIcon, 
-  CheckCircle, 
+  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
+import { CircularProgress } from '@/components/ui/circular-progress';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import {
+  FileText,
+  Map as MapIcon,
+  CheckCircle,
   AlertTriangle,
   Eye,
   Brain,
   Zap,
   Search,
-} from "lucide-react";
+} from 'lucide-react';
 
 const DEMO_VALUES = {
   aiReadiness: {
@@ -32,28 +31,28 @@ const DEMO_VALUES = {
     linksToSources: 6.5,
   },
   crawlability: {
-    aiContentVisibility: { status: "Pass" as const, message: "96% content visible without JS" },
-    aiAccessRules: { status: "Pass" as const, message: "All major AI crawlers allowed" },
-    loadingSpeed: { status: "Pass" as const, message: "TTFB: 320ms" },
-    httpsSecurity: { status: "Pass" as const, message: "Valid SSL certificate" },
-    siteMap: { status: "Warn" as const, message: "Sitemap found, 2 issues" },
-    firewall: { status: "Pass" as const, message: "No WAF blocking detected" },
+    aiContentVisibility: { status: 'Pass' as const, message: '96% content visible without JS' },
+    aiAccessRules: { status: 'Pass' as const, message: 'All major AI crawlers allowed' },
+    loadingSpeed: { status: 'Pass' as const, message: 'TTFB: 320ms' },
+    httpsSecurity: { status: 'Pass' as const, message: 'Valid SSL certificate' },
+    siteMap: { status: 'Warn' as const, message: 'Sitemap found, 2 issues' },
+    firewall: { status: 'Pass' as const, message: 'No WAF blocking detected' },
   },
 };
 
 export function AIReadinessPreview() {
   const getScoreColor = (value: number) => {
-    if (value >= 85) return "emerald";
-    if (value >= 50) return "amber";
-    return "red";
+    if (value >= 85) return 'emerald';
+    if (value >= 50) return 'amber';
+    return 'red';
   };
 
   return (
-    <motion.div 
+    <motion.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
+      viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
@@ -62,30 +61,32 @@ export function AIReadinessPreview() {
             <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
               <Brain className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-xl md:text-2xl font-bold text-slate-900">
-              AI Readiness Score
-            </h3>
+            <h3 className="text-xl md:text-2xl font-bold text-slate-900">AI Readiness Score</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            Get a comprehensive score showing how well your website is optimized for AI search engines. Our analysis combines multiple factors into one actionable metric.
+            Get a comprehensive score showing how well your website is optimized for AI search
+            engines. Our analysis combines multiple factors into one actionable metric.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">0-100 AI readiness score</strong> - benchmarked against what AI search engines look for
+                <strong className="text-slate-800">0-100 AI readiness score</strong> - benchmarked
+                against what AI search engines look for
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Separate Content and Crawlability scores</strong> - know exactly which side needs work
+                <strong className="text-slate-800">Separate Content and Crawlability scores</strong>{' '}
+                - know exactly which side needs work
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">AI-written analysis</strong> - understand your results without reading every metric
+                <strong className="text-slate-800">AI-written analysis</strong> - understand your
+                results without reading every metric
               </span>
             </li>
           </ul>
@@ -165,40 +166,39 @@ export function ContentAnalysisPreview() {
   };
 
   return (
-    <motion.div 
+    <motion.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
+      viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
         <div className="bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 order-2 md:order-1">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
-              <CircularProgress
-                value={78}
-                label=""
-                color="amber"
-                size="xs"
-                showLabel={false}
-              />
+              <CircularProgress value={78} label="" color="amber" size="xs" showLabel={false} />
               <h4 className="text-sm font-semibold text-slate-900">Content Analysis</h4>
             </div>
-            
+
             <div className="divide-y divide-slate-100">
               {contentMetrics.map((metric) => {
                 const config = statusConfig[metric.status];
                 return (
                   <div key={metric.name} className="flex items-center gap-2 py-2.5 px-1">
                     <div className="flex-shrink-0" style={{ minWidth: '56px' }}>
-                      <Badge variant="secondary" className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}>
+                      <Badge
+                        variant="secondary"
+                        className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}
+                      >
                         <config.icon className="w-2.5 h-2.5" strokeWidth={2.5} />
                         {config.label}
                       </Badge>
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
-                      {metric.name}<span className="text-slate-400 mx-1">–</span><span className="text-slate-800">{metric.rawValue}</span>
+                      {metric.name}
+                      <span className="text-slate-400 mx-1">–</span>
+                      <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
                 );
@@ -212,36 +212,41 @@ export function ContentAnalysisPreview() {
             <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/30">
               <FileText className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-xl md:text-2xl font-bold text-slate-900">
-              Content Analysis
-            </h3>
+            <h3 className="text-xl md:text-2xl font-bold text-slate-900">Content Analysis</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            We evaluate 13 content signals that determine whether AI search will cite your page - from how fact-rich your writing is to whether your headings make sense.
+            We evaluate 13 content signals that determine whether AI search will cite your page -
+            from how fact-rich your writing is to whether your headings make sense.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Facts & Details</strong> - are there enough named entities, numbers, and data points for AI to reference?
+                <strong className="text-slate-800">Facts & Details</strong> - are there enough named
+                entities, numbers, and data points for AI to reference?
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Unnecessary Words</strong> - filler and fluff that dilute your content's authority
+                <strong className="text-slate-800">Unnecessary Words</strong> - filler and fluff
+                that dilute your content's authority
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Heading Structure</strong> - clean, logical headings that AI trusts to understand your page
+                <strong className="text-slate-800">Heading Structure</strong> - clean, logical
+                headings that AI trusts to understand your page
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Links to Sources, Author Info & Freshness</strong> - trust signals that make AI confident enough to cite you
+                <strong className="text-slate-800">
+                  Links to Sources, Author Info & Freshness
+                </strong>{' '}
+                - trust signals that make AI confident enough to cite you
               </span>
             </li>
           </ul>
@@ -266,11 +271,11 @@ export function CrawlabilityPreview() {
   };
 
   return (
-    <motion.div 
+    <motion.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
+      viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
@@ -279,30 +284,32 @@ export function CrawlabilityPreview() {
             <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/30">
               <MapIcon className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-xl md:text-2xl font-bold text-slate-900">
-              Crawlability Analysis
-            </h3>
+            <h3 className="text-xl md:text-2xl font-bold text-slate-900">Crawlability Analysis</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            Ensure AI crawlers can access and understand your site with comprehensive technical checks.
+            Ensure AI crawlers can access and understand your site with comprehensive technical
+            checks.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">AI Access Rules</strong> - is anything blocking AI crawlers? We check robots.txt, firewalls, meta tags, and paywall detection
+                <strong className="text-slate-800">AI Access Rules</strong> - is anything blocking
+                AI crawlers? We check robots.txt, firewalls, meta tags, and paywall detection
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">AI Content Visibility</strong> - JavaScript rendering gap: content that bots can't see without a browser
+                <strong className="text-slate-800">AI Content Visibility</strong> - JavaScript
+                rendering gap: content that bots can't see without a browser
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Loading Speed & Page Size</strong> - slow or bloated pages get skipped by crawlers
+                <strong className="text-slate-800">Loading Speed & Page Size</strong> - slow or
+                bloated pages get skipped by crawlers
               </span>
             </li>
           </ul>
@@ -310,13 +317,7 @@ export function CrawlabilityPreview() {
         <div className="bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
-              <CircularProgress
-                value={85}
-                label=""
-                color="emerald"
-                size="xs"
-                showLabel={false}
-              />
+              <CircularProgress value={85} label="" color="emerald" size="xs" showLabel={false} />
               <h4 className="text-sm font-semibold text-slate-900">Crawlability Analysis</h4>
             </div>
 
@@ -326,19 +327,26 @@ export function CrawlabilityPreview() {
                 return (
                   <div key={metric.name} className="flex items-center gap-2 py-2.5 px-1">
                     <div className="flex-shrink-0" style={{ minWidth: '56px' }}>
-                      <Badge variant="secondary" className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}>
+                      <Badge
+                        variant="secondary"
+                        className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}
+                      >
                         <config.icon className="w-2.5 h-2.5" strokeWidth={2.5} />
                         {config.label}
                       </Badge>
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
-                      {metric.name}<span className="text-slate-400 mx-1">-</span><span className="text-slate-800">{metric.rawValue}</span>
+                      {metric.name}
+                      <span className="text-slate-400 mx-1">-</span>
+                      <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
                 );
               })}
             </div>
-            <p className="text-[14px] text-slate-500 text-center mt-3">and 5 more crawlability checks</p>
+            <p className="text-[14px] text-slate-500 text-center mt-3">
+              and 5 more crawlability checks
+            </p>
           </div>
         </div>
       </div>
@@ -393,11 +401,11 @@ in AI search results.
 Contact us today to get started...`;
 
   return (
-    <motion.div 
+    <motion.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
+      viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
@@ -406,30 +414,32 @@ Contact us today to get started...`;
             <div className="w-12 h-12 bg-gradient-to-br from-slate-600 to-slate-800 rounded-xl flex items-center justify-center shadow-lg shadow-slate-500/30">
               <Eye className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-xl md:text-2xl font-bold text-slate-900">
-              How AI Sees Your Site
-            </h3>
+            <h3 className="text-xl md:text-2xl font-bold text-slate-900">How AI Sees Your Site</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            Preview your page through the eyes of an AI crawler - stripped HTML, markdown conversion, and a side-by-side comparison of what's visible vs. hidden.
+            Preview your page through the eyes of an AI crawler - stripped HTML, markdown
+            conversion, and a side-by-side comparison of what's visible vs. hidden.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Content visibility check</strong> - is there hidden text that AI can't see?
+                <strong className="text-slate-800">Content visibility check</strong> - is there
+                hidden text that AI can't see?
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Markdown conversion</strong> - what AI likes to read
+                <strong className="text-slate-800">Markdown conversion</strong> - what AI likes to
+                read
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Fast vs. Deep crawlers</strong> - compare what different AI bots can see
+                <strong className="text-slate-800">Fast vs. Deep crawlers</strong> - compare what
+                different AI bots can see
               </span>
             </li>
           </ul>
@@ -462,7 +472,7 @@ Contact us today to get started...`;
                 </Button>
               </div>
             </div>
-            
+
             <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 h-48">
               <div className="h-full overflow-y-auto p-3">
                 <pre className="whitespace-pre-wrap text-[9px] leading-relaxed font-mono text-slate-700">
@@ -470,12 +480,14 @@ Contact us today to get started...`;
                 </pre>
               </div>
             </div>
-            
+
             <div className="mt-3 p-2 bg-slate-50 rounded-lg">
               <div className="flex items-center gap-3 text-[10px] text-slate-600">
                 <div>
                   <span className="font-medium">Visible content:</span>{' '}
-                  <span className="text-emerald-600">{activeTab === 'fast' ? '1,247' : '1,892'} words</span>
+                  <span className="text-emerald-600">
+                    {activeTab === 'fast' ? '1,247' : '1,892'} words
+                  </span>
                 </div>
               </div>
             </div>
