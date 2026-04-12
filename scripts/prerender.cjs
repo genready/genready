@@ -141,7 +141,17 @@ async function renderPage(context, urlPath) {
   const page = await context.newPage();
   try {
     const url = `${BASE_URL}${urlPath}`;
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
+    // Try networkidle first — fastest when the page settles quickly.
+    // Fall back to domcontentloaded + fixed settle time if networkidle exceeds
+    // 8s (some pages have legitimate background polling or refetch loops that
+    // never go idle; we still want to capture the rendered DOM).
+    try {
+      await page.goto(url, { waitUntil: 'networkidle', timeout: 8000 });
+    } catch {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 });
+      // Give React, Suspense, and first-batch fetches ~3s to populate the DOM
+      await page.waitForTimeout(3000);
+    }
 
     // Wait for React to finish rendering (hydration, lazy components)
     await page.waitForTimeout(300);
@@ -277,8 +287,14 @@ async function main() {
       userAgent: 'GenReadyPrerenderer/1.0',
     });
 
-    // Block images, fonts, and media during prerendering (we only need the HTML)
-    await context.route(/\.(png|jpg|jpeg|gif|webp|svg|woff2?|ttf|eot|mp4|mp3)(\?.*)?$/i, route => route.abort());
+    // Block fonts and media during prerendering to speed things up.
+    // NOTE: we intentionally do NOT block images. Some client components have
+    // <img onError={...}> handlers that call setState — aborting the image
+    // triggers an infinite re-render loop that never lets the page go idle.
+    // Images are served locally from dist/public/assets and are cheap.
+    await context.route(/\.(woff2?|ttf|eot|mp4|mp3|wav|webm|mov)(\?.*)?$/i, route => route.abort());
+    // Block external analytics entirely — they're flaky in the prerender env.
+    await context.route(/(^|\W)analytics\.hdrobots\.com/i, route => route.abort());
 
     // Render pages concurrently (4 at a time — single browser context is more efficient)
     let succeeded = 0;
