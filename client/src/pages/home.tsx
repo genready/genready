@@ -27,13 +27,93 @@ import { AiTrafficCalculator } from '@/components/ai-traffic-calculator';
 import { TrustSection } from '@/components/trust-section';
 
 function HomeJsonLd() {
+  const graphs = [
+    {
+      '@type': 'WebSite',
+      name: 'GenReady',
+      url: 'https://genready.ai',
+      description:
+        "AI Readiness Analyzer - Check your website's visibility to AI search engines like ChatGPT, Perplexity, and Google AI Overviews.",
+    },
+    {
+      '@type': 'Organization',
+      name: 'GenReady',
+      url: 'https://genready.ai',
+      logo: 'https://genready.ai/favicon.png',
+      sameAs: ['https://x.com/HDRobots'],
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'GenReady AI Readiness Analyzer',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: 'https://genready.ai',
+      description:
+        'Analyze your website for AI search engine readiness. Get actionable recommendations to improve visibility in ChatGPT, Perplexity, and Google AI Overviews.',
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'How do I get cited as a source in Perplexity or ChatGPT?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: "To increase your chances of being cited by AI search engines, focus on three key areas: build strong SEO fundamentals (page speed, mobile-friendliness, clean URLs, proper heading structure), create authoritative well-researched content with citations and statistics, and ensure your site is technically accessible to AI crawlers via robots.txt and sitemap. Using structured data (Schema.org markup) also helps AI understand your content's context, authorship, and topic.",
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Does Schema Markup actually help AI understand my site?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes, Schema Markup significantly helps AI systems understand your content. It provides explicit context about what your content is about, identifies key entities like author information and publication dates to assess credibility, and structures relationships between different pieces of information on your page.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Should I block AI bots in my robots.txt or allow them?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'If you want your content to appear in AI search results and be cited by tools like ChatGPT and Perplexity, you should allow AI crawlers. Common AI crawler user-agents include GPTBot (OpenAI/ChatGPT), PerplexityBot (Perplexity AI), ClaudeBot (Anthropic), and Google-Extended (Google AI).',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How are the results analyzed?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Our analysis combines automated technical checks with AI content evaluation. We score 12 content metrics (Facts & Details, Filler Words, Heading Structure, Topic Focus, and more) and run crawlability checks (AI Content Visibility, AI Access Rules, Site Map, HTTPS Security, and more). An AI model also reads your full report and writes a plain-language explanation of your biggest opportunities.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Which AI search engines are supported?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Our analysis helps you optimize for all major AI search platforms including ChatGPT Search, Perplexity AI, Google AI Overviews, Claude by Anthropic, and Microsoft Copilot. While each platform has slight differences, the core principles of good content, technical accessibility, and authority signals apply across all of them.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can AI bots index websites that rely mostly on JavaScript rendering?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: "Most AI crawlers don't have JavaScript rendering capabilities. Server-side rendered content is typically indexed well, but client-side only content (React, Vue, Angular SPAs without SSR) may be partially or completely invisible to AI crawlers. We recommend using Server-Side Rendering (SSR) or Static Site Generation (SSG) to ensure your content is AI-readable.",
+          },
+        },
+      ],
+    },
+  ];
+
   const data = {
     '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: 'GenReady',
-    url: 'https://genready.ai',
-    description:
-      "AI Readiness Analyzer - Check your website's visibility to AI search engines like ChatGPT, Perplexity, and Google AI Overviews.",
+    '@graph': graphs,
   };
   return (
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />

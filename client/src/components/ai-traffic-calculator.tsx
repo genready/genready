@@ -99,6 +99,7 @@ export function AiTrafficCalculator() {
                 value={sliderIndex}
                 onChange={(e) => setSliderIndex(Number(e.target.value))}
                 className="w-full accent-blue-600"
+                aria-label="Monthly Google visitors"
               />
               <div
                 className="absolute text-xs font-semibold text-blue-700 pointer-events-none whitespace-nowrap"
@@ -187,7 +188,7 @@ export function AiTrafficCalculator() {
               </span>
               <div>
                 <p className="text-sm font-medium text-emerald-800">extra visits per month</p>
-                <p className="text-xs text-emerald-600">
+                <p className="text-xs text-emerald-700">
                   AI search visitors convert at 3-5x the rate of traditional search
                 </p>
               </div>
@@ -197,10 +198,14 @@ export function AiTrafficCalculator() {
           {/* Industry selector (left) + Sources (right) */}
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mt-8">
             <div>
-              <label className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block">
+              <label
+                htmlFor="industry-select"
+                className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5 block"
+              >
                 Your industry
               </label>
               <select
+                id="industry-select"
                 value={industryIndex}
                 onChange={(e) => setIndustryIndex(Number(e.target.value))}
                 className="w-full sm:w-64 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"

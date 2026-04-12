@@ -14,14 +14,12 @@ import { LoginButtons } from '@/components/login-buttons';
 import { DomainPicker } from '@/components/domain-picker';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
 import { useUsage } from '@/hooks/use-usage';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { NextScanCountdown } from '@/components/next-scan-countdown';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { PLANS } from '@shared/plans';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
-import type { Article } from '@shared/schemas/articles';
 
 interface HeaderProps {
   hideLogo?: boolean;
@@ -38,25 +36,8 @@ export function Header({
   const { user, isAuthenticated, isAdmin, hasCmsAccess } = useAuth();
   const logout = useLogout();
   const { data: usage } = useUsage();
-  const [logoError, setLogoError] = useState(false);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const freeScansQuota = PLANS.free.reportsPerMonth ?? 5;
-
-  const { data: logoData, isLoading: isLogoLoading } = useQuery<{ logoUrl: string | null }>({
-    queryKey: ['/api/logo'],
-  });
-
-  const { data: blogData } = useQuery<{ articles: Article[]; total: number }>({
-    queryKey: ['/api/articles?category=blog'],
-  });
-
-  const hasBlogArticles = blogData && blogData.articles.length > 0;
-
-  useEffect(() => {
-    setLogoError(false);
-  }, [logoData?.logoUrl]);
-
-  const currentLogo = logoError || !logoData?.logoUrl ? logoImage : logoData.logoUrl;
 
   const handleLogout = () => {
     logout.mutate();
@@ -88,17 +69,12 @@ export function Header({
               href="/"
               className="md:hidden absolute left-1/2 -translate-x-1/2 flex items-center hover:opacity-80 transition-opacity"
             >
-              {isLogoLoading ? (
-                <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-              ) : (
-                <img
-                  src={currentLogo}
-                  alt="Gen Ready AI"
-                  className="h-10 w-10 object-contain"
-                  data-testid="img-logo-mobile"
-                  onError={() => setLogoError(true)}
-                />
-              )}
+              <img
+                src={logoImage}
+                alt="Gen Ready AI"
+                className="h-10 w-10 object-contain"
+                data-testid="img-logo-mobile"
+              />
             </Link>
           )}
 
@@ -109,35 +85,28 @@ export function Header({
                 href="/"
                 className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
               >
-                {isLogoLoading ? (
-                  <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-                ) : (
-                  <img
-                    src={currentLogo}
-                    alt="Gen Ready AI"
-                    className="h-10 w-10 object-contain"
-                    data-testid="img-logo"
-                    onError={() => setLogoError(true)}
-                  />
-                )}
+                <img
+                  src={logoImage}
+                  alt="Gen Ready AI"
+                  className="h-10 w-10 object-contain"
+                  data-testid="img-logo"
+                />
                 <h1 className="text-xl font-bold text-slate-900">Gen Ready</h1>
               </Link>
             )}
 
             {/* Main Navigation */}
             <nav className="hidden md:flex items-center space-x-6">
-              {hasBlogArticles && (
-                <Link
-                  href="/blog"
-                  className={`font-medium transition-colors ${
-                    location === '/blog' || location.startsWith('/blog/')
-                      ? 'text-blue-600'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Blog
-                </Link>
-              )}
+              <Link
+                href="/blog"
+                className={`font-medium transition-colors ${
+                  location === '/blog' || location.startsWith('/blog/')
+                    ? 'text-blue-600'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Blog
+              </Link>
               <Link
                 href="/pricing"
                 className={`font-medium transition-colors ${
@@ -275,7 +244,7 @@ export function Header({
           <div className="flex md:hidden">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="p-1 h-auto w-auto">
+                <Button variant="ghost" className="p-1 h-auto w-auto" aria-label="Open menu">
                   <Menu className="!h-8 !w-8" />
                 </Button>
               </DropdownMenuTrigger>
@@ -325,11 +294,9 @@ export function Header({
                   )}
 
                 {/* Nav links */}
-                {hasBlogArticles && (
-                  <DropdownMenuItem onClick={() => (window.location.href = '/blog')}>
-                    Blog
-                  </DropdownMenuItem>
-                )}
+                <DropdownMenuItem onClick={() => (window.location.href = '/blog')}>
+                  Blog
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
                   Pricing
                 </DropdownMenuItem>

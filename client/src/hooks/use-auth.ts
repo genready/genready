@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiRequest, getQueryFn } from '@/lib/queryClient';
 
 export interface User {
   id: string;
@@ -16,8 +16,9 @@ export interface User {
 }
 
 export function useAuth() {
-  const { data: user, isLoading } = useQuery<User>({
+  const { data: user, isLoading } = useQuery<User | null>({
     queryKey: ['/api/auth/user'],
+    queryFn: getQueryFn({ on401: 'returnNull' }),
     retry: false,
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
@@ -28,7 +29,7 @@ export function useAuth() {
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',
     isEditor: user?.role === 'editor',
-    hasCmsAccess: user?.role === 'admin' || user?.role === 'editor'
+    hasCmsAccess: user?.role === 'admin' || user?.role === 'editor',
   };
 }
 
@@ -42,6 +43,6 @@ export function useLogout() {
       queryClient.clear();
       // Redirect to home
       window.location.href = '/';
-    }
+    },
   });
 }

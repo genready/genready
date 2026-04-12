@@ -485,7 +485,7 @@ Contact us today to get started...`;
               <div className="flex items-center gap-3 text-[10px] text-slate-600">
                 <div>
                   <span className="font-medium">Visible content:</span>{' '}
-                  <span className="text-emerald-600">
+                  <span className="text-emerald-700">
                     {activeTab === 'fast' ? '1,247' : '1,892'} words
                   </span>
                 </div>

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { useCallback, useRef, useEffect, useState, useMemo } from 'react';
 import { Link, useParams } from 'wouter';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -174,19 +174,8 @@ export function AnalysisSidebar({
   const { toast } = useToast();
   const { isAuthenticated, user } = useAuth();
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [logoError, setLogoError] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-
-  const { data: logoData, isLoading: isLogoLoading } = useQuery<{
-    logoUrl: string | null;
-  }>({
-    queryKey: ['/api/logo'],
-  });
-
-  useEffect(() => {
-    setLogoError(false);
-  }, [logoData?.logoUrl]);
 
   useEffect(() => {
     if (isMobile && isOpen) {
@@ -198,8 +187,6 @@ export function AnalysisSidebar({
       document.body.style.overflow = '';
     };
   }, [isMobile, isOpen]);
-
-  const currentLogo = logoError || !logoData?.logoUrl ? logoImage : logoData.logoUrl;
 
   // Include jobId in the query key so the sidebar refetches whenever
   // the user navigates to a new report (e.g. after starting an analysis)
@@ -334,17 +321,12 @@ export function AnalysisSidebar({
               className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
               onClick={handleLinkClick}
             >
-              {isLogoLoading ? (
-                <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-              ) : (
-                <img
-                  src={currentLogo}
-                  alt="Gen Ready AI"
-                  className="h-10 w-10 object-contain"
-                  data-testid="sidebar-logo-mobile"
-                  onError={() => setLogoError(true)}
-                />
-              )}
+              <img
+                src={logoImage}
+                alt="Gen Ready AI"
+                className="h-10 w-10 object-contain"
+                data-testid="sidebar-logo-mobile"
+              />
               <h1 className="text-lg font-bold text-slate-900">Gen Ready</h1>
             </Link>
             <Button
@@ -539,20 +521,13 @@ export function AnalysisSidebar({
                     onClick={onToggle}
                     data-testid="sidebar-expand-button"
                   >
-                    {isLogoLoading ? (
-                      <div className="h-8 w-8 rounded bg-slate-200 animate-pulse" />
-                    ) : (
-                      <>
-                        <img
-                          src={currentLogo}
-                          alt="Gen Ready AI"
-                          className="h-8 w-8 object-contain group-hover:hidden"
-                          data-testid="sidebar-logo-collapsed"
-                          onError={() => setLogoError(true)}
-                        />
-                        <PanelLeftOpen className="h-6 w-6 text-slate-700 hidden group-hover:block" />
-                      </>
-                    )}
+                    <img
+                      src={logoImage}
+                      alt="Gen Ready AI"
+                      className="h-8 w-8 object-contain group-hover:hidden"
+                      data-testid="sidebar-logo-collapsed"
+                    />
+                    <PanelLeftOpen className="h-6 w-6 text-slate-700 hidden group-hover:block" />
                   </div>
                 </TooltipTrigger>
                 <TooltipContent side="right">
@@ -586,17 +561,12 @@ export function AnalysisSidebar({
                 href="/"
                 className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
               >
-                {isLogoLoading ? (
-                  <div className="h-10 w-10 rounded bg-slate-200 animate-pulse" />
-                ) : (
-                  <img
-                    src={currentLogo}
-                    alt="Gen Ready AI"
-                    className="h-10 w-10 object-contain"
-                    data-testid="sidebar-logo-expanded"
-                    onError={() => setLogoError(true)}
-                  />
-                )}
+                <img
+                  src={logoImage}
+                  alt="Gen Ready AI"
+                  className="h-10 w-10 object-contain"
+                  data-testid="sidebar-logo-expanded"
+                />
                 <h1 className="text-lg font-bold text-slate-900">Gen Ready</h1>
               </Link>
               <div
