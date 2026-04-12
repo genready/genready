@@ -17,6 +17,7 @@ import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { subscribe } from '../events/siteAnalysisEvents';
+import { computeDomainIssues } from '../services/domainIssuesAggregator';
 
 const router = Router();
 
@@ -145,10 +146,7 @@ router.get(
   '/api/site-analyses/:id',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db
-      .select()
-      .from(siteAnalyses)
-      .where(eq(siteAnalyses.id, req.params.id));
+    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
     if (!sa || sa.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
@@ -158,15 +156,10 @@ router.get(
       .from(siteAnalysisPages)
       .where(eq(siteAnalysisPages.siteAnalysisId, sa.id));
 
-    const reportIds = pages
-      .map((p) => p.analysisReportId)
-      .filter((x): x is string => !!x);
+    const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
     const reports =
       reportIds.length > 0
-        ? await db
-            .select()
-            .from(analysisReports)
-            .where(inArray(analysisReports.id, reportIds))
+        ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
         : [];
     const reportsById = new Map(reports.map((r) => [r.id, r]));
 
@@ -178,6 +171,36 @@ router.get(
     return res.json({ siteAnalysis: sa, pages: enriched });
   },
 );
+
+router.get('/api/site-analyses/:id/issues', authenticateToken as any, async (req: AuthenticatedRequest, res: Response) => {
+  const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+  if (!sa || sa.userId !== req.user!.id) {
+    return res.status(404).json({ error: 'not found' });
+  }
+
+  const pages = await db
+    .select()
+    .from(siteAnalysisPages)
+    .where(eq(siteAnalysisPages.siteAnalysisId, sa.id));
+
+  const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+  const reports =
+    reportIds.length > 0
+      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+      : [];
+  const reportsById = new Map(reports.map((r) => [r.id, r]));
+
+  const enriched = pages.map((p) => ({
+    id: p.id,
+    url: p.url,
+    pageType: p.pageType,
+    status: p.status,
+    report: p.analysisReportId ? reportsById.get(p.analysisReportId) ?? null : null,
+  }));
+
+  const issues = computeDomainIssues(enriched as any);
+  return res.json({ issues });
+});
 
 const curateSchema = z.object({
   selectedUrls: z.array(z.string().url()).min(1),
@@ -209,10 +232,7 @@ router.get(
   '/api/site-analyses/:id/stream',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db
-      .select()
-      .from(siteAnalyses)
-      .where(eq(siteAnalyses.id, req.params.id));
+    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
     if (!sa || sa.userId !== req.user!.id) return res.status(404).end();
 
     res.setHeader('Content-Type', 'text/event-stream');
