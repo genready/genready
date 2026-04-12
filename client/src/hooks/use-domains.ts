@@ -59,3 +59,11 @@ export function useCurateSiteAnalysis(id: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['site-analysis', id] }),
   });
 }
+
+export function useSiteAnalysisIssues(id: string | undefined) {
+  return useQuery({
+    queryKey: ['site-analysis-issues', id],
+    queryFn: () => siteAnalysesApi.getIssues(id!),
+    enabled: !!id,
+  });
+}
