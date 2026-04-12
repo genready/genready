@@ -3,6 +3,7 @@ import { useDomain, useStartSiteAnalysis, useSiteAnalysis } from '../hooks/use-d
 import { DomainScoreCard } from '../components/domain-score-card';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { useDashboardContext } from '@/contexts/dashboard-context';
+import { DomainIssuesSection } from '../components/domain-issues-section';
 
 export default function DomainDashboardPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,7 +24,10 @@ export default function DomainDashboardPage() {
   return (
     <div className="max-w-5xl mx-auto p-6">
       <div className="mb-4">
-        <Link href={insideDashboard ? '/dashboard/domains' : '/domains'} className="text-sm text-gray-500 hover:text-gray-700">
+        <Link
+          href={insideDashboard ? '/dashboard/domains' : '/domains'}
+          className="text-sm text-gray-500 hover:text-gray-700"
+        >
           &larr; Domains
         </Link>
       </div>
@@ -43,7 +47,7 @@ export default function DomainDashboardPage() {
                 navigate(
                   insideDashboard
                     ? `/dashboard/domains/${id}/analyze?sa=${res.siteAnalysisId}`
-                    : `/domains/${id}/analyze?sa=${res.siteAnalysisId}`
+                    : `/domains/${id}/analyze?sa=${res.siteAnalysisId}`,
                 ),
             })
           }
@@ -57,6 +61,12 @@ export default function DomainDashboardPage() {
         content={latest?.aggregateScores?.content}
         crawlability={latest?.aggregateScores?.crawlability}
       />
+
+      {latest?.id && latest.status === 'complete' && (
+        <div className="mt-8">
+          <DomainIssuesSection siteAnalysisId={latest.id} />
+        </div>
+      )}
 
       {latestDetail?.pages && latestDetail.pages.length > 0 && (
         <div className="mt-8">
