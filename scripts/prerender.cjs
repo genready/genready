@@ -204,6 +204,24 @@ async function main() {
   }
   fs.mkdirSync(PRERENDER_DIR, { recursive: true });
 
+  // Kill any orphan process squatting on PRERENDER_PORT so the new temp server
+  // can bind. Orphans happen when a previous prerender was killed mid-flight.
+  try {
+    const { execSync } = require('child_process');
+    const pids = execSync(`lsof -ti:${PRERENDER_PORT} 2>/dev/null || true`, { encoding: 'utf-8' })
+      .trim()
+      .split('\n')
+      .filter(Boolean);
+    if (pids.length > 0) {
+      log(`Killing ${pids.length} orphan process(es) on port ${PRERENDER_PORT}: ${pids.join(', ')}`);
+      execSync(`kill -9 ${pids.join(' ')} 2>/dev/null || true`);
+      // Give the OS a moment to release the port
+      execSync('sleep 1');
+    }
+  } catch {
+    /* ignore — lsof may not be installed, or nothing to kill */
+  }
+
   // Start the built app on the temp port
   log('Starting app on port ' + PRERENDER_PORT + '...');
   const serverProcess = require('child_process').spawn('node', ['dist/index.js'], {
@@ -211,6 +229,14 @@ async function main() {
     env: { ...process.env, PORT: String(PRERENDER_PORT), NODE_ENV: 'production' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+
+  // Install signal handlers so Ctrl-C / SIGTERM cleans up the child server
+  const cleanup = () => {
+    try { serverProcess.kill('SIGKILL'); } catch { /* already dead */ }
+    process.exit(130);
+  };
+  process.on('SIGINT', cleanup);
+  process.on('SIGTERM', cleanup);
 
   // Capture server output for debugging
   let serverOutput = '';

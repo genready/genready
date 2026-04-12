@@ -10,25 +10,25 @@ console.log(`[startup] Process starting, NODE_ENV=${process.env.NODE_ENV}, PID=$
 // Structured logger — imported after env check so NODE_ENV is set
 import { appLogger } from './utils/logger';
 
-import express, { type Request, Response, NextFunction } from "express";
-import path from "path";
-import { registerRoutes } from "./routes";
-import helmet from "helmet";
-import rateLimit from "express-rate-limit";
-import mongoSanitize from "express-mongo-sanitize";
-import cookieParser from "cookie-parser";
-import * as csrfCsrfPkg from "csrf-csrf";
+import express, { type Request, Response, NextFunction } from 'express';
+import path from 'path';
+import { registerRoutes } from './routes';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import mongoSanitize from 'express-mongo-sanitize';
+import cookieParser from 'cookie-parser';
+import * as csrfCsrfPkg from 'csrf-csrf';
 const { doubleCsrf } = csrfCsrfPkg;
-import { securityConfig } from "./security-config";
-import { randomBytes } from "crypto";
+import { securityConfig } from './security-config';
+import { randomBytes } from 'crypto';
 
 const app = express();
 
-function log(message: string, source = "express") {
-  const formattedTime = new Date().toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
+function log(message: string, source = 'express') {
+  const formattedTime = new Date().toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
     hour12: true,
   });
   console.log(`${formattedTime} [${source}] ${message}`);
@@ -36,7 +36,8 @@ function log(message: string, source = "express") {
 
 // Enable trust proxy - configurable per environment
 // Set TRUST_PROXY env var to customize (e.g., "1", "loopback", "uniquelocal", specific IP)
-const trustProxy = process.env.TRUST_PROXY || (process.env.NODE_ENV === 'production' ? 'loopback' : 1);
+const trustProxy =
+  process.env.TRUST_PROXY || (process.env.NODE_ENV === 'production' ? 'loopback' : 1);
 app.set('trust proxy', trustProxy);
 
 // Health check endpoint - must be before all security middleware
@@ -55,33 +56,53 @@ app.use((_req: any, res: Response, next: NextFunction) => {
 });
 
 // Security: Enhanced Helmet configuration for production-ready security
-app.use(helmet({
-  contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", ((_req: any, res: any) => `'nonce-${res.locals.cspNonce}'`) as any, "https://challenges.cloudflare.com", "https://analytics.hdrobots.com"],
-      styleSrc: ["'self'", "'unsafe-inline'"],  // styles need unsafe-inline for Tailwind/inline styles
-      imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "https://challenges.cloudflare.com", "https://analytics.hdrobots.com"],
-      fontSrc: ["'self'", "https:", "data:"],
-      objectSrc: ["'none'"],
-      mediaSrc: ["'self'"],
-      frameSrc: ["https://challenges.cloudflare.com", "https://polar.sh"],
-    },
-  } : false,
-  crossOriginEmbedderPolicy: false,
-  crossOriginResourcePolicy: { policy: "cross-origin" },
-  hsts: process.env.NODE_ENV === 'production' ? {
-    maxAge: 31536000,
-    includeSubDomains: true,
-    preload: false
-  } : false,
-  noSniff: true,
-  originAgentCluster: true,
-  permittedCrossDomainPolicies: false,
-  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
-  xssFilter: true,
-}));
+app.use(
+  helmet({
+    contentSecurityPolicy:
+      process.env.NODE_ENV === 'production'
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: [
+                "'self'",
+                ((_req: any, res: any) => `'nonce-${res.locals.cspNonce}'`) as any,
+                'https://challenges.cloudflare.com',
+                'https://analytics.hdrobots.com',
+              ],
+              styleSrc: ["'self'", "'unsafe-inline'"], // styles need unsafe-inline for Tailwind/inline styles
+              imgSrc: ["'self'", 'data:', 'https:'],
+              connectSrc: [
+                "'self'",
+                'https://challenges.cloudflare.com',
+                'https://analytics.hdrobots.com',
+              ],
+              fontSrc: ["'self'", 'https:', 'data:'],
+              objectSrc: ["'none'"],
+              mediaSrc: ["'self'"],
+              frameSrc: ['https://challenges.cloudflare.com', 'https://polar.sh'],
+            },
+          }
+        : false,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    hsts:
+      process.env.NODE_ENV === 'production'
+        ? {
+            maxAge: 31536000,
+            includeSubDomains: true,
+            preload: false,
+          }
+        : false,
+    noSniff: true,
+    originAgentCluster: true,
+    permittedCrossDomainPolicies: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    xssFilter: true,
+  }),
+);
+
+// Loopback addresses — never rate-limited (internal traffic, prerender, health checks)
+const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // Security: Rate limiting to prevent brute force attacks
 const limiter = rateLimit({
@@ -90,13 +111,16 @@ const limiter = rateLimit({
   skip: (req) => {
     // Don't count lightweight auth/status checks toward the limit
     const skipPaths = ['/api/auth/user', '/api/logo', '/health', '/api/health'];
-    return skipPaths.includes(req.path);
+    if (skipPaths.includes(req.path)) return true;
+    // Skip loopback traffic (prerender, internal probes)
+    if (req.ip && LOOPBACK_IPS.has(req.ip)) return true;
+    return false;
   },
   message: 'Too many requests from this IP, please try again later.',
   standardHeaders: true,
   legacyHeaders: false,
   // Validate that we're getting real IPs from the proxy
-  validate: { trustProxy: false }
+  validate: { trustProxy: false },
 });
 
 // Apply rate limiting to all requests
@@ -108,7 +132,7 @@ export const authLimiter = rateLimit({
   max: process.env.NODE_ENV === 'production' ? 20 : 50, // 20 auth attempts per 15 min (login/register only)
   message: 'Too many authentication attempts, please try again later.',
   skipSuccessfulRequests: true,
-  validate: { trustProxy: false }
+  validate: { trustProxy: false },
 });
 
 // Security: Sanitize user input to prevent NoSQL injection
@@ -118,14 +142,14 @@ app.use(mongoSanitize());
 const getAllowedOrigins = (): string[] => {
   // Environment variable takes precedence
   if (process.env.ALLOWED_ORIGINS) {
-    return process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim());
+    return process.env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim());
   }
-  
+
   // Development defaults
   if (process.env.NODE_ENV === 'development') {
     return ['http://localhost:5000', 'http://localhost:5173', 'http://localhost:3000'];
   }
-  
+
   // Empty array means same-origin only (no CORS)
   return [];
 };
@@ -134,38 +158,44 @@ const allowedOrigins = getAllowedOrigins();
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  
+
   // Handle CORS based on environment and configuration
   if (process.env.NODE_ENV === 'development') {
     // More permissive in development
     res.header('Access-Control-Allow-Origin', origin || '*');
   } else if (origin) {
     // Production mode
-    const isAllowed = allowedOrigins.length === 0 ? 
-      false : // No CORS if no origins configured
-      allowedOrigins.some(allowed => {
-        // Support wildcard subdomains (e.g., *.example.com)
-        if (allowed.includes('*')) {
-          const regex = new RegExp('^' + allowed.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
-          return regex.test(origin);
-        }
-        return allowed === origin;
-      });
-    
+    const isAllowed =
+      allowedOrigins.length === 0
+        ? false // No CORS if no origins configured
+        : allowedOrigins.some((allowed) => {
+            // Support wildcard subdomains (e.g., *.example.com)
+            if (allowed.includes('*')) {
+              const regex = new RegExp(
+                '^' + allowed.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$',
+              );
+              return regex.test(origin);
+            }
+            return allowed === origin;
+          });
+
     if (isAllowed) {
       res.header('Access-Control-Allow-Origin', origin);
     }
     // If not allowed, don't set CORS headers (blocks cross-origin requests)
   }
-  
+
   // Only set CORS headers if origin is allowed
   if (res.getHeader('Access-Control-Allow-Origin')) {
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-CSRF-Token');
+    res.header(
+      'Access-Control-Allow-Headers',
+      'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-CSRF-Token',
+    );
     res.header('Access-Control-Allow-Credentials', 'true');
     res.header('Access-Control-Max-Age', '86400'); // Cache preflight for 24 hours
   }
-  
+
   // Handle preflight requests
   if (req.method === 'OPTIONS') {
     res.sendStatus(204); // No Content for preflight
@@ -175,7 +205,7 @@ app.use((req, res, next) => {
 });
 
 // Gzip/deflate compression for all responses
-import compression from "compression";
+import compression from 'compression';
 app.use(compression());
 
 // Skip JSON parsing for Polar webhook endpoint (needs raw body for signature verification)
@@ -197,9 +227,9 @@ app.use((req: any, res: Response, next: NextFunction) => {
     res.cookie('sessionId', sessionId, {
       httpOnly: true,
       secure: isProduction,
-      sameSite: isProduction ? 'strict' as const : 'lax' as const,
+      sameSite: isProduction ? ('strict' as const) : ('lax' as const),
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      path: '/'
+      path: '/',
     });
     req.cookies.sessionId = sessionId; // Set it for immediate use
   }
@@ -223,21 +253,19 @@ const csrfProtection = doubleCsrf({
     }
     return req.cookies.sessionId;
   },
-  cookieName: "x-csrf-token",
+  cookieName: 'x-csrf-token',
   cookieOptions: {
-    sameSite: isProduction ? "strict" : "lax",
+    sameSite: isProduction ? 'strict' : 'lax',
     secure: isProduction,
     httpOnly: true,
     path: '/',
   },
   size: 32,
-  ignoredMethods: ["GET", "HEAD", "OPTIONS"],
+  ignoredMethods: ['GET', 'HEAD', 'OPTIONS'],
   getCsrfTokenFromRequest: (req: any) => {
     // Try to get token from multiple sources
-    return req.headers['x-csrf-token'] || 
-           req.body?._csrf || 
-           req.query?._csrf;
-  }
+    return req.headers['x-csrf-token'] || req.body?._csrf || req.query?._csrf;
+  },
 });
 
 // CSRF token generation endpoint
@@ -256,20 +284,20 @@ export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) 
   // Skip CSRF for certain paths
   const skipPaths = [
     '/auth/google/',
-    '/api/webhook/',  // Webhooks typically can't provide CSRF tokens
+    '/api/webhook/', // Webhooks typically can't provide CSRF tokens
     '/api/webhooks/', // Webhook management via API
     '/api/polar/webhooks', // Polar webhook (server-to-server, signature-verified)
-    '/api/v1/',       // External API uses API key auth, not CSRF
-    '/api/keys/',     // API key management
-    '/mcp/',          // MCP endpoints use their own auth
-    '/api/health',    // Health checks
-    '/api/status'     // Status checks
+    '/api/v1/', // External API uses API key auth, not CSRF
+    '/api/keys/', // API key management
+    '/mcp/', // MCP endpoints use their own auth
+    '/api/health', // Health checks
+    '/api/status', // Status checks
   ];
-  
-  if (skipPaths.some(path => req.path.startsWith(path))) {
+
+  if (skipPaths.some((path) => req.path.startsWith(path))) {
     return next();
   }
-  
+
   // Use the built-in protection
   csrfProtection.doubleCsrfProtection(req, res, next);
 };
@@ -285,9 +313,9 @@ app.use((req, res, next) => {
     return originalResJson.apply(res, [bodyJson, ...args]);
   };
 
-  res.on("finish", () => {
+  res.on('finish', () => {
     const duration = Date.now() - start;
-    if (path.startsWith("/api")) {
+    if (path.startsWith('/api')) {
       const isNoisyAuthUser401 =
         process.env.NODE_ENV === 'production' &&
         path === '/api/auth/user' &&
@@ -303,7 +331,7 @@ app.use((req, res, next) => {
       }
 
       if (logLine.length > 80) {
-        logLine = logLine.slice(0, 79) + "…";
+        logLine = logLine.slice(0, 79) + '…';
       }
 
       log(logLine);
@@ -316,45 +344,47 @@ app.use((req, res, next) => {
 async function initializeDatabase(): Promise<boolean> {
   try {
     // Test database connection first
-    const { testDatabaseConnection } = await import("./db");
+    const { testDatabaseConnection } = await import('./db');
     const isConnected = await testDatabaseConnection();
-    
+
     if (!isConnected) {
-      console.warn("Database connection test failed, skipping database initialization");
+      console.warn('Database connection test failed, skipping database initialization');
       return false;
     }
-    
+
     // Initialize default AI prompts
-    const { storage } = await import("./storage");
-    const semanticPrompt = await storage.getAIPrompt("semantic_summary");
+    const { storage } = await import('./storage');
+    const semanticPrompt = await storage.getAIPrompt('semantic_summary');
     if (!semanticPrompt) {
       await storage.createAIPrompt({
-        name: "semantic_summary",
-        description: "Summarizes webpage content in one short, simple sentence",
-        prompt: "Analyze the following webpage content and provide a single, short, simple sentence that summarizes what this content is about. Be concise and clear.\n\nContent:\n{{content}}\n\nSummary:",
-        isActive: true
+        name: 'semantic_summary',
+        description: 'Summarizes webpage content in one short, simple sentence',
+        prompt:
+          'Analyze the following webpage content and provide a single, short, simple sentence that summarizes what this content is about. Be concise and clear.\n\nContent:\n{{content}}\n\nSummary:',
+        isActive: true,
       });
-      console.log("Created default semantic_summary prompt");
+      console.log('Created default semantic_summary prompt');
     }
-    
+
     // Initialize page_description prompt for generating a 1-2 sentence page description
-    const pageDescPrompt = await storage.getAIPrompt("page_description");
+    const pageDescPrompt = await storage.getAIPrompt('page_description');
     if (!pageDescPrompt) {
       await storage.createAIPrompt({
-        name: "page_description",
-        description: "Generates a 1-2 sentence description of what the page is about",
-        prompt: "Read the following webpage content and generate a concise 1-2 sentence description of what this page is about. Focus on the main topic and purpose of the page. Be clear and informative.\n\nContent:\n{{content}}\n\nPage Description:",
-        isActive: true
+        name: 'page_description',
+        description: 'Generates a 1-2 sentence description of what the page is about',
+        prompt:
+          'Read the following webpage content and generate a concise 1-2 sentence description of what this page is about. Focus on the main topic and purpose of the page. Be clear and informative.\n\nContent:\n{{content}}\n\nPage Description:',
+        isActive: true,
       });
-      console.log("Created default page_description prompt");
+      console.log('Created default page_description prompt');
     }
 
     // Initialize tone_analysis prompt — drives the tone alignment multiplier in readability scoring
-    const tonePrompt = await storage.getAIPrompt("tone_analysis");
+    const tonePrompt = await storage.getAIPrompt('tone_analysis');
     if (!tonePrompt) {
       await storage.createAIPrompt({
-        name: "tone_analysis",
-        description: "Assesses whether the page tone and complexity matches its intended audience",
+        name: 'tone_analysis',
+        description: 'Assesses whether the page tone and complexity matches its intended audience',
         prompt: `Analyze the tone and audience alignment of the following webpage content. Return a JSON object with this exact structure:
 {
   "audience_tone_analysis": {
@@ -375,19 +405,19 @@ Rules:
 
 Content:
 {{content}}`,
-        isActive: true
+        isActive: true,
       });
-      console.log("Created tone_analysis prompt");
+      console.log('Created tone_analysis prompt');
     }
     return true;
   } catch (error) {
-    console.warn("Database initialization failed:", (error as Error).message);
+    console.warn('Database initialization failed:', (error as Error).message);
     return false;
   }
 }
 
-import { createServer } from "http";
-import type { Server } from "http";
+import { createServer } from 'http';
+import type { Server } from 'http';
 
 // Module-level server reference for graceful shutdown
 let httpServer: Server | null = null;
@@ -404,7 +434,7 @@ async function gracefulShutdown(signal: string): Promise<void> {
 
   try {
     // Wait for active analysis jobs to complete (up to 30 seconds)
-    const { hasActiveJobs, waitForJobCompletion } = await import("./workers/analysisWorker");
+    const { hasActiveJobs, waitForJobCompletion } = await import('./workers/analysisWorker');
     if (hasActiveJobs()) {
       console.log('[shutdown] Waiting for active analysis jobs to complete (max 30s)...');
       await waitForJobCompletion(30000);
@@ -416,14 +446,14 @@ async function gracefulShutdown(signal: string): Promise<void> {
   }
 
   try {
-    const { shutdownSecurity } = await import("./middleware/securityMiddleware");
+    const { shutdownSecurity } = await import('./middleware/securityMiddleware');
     await shutdownSecurity();
   } catch (err) {
     console.error('[shutdown] Error shutting down security services:', err);
   }
 
   try {
-    const { pool } = await import("./db");
+    const { pool } = await import('./db');
     await pool.end();
     console.log('[shutdown] Database pool closed');
   } catch (err) {
@@ -434,86 +464,98 @@ async function gracefulShutdown(signal: string): Promise<void> {
   process.exit(0);
 }
 
-process.on('SIGTERM', () => { gracefulShutdown('SIGTERM').catch(console.error); });
-process.on('SIGINT',  () => { gracefulShutdown('SIGINT').catch(console.error); });
+process.on('SIGTERM', () => {
+  gracefulShutdown('SIGTERM').catch(console.error);
+});
+process.on('SIGINT', () => {
+  gracefulShutdown('SIGINT').catch(console.error);
+});
 
 (async () => {
   const port = parseInt(process.env.PORT || '5000', 10);
   const server = createServer(app);
   httpServer = server;
 
-  server.listen({
-    port,
-    host: "0.0.0.0",
-  }, () => {
-    appLogger.info({ port }, `Server listening on port ${port}, initializing...`);
-    log(`Server listening on port ${port}, initializing...`);
-  }).on('error', (err: any) => {
-    appLogger.error({ err: err.message }, 'Server failed to start');
-    console.error("Server failed to start:", err);
-    process.exit(1);
-  });
+  server
+    .listen(
+      {
+        port,
+        host: '0.0.0.0',
+      },
+      () => {
+        appLogger.info({ port }, `Server listening on port ${port}, initializing...`);
+        log(`Server listening on port ${port}, initializing...`);
+      },
+    )
+    .on('error', (err: any) => {
+      appLogger.error({ err: err.message }, 'Server failed to start');
+      console.error('Server failed to start:', err);
+      process.exit(1);
+    });
 
   // Initialize database
   const dbInitialized = await initializeDatabase();
   if (!dbInitialized) {
-    console.warn("Database initialization incomplete, but continuing...");
+    console.warn('Database initialization incomplete, but continuing...');
   }
 
   // Clean up stale reports stuck in 'processing' from a previous crashed instance
   try {
-    const { cleanupStaleReports } = await import("./workers/analysisWorker");
+    const { cleanupStaleReports } = await import('./workers/analysisWorker');
     await cleanupStaleReports();
   } catch (err) {
-    console.warn("[startup] Stale report cleanup failed (non-fatal):", err);
+    console.warn('[startup] Stale report cleanup failed (non-fatal):', err);
   }
 
   // Start scheduled cleanup for expired sessions and tokens
-  const { startCleanupScheduler } = await import("./cleanup");
+  const { startCleanupScheduler } = await import('./cleanup');
   startCleanupScheduler();
 
   // Start verification recheck for registered domains
-  const { startVerificationRecheckSchedule } = await import("./jobs/verificationRecheck");
+  const { startVerificationRecheckSchedule } = await import('./jobs/verificationRecheck');
   startVerificationRecheckSchedule();
 
   // Serve uploaded files (screenshots, etc.) from /uploads/
-  const uploadsDir = path.join(process.cwd(), "uploads");
-  app.use("/uploads", express.static(uploadsDir, {
-    maxAge: "1m",
-    etag: true,
-  }));
+  const uploadsDir = path.join(process.cwd(), 'uploads');
+  app.use(
+    '/uploads',
+    express.static(uploadsDir, {
+      maxAge: '1m',
+      etag: true,
+    }),
+  );
 
   // Register routes (passes existing server)
   try {
     await registerRoutes(app, server);
-    console.log("Routes registered successfully");
+    console.log('Routes registered successfully');
   } catch (error) {
-    console.error("Error registering routes:", error);
+    console.error('Error registering routes:', error);
     process.exit(1);
   }
 
   // Error handling middleware
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+    const message = err.message || 'Internal Server Error';
 
-    console.error("Error:", err);
+    console.error('Error:', err);
     res.status(status).json({ message });
   });
 
   // Setup Vite or static serving
   try {
-    if (app.get("env") === "development") {
-      const { setupVite } = await import("./vite");
+    if (app.get('env') === 'development') {
+      const { setupVite } = await import('./vite');
       await setupVite(app, server);
-      console.log("Vite development server configured");
+      console.log('Vite development server configured');
     } else {
-      const { serveStatic } = await import("./static");
+      const { serveStatic } = await import('./static');
       serveStatic(app);
-      console.log("Static file serving configured");
+      console.log('Static file serving configured');
     }
   } catch (error) {
-    console.error("Error setting up frontend serving:", error);
+    console.error('Error setting up frontend serving:', error);
     process.exit(1);
   }
 
