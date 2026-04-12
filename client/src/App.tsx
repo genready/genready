@@ -36,13 +36,17 @@ function HomeOrDashboard() {
   const { isAuthenticated, isLoading } = useAuth();
   const [, navigate] = useLocation();
 
+  // Redirect authenticated users to the dashboard.
+  // We do this in an effect so the initial render always produces homepage
+  // content - this matters for prerendering (where the auth query never
+  // resolves and we still want the static HTML to contain the real homepage)
+  // and for the brief flash before the auth query settles.
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
       navigate('/dashboard', { replace: true });
     }
   }, [isAuthenticated, isLoading, navigate]);
 
-  if (isLoading || isAuthenticated) return null;
   return <Home />;
 }
 
