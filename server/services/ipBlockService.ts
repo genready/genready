@@ -23,6 +23,15 @@ interface BlockingConfig {
   autoBlockThreshold: number; // Total severity score to auto-block
 }
 
+// IPs that must never be auto-blocked: loopback and unresolvable.
+// Loopback = our own prerender/test/internal traffic.
+// 'unknown' = sentinel when the middleware cannot resolve a real client IP;
+//   blocking this class would match every internal request and create a self-DoS.
+const EXEMPT_IPS = new Set(['127.0.0.1', '::1', 'unknown', 'localhost']);
+function isExemptFromBlocking(ipAddress: string): boolean {
+  return EXEMPT_IPS.has(ipAddress);
+}
+
 // Load configuration from environment variables with defaults
 const DEFAULT_CONFIG: BlockingConfig = {
   maxViolations: {
@@ -51,6 +60,10 @@ export class IpBlockService {
     reason?: string;
     blockedUntil?: Date;
   }> {
+    // Never block loopback or unresolvable IPs — these are internal/prerender traffic
+    if (isExemptFromBlocking(ipAddress)) {
+      return { isBlocked: false };
+    }
     try {
       const [ipBlock] = await db
         .select()
@@ -91,6 +104,10 @@ export class IpBlockService {
     severity: 'low' | 'medium' | 'high' | 'critical',
     details?: any,
   ): Promise<{ blocked: boolean; ipBlock: IpBlock }> {
+    // Do not record violations for loopback or unresolvable IPs
+    if (isExemptFromBlocking(ipAddress)) {
+      return { blocked: false, ipBlock: {} as IpBlock };
+    }
     try {
       const violation: ViolationRecord = {
         timestamp: new Date(),
