@@ -88,22 +88,52 @@ async function waitForServer(url, timeoutMs = 30000) {
   throw new Error(`Server didn't start within ${timeoutMs}ms`);
 }
 
-/** Fetch article slugs from the API */
-async function fetchArticleSlugs(category) {
-  return new Promise((resolve, reject) => {
-    http.get(`${BASE_URL}/api/articles?category=${category}&limit=500`, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          const { articles } = JSON.parse(data);
-          resolve(articles.map(a => a.slug));
-        } catch (e) {
-          reject(e);
+/** Fetch article slugs from the API with status check and retry */
+async function fetchArticleSlugs(category, attempt = 1) {
+  const maxAttempts = 3;
+  try {
+    return await new Promise((resolve, reject) => {
+      const req = http.get(
+        `${BASE_URL}/api/articles?category=${category}&limit=500`,
+        (res) => {
+          let data = '';
+          res.on('data', (chunk) => (data += chunk));
+          res.on('end', () => {
+            if (res.statusCode !== 200) {
+              const preview = data.slice(0, 200);
+              return reject(
+                new Error(`HTTP ${res.statusCode} for /api/articles?category=${category}: ${preview}`)
+              );
+            }
+            try {
+              const parsed = JSON.parse(data);
+              if (!parsed || !Array.isArray(parsed.articles)) {
+                return reject(
+                  new Error(`unexpected response shape for /api/articles?category=${category}: ${JSON.stringify(parsed).slice(0, 200)}`)
+                );
+              }
+              resolve(parsed.articles.map((a) => a.slug));
+            } catch (e) {
+              reject(new Error(`JSON parse error: ${e.message}`));
+            }
+          });
         }
+      );
+      req.setTimeout(10000, () => {
+        req.destroy();
+        reject(new Error('request timeout after 10s'));
       });
-    }).on('error', reject);
-  });
+      req.on('error', reject);
+    });
+  } catch (err) {
+    if (attempt < maxAttempts) {
+      const backoffMs = attempt * 1000;
+      log(`fetchArticleSlugs(${category}) attempt ${attempt} failed: ${err.message} — retrying in ${backoffMs}ms`);
+      await new Promise((r) => setTimeout(r, backoffMs));
+      return fetchArticleSlugs(category, attempt + 1);
+    }
+    throw err;
+  }
 }
 
 /** Render a page and save it */
