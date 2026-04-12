@@ -18,6 +18,9 @@ import ArticlePage from "@/pages/article";
 import Support from "@/pages/support";
 import Privacy from "@/pages/privacy";
 import Terms from "@/pages/terms";
+import DomainsPage from "@/pages/domains";
+import DomainDashboardPage from "@/pages/domain-dashboard";
+import SiteAnalysisProgressPage from "@/pages/site-analysis-progress";
 import { lazy, Suspense } from "react";
 
 const Pricing = lazy(() => import("@/pages/pricing"));
@@ -52,6 +55,9 @@ function Router() {
       <Route path="/api-keys">{() => <Suspense fallback={<div />}><ApiKeys /></Suspense>}</Route>
       <Route path="/docs/mcp">{() => <Suspense fallback={<div />}><McpDocs /></Suspense>}</Route>
       <Route path="/refund">{() => <Suspense fallback={<div />}><Refund /></Suspense>}</Route>
+      <Route path="/domains" component={DomainsPage} />
+      <Route path="/domains/:id/analyze" component={SiteAnalysisProgressPage} />
+      <Route path="/domains/:id" component={DomainDashboardPage} />
       <Route component={NotFound} />
     </Switch>
   );
