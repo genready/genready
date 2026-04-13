@@ -83,10 +83,7 @@ interface StatusBadgeProps {
 }
 
 function ReportStatusBadge({ status, score, initial, isActive, size = 'md' }: StatusBadgeProps) {
-  const box =
-    size === 'sm'
-      ? 'w-7 h-7 rounded-md text-xs'
-      : 'w-8 h-8 rounded-lg text-sm';
+  const box = size === 'sm' ? 'w-7 h-7 rounded-md text-xs' : 'w-8 h-8 rounded-lg text-sm';
   const base = `${box} flex items-center justify-center font-bold shrink-0 transition-colors`;
 
   if (status === 'failed') {
@@ -102,10 +99,7 @@ function ReportStatusBadge({ status, score, initial, isActive, size = 'md' }: St
 
   if (status === 'processing' || status === 'analyzing_ai' || status === 'analyzing') {
     return (
-      <div
-        className={cn(base, 'bg-blue-50 text-blue-600')}
-        aria-label="Analyzing"
-      >
+      <div className={cn(base, 'bg-blue-50 text-blue-600')} aria-label="Analyzing">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
       </div>
     );
@@ -419,7 +413,7 @@ export function AnalysisSidebar({
             <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
             <Button
               variant="ghost"
-              className="w-full justify-start gap-2 hover:bg-slate-100"
+              className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
               data-testid="sidebar-new-analysis-mobile"
               asChild
             >
@@ -431,14 +425,14 @@ export function AnalysisSidebar({
             {isAuthenticated && (
               <Button
                 variant="ghost"
-                className="w-full justify-start gap-2 hover:bg-slate-100"
+                className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                 data-testid="sidebar-add-domain-mobile"
                 onClick={() => {
                   setAddDomainOpen(true);
                   if (onClose) onClose();
                 }}
               >
-                <Globe className="h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 Add domain
               </Button>
             )}
@@ -509,7 +503,9 @@ export function AnalysisSidebar({
                                   )}
                                   data-testid={`sidebar-report-mobile-${report.id}`}
                                   title={
-                                    report.status === 'failed' ? `${report.url} - Analysis failed` : report.url
+                                    report.status === 'failed'
+                                      ? `${report.url} - Analysis failed`
+                                      : report.url
                                   }
                                 >
                                   <div className="flex items-center gap-3">
@@ -664,7 +660,7 @@ export function AnalysisSidebar({
               <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
               <Button
                 variant="ghost"
-                className="w-full justify-start gap-2 hover:bg-slate-100"
+                className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                 data-testid="sidebar-new-analysis"
                 asChild
               >
@@ -676,11 +672,11 @@ export function AnalysisSidebar({
               {isAuthenticated && (
                 <Button
                   variant="ghost"
-                  className="w-full justify-start gap-2 hover:bg-slate-100"
+                  className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                   data-testid="sidebar-add-domain"
                   onClick={() => setAddDomainOpen(true)}
                 >
-                  <Globe className="h-4 w-4" />
+                  <Plus className="h-4 w-4" />
                   Add domain
                 </Button>
               )}
