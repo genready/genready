@@ -23,13 +23,14 @@ interface BlockingConfig {
   autoBlockThreshold: number; // Total severity score to auto-block
 }
 
-// IPs that must never be auto-blocked: loopback and unresolvable.
-// Loopback = our own prerender/test/internal traffic.
-// 'unknown' = sentinel when the middleware cannot resolve a real client IP;
-//   blocking this class would match every internal request and create a self-DoS.
-const EXEMPT_IPS = new Set(['127.0.0.1', '::1', 'unknown', 'localhost']);
+// Only the 'unknown' sentinel is exempt from auto-blocking. This is the value
+// that getClientIp() returns when it cannot resolve a real client IP — which
+// happens for loopback/internal traffic (prerender temp server, health checks)
+// but CANNOT be produced by any client-controlled header. Literal loopback IPs
+// like 127.0.0.1 are deliberately NOT exempt here because they can be spoofed
+// via request headers (cf-connecting-ip etc.) if a proxy doesn't strip them.
 function isExemptFromBlocking(ipAddress: string): boolean {
-  return EXEMPT_IPS.has(ipAddress);
+  return ipAddress === 'unknown';
 }
 
 // Load configuration from environment variables with defaults

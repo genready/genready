@@ -110,25 +110,41 @@ const isPrivateIp = (ip: string): boolean => {
 
 // Extract real IP address considering proxies and CDNs
 export const getClientIp = (req: Request): string => {
+  // All header-derived client IPs are spoofable unless the reverse proxy
+  // explicitly strips them. Caddy (our current proxy) passes client headers
+  // through unchanged, so an attacker can set e.g. `cf-connecting-ip: 127.0.0.1`
+  // and bypass any loopback-aware logic downstream.
+  //
+  // Defence: treat any private/loopback value in a spoofable header as invalid
+  // and fall through to the next resolution step. Legitimate CDNs (Cloudflare,
+  // Fastly) never populate these headers with private IPs.
+  const safeHeader = (value: unknown): string | null => {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (isPrivateIp(trimmed)) return null;
+    return trimmed;
+  };
+
   // Priority order for IP detection to handle various CDN/proxy setups
   // 1. Cloudflare (most specific)
-  const cfConnectingIp = req.headers['cf-connecting-ip'];
-  if (cfConnectingIp && typeof cfConnectingIp === 'string') {
+  const cfConnectingIp = safeHeader(req.headers['cf-connecting-ip']);
+  if (cfConnectingIp) {
     return cfConnectingIp;
   }
-  
+
   // 2. True-Client-IP (used by some CDNs like Cloudflare Enterprise)
-  const trueClientIp = req.headers['true-client-ip'];
-  if (trueClientIp && typeof trueClientIp === 'string') {
+  const trueClientIp = safeHeader(req.headers['true-client-ip']);
+  if (trueClientIp) {
     return trueClientIp;
   }
-  
+
   // 3. X-Real-IP (nginx and other proxies)
-  const realIp = req.headers['x-real-ip'];
-  if (realIp && typeof realIp === 'string') {
+  const realIp = safeHeader(req.headers['x-real-ip']);
+  if (realIp) {
     return realIp;
   }
-  
+
   // 4. X-Forwarded-For (standard proxy header)
   const forwardedFor = req.headers['x-forwarded-for'];
   if (forwardedFor && typeof forwardedFor === 'string') {
@@ -137,12 +153,14 @@ export const getClientIp = (req: Request): string => {
     const ips = forwardedFor.split(',').map(ip => ip.trim());
     // Filter out private/local IPs to get the real client IP
     const publicIp = ips.find(ip => !isPrivateIp(ip));
-    return publicIp || ips[0];
+    if (publicIp) return publicIp;
+    // Deliberately NO fallback to ips[0] — if the only entries are private,
+    // the header is untrusted (could be fully spoofed).
   }
-  
+
   // 5. Fastly CDN header
-  const fastlyClientIp = req.headers['fastly-client-ip'];
-  if (fastlyClientIp && typeof fastlyClientIp === 'string') {
+  const fastlyClientIp = safeHeader(req.headers['fastly-client-ip']);
+  if (fastlyClientIp) {
     return fastlyClientIp;
   }
   
