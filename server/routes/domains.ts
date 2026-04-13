@@ -23,6 +23,12 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { subscribe } from '../events/siteAnalysisEvents';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
 import { getCachedIssueCounts, setCachedIssueCounts } from '../services/issueCountsCache';
+import {
+  computeSiteAnalysisDelta,
+  type PageScore,
+  type IssueCounts,
+  type ScoreBundle,
+} from '../services/siteAnalysisDelta';
 
 const router = Router();
 
@@ -260,43 +266,7 @@ router.get(
     }> = [];
 
     for (const run of ordered) {
-      let counts = getCachedIssueCounts(run.id);
-      if (!counts) {
-        const pages = await db
-          .select()
-          .from(siteAnalysisPages)
-          .where(eq(siteAnalysisPages.siteAnalysisId, run.id));
-        const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
-        const reports =
-          reportIds.length > 0
-            ? await db
-                .select()
-                .from(analysisReports)
-                .where(inArray(analysisReports.id, reportIds))
-            : [];
-        const reportsById = new Map(reports.map((r) => [r.id, r]));
-        const enriched = pages.map((p) => ({
-          id: p.id,
-          url: p.url,
-          pageType: p.pageType,
-          status: p.status,
-          report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
-        }));
-
-        const issues = computeDomainIssues(enriched as any);
-        const byMetric: Record<string, number> = {};
-        let total = 0;
-        for (const issue of issues) {
-          byMetric[issue.metric] = issue.affectedPageCount;
-          total += issue.affectedPageCount;
-        }
-        counts = { totalIssues: total, byMetric };
-        // Only cache terminal results — in-progress runs would drift.
-        if (run.status === 'complete') {
-          setCachedIssueCounts(run.id, counts);
-        }
-      }
-
+      const counts = await issueCountsForRun(run.id, run.status);
       series.push({
         siteAnalysisId: run.id,
         completedAt: run.completedAt ? run.completedAt.toISOString() : null,
@@ -306,6 +276,123 @@ router.get(
     }
 
     return res.json({ series });
+  },
+);
+
+// Shared helper: resolve (and cache) per-run issue counts used by both the
+// trend and delta endpoints.
+async function issueCountsForRun(
+  runId: string,
+  runStatus: string,
+): Promise<{ totalIssues: number; byMetric: Record<string, number> }> {
+  const cached = getCachedIssueCounts(runId);
+  if (cached) return cached;
+
+  const pages = await db
+    .select()
+    .from(siteAnalysisPages)
+    .where(eq(siteAnalysisPages.siteAnalysisId, runId));
+  const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+  const reports =
+    reportIds.length > 0
+      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+      : [];
+  const reportsById = new Map(reports.map((r) => [r.id, r]));
+  const enriched = pages.map((p) => ({
+    id: p.id,
+    url: p.url,
+    pageType: p.pageType,
+    status: p.status,
+    report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
+  }));
+
+  const issues = computeDomainIssues(enriched as any);
+  const byMetric: Record<string, number> = {};
+  let total = 0;
+  for (const issue of issues) {
+    byMetric[issue.metric] = issue.affectedPageCount;
+    total += issue.affectedPageCount;
+  }
+  const counts = { totalIssues: total, byMetric };
+  if (runStatus === 'complete') setCachedIssueCounts(runId, counts);
+  return counts;
+}
+
+async function pageScoresForRun(runId: string): Promise<PageScore[]> {
+  const pages = await db
+    .select()
+    .from(siteAnalysisPages)
+    .where(eq(siteAnalysisPages.siteAnalysisId, runId));
+  const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+  const reports =
+    reportIds.length > 0
+      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+      : [];
+  const reportsById = new Map(reports.map((r) => [r.id, r]));
+  return pages.map((p) => {
+    const report = p.analysisReportId ? reportsById.get(p.analysisReportId) : null;
+    const scores = (report?.finalScores ?? null) as { overall?: number } | null;
+    return {
+      url: p.url,
+      reportId: p.analysisReportId ?? undefined,
+      overall: typeof scores?.overall === 'number' ? scores.overall : null,
+    };
+  });
+}
+
+router.get(
+  '/api/site-analyses/:id/delta',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    if (!sa || sa.userId !== req.user!.id) {
+      return res.status(404).json({ error: 'not found' });
+    }
+
+    const priorRuns = await db
+      .select()
+      .from(siteAnalyses)
+      .where(
+        and(
+          eq(siteAnalyses.domainId, sa.domainId),
+          eq(siteAnalyses.status, 'complete'),
+        ),
+      )
+      .orderBy(desc(siteAnalyses.completedAt))
+      .limit(5);
+    const previousRun = priorRuns.find((r) => r.id !== sa.id) ?? null;
+
+    if (!previousRun) {
+      return res.json({ delta: null, previousSiteAnalysisId: null });
+    }
+
+    const [currentPages, previousPages, currentIssues, previousIssues] = await Promise.all([
+      pageScoresForRun(sa.id),
+      pageScoresForRun(previousRun.id),
+      issueCountsForRun(sa.id, sa.status),
+      issueCountsForRun(previousRun.id, previousRun.status),
+    ]);
+
+    const currentScores = (sa.aggregateScores ?? {}) as ScoreBundle;
+    const previousScores = (previousRun.aggregateScores ?? {}) as ScoreBundle;
+
+    const delta = computeSiteAnalysisDelta(
+      previousScores,
+      currentScores,
+      previousPages,
+      currentPages,
+      previousIssues as IssueCounts,
+      currentIssues as IssueCounts,
+    );
+
+    return res.json({
+      delta,
+      previousSiteAnalysisId: previousRun.id,
+      previousCompletedAt: previousRun.completedAt
+        ? previousRun.completedAt.toISOString()
+        : null,
+      currentCompletedAt: sa.completedAt ? sa.completedAt.toISOString() : null,
+    });
   },
 );
 

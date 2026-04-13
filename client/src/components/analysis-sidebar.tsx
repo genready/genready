@@ -177,6 +177,7 @@ export function AnalysisSidebar({
   const { isAuthenticated, user } = useAuth();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [addDomainOpen, setAddDomainOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -273,6 +274,12 @@ export function AnalysisSidebar({
 
   const allReports = data?.pages.flatMap((page) => page.reports) ?? [];
 
+  const filteredReports = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allReports;
+    return allReports.filter((r) => r.url.toLowerCase().includes(q));
+  }, [allReports, searchQuery]);
+
   const groupedReports = useMemo(() => {
     const groups: Record<DateGroup, AnalysisReport[]> = {
       today: [],
@@ -282,7 +289,7 @@ export function AnalysisSidebar({
       older: [],
     };
 
-    allReports.forEach((report) => {
+    filteredReports.forEach((report) => {
       const group = getDateGroup(report.createdAt);
       groups[group].push(report);
     });
@@ -297,7 +304,7 @@ export function AnalysisSidebar({
     });
 
     return result;
-  }, [allReports]);
+  }, [filteredReports]);
 
   const handleLinkClick = () => {
     if (isMobile && onClose) {
@@ -371,7 +378,15 @@ export function AnalysisSidebar({
             )}
           </div>
           <div className="p-3">
-            <h3 className="font-semibold text-sm text-slate-700">Previous Reports</h3>
+            <h3 className="font-semibold text-sm text-slate-700 mb-2">Previous Reports</h3>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by URL…"
+              className="w-full text-sm border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-300"
+              data-testid="sidebar-search-mobile"
+            />
           </div>
 
           <ScrollArea className="flex-1 min-h-0">
@@ -389,6 +404,11 @@ export function AnalysisSidebar({
                   <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
                   <p className="text-sm font-medium text-slate-500">No reports yet</p>
                   <p className="text-xs text-slate-400 mt-1">Start by analyzing a website</p>
+                </div>
+              ) : filteredReports.length === 0 ? (
+                <div className="text-center py-8">
+                  <p className="text-sm font-medium text-slate-500">No matches</p>
+                  <p className="text-xs text-slate-400 mt-1">Try a different search term</p>
                 </div>
               ) : (
                 <>
@@ -626,7 +646,15 @@ export function AnalysisSidebar({
               )}
             </div>
             <div className="p-3">
-              <h3 className="font-semibold text-sm text-slate-700">Reports</h3>
+              <h3 className="font-semibold text-sm text-slate-700 mb-2">Reports</h3>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by URL…"
+                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                data-testid="sidebar-search"
+              />
             </div>
 
             <ScrollArea className="flex-1 min-h-0">
@@ -644,6 +672,11 @@ export function AnalysisSidebar({
                     <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
                     <p className="text-sm font-medium text-slate-500">No reports yet</p>
                     <p className="text-xs text-slate-400 mt-1">Start by analyzing a website</p>
+                  </div>
+                ) : filteredReports.length === 0 ? (
+                  <div className="text-center py-8">
+                    <p className="text-sm font-medium text-slate-500">No matches</p>
+                    <p className="text-xs text-slate-400 mt-1">Try a different search term</p>
                   </div>
                 ) : (
                   <>

@@ -4,6 +4,7 @@ import { DomainScoreCard } from '../components/domain-score-card';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
 import { DomainIssuesTrend } from '../components/domain-issues-trend';
+import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 
 export default function DomainDashboardPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +53,15 @@ export default function DomainDashboardPage() {
         content={latest?.aggregateScores?.content}
         crawlability={latest?.aggregateScores?.crawlability}
       />
+
+      {latest?.id && latest.status === 'complete' && (
+        <div className="mt-8">
+          <SiteAnalysisDeltaCard
+            siteAnalysisId={latest.id}
+            watermark={latest.completedAt ?? latest.id}
+          />
+        </div>
+      )}
 
       {latest?.id && latest.status === 'complete' && id && (
         <div className="mt-8">

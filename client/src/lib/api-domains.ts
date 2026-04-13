@@ -47,6 +47,48 @@ export interface IssueTrendPoint {
   byMetric: Record<string, number>;
 }
 
+export interface ScoreDelta {
+  previous: number | null;
+  current: number | null;
+  delta: number | null;
+}
+
+export interface PageDeltaEntry {
+  url: string;
+  reportId?: string;
+  previous: number | null;
+  current: number | null;
+  delta: number;
+}
+
+export interface SiteAnalysisDelta {
+  aggregate: {
+    overall: ScoreDelta;
+    content: ScoreDelta;
+    crawlability: ScoreDelta;
+  };
+  pages: {
+    improved: PageDeltaEntry[];
+    regressed: PageDeltaEntry[];
+    unchanged: number;
+    added: string[];
+    removed: string[];
+  };
+  issues: {
+    resolved: Array<{ metric: string; delta: number }>;
+    newlyRaised: Array<{ metric: string; delta: number }>;
+    worsened: Array<{ metric: string; delta: number }>;
+    improved: Array<{ metric: string; delta: number }>;
+  };
+}
+
+export interface SiteAnalysisDeltaResponse {
+  delta: SiteAnalysisDelta | null;
+  previousSiteAnalysisId: string | null;
+  previousCompletedAt?: string | null;
+  currentCompletedAt?: string | null;
+}
+
 export interface SiteAnalysisPageRow {
   id: string;
   url: string;
@@ -135,5 +177,9 @@ export const siteAnalysesApi = {
   getIssues: async (id: string) => {
     const res = await apiRequest(`/api/site-analyses/${id}/issues`, 'GET');
     return (await res.json()) as { issues: AggregatedIssue[] };
+  },
+  getDelta: async (id: string) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/delta`, 'GET');
+    return (await res.json()) as SiteAnalysisDeltaResponse;
   },
 };

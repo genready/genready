@@ -7,6 +7,8 @@ import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeD
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { runSpiderCrawl } from './spiderCrawler';
 import { isUnchangedSince } from './siteAnalysisUnchanged';
+import { detectSpaShell } from './spaDetection';
+import { renderWithBrowser } from './browserRenderer';
 
 export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
   homepage: 3.0,
@@ -197,7 +199,6 @@ async function fetchPreviousUrlTimestamps(
   };
 }
 
-
 async function runDiscovery(
   siteAnalysisId: string,
   hostname: string,
@@ -280,12 +281,24 @@ async function runDiscovery(
 
   const sampleIndices = pickSampleIndices(sameDomainEntries.length, MAX_SAMPLE_FETCHES);
   const htmlCache = new Map<string, string>();
+  let sampleBrowserBudget = 5;
   await Promise.all(
     sampleIndices.map(async (i) => {
       const u = sameDomainEntries[i].url;
       try {
         const resp = await fetchWithTimeout(u, {}, 6000);
-        if (resp.ok) htmlCache.set(u, await resp.text());
+        if (!resp.ok) return;
+        let html = await resp.text();
+        if (sampleBrowserBudget > 0 && detectSpaShell(html).likelySpa) {
+          sampleBrowserBudget--;
+          try {
+            const rendered = await renderWithBrowser(u);
+            if (rendered.html) html = rendered.html;
+          } catch {
+            /* fall through */
+          }
+        }
+        htmlCache.set(u, html);
       } catch {
         /* ignore */
       }

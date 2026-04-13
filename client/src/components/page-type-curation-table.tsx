@@ -17,11 +17,32 @@ export function PageTypeCurationTable({
   const hasUnchanged = useMemo(() => discovered.some((d) => d.unchangedSinceLastRun), [discovered]);
   const [skipUnchanged, setSkipUnchanged] = useState<boolean>(hasUnchanged);
   const [extraUrlsText, setExtraUrlsText] = useState('');
+  const [excludeRegex, setExcludeRegex] = useState('');
 
-  const effective = useMemo(
-    () => (skipUnchanged ? discovered.filter((d) => !d.unchangedSinceLastRun) : discovered),
-    [discovered, skipUnchanged],
-  );
+  const compiledRegex = useMemo(() => {
+    if (!excludeRegex.trim()) return { regex: null as RegExp | null, error: null as string | null };
+    try {
+      return { regex: new RegExp(excludeRegex, 'i'), error: null };
+    } catch (err) {
+      return { regex: null, error: (err as Error).message };
+    }
+  }, [excludeRegex]);
+
+  const effective = useMemo(() => {
+    let out = skipUnchanged ? discovered.filter((d) => !d.unchangedSinceLastRun) : discovered;
+    if (compiledRegex.regex) {
+      const re = compiledRegex.regex;
+      out = out.filter((d) => !re.test(d.url));
+    }
+    return out;
+  }, [discovered, skipUnchanged, compiledRegex.regex]);
+
+  const excludedByRegex = useMemo(() => {
+    if (!compiledRegex.regex) return 0;
+    const re = compiledRegex.regex;
+    const pool = skipUnchanged ? discovered.filter((d) => !d.unchangedSinceLastRun) : discovered;
+    return pool.filter((d) => re.test(d.url)).length;
+  }, [discovered, skipUnchanged, compiledRegex.regex]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, ClassifiedUrl[]>();
@@ -67,6 +88,34 @@ export function PageTypeCurationTable({
           Skip {skippedCount} page{skippedCount === 1 ? '' : 's'} unchanged since last scan
         </label>
       )}
+
+      <div className="mb-4">
+        <label className="block text-sm text-gray-700 mb-1">
+          Exclude URLs matching regex
+        </label>
+        <input
+          type="text"
+          value={excludeRegex}
+          onChange={(e) => setExcludeRegex(e.target.value)}
+          placeholder="/tag/|/author/|\\.pdf$"
+          className={`w-full text-sm font-mono border rounded px-3 py-2 focus:outline-none focus:ring-2 ${
+            compiledRegex.error
+              ? 'border-red-300 focus:ring-red-300'
+              : 'border-gray-300 focus:ring-blue-300'
+          }`}
+        />
+        {compiledRegex.error ? (
+          <div className="mt-1 text-xs text-red-600">Invalid regex: {compiledRegex.error}</div>
+        ) : excludedByRegex > 0 ? (
+          <div className="mt-1 text-xs text-gray-500">
+            Excluding {excludedByRegex} URL{excludedByRegex === 1 ? '' : 's'}
+          </div>
+        ) : (
+          <div className="mt-1 text-xs text-gray-400">
+            Case-insensitive. Matches any part of the URL.
+          </div>
+        )}
+      </div>
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm mb-4">

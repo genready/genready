@@ -7,9 +7,9 @@ const FORTY_DAYS_AGO = new Date('2026-03-04T12:00:00Z');
 
 describe('isUnchangedSince', () => {
   it('returns false when there is no previous entry', () => {
-    expect(
-      isUnchangedSince({ lastmod: '2026-01-01' }, undefined, FIVE_DAYS_AGO, FIXED_NOW),
-    ).toBe(false);
+    expect(isUnchangedSince({ lastmod: '2026-01-01' }, undefined, FIVE_DAYS_AGO, FIXED_NOW)).toBe(
+      false,
+    );
   });
 
   it('returns true when lastmod matches the previous run', () => {

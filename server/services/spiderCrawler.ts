@@ -4,6 +4,8 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
 import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
+import { detectSpaShell } from './spaDetection';
+import { renderWithBrowser } from './browserRenderer';
 
 const USER_AGENT = 'GenerativeReadiness/1.0';
 const DEFAULT_MAX_DEPTH = 3;
@@ -12,6 +14,7 @@ const DEFAULT_WALL_CLOCK_MS = 90_000;
 const DEFAULT_FETCH_TIMEOUT_MS = 4_000;
 const DEFAULT_CONCURRENCY = 8;
 const MAX_CRAWL_DELAY_SECONDS = 10;
+const DEFAULT_BROWSER_RENDER_BUDGET = 10;
 
 export interface SpiderResult {
   url: string;
@@ -26,6 +29,7 @@ export interface SpiderOptions {
   wallClockMs?: number;
   fetchTimeoutMs?: number;
   concurrency?: number;
+  browserRenderBudget?: number;
 }
 
 export function hasNofollowMetaRobots(html: string): boolean {
@@ -62,6 +66,7 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
 
   const deadline = Date.now() + wallClockMs;
   const base = `https://${hostname}`;
+  let browserBudget = options.browserRenderBudget ?? DEFAULT_BROWSER_RENDER_BUDGET;
 
   const robotsRes = await fetchRobotsTxt(hostname, base);
   const robots = robotsParser(`${base}/robots.txt`, robotsRes.content ?? '');
@@ -113,6 +118,23 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
       html = await resp.text();
     } catch {
       return [];
+    }
+
+    // If the static response looks like an empty SPA shell and we still have
+    // browser budget, re-fetch via headless Chromium to recover crawlable HTML.
+    if (browserBudget > 0) {
+      const detection = detectSpaShell(html);
+      if (detection.likelySpa) {
+        browserBudget--;
+        try {
+          const rendered = await renderWithBrowser(url);
+          if (rendered.html && rendered.html.length > 0) {
+            html = rendered.html;
+          }
+        } catch {
+          /* fall through with the original html */
+        }
+      }
     }
 
     if (results.length >= maxPages) return [];
