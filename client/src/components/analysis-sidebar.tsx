@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { useCallback, useRef, useEffect, useState, useMemo } from 'react';
-import { Link, useParams } from 'wouter';
+import { Link, useRoute } from 'wouter';
+import { AddDomainModal } from './add-domain-modal';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import {
@@ -170,10 +171,12 @@ export function AnalysisSidebar({
   isOpen = false,
   onClose,
 }: AnalysisSidebarProps) {
-  const { jobId } = useParams();
+  const [, routeParams] = useRoute('/report/:jobId');
+  const jobId = routeParams?.jobId;
   const { toast } = useToast();
   const { isAuthenticated, user } = useAuth();
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [addDomainOpen, setAddDomainOpen] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -352,6 +355,20 @@ export function AnalysisSidebar({
                 New analysis
               </Link>
             </Button>
+            {isAuthenticated && (
+              <Button
+                variant="ghost"
+                className="w-full justify-start gap-2 hover:bg-slate-100"
+                data-testid="sidebar-add-domain-mobile"
+                onClick={() => {
+                  setAddDomainOpen(true);
+                  if (onClose) onClose();
+                }}
+              >
+                <Globe className="h-4 w-4" />
+                Add domain
+              </Button>
+            )}
           </div>
           <div className="p-3">
             <h3 className="font-semibold text-sm text-slate-700">Previous Reports</h3>
@@ -499,6 +516,11 @@ export function AnalysisSidebar({
             </div>
           )}
         </div>
+        <AddDomainModal
+          open={addDomainOpen}
+          onClose={() => setAddDomainOpen(false)}
+          onAdded={() => setAddDomainOpen(false)}
+        />
       </>
     );
   }
@@ -591,6 +613,17 @@ export function AnalysisSidebar({
                   New analysis
                 </Link>
               </Button>
+              {isAuthenticated && (
+                <Button
+                  variant="ghost"
+                  className="w-full justify-start gap-2 hover:bg-slate-100"
+                  data-testid="sidebar-add-domain"
+                  onClick={() => setAddDomainOpen(true)}
+                >
+                  <Globe className="h-4 w-4" />
+                  Add domain
+                </Button>
+              )}
             </div>
             <div className="p-3">
               <h3 className="font-semibold text-sm text-slate-700">Reports</h3>
@@ -830,6 +863,11 @@ export function AnalysisSidebar({
           </>
         )}
       </div>
+      <AddDomainModal
+        open={addDomainOpen}
+        onClose={() => setAddDomainOpen(false)}
+        onAdded={() => setAddDomainOpen(false)}
+      />
     </TooltipProvider>
   );
 }

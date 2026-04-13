@@ -40,7 +40,7 @@ export function DashboardOverview() {
       let fullUrl = url.trim();
       if (!/^https?:\/\//i.test(fullUrl)) fullUrl = `https://${fullUrl}`;
       const { jobId } = await analyzeUrl(fullUrl);
-      navigate(`/dashboard/report/${jobId}`);
+      navigate(`/report/${jobId}`);
     } catch {
       // error handled by the form
     } finally {
@@ -81,7 +81,7 @@ export function DashboardOverview() {
             {domains.map((d) => (
               <Link
                 key={d.id}
-                href={`/dashboard/domains/${d.id}`}
+                href={`/domains/${d.id}`}
                 className="border border-gray-200 rounded-xl p-4 hover:border-gray-300 transition-colors block"
               >
                 <div className="text-sm font-medium text-gray-800">{d.hostname}</div>
@@ -96,7 +96,8 @@ export function DashboardOverview() {
         <div className="border border-dashed border-gray-300 rounded-xl p-6 text-center">
           <div className="text-gray-600 mb-2">No domains registered</div>
           <div className="text-sm text-gray-500">
-            Add a domain to run full site analysis and get an AI readiness score for your entire site.
+            Add a domain to run full site analysis and get an AI readiness score for your entire
+            site.
           </div>
         </div>
       )}
@@ -109,14 +110,22 @@ export function DashboardOverview() {
             {recent.map((r) => {
               const score = r.finalScores?.overall;
               let pathname: string;
-              try { pathname = new URL(r.url).pathname; } catch { pathname = r.url; }
+              try {
+                pathname = new URL(r.url).pathname;
+              } catch {
+                pathname = r.url;
+              }
               let domain: string;
-              try { domain = new URL(r.url).hostname; } catch { domain = r.url; }
+              try {
+                domain = new URL(r.url).hostname;
+              } catch {
+                domain = r.url;
+              }
 
               return (
                 <Link
                   key={r.id}
-                  href={`/dashboard/report/${r.id}`}
+                  href={`/report/${r.id}`}
                   className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors block"
                 >
                   <div className="min-w-0 flex-1">
@@ -125,9 +134,15 @@ export function DashboardOverview() {
                   </div>
                   <div className="flex items-center gap-3 ml-3">
                     {r.status === 'complete' && score != null ? (
-                      <span className={`text-sm font-semibold ${
-                        score >= 70 ? 'text-green-600' : score >= 40 ? 'text-amber-600' : 'text-red-600'
-                      }`}>
+                      <span
+                        className={`text-sm font-semibold ${
+                          score >= 70
+                            ? 'text-green-600'
+                            : score >= 40
+                              ? 'text-amber-600'
+                              : 'text-red-600'
+                        }`}
+                      >
                         {Math.round(score)}
                       </span>
                     ) : (
