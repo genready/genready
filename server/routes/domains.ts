@@ -22,6 +22,7 @@ import { analysisReports } from '@shared/schemas/reports';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { subscribe } from '../events/siteAnalysisEvents';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
+import { getCachedIssueCounts, setCachedIssueCounts } from '../services/issueCountsCache';
 
 const router = Router();
 
@@ -259,36 +260,48 @@ router.get(
     }> = [];
 
     for (const run of ordered) {
-      const pages = await db
-        .select()
-        .from(siteAnalysisPages)
-        .where(eq(siteAnalysisPages.siteAnalysisId, run.id));
-      const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
-      const reports =
-        reportIds.length > 0
-          ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
-          : [];
-      const reportsById = new Map(reports.map((r) => [r.id, r]));
-      const enriched = pages.map((p) => ({
-        id: p.id,
-        url: p.url,
-        pageType: p.pageType,
-        status: p.status,
-        report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
-      }));
+      let counts = getCachedIssueCounts(run.id);
+      if (!counts) {
+        const pages = await db
+          .select()
+          .from(siteAnalysisPages)
+          .where(eq(siteAnalysisPages.siteAnalysisId, run.id));
+        const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+        const reports =
+          reportIds.length > 0
+            ? await db
+                .select()
+                .from(analysisReports)
+                .where(inArray(analysisReports.id, reportIds))
+            : [];
+        const reportsById = new Map(reports.map((r) => [r.id, r]));
+        const enriched = pages.map((p) => ({
+          id: p.id,
+          url: p.url,
+          pageType: p.pageType,
+          status: p.status,
+          report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
+        }));
 
-      const issues = computeDomainIssues(enriched as any);
-      const byMetric: Record<string, number> = {};
-      let total = 0;
-      for (const issue of issues) {
-        byMetric[issue.metric] = issue.affectedPageCount;
-        total += issue.affectedPageCount;
+        const issues = computeDomainIssues(enriched as any);
+        const byMetric: Record<string, number> = {};
+        let total = 0;
+        for (const issue of issues) {
+          byMetric[issue.metric] = issue.affectedPageCount;
+          total += issue.affectedPageCount;
+        }
+        counts = { totalIssues: total, byMetric };
+        // Only cache terminal results — in-progress runs would drift.
+        if (run.status === 'complete') {
+          setCachedIssueCounts(run.id, counts);
+        }
       }
+
       series.push({
         siteAnalysisId: run.id,
         completedAt: run.completedAt ? run.completedAt.toISOString() : null,
-        totalIssues: total,
-        byMetric,
+        totalIssues: counts.totalIssues,
+        byMetric: counts.byMetric,
       });
     }
 
@@ -296,35 +309,39 @@ router.get(
   },
 );
 
-router.get('/api/site-analyses/:id/issues', authenticateToken as any, async (req: AuthenticatedRequest, res: Response) => {
-  const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
-  if (!sa || sa.userId !== req.user!.id) {
-    return res.status(404).json({ error: 'not found' });
-  }
+router.get(
+  '/api/site-analyses/:id/issues',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    if (!sa || sa.userId !== req.user!.id) {
+      return res.status(404).json({ error: 'not found' });
+    }
 
-  const pages = await db
-    .select()
-    .from(siteAnalysisPages)
-    .where(eq(siteAnalysisPages.siteAnalysisId, sa.id));
+    const pages = await db
+      .select()
+      .from(siteAnalysisPages)
+      .where(eq(siteAnalysisPages.siteAnalysisId, sa.id));
 
-  const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
-  const reports =
-    reportIds.length > 0
-      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
-      : [];
-  const reportsById = new Map(reports.map((r) => [r.id, r]));
+    const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+    const reports =
+      reportIds.length > 0
+        ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+        : [];
+    const reportsById = new Map(reports.map((r) => [r.id, r]));
 
-  const enriched = pages.map((p) => ({
-    id: p.id,
-    url: p.url,
-    pageType: p.pageType,
-    status: p.status,
-    report: p.analysisReportId ? reportsById.get(p.analysisReportId) ?? null : null,
-  }));
+    const enriched = pages.map((p) => ({
+      id: p.id,
+      url: p.url,
+      pageType: p.pageType,
+      status: p.status,
+      report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
+    }));
 
-  const issues = computeDomainIssues(enriched as any);
-  return res.json({ issues });
-});
+    const issues = computeDomainIssues(enriched as any);
+    return res.json({ issues });
+  },
+);
 
 const curateSchema = z.object({
   selectedUrls: z.array(z.string().url()).min(1),

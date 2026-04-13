@@ -32,10 +32,14 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
             <span className="font-semibold text-gray-800">{issue.metric}</span>
-            <span className={`text-xs px-2 py-0.5 rounded border ${CATEGORY_STYLES[issue.category]}`}>
+            <span
+              className={`text-xs px-2 py-0.5 rounded border ${CATEGORY_STYLES[issue.category]}`}
+            >
               {issue.category}
             </span>
-            <span className={`text-xs px-2 py-0.5 rounded border ${SEVERITY_STYLES[issue.maxSeverity]}`}>
+            <span
+              className={`text-xs px-2 py-0.5 rounded border ${SEVERITY_STYLES[issue.maxSeverity]}`}
+            >
               {issue.maxSeverity}
             </span>
           </div>
@@ -70,7 +74,9 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
                   onRescan(issue.affectedPages.map((p) => p.url));
                 }}
               >
-                {rescanPending ? 'Starting…' : `Re-scan ${issue.affectedPageCount} page${issue.affectedPageCount === 1 ? '' : 's'}`}
+                {rescanPending
+                  ? 'Starting…'
+                  : `Re-scan ${issue.affectedPageCount} page${issue.affectedPageCount === 1 ? '' : 's'}`}
               </button>
             )}
           </div>

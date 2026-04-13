@@ -3,6 +3,7 @@ import { useIssuesTrend } from '../hooks/use-domains';
 
 interface Props {
   domainId: string;
+  watermark?: string | null;
 }
 
 function formatDate(iso: string | null): string {
@@ -23,8 +24,8 @@ function deltaColor(prev: number | undefined, current: number): string {
   return current < prev ? 'text-emerald-600' : 'text-red-600';
 }
 
-export function DomainIssuesTrend({ domainId }: Props) {
-  const { data, isLoading } = useIssuesTrend(domainId);
+export function DomainIssuesTrend({ domainId, watermark }: Props) {
+  const { data, isLoading } = useIssuesTrend(domainId, watermark);
   const series = data?.series ?? [];
 
   const allMetrics = useMemo(() => {

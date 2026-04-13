@@ -14,16 +14,12 @@ export function PageTypeCurationTable({
   onSubmit,
   submitting,
 }: Props) {
-  const hasUnchanged = useMemo(
-    () => discovered.some((d) => d.unchangedSinceLastRun),
-    [discovered],
-  );
+  const hasUnchanged = useMemo(() => discovered.some((d) => d.unchangedSinceLastRun), [discovered]);
   const [skipUnchanged, setSkipUnchanged] = useState<boolean>(hasUnchanged);
   const [extraUrlsText, setExtraUrlsText] = useState('');
 
   const effective = useMemo(
-    () =>
-      skipUnchanged ? discovered.filter((d) => !d.unchangedSinceLastRun) : discovered,
+    () => (skipUnchanged ? discovered.filter((d) => !d.unchangedSinceLastRun) : discovered),
     [discovered, skipUnchanged],
   );
 

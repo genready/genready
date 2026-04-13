@@ -39,8 +39,7 @@ export default function DomainDashboardPage() {
           disabled={starting}
           onClick={() =>
             startAnalysis(undefined, {
-              onSuccess: (res) =>
-                navigate(`/domains/${id}/analyze?sa=${res.siteAnalysisId}`),
+              onSuccess: (res) => navigate(`/domains/${id}/analyze?sa=${res.siteAnalysisId}`),
             })
           }
         >
@@ -56,13 +55,17 @@ export default function DomainDashboardPage() {
 
       {latest?.id && latest.status === 'complete' && id && (
         <div className="mt-8">
-          <DomainIssuesSection siteAnalysisId={latest.id} domainId={id} />
+          <DomainIssuesSection
+            siteAnalysisId={latest.id}
+            domainId={id}
+            watermark={latest.completedAt ?? latest.id}
+          />
         </div>
       )}
 
       {id && (
         <div className="mt-8">
-          <DomainIssuesTrend domainId={id} />
+          <DomainIssuesTrend domainId={id} watermark={latest?.completedAt ?? latest?.id ?? null} />
         </div>
       )}
 

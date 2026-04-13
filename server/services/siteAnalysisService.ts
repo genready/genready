@@ -6,6 +6,7 @@ import { extractSitemapUrls, isSitemapIndex, type SitemapEntry } from './sitemap
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { runSpiderCrawl } from './spiderCrawler';
+import { isUnchangedSince } from './siteAnalysisUnchanged';
 
 export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
   homepage: 3.0,
@@ -196,22 +197,6 @@ async function fetchPreviousUrlTimestamps(
   };
 }
 
-function isUnchangedSince(
-  currentLastmod: string | undefined,
-  previous: ClassifiedUrl | undefined,
-  previousRunCompletedAt: Date | null,
-): boolean {
-  if (!previous) return false;
-  if (currentLastmod && previous.lastmod) {
-    return currentLastmod === previous.lastmod;
-  }
-  if (!currentLastmod && previousRunCompletedAt) {
-    // No lastmod in sitemap — fall back to assuming unchanged if URL was scanned
-    // within the last 24h of the previous completed run. Conservative.
-    return false;
-  }
-  return false;
-}
 
 async function runDiscovery(
   siteAnalysisId: string,
@@ -317,7 +302,11 @@ async function runDiscovery(
     const pageType = html
       ? classifyByHtml(html, entry.url, hostname)
       : classifyByUrlPattern(entry.url, hostname);
-    const unchanged = isUnchangedSince(entry.lastmod, prevByUrl.get(entry.url), prevCompletedAt);
+    const unchanged = isUnchangedSince(
+      { lastmod: entry.lastmod, changefreq: entry.changefreq },
+      prevByUrl.get(entry.url),
+      prevCompletedAt,
+    );
     return {
       url: entry.url,
       pageType,

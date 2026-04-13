@@ -54,4 +54,60 @@ describe('extractSitemapUrls', () => {
     const result = extractSitemapUrls(xml);
     expect(result.urls).toEqual(['https://example.com/only']);
   });
+
+  it('extracts lastmod and changefreq into entries', () => {
+    const xml = `<?xml version="1.0"?><urlset>
+      <url>
+        <loc>https://example.com/a</loc>
+        <lastmod>2026-03-01</lastmod>
+        <changefreq>weekly</changefreq>
+      </url>
+      <url>
+        <loc>https://example.com/b</loc>
+        <lastmod>2026-04-02</lastmod>
+      </url>
+      <url>
+        <loc>https://example.com/c</loc>
+      </url>
+    </urlset>`;
+    const result = extractSitemapUrls(xml);
+    expect(result.entries).toHaveLength(3);
+    expect(result.entries[0]).toEqual({
+      url: 'https://example.com/a',
+      lastmod: '2026-03-01',
+      changefreq: 'weekly',
+    });
+    expect(result.entries[1]).toEqual({
+      url: 'https://example.com/b',
+      lastmod: '2026-04-02',
+      changefreq: undefined,
+    });
+    expect(result.entries[2]).toEqual({
+      url: 'https://example.com/c',
+      lastmod: undefined,
+      changefreq: undefined,
+    });
+  });
+
+  it('ignores invalid changefreq values', () => {
+    const xml = `<?xml version="1.0"?><urlset>
+      <url>
+        <loc>https://example.com/x</loc>
+        <changefreq>sometimes</changefreq>
+      </url>
+    </urlset>`;
+    const result = extractSitemapUrls(xml);
+    expect(result.entries[0].changefreq).toBeUndefined();
+  });
+
+  it('normalizes uppercase changefreq', () => {
+    const xml = `<?xml version="1.0"?><urlset>
+      <url>
+        <loc>https://example.com/y</loc>
+        <changefreq>Daily</changefreq>
+      </url>
+    </urlset>`;
+    const result = extractSitemapUrls(xml);
+    expect(result.entries[0].changefreq).toBe('daily');
+  });
 });

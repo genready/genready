@@ -5,10 +5,11 @@ import { IssueCard } from './issue-card';
 interface Props {
   siteAnalysisId: string | undefined;
   domainId: string;
+  watermark?: string | null;
 }
 
-export function DomainIssuesSection({ siteAnalysisId, domainId }: Props) {
-  const { data, isLoading } = useSiteAnalysisIssues(siteAnalysisId);
+export function DomainIssuesSection({ siteAnalysisId, domainId, watermark }: Props) {
+  const { data, isLoading } = useSiteAnalysisIssues(siteAnalysisId, watermark);
   const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
   const [, navigate] = useLocation();
 

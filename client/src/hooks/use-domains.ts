@@ -47,9 +47,9 @@ export function useStartTargetedAnalysis(domainId: string) {
   });
 }
 
-export function useIssuesTrend(domainId: string | undefined) {
+export function useIssuesTrend(domainId: string | undefined, watermark?: string | null) {
   return useQuery({
-    queryKey: ['issues-trend', domainId],
+    queryKey: ['issues-trend', domainId, watermark ?? ''],
     queryFn: () => domainsApi.getIssuesTrend(domainId!),
     enabled: !!domainId,
   });
@@ -76,9 +76,9 @@ export function useCurateSiteAnalysis(id: string) {
   });
 }
 
-export function useSiteAnalysisIssues(id: string | undefined) {
+export function useSiteAnalysisIssues(id: string | undefined, watermark?: string | null) {
   return useQuery({
-    queryKey: ['site-analysis-issues', id],
+    queryKey: ['site-analysis-issues', id, watermark ?? ''],
     queryFn: () => siteAnalysesApi.getIssues(id!),
     enabled: !!id,
   });

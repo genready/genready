@@ -3,11 +3,7 @@ import robotsParser from 'robots-parser';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
-import {
-  normalizeUrl,
-  isBinaryAsset,
-  isSameDomain,
-} from './spiderUrlUtils';
+import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
 
 const USER_AGENT = 'GenerativeReadiness/1.0';
 const DEFAULT_MAX_DEPTH = 3;
@@ -32,7 +28,7 @@ export interface SpiderOptions {
   concurrency?: number;
 }
 
-function hasNofollowMetaRobots(html: string): boolean {
+export function hasNofollowMetaRobots(html: string): boolean {
   const match = html.match(
     /<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*\bcontent\s*=\s*["']([^"']+)["']/i,
   );
@@ -40,7 +36,7 @@ function hasNofollowMetaRobots(html: string): boolean {
   return /\b(nofollow|none)\b/i.test(match[1]);
 }
 
-function hasNofollowRel(rel: string | undefined): boolean {
+export function hasNofollowRel(rel: string | undefined): boolean {
   if (!rel) return false;
   return rel
     .toLowerCase()
@@ -162,9 +158,7 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     if (batch.length === 0) continue;
 
     const settled =
-      crawlDelayMs > 0
-        ? await runSerialWithDelay(batch)
-        : await Promise.all(batch.map(processOne));
+      crawlDelayMs > 0 ? await runSerialWithDelay(batch) : await Promise.all(batch.map(processOne));
     for (const children of settled) {
       for (const child of children) {
         if (!visited.has(child.url) && queue.length + results.length < maxPages * 2) {
