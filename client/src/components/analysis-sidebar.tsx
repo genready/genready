@@ -74,6 +74,17 @@ function formatUrl(url: string): string {
   }
 }
 
+function subpathOrEmpty(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname + parsed.search;
+    if (!path || path === '/') return '';
+    return path.length > 32 ? path.substring(0, 29) + '...' : path;
+  } catch {
+    return '';
+  }
+}
+
 function getOverallScore(report: AnalysisReport): number | null {
   if (report.status !== 'complete') return null;
   const scores = report.finalScores as any;
@@ -478,7 +489,7 @@ export function AnalysisSidebar({
                                           </span>
                                         )}
                                       </div>
-                                      <div className="flex items-center gap-1.5 mt-0.5">
+                                      <div className="flex items-center gap-1.5 mt-0.5 min-h-[1rem]">
                                         {report.status === 'processing' ||
                                         report.status === 'analyzing_ai' ? (
                                           <div className="flex items-center gap-1 text-xs text-blue-600">
@@ -489,11 +500,11 @@ export function AnalysisSidebar({
                                           <span className="text-xs text-red-500 font-medium">
                                             Analysis failed
                                           </span>
-                                        ) : (
+                                        ) : subpathOrEmpty(report.url) ? (
                                           <span className="text-xs text-slate-400 truncate">
-                                            {formatUrl(report.url)}
+                                            {subpathOrEmpty(report.url)}
                                           </span>
-                                        )}
+                                        ) : null}
                                       </div>
                                     </div>
                                   </div>
@@ -739,7 +750,7 @@ export function AnalysisSidebar({
                                             {domain}
                                           </span>
                                         </div>
-                                        <div className="flex items-center gap-1.5 mt-0.5">
+                                        <div className="flex items-center gap-1.5 mt-0.5 min-h-[1rem]">
                                           {report.status === 'processing' ||
                                           report.status === 'analyzing_ai' ? (
                                             <div className="flex items-center gap-1 text-xs text-blue-600">
@@ -750,11 +761,11 @@ export function AnalysisSidebar({
                                             <span className="text-xs text-red-500 font-medium">
                                               Analysis failed
                                             </span>
-                                          ) : (
+                                          ) : subpathOrEmpty(report.url) ? (
                                             <span className="text-xs text-slate-400 truncate">
-                                              {formatUrl(report.url)}
+                                              {subpathOrEmpty(report.url)}
                                             </span>
-                                          )}
+                                          ) : null}
                                         </div>
                                       </div>
                                     </Link>

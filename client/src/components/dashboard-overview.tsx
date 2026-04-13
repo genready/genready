@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import { useUsage } from '@/hooks/use-usage';
 import { useDomainsList } from '@/hooks/use-domains';
 import { analyzeUrl } from '@/lib/api';
+import { UrlInputForm } from '@/components/url-input-form';
 
 interface RecentReport {
   id: string;
@@ -12,6 +13,25 @@ interface RecentReport {
   status: string;
   finalScores: { overall?: number } | null;
   createdAt: string;
+}
+
+function displayPath(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    const path = u.pathname + u.search;
+    if (!path || path === '/') return null;
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+function displayDomain(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return rawUrl;
+  }
 }
 
 export function DashboardOverview() {
@@ -25,130 +45,160 @@ export function DashboardOverview() {
     },
   });
 
-  const [url, setUrl] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
   const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
 
   const domains = domainsData?.domains ?? [];
   const recent = recentData?.reports ?? [];
 
-  async function handleQuickScan(e: React.FormEvent) {
-    e.preventDefault();
-    if (!url.trim()) return;
+  async function handleQuickScan(url: string) {
     setScanning(true);
+    setScanError(null);
     try {
-      let fullUrl = url.trim();
-      if (!/^https?:\/\//i.test(fullUrl)) fullUrl = `https://${fullUrl}`;
-      const { jobId } = await analyzeUrl(fullUrl);
+      const { jobId } = await analyzeUrl(url);
+      queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       navigate(`/report/${jobId}`);
-    } catch {
-      // error handled by the form
-    } finally {
+    } catch (err) {
+      setScanError((err as Error)?.message ?? 'Failed to start analysis. Please try again.');
       setScanning(false);
     }
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
+    <div className="max-w-4xl mx-auto p-6 space-y-8">
+      {/* Hero: Quick scan */}
+      <section className="pt-4">
+        <div className="mb-5">
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+            Analyze any page for AI readiness
+          </h1>
+          <p className="text-slate-500 mt-1">
+            Paste a URL to get a fresh AI-readiness report, or pick a registered domain for a
+            full site-wide analysis.
+          </p>
+        </div>
+        <UrlInputForm
+          onSubmit={handleQuickScan}
+          isLoading={scanning}
+          serverError={scanError}
+          onErrorClear={() => setScanError(null)}
+          autoFocus
+        />
+      </section>
 
-      {/* Row 1: Plan + usage */}
+      {/* Plan + usage strip */}
       {usage && (
-        <div className="border border-gray-200 rounded-xl p-4 flex items-center justify-between">
-          <div>
-            <span className="text-sm font-medium bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
+        <section className="border border-slate-200 bg-white rounded-2xl px-5 py-4 flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold uppercase tracking-wide bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100">
               {usage.plan?.charAt(0).toUpperCase() + usage.plan?.slice(1)} plan
             </span>
-            <span className="text-sm text-gray-600 ml-3">
+            <span className="text-sm text-slate-600">
               {usage.isUnlimited
                 ? 'Unlimited scans'
                 : `${usage.used} / ${usage.limit} scans used this month`}
             </span>
           </div>
           {!usage.isUnlimited && usage.plan !== 'business' && (
-            <Link href="/pricing" className="text-sm text-blue-600 hover:underline">
-              Upgrade
+            <Link
+              href="/pricing"
+              className="text-sm font-medium text-blue-600 hover:text-blue-700"
+            >
+              Upgrade →
+            </Link>
+          )}
+        </section>
+      )}
+
+      {/* Domains grid */}
+      <section>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-semibold text-slate-900">Your domains</h2>
+          {domains.length > 0 && (
+            <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
+              View all
             </Link>
           )}
         </div>
-      )}
-
-      {/* Row 2: Domains grid */}
-      {domains.length > 0 ? (
-        <div>
-          <h2 className="text-lg font-semibold mb-3">Your domains</h2>
+        {domains.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {domains.map((d) => (
               <Link
                 key={d.id}
                 href={`/domains/${d.id}`}
-                className="border border-gray-200 rounded-xl p-4 hover:border-gray-300 transition-colors block"
+                className="group border border-slate-200 bg-white rounded-2xl p-4 hover:border-blue-300 hover:shadow-md transition-all"
               >
-                <div className="text-sm font-medium text-gray-800">{d.hostname}</div>
-                <div className="text-xs text-gray-500 mt-1">
-                  {d.verificationStatus === 'verified' ? 'Verified' : 'Not verified'}
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-sm font-semibold text-slate-900 truncate">
+                    {d.hostname}
+                  </div>
+                  <span
+                    className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                      d.verificationStatus === 'verified'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                        : 'bg-slate-50 text-slate-500 border border-slate-200'
+                    }`}
+                  >
+                    {d.verificationStatus === 'verified' ? 'Verified' : 'Unverified'}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 group-hover:text-blue-600 transition-colors">
+                  Open dashboard →
                 </div>
               </Link>
             ))}
           </div>
-        </div>
-      ) : (
-        <div className="border border-dashed border-gray-300 rounded-xl p-6 text-center">
-          <div className="text-gray-600 mb-2">No domains registered</div>
-          <div className="text-sm text-gray-500">
-            Add a domain to run full site analysis and get an AI readiness score for your entire
-            site.
+        ) : (
+          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+            <div className="text-slate-700 font-medium mb-1">No domains registered</div>
+            <div className="text-sm text-slate-500">
+              Add a domain to run full site analysis and get an AI readiness score for your
+              entire site.
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </section>
 
-      {/* Row 3: Recent scans */}
+      {/* Recent scans */}
       {recent.length > 0 && (
-        <div>
-          <h2 className="text-lg font-semibold mb-3">Recent scans</h2>
-          <div className="border border-gray-200 rounded-xl divide-y divide-gray-100">
+        <section>
+          <h2 className="text-lg font-semibold text-slate-900 mb-3">Recent scans</h2>
+          <div className="border border-slate-200 bg-white rounded-2xl divide-y divide-slate-100 overflow-hidden shadow-sm">
             {recent.map((r) => {
               const score = r.finalScores?.overall;
-              let pathname: string;
-              try {
-                pathname = new URL(r.url).pathname;
-              } catch {
-                pathname = r.url;
-              }
-              let domain: string;
-              try {
-                domain = new URL(r.url).hostname;
-              } catch {
-                domain = r.url;
-              }
-
+              const path = displayPath(r.url);
+              const domain = displayDomain(r.url);
               return (
                 <Link
                   key={r.id}
                   href={`/report/${r.id}`}
-                  className="flex items-center justify-between px-4 py-3 hover:bg-gray-50 transition-colors block"
+                  className="flex items-center justify-between px-5 py-3 hover:bg-slate-50 transition-colors"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-gray-800 truncate">{domain}</div>
-                    <div className="text-xs text-gray-500 truncate">{pathname}</div>
+                    <div className="text-sm font-medium text-slate-900 truncate">{domain}</div>
+                    {path && (
+                      <div className="text-xs text-slate-500 truncate">{path}</div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-3 ml-3">
+                  <div className="flex items-center gap-4 ml-4 shrink-0">
                     {r.status === 'complete' && score != null ? (
                       <span
-                        className={`text-sm font-semibold ${
+                        className={`text-sm font-semibold px-2 py-0.5 rounded ${
                           score >= 70
-                            ? 'text-green-600'
+                            ? 'bg-emerald-50 text-emerald-700'
                             : score >= 40
-                              ? 'text-amber-600'
-                              : 'text-red-600'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-red-50 text-red-700'
                         }`}
                       >
                         {Math.round(score)}
                       </span>
                     ) : (
-                      <span className="text-xs text-gray-400">{r.status}</span>
+                      <span className="text-xs text-slate-400">{r.status}</span>
                     )}
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-slate-400 whitespace-nowrap">
                       {new Date(r.createdAt).toLocaleDateString()}
                     </span>
                   </div>
@@ -156,30 +206,8 @@ export function DashboardOverview() {
               );
             })}
           </div>
-        </div>
+        </section>
       )}
-
-      {/* Row 4: Quick scan input */}
-      <div className="border border-gray-200 rounded-xl p-5">
-        <h2 className="text-base font-semibold mb-3">Quick scan</h2>
-        <form onSubmit={handleQuickScan} className="flex gap-2">
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://example.com/page"
-            className="flex-1 text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            disabled={scanning}
-          />
-          <button
-            type="submit"
-            disabled={scanning || !url.trim()}
-            className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
-          >
-            {scanning ? 'Analyzing…' : 'Analyze'}
-          </button>
-        </form>
-      </div>
     </div>
   );
 }

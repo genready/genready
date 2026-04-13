@@ -90,9 +90,7 @@ export function PageTypeCurationTable({
       )}
 
       <div className="mb-4">
-        <label className="block text-sm text-gray-700 mb-1">
-          Exclude URLs matching regex
-        </label>
+        <label className="block text-sm text-gray-700 mb-1">Exclude URLs matching regex</label>
         <input
           type="text"
           value={excludeRegex}

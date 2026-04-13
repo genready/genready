@@ -94,7 +94,10 @@ export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
   if (pages.regressed.length > 0) summaryBits.push(`${pages.regressed.length} regressed`);
   if (pages.added.length > 0) summaryBits.push(`${pages.added.length} added`);
   if (pages.removed.length > 0) summaryBits.push(`${pages.removed.length} removed`);
-  if (issues.resolved.length > 0) summaryBits.push(`${issues.resolved.length} issue${issues.resolved.length === 1 ? '' : 's'} resolved`);
+  if (issues.resolved.length > 0)
+    summaryBits.push(
+      `${issues.resolved.length} issue${issues.resolved.length === 1 ? '' : 's'} resolved`,
+    );
   if (issues.newlyRaised.length > 0) summaryBits.push(`${issues.newlyRaised.length} new`);
 
   return (

@@ -47,10 +47,7 @@ export function useStartTargetedAnalysis(domainId: string) {
   });
 }
 
-export function useSiteAnalysisDelta(
-  id: string | undefined,
-  watermark?: string | null,
-) {
+export function useSiteAnalysisDelta(id: string | undefined, watermark?: string | null) {
   return useQuery({
     queryKey: ['site-analysis-delta', id, watermark ?? ''],
     queryFn: () => siteAnalysesApi.getDelta(id!),
