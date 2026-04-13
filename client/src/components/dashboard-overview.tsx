@@ -75,8 +75,8 @@ export function DashboardOverview() {
             Analyze any page for AI readiness
           </h1>
           <p className="text-slate-500 mt-1">
-            Paste a URL to get a fresh AI-readiness report, or pick a registered domain for a
-            full site-wide analysis.
+            Paste a URL to get a fresh AI-readiness report, or pick a registered domain for a full
+            site-wide analysis.
           </p>
         </div>
         <UrlInputForm
@@ -102,10 +102,7 @@ export function DashboardOverview() {
             </span>
           </div>
           {!usage.isUnlimited && usage.plan !== 'business' && (
-            <Link
-              href="/pricing"
-              className="text-sm font-medium text-blue-600 hover:text-blue-700"
-            >
+            <Link href="/pricing" className="text-sm font-medium text-blue-600 hover:text-blue-700">
               Upgrade →
             </Link>
           )}
@@ -131,9 +128,7 @@ export function DashboardOverview() {
                 className="group border border-slate-200 bg-white rounded-2xl p-4 hover:border-blue-300 hover:shadow-md transition-all"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <div className="text-sm font-semibold text-slate-900 truncate">
-                    {d.hostname}
-                  </div>
+                  <div className="text-sm font-semibold text-slate-900 truncate">{d.hostname}</div>
                   <span
                     className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
                       d.verificationStatus === 'verified'
@@ -154,8 +149,8 @@ export function DashboardOverview() {
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">No domains registered</div>
             <div className="text-sm text-slate-500">
-              Add a domain to run full site analysis and get an AI readiness score for your
-              entire site.
+              Add a domain to run full site analysis and get an AI readiness score for your entire
+              site.
             </div>
           </div>
         )}
@@ -178,9 +173,7 @@ export function DashboardOverview() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-slate-900 truncate">{domain}</div>
-                    {path && (
-                      <div className="text-xs text-slate-500 truncate">{path}</div>
-                    )}
+                    {path && <div className="text-xs text-slate-500 truncate">{path}</div>}
                   </div>
                   <div className="flex items-center gap-4 ml-4 shrink-0">
                     {r.status === 'complete' && score != null ? (

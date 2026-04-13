@@ -74,6 +74,61 @@ function formatUrl(url: string): string {
   }
 }
 
+interface StatusBadgeProps {
+  status: string;
+  score: number | null;
+  initial: string;
+  isActive: boolean;
+  size?: 'sm' | 'md';
+}
+
+function ReportStatusBadge({ status, score, initial, isActive, size = 'md' }: StatusBadgeProps) {
+  const box =
+    size === 'sm'
+      ? 'w-7 h-7 rounded-md text-xs'
+      : 'w-8 h-8 rounded-lg text-sm';
+  const base = `${box} flex items-center justify-center font-bold shrink-0 transition-colors`;
+
+  if (status === 'failed') {
+    return (
+      <div
+        className={cn(base, 'bg-red-50 text-red-600 border border-red-100')}
+        aria-label="Analysis failed"
+      >
+        !
+      </div>
+    );
+  }
+
+  if (status === 'processing' || status === 'analyzing_ai' || status === 'analyzing') {
+    return (
+      <div
+        className={cn(base, 'bg-blue-50 text-blue-600')}
+        aria-label="Analyzing"
+      >
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      </div>
+    );
+  }
+
+  if (status === 'complete' && score !== null) {
+    return <div className={cn(base, getScoreColor(score))}>{score}</div>;
+  }
+
+  return (
+    <div
+      className={cn(
+        base,
+        isActive
+          ? 'bg-primary text-white'
+          : 'bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600',
+      )}
+    >
+      {initial}
+    </div>
+  );
+}
+
 function subpathOrEmpty(url: string): string {
   try {
     const parsed = new URL(url);
@@ -453,59 +508,33 @@ export function AnalysisSidebar({
                                     isActive ? 'bg-slate-100' : 'hover:bg-slate-50',
                                   )}
                                   data-testid={`sidebar-report-mobile-${report.id}`}
+                                  title={
+                                    report.status === 'failed' ? `${report.url} - Analysis failed` : report.url
+                                  }
                                 >
                                   <div className="flex items-center gap-3">
-                                    <div
-                                      className={cn(
-                                        'w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 transition-colors',
-                                        isActive
-                                          ? 'bg-primary text-white'
-                                          : 'bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600 group-hover:from-slate-200 group-hover:to-slate-300',
-                                      )}
-                                    >
-                                      {initial}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <div className="flex items-center gap-2">
-                                        <span
-                                          className={cn(
-                                            'text-sm truncate',
-                                            isActive
-                                              ? 'font-semibold text-primary'
-                                              : 'font-medium text-slate-700',
-                                          )}
-                                          title={report.url}
-                                        >
-                                          {domain}
-                                        </span>
-                                        {report.status === 'complete' && score !== null && (
-                                          <span
-                                            className={cn(
-                                              'text-xs font-bold px-1.5 py-0.5 rounded shrink-0',
-                                              getScoreColor(score),
-                                            )}
-                                          >
-                                            {score}
-                                          </span>
+                                    <ReportStatusBadge
+                                      status={report.status}
+                                      score={score}
+                                      initial={initial}
+                                      isActive={isActive}
+                                    />
+                                    <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
+                                      <span
+                                        className={cn(
+                                          'text-sm truncate',
+                                          isActive
+                                            ? 'font-semibold text-primary'
+                                            : 'font-medium text-slate-700',
                                         )}
-                                      </div>
-                                      <div className="flex items-center gap-1.5 mt-0.5 min-h-[1rem]">
-                                        {report.status === 'processing' ||
-                                        report.status === 'analyzing_ai' ? (
-                                          <div className="flex items-center gap-1 text-xs text-blue-600">
-                                            <Loader2 className="h-3 w-3 animate-spin" />
-                                            <span>Analyzing...</span>
-                                          </div>
-                                        ) : report.status === 'failed' ? (
-                                          <span className="text-xs text-red-500 font-medium">
-                                            Analysis failed
-                                          </span>
-                                        ) : subpathOrEmpty(report.url) ? (
-                                          <span className="text-xs text-slate-400 truncate">
-                                            {subpathOrEmpty(report.url)}
-                                          </span>
-                                        ) : null}
-                                      </div>
+                                      >
+                                        {domain}
+                                      </span>
+                                      {subpathOrEmpty(report.url) && (
+                                        <span className="text-xs text-slate-400 truncate">
+                                          {subpathOrEmpty(report.url)}
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                 </div>
@@ -721,52 +750,35 @@ export function AnalysisSidebar({
                                     <Link
                                       href={`/report/${report.id}`}
                                       className="flex items-center gap-2 flex-1 min-w-0"
+                                      title={
+                                        report.status === 'failed'
+                                          ? `${report.url} - Analysis failed`
+                                          : report.url
+                                      }
                                     >
-                                      <div
-                                        className={cn(
-                                          'w-7 h-7 rounded-md flex items-center justify-center text-xs font-bold shrink-0 transition-colors',
-                                          report.status === 'complete' && score !== null
-                                            ? getScoreColor(score)
-                                            : isActive
-                                              ? 'bg-primary text-white'
-                                              : 'bg-slate-200 text-slate-500',
-                                        )}
-                                      >
-                                        {report.status === 'complete' && score !== null
-                                          ? score
-                                          : initial}
-                                      </div>
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center">
-                                          <span
-                                            className={cn(
-                                              'text-sm truncate',
-                                              isActive
-                                                ? 'font-semibold text-primary'
-                                                : 'font-medium text-slate-700',
-                                            )}
-                                            title={report.url}
-                                          >
-                                            {domain}
+                                      <ReportStatusBadge
+                                        status={report.status}
+                                        score={score}
+                                        initial={initial}
+                                        isActive={isActive}
+                                        size="sm"
+                                      />
+                                      <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
+                                        <span
+                                          className={cn(
+                                            'text-sm truncate',
+                                            isActive
+                                              ? 'font-semibold text-primary'
+                                              : 'font-medium text-slate-700',
+                                          )}
+                                        >
+                                          {domain}
+                                        </span>
+                                        {subpathOrEmpty(report.url) && (
+                                          <span className="text-xs text-slate-400 truncate">
+                                            {subpathOrEmpty(report.url)}
                                           </span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 mt-0.5 min-h-[1rem]">
-                                          {report.status === 'processing' ||
-                                          report.status === 'analyzing_ai' ? (
-                                            <div className="flex items-center gap-1 text-xs text-blue-600">
-                                              <Loader2 className="h-3 w-3 animate-spin" />
-                                              <span>Analyzing...</span>
-                                            </div>
-                                          ) : report.status === 'failed' ? (
-                                            <span className="text-xs text-red-500 font-medium">
-                                              Analysis failed
-                                            </span>
-                                          ) : subpathOrEmpty(report.url) ? (
-                                            <span className="text-xs text-slate-400 truncate">
-                                              {subpathOrEmpty(report.url)}
-                                            </span>
-                                          ) : null}
-                                        </div>
+                                        )}
                                       </div>
                                     </Link>
                                     <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-auto">
