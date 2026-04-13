@@ -1,14 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClassifiedUrl } from '../lib/api-domains';
 import {
-  detectSegments,
   detectExtCategories,
-  extractFirstSegment,
   extractExtCategory,
-  globToRegex,
-  globMatchesUrl,
+  buildPathTree,
+  isUrlExcludedByPaths,
+  subtreeHasExcludedDescendant,
   EXT_CATEGORY_LABELS,
   type ExtCategory,
+  type PathTreeNode,
 } from '../lib/url-filter-utils';
 
 interface Props {
@@ -43,6 +43,118 @@ function formatPageType(type: string): string {
   return type.replace(/_/g, ' ');
 }
 
+// ----- Tree checkbox helper -----
+
+type NodeState = 'included' | 'excluded-self' | 'excluded-ancestor' | 'partial';
+
+interface PathTreeRowProps {
+  node: PathTreeNode;
+  depth: number;
+  ancestorExcluded: boolean;
+  excludedPaths: Set<string>;
+  onToggle: (fullPath: string, currentState: NodeState) => void;
+}
+
+function TriStateCheckbox({
+  state,
+  onChange,
+}: {
+  state: NodeState;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = state === 'partial';
+  }, [state]);
+  const checked = state === 'included' || state === 'partial';
+  const disabled = state === 'excluded-ancestor';
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+      className="rounded"
+    />
+  );
+}
+
+function PathTreeRow({ node, depth, ancestorExcluded, excludedPaths, onToggle }: PathTreeRowProps) {
+  const [expanded, setExpanded] = useState(depth < 1);
+  const excludedBySelf = excludedPaths.has(node.fullPath);
+  const state: NodeState = ancestorExcluded
+    ? 'excluded-ancestor'
+    : excludedBySelf
+      ? 'excluded-self'
+      : subtreeHasExcludedDescendant(node, excludedPaths)
+        ? 'partial'
+        : 'included';
+
+  const hasChildren = node.children.length > 0;
+  const rowIsDisabled = state === 'excluded-ancestor';
+
+  return (
+    <div>
+      <div
+        className="flex items-center gap-2 py-1 text-sm"
+        style={{ paddingLeft: `${depth * 16}px` }}
+      >
+        {hasChildren ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="w-4 h-4 text-gray-400 hover:text-gray-600 flex items-center justify-center"
+            aria-label={expanded ? 'Collapse' : 'Expand'}
+          >
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              fill="currentColor"
+              className={`transition-transform ${expanded ? 'rotate-90' : ''}`}
+            >
+              <path d="M3 1l4 4-4 4z" />
+            </svg>
+          </button>
+        ) : (
+          <span className="w-4" />
+        )}
+        <TriStateCheckbox state={state} onChange={() => onToggle(node.fullPath, state)} />
+        <span
+          className={`flex-1 min-w-0 truncate font-mono text-xs ${
+            rowIsDisabled
+              ? 'text-gray-400 line-through'
+              : state === 'excluded-self'
+                ? 'text-red-600 line-through'
+                : 'text-gray-700'
+          }`}
+          title={node.fullPath}
+        >
+          /{node.name}
+        </span>
+        <span className="text-xs text-gray-500 shrink-0">{node.subtreeCount}</span>
+      </div>
+      {hasChildren && expanded && (
+        <div>
+          {node.children.map((child) => (
+            <PathTreeRow
+              key={child.fullPath}
+              node={child}
+              depth={depth + 1}
+              ancestorExcluded={ancestorExcluded || excludedBySelf}
+              excludedPaths={excludedPaths}
+              onToggle={onToggle}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ----- Main component -----
+
 export function PageTypeCurationTable({
   discovered,
   defaultOff = ['utility'],
@@ -50,12 +162,13 @@ export function PageTypeCurationTable({
   submitting,
 }: Props) {
   // ---- global filter state ----
-  const hasUnchanged = useMemo(() => discovered.some((d) => d.unchangedSinceLastRun), [discovered]);
+  const hasUnchanged = useMemo(
+    () => discovered.some((d) => d.unchangedSinceLastRun),
+    [discovered],
+  );
   const [skipUnchanged, setSkipUnchanged] = useState<boolean>(hasUnchanged);
-  const [excludedSegments, setExcludedSegments] = useState<Set<string>>(new Set());
+  const [excludedPaths, setExcludedPaths] = useState<Set<string>>(new Set());
   const [excludedExtCats, setExcludedExtCats] = useState<Set<ExtCategory>>(new Set());
-  const [globText, setGlobText] = useState('');
-  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // ---- page-type group state ----
   const allPageTypes = useMemo(() => {
@@ -70,7 +183,6 @@ export function PageTypeCurationTable({
     return init;
   });
 
-  // Per-URL overrides. Presence in either set wins over the group toggle.
   const [manualOn, setManualOn] = useState<Set<string>>(new Set());
   const [manualOff, setManualOff] = useState<Set<string>>(new Set());
 
@@ -78,34 +190,19 @@ export function PageTypeCurationTable({
   const [groupSearch, setGroupSearch] = useState<Record<string, string>>({});
   const [extraUrlsText, setExtraUrlsText] = useState('');
 
-  // ---- derived: glob regexes ----
-  const globRegexes = useMemo(() => {
-    const lines = globText
-      .split(/[\r\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return lines.map(globToRegex).filter((r): r is RegExp => r !== null);
-  }, [globText]);
-
   // ---- derived: filter pipeline ----
-  // A URL is "hard-filtered" when a segment / extension / glob rule removes
-  // it. Hard-filtered URLs are hidden from the table entirely.
   const isHardFiltered = (d: ClassifiedUrl): boolean => {
     if (skipUnchanged && d.unchangedSinceLastRun) return true;
-    const seg = extractFirstSegment(d.url);
-    if (seg && excludedSegments.has(seg)) return true;
+    if (isUrlExcludedByPaths(d.url, excludedPaths)) return true;
     const ext = extractExtCategory(d.url);
     if (ext && excludedExtCats.has(ext)) return true;
-    for (const re of globRegexes) {
-      if (globMatchesUrl(d.url, re)) return true;
-    }
     return false;
   };
 
   const visiblePool = useMemo(
     () => discovered.filter((d) => !isHardFiltered(d)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [discovered, skipUnchanged, excludedSegments, excludedExtCats, globRegexes],
+    [discovered, skipUnchanged, excludedPaths, excludedExtCats],
   );
 
   const grouped = useMemo(() => {
@@ -118,7 +215,6 @@ export function PageTypeCurationTable({
     return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
   }, [visiblePool]);
 
-  // ---- derived: selection resolver ----
   const isUrlSelected = (url: string, pageType: string): boolean => {
     if (manualOff.has(url)) return false;
     if (manualOn.has(url)) return true;
@@ -131,11 +227,15 @@ export function PageTypeCurationTable({
     [visiblePool, enabled, manualOn, manualOff],
   );
 
-  // ---- derived: segment & extension chips from the full pool (not filtered) ----
-  const segmentChips = useMemo(() => detectSegments(discovered.map((d) => d.url)), [discovered]);
-  const extChips = useMemo(() => detectExtCategories(discovered.map((d) => d.url)), [discovered]);
+  // ---- derived: path tree built from the full discovered list ----
+  const pathTree = useMemo(() => buildPathTree(discovered.map((d) => d.url)), [discovered]);
 
-  // ---- derived: extra URLs list ----
+  // ---- derived: extension chip counts ----
+  const extChips = useMemo(
+    () => detectExtCategories(discovered.map((d) => d.url)),
+    [discovered],
+  );
+
   const extraUrls = useMemo(
     () =>
       extraUrlsText
@@ -146,11 +246,19 @@ export function PageTypeCurationTable({
   );
 
   // ---- handlers ----
-  function toggleSegment(seg: string) {
-    setExcludedSegments((prev) => {
+  function handleTreeToggle(fullPath: string, currentState: NodeState) {
+    setExcludedPaths((prev) => {
       const next = new Set(prev);
-      if (next.has(seg)) next.delete(seg);
-      else next.add(seg);
+      if (currentState === 'included') {
+        next.add(fullPath);
+      } else if (currentState === 'excluded-self') {
+        next.delete(fullPath);
+      } else if (currentState === 'partial') {
+        // Re-include: drop this node and any descendant entries.
+        for (const p of Array.from(next)) {
+          if (p === fullPath || p.startsWith(fullPath + '/')) next.delete(p);
+        }
+      }
       return next;
     });
   }
@@ -179,7 +287,6 @@ export function PageTypeCurationTable({
   function toggleGroup(pageType: string) {
     const now = !enabled[pageType];
     setEnabled({ ...enabled, [pageType]: now });
-    // Clear any per-URL overrides in this group so the toggle is authoritative.
     setManualOn((prev) => {
       const next = new Set(prev);
       for (const d of visiblePool) if (d.pageType === pageType) next.delete(d.url);
@@ -205,14 +312,12 @@ export function PageTypeCurationTable({
     const currentlySelected = isUrlSelected(url, pageType);
     const groupDefault = !!enabled[pageType];
     if (currentlySelected === groupDefault) {
-      // Currently matches the default → add to the opposite override set.
       if (groupDefault) {
         setManualOff((prev) => new Set(prev).add(url));
       } else {
         setManualOn((prev) => new Set(prev).add(url));
       }
     } else {
-      // Currently overridden → remove from whichever override it's in.
       if (manualOff.has(url)) {
         setManualOff((prev) => {
           const next = new Set(prev);
@@ -233,7 +338,6 @@ export function PageTypeCurationTable({
   function selectAllInGroup(pageType: string, value: boolean) {
     const urls = visiblePool.filter((d) => d.pageType === pageType).map((d) => d.url);
     if (value === !!enabled[pageType]) {
-      // Matches the group default → just clear overrides for these URLs.
       setManualOn((prev) => {
         const next = new Set(prev);
         urls.forEach((u) => next.delete(u));
@@ -312,31 +416,26 @@ export function PageTypeCurationTable({
         </div>
       </div>
 
-      {/* Segment exclusion chips */}
-      {segmentChips.length > 0 && (
+      {/* Path tree exclusion */}
+      {pathTree.children.length > 0 && (
         <div>
-          <div className="text-sm font-medium text-gray-700 mb-2">
+          <div className="text-sm font-medium text-gray-700 mb-1">
             Exclude sections of your site
           </div>
-          <div className="flex flex-wrap gap-2">
-            {segmentChips.map((s) => {
-              const isExcluded = excludedSegments.has(s.segment);
-              return (
-                <button
-                  key={s.segment}
-                  type="button"
-                  onClick={() => toggleSegment(s.segment)}
-                  className={`text-sm px-3 py-1.5 rounded-full border transition-colors ${
-                    isExcluded
-                      ? 'bg-red-50 border-red-200 text-red-700 line-through'
-                      : 'bg-white border-gray-300 text-gray-700 hover:border-blue-400'
-                  }`}
-                  title={isExcluded ? 'Click to include' : 'Click to exclude this section'}
-                >
-                  /{s.segment} <span className="text-xs text-gray-500">({s.count})</span>
-                </button>
-              );
-            })}
+          <p className="text-xs text-gray-500 mb-2">
+            Uncheck a folder to skip all pages inside it. Expand to drill deeper.
+          </p>
+          <div className="border border-gray-200 rounded-lg bg-white p-2 max-h-80 overflow-y-auto">
+            {pathTree.children.map((child) => (
+              <PathTreeRow
+                key={child.fullPath}
+                node={child}
+                depth={0}
+                ancestorExcluded={false}
+                excludedPaths={excludedPaths}
+                onToggle={handleTreeToggle}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -361,37 +460,6 @@ export function PageTypeCurationTable({
           </div>
         </div>
       )}
-
-      {/* Advanced glob patterns */}
-      <details
-        open={showAdvanced}
-        onToggle={(e) => setShowAdvanced((e.target as HTMLDetailsElement).open)}
-        className="border border-dashed border-gray-300 rounded-lg p-3 text-sm"
-      >
-        <summary className="cursor-pointer text-gray-700 font-medium">
-          Advanced: exclude by pattern
-        </summary>
-        <div className="mt-2 space-y-1">
-          <p className="text-xs text-gray-500">
-            Use <code className="font-mono bg-gray-100 px-1">*</code> as a wildcard. One pattern per
-            line. Examples: <code className="font-mono">/tag/*</code>,{' '}
-            <code className="font-mono">*.pdf</code>,{' '}
-            <code className="font-mono">/blog/draft-*</code>.
-          </p>
-          <textarea
-            value={globText}
-            onChange={(e) => setGlobText(e.target.value)}
-            placeholder="/tag/*&#10;*.pdf"
-            rows={3}
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm font-mono"
-          />
-          {globRegexes.length > 0 && (
-            <div className="text-xs text-gray-500">
-              {globRegexes.length} pattern{globRegexes.length === 1 ? '' : 's'} active
-            </div>
-          )}
-        </div>
-      </details>
 
       {hardFilteredCount > 0 && (
         <div className="text-xs text-gray-500">
@@ -522,24 +590,23 @@ export function PageTypeCurationTable({
         </div>
       </div>
 
-      {/* Manual URL additions */}
-      <details className="border border-dashed border-gray-300 rounded-lg p-3 text-sm">
-        <summary className="cursor-pointer text-gray-700 font-medium">
-          Add more URLs manually ({extraUrls.length} queued)
-        </summary>
-        <div className="mt-2">
-          <p className="text-xs text-gray-500 mb-2">
-            One URL per line. Useful when the sitemap is missing pages you care about.
-          </p>
-          <textarea
-            value={extraUrlsText}
-            onChange={(e) => setExtraUrlsText(e.target.value)}
-            placeholder="https://example.com/pricing&#10;https://example.com/about"
-            rows={4}
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm font-mono"
-          />
-        </div>
-      </details>
+      {/* Manual URL additions - always visible */}
+      <div>
+        <div className="text-sm font-medium text-gray-700 mb-1">Add more URLs manually</div>
+        <p className="text-xs text-gray-500 mb-2">
+          One URL per line. Useful when the sitemap is missing pages you care about.
+        </p>
+        <textarea
+          value={extraUrlsText}
+          onChange={(e) => setExtraUrlsText(e.target.value)}
+          placeholder={'https://example.com/pricing\nhttps://example.com/about'}
+          rows={4}
+          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono"
+        />
+        {extraUrls.length > 0 && (
+          <div className="text-xs text-gray-500 mt-1">{extraUrls.length} queued</div>
+        )}
+      </div>
 
       {/* Submit bar */}
       <div className="flex justify-between items-center">

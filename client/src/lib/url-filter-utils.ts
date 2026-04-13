@@ -18,17 +18,6 @@ export const EXT_CATEGORY_LABELS: Record<ExtCategory, string> = {
   doc: 'Office docs',
 };
 
-export function extractFirstSegment(urlStr: string): string | null {
-  try {
-    const u = new URL(urlStr);
-    const parts = u.pathname.split('/').filter((p) => p.length > 0);
-    if (parts.length === 0) return null;
-    return parts[0];
-  } catch {
-    return null;
-  }
-}
-
 export function extractExtCategory(urlStr: string): ExtCategory | null {
   try {
     const u = new URL(urlStr);
@@ -45,58 +34,6 @@ export function extractExtCategory(urlStr: string): ExtCategory | null {
   } catch {
     return null;
   }
-}
-
-// Convert a glob pattern to a case-insensitive, fully-anchored RegExp.
-// Supported: `*` (any chars), `?` (one char). Other regex specials are escaped.
-// The returned regex is intended to be tested against a URL's pathname +
-// search (e.g. "/tag/foo?bar=baz"), not the full URL with scheme and host.
-// Returns null if the pattern is empty.
-export function globToRegex(glob: string): RegExp | null {
-  const trimmed = glob.trim();
-  if (!trimmed) return null;
-  const escaped = trimmed.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  const withWildcards = escaped.replace(/\*/g, '.*').replace(/\?/g, '.');
-  try {
-    return new RegExp(`^${withWildcards}$`, 'i');
-  } catch {
-    return null;
-  }
-}
-
-// Extract the pathname+search from a URL string, falling back to the raw
-// input if it doesn't parse as a URL.
-export function pathAndQuery(urlStr: string): string {
-  try {
-    const u = new URL(urlStr);
-    return u.pathname + u.search;
-  } catch {
-    return urlStr;
-  }
-}
-
-export function globMatchesUrl(url: string, regex: RegExp): boolean {
-  return regex.test(pathAndQuery(url));
-}
-
-export interface SegmentCount {
-  segment: string;
-  count: number;
-}
-
-// Count first-path-segment occurrences across a URL list. Useful for the
-// segment-chip exclusion UI.
-export function detectSegments(urls: string[], limit = 12): SegmentCount[] {
-  const counts = new Map<string, number>();
-  for (const url of urls) {
-    const seg = extractFirstSegment(url);
-    if (!seg) continue;
-    counts.set(seg, (counts.get(seg) ?? 0) + 1);
-  }
-  return Array.from(counts.entries())
-    .map(([segment, count]) => ({ segment, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit);
 }
 
 export interface ExtCategoryCount {
@@ -116,14 +53,96 @@ export function detectExtCategories(urls: string[]): ExtCategoryCount[] {
     .sort((a, b) => b.count - a.count);
 }
 
-export function urlHasFirstSegment(url: string, segment: string): boolean {
-  return extractFirstSegment(url) === segment;
+// -------------------- Path tree --------------------
+
+export interface PathTreeNode {
+  name: string; // e.g. "blog" (empty for the synthetic root)
+  fullPath: string; // e.g. "/blog/2026" (empty string for the root)
+  directCount: number; // URLs whose full pathname is exactly this node's path
+  subtreeCount: number; // URLs anywhere in this subtree
+  children: PathTreeNode[];
 }
 
-export function urlMatchesAnyGlob(url: string, regexes: RegExp[]): boolean {
-  const target = pathAndQuery(url);
-  for (const re of regexes) {
-    if (re.test(target)) return true;
+function createNode(name: string, fullPath: string): PathTreeNode {
+  return { name, fullPath, directCount: 0, subtreeCount: 0, children: [] };
+}
+
+function pathOf(urlStr: string): string | null {
+  try {
+    return new URL(urlStr).pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Build a path tree from a list of URLs. Children are sorted by subtree size
+ * (descending) at each level so the most populated sections surface first.
+ * The returned root is a synthetic node whose children are the top-level
+ * path segments.
+ */
+export function buildPathTree(urls: string[]): PathTreeNode {
+  const root = createNode('', '');
+  for (const url of urls) {
+    const path = pathOf(url);
+    if (path === null) continue;
+    const segments = path.split('/').filter((s) => s.length > 0);
+    root.subtreeCount++;
+    if (segments.length === 0) {
+      root.directCount++;
+      continue;
+    }
+    let node = root;
+    for (let i = 0; i < segments.length; i++) {
+      const name = segments[i];
+      const fullPath = '/' + segments.slice(0, i + 1).join('/');
+      let child = node.children.find((c) => c.name === name);
+      if (!child) {
+        child = createNode(name, fullPath);
+        node.children.push(child);
+      }
+      child.subtreeCount++;
+      if (i === segments.length - 1) child.directCount++;
+      node = child;
+    }
+  }
+  const sort = (n: PathTreeNode) => {
+    n.children.sort((a, b) => b.subtreeCount - a.subtreeCount);
+    for (const c of n.children) sort(c);
+  };
+  sort(root);
+  return root;
+}
+
+/**
+ * A URL is excluded if any ancestor path of its pathname (inclusive) appears
+ * in the excluded set. For example, `excludedPaths = {'/blog'}` excludes
+ * `/blog`, `/blog/post-1`, `/blog/2026/foo`, but not `/about`.
+ */
+export function isUrlExcludedByPaths(urlStr: string, excludedPaths: Set<string>): boolean {
+  if (excludedPaths.size === 0) return false;
+  const path = pathOf(urlStr);
+  if (path === null) return false;
+  const segments = path.split('/').filter((s) => s.length > 0);
+  for (let i = 1; i <= segments.length; i++) {
+    const prefix = '/' + segments.slice(0, i).join('/');
+    if (excludedPaths.has(prefix)) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true when any descendant of `node` is explicitly excluded. The
+ * tree-node checkbox uses this to render an indeterminate state when the
+ * user has only excluded a subset of a branch.
+ */
+export function subtreeHasExcludedDescendant(
+  node: PathTreeNode,
+  excludedPaths: Set<string>,
+): boolean {
+  for (const child of node.children) {
+    if (excludedPaths.has(child.fullPath)) return true;
+    if (subtreeHasExcludedDescendant(child, excludedPaths)) return true;
   }
   return false;
 }

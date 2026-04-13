@@ -1,24 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  extractFirstSegment,
   extractExtCategory,
-  globToRegex,
-  globMatchesUrl,
-  detectSegments,
   detectExtCategories,
+  buildPathTree,
+  isUrlExcludedByPaths,
+  subtreeHasExcludedDescendant,
 } from './url-filter-utils';
-
-describe('extractFirstSegment', () => {
-  it('returns the first path segment', () => {
-    expect(extractFirstSegment('https://example.com/blog/post-1')).toBe('blog');
-    expect(extractFirstSegment('https://example.com/tag/ai/genready')).toBe('tag');
-  });
-
-  it('returns null for root and invalid URLs', () => {
-    expect(extractFirstSegment('https://example.com/')).toBeNull();
-    expect(extractFirstSegment('not-a-url')).toBeNull();
-  });
-});
 
 describe('extractExtCategory', () => {
   it('classifies by extension', () => {
@@ -40,55 +27,6 @@ describe('extractExtCategory', () => {
   });
 });
 
-describe('globToRegex / globMatchesUrl', () => {
-  it('matches URL path-prefix globs', () => {
-    const re = globToRegex('/tag/*')!;
-    expect(globMatchesUrl('https://x.com/tag/ai', re)).toBe(true);
-    expect(globMatchesUrl('https://x.com/tag/ai/genready', re)).toBe(true);
-    expect(globMatchesUrl('https://x.com/blog/post', re)).toBe(false);
-  });
-
-  it('matches extension globs and rejects near-matches', () => {
-    const re = globToRegex('*.pdf')!;
-    expect(globMatchesUrl('https://x.com/a.pdf', re)).toBe(true);
-    expect(globMatchesUrl('https://x.com/a.pdfx', re)).toBe(false);
-    expect(globMatchesUrl('https://x.com/a.PDF', re)).toBe(true);
-  });
-
-  it('escapes regex specials', () => {
-    const re = globToRegex('/a.b+c/*')!;
-    expect(globMatchesUrl('https://x.com/a.b+c/foo', re)).toBe(true);
-    expect(globMatchesUrl('https://x.com/aXb+c/foo', re)).toBe(false);
-  });
-
-  it('returns null for empty input', () => {
-    expect(globToRegex('')).toBeNull();
-    expect(globToRegex('   ')).toBeNull();
-  });
-});
-
-describe('detectSegments', () => {
-  it('counts and sorts by frequency', () => {
-    const urls = [
-      'https://x.com/blog/a',
-      'https://x.com/blog/b',
-      'https://x.com/blog/c',
-      'https://x.com/tag/ai',
-      'https://x.com/tag/ml',
-      'https://x.com/docs/intro',
-    ];
-    const result = detectSegments(urls);
-    expect(result[0]).toEqual({ segment: 'blog', count: 3 });
-    expect(result[1]).toEqual({ segment: 'tag', count: 2 });
-    expect(result[2]).toEqual({ segment: 'docs', count: 1 });
-  });
-
-  it('honors the limit', () => {
-    const urls = ['a', 'b', 'c', 'd'].map((s, i) => `https://x.com/${s}${i}/foo`);
-    expect(detectSegments(urls, 2)).toHaveLength(2);
-  });
-});
-
 describe('detectExtCategories', () => {
   it('groups extensions by category', () => {
     const urls = [
@@ -101,5 +39,88 @@ describe('detectExtCategories', () => {
     expect(result.find((r) => r.category === 'pdf')?.count).toBe(2);
     expect(result.find((r) => r.category === 'image')?.count).toBe(1);
     expect(result).toHaveLength(2);
+  });
+});
+
+describe('buildPathTree', () => {
+  it('groups URLs by path segment', () => {
+    const urls = [
+      'https://x.com/blog/a',
+      'https://x.com/blog/b',
+      'https://x.com/blog/2026/post',
+      'https://x.com/docs/intro',
+      'https://x.com/',
+    ];
+    const root = buildPathTree(urls);
+    expect(root.subtreeCount).toBe(5);
+    expect(root.directCount).toBe(1); // the homepage
+    const blog = root.children.find((c) => c.name === 'blog');
+    expect(blog).toBeDefined();
+    expect(blog!.subtreeCount).toBe(3);
+    expect(blog!.fullPath).toBe('/blog');
+    const year = blog!.children.find((c) => c.name === '2026');
+    expect(year).toBeDefined();
+    expect(year!.fullPath).toBe('/blog/2026');
+    expect(year!.subtreeCount).toBe(1);
+  });
+
+  it('sorts children by subtree size descending', () => {
+    const urls = [
+      'https://x.com/small/a',
+      'https://x.com/big/a',
+      'https://x.com/big/b',
+      'https://x.com/big/c',
+      'https://x.com/medium/a',
+      'https://x.com/medium/b',
+    ];
+    const root = buildPathTree(urls);
+    expect(root.children.map((c) => c.name)).toEqual(['big', 'medium', 'small']);
+  });
+
+  it('handles malformed URLs gracefully', () => {
+    const root = buildPathTree(['not a url', 'https://x.com/ok']);
+    expect(root.subtreeCount).toBe(1);
+    expect(root.children[0].name).toBe('ok');
+  });
+});
+
+describe('isUrlExcludedByPaths', () => {
+  it('matches exact and ancestor paths', () => {
+    const excluded = new Set(['/blog']);
+    expect(isUrlExcludedByPaths('https://x.com/blog', excluded)).toBe(true);
+    expect(isUrlExcludedByPaths('https://x.com/blog/post', excluded)).toBe(true);
+    expect(isUrlExcludedByPaths('https://x.com/blog/2026/foo', excluded)).toBe(true);
+    expect(isUrlExcludedByPaths('https://x.com/about', excluded)).toBe(false);
+  });
+
+  it('does not falsely match sibling prefixes', () => {
+    const excluded = new Set(['/blog']);
+    expect(isUrlExcludedByPaths('https://x.com/blogging', excluded)).toBe(false);
+  });
+
+  it('respects nested exclusions', () => {
+    const excluded = new Set(['/blog/2026']);
+    expect(isUrlExcludedByPaths('https://x.com/blog', excluded)).toBe(false);
+    expect(isUrlExcludedByPaths('https://x.com/blog/post', excluded)).toBe(false);
+    expect(isUrlExcludedByPaths('https://x.com/blog/2026/intro', excluded)).toBe(true);
+  });
+
+  it('returns false for an empty excluded set', () => {
+    expect(isUrlExcludedByPaths('https://x.com/blog', new Set())).toBe(false);
+  });
+});
+
+describe('subtreeHasExcludedDescendant', () => {
+  it('detects descendant exclusions', () => {
+    const root = buildPathTree([
+      'https://x.com/blog/2026/a',
+      'https://x.com/blog/2025/a',
+      'https://x.com/docs/intro',
+    ]);
+    const blog = root.children.find((c) => c.name === 'blog')!;
+    const excluded = new Set(['/blog/2026']);
+    expect(subtreeHasExcludedDescendant(blog, excluded)).toBe(true);
+    const docs = root.children.find((c) => c.name === 'docs')!;
+    expect(subtreeHasExcludedDescendant(docs, excluded)).toBe(false);
   });
 });
