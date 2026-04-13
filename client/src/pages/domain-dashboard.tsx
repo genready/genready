@@ -59,9 +59,8 @@ export default function DomainDashboardPage() {
           <div className="flex-1 min-w-0">
             <div className="text-sm font-semibold text-amber-900">Unverified domain</div>
             <div className="text-sm text-amber-800 mt-0.5">
-              Site analyses are capped while this domain is unverified. Verify ownership via
-              DNS, meta tag, or a file upload to unlock unlimited single-page scans and higher
-              frequency.
+              Site analyses are capped while this domain is unverified. Verify ownership via DNS,
+              meta tag, or a file upload to unlock unlimited single-page scans and higher frequency.
             </div>
           </div>
           <button

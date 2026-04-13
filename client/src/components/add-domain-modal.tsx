@@ -43,16 +43,15 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
     );
   };
 
-  const errorMessage =
-    (createError ? (createError as Error).message : null) ?? runtimeError;
+  const errorMessage = (createError ? (createError as Error).message : null) ?? runtimeError;
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl">
         <h2 className="text-xl font-semibold mb-1">Add a domain</h2>
         <p className="text-sm text-gray-500 mb-4">
-          We'll start an exploratory site analysis immediately. Verify later to unlock
-          unlimited scans.
+          We'll start an exploratory site analysis immediately. Verify later to unlock unlimited
+          scans.
         </p>
         <input
           className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
