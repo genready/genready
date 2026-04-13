@@ -7,6 +7,22 @@ process.on('unhandledRejection', (reason) => {
 
 console.log(`[startup] Process starting, NODE_ENV=${process.env.NODE_ENV}, PID=${process.pid}`);
 
+// Work around a PM2 `require-in-the-middle` interaction where iconv-lite's
+// internal `require('../encodings')` fails to resolve at runtime. Preload the
+// encodings via an explicit subpath require (which uses Node's normal
+// resolver) and attach them to the iconv singleton so body-parser never
+// triggers the broken relative require on its first request.
+import { createRequire as __createRequire } from 'module';
+const __preloadRequire = __createRequire(import.meta.url);
+try {
+  const __iconv = __preloadRequire('iconv-lite');
+  if (!__iconv.encodings) {
+    __iconv.encodings = __preloadRequire('iconv-lite/encodings');
+  }
+} catch (err) {
+  console.warn('[startup] iconv-lite preload failed:', (err as Error)?.message);
+}
+
 // Structured logger — imported after env check so NODE_ENV is set
 import { appLogger } from './utils/logger';
 
