@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
 import { useCallback, useRef, useEffect, useState, useMemo } from 'react';
-import { Link, useRoute } from 'wouter';
+import { Link, useRoute, useLocation } from 'wouter';
 import { AddDomainModal } from './add-domain-modal';
+import { DomainUpgradePrompt } from './domain-upgrade-prompt';
+import { useUsage } from '@/hooks/use-usage';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import {
@@ -235,9 +237,31 @@ export function AnalysisSidebar({
   const jobId = routeParams?.jobId;
   const { toast } = useToast();
   const { isAuthenticated, user } = useAuth();
+  const { data: usage } = useUsage();
+  const [, navigate] = useLocation();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [addDomainOpen, setAddDomainOpen] = useState(false);
+  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+
+  function handleAddDomainClick() {
+    if (!canAddDomain) {
+      setUpgradePromptOpen(true);
+      return;
+    }
+    setAddDomainOpen(true);
+  }
+
+  function handleDomainAdded(domainId: string, siteAnalysisId: string | null) {
+    setAddDomainOpen(false);
+    if (siteAnalysisId) {
+      navigate(`/domains/${domainId}/analyze?sa=${siteAnalysisId}`);
+    } else {
+      navigate(`/domains/${domainId}`);
+    }
+  }
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -428,7 +452,7 @@ export function AnalysisSidebar({
                 className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                 data-testid="sidebar-add-domain-mobile"
                 onClick={() => {
-                  setAddDomainOpen(true);
+                  handleAddDomainClick();
                   if (onClose) onClose();
                 }}
               >
@@ -575,8 +599,9 @@ export function AnalysisSidebar({
         <AddDomainModal
           open={addDomainOpen}
           onClose={() => setAddDomainOpen(false)}
-          onAdded={() => setAddDomainOpen(false)}
+          onAdded={handleDomainAdded}
         />
+        <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
       </>
     );
   }
@@ -674,7 +699,7 @@ export function AnalysisSidebar({
                   variant="ghost"
                   className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                   data-testid="sidebar-add-domain"
-                  onClick={() => setAddDomainOpen(true)}
+                  onClick={handleAddDomainClick}
                 >
                   <Plus className="h-4 w-4" />
                   Add domain

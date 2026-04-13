@@ -1,14 +1,38 @@
 import { useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
+import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
+import { useUsage } from '@/hooks/use-usage';
 import type { Domain } from '../lib/api-domains';
 
 export default function DomainsPage() {
   const { data, isLoading } = useDomainsList();
+  const { data: usage } = useUsage();
+  const [, navigate] = useLocation();
   const [addOpen, setAddOpen] = useState(false);
+  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
+
+  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+
+  function handleAddClick() {
+    if (!canAddDomain) {
+      setUpgradePromptOpen(true);
+      return;
+    }
+    setAddOpen(true);
+  }
+
+  function handleAdded(domainId: string, siteAnalysisId: string | null) {
+    setAddOpen(false);
+    if (siteAnalysisId) {
+      navigate(`/domains/${domainId}/analyze?sa=${siteAnalysisId}`);
+    } else {
+      navigate(`/domains/${domainId}`);
+    }
+  }
 
   if (isLoading) {
     return <div className="max-w-4xl mx-auto p-6 text-gray-500">Loading...</div>;
@@ -22,7 +46,7 @@ export default function DomainsPage() {
         <h1 className="text-2xl font-semibold">Your domains</h1>
         <button
           className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          onClick={() => setAddOpen(true)}
+          onClick={handleAddClick}
         >
           Add domain
         </button>
@@ -64,7 +88,8 @@ export default function DomainsPage() {
         ))}
       </div>
 
-      <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={() => {}} />
+      <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={handleAdded} />
+      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
       {verifyDomain && (
         <DomainVerificationModal
           domain={verifyDomain}
