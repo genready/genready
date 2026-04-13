@@ -1,20 +1,20 @@
-import { useSiteAnalysisIssues } from '../hooks/use-domains';
+import { useLocation } from 'wouter';
+import { useSiteAnalysisIssues, useStartTargetedAnalysis } from '../hooks/use-domains';
 import { IssueCard } from './issue-card';
-import { useDashboardContext } from '@/contexts/dashboard-context';
 
 interface Props {
   siteAnalysisId: string | undefined;
+  domainId: string;
 }
 
-export function DomainIssuesSection({ siteAnalysisId }: Props) {
-  const { insideDashboard } = useDashboardContext();
+export function DomainIssuesSection({ siteAnalysisId, domainId }: Props) {
   const { data, isLoading } = useSiteAnalysisIssues(siteAnalysisId);
+  const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
+  const [, navigate] = useLocation();
 
   if (!siteAnalysisId) return null;
   if (isLoading) {
-    return (
-      <div className="text-sm text-gray-500 py-4">Computing issues...</div>
-    );
+    return <div className="text-sm text-gray-500 py-4">Computing issues...</div>;
   }
 
   const issues = data?.issues ?? [];
@@ -22,12 +22,28 @@ export function DomainIssuesSection({ siteAnalysisId }: Props) {
   if (issues.length === 0) {
     return (
       <div className="border border-green-200 bg-green-50 rounded-xl p-4 flex items-center gap-3">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" className="text-green-600 flex-shrink-0">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="text-green-600 flex-shrink-0"
+        >
           <path d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm3.7-9.3a1 1 0 0 0-1.4-1.4L9 10.6 7.7 9.3a1 1 0 0 0-1.4 1.4l2 2a1 1 0 0 0 1.4 0l4-4z" />
         </svg>
-        <span className="text-sm font-medium text-green-800">No issues detected across analyzed pages.</span>
+        <span className="text-sm font-medium text-green-800">
+          No issues detected across analyzed pages.
+        </span>
       </div>
     );
+  }
+
+  function handleRescan(urls: string[]) {
+    rescan(urls, {
+      onSuccess: (res) => {
+        navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`);
+      },
+    });
   }
 
   return (
@@ -38,7 +54,8 @@ export function DomainIssuesSection({ siteAnalysisId }: Props) {
           <IssueCard
             key={`${issue.category}-${issue.metric}`}
             issue={issue}
-            insideDashboard={insideDashboard}
+            onRescan={handleRescan}
+            rescanPending={rescanPending}
           />
         ))}
       </div>

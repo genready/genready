@@ -8,7 +8,11 @@ import {
   archiveDomain,
   runVerification,
 } from '../services/domainService';
-import { startDiscovery, submitCuration } from '../services/siteAnalysisService';
+import {
+  startDiscovery,
+  submitCuration,
+  startTargetedAnalysis,
+} from '../services/siteAnalysisService';
 import { startSiteAnalysis } from '../workers/siteAnalysisWorker';
 import { canStartSiteAnalysis } from '../services/usageService';
 import { getDomainLimits, getSiteAnalysisPageCap } from '@shared/plans';
@@ -116,10 +120,19 @@ router.post(
 
 // --- Site analyses ---
 
+const startSiteAnalysisSchema = z.object({
+  seedUrls: z.array(z.string().url()).max(200).optional(),
+});
+
 router.post(
   '/api/domains/:id/site-analyses',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = startSiteAnalysisSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'invalid input' });
+    }
+
     const domain = await getDomain(req.params.id);
     if (!domain || domain.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
@@ -137,8 +150,56 @@ router.post(
         .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
     }
 
-    const { siteAnalysisId } = await startDiscovery(req.user!.id, domain.id);
+    const { siteAnalysisId } = await startDiscovery(req.user!.id, domain.id, {
+      seedUrls: parsed.data.seedUrls,
+    });
     return res.status(202).json({ siteAnalysisId });
+  },
+);
+
+const targetedSchema = z.object({
+  urls: z.array(z.string().url()).min(1).max(500),
+});
+
+router.post(
+  '/api/domains/:id/targeted-analyses',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = targetedSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'invalid input' });
+
+    const domain = await getDomain(req.params.id);
+    if (!domain || domain.userId !== req.user!.id) {
+      return res.status(404).json({ error: 'not found' });
+    }
+
+    const plan = req.user!.plan ?? 'free';
+    const gate = await canStartSiteAnalysis({
+      userId: req.user!.id,
+      plan,
+      domainId: domain.id,
+    });
+    if (!gate.allowed) {
+      return res
+        .status(429)
+        .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
+    }
+
+    const planCap = getSiteAnalysisPageCap(plan);
+    try {
+      const result = await startTargetedAnalysis(
+        req.user!.id,
+        domain.id,
+        parsed.data.urls,
+        planCap,
+      );
+      await startSiteAnalysis(result.siteAnalysisId);
+      return res
+        .status(202)
+        .json({ siteAnalysisId: result.siteAnalysisId, accepted: result.accepted });
+    } catch (err) {
+      return res.status(400).json({ error: (err as Error).message });
+    }
   },
 );
 
@@ -169,6 +230,69 @@ router.get(
     }));
 
     return res.json({ siteAnalysis: sa, pages: enriched });
+  },
+);
+
+router.get(
+  '/api/domains/:id/issues-trend',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const domain = await getDomain(req.params.id);
+    if (!domain || domain.userId !== req.user!.id) {
+      return res.status(404).json({ error: 'not found' });
+    }
+
+    const runs = await db
+      .select()
+      .from(siteAnalyses)
+      .where(and(eq(siteAnalyses.domainId, domain.id), eq(siteAnalyses.status, 'complete')))
+      .orderBy(desc(siteAnalyses.completedAt))
+      .limit(5);
+
+    const ordered = runs.slice().reverse(); // oldest -> newest for charting
+
+    const series: Array<{
+      siteAnalysisId: string;
+      completedAt: string | null;
+      totalIssues: number;
+      byMetric: Record<string, number>;
+    }> = [];
+
+    for (const run of ordered) {
+      const pages = await db
+        .select()
+        .from(siteAnalysisPages)
+        .where(eq(siteAnalysisPages.siteAnalysisId, run.id));
+      const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+      const reports =
+        reportIds.length > 0
+          ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+          : [];
+      const reportsById = new Map(reports.map((r) => [r.id, r]));
+      const enriched = pages.map((p) => ({
+        id: p.id,
+        url: p.url,
+        pageType: p.pageType,
+        status: p.status,
+        report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
+      }));
+
+      const issues = computeDomainIssues(enriched as any);
+      const byMetric: Record<string, number> = {};
+      let total = 0;
+      for (const issue of issues) {
+        byMetric[issue.metric] = issue.affectedPageCount;
+        total += issue.affectedPageCount;
+      }
+      series.push({
+        siteAnalysisId: run.id,
+        completedAt: run.completedAt ? run.completedAt.toISOString() : null,
+        totalIssues: total,
+        byMetric,
+      });
+    }
+
+    return res.json({ series });
   },
 );
 

@@ -15,6 +15,7 @@ const DEFAULT_MAX_PAGES = 500;
 const DEFAULT_WALL_CLOCK_MS = 90_000;
 const DEFAULT_FETCH_TIMEOUT_MS = 4_000;
 const DEFAULT_CONCURRENCY = 8;
+const MAX_CRAWL_DELAY_SECONDS = 10;
 
 export interface SpiderResult {
   url: string;
@@ -23,11 +24,28 @@ export interface SpiderResult {
 
 export interface SpiderOptions {
   hostname: string;
+  seedUrls?: string[];
   maxDepth?: number;
   maxPages?: number;
   wallClockMs?: number;
   fetchTimeoutMs?: number;
   concurrency?: number;
+}
+
+function hasNofollowMetaRobots(html: string): boolean {
+  const match = html.match(
+    /<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*\bcontent\s*=\s*["']([^"']+)["']/i,
+  );
+  if (!match) return false;
+  return /\b(nofollow|none)\b/i.test(match[1]);
+}
+
+function hasNofollowRel(rel: string | undefined): boolean {
+  if (!rel) return false;
+  return rel
+    .toLowerCase()
+    .split(/\s+/)
+    .some((token) => token === 'nofollow');
 }
 
 interface QueueItem {
@@ -38,11 +56,12 @@ interface QueueItem {
 export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResult[]> {
   const {
     hostname,
+    seedUrls = [],
     maxDepth = DEFAULT_MAX_DEPTH,
     maxPages = DEFAULT_MAX_PAGES,
     wallClockMs = DEFAULT_WALL_CLOCK_MS,
     fetchTimeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
-    concurrency = DEFAULT_CONCURRENCY,
+    concurrency: requestedConcurrency = DEFAULT_CONCURRENCY,
   } = options;
 
   const deadline = Date.now() + wallClockMs;
@@ -51,9 +70,28 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
   const robotsRes = await fetchRobotsTxt(hostname, base);
   const robots = robotsParser(`${base}/robots.txt`, robotsRes.content ?? '');
 
+  let crawlDelayMs = 0;
+  try {
+    const d = robots.getCrawlDelay?.(USER_AGENT);
+    if (typeof d === 'number' && d > 0) {
+      crawlDelayMs = Math.min(d, MAX_CRAWL_DELAY_SECONDS) * 1000;
+    }
+  } catch {
+    /* parser may not support; treat as no delay */
+  }
+  const concurrency = crawlDelayMs > 0 ? 1 : requestedConcurrency;
+
   const visited = new Set<string>();
   const results: SpiderResult[] = [];
   const queue: QueueItem[] = [{ url: `${base}/`, depth: 0 }];
+
+  for (const seed of seedUrls) {
+    const normalized = normalizeUrl(seed, base);
+    if (!normalized) continue;
+    if (!isSameDomain(normalized, hostname)) continue;
+    if (isBinaryAsset(normalized)) continue;
+    queue.push({ url: normalized, depth: 0 });
+  }
 
   async function processOne(item: QueueItem): Promise<QueueItem[]> {
     const { url, depth } = item;
@@ -87,10 +125,12 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     results.push({ url, pageType });
 
     if (depth >= maxDepth) return [];
+    if (hasNofollowMetaRobots(html)) return [];
 
     const $ = cheerio.load(html);
     const nextItems: QueueItem[] = [];
     $('a[href]').each((_, el) => {
+      if (hasNofollowRel($(el).attr('rel'))) return;
       const href = $(el).attr('href');
       if (!href) return;
       const normalized = normalizeUrl(href, url);
@@ -103,6 +143,16 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     return nextItems;
   }
 
+  async function runSerialWithDelay(items: QueueItem[]): Promise<QueueItem[][]> {
+    const out: QueueItem[][] = [];
+    for (let i = 0; i < items.length; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, crawlDelayMs));
+      if (Date.now() >= deadline) break;
+      out.push(await processOne(items[i]));
+    }
+    return out;
+  }
+
   while (queue.length > 0 && results.length < maxPages && Date.now() < deadline) {
     const batch: QueueItem[] = [];
     while (batch.length < concurrency && queue.length > 0) {
@@ -111,7 +161,10 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     }
     if (batch.length === 0) continue;
 
-    const settled = await Promise.all(batch.map(processOne));
+    const settled =
+      crawlDelayMs > 0
+        ? await runSerialWithDelay(batch)
+        : await Promise.all(batch.map(processOne));
     for (const children of settled) {
       for (const child of children) {
         if (!visited.has(child.url) && queue.length + results.length < maxPages * 2) {

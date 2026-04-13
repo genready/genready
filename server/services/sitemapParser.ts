@@ -1,8 +1,24 @@
 import { XMLParser } from 'fast-xml-parser';
 
+export type ChangeFreq =
+  | 'always'
+  | 'hourly'
+  | 'daily'
+  | 'weekly'
+  | 'monthly'
+  | 'yearly'
+  | 'never';
+
+export interface SitemapEntry {
+  url: string;
+  lastmod?: string;
+  changefreq?: ChangeFreq;
+}
+
 export interface SitemapParseResult {
   isIndex: boolean;
   urls: string[];
+  entries: SitemapEntry[];
   sitemapUrls: string[];
 }
 
@@ -16,6 +32,16 @@ export function isSitemapIndex(xml: string): boolean {
   return /<sitemapindex[\s>]/i.test(xml);
 }
 
+const VALID_CHANGEFREQ: ReadonlySet<ChangeFreq> = new Set<ChangeFreq>([
+  'always',
+  'hourly',
+  'daily',
+  'weekly',
+  'monthly',
+  'yearly',
+  'never',
+]);
+
 export function extractSitemapUrls(xml: string): SitemapParseResult {
   try {
     const parsed = parser.parse(xml);
@@ -23,29 +49,32 @@ export function extractSitemapUrls(xml: string): SitemapParseResult {
 
     if (isIndex) {
       const sitemaps = normalizeArray(parsed?.sitemapindex?.sitemap);
-      const sitemapUrls = sitemaps
-        .map((s) => extractLoc(s))
-        .filter((u): u is string => !!u);
-      return { isIndex: true, urls: [], sitemapUrls };
+      const sitemapUrls = sitemaps.map((s) => extractLoc(s)).filter((u): u is string => !!u);
+      return { isIndex: true, urls: [], entries: [], sitemapUrls };
     }
 
     const urlEntries = normalizeArray(parsed?.urlset?.url);
-    const rawUrls = urlEntries
-      .map((u) => extractLoc(u))
-      .filter((u): u is string => !!u);
-
     const seen = new Set<string>();
     const urls: string[] = [];
-    for (const u of rawUrls) {
-      const normalized = u.replace(/\/$/, '');
-      if (!seen.has(normalized)) {
-        seen.add(normalized);
-        urls.push(u);
-      }
+    const entries: SitemapEntry[] = [];
+    for (const raw of urlEntries) {
+      const loc = extractLoc(raw);
+      if (!loc) continue;
+      const dedupKey = loc.replace(/\/$/, '');
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+      urls.push(loc);
+      const lastmod = extractField(raw, 'lastmod');
+      const changefreqRaw = extractField(raw, 'changefreq')?.toLowerCase();
+      const changefreq =
+        changefreqRaw && VALID_CHANGEFREQ.has(changefreqRaw as ChangeFreq)
+          ? (changefreqRaw as ChangeFreq)
+          : undefined;
+      entries.push({ url: loc, lastmod: lastmod || undefined, changefreq });
     }
-    return { isIndex: false, urls, sitemapUrls: [] };
+    return { isIndex: false, urls, entries, sitemapUrls: [] };
   } catch {
-    return { isIndex: false, urls: [], sitemapUrls: [] };
+    return { isIndex: false, urls: [], entries: [], sitemapUrls: [] };
   }
 }
 
@@ -65,5 +94,13 @@ function extractLoc(entry: unknown): string | null {
   ) {
     return (entry as Record<string, string>).loc;
   }
+  return null;
+}
+
+function extractField(entry: unknown, key: string): string | null {
+  if (!entry || typeof entry !== 'object') return null;
+  const val = (entry as Record<string, unknown>)[key];
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number') return String(val);
   return null;
 }

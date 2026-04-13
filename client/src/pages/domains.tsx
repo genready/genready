@@ -1,25 +1,14 @@
-import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'wouter';
+import { useState } from 'react';
+import { Link } from 'wouter';
 import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import type { Domain } from '../lib/api-domains';
-import { useDashboardContext } from '@/contexts/dashboard-context';
-import { useAuth } from '@/hooks/use-auth';
 
 export default function DomainsPage() {
   const { data, isLoading } = useDomainsList();
   const [addOpen, setAddOpen] = useState(false);
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
-  const { insideDashboard } = useDashboardContext();
-  const { isAuthenticated } = useAuth();
-  const [currentPath, navigate] = useLocation();
-
-  useEffect(() => {
-    if (isAuthenticated && currentPath === '/domains') {
-      navigate('/dashboard/domains', { replace: true });
-    }
-  }, [isAuthenticated, currentPath, navigate]);
 
   if (isLoading) {
     return <div className="max-w-4xl mx-auto p-6 text-gray-500">Loading...</div>;
@@ -52,7 +41,7 @@ export default function DomainsPage() {
             className="border border-gray-200 rounded-xl p-4 flex justify-between items-center hover:border-gray-300 transition-colors"
           >
             <div>
-              <Link href={insideDashboard ? `/dashboard/domains/${d.id}` : `/domains/${d.id}`} className="font-medium text-blue-700 hover:underline">
+              <Link href={`/domains/${d.id}`} className="font-medium text-blue-700 hover:underline">
                 {d.hostname}
               </Link>
               <div className="text-sm text-gray-500 mt-0.5">

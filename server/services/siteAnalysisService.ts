@@ -1,8 +1,8 @@
 import { db } from '../db';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
-import { extractSitemapUrls, isSitemapIndex } from './sitemapParser';
+import { extractSitemapUrls, isSitemapIndex, type SitemapEntry } from './sitemapParser';
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { runSpiderCrawl } from './spiderCrawler';
@@ -20,6 +20,9 @@ export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
 export interface ClassifiedUrl {
   url: string;
   pageType: PageType;
+  lastmod?: string;
+  changefreq?: string;
+  unchangedSinceLastRun?: boolean;
 }
 
 export interface PageReportScores {
@@ -149,6 +152,7 @@ export function aggregateScores(reports: PageReportScores[]): AggregateScores {
 export async function startDiscovery(
   userId: string,
   domainId: string,
+  opts: { seedUrls?: string[] } = {},
 ): Promise<{ siteAnalysisId: string }> {
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, domainId));
   if (!domainRow || domainRow.userId !== userId) {
@@ -160,25 +164,69 @@ export async function startDiscovery(
     .values({ domainId, userId, status: 'discovering' })
     .returning();
 
-  void runDiscovery(row.id, domainRow.hostname).catch(async (err) => {
-    await db
-      .update(siteAnalyses)
-      .set({ status: 'failed', errorMessage: String((err as Error)?.message ?? err) })
-      .where(eq(siteAnalyses.id, row.id));
-  });
+  void runDiscovery(row.id, domainRow.hostname, domainRow.id, opts.seedUrls ?? []).catch(
+    async (err) => {
+      await db
+        .update(siteAnalyses)
+        .set({ status: 'failed', errorMessage: String((err as Error)?.message ?? err) })
+        .where(eq(siteAnalyses.id, row.id));
+    },
+  );
 
   return { siteAnalysisId: row.id };
 }
 
-async function runDiscovery(siteAnalysisId: string, hostname: string): Promise<void> {
+async function fetchPreviousUrlTimestamps(
+  domainId: string,
+  excludeAnalysisId: string,
+): Promise<{ byUrl: Map<string, ClassifiedUrl>; completedAt: Date | null }> {
+  const [prev] = await db
+    .select()
+    .from(siteAnalyses)
+    .where(and(eq(siteAnalyses.domainId, domainId), eq(siteAnalyses.status, 'complete')))
+    .orderBy(desc(siteAnalyses.completedAt))
+    .limit(1);
+  if (!prev || prev.id === excludeAnalysisId) {
+    return { byUrl: new Map(), completedAt: null };
+  }
+  const discovered = (prev.discoveredUrls as ClassifiedUrl[] | null) ?? [];
+  return {
+    byUrl: new Map(discovered.map((d) => [d.url, d])),
+    completedAt: prev.completedAt,
+  };
+}
+
+function isUnchangedSince(
+  currentLastmod: string | undefined,
+  previous: ClassifiedUrl | undefined,
+  previousRunCompletedAt: Date | null,
+): boolean {
+  if (!previous) return false;
+  if (currentLastmod && previous.lastmod) {
+    return currentLastmod === previous.lastmod;
+  }
+  if (!currentLastmod && previousRunCompletedAt) {
+    // No lastmod in sitemap — fall back to assuming unchanged if URL was scanned
+    // within the last 24h of the previous completed run. Conservative.
+    return false;
+  }
+  return false;
+}
+
+async function runDiscovery(
+  siteAnalysisId: string,
+  hostname: string,
+  domainId: string,
+  seedUrls: string[],
+): Promise<void> {
   const base = `https://${hostname}`;
 
   const robots = await fetchRobotsTxt(hostname, base);
   const sitemapUrls = extractSitemapRefs(robots.content ?? '', base);
 
-  const collected = new Set<string>();
+  const entriesByUrl = new Map<string, SitemapEntry>();
   for (const smUrl of sitemapUrls) {
-    if (collected.size >= MAX_DISCOVERED_URLS) break;
+    if (entriesByUrl.size >= MAX_DISCOVERED_URLS) break;
     const res = await fetchSitemap(hostname, smUrl);
     if (!res.content) continue;
     if (isSitemapIndex(res.content)) {
@@ -186,19 +234,25 @@ async function runDiscovery(siteAnalysisId: string, hostname: string): Promise<v
       for (const child of idx.sitemapUrls.slice(0, 50)) {
         const childRes = await fetchSitemap(hostname, child);
         if (childRes.content) {
-          extractSitemapUrls(childRes.content).urls.forEach((u) => collected.add(u));
+          for (const e of extractSitemapUrls(childRes.content).entries) {
+            if (!entriesByUrl.has(e.url)) entriesByUrl.set(e.url, e);
+          }
         }
       }
     } else {
-      extractSitemapUrls(res.content).urls.forEach((u) => collected.add(u));
+      for (const e of extractSitemapUrls(res.content).entries) {
+        if (!entriesByUrl.has(e.url)) entriesByUrl.set(e.url, e);
+      }
     }
   }
 
-  const sameDomain = Array.from(collected).filter((u) => belongsToHost(u, hostname));
+  const sameDomainEntries = Array.from(entriesByUrl.values()).filter((e) =>
+    belongsToHost(e.url, hostname),
+  );
 
-  if (sameDomain.length === 0) {
+  if (sameDomainEntries.length === 0) {
     // Fallback to spider crawl
-    const spiderResults = await runSpiderCrawl({ hostname });
+    const spiderResults = await runSpiderCrawl({ hostname, seedUrls });
     if (spiderResults.length === 0) {
       await db
         .update(siteAnalyses)
@@ -229,25 +283,48 @@ async function runDiscovery(siteAnalysisId: string, hostname: string): Promise<v
     return;
   }
 
-  const sampleIndices = pickSampleIndices(sameDomain.length, MAX_SAMPLE_FETCHES);
+  // Append any user-supplied seed URLs to the sitemap results
+  for (const seed of seedUrls) {
+    if (!belongsToHost(seed, hostname)) continue;
+    if (!entriesByUrl.has(seed)) {
+      const e: SitemapEntry = { url: seed };
+      sameDomainEntries.push(e);
+      entriesByUrl.set(seed, e);
+    }
+  }
+
+  const sampleIndices = pickSampleIndices(sameDomainEntries.length, MAX_SAMPLE_FETCHES);
   const htmlCache = new Map<string, string>();
   await Promise.all(
     sampleIndices.map(async (i) => {
+      const u = sameDomainEntries[i].url;
       try {
-        const resp = await fetchWithTimeout(sameDomain[i], {}, 6000);
-        if (resp.ok) htmlCache.set(sameDomain[i], await resp.text());
+        const resp = await fetchWithTimeout(u, {}, 6000);
+        if (resp.ok) htmlCache.set(u, await resp.text());
       } catch {
         /* ignore */
       }
     }),
   );
 
-  const classified: ClassifiedUrl[] = sameDomain.map((url) => {
-    const html = htmlCache.get(url);
+  const { byUrl: prevByUrl, completedAt: prevCompletedAt } = await fetchPreviousUrlTimestamps(
+    domainId,
+    siteAnalysisId,
+  );
+
+  const classified: ClassifiedUrl[] = sameDomainEntries.map((entry) => {
+    const html = htmlCache.get(entry.url);
     const pageType = html
-      ? classifyByHtml(html, url, hostname)
-      : classifyByUrlPattern(url, hostname);
-    return { url, pageType };
+      ? classifyByHtml(html, entry.url, hostname)
+      : classifyByUrlPattern(entry.url, hostname);
+    const unchanged = isUnchangedSince(entry.lastmod, prevByUrl.get(entry.url), prevCompletedAt);
+    return {
+      url: entry.url,
+      pageType,
+      lastmod: entry.lastmod,
+      changefreq: entry.changefreq,
+      unchangedSinceLastRun: unchanged || undefined,
+    };
   });
 
   const distribution = classified.reduce<Record<string, number>>((acc, c) => {
@@ -301,12 +378,19 @@ export async function submitCuration(
     throw new Error(`cannot curate in status ${row.status}`);
   }
 
+  const [domainRow] = await db.select().from(domains).where(eq(domains.id, row.domainId));
+  const hostname = domainRow?.hostname ?? '';
+
   const discovered = (row.discoveredUrls as ClassifiedUrl[]) ?? [];
   const byUrl = new Map(discovered.map((d) => [d.url, d]));
   const chosen: ClassifiedUrl[] = [];
   for (const url of selectedUrls) {
     const entry = byUrl.get(url);
-    if (entry) chosen.push(entry);
+    if (entry) {
+      chosen.push(entry);
+    } else if (hostname && belongsToHost(url, hostname)) {
+      chosen.push({ url, pageType: classifyByUrlPattern(url, hostname) });
+    }
   }
 
   const sampled = sampleUrls(chosen, planCap);
@@ -333,4 +417,65 @@ export async function submitCuration(
       })),
     );
   }
+}
+
+// Skip discovery/curation: run a site analysis against a known list of URLs.
+// Used for "smart re-scan" and "issue fix bundling" — the caller already knows
+// exactly which pages to re-evaluate.
+export async function startTargetedAnalysis(
+  userId: string,
+  domainId: string,
+  urls: string[],
+  planCap: number,
+): Promise<{ siteAnalysisId: string; accepted: number }> {
+  const [domainRow] = await db.select().from(domains).where(eq(domains.id, domainId));
+  if (!domainRow || domainRow.userId !== userId) {
+    throw new Error('domain not found');
+  }
+
+  const hostname = domainRow.hostname;
+  const classified: ClassifiedUrl[] = [];
+  const seen = new Set<string>();
+  for (const url of urls) {
+    if (seen.has(url)) continue;
+    seen.add(url);
+    if (!belongsToHost(url, hostname)) continue;
+    classified.push({ url, pageType: classifyByUrlPattern(url, hostname) });
+  }
+
+  if (classified.length === 0) {
+    throw new Error('no valid URLs for this domain');
+  }
+
+  const sampled = sampleUrls(classified, planCap);
+
+  const [row] = await db
+    .insert(siteAnalyses)
+    .values({
+      domainId,
+      userId,
+      status: 'queued',
+      discoveredUrls: classified,
+      selectedUrls: classified,
+      sampledUrls: sampled,
+      totalPages: sampled.length,
+      pageTypeDistribution: sampled.reduce<Record<string, number>>((acc, c) => {
+        acc[c.pageType] = (acc[c.pageType] ?? 0) + 1;
+        return acc;
+      }, {}),
+      startedAt: new Date(),
+    })
+    .returning();
+
+  await db.insert(siteAnalysisPages).values(
+    sampled.map((s) => ({
+      siteAnalysisId: row.id,
+      url: s.url,
+      pageType: s.pageType,
+      weight: String(PAGE_TYPE_WEIGHTS[s.pageType]),
+      status: 'pending' as const,
+    })),
+  );
+
+  return { siteAnalysisId: row.id, accepted: sampled.length };
 }

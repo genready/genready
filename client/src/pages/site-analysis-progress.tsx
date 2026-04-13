@@ -1,12 +1,10 @@
-import { useParams, useLocation, useSearch, Link } from 'wouter';
+import { useParams, useSearch, Link } from 'wouter';
 import { useSiteAnalysis, useCurateSiteAnalysis } from '../hooks/use-domains';
 import { PageTypeCurationTable } from '../components/page-type-curation-table';
 import { RankedPagesTable } from '../components/ranked-pages-table';
-import { useDashboardContext } from '@/contexts/dashboard-context';
 
 export default function SiteAnalysisProgressPage() {
   const { id } = useParams<{ id: string }>();
-  const { insideDashboard } = useDashboardContext();
   const searchString = useSearch();
   const saId = new URLSearchParams(searchString).get('sa') ?? undefined;
   const { data, isLoading } = useSiteAnalysis(saId);
@@ -21,7 +19,7 @@ export default function SiteAnalysisProgressPage() {
   return (
     <div className="max-w-5xl mx-auto p-6">
       <div className="mb-4">
-        <Link href={insideDashboard ? `/dashboard/domains/${id}` : `/domains/${id}`} className="text-sm text-gray-500 hover:text-gray-700">
+        <Link href={`/domains/${id}`} className="text-sm text-gray-500 hover:text-gray-700">
           &larr; Domain
         </Link>
       </div>

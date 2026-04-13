@@ -36,7 +36,23 @@ export function useVerifyDomain(id: string) {
 }
 
 export function useStartSiteAnalysis(domainId: string) {
-  return useMutation({ mutationFn: () => domainsApi.startSiteAnalysis(domainId) });
+  return useMutation({
+    mutationFn: (seedUrls?: string[]) => domainsApi.startSiteAnalysis(domainId, seedUrls),
+  });
+}
+
+export function useStartTargetedAnalysis(domainId: string) {
+  return useMutation({
+    mutationFn: (urls: string[]) => domainsApi.startTargetedAnalysis(domainId, urls),
+  });
+}
+
+export function useIssuesTrend(domainId: string | undefined) {
+  return useQuery({
+    queryKey: ['issues-trend', domainId],
+    queryFn: () => domainsApi.getIssuesTrend(domainId!),
+    enabled: !!domainId,
+  });
 }
 
 export function useSiteAnalysis(id: string | undefined) {

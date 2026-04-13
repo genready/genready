@@ -35,6 +35,16 @@ export interface SiteAnalysisSummary {
 export interface ClassifiedUrl {
   url: string;
   pageType: string;
+  lastmod?: string;
+  changefreq?: string;
+  unchangedSinceLastRun?: boolean;
+}
+
+export interface IssueTrendPoint {
+  siteAnalysisId: string;
+  completedAt: string | null;
+  totalIssues: number;
+  byMetric: Record<string, number>;
 }
 
 export interface SiteAnalysisPageRow {
@@ -98,9 +108,18 @@ export const domainsApi = {
   archive: async (id: string) => {
     await apiRequest(`/api/domains/${id}`, 'DELETE');
   },
-  startSiteAnalysis: async (id: string) => {
-    const res = await apiRequest(`/api/domains/${id}/site-analyses`, 'POST');
+  startSiteAnalysis: async (id: string, seedUrls?: string[]) => {
+    const body = seedUrls && seedUrls.length > 0 ? { seedUrls } : {};
+    const res = await apiRequest(`/api/domains/${id}/site-analyses`, 'POST', body);
     return (await res.json()) as { siteAnalysisId: string };
+  },
+  startTargetedAnalysis: async (id: string, urls: string[]) => {
+    const res = await apiRequest(`/api/domains/${id}/targeted-analyses`, 'POST', { urls });
+    return (await res.json()) as { siteAnalysisId: string; accepted: number };
+  },
+  getIssuesTrend: async (id: string) => {
+    const res = await apiRequest(`/api/domains/${id}/issues-trend`, 'GET');
+    return (await res.json()) as { series: IssueTrendPoint[] };
   },
 };
 

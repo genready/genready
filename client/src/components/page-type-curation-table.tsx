@@ -14,15 +14,28 @@ export function PageTypeCurationTable({
   onSubmit,
   submitting,
 }: Props) {
+  const hasUnchanged = useMemo(
+    () => discovered.some((d) => d.unchangedSinceLastRun),
+    [discovered],
+  );
+  const [skipUnchanged, setSkipUnchanged] = useState<boolean>(hasUnchanged);
+  const [extraUrlsText, setExtraUrlsText] = useState('');
+
+  const effective = useMemo(
+    () =>
+      skipUnchanged ? discovered.filter((d) => !d.unchangedSinceLastRun) : discovered,
+    [discovered, skipUnchanged],
+  );
+
   const grouped = useMemo(() => {
     const map = new Map<string, ClassifiedUrl[]>();
-    for (const d of discovered) {
+    for (const d of effective) {
       const list = map.get(d.pageType) ?? [];
       list.push(d);
       map.set(d.pageType, list);
     }
     return Array.from(map.entries());
-  }, [discovered]);
+  }, [effective]);
 
   const [enabled, setEnabled] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -34,8 +47,31 @@ export function PageTypeCurationTable({
     .filter(([type]) => enabled[type])
     .reduce((sum, [, list]) => sum + list.length, 0);
 
+  const extraUrls = useMemo(
+    () =>
+      extraUrlsText
+        .split(/[\r\n,;]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+    [extraUrlsText],
+  );
+
+  const skippedCount = discovered.filter((d) => d.unchangedSinceLastRun).length;
+
   return (
     <div>
+      {hasUnchanged && (
+        <label className="flex items-center gap-2 mb-4 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            checked={skipUnchanged}
+            onChange={(e) => setSkipUnchanged(e.target.checked)}
+            className="rounded"
+          />
+          Skip {skippedCount} page{skippedCount === 1 ? '' : 's'} unchanged since last scan
+        </label>
+      )}
+
       <div className="overflow-x-auto">
         <table className="w-full text-sm mb-4">
           <thead>
@@ -76,16 +112,38 @@ export function PageTypeCurationTable({
           </tbody>
         </table>
       </div>
+
+      <details className="mb-4 border border-dashed border-gray-300 rounded-lg p-3 text-sm">
+        <summary className="cursor-pointer text-gray-700 font-medium">
+          Add more URLs manually ({extraUrls.length} queued)
+        </summary>
+        <div className="mt-2">
+          <p className="text-xs text-gray-500 mb-2">
+            One URL per line. Useful when the sitemap is missing pages you care about.
+          </p>
+          <textarea
+            value={extraUrlsText}
+            onChange={(e) => setExtraUrlsText(e.target.value)}
+            placeholder="https://example.com/pricing&#10;https://example.com/about"
+            rows={4}
+            className="w-full border border-gray-300 rounded px-3 py-2 text-sm font-mono"
+          />
+        </div>
+      </details>
+
       <div className="flex justify-between items-center">
-        <div className="text-sm text-gray-600">{selectedCount} pages selected</div>
+        <div className="text-sm text-gray-600">
+          {selectedCount + extraUrls.length} pages selected
+        </div>
         <button
           className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-          disabled={submitting || selectedCount === 0}
+          disabled={submitting || selectedCount + extraUrls.length === 0}
           onClick={() => {
             const urls = grouped
               .filter(([type]) => enabled[type])
               .flatMap(([, list]) => list.map((l) => l.url));
-            onSubmit(urls);
+            const merged = Array.from(new Set([...urls, ...extraUrls]));
+            onSubmit(merged);
           }}
         >
           {submitting ? 'Starting...' : 'Start analysis'}

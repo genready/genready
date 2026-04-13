@@ -4,7 +4,8 @@ import type { AggregatedIssue } from '../lib/api-domains';
 
 interface Props {
   issue: AggregatedIssue;
-  insideDashboard: boolean;
+  onRescan?: (urls: string[]) => void;
+  rescanPending?: boolean;
 }
 
 const SEVERITY_STYLES: Record<AggregatedIssue['maxSeverity'], string> = {
@@ -19,7 +20,7 @@ const CATEGORY_STYLES: Record<AggregatedIssue['category'], string> = {
   crawlability: 'bg-purple-50 text-purple-700 border-purple-200',
 };
 
-export function IssueCard({ issue, insideDashboard }: Props) {
+export function IssueCard({ issue, onRescan, rescanPending }: Props) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -54,34 +55,52 @@ export function IssueCard({ issue, insideDashboard }: Props) {
         </svg>
       </button>
       {expanded && (
-        <div className="border-t border-gray-100 bg-gray-50 divide-y divide-gray-100">
-          {issue.affectedPages.map((p) => {
-            let pathname: string;
-            try {
-              pathname = new URL(p.url).pathname;
-            } catch {
-              pathname = p.url;
-            }
-            const reportHref = insideDashboard
-              ? `/dashboard/report/${p.reportId}`
-              : `/report/${p.reportId}`;
-            return (
-              <Link
-                key={p.reportId}
-                href={reportHref}
-                className="block px-4 py-2 text-sm hover:bg-white transition-colors"
+        <div className="border-t border-gray-100 bg-gray-50">
+          <div className="px-4 py-3 border-b border-gray-100 bg-white flex items-start justify-between gap-3">
+            <div className="text-sm text-gray-700 flex-1 min-w-0">
+              <div className="font-medium text-gray-800 mb-1">How to fix</div>
+              <div className="text-gray-600">{issue.commonFix}</div>
+            </div>
+            {onRescan && (
+              <button
+                className="px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+                disabled={rescanPending}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRescan(issue.affectedPages.map((p) => p.url));
+                }}
               >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="truncate text-blue-700">{pathname}</span>
-                  <span
-                    className={`text-xs px-1.5 py-0.5 rounded border flex-shrink-0 ${SEVERITY_STYLES[p.severity]}`}
-                  >
-                    {p.severity}
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
+                {rescanPending ? 'Starting…' : `Re-scan ${issue.affectedPageCount} page${issue.affectedPageCount === 1 ? '' : 's'}`}
+              </button>
+            )}
+          </div>
+          <div className="divide-y divide-gray-100">
+            {issue.affectedPages.map((p) => {
+              let pathname: string;
+              try {
+                pathname = new URL(p.url).pathname;
+              } catch {
+                pathname = p.url;
+              }
+              const reportHref = `/report/${p.reportId}`;
+              return (
+                <Link
+                  key={p.reportId}
+                  href={reportHref}
+                  className="block px-4 py-2 text-sm hover:bg-white transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate text-blue-700">{pathname}</span>
+                    <span
+                      className={`text-xs px-1.5 py-0.5 rounded border flex-shrink-0 ${SEVERITY_STYLES[p.severity]}`}
+                    >
+                      {p.severity}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
