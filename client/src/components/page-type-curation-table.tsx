@@ -20,7 +20,11 @@ interface Props {
 
 type PresetKey = 'everything' | 'homepage' | 'blog' | 'skip-utility';
 
-const PRESETS: Array<{ key: PresetKey; label: string; types: string[] | 'all' | 'all-except-utility' }> = [
+const PRESETS: Array<{
+  key: PresetKey;
+  label: string;
+  types: string[] | 'all' | 'all-except-utility';
+}> = [
   { key: 'everything', label: 'Everything', types: 'all' },
   { key: 'skip-utility', label: 'Skip utility', types: 'all-except-utility' },
   { key: 'homepage', label: 'Homepage & landing', types: ['homepage', 'landing'] },
@@ -46,10 +50,7 @@ export function PageTypeCurationTable({
   submitting,
 }: Props) {
   // ---- global filter state ----
-  const hasUnchanged = useMemo(
-    () => discovered.some((d) => d.unchangedSinceLastRun),
-    [discovered],
-  );
+  const hasUnchanged = useMemo(() => discovered.some((d) => d.unchangedSinceLastRun), [discovered]);
   const [skipUnchanged, setSkipUnchanged] = useState<boolean>(hasUnchanged);
   const [excludedSegments, setExcludedSegments] = useState<Set<string>>(new Set());
   const [excludedExtCats, setExcludedExtCats] = useState<Set<ExtCategory>>(new Set());
@@ -79,7 +80,10 @@ export function PageTypeCurationTable({
 
   // ---- derived: glob regexes ----
   const globRegexes = useMemo(() => {
-    const lines = globText.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
+    const lines = globText
+      .split(/[\r\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     return lines.map(globToRegex).filter((r): r is RegExp => r !== null);
   }, [globText]);
 
@@ -129,10 +133,7 @@ export function PageTypeCurationTable({
 
   // ---- derived: segment & extension chips from the full pool (not filtered) ----
   const segmentChips = useMemo(() => detectSegments(discovered.map((d) => d.url)), [discovered]);
-  const extChips = useMemo(
-    () => detectExtCategories(discovered.map((d) => d.url)),
-    [discovered],
-  );
+  const extChips = useMemo(() => detectExtCategories(discovered.map((d) => d.url)), [discovered]);
 
   // ---- derived: extra URLs list ----
   const extraUrls = useMemo(
@@ -289,7 +290,8 @@ export function PageTypeCurationTable({
             onChange={(e) => setSkipUnchanged(e.target.checked)}
             className="rounded"
           />
-          Skip {skippedUnchangedCount} page{skippedUnchangedCount === 1 ? '' : 's'} unchanged since last scan
+          Skip {skippedUnchangedCount} page{skippedUnchangedCount === 1 ? '' : 's'} unchanged since
+          last scan
         </label>
       )}
 
@@ -331,8 +333,7 @@ export function PageTypeCurationTable({
                   }`}
                   title={isExcluded ? 'Click to include' : 'Click to exclude this section'}
                 >
-                  /{s.segment}{' '}
-                  <span className="text-xs text-gray-500">({s.count})</span>
+                  /{s.segment} <span className="text-xs text-gray-500">({s.count})</span>
                 </button>
               );
             })}
@@ -346,10 +347,7 @@ export function PageTypeCurationTable({
           <div className="text-sm font-medium text-gray-700 mb-2">Exclude file types</div>
           <div className="flex flex-wrap gap-4">
             {extChips.map((e) => (
-              <label
-                key={e.category}
-                className="flex items-center gap-2 text-sm text-gray-700"
-              >
+              <label key={e.category} className="flex items-center gap-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
                   checked={excludedExtCats.has(e.category)}
@@ -375,8 +373,9 @@ export function PageTypeCurationTable({
         </summary>
         <div className="mt-2 space-y-1">
           <p className="text-xs text-gray-500">
-            Use <code className="font-mono bg-gray-100 px-1">*</code> as a wildcard. One pattern per line. Examples:{' '}
-            <code className="font-mono">/tag/*</code>, <code className="font-mono">*.pdf</code>,{' '}
+            Use <code className="font-mono bg-gray-100 px-1">*</code> as a wildcard. One pattern per
+            line. Examples: <code className="font-mono">/tag/*</code>,{' '}
+            <code className="font-mono">*.pdf</code>,{' '}
             <code className="font-mono">/blog/draft-*</code>.
           </p>
           <textarea
@@ -413,9 +412,7 @@ export function PageTypeCurationTable({
             const isExpanded = expandedTypes.has(type);
             const search = groupSearch[type] ?? '';
             const q = search.trim().toLowerCase();
-            const filteredList = q
-              ? list.filter((l) => l.url.toLowerCase().includes(q))
-              : list;
+            const filteredList = q ? list.filter((l) => l.url.toLowerCase().includes(q)) : list;
             const typeSelectedCount = list.filter((l) => isUrlSelected(l.url, type)).length;
             return (
               <div key={type}>
@@ -429,7 +426,10 @@ export function PageTypeCurationTable({
                   <div className="min-w-0">
                     <div className="font-medium text-gray-800">{formatPageType(type)}</div>
                     <div className="text-xs text-gray-500 truncate">
-                      {list.slice(0, 2).map((l) => pathname(l.url)).join(', ')}
+                      {list
+                        .slice(0, 2)
+                        .map((l) => pathname(l.url))
+                        .join(', ')}
                     </div>
                   </div>
                   <div className="text-sm text-gray-700 whitespace-nowrap">
@@ -484,7 +484,10 @@ export function PageTypeCurationTable({
                               onChange={() => toggleUrl(item.url, type)}
                               className="rounded"
                             />
-                            <span className="flex-1 min-w-0 truncate text-gray-700" title={item.url}>
+                            <span
+                              className="flex-1 min-w-0 truncate text-gray-700"
+                              title={item.url}
+                            >
                               {pathname(item.url)}
                             </span>
                             {item.unchangedSinceLastRun && (
@@ -501,7 +504,9 @@ export function PageTypeCurationTable({
                         </div>
                       )}
                       {filteredList.length === 0 && (
-                        <div className="px-3 py-4 text-sm text-gray-400 text-center">No matches</div>
+                        <div className="px-3 py-4 text-sm text-gray-400 text-center">
+                          No matches
+                        </div>
                       )}
                     </div>
                   </div>

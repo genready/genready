@@ -352,12 +352,7 @@ router.get(
     const priorRuns = await db
       .select()
       .from(siteAnalyses)
-      .where(
-        and(
-          eq(siteAnalyses.domainId, sa.domainId),
-          eq(siteAnalyses.status, 'complete'),
-        ),
-      )
+      .where(and(eq(siteAnalyses.domainId, sa.domainId), eq(siteAnalyses.status, 'complete')))
       .orderBy(desc(siteAnalyses.completedAt))
       .limit(5);
     const previousRun = priorRuns.find((r) => r.id !== sa.id) ?? null;
@@ -388,9 +383,7 @@ router.get(
     return res.json({
       delta,
       previousSiteAnalysisId: previousRun.id,
-      previousCompletedAt: previousRun.completedAt
-        ? previousRun.completedAt.toISOString()
-        : null,
+      previousCompletedAt: previousRun.completedAt ? previousRun.completedAt.toISOString() : null,
       currentCompletedAt: sa.completedAt ? sa.completedAt.toISOString() : null,
     });
   },
