@@ -400,9 +400,7 @@ export async function submitCuration(
   // Clear any stale page rows from a previous attempt. Paranoia: the status
   // gate above should already prevent double-curation in normal flows, but
   // manual status fiddling during debugging has produced compounding counters.
-  await db
-    .delete(siteAnalysisPages)
-    .where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+  await db.delete(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
 
   await db
     .update(siteAnalyses)

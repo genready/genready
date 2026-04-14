@@ -1,7 +1,8 @@
 import { db } from '../db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
+import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
+import { users } from '@shared/schemas/auth';
 import { runAnalysisJobAndWait } from './analysisWorker';
 import {
   aggregateScores,
@@ -10,6 +11,7 @@ import {
 } from '../services/siteAnalysisService';
 import type { PageType } from '../services/pageTypeDetector';
 import { emitUpdate } from '../events/siteAnalysisEvents';
+import { sendSiteAnalysisCompletedEmail } from '../services/emailNotifications';
 
 const CONCURRENT_PER_DOMAIN = 3;
 
@@ -23,24 +25,68 @@ export async function startSiteAnalysis(siteAnalysisId: string): Promise<void> {
   });
 }
 
+export async function resumeSiteAnalysis(siteAnalysisId: string): Promise<void> {
+  await db
+    .update(siteAnalyses)
+    .set({ status: 'analyzing' })
+    .where(eq(siteAnalyses.id, siteAnalysisId));
+  emitUpdate({ siteAnalysisId, type: 'resumed' });
+  await startSiteAnalysis(siteAnalysisId);
+}
+
+// Cooperative pause: the per-domain worker loop checks the current status in
+// the database before starting each new page. Setting status='paused' causes
+// any in-flight page to finish its current iteration and then exit cleanly.
+async function isPaused(siteAnalysisId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ status: siteAnalyses.status })
+    .from(siteAnalyses)
+    .where(eq(siteAnalyses.id, siteAnalysisId));
+  return row?.status === 'paused';
+}
+
 async function run(siteAnalysisId: string): Promise<void> {
   const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, siteAnalysisId));
   if (!sa) throw new Error('site analysis not found');
 
   await db
     .update(siteAnalyses)
-    .set({ status: 'analyzing', startedAt: new Date() })
+    .set({ status: 'analyzing', startedAt: sa.startedAt ?? new Date() })
     .where(eq(siteAnalyses.id, siteAnalysisId));
+
+  // Resume-aware: only process pages that have not already completed or
+  // failed on a previous run. Running pages from a previous worker crash
+  // are reclaimed as pending.
+  await db
+    .update(siteAnalysisPages)
+    .set({ status: 'pending' })
+    .where(
+      and(
+        eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId),
+        eq(siteAnalysisPages.status, 'running'),
+      ),
+    );
 
   const pendingPages = await db
     .select()
     .from(siteAnalysisPages)
-    .where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+    .where(
+      and(
+        eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId),
+        eq(siteAnalysisPages.status, 'pending'),
+      ),
+    );
 
   // Concurrency-bounded page runner
   let idx = 0;
+  let pausedAfterThisRun = false;
+
   async function nextWorker(): Promise<void> {
     while (idx < pendingPages.length) {
+      if (await isPaused(siteAnalysisId)) {
+        pausedAfterThisRun = true;
+        return;
+      }
       const page = pendingPages[idx++];
       try {
         await runOnePage(sa.userId, sa.domainId, siteAnalysisId, page);
@@ -63,6 +109,11 @@ async function run(siteAnalysisId: string): Promise<void> {
   }
 
   await Promise.all(Array.from({ length: CONCURRENT_PER_DOMAIN }, () => nextWorker()));
+
+  if (pausedAfterThisRun) {
+    emitUpdate({ siteAnalysisId, type: 'paused' });
+    return;
+  }
 
   // Aggregation — pull all completed pages
   const completedPages = await db
@@ -116,6 +167,33 @@ async function run(siteAnalysisId: string): Promise<void> {
     .where(eq(siteAnalyses.id, siteAnalysisId));
 
   emitUpdate({ siteAnalysisId, type: 'completed', payload: { aggregate: agg } });
+
+  // Fire-and-forget completion email. Failures are logged but must not
+  // poison the main site-analysis flow.
+  void sendCompletionEmail(siteAnalysisId, sa.userId, sa.domainId, agg).catch((err) => {
+    console.warn('[site-analysis] completion email failed', err);
+  });
+}
+
+async function sendCompletionEmail(
+  siteAnalysisId: string,
+  userId: string,
+  domainId: string,
+  agg: ReturnType<typeof aggregateScores>,
+): Promise<void> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user?.email) return;
+  const [domain] = await db.select().from(domains).where(eq(domains.id, domainId));
+  if (!domain) return;
+  await sendSiteAnalysisCompletedEmail({
+    to: user.email,
+    hostname: domain.hostname,
+    overall: agg.overall,
+    content: agg.content,
+    crawlability: agg.crawlability,
+    domainId,
+    siteAnalysisId,
+  });
 }
 
 async function runOnePage(
@@ -145,7 +223,9 @@ async function runOnePage(
   // public `startAnalysisWorker` is fire-and-forget — awaiting it would
   // return immediately and leave the report in a pending state while the
   // site-analysis worker marches on and marks the page "complete".
-  await runAnalysisJobAndWait(report.id);
+  // `skipScreenshot: true` avoids burning N screenshot credits on a bulk
+  // run; the single-page report page triggers capture lazily on first open.
+  await runAnalysisJobAndWait(report.id, { skipScreenshot: true });
 
   // Mark page complete
   await db

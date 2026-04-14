@@ -172,7 +172,7 @@ async function processQueuedJobs(): Promise<void> {
 /**
  * Capture screenshot of a webpage using site-shot.com API.
  */
-async function captureScreenshot(url: string, reportId: string): Promise<string | null> {
+export async function captureScreenshot(url: string, reportId: string): Promise<string | null> {
   try {
     const apiKey = process.env.SITESHOT_API_KEY;
     if (!apiKey) {
@@ -390,14 +390,24 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
   }
 }
 
+export interface AnalysisJobOptions {
+  // Skip screenshot capture entirely. Site-analysis bulk runs use this so
+  // we don't burn a screenshot credit per page; the single-page report view
+  // lazily triggers the capture on first open instead.
+  skipScreenshot?: boolean;
+}
+
 // Exposed so callers (like the site-analysis worker) can `await` a single
 // page analysis to completion instead of fire-and-forget launching it via
 // `startAnalysisWorker`, which returns as soon as it schedules the job.
-export async function runAnalysisJobAndWait(jobId: string): Promise<void> {
-  await processAnalysisJob(jobId);
+export async function runAnalysisJobAndWait(
+  jobId: string,
+  opts?: AnalysisJobOptions,
+): Promise<void> {
+  await processAnalysisJob(jobId, opts);
 }
 
-async function processAnalysisJob(jobId: string) {
+async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) {
   const startTime = Date.now();
   const stages: Record<string, number> = {};
 
@@ -740,22 +750,29 @@ async function processAnalysisJob(jobId: string) {
       return;
     }
 
-    // Start screenshot capture in parallel
-    workerLogger.info('Starting parallel screenshot capture...');
-    const screenshotStartTime = Date.now();
-    const screenshotPromise = captureScreenshot(report.url, jobId)
-      .then(async (screenshotUrl) => {
-        if (screenshotUrl) {
-          await storage.updateAnalysisReport(jobId, { screenshotUrl });
-          emitScreenshotReady(jobId, screenshotUrl);
-          workerLogger.info(
-            `Screenshot saved in ${Date.now() - screenshotStartTime}ms for job ${jobId}`,
-          );
-        }
-      })
-      .catch((err) => {
-        workerLogger.warn({ err, jobId }, 'Screenshot capture failed');
-      });
+    // Start screenshot capture in parallel — unless the caller asked us to
+    // skip it (site-analysis bulk runs skip to preserve screenshot credits;
+    // the single-page report view triggers capture lazily on first open).
+    let screenshotPromise: Promise<void> = Promise.resolve();
+    if (!opts.skipScreenshot) {
+      workerLogger.info('Starting parallel screenshot capture...');
+      const screenshotStartTime = Date.now();
+      screenshotPromise = captureScreenshot(report.url, jobId)
+        .then(async (screenshotUrl) => {
+          if (screenshotUrl) {
+            await storage.updateAnalysisReport(jobId, { screenshotUrl });
+            emitScreenshotReady(jobId, screenshotUrl);
+            workerLogger.info(
+              `Screenshot saved in ${Date.now() - screenshotStartTime}ms for job ${jobId}`,
+            );
+          }
+        })
+        .catch((err) => {
+          workerLogger.warn({ err, jobId }, 'Screenshot capture failed');
+        });
+    } else {
+      workerLogger.info({ jobId }, 'Screenshot capture skipped (bulk run)');
+    }
 
     // Stage 1: Deterministic Analysis
     await checkCancelled(jobId);

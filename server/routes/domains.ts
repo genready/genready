@@ -13,7 +13,7 @@ import {
   submitCuration,
   startTargetedAnalysis,
 } from '../services/siteAnalysisService';
-import { startSiteAnalysis } from '../workers/siteAnalysisWorker';
+import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
 import { canStartSiteAnalysis } from '../services/usageService';
 import { getDomainLimits, getSiteAnalysisPageCap } from '@shared/plans';
 import { db } from '../db';
@@ -444,6 +444,39 @@ router.post(
     } catch (err) {
       return res.status(400).json({ error: (err as Error).message });
     }
+  },
+);
+
+// --- Pause / resume ---
+
+router.post(
+  '/api/site-analyses/:id/pause',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    if (!sa || sa.userId !== req.user!.id) return res.status(404).json({ error: 'not found' });
+    if (sa.status !== 'analyzing' && sa.status !== 'queued') {
+      return res.status(400).json({ error: `cannot pause in status ${sa.status}` });
+    }
+    await db
+      .update(siteAnalyses)
+      .set({ status: 'paused' })
+      .where(eq(siteAnalyses.id, sa.id));
+    return res.status(202).json({ status: 'paused' });
+  },
+);
+
+router.post(
+  '/api/site-analyses/:id/resume',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    if (!sa || sa.userId !== req.user!.id) return res.status(404).json({ error: 'not found' });
+    if (sa.status !== 'paused') {
+      return res.status(400).json({ error: `cannot resume in status ${sa.status}` });
+    }
+    await resumeSiteAnalysis(sa.id);
+    return res.status(202).json({ status: 'analyzing' });
   },
 );
 

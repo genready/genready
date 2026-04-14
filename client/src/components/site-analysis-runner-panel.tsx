@@ -1,6 +1,12 @@
-import { useSiteAnalysis, useCurateSiteAnalysis } from '../hooks/use-domains';
+import {
+  useSiteAnalysis,
+  useCurateSiteAnalysis,
+  usePauseSiteAnalysis,
+  useResumeSiteAnalysis,
+} from '../hooks/use-domains';
 import { PageTypeCurationTable } from './page-type-curation-table';
 import { RankedPagesTable } from './ranked-pages-table';
+import { Pause, Play } from 'lucide-react';
 
 interface Props {
   siteAnalysisId: string;
@@ -13,6 +19,8 @@ interface Props {
 export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Props) {
   const { data, isLoading } = useSiteAnalysis(siteAnalysisId);
   const { mutate: curate, isPending } = useCurateSiteAnalysis(siteAnalysisId);
+  const { mutate: pauseRun, isPending: pausing } = usePauseSiteAnalysis(siteAnalysisId);
+  const { mutate: resumeRun, isPending: resuming } = useResumeSiteAnalysis(siteAnalysisId);
 
   if (isLoading || !data) {
     return <div className="py-8 text-sm text-gray-500">Loading site analysis...</div>;
@@ -57,13 +65,44 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Pr
     );
   }
 
-  if (siteAnalysis.status === 'queued' || siteAnalysis.status === 'analyzing') {
+  if (
+    siteAnalysis.status === 'queued' ||
+    siteAnalysis.status === 'analyzing' ||
+    siteAnalysis.status === 'paused'
+  ) {
     const total = Math.max(1, siteAnalysis.totalPages);
     const done = Math.min(siteAnalysis.completedPages, total);
     const pct = Math.round((done / total) * 100);
+    const isPaused = siteAnalysis.status === 'paused';
+
     return (
       <div>
-        <h2 className="text-xl font-semibold mb-1">Analyzing…</h2>
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-xl font-semibold">
+            {isPaused ? 'Paused' : 'Analyzing…'}
+          </h2>
+          {isPaused ? (
+            <button
+              type="button"
+              onClick={() => resumeRun()}
+              disabled={resuming}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Play className="h-4 w-4" />
+              {resuming ? 'Resuming…' : 'Resume'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => pauseRun()}
+              disabled={pausing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border border-gray-300 rounded-lg hover:border-gray-400 disabled:opacity-50"
+            >
+              <Pause className="h-4 w-4" />
+              {pausing ? 'Pausing…' : 'Pause'}
+            </button>
+          )}
+        </div>
         <div className="text-gray-600 text-sm">
           {done} / {total} pages completed
           {siteAnalysis.failedPages > 0 && (
@@ -73,7 +112,9 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Pr
         <div className="mt-2 mb-5">
           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
             <div
-              className="h-full bg-blue-600 transition-all duration-300 ease-out"
+              className={`h-full transition-all duration-300 ease-out ${
+                isPaused ? 'bg-amber-500' : 'bg-blue-600'
+              }`}
               style={{ width: `${pct}%` }}
             />
           </div>

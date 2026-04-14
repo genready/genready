@@ -76,6 +76,22 @@ export function useSiteAnalysis(id: string | undefined) {
   });
 }
 
+export function usePauseSiteAnalysis(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => siteAnalysesApi.pause(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['site-analysis', id] }),
+  });
+}
+
+export function useResumeSiteAnalysis(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => siteAnalysesApi.resume(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['site-analysis', id] }),
+  });
+}
+
 export function useCurateSiteAnalysis(id: string) {
   const qc = useQueryClient();
   return useMutation({

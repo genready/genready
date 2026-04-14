@@ -64,7 +64,13 @@ export default function DomainDashboardPage() {
           disabled={starting || !!latestIsRunning}
           onClick={handleStartAnalysis}
         >
-          {starting || latestIsRunning ? 'Running…' : 'Run site analysis'}
+          {starting
+            ? 'Starting…'
+            : latest?.status === 'paused'
+              ? 'Paused'
+              : latestIsRunning
+                ? 'Running…'
+                : 'Run site analysis'}
         </button>
       </div>
 

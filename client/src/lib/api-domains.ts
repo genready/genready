@@ -183,4 +183,12 @@ export const siteAnalysesApi = {
     const res = await apiRequest(`/api/site-analyses/${id}/delta`, 'GET');
     return (await res.json()) as SiteAnalysisDeltaResponse;
   },
+  pause: async (id: string) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/pause`, 'POST');
+    return (await res.json()) as { status: string };
+  },
+  resume: async (id: string) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/resume`, 'POST');
+    return (await res.json()) as { status: string };
+  },
 };

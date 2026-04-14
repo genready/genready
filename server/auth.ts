@@ -34,7 +34,7 @@ function getAppBaseUrl(req?: Request): string {
   return 'http://localhost:5000';
 }
 
-async function sendTransactionalEmail(payload: {
+export async function sendTransactionalEmail(payload: {
   to: string;
   subject: string;
   html: string;

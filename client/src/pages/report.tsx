@@ -89,11 +89,48 @@ export default function Report() {
 
   // Screenshot SSE - when report is complete but screenshot hasn't arrived yet
   const [sseScreenshotUrl, setSseScreenshotUrl] = useState<string | null>(null);
+  const [lazyCaptureRequested, setLazyCaptureRequested] = useState(false);
 
   // Reset SSE screenshot when jobId changes (prevents stale screenshot from previous report)
   useEffect(() => {
     setSseScreenshotUrl(null);
+    setLazyCaptureRequested(false);
   }, [jobId]);
+
+  // Lazy screenshot trigger: site-analysis bulk runs skip screenshots to save
+  // credits. When a completed report loads without a screenshot, POST to the
+  // lazy capture endpoint - the server captures once and emits a screenshot
+  // event over SSE that the existing listener picks up.
+  useEffect(() => {
+    if (
+      !jobId ||
+      lazyCaptureRequested ||
+      !isTerminal ||
+      statusData?.status !== 'complete' ||
+      statusData?.screenshotUrl ||
+      sseScreenshotUrl
+    ) {
+      return;
+    }
+    setLazyCaptureRequested(true);
+    (async () => {
+      try {
+        const res = await apiRequest(`/api/report/${jobId}/screenshot`, 'POST', {});
+        const data = (await res.json()) as { screenshotUrl: string | null };
+        if (data.screenshotUrl) setSseScreenshotUrl(data.screenshotUrl);
+      } catch {
+        // Non-critical - the SSE event can still deliver the URL, and
+        // subsequent visits will re-trigger if it's still missing.
+      }
+    })();
+  }, [
+    jobId,
+    lazyCaptureRequested,
+    isTerminal,
+    statusData?.status,
+    statusData?.screenshotUrl,
+    sseScreenshotUrl,
+  ]);
 
   useEffect(() => {
     // Only connect if report is complete and screenshot is missing

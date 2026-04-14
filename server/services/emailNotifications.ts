@@ -1,0 +1,87 @@
+import { sendTransactionalEmail } from '../auth';
+
+function publicAppUrl(): string {
+  return process.env.PUBLIC_APP_URL ?? 'https://genready.ai';
+}
+
+function formatScore(score: number | undefined): string {
+  if (typeof score !== 'number' || !Number.isFinite(score)) return '—';
+  return String(Math.round(score));
+}
+
+export interface SiteAnalysisCompletedPayload {
+  to: string;
+  hostname: string;
+  overall: number | undefined;
+  content: number | undefined;
+  crawlability: number | undefined;
+  domainId: string;
+  siteAnalysisId: string;
+}
+
+export async function sendSiteAnalysisCompletedEmail(
+  payload: SiteAnalysisCompletedPayload,
+): Promise<void> {
+  const { to, hostname } = payload;
+  const dashboardUrl = `${publicAppUrl()}/dashboard/domains/${payload.domainId}`;
+  const overall = formatScore(payload.overall);
+  const content = formatScore(payload.content);
+  const crawlability = formatScore(payload.crawlability);
+
+  const subject = `Your ${hostname} site analysis is ready — overall ${overall}`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+      <h2 style="margin-bottom: 8px;">Site analysis complete</h2>
+      <p style="margin: 0 0 16px 0; color: #4b5563;">
+        GenReady has finished analyzing <strong>${hostname}</strong>.
+      </p>
+
+      <table role="presentation" style="border-collapse: collapse; margin-bottom: 20px;">
+        <tr>
+          <td style="padding: 8px 16px; border: 1px solid #e5e7eb; background: #f9fafb;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #6b7280;">Overall</div>
+            <div style="font-size: 24px; font-weight: 700; color: #111827;">${overall}</div>
+          </td>
+          <td style="padding: 8px 16px; border: 1px solid #e5e7eb; background: #f9fafb;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #6b7280;">Content</div>
+            <div style="font-size: 24px; font-weight: 700; color: #111827;">${content}</div>
+          </td>
+          <td style="padding: 8px 16px; border: 1px solid #e5e7eb; background: #f9fafb;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #6b7280;">Crawlability</div>
+            <div style="font-size: 24px; font-weight: 700; color: #111827;">${crawlability}</div>
+          </td>
+        </tr>
+      </table>
+
+      <p style="margin: 0 0 16px 0;">
+        <a href="${dashboardUrl}"
+           style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+          View full report
+        </a>
+      </p>
+
+      <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">
+        You're receiving this email because you ran a site analysis on GenReady.
+      </p>
+    </div>
+  `;
+
+  const text = [
+    `Site analysis complete for ${hostname}`,
+    ``,
+    `Overall:      ${overall}`,
+    `Content:      ${content}`,
+    `Crawlability: ${crawlability}`,
+    ``,
+    `View the full report: ${dashboardUrl}`,
+  ].join('\n');
+
+  try {
+    await sendTransactionalEmail({ to, subject, html, text });
+  } catch (err) {
+    // The email service swallows misconfiguration by default; other errors
+    // bubble up so the caller can log them.
+    console.warn('[email] sendSiteAnalysisCompletedEmail failed', (err as Error)?.message);
+  }
+}

@@ -2,7 +2,7 @@ import { EventEmitter } from 'events';
 
 export interface SiteAnalysisUpdate {
   siteAnalysisId: string;
-  type: 'page_completed' | 'page_failed' | 'completed' | 'failed';
+  type: 'page_completed' | 'page_failed' | 'completed' | 'failed' | 'paused' | 'resumed';
   payload?: Record<string, unknown>;
 }
 

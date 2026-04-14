@@ -130,6 +130,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
 
   const [skipUnchanged, setSkipUnchanged] = useState<boolean>(hasUnchanged);
   const [skipUtility, setSkipUtility] = useState<boolean>(true);
+  const [samplePerType, setSamplePerType] = useState<boolean>(false);
   const [excludedPaths, setExcludedPaths] = useState<Set<string>>(new Set());
   const [includedPaths, setIncludedPaths] = useState<Set<string>>(new Set());
   const [excludedExtCats, setExcludedExtCats] = useState<Set<ExtCategory>>(new Set());
@@ -157,11 +158,24 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
   );
 
   // Pool of URLs that will actually be analyzed - tree pool minus anything
-  // the path rules exclude (with include-overrides applied).
-  const visiblePool = useMemo(
-    () => treePool.filter((d) => isUrlIncludedByPaths(d.url, excludedPaths, includedPaths)),
-    [treePool, excludedPaths, includedPaths],
-  );
+  // the path rules exclude (with include-overrides applied). When
+  // `samplePerType` is on we further reduce to one representative URL per
+  // page type - enough to see how each type scores without analyzing every
+  // single blog post.
+  const visiblePool = useMemo(() => {
+    const afterPaths = treePool.filter((d) =>
+      isUrlIncludedByPaths(d.url, excludedPaths, includedPaths),
+    );
+    if (!samplePerType) return afterPaths;
+    const seen = new Set<string>();
+    const out: ClassifiedUrl[] = [];
+    for (const d of afterPaths) {
+      if (seen.has(d.pageType)) continue;
+      seen.add(d.pageType);
+      out.push(d);
+    }
+    return out;
+  }, [treePool, excludedPaths, includedPaths, samplePerType]);
 
   const pathTree = useMemo(() => buildPathTree(treePool.map((d) => d.url)), [treePool]);
 
@@ -261,6 +275,22 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
             </span>
           </label>
         )}
+
+        <label className="flex items-start gap-2 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            checked={samplePerType}
+            onChange={(e) => setSamplePerType(e.target.checked)}
+            className="rounded mt-0.5"
+          />
+          <span>
+            Sample one page per type
+            <span className="text-xs text-gray-500 block">
+              Analyze only one representative page per page type (blog post, product, docs…) to
+              get a quick read on each template. Recommended for large sites.
+            </span>
+          </span>
+        </label>
       </div>
 
       {/* Path tree exclusion */}
