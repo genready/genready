@@ -90,12 +90,10 @@ export default function DomainDashboardPage() {
       {/* No analysis yet - show a single prominent CTA. */}
       {!latest && (
         <div className="border border-dashed border-gray-300 rounded-2xl p-8 text-center bg-white">
-          <div className="text-gray-700 font-medium mb-1">
-            Start your first site analysis
-          </div>
+          <div className="text-gray-700 font-medium mb-1">Start your first site analysis</div>
           <div className="text-sm text-gray-500 mb-4">
-            We'll crawl your sitemap (or fall back to a link crawler), then let you choose
-            which sections to score.
+            We'll crawl your sitemap (or fall back to a link crawler), then let you choose which
+            sections to score.
           </div>
           <button
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"

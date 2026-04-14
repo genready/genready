@@ -138,25 +138,34 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
   const [extraUrlsText, setExtraUrlsText] = useState('');
 
   // ---- derived: filter pipeline ----
-  const isHardFiltered = (d: ClassifiedUrl): boolean => {
+  // Non-path filters apply uniformly. Path exclusions are tracked separately
+  // so the tree can keep rendering nodes the user has unchecked - otherwise
+  // excluded folders would disappear the instant they're clicked.
+  const isExcludedByNonPathFilters = (d: ClassifiedUrl): boolean => {
     if (skipUnchanged && d.unchangedSinceLastRun) return true;
     if (skipUtility && d.pageType === 'utility') return true;
-    if (isUrlExcludedByPaths(d.url, excludedPaths)) return true;
     const ext = extractExtCategory(d.url);
     if (ext && excludedExtCats.has(ext)) return true;
     return false;
   };
 
-  const visiblePool = useMemo(
-    () => discovered.filter((d) => !isHardFiltered(d)),
+  // Pool used to build the tree - every filter EXCEPT path exclusions.
+  // Unchecking a tree node does not remove that branch from this pool, so
+  // the tree still displays the node with its unchecked state.
+  const treePool = useMemo(
+    () => discovered.filter((d) => !isExcludedByNonPathFilters(d)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [discovered, skipUnchanged, skipUtility, excludedPaths, excludedExtCats],
+    [discovered, skipUnchanged, skipUtility, excludedExtCats],
   );
 
-  // Tree is built from the non-filtered pool so the counts reflect what's
-  // actually still selectable. Extension / utility / unchanged filters
-  // shrink the tree as the user toggles them.
-  const pathTree = useMemo(() => buildPathTree(visiblePool.map((d) => d.url)), [visiblePool]);
+  // Pool of URLs that will actually be analyzed - tree pool minus anything
+  // caught by an excluded path.
+  const visiblePool = useMemo(
+    () => treePool.filter((d) => !isUrlExcludedByPaths(d.url, excludedPaths)),
+    [treePool, excludedPaths],
+  );
+
+  const pathTree = useMemo(() => buildPathTree(treePool.map((d) => d.url)), [treePool]);
 
   const extChips = useMemo(() => detectExtCategories(discovered.map((d) => d.url)), [discovered]);
 
