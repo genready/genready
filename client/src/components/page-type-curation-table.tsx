@@ -4,8 +4,9 @@ import {
   detectExtCategories,
   extractExtCategory,
   buildPathTree,
-  isUrlExcludedByPaths,
-  subtreeHasExcludedDescendant,
+  computeEffectiveInclusion,
+  isUrlIncludedByPaths,
+  subtreeHasMixedState,
   EXT_CATEGORY_LABELS,
   type ExtCategory,
   type PathTreeNode,
@@ -19,21 +20,24 @@ interface Props {
 
 // ----- Tree checkbox helper -----
 
-type NodeState = 'included' | 'excluded-self' | 'excluded-ancestor' | 'partial';
-
-function TriStateCheckbox({ state, onChange }: { state: NodeState; onChange: () => void }) {
+function TriStateCheckbox({
+  included,
+  partial,
+  onChange,
+}: {
+  included: boolean;
+  partial: boolean;
+  onChange: () => void;
+}) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (ref.current) ref.current.indeterminate = state === 'partial';
-  }, [state]);
-  const checked = state === 'included' || state === 'partial';
-  const disabled = state === 'excluded-ancestor';
+    if (ref.current) ref.current.indeterminate = partial;
+  }, [partial]);
   return (
     <input
       ref={ref}
       type="checkbox"
-      checked={checked}
-      disabled={disabled}
+      checked={included || partial}
       onChange={onChange}
       className="rounded"
     />
@@ -43,25 +47,28 @@ function TriStateCheckbox({ state, onChange }: { state: NodeState; onChange: () 
 interface PathTreeRowProps {
   node: PathTreeNode;
   depth: number;
-  ancestorExcluded: boolean;
   excludedPaths: Set<string>;
-  onToggle: (fullPath: string, currentState: NodeState) => void;
+  includedPaths: Set<string>;
+  onToggle: (fullPath: string) => void;
 }
 
-function PathTreeRow({ node, depth, ancestorExcluded, excludedPaths, onToggle }: PathTreeRowProps) {
+function PathTreeRow({
+  node,
+  depth,
+  excludedPaths,
+  includedPaths,
+  onToggle,
+}: PathTreeRowProps) {
   // Tree is fully collapsed by default. Users click the chevron to drill in.
   const [expanded, setExpanded] = useState(false);
-  const excludedBySelf = excludedPaths.has(node.fullPath);
-  const state: NodeState = ancestorExcluded
-    ? 'excluded-ancestor'
-    : excludedBySelf
-      ? 'excluded-self'
-      : subtreeHasExcludedDescendant(node, excludedPaths)
-        ? 'partial'
-        : 'included';
 
+  const included = computeEffectiveInclusion(node.fullPath, excludedPaths, includedPaths);
+  const partial = subtreeHasMixedState(node, excludedPaths, includedPaths, included);
   const hasChildren = node.children.length > 0;
-  const rowIsDisabled = state === 'excluded-ancestor';
+
+  const textClass = included
+    ? 'text-gray-700'
+    : 'text-red-600 line-through';
 
   return (
     <div>
@@ -89,15 +96,13 @@ function PathTreeRow({ node, depth, ancestorExcluded, excludedPaths, onToggle }:
         ) : (
           <span className="w-4" />
         )}
-        <TriStateCheckbox state={state} onChange={() => onToggle(node.fullPath, state)} />
+        <TriStateCheckbox
+          included={included}
+          partial={partial}
+          onChange={() => onToggle(node.fullPath)}
+        />
         <span
-          className={`flex-1 min-w-0 truncate font-mono text-xs ${
-            rowIsDisabled
-              ? 'text-gray-400 line-through'
-              : state === 'excluded-self'
-                ? 'text-red-600 line-through'
-                : 'text-gray-700'
-          }`}
+          className={`flex-1 min-w-0 truncate font-mono text-xs ${textClass}`}
           title={node.fullPath}
         >
           /{node.name}
@@ -111,8 +116,8 @@ function PathTreeRow({ node, depth, ancestorExcluded, excludedPaths, onToggle }:
               key={child.fullPath}
               node={child}
               depth={depth + 1}
-              ancestorExcluded={ancestorExcluded || excludedBySelf}
               excludedPaths={excludedPaths}
+              includedPaths={includedPaths}
               onToggle={onToggle}
             />
           ))}
@@ -134,6 +139,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
   const [skipUnchanged, setSkipUnchanged] = useState<boolean>(hasUnchanged);
   const [skipUtility, setSkipUtility] = useState<boolean>(true);
   const [excludedPaths, setExcludedPaths] = useState<Set<string>>(new Set());
+  const [includedPaths, setIncludedPaths] = useState<Set<string>>(new Set());
   const [excludedExtCats, setExcludedExtCats] = useState<Set<ExtCategory>>(new Set());
   const [extraUrlsText, setExtraUrlsText] = useState('');
 
@@ -159,10 +165,10 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
   );
 
   // Pool of URLs that will actually be analyzed - tree pool minus anything
-  // caught by an excluded path.
+  // the path rules exclude (with include-overrides applied).
   const visiblePool = useMemo(
-    () => treePool.filter((d) => !isUrlExcludedByPaths(d.url, excludedPaths)),
-    [treePool, excludedPaths],
+    () => treePool.filter((d) => isUrlIncludedByPaths(d.url, excludedPaths, includedPaths)),
+    [treePool, excludedPaths, includedPaths],
   );
 
   const pathTree = useMemo(() => buildPathTree(treePool.map((d) => d.url)), [treePool]);
@@ -179,20 +185,34 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
   );
 
   // ---- handlers ----
-  function handleTreeToggle(fullPath: string, currentState: NodeState) {
-    setExcludedPaths((prev) => {
-      const next = new Set(prev);
-      if (currentState === 'included') {
-        next.add(fullPath);
-      } else if (currentState === 'excluded-self') {
-        next.delete(fullPath);
-      } else if (currentState === 'partial') {
-        for (const p of Array.from(next)) {
-          if (p === fullPath || p.startsWith(fullPath + '/')) next.delete(p);
-        }
-      }
-      return next;
-    });
+  // Toggling a tree node flips its effective inclusion state. Descendant
+  // rules are cleared so a click always produces a consistent subtree.
+  // If the new state matches what the ancestors already imply, no explicit
+  // rule is needed; otherwise we add the minimal rule to this node.
+  function handleTreeToggle(fullPath: string) {
+    const currentState = computeEffectiveInclusion(fullPath, excludedPaths, includedPaths);
+    const targetState = !currentState;
+
+    // Build fresh sets that drop self and all descendant rules.
+    const nextExcluded = new Set<string>();
+    for (const p of Array.from(excludedPaths)) {
+      if (p !== fullPath && !p.startsWith(fullPath + '/')) nextExcluded.add(p);
+    }
+    const nextIncluded = new Set<string>();
+    for (const p of Array.from(includedPaths)) {
+      if (p !== fullPath && !p.startsWith(fullPath + '/')) nextIncluded.add(p);
+    }
+
+    // What the ancestors alone imply for this path (no self / descendant rules).
+    const ancestorDefault = computeEffectiveInclusion(fullPath, nextExcluded, nextIncluded);
+
+    if (targetState !== ancestorDefault) {
+      if (targetState) nextIncluded.add(fullPath);
+      else nextExcluded.add(fullPath);
+    }
+
+    setExcludedPaths(nextExcluded);
+    setIncludedPaths(nextIncluded);
   }
 
   function toggleExtCategory(cat: ExtCategory) {
@@ -258,7 +278,8 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
             Exclude sections of your site
           </div>
           <p className="text-xs text-gray-500 mb-2">
-            Uncheck a folder to skip all pages inside it. Expand with the chevron to drill deeper.
+            Uncheck a folder to skip all pages inside it. Expand with the chevron to add
+            individual pages back in.
           </p>
           <div className="border border-gray-200 rounded-lg bg-white p-2 max-h-80 overflow-y-auto">
             {pathTree.children.map((child) => (
@@ -266,8 +287,8 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
                 key={child.fullPath}
                 node={child}
                 depth={0}
-                ancestorExcluded={false}
                 excludedPaths={excludedPaths}
+                includedPaths={includedPaths}
                 onToggle={handleTreeToggle}
               />
             ))}

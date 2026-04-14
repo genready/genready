@@ -115,34 +115,63 @@ export function buildPathTree(urls: string[]): PathTreeNode {
 }
 
 /**
- * A URL is excluded if any ancestor path of its pathname (inclusive) appears
- * in the excluded set. For example, `excludedPaths = {'/blog'}` excludes
- * `/blog`, `/blog/post-1`, `/blog/2026/foo`, but not `/about`.
+ * Walk the ancestor chain of `path` (root to leaf) and apply inclusion /
+ * exclusion rules in order - longer paths override shorter ones. The default
+ * state is "included". Returns whether `path` is effectively included.
+ *
+ * Examples with `excludedPaths = {'/profession'}` and
+ * `includedPaths = {'/profession/architect'}`:
+ *
+ *     /profession                     → excluded
+ *     /profession/accountant          → excluded (inherits /profession)
+ *     /profession/architect           → included (self-override wins)
+ *     /profession/architect/resume    → included (inherits /profession/architect)
  */
-export function isUrlExcludedByPaths(urlStr: string, excludedPaths: Set<string>): boolean {
-  if (excludedPaths.size === 0) return false;
-  const path = pathOf(urlStr);
-  if (path === null) return false;
+export function computeEffectiveInclusion(
+  path: string,
+  excludedPaths: Set<string>,
+  includedPaths: Set<string>,
+): boolean {
+  if (excludedPaths.size === 0 && includedPaths.size === 0) return true;
   const segments = path.split('/').filter((s) => s.length > 0);
+  let included = true;
   for (let i = 1; i <= segments.length; i++) {
     const prefix = '/' + segments.slice(0, i).join('/');
-    if (excludedPaths.has(prefix)) return true;
+    if (excludedPaths.has(prefix)) included = false;
+    else if (includedPaths.has(prefix)) included = true;
   }
-  return false;
+  return included;
+}
+
+export function isUrlIncludedByPaths(
+  urlStr: string,
+  excludedPaths: Set<string>,
+  includedPaths: Set<string>,
+): boolean {
+  const path = pathOf(urlStr);
+  if (path === null) return true;
+  return computeEffectiveInclusion(path, excludedPaths, includedPaths);
 }
 
 /**
- * Returns true when any descendant of `node` is explicitly excluded. The
- * tree-node checkbox uses this to render an indeterminate state when the
- * user has only excluded a subset of a branch.
+ * Returns true when any descendant of `node` has an effective inclusion
+ * state that differs from `nodeIncluded`. Used to drive the tri-state
+ * (indeterminate) checkbox on tree nodes.
  */
-export function subtreeHasExcludedDescendant(
+export function subtreeHasMixedState(
   node: PathTreeNode,
   excludedPaths: Set<string>,
+  includedPaths: Set<string>,
+  nodeIncluded: boolean,
 ): boolean {
   for (const child of node.children) {
-    if (excludedPaths.has(child.fullPath)) return true;
-    if (subtreeHasExcludedDescendant(child, excludedPaths)) return true;
+    const childIncluded = computeEffectiveInclusion(
+      child.fullPath,
+      excludedPaths,
+      includedPaths,
+    );
+    if (childIncluded !== nodeIncluded) return true;
+    if (subtreeHasMixedState(child, excludedPaths, includedPaths, nodeIncluded)) return true;
   }
   return false;
 }

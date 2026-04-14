@@ -3,8 +3,9 @@ import {
   extractExtCategory,
   detectExtCategories,
   buildPathTree,
-  isUrlExcludedByPaths,
-  subtreeHasExcludedDescendant,
+  computeEffectiveInclusion,
+  isUrlIncludedByPaths,
+  subtreeHasMixedState,
 } from './url-filter-utils';
 
 describe('extractExtCategory', () => {
@@ -84,43 +85,73 @@ describe('buildPathTree', () => {
   });
 });
 
-describe('isUrlExcludedByPaths', () => {
-  it('matches exact and ancestor paths', () => {
+describe('computeEffectiveInclusion', () => {
+  it('defaults everything to included', () => {
+    expect(computeEffectiveInclusion('/blog', new Set(), new Set())).toBe(true);
+  });
+
+  it('ancestor exclusion cascades to descendants', () => {
     const excluded = new Set(['/blog']);
-    expect(isUrlExcludedByPaths('https://x.com/blog', excluded)).toBe(true);
-    expect(isUrlExcludedByPaths('https://x.com/blog/post', excluded)).toBe(true);
-    expect(isUrlExcludedByPaths('https://x.com/blog/2026/foo', excluded)).toBe(true);
-    expect(isUrlExcludedByPaths('https://x.com/about', excluded)).toBe(false);
+    expect(computeEffectiveInclusion('/blog', excluded, new Set())).toBe(false);
+    expect(computeEffectiveInclusion('/blog/post', excluded, new Set())).toBe(false);
   });
 
-  it('does not falsely match sibling prefixes', () => {
+  it('deeper include rule overrides a shallower exclude', () => {
+    const excluded = new Set(['/profession']);
+    const included = new Set(['/profession/architect']);
+    expect(computeEffectiveInclusion('/profession', excluded, included)).toBe(false);
+    expect(computeEffectiveInclusion('/profession/accountant', excluded, included)).toBe(false);
+    expect(computeEffectiveInclusion('/profession/architect', excluded, included)).toBe(true);
+    expect(
+      computeEffectiveInclusion('/profession/architect/resume', excluded, included),
+    ).toBe(true);
+  });
+
+  it('deeper exclude rule overrides a shallower include', () => {
+    const included = new Set(['/docs']);
+    const excluded = new Set(['/docs/draft']);
+    expect(computeEffectiveInclusion('/docs', excluded, included)).toBe(true);
+    expect(computeEffectiveInclusion('/docs/intro', excluded, included)).toBe(true);
+    expect(computeEffectiveInclusion('/docs/draft', excluded, included)).toBe(false);
+    expect(computeEffectiveInclusion('/docs/draft/post', excluded, included)).toBe(false);
+  });
+
+  it('does not match sibling prefixes', () => {
     const excluded = new Set(['/blog']);
-    expect(isUrlExcludedByPaths('https://x.com/blogging', excluded)).toBe(false);
-  });
-
-  it('respects nested exclusions', () => {
-    const excluded = new Set(['/blog/2026']);
-    expect(isUrlExcludedByPaths('https://x.com/blog', excluded)).toBe(false);
-    expect(isUrlExcludedByPaths('https://x.com/blog/post', excluded)).toBe(false);
-    expect(isUrlExcludedByPaths('https://x.com/blog/2026/intro', excluded)).toBe(true);
-  });
-
-  it('returns false for an empty excluded set', () => {
-    expect(isUrlExcludedByPaths('https://x.com/blog', new Set())).toBe(false);
+    expect(computeEffectiveInclusion('/blogging', excluded, new Set())).toBe(true);
   });
 });
 
-describe('subtreeHasExcludedDescendant', () => {
-  it('detects descendant exclusions', () => {
+describe('isUrlIncludedByPaths', () => {
+  it('delegates to computeEffectiveInclusion', () => {
+    const excluded = new Set(['/profession']);
+    const included = new Set(['/profession/architect']);
+    expect(
+      isUrlIncludedByPaths('https://x.com/profession/architect', excluded, included),
+    ).toBe(true);
+    expect(
+      isUrlIncludedByPaths('https://x.com/profession/accountant', excluded, included),
+    ).toBe(false);
+  });
+});
+
+describe('subtreeHasMixedState', () => {
+  it('detects descendants with a different effective state', () => {
     const root = buildPathTree([
-      'https://x.com/blog/2026/a',
-      'https://x.com/blog/2025/a',
-      'https://x.com/docs/intro',
+      'https://x.com/profession/accountant',
+      'https://x.com/profession/architect',
+      'https://x.com/profession/animator',
     ]);
-    const blog = root.children.find((c) => c.name === 'blog')!;
-    const excluded = new Set(['/blog/2026']);
-    expect(subtreeHasExcludedDescendant(blog, excluded)).toBe(true);
+    const profession = root.children.find((c) => c.name === 'profession')!;
+    const excluded = new Set(['/profession']);
+    const included = new Set(['/profession/architect']);
+    // Node is excluded, but /profession/architect is included → mixed.
+    expect(subtreeHasMixedState(profession, excluded, included, false)).toBe(true);
+  });
+
+  it('returns false when subtree state matches the node', () => {
+    const root = buildPathTree(['https://x.com/docs/a', 'https://x.com/docs/b']);
     const docs = root.children.find((c) => c.name === 'docs')!;
-    expect(subtreeHasExcludedDescendant(docs, excluded)).toBe(false);
+    expect(subtreeHasMixedState(docs, new Set(), new Set(), true)).toBe(false);
   });
 });
