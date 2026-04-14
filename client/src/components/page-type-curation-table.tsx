@@ -21,13 +21,7 @@ interface Props {
 
 type NodeState = 'included' | 'excluded-self' | 'excluded-ancestor' | 'partial';
 
-function TriStateCheckbox({
-  state,
-  onChange,
-}: {
-  state: NodeState;
-  onChange: () => void;
-}) {
+function TriStateCheckbox({ state, onChange }: { state: NodeState; onChange: () => void }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = state === 'partial';
@@ -131,10 +125,7 @@ function PathTreeRow({ node, depth, ancestorExcluded, excludedPaths, onToggle }:
 // ----- Main component -----
 
 export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Props) {
-  const hasUnchanged = useMemo(
-    () => discovered.some((d) => d.unchangedSinceLastRun),
-    [discovered],
-  );
+  const hasUnchanged = useMemo(() => discovered.some((d) => d.unchangedSinceLastRun), [discovered]);
   const utilityCount = useMemo(
     () => discovered.filter((d) => d.pageType === 'utility').length,
     [discovered],
@@ -167,10 +158,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
   // shrink the tree as the user toggles them.
   const pathTree = useMemo(() => buildPathTree(visiblePool.map((d) => d.url)), [visiblePool]);
 
-  const extChips = useMemo(
-    () => detectExtCategories(discovered.map((d) => d.url)),
-    [discovered],
-  );
+  const extChips = useMemo(() => detectExtCategories(discovered.map((d) => d.url)), [discovered]);
 
   const extraUrls = useMemo(
     () =>
@@ -194,7 +182,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
           if (p === fullPath || p.startsWith(fullPath + '/')) next.delete(p);
         }
       }
-    return next;
+      return next;
     });
   }
 

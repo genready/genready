@@ -18,6 +18,7 @@ export interface SiteAnalysisSummary {
   totalPages: number;
   completedPages: number;
   failedPages: number;
+  errorMessage: string | null;
   aggregateScores: {
     overall?: number;
     content?: number;
