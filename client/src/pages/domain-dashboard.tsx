@@ -150,7 +150,7 @@ export default function DomainDashboardPage() {
 
           {latestDetail?.pages && latestDetail.pages.length > 0 && (
             <div className="mt-8">
-              <h2 className="text-lg font-semibold mb-3">Pages &mdash; worst first</h2>
+              <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
               <RankedPagesTable pages={latestDetail.pages} />
             </div>
           )}

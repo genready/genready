@@ -165,11 +165,7 @@ export function subtreeHasMixedState(
   nodeIncluded: boolean,
 ): boolean {
   for (const child of node.children) {
-    const childIncluded = computeEffectiveInclusion(
-      child.fullPath,
-      excludedPaths,
-      includedPaths,
-    );
+    const childIncluded = computeEffectiveInclusion(child.fullPath, excludedPaths, includedPaths);
     if (childIncluded !== nodeIncluded) return true;
     if (subtreeHasMixedState(child, excludedPaths, includedPaths, nodeIncluded)) return true;
   }

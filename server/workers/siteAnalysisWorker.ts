@@ -2,7 +2,7 @@ import { db } from '../db';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
-import { startAnalysisWorker } from './analysisWorker';
+import { runAnalysisJobAndWait } from './analysisWorker';
 import {
   aggregateScores,
   PAGE_TYPE_WEIGHTS,
@@ -141,8 +141,11 @@ async function runOnePage(
     .set({ status: 'running', analysisReportId: report.id })
     .where(eq(siteAnalysisPages.id, page.id));
 
-  // Run the existing single-page pipeline
-  await startAnalysisWorker(report.id);
+  // Run the existing single-page pipeline and wait for it to finish. The
+  // public `startAnalysisWorker` is fire-and-forget — awaiting it would
+  // return immediately and leave the report in a pending state while the
+  // site-analysis worker marches on and marks the page "complete".
+  await runAnalysisJobAndWait(report.id);
 
   // Mark page complete
   await db

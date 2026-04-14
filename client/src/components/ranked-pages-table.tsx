@@ -18,7 +18,6 @@ export function RankedPagesTable({ pages }: Props) {
         <thead>
           <tr className="text-left border-b border-gray-200">
             <th className="py-2 pr-4 font-medium text-gray-600">URL</th>
-            <th className="py-2 pr-4 font-medium text-gray-600">Type</th>
             <th className="py-2 pr-4 font-medium text-gray-600">Score</th>
             <th className="py-2 font-medium text-gray-600">Status</th>
           </tr>
@@ -43,7 +42,6 @@ export function RankedPagesTable({ pages }: Props) {
                     <span className="text-gray-500">{pathname}</span>
                   )}
                 </td>
-                <td className="py-2 pr-4 text-gray-600">{p.pageType.replace('_', ' ')}</td>
                 <td className="py-2 pr-4 font-medium">
                   {p.report?.finalScores?.overall != null
                     ? Math.round(p.report.finalScores.overall)

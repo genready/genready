@@ -397,6 +397,13 @@ export async function submitCuration(
 
   const sampled = sampleUrls(chosen, planCap);
 
+  // Clear any stale page rows from a previous attempt. Paranoia: the status
+  // gate above should already prevent double-curation in normal flows, but
+  // manual status fiddling during debugging has produced compounding counters.
+  await db
+    .delete(siteAnalysisPages)
+    .where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+
   await db
     .update(siteAnalyses)
     .set({
@@ -404,7 +411,12 @@ export async function submitCuration(
       selectedUrls: chosen,
       sampledUrls: sampled,
       totalPages: sampled.length,
+      completedPages: 0,
+      failedPages: 0,
+      aggregateScores: null,
       startedAt: new Date(),
+      completedAt: null,
+      errorMessage: null,
     })
     .where(eq(siteAnalyses.id, siteAnalysisId));
 

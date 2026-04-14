@@ -58,14 +58,26 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Pr
   }
 
   if (siteAnalysis.status === 'queued' || siteAnalysis.status === 'analyzing') {
+    const total = Math.max(1, siteAnalysis.totalPages);
+    const done = Math.min(siteAnalysis.completedPages, total);
+    const pct = Math.round((done / total) * 100);
     return (
       <div>
         <h2 className="text-xl font-semibold mb-1">Analyzing…</h2>
-        <div className="text-gray-600 mb-5 text-sm">
-          {siteAnalysis.completedPages} / {siteAnalysis.totalPages} pages completed
+        <div className="text-gray-600 text-sm">
+          {done} / {total} pages completed
           {siteAnalysis.failedPages > 0 && (
             <span className="text-red-500 ml-2">({siteAnalysis.failedPages} failed)</span>
           )}
+        </div>
+        <div className="mt-2 mb-5">
+          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-blue-600 transition-all duration-300 ease-out"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <div className="mt-1 text-xs text-gray-500">{pct}%</div>
         </div>
         {pages.length > 0 && <RankedPagesTable pages={pages} />}
       </div>
@@ -73,11 +85,13 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Pr
   }
 
   if (siteAnalysis.status === 'complete' && !hideWhenComplete) {
+    const total = siteAnalysis.totalPages;
+    const done = Math.min(siteAnalysis.completedPages, total);
     return (
       <div>
         <h2 className="text-xl font-semibold mb-1">Analysis complete</h2>
         <div className="text-gray-600 mb-5 text-sm">
-          {siteAnalysis.completedPages} / {siteAnalysis.totalPages} pages completed
+          {done} / {total} pages analyzed
         </div>
         {pages.length > 0 && <RankedPagesTable pages={pages} />}
       </div>

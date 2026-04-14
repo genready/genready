@@ -102,9 +102,9 @@ describe('computeEffectiveInclusion', () => {
     expect(computeEffectiveInclusion('/profession', excluded, included)).toBe(false);
     expect(computeEffectiveInclusion('/profession/accountant', excluded, included)).toBe(false);
     expect(computeEffectiveInclusion('/profession/architect', excluded, included)).toBe(true);
-    expect(
-      computeEffectiveInclusion('/profession/architect/resume', excluded, included),
-    ).toBe(true);
+    expect(computeEffectiveInclusion('/profession/architect/resume', excluded, included)).toBe(
+      true,
+    );
   });
 
   it('deeper exclude rule overrides a shallower include', () => {
@@ -126,12 +126,12 @@ describe('isUrlIncludedByPaths', () => {
   it('delegates to computeEffectiveInclusion', () => {
     const excluded = new Set(['/profession']);
     const included = new Set(['/profession/architect']);
-    expect(
-      isUrlIncludedByPaths('https://x.com/profession/architect', excluded, included),
-    ).toBe(true);
-    expect(
-      isUrlIncludedByPaths('https://x.com/profession/accountant', excluded, included),
-    ).toBe(false);
+    expect(isUrlIncludedByPaths('https://x.com/profession/architect', excluded, included)).toBe(
+      true,
+    );
+    expect(isUrlIncludedByPaths('https://x.com/profession/accountant', excluded, included)).toBe(
+      false,
+    );
   });
 });
 

@@ -52,13 +52,7 @@ interface PathTreeRowProps {
   onToggle: (fullPath: string) => void;
 }
 
-function PathTreeRow({
-  node,
-  depth,
-  excludedPaths,
-  includedPaths,
-  onToggle,
-}: PathTreeRowProps) {
+function PathTreeRow({ node, depth, excludedPaths, includedPaths, onToggle }: PathTreeRowProps) {
   // Tree is fully collapsed by default. Users click the chevron to drill in.
   const [expanded, setExpanded] = useState(false);
 
@@ -66,9 +60,7 @@ function PathTreeRow({
   const partial = subtreeHasMixedState(node, excludedPaths, includedPaths, included);
   const hasChildren = node.children.length > 0;
 
-  const textClass = included
-    ? 'text-gray-700'
-    : 'text-red-600 line-through';
+  const textClass = included ? 'text-gray-700' : 'text-red-600 line-through';
 
   return (
     <div>
@@ -278,8 +270,8 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
             Exclude sections of your site
           </div>
           <p className="text-xs text-gray-500 mb-2">
-            Uncheck a folder to skip all pages inside it. Expand with the chevron to add
-            individual pages back in.
+            Uncheck a folder to skip all pages inside it. Expand with the chevron to add individual
+            pages back in.
           </p>
           <div className="border border-gray-200 rounded-lg bg-white p-2 max-h-80 overflow-y-auto">
             {pathTree.children.map((child) => (

@@ -390,6 +390,13 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
   }
 }
 
+// Exposed so callers (like the site-analysis worker) can `await` a single
+// page analysis to completion instead of fire-and-forget launching it via
+// `startAnalysisWorker`, which returns as soon as it schedules the job.
+export async function runAnalysisJobAndWait(jobId: string): Promise<void> {
+  await processAnalysisJob(jobId);
+}
+
 async function processAnalysisJob(jobId: string) {
   const startTime = Date.now();
   const stages: Record<string, number> = {};
