@@ -12,7 +12,11 @@ export const REQUEST_LIMITS = {
   
   // Structural limits
   MAX_OBJECT_DEPTH: 10,
-  MAX_ARRAY_LENGTH: 1000,
+  // Large arrays are legitimate on a few endpoints (e.g. site-analysis
+  // curation submits every selected URL at once, often several thousand).
+  // The real abuse gate is MAX_JSON_SIZE (1 MB); this limit just guards
+  // the validator itself from runaway recursion.
+  MAX_ARRAY_LENGTH: 25000,
   MAX_OBJECT_KEYS: 100,
   MAX_STRING_LENGTH: 100000,
   MAX_PARAMETER_COUNT: 1000,
