@@ -350,38 +350,34 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
 // Lazy screenshot capture. Site-analysis bulk runs skip screenshots so we
 // don't burn N credits on a 2000-page crawl — this endpoint is called from
 // the report page on first open when `screenshotUrl` is null.
-router.post(
-  '/api/report/:jobId/screenshot',
-  optionalAuthenticateToken as any,
-  async (req, res) => {
-    try {
-      const authReq = req as AuthenticatedRequest;
-      const { jobId } = req.params;
-      if (!isValidUUID(jobId)) {
-        return res.status(400).json({ message: 'Invalid report ID format' });
-      }
-
-      const userContext = authReq.user
-        ? { userId: authReq.user.id, role: authReq.user.role }
-        : undefined;
-      const report = await storage.getAnalysisReport(jobId, userContext);
-      if (!report) return res.status(404).json({ message: 'Report not found' });
-      if (report.screenshotUrl) {
-        return res.json({ screenshotUrl: report.screenshotUrl, cached: true });
-      }
-
-      const screenshotUrl = await captureScreenshot(report.url, jobId);
-      if (screenshotUrl) {
-        await storage.updateAnalysisReport(jobId, { screenshotUrl });
-        emitScreenshotReady(jobId, screenshotUrl);
-      }
-      return res.json({ screenshotUrl, cached: false });
-    } catch (error) {
-      console.error('Lazy screenshot capture error:', error);
-      return res.status(500).json({ message: 'Failed to capture screenshot' });
+router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { jobId } = req.params;
+    if (!isValidUUID(jobId)) {
+      return res.status(400).json({ message: 'Invalid report ID format' });
     }
-  },
-);
+
+    const userContext = authReq.user
+      ? { userId: authReq.user.id, role: authReq.user.role }
+      : undefined;
+    const report = await storage.getAnalysisReport(jobId, userContext);
+    if (!report) return res.status(404).json({ message: 'Report not found' });
+    if (report.screenshotUrl) {
+      return res.json({ screenshotUrl: report.screenshotUrl, cached: true });
+    }
+
+    const screenshotUrl = await captureScreenshot(report.url, jobId);
+    if (screenshotUrl) {
+      await storage.updateAnalysisReport(jobId, { screenshotUrl });
+      emitScreenshotReady(jobId, screenshotUrl);
+    }
+    return res.json({ screenshotUrl, cached: false });
+  } catch (error) {
+    console.error('Lazy screenshot capture error:', error);
+    return res.status(500).json({ message: 'Failed to capture screenshot' });
+  }
+});
 
 router.get('/api/report/:jobId/pdf', optionalAuthenticateToken as any, async (req, res) => {
   try {

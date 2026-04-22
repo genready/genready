@@ -3,12 +3,20 @@ import { and, desc, eq } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { extractSitemapUrls, isSitemapIndex, type SitemapEntry } from './sitemapParser';
-import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
+import {
+  classifyByHtml,
+  classifyByUrlPattern,
+  classifyWithSignals,
+  computeTemplateTypes,
+  urlShape,
+  type PageType,
+} from './pageTypeDetector';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { runSpiderCrawl } from './spiderCrawler';
 import { isUnchangedSince } from './siteAnalysisUnchanged';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
+import { crawlFeeds } from './feedCrawler';
 
 export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
   homepage: 3.0,
@@ -211,6 +219,9 @@ async function runDiscovery(
   const sitemapUrls = extractSitemapRefs(robots.content ?? '', base);
 
   const entriesByUrl = new Map<string, SitemapEntry>();
+  // Track which sitemap each URL was discovered in so the classifier can
+  // use sitemap names (post-sitemap.xml, product-sitemap.xml, …) as signals.
+  const sourceByUrl = new Map<string, string>();
   for (const smUrl of sitemapUrls) {
     if (entriesByUrl.size >= MAX_DISCOVERED_URLS) break;
     const res = await fetchSitemap(hostname, smUrl);
@@ -221,13 +232,19 @@ async function runDiscovery(
         const childRes = await fetchSitemap(hostname, child);
         if (childRes.content) {
           for (const e of extractSitemapUrls(childRes.content).entries) {
-            if (!entriesByUrl.has(e.url)) entriesByUrl.set(e.url, e);
+            if (!entriesByUrl.has(e.url)) {
+              entriesByUrl.set(e.url, e);
+              sourceByUrl.set(e.url, child);
+            }
           }
         }
       }
     } else {
       for (const e of extractSitemapUrls(res.content).entries) {
-        if (!entriesByUrl.has(e.url)) entriesByUrl.set(e.url, e);
+        if (!entriesByUrl.has(e.url)) {
+          entriesByUrl.set(e.url, e);
+          sourceByUrl.set(e.url, smUrl);
+        }
       }
     }
   }
@@ -279,12 +296,30 @@ async function runDiscovery(
     }
   }
 
+  // Fetch the homepage once — we need it for feed discovery (link rel="alternate")
+  // and it doubles as the first HTML sample when the homepage is in the pool.
+  let homepageHtml: string | undefined;
+  try {
+    const homeResp = await fetchWithTimeout(base + '/', {}, 6000);
+    if (homeResp.ok) homepageHtml = await homeResp.text();
+  } catch {
+    /* ignore — we'll just skip link-based feed discovery */
+  }
+
+  // Feed crawl runs in parallel with the HTML sampling below.
+  const feedPromise = crawlFeeds(hostname, homepageHtml).catch(() => ({
+    urls: new Set<string>(),
+    feedsFound: [],
+  }));
+
   const sampleIndices = pickSampleIndices(sameDomainEntries.length, MAX_SAMPLE_FETCHES);
   const htmlCache = new Map<string, string>();
+  if (homepageHtml) htmlCache.set(base + '/', homepageHtml);
   let sampleBrowserBudget = 5;
   await Promise.all(
     sampleIndices.map(async (i) => {
       const u = sameDomainEntries[i].url;
+      if (htmlCache.has(u)) return; // already got the homepage above
       try {
         const resp = await fetchWithTimeout(u, {}, 6000);
         if (!resp.ok) return;
@@ -305,16 +340,37 @@ async function runDiscovery(
     }),
   );
 
+  const { urls: feedUrls } = await feedPromise;
+
+  // Pass 1: classify every sampled URL with full HTML signals so we can
+  // build a picture of which URL shapes correspond to which page types.
+  const sampledClassifications: Array<{ url: string; pageType: PageType }> = [];
+  for (const entry of sameDomainEntries) {
+    const html = htmlCache.get(entry.url);
+    if (!html) continue;
+    sampledClassifications.push({
+      url: entry.url,
+      pageType: classifyByHtml(html, entry.url, hostname),
+    });
+  }
+  const templateByShape = computeTemplateTypes(sampledClassifications);
+
   const { byUrl: prevByUrl, completedAt: prevCompletedAt } = await fetchPreviousUrlTimestamps(
     domainId,
     siteAnalysisId,
   );
 
+  // Pass 2: every URL gets classified by combining every available signal:
+  // feed membership → sitemap filename → HTML → template → URL pattern.
   const classified: ClassifiedUrl[] = sameDomainEntries.map((entry) => {
-    const html = htmlCache.get(entry.url);
-    const pageType = html
-      ? classifyByHtml(html, entry.url, hostname)
-      : classifyByUrlPattern(entry.url, hostname);
+    const result = classifyWithSignals({
+      url: entry.url,
+      hostname,
+      html: htmlCache.get(entry.url),
+      inFeed: feedUrls.has(entry.url),
+      sitemapSource: sourceByUrl.get(entry.url),
+      templateType: templateByShape.get(urlShape(entry.url)),
+    });
     const unchanged = isUnchangedSince(
       { lastmod: entry.lastmod, changefreq: entry.changefreq },
       prevByUrl.get(entry.url),
@@ -322,7 +378,7 @@ async function runDiscovery(
     );
     return {
       url: entry.url,
-      pageType,
+      pageType: result.pageType,
       lastmod: entry.lastmod,
       changefreq: entry.changefreq,
       unchangedSinceLastRun: unchanged || undefined,

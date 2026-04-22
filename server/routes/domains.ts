@@ -458,10 +458,7 @@ router.post(
     if (sa.status !== 'analyzing' && sa.status !== 'queued') {
       return res.status(400).json({ error: `cannot pause in status ${sa.status}` });
     }
-    await db
-      .update(siteAnalyses)
-      .set({ status: 'paused' })
-      .where(eq(siteAnalyses.id, sa.id));
+    await db.update(siteAnalyses).set({ status: 'paused' }).where(eq(siteAnalyses.id, sa.id));
     return res.status(202).json({ status: 'paused' });
   },
 );
