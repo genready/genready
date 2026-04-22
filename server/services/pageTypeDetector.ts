@@ -106,7 +106,28 @@ export function classifyByHtml(html: string, url: string, hostname: string): Pag
     return 'blog_post';
   }
 
+  // 5. Long-form content + heading structure heuristic. Blog posts almost
+  //    always have substantial body text and a clear heading hierarchy,
+  //    whereas marketing / utility / listing pages are typically shorter
+  //    and use headings decoratively. Conservative thresholds so we don't
+  //    flag a meaty /about page as a blog.
+  if (hasLongFormArticleShape($) && urlFallback === 'informational') {
+    return 'blog_post';
+  }
+
   return urlFallback;
+}
+
+function hasLongFormArticleShape($: ReturnType<typeof cheerio.load>): boolean {
+  // Prefer <main> / <article> as the text container; fall back to <body>
+  // so we don't include nav / footer text in the length measurement.
+  const scope = $('main').length > 0 ? $('main') : $('article').length > 0 ? $('article') : $('body');
+  const text = scope.text().replace(/\s+/g, ' ').trim();
+  if (text.length < 1500) return false;
+  const h1 = $('h1').length;
+  const h2 = $('h2').length;
+  if (h1 < 1 || h2 < 2) return false;
+  return true;
 }
 
 // -------------------- Combined multi-signal classifier --------------------
@@ -163,9 +184,15 @@ export function classifyWithSignals(s: ClassifySignals): ClassifyResult {
   }
 
   // 4. Template propagation: if sampled URLs with the same shape were
-  //    consistently classified as X, apply X to this one too.
+  //    consistently classified as X, apply X to this one too — unless this
+  //    specific URL looks like a short marketing slug (/about, /pricing,
+  //    /careers), in which case we refuse to propagate blog_post to it.
   if (s.templateType && s.templateType !== 'informational') {
-    return { pageType: s.templateType, confidence: 0.75, source: 'template' };
+    const skipTemplate =
+      s.templateType === 'blog_post' && looksLikeMarketingSlug(s.url);
+    if (!skipTemplate) {
+      return { pageType: s.templateType, confidence: 0.75, source: 'template' };
+    }
   }
 
   // 5. Fallback — URL pattern (blog/, product/, docs/)
@@ -181,19 +208,51 @@ function classifyBySitemapName(sitemapUrl: string): PageType | null {
   return null;
 }
 
+// Matches a leading URL segment that looks like a language / locale code.
+// The 2-letter check keeps false positives low (3-letter segments like "foo"
+// would otherwise match). Accepts locale variants such as "en-US", "pt-BR",
+// "zh-Hant". We only treat the segment as a language code when at least one
+// more segment follows — a single-segment URL like "/en" is more likely to
+// be a real content page than a redirect stub, so we leave it alone.
+const LANG_CODE_RE = /^[a-z]{2}(-[A-Za-z0-9]{2,4})?$/;
+
 /**
  * A coarse URL "shape" used for template propagation. URLs that share a
  * shape are likely rendered by the same backend template (same CMS post
- * template, same product page, etc.).
+ * template, same product page, etc.). A leading language-code segment is
+ * stripped so localized URL variants cluster together — `/en/blog/foo`
+ * and `/fr/blog/foo` share the same shape.
  */
 export function urlShape(url: string): string {
   try {
     const segments = new URL(url).pathname.split('/').filter(Boolean);
+    if (segments.length >= 2 && LANG_CODE_RE.test(segments[0])) {
+      segments.shift();
+    }
     if (segments.length === 0) return '__root__';
     if (segments.length === 1) return '__slug__';
     return `d${segments.length}:${segments[0]}`;
   } catch {
     return '__unknown__';
+  }
+}
+
+/**
+ * Short, unhyphenated root slugs (/about, /pricing, /careers, /team) are
+ * overwhelmingly marketing pages even when the majority of their siblings
+ * are blog posts. Refusing to template-propagate blog_post to these slugs
+ * keeps `computeTemplateTypes` useful on mixed sites without a majority-vote
+ * escape hatch.
+ */
+function looksLikeMarketingSlug(url: string): boolean {
+  try {
+    const segments = new URL(url).pathname.split('/').filter(Boolean);
+    if (segments.length >= 2 && LANG_CODE_RE.test(segments[0])) segments.shift();
+    if (segments.length !== 1) return false;
+    const slug = segments[0];
+    return slug.length < 12 && !slug.includes('-');
+  } catch {
+    return false;
   }
 }
 
@@ -208,9 +267,7 @@ export interface SampledClassification {
  * shape and ≥ 50% agreement to propagate — otherwise false positives
  * spread unchecked.
  */
-export function computeTemplateTypes(
-  sampled: SampledClassification[],
-): Map<string, PageType> {
+export function computeTemplateTypes(sampled: SampledClassification[]): Map<string, PageType> {
   const shapeBuckets = new Map<string, PageType[]>();
   for (const s of sampled) {
     const shape = urlShape(s.url);

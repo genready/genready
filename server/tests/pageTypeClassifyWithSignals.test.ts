@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  classifyWithSignals,
-  computeTemplateTypes,
-  urlShape,
-} from '../services/pageTypeDetector';
+import { classifyWithSignals, computeTemplateTypes, urlShape } from '../services/pageTypeDetector';
 
 describe('urlShape', () => {
   it('returns __slug__ for root-depth single-segment URLs', () => {
@@ -18,6 +14,29 @@ describe('urlShape', () => {
   it('includes depth and first segment for deeper URLs', () => {
     expect(urlShape('https://x.com/blog/post-1')).toBe('d2:blog');
     expect(urlShape('https://x.com/blog/2026/foo')).toBe('d3:blog');
+  });
+
+  it('strips leading 2-letter language code so localized URLs cluster together', () => {
+    expect(urlShape('https://x.com/en/blog/foo')).toBe('d2:blog');
+    expect(urlShape('https://x.com/fr/blog/foo')).toBe('d2:blog');
+    expect(urlShape('https://x.com/en/foo')).toBe('__slug__');
+  });
+
+  it('strips locale variants like pt-BR and zh-Hant', () => {
+    expect(urlShape('https://x.com/pt-BR/blog/foo')).toBe('d2:blog');
+    expect(urlShape('https://x.com/zh-Hant/docs/setup')).toBe('d2:docs');
+  });
+
+  it('leaves a single-segment locale alone so a real /en page still shapes as a slug', () => {
+    // /en with no following segment is ambiguous — could be content, not a
+    // locale redirect. We conservatively do not strip in that case.
+    expect(urlShape('https://x.com/en')).toBe('__slug__');
+    expect(urlShape('https://x.com/en-US')).toBe('__slug__');
+  });
+
+  it('does not strip non-language-looking first segments', () => {
+    expect(urlShape('https://x.com/blog/foo')).toBe('d2:blog');
+    expect(urlShape('https://x.com/docs/foo')).toBe('d2:docs');
   });
 });
 
@@ -72,7 +91,8 @@ describe('classifyWithSignals', () => {
   });
 
   it('HTML signal used when no feed / sitemap signal', () => {
-    const html = '<html><head><meta property="og:type" content="article"></head><body><article>post</article></body></html>';
+    const html =
+      '<html><head><meta property="og:type" content="article"></head><body><article>post</article></body></html>';
     const r = classifyWithSignals({
       ...base,
       url: 'https://example.com/something',
@@ -101,6 +121,38 @@ describe('classifyWithSignals', () => {
     expect(r.source).toBe('url-pattern');
   });
 
+  it('refuses to template-propagate blog_post to short marketing slugs', () => {
+    // Short unhyphenated root slug + blog_post template → should NOT propagate.
+    const r = classifyWithSignals({
+      ...base,
+      url: 'https://example.com/about',
+      templateType: 'blog_post',
+    });
+    expect(r.pageType).not.toBe('blog_post');
+    expect(r.source).toBe('url-pattern');
+  });
+
+  it('still template-propagates blog_post to hyphenated root slugs', () => {
+    const r = classifyWithSignals({
+      ...base,
+      url: 'https://example.com/news-from-the-3rd-of-january',
+      templateType: 'blog_post',
+    });
+    expect(r.pageType).toBe('blog_post');
+    expect(r.source).toBe('template');
+  });
+
+  it('allows template propagation for non-blog types regardless of slug shape', () => {
+    // Documentation / product templates aren't subject to the marketing-slug guard.
+    const r = classifyWithSignals({
+      ...base,
+      url: 'https://example.com/foo',
+      templateType: 'product',
+    });
+    expect(r.pageType).toBe('product');
+    expect(r.source).toBe('template');
+  });
+
   it('unknown slug without signals defaults to informational', () => {
     const r = classifyWithSignals({
       ...base,
@@ -127,9 +179,7 @@ describe('computeTemplateTypes', () => {
   });
 
   it('ignores shapes with only one sample', () => {
-    const sampled = [
-      { url: 'https://x.com/lone-slug', pageType: 'blog_post' as const },
-    ];
+    const sampled = [{ url: 'https://x.com/lone-slug', pageType: 'blog_post' as const }];
     const templates = computeTemplateTypes(sampled);
     expect(templates.size).toBe(0);
   });

@@ -60,4 +60,46 @@ describe('classifyByHtml', () => {
     const html = '<html><body><article>text</article></body></html>';
     expect(classifyByHtml(html, 'https://example.com/privacy', 'example.com')).toBe('utility');
   });
+
+  it('identifies blog_post from og:type=article', () => {
+    const html = '<html><head><meta property="og:type" content="article"></head><body><p>hi</p></body></html>';
+    expect(classifyByHtml(html, 'https://example.com/some-slug', 'example.com')).toBe('blog_post');
+  });
+
+  it('identifies blog_post from article:published_time meta', () => {
+    const html = '<html><head><meta property="article:published_time" content="2026-04-01"></head><body>x</body></html>';
+    expect(classifyByHtml(html, 'https://example.com/some-slug', 'example.com')).toBe('blog_post');
+  });
+
+  it('identifies blog_post from long-form content + heading structure', () => {
+    const body = 'Lorem ipsum '.repeat(200); // ~2400 chars
+    const html = `<html><body><main>
+      <h1>Long article</h1>
+      ${body}
+      <h2>Section one</h2>
+      ${body}
+      <h2>Section two</h2>
+      ${body}
+    </main></body></html>`;
+    expect(classifyByHtml(html, 'https://example.com/some-deep-slug', 'example.com')).toBe('blog_post');
+  });
+
+  it('does not promote short content to blog_post via the long-form heuristic', () => {
+    const html = `<html><body><main>
+      <h1>Hi</h1>
+      <p>Short page with nothing much on it.</p>
+    </main></body></html>`;
+    expect(classifyByHtml(html, 'https://example.com/tiny', 'example.com')).toBe('informational');
+  });
+
+  it('long-form heuristic does not override utility URL pattern', () => {
+    const body = 'Lorem ipsum '.repeat(200);
+    const html = `<html><body><main>
+      <h1>Terms</h1>
+      ${body}
+      <h2>Section</h2>${body}
+      <h2>Two</h2>${body}
+    </main></body></html>`;
+    expect(classifyByHtml(html, 'https://example.com/terms', 'example.com')).toBe('utility');
+  });
 });
