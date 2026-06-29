@@ -20,6 +20,8 @@ export interface PlanLimits {
   oneOffScansPerMonth: number | null;
   /** Hard per-run page cap for a site analysis crawl */
   siteAnalysisPageCap: number;
+  /** Number of scheduled (recurring) page scan slots. 0 = none, null = unlimited */
+  scheduledScans: number | null;
 }
 
 export interface PlanConfig extends PlanLimits {
@@ -50,6 +52,7 @@ export const PLANS = {
     siteAnalysesPerMonth: 0,
     oneOffScansPerMonth: null,
     siteAnalysisPageCap: 10,
+    scheduledScans: 0,
     monthlyPrice: 0,
     display: {
       reports: '1 per day + 5 welcome',
@@ -70,6 +73,7 @@ export const PLANS = {
     siteAnalysesPerMonth: 1,
     oneOffScansPerMonth: 100,
     siteAnalysisPageCap: 50,
+    scheduledScans: 3,
     monthlyPrice: 9,
     display: {
       reports: '100',
@@ -90,6 +94,7 @@ export const PLANS = {
     siteAnalysesPerMonth: 2,
     oneOffScansPerMonth: 500,
     siteAnalysisPageCap: 200,
+    scheduledScans: 10,
     monthlyPrice: 29,
     display: {
       reports: '500',
@@ -110,6 +115,7 @@ export const PLANS = {
     siteAnalysesPerMonth: 'weekly',
     oneOffScansPerMonth: 3000,
     siteAnalysisPageCap: 1000,
+    scheduledScans: 30,
     monthlyPrice: 99,
     display: {
       reports: '3,000',
@@ -130,6 +136,7 @@ export const PLANS = {
     siteAnalysesPerMonth: null,
     oneOffScansPerMonth: null,
     siteAnalysisPageCap: 5000,
+    scheduledScans: null,
     monthlyPrice: null,
     display: {
       reports: 'Unlimited',
@@ -166,6 +173,7 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
       siteAnalysesPerMonth: PLANS.free.siteAnalysesPerMonth,
       oneOffScansPerMonth: PLANS.free.oneOffScansPerMonth,
       siteAnalysisPageCap: PLANS.free.siteAnalysisPageCap,
+      scheduledScans: PLANS.free.scheduledScans,
     };
   }
   return {
@@ -176,6 +184,7 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
     siteAnalysesPerMonth: config.siteAnalysesPerMonth,
     oneOffScansPerMonth: config.oneOffScansPerMonth,
     siteAnalysisPageCap: config.siteAnalysisPageCap,
+    scheduledScans: config.scheduledScans,
   };
 }
 

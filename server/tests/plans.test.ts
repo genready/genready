@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PLANS, getDomainLimits, getSiteAnalysisPageCap, isUnlimitedPlan } from '@shared/plans';
+import { PLANS, getDomainLimits, getSiteAnalysisPageCap, isUnlimitedPlan, getPlanLimits } from '@shared/plans';
 
 describe('plan domain limits', () => {
   it('free plan allows 0 registered domains', () => {
@@ -68,5 +68,31 @@ describe('isUnlimitedPlan', () => {
   });
   it('returns false for free plan', () => {
     expect(isUnlimitedPlan('free')).toBe(false);
+  });
+});
+
+describe('plan scheduledScans limits', () => {
+  it('free plan has 0 scheduled scan slots', () => {
+    expect(getPlanLimits('free').scheduledScans).toBe(0);
+  });
+
+  it('starter plan has 3 scheduled scan slots', () => {
+    expect(getPlanLimits('starter').scheduledScans).toBe(3);
+  });
+
+  it('pro plan has 10 scheduled scan slots', () => {
+    expect(getPlanLimits('pro').scheduledScans).toBe(10);
+  });
+
+  it('business plan has 30 scheduled scan slots', () => {
+    expect(getPlanLimits('business').scheduledScans).toBe(30);
+  });
+
+  it('internal plan has unlimited scheduled scan slots', () => {
+    expect(getPlanLimits('internal').scheduledScans).toBe(null);
+  });
+
+  it('unknown plan falls back to 0 slots', () => {
+    expect(getPlanLimits('bogus').scheduledScans).toBe(0);
   });
 });
