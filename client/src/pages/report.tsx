@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
-import { ClipboardCopy, Check, CalendarClock } from 'lucide-react';
+import { ClipboardCopy, Check } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
@@ -30,6 +30,7 @@ import { apiRequest, queryClient } from '@/lib/queryClient';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useDebugTiming } from '@/hooks/use-debug-timing';
 import { ScoreHistoryChart } from '@/components/score-history-chart';
+import { ScheduleSection } from '@/components/schedule-section';
 import { FixChecklist } from '@/components/fix-checklist';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
@@ -950,29 +951,8 @@ export default function Report() {
                 {report.url && jobId && !isPrintMode && (
                   <div className="mt-12">
                     <ScoreHistoryChart url={report.url} currentReportId={jobId} />
-                    {isAuthenticated && (
-                      <div className="mt-4">
-                        <Card className="border border-slate-200 bg-slate-50 rounded-xl">
-                          <CardContent className="flex items-center justify-between gap-4 p-4 sm:p-5">
-                            <div className="flex items-center gap-3">
-                              <CalendarClock className="h-5 w-5 text-slate-500 shrink-0" />
-                              <div>
-                                <p className="text-sm font-medium text-slate-800">Track this score over time</p>
-                                <p className="text-xs text-slate-500 mt-0.5">Schedule recurring scans for this URL</p>
-                              </div>
-                            </div>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                window.location.href = `/scheduled-scans?url=${encodeURIComponent(report.url!)}`;
-                              }}
-                            >
-                              Schedule
-                            </Button>
-                          </CardContent>
-                        </Card>
-                      </div>
+                    {isAuthenticated && user?.plan && user.plan !== 'free' && (
+                      <ScheduleSection url={report.url} />
                     )}
                   </div>
                 )}

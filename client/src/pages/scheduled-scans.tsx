@@ -97,8 +97,8 @@ function HistoryDrawer({ scan, onClose }: { scan: ScheduledScan; onClose: () => 
   );
 }
 
-function CreateModal({ onClose, initialUrl = '' }: { onClose: () => void; initialUrl?: string }) {
-  const [url, setUrl] = useState(initialUrl);
+function CreateModal({ onClose }: { onClose: () => void }) {
+  const [url, setUrl] = useState('');
   const [cadence, setCadence] = useState<Cadence>('weekly');
   const [emailNotify, setEmailNotify] = useState(true);
   const create = useCreateScheduledScan();
@@ -189,8 +189,7 @@ export default function ScheduledScansPage() {
   const deleteScan = useDeleteScheduledScan();
   const { toast } = useToast();
 
-  const prefilledUrl = new URLSearchParams(window.location.search).get('url') ?? '';
-  const [createOpen, setCreateOpen] = useState(!!prefilledUrl);
+  const [createOpen, setCreateOpen] = useState(false);
   const [historyFor, setHistoryFor] = useState<ScheduledScan | null>(null);
 
   if (authLoading) return null;
@@ -265,7 +264,7 @@ export default function ScheduledScansPage() {
         </div>
       ))}
 
-      {createOpen && <CreateModal onClose={() => setCreateOpen(false)} initialUrl={prefilledUrl} />}
+      {createOpen && <CreateModal onClose={() => setCreateOpen(false)} />}
       {historyFor && <HistoryDrawer scan={historyFor} onClose={() => setHistoryFor(null)} />}
     </div>
   );
