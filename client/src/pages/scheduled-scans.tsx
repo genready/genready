@@ -12,7 +12,6 @@ import { useToast } from '../hooks/use-toast';
 import type { ScheduledScan } from '../lib/api-scheduled-scans';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -57,7 +56,9 @@ function CadenceBadge({ cadence }: { cadence: string }) {
     monthly: 'bg-green-100 text-green-800',
   };
   return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${colors[cadence] ?? 'bg-gray-100 text-gray-700'}`}>
+    <span
+      className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${colors[cadence] ?? 'bg-gray-100 text-gray-700'}`}
+    >
       {cadence}
     </span>
   );
@@ -74,9 +75,7 @@ function HistoryDrawer({ scan, onClose }: { scan: ScheduledScan; onClose: () => 
           <DialogTitle className="text-sm font-medium break-all">{scan.url}</DialogTitle>
         </DialogHeader>
         <div className="max-h-80 overflow-y-auto space-y-2">
-          {reports.length === 0 && (
-            <p className="text-sm text-gray-500">No reports yet.</p>
-          )}
+          {reports.length === 0 && <p className="text-sm text-gray-500">No reports yet.</p>}
           {reports.map((r) => (
             <div key={r.id} className="flex justify-between items-center text-sm border-b py-2">
               <Link href={`/report/${r.id}`} className="text-blue-600 hover:underline">
@@ -89,7 +88,9 @@ function HistoryDrawer({ scan, onClose }: { scan: ScheduledScan; onClose: () => 
           ))}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Close</Button>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -110,7 +111,11 @@ function CreateModal({ onClose }: { onClose: () => void }) {
       toast({ title: 'Scheduled scan created' });
       onClose();
     } catch (err: any) {
-      toast({ title: 'Error', description: err?.message ?? 'Failed to create', variant: 'destructive' });
+      toast({
+        title: 'Error',
+        description: err?.message ?? 'Failed to create',
+        variant: 'destructive',
+      });
     }
   }
 
@@ -146,15 +151,13 @@ function CreateModal({ onClose }: { onClose: () => void }) {
             </Select>
           </div>
           <div className="flex items-center gap-2">
-            <Switch
-              id="emailNotify"
-              checked={emailNotify}
-              onCheckedChange={setEmailNotify}
-            />
+            <Switch id="emailNotify" checked={emailNotify} onCheckedChange={setEmailNotify} />
             <Label htmlFor="emailNotify">Email me when done</Label>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
             <Button type="submit" disabled={create.isPending}>
               {create.isPending ? 'Creating…' : 'Create'}
             </Button>
