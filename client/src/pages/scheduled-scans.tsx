@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useAuth } from '../hooks/use-auth';
+import { Header } from '@/components/header';
+import { Footer } from '@/components/footer';
 import {
   useScheduledScans,
   useCreateScheduledScan,
@@ -170,14 +172,20 @@ function CreateModal({ onClose }: { onClose: () => void }) {
 
 function UpgradeGate() {
   return (
-    <div className="max-w-2xl mx-auto p-6 text-center border border-dashed rounded-xl mt-12">
-      <h2 className="text-lg font-semibold mb-2">Scheduled scans</h2>
-      <p className="text-gray-500 mb-4">
-        Set up recurring automated scans for your key pages. Available on paid plans.
-      </p>
-      <Link href="/pricing">
-        <Button>Upgrade to get scheduled scans</Button>
-      </Link>
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <Header />
+      <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8">
+        <div className="text-center border border-dashed rounded-xl mt-12 p-8">
+          <h2 className="text-lg font-semibold mb-2">Scheduled scans</h2>
+          <p className="text-gray-500 mb-4">
+            Set up recurring automated scans for your key pages. Available on paid plans.
+          </p>
+          <Link href="/pricing">
+            <Button>Upgrade to get scheduled scans</Button>
+          </Link>
+        </div>
+      </main>
+      <Footer />
     </div>
   );
 }
@@ -218,54 +226,58 @@ export default function ScheduledScansPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto p-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-semibold">Scheduled scans</h1>
-        <Button onClick={() => setCreateOpen(true)}>Add scan</Button>
-      </div>
-
-      {isLoading && <p className="text-gray-500">Loading…</p>}
-
-      {!isLoading && scans.length === 0 && (
-        <div className="border border-dashed border-gray-300 rounded-xl p-8 text-center text-gray-500">
-          No scheduled scans yet - add one to track your key pages automatically.
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <Header />
+      <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8">
+        <div className="flex justify-between items-center mb-6">
+          <h1 className="text-2xl font-semibold">Scheduled scans</h1>
+          <Button onClick={() => setCreateOpen(true)}>Add scan</Button>
         </div>
-      )}
 
-      {scans.map((scan) => (
-        <div
-          key={scan.id}
-          className="border rounded-lg p-4 mb-3 flex items-start justify-between gap-4"
-        >
-          <div className="min-w-0 flex-1">
-            <button
-              className="text-sm font-medium text-blue-600 hover:underline truncate block max-w-full text-left"
-              onClick={() => setHistoryFor(scan)}
-              title={scan.url}
-            >
-              {scan.url}
-            </button>
-            <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 flex-wrap">
-              <CadenceBadge cadence={scan.cadence} />
-              <span>Last run: {relativeTime(scan.lastRunAt)}</span>
-              <span>Next run: {relativeTime(scan.nextRunAt)}</span>
+        {isLoading && <p className="text-gray-500">Loading…</p>}
+
+        {!isLoading && scans.length === 0 && (
+          <div className="border border-dashed border-gray-300 rounded-xl p-8 text-center text-gray-500">
+            No scheduled scans yet - add one to track your key pages automatically.
+          </div>
+        )}
+
+        {scans.map((scan) => (
+          <div
+            key={scan.id}
+            className="border rounded-lg p-4 mb-3 flex items-start justify-between gap-4 bg-white"
+          >
+            <div className="min-w-0 flex-1">
+              <button
+                className="text-sm font-medium text-blue-600 hover:underline truncate block max-w-full text-left"
+                onClick={() => setHistoryFor(scan)}
+                title={scan.url}
+              >
+                {scan.url}
+              </button>
+              <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 flex-wrap">
+                <CadenceBadge cadence={scan.cadence} />
+                <span>Last run: {relativeTime(scan.lastRunAt)}</span>
+                <span>Next run: {relativeTime(scan.nextRunAt)}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <Switch
+                checked={scan.enabled}
+                onCheckedChange={() => handleToggle(scan)}
+                aria-label={scan.enabled ? 'Disable scan' : 'Enable scan'}
+              />
+              <Button variant="ghost" size="sm" onClick={() => handleDelete(scan.id)}>
+                Delete
+              </Button>
             </div>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <Switch
-              checked={scan.enabled}
-              onCheckedChange={() => handleToggle(scan)}
-              aria-label={scan.enabled ? 'Disable scan' : 'Enable scan'}
-            />
-            <Button variant="ghost" size="sm" onClick={() => handleDelete(scan.id)}>
-              Delete
-            </Button>
-          </div>
-        </div>
-      ))}
+        ))}
 
-      {createOpen && <CreateModal onClose={() => setCreateOpen(false)} />}
-      {historyFor && <HistoryDrawer scan={historyFor} onClose={() => setHistoryFor(null)} />}
+        {createOpen && <CreateModal onClose={() => setCreateOpen(false)} />}
+        {historyFor && <HistoryDrawer scan={historyFor} onClose={() => setHistoryFor(null)} />}
+      </main>
+      <Footer />
     </div>
   );
 }
