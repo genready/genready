@@ -81,6 +81,14 @@ export function Footer() {
                   API Keys
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/scheduled-scans"
+                  className="text-slate-600 hover:text-slate-900 transition-colors"
+                >
+                  Scheduled Scans
+                </Link>
+              </li>
             </ul>
           </div>
 

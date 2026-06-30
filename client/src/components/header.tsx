@@ -13,7 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
 import { DomainPicker } from '@/components/domain-picker';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
-import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen } from 'lucide-react';
+import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen, Clock } from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { NextScanCountdown } from '@/components/next-scan-countdown';
@@ -224,6 +224,12 @@ export function Header({
                       <span>{isAdmin ? 'Admin Panel' : 'Content Management'}</span>
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuItem
+                    onClick={() => (window.location.href = '/scheduled-scans')}
+                  >
+                    <Clock className="mr-2 h-4 w-4" />
+                    <span>Scheduled scans</span>
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={handleLogout}
