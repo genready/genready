@@ -224,9 +224,7 @@ export function Header({
                       <span>{isAdmin ? 'Admin Panel' : 'Content Management'}</span>
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem
-                    onClick={() => (window.location.href = '/scheduled-scans')}
-                  >
+                  <DropdownMenuItem onClick={() => (window.location.href = '/scheduled-scans')}>
                     <Clock className="mr-2 h-4 w-4" />
                     <span>Scheduled scans</span>
                   </DropdownMenuItem>
@@ -342,6 +340,9 @@ export function Header({
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => (window.location.href = '/profile')}>
                       Profile
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => (window.location.href = '/scheduled-scans')}>
+                      Scheduled scans
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={handleLogout} disabled={logout.isPending}>
                       Sign out
