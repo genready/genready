@@ -156,6 +156,9 @@ async function runWithGuard(): Promise<void> {
   }
 }
 
+// Exported for testing only
+export { processScheduledScans, runWithGuard };
+
 export function startScheduledScansJob(): NodeJS.Timeout {
   // Run immediately on startup to catch any scans that fired while the server was down
   void runWithGuard().catch((err) =>
