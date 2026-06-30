@@ -531,6 +531,10 @@ process.on('SIGINT', () => {
   const { startVerificationRecheckSchedule } = await import('./jobs/verificationRecheck');
   startVerificationRecheckSchedule();
 
+  // Start scheduled page scan polling job
+  const { startScheduledScansJob } = await import('./jobs/scheduledScans');
+  startScheduledScansJob();
+
   // Serve uploaded files (screenshots, etc.) from /uploads/
   const uploadsDir = path.join(process.cwd(), 'uploads');
   app.use(
