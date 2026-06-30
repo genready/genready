@@ -28,6 +28,7 @@ import { useLocation } from 'wouter';
 const Pricing = lazy(() => import('@/pages/pricing'));
 const ApiDocs = lazy(() => import('@/pages/api-docs'));
 const ApiKeys = lazy(() => import('@/pages/api-keys'));
+const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
 const McpDocs = lazy(() => import('@/pages/mcp-docs'));
 const Refund = lazy(() => import('@/pages/refund'));
 const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
@@ -89,6 +90,13 @@ function Router() {
         {() => (
           <Suspense fallback={<div />}>
             <ApiKeys />
+          </Suspense>
+        )}
+      </Route>
+      <Route path="/scheduled-scans">
+        {() => (
+          <Suspense fallback={<div />}>
+            <ScheduledScans />
           </Suspense>
         )}
       </Route>
