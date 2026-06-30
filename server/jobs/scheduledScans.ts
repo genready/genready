@@ -1,0 +1,170 @@
+import { pool, db } from '../db';
+import { scheduledScans } from '@shared/schemas/scheduledScans';
+import { eq } from 'drizzle-orm';
+import { storage } from '../storage';
+import { runAnalysisJobAndWait } from '../workers/analysisWorker';
+import { computeNextRunAt, type Cadence } from '../services/scheduledScanUtils';
+import { sendScheduledScanCompletedEmail } from '../services/emailNotifications';
+
+const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const BATCH_SIZE = 20;
+
+async function processScheduledScans(): Promise<void> {
+  const client = await pool.connect();
+  let rowsWithNextRun: Array<{
+    id: string;
+    user_id: string;
+    url: string;
+    cadence: string;
+    email_notify: boolean;
+    next_run_at: Date;
+    claimed_next_run_at: Date; // computed and committed inside the transaction
+  }> = [];
+
+  try {
+    await client.query('BEGIN');
+
+    const result = await client.query<{
+      id: string;
+      user_id: string;
+      url: string;
+      cadence: string;
+      email_notify: boolean;
+      next_run_at: Date;
+    }>(
+      `SELECT id, user_id, url, cadence, email_notify, next_run_at
+       FROM scheduled_scans
+       WHERE next_run_at <= NOW() AND enabled = true
+       ORDER BY next_run_at ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED`,
+      [BATCH_SIZE],
+    );
+
+    if (result.rows.length > 0) {
+      const claimTime = new Date();
+      // Compute nextRunAt for each row and advance it inside the transaction
+      // so no other instance can claim these rows after COMMIT releases the locks.
+      const ids: string[] = [];
+      const nextRunAts: Date[] = [];
+      rowsWithNextRun = result.rows.map((row) => {
+        const claimed_next_run_at = computeNextRunAt(row.cadence as Cadence, claimTime);
+        ids.push(row.id);
+        nextRunAts.push(claimed_next_run_at);
+        return { ...row, claimed_next_run_at };
+      });
+
+      // Batch UPDATE — one query for all claimed rows
+      await client.query(
+        `UPDATE scheduled_scans
+         SET next_run_at = v.next_run_at::timestamptz, updated_at = NOW()
+         FROM (SELECT unnest($1::uuid[]) AS id, unnest($2::timestamptz[]) AS next_run_at) AS v
+         WHERE scheduled_scans.id = v.id`,
+        [ids, nextRunAts],
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[scheduled-scans] Error during poll:', (err as Error).message);
+    return;
+  } finally {
+    client.release();
+  }
+
+  if (rowsWithNextRun.length === 0) return;
+
+  console.log(`[scheduled-scans] Processing ${rowsWithNextRun.length} due scan(s)`);
+
+  for (const row of rowsWithNextRun) {
+    await processSingleScan(row);
+  }
+}
+
+async function processSingleScan(row: {
+  id: string;
+  user_id: string;
+  url: string;
+  cadence: string;
+  email_notify: boolean;
+  next_run_at: Date;
+  claimed_next_run_at: Date;
+}): Promise<void> {
+  const now = new Date();
+
+  try {
+    const report = await storage.createAnalysisReport({ userId: row.user_id, url: row.url });
+    const reportId = report.id;
+
+    await runAnalysisJobAndWait(reportId, { skipScreenshot: true });
+
+    // next_run_at was already advanced in the claim transaction;
+    // just record the actual run time and the report.
+    await db
+      .update(scheduledScans)
+      .set({
+        lastRunAt: now,
+        lastReportId: reportId,
+        updatedAt: now,
+      })
+      .where(eq(scheduledScans.id, row.id));
+
+    if (row.email_notify) {
+      const user = await storage.getUser(row.user_id);
+      if (user?.email) {
+        const freshReport = await storage.getAnalysisReport(reportId);
+        const overall = (freshReport?.finalScores as Record<string, number> | null)?.overall;
+        await sendScheduledScanCompletedEmail({
+          to: user.email,
+          url: row.url,
+          overall,
+          reportId,
+          scheduledScanId: row.id,
+        });
+      }
+    }
+  } catch (err) {
+    console.error(
+      `[scheduled-scans] Scan failed for ${row.url} (scheduled_scan=${row.id}):`,
+      (err as Error).message,
+    );
+
+    // next_run_at already advanced; just record the run time.
+    await db
+      .update(scheduledScans)
+      .set({ lastRunAt: now, updatedAt: now })
+      .where(eq(scheduledScans.id, row.id))
+      .catch((updateErr) =>
+        console.error('[scheduled-scans] Failed to record lastRunAt after error:', updateErr),
+      );
+  }
+}
+
+let isRunning = false;
+
+async function runWithGuard(): Promise<void> {
+  if (isRunning) {
+    console.log('[scheduled-scans] Previous run still in progress — skipping tick');
+    return;
+  }
+  isRunning = true;
+  try {
+    await processScheduledScans();
+  } finally {
+    isRunning = false;
+  }
+}
+
+export function startScheduledScansJob(): NodeJS.Timeout {
+  // Run immediately on startup to catch any scans that fired while the server was down
+  void runWithGuard().catch((err) =>
+    console.error('[scheduled-scans] Startup run failed:', err),
+  );
+
+  return setInterval(() => {
+    void runWithGuard().catch((err) =>
+      console.error('[scheduled-scans] Scheduled run failed:', err),
+    );
+  }, POLL_INTERVAL_MS);
+}

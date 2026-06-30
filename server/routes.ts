@@ -15,6 +15,7 @@ import articlesRouter from './routes/articles';
 import profileRouter from './routes/profile';
 import supportRouter from './routes/support';
 import scanCreditsRouter from './routes/scanCredits';
+import scheduledScansRouter from './routes/scheduledScans';
 import analyticsRouter from './routes/analytics';
 import polarRouter from './routes/polar';
 import mcpRouter from './mcp';
@@ -107,6 +108,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(profileRouter);
   app.use(supportRouter);
   app.use(scanCreditsRouter);
+  app.use(scheduledScansRouter);
   app.use(analyticsRouter);
 
   // Sitemap and robots.txt (must be before static file serving)

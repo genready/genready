@@ -85,3 +85,68 @@ export async function sendSiteAnalysisCompletedEmail(
     console.warn('[email] sendSiteAnalysisCompletedEmail failed', (err as Error)?.message);
   }
 }
+
+export interface ScheduledScanCompletedPayload {
+  to: string;
+  url: string;
+  overall: number | undefined;
+  reportId: string;
+  scheduledScanId: string;
+}
+
+export async function sendScheduledScanCompletedEmail(
+  payload: ScheduledScanCompletedPayload,
+): Promise<void> {
+  const { to, url } = payload;
+  const reportUrl = `${publicAppUrl()}/report/${payload.reportId}`;
+  const manageUrl = `${publicAppUrl()}/scheduled-scans`;
+  const overall = formatScore(payload.overall);
+
+  const displayUrl = url.length > 60 ? url.slice(0, 57) + '...' : url;
+  const subject = `Scheduled scan complete — ${displayUrl} scored ${overall}`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+      <h2 style="margin-bottom: 8px;">Scheduled scan complete</h2>
+      <p style="margin: 0 0 16px 0; color: #4b5563;">
+        GenReady has finished your scheduled scan of <strong>${url}</strong>.
+      </p>
+
+      <table role="presentation" style="border-collapse: collapse; margin-bottom: 20px;">
+        <tr>
+          <td style="padding: 8px 16px; border: 1px solid #e5e7eb; background: #f9fafb;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #6b7280;">Overall</div>
+            <div style="font-size: 24px; font-weight: 700; color: #111827;">${overall}</div>
+          </td>
+        </tr>
+      </table>
+
+      <p style="margin: 0 0 8px 0;">
+        <a href="${reportUrl}"
+           style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+          View full report
+        </a>
+      </p>
+
+      <p style="margin: 16px 0 0 0; font-size: 13px; color: #6b7280;">
+        <a href="${manageUrl}" style="color: #6b7280;">Manage scheduled scans</a>
+      </p>
+    </div>
+  `;
+
+  const text = [
+    `Scheduled scan complete`,
+    ``,
+    `URL:     ${url}`,
+    `Overall: ${overall}`,
+    ``,
+    `View report: ${reportUrl}`,
+    `Manage: ${manageUrl}`,
+  ].join('\n');
+
+  try {
+    await sendTransactionalEmail({ to, subject, html, text });
+  } catch (err) {
+    console.warn('[email] sendScheduledScanCompletedEmail failed', (err as Error)?.message);
+  }
+}
