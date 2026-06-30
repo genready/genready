@@ -3,10 +3,107 @@ import { Link } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { useScheduledScans, useCreateScheduledScan } from '@/hooks/use-scheduled-scans';
+import {
+  useScheduledScans,
+  useCreateScheduledScan,
+  useUpdateScheduledScan,
+  useScheduledScanHistory,
+} from '@/hooks/use-scheduled-scans';
 import { useToast } from '@/hooks/use-toast';
+import type { ScheduledScan } from '@/lib/api-scheduled-scans';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
+
+function formatNextRun(dateStr: string): string {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diffMs = date.getTime() - now.getTime();
+  const diffH = Math.round(diffMs / (1000 * 60 * 60));
+  const diffD = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+  if (diffH <= 1) return 'Soon';
+  if (diffH < 24) return `In ${diffH} hours`;
+  if (diffD === 1) return 'Tomorrow';
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function ActiveSchedule({ scan }: { scan: ScheduledScan }) {
+  const update = useUpdateScheduledScan();
+  const { toast } = useToast();
+  const { data: historyData } = useScheduledScanHistory(scan.id);
+
+  const reports = historyData?.reports ?? [];
+  const delta =
+    reports.length >= 2
+      ? Math.round(
+          (reports[0].finalScores?.overall ?? 0) - (reports[1].finalScores?.overall ?? 0),
+        )
+      : null;
+
+  async function handleToggle(enabled: boolean) {
+    try {
+      await update.mutateAsync({ id: scan.id, enabled });
+    } catch {
+      toast({ title: 'Failed to update', variant: 'destructive' });
+    }
+  }
+
+  return (
+    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+      <CardContent className="p-8 md:p-10">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="text-xl font-semibold text-slate-900">Recurring Scans</h3>
+            <p className="text-sm text-slate-500 mt-1 capitalize">{scan.cadence} scan</p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-sm text-slate-500">{scan.enabled ? 'Active' : 'Paused'}</span>
+            <Switch
+              checked={scan.enabled}
+              onCheckedChange={handleToggle}
+              disabled={update.isPending}
+            />
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-wrap gap-8 border-t border-slate-100 pt-5">
+          <div>
+            <p className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">
+              Next scan
+            </p>
+            <p className="text-sm font-medium text-slate-700">{formatNextRun(scan.nextRunAt)}</p>
+          </div>
+          {delta !== null && (
+            <div>
+              <p className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">
+                Last change
+              </p>
+              <p
+                className={`text-sm font-medium ${
+                  delta > 0
+                    ? 'text-emerald-600'
+                    : delta < 0
+                      ? 'text-red-500'
+                      : 'text-slate-500'
+                }`}
+              >
+                {delta > 0 ? `+${delta} pts` : delta < 0 ? `${delta} pts` : 'No change'}
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-5">
+          <Link href="/scheduled-scans">
+            <Button variant="outline" size="sm">
+              Manage all scans
+            </Button>
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function ScheduleSection({ url }: { url: string }) {
   const { data } = useScheduledScans();
@@ -16,31 +113,7 @@ export function ScheduleSection({ url }: { url: string }) {
   const [emailNotify, setEmailNotify] = useState(true);
 
   const existing = data?.scheduledScans.find((s) => s.url === url);
-
-  if (existing) {
-    return (
-      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
-        <CardContent className="p-8 md:p-10">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <h3 className="text-xl font-semibold text-slate-900">Recurring Scans</h3>
-              <p className="text-sm text-slate-500 mt-1">
-                This URL is scanned {existing.cadence} -{' '}
-                <span className={existing.enabled ? 'text-emerald-600' : 'text-slate-400'}>
-                  {existing.enabled ? 'active' : 'paused'}
-                </span>
-              </p>
-            </div>
-            <Link href="/scheduled-scans">
-              <Button variant="outline" size="sm">
-                Manage
-              </Button>
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+  if (existing) return <ActiveSchedule scan={existing} />;
 
   return (
     <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
