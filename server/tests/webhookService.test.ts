@@ -675,13 +675,14 @@ describe('webhookService', () => {
         set: vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) })),
       });
 
+      const before = Date.now();
       await deliverWebhook('wh-001', 'report.completed', { data: 'test' });
 
       expect(insertedValues.statusCode).toBe(500);
       expect(insertedValues.deliveryStatus).toBe('pending');
       expect(insertedValues.nextRetryAt).toBeInstanceOf(Date);
-      // First retry backoff = 30s
-      const retryDelay = insertedValues.nextRetryAt.getTime() - Date.now();
+      // First retry backoff = 30s, measured from before the call to avoid suite-runtime drift
+      const retryDelay = insertedValues.nextRetryAt.getTime() - before;
       expect(retryDelay).toBeGreaterThan(25_000);
       expect(retryDelay).toBeLessThan(35_000);
 
