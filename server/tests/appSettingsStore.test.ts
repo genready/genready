@@ -50,4 +50,19 @@ describe('AppSettingsStore', () => {
     expect(updated.description).toBe('first');
     expect(updated.value).toBe('2');
   });
+
+  it('picks up a write from a second instance after the reader already loaded (cross-worker freshness)', () => {
+    // Regression test for Finding 1: PM2 cluster workers each hold their own
+    // AppSettingsStore instance backed by the same file. A reader that loaded
+    // (and cached) BEFORE another worker's write must still observe that write
+    // on its next get() call, instead of serving a stale in-memory value forever.
+    const readerA = new AppSettingsStore(file);
+    // Force the initial load/cache on A first, while the file has no 'x' setting yet.
+    expect(readerA.get('x')).toBeUndefined();
+
+    const writerB = new AppSettingsStore(file);
+    writerB.upsert({ id: 'x', value: '1' });
+
+    expect(readerA.get('x')?.value).toBe('1');
+  });
 });
