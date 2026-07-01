@@ -270,6 +270,19 @@ router.get('/api/logo', async (req, res) => {
   }
 });
 
+// Get public feature flags (no auth) — read by header/profile to toggle the upgrade nudge
+router.get('/api/public-settings', async (req, res) => {
+  try {
+    const setting = await storage.getAppSetting('upgrade_nudge_enabled');
+    const envDefault = process.env.UPGRADE_NUDGE_ENABLED !== 'false';
+    const upgradeNudgeEnabled = setting ? setting.value === 'true' : envDefault;
+    res.json({ upgradeNudgeEnabled });
+  } catch (error) {
+    console.error('Error fetching public settings:', error);
+    res.status(500).json({ message: 'Failed to fetch public settings' });
+  }
+});
+
 // AI Prompts Management Routes (admin only)
 
 // Get all AI prompts
