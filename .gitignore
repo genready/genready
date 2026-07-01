@@ -21,3 +21,6 @@ id_rsa
 id_ed25519
 *.keystore
 *.jks
+
+# Runtime app settings (file-backed store)
+/data/
