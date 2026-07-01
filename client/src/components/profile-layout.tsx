@@ -1,13 +1,24 @@
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, UserCircle, CreditCard, Key } from "lucide-react";
+import {
+  LayoutDashboard,
+  UserCircle,
+  CreditCard,
+  Key,
+  HelpCircle,
+  KeyRound,
+  LogOut,
+} from "lucide-react";
+import { useLogout } from "@/hooks/use-auth";
 
 const NAV_ITEMS = [
   { href: "/profile", label: "Dashboard", icon: LayoutDashboard },
   { href: "/profile/account", label: "Account", icon: UserCircle },
   { href: "/profile/billing", label: "Billing", icon: CreditCard },
   { href: "/profile/password", label: "Password", icon: Key },
+  { href: "/help", label: "Help", icon: HelpCircle },
+  { href: "/api-keys", label: "API Keys", icon: KeyRound },
 ];
 
 interface ProfileLayoutProps {
@@ -16,6 +27,7 @@ interface ProfileLayoutProps {
 
 export function ProfileLayout({ children }: ProfileLayoutProps) {
   const [location] = useLocation();
+  const logout = useLogout();
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 flex-1 w-full">
@@ -43,6 +55,15 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
             </Link>
           );
         })}
+        <button
+          onClick={() => logout.mutate()}
+          disabled={logout.isPending}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+          data-testid="button-profile-logout-mobile"
+        >
+          <LogOut className="h-4 w-4" />
+          Log out
+        </button>
       </div>
 
       <div className="flex gap-6">
@@ -66,6 +87,16 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
               </Link>
             );
           })}
+          <div className="my-2 border-t border-slate-200" />
+          <button
+            onClick={() => logout.mutate()}
+            disabled={logout.isPending}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left text-slate-600 hover:bg-slate-100"
+            data-testid="button-profile-logout"
+          >
+            <LogOut className="h-4 w-4" />
+            Log out
+          </button>
         </nav>
 
         {/* Content area */}
