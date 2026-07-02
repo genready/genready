@@ -66,11 +66,17 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT || 22 }}
           script: |
+            set -e
             cd /home/petko/genready-ai
             git pull origin main
             npm ci --production=false
             npm run build
             npx drizzle-kit push
+            # Non-interactive SSH shells don't source the profile that puts
+            # pm2 on PATH (installed via nvm). Source it explicitly so the
+            # reload/start below actually run instead of silently no-op'ing.
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
             pm2 reload genready || pm2 start ecosystem.config.cjs --env production
             pm2 save
             echo "✅ Deploy complete at $(date)"
