@@ -17,7 +17,6 @@ import rateLimit from 'express-rate-limit';
 import {
   isReportOverLimit,
   getMonthPeriod,
-  isWhitelistedIp,
   resolveEffectivePlan,
   getFullUsage,
 } from '../services/usageService';
@@ -25,7 +24,10 @@ import { getBrowser } from '../services/browserRenderer';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
 import { getNextUtcMidnight } from '../services/scanQuota';
 import { createHash } from 'crypto';
-import { isUnlimitedPlan } from '@shared/plans';
+import { isUnlimitedPlan, getEntitlements, hasFeature } from '@shared/plans';
+import { combineEntitlements } from '../services/entitlementService';
+import { isUnlockedForUser } from '../services/unlockService';
+import { serializeReportForViewer } from '../services/reportSerializer';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -322,24 +324,21 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
 
     const { cleanedHtml, ...lightReport } = report as any;
 
-    // If report is flagged as limited view and user is not admin/whitelisted, strip details
-    const reportScores = report.finalScores as Record<string, any> | null;
-    if (reportScores?.limitedView) {
-      const reqClientIp = getClientIp(req);
-      const isPrivileged = authReq.user?.role === 'admin' || isWhitelistedIp(reqClientIp);
-      if (!isPrivileged) {
-        lightReport.deterministicData = null;
-        lightReport.llmData = null;
-        lightReport.extractedText = null;
-        lightReport.markdownContent = null;
-        lightReport.readabilityMarkdown = null;
-        lightReport.readabilityStaticMarkdown = null;
-        lightReport.aiPromptResults = null;
-        lightReport.limitedView = true;
-      }
-    }
+    const effectivePlan = resolveEffectivePlan(
+      (authReq.user as any)?.plan,
+      authReq.user?.role,
+      getClientIp(req),
+    );
+    const unlocked = authReq.user?.id
+      ? await isUnlockedForUser(authReq.user.id, report.url)
+      : false;
+    const entitlements = combineEntitlements(effectivePlan, unlocked);
+    const fullReportGrant =
+      unlocked && !getEntitlements(effectivePlan).has('report.recommendations');
 
-    res.json(lightReport);
+    return res.json(
+      serializeReportForViewer(lightReport, entitlements, { fullReportGrant }),
+    );
   } catch (error) {
     console.error('Error fetching analysis report:', error);
     res.status(500).json({ message: 'Failed to fetch analysis report' });
@@ -388,15 +387,6 @@ router.get('/api/report/:jobId/pdf', optionalAuthenticateToken as any, async (re
       return res.status(400).json({ message: 'Invalid report ID format' });
     }
 
-    const clientIp = getClientIp(req);
-    const isPrivileged = authReq.user?.role === 'admin' || isWhitelistedIp(clientIp);
-    if (!isPrivileged) {
-      return res.status(403).json({
-        message: 'PDF export is available on paid plans',
-        upgrade: true,
-      });
-    }
-
     const userContext = authReq.user
       ? {
           userId: authReq.user.id,
@@ -410,6 +400,19 @@ router.get('/api/report/:jobId/pdf', optionalAuthenticateToken as any, async (re
     }
     if (report.status !== 'complete') {
       return res.status(400).json({ message: 'Report is not complete yet' });
+    }
+
+    const pdfPlan = resolveEffectivePlan(
+      (authReq.user as any)?.plan,
+      authReq.user?.role,
+      getClientIp(req),
+    );
+    if (!hasFeature(pdfPlan, 'report.pdfExport')) {
+      return res.status(403).json({
+        message: 'PDF export is available on Pro and Agency plans.',
+        code: 'FEATURE_LOCKED',
+        feature: 'report.pdfExport',
+      });
     }
 
     const port = parseInt(process.env.PORT || '5000', 10);
