@@ -975,6 +975,9 @@ router.post('/api/analyze/semantic', authenticateToken as any, async (req, res) 
       if (!report) {
         return res.status(404).json({ message: 'Analysis report not found' });
       }
+      if (await isContentDetailLocked(req, authReq, report.url)) {
+        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
+      }
       if (!report.extractedText) {
         return res
           .status(400)

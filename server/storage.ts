@@ -803,6 +803,10 @@ export class DatabaseStorage implements IStorage {
       );
     }
 
+    // NOTE: deliberately excludes the entitlement-gated analysis blobs
+    // (deterministicData, llmData, aiPromptResults) — /api/history serves
+    // rows to anonymous sessions and free users without going through
+    // serializeReportForViewer, and the history UI only reads scores/dates.
     const reports = await db
       .select({
         id: analysisReports.id,
@@ -813,9 +817,6 @@ export class DatabaseStorage implements IStorage {
         errorMessage: analysisReports.errorMessage,
         finalScores: analysisReports.finalScores,
         screenshotUrl: analysisReports.screenshotUrl,
-        deterministicData: analysisReports.deterministicData,
-        llmData: analysisReports.llmData,
-        aiPromptResults: analysisReports.aiPromptResults,
         contentAuthor: analysisReports.contentAuthor,
         contentPublishedDate: analysisReports.contentPublishedDate,
         contentLastUpdatedDate: analysisReports.contentLastUpdatedDate,
