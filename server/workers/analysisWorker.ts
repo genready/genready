@@ -9,6 +9,7 @@ import { fetchWithTimeout, UnsafeRedirectError } from '../utils/fetchWithTimeout
 import fs from 'fs/promises';
 import path from 'path';
 import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from '@shared/scoring';
+import { buildScoreSnapshot } from './analysis/scoreSnapshot';
 import { workerLogger } from '../utils/logger';
 import { renderWithBrowser } from '../services/browserRenderer';
 import {
@@ -565,12 +566,14 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
             await storage.updateAnalysisReport(jobId, {
               currentStage: null,
               deterministicData: patchedDeterministicData,
+              fromCache: true,
               finalScores: {
                 overall: clientOverallScore,
                 content_score: clientContentScore,
                 crawlability_score: clientCrawlabilityScore,
                 _fromCache: true,
                 _crawlabilityRefreshed: true,
+                snapshot: buildScoreSnapshot(reportForScoring),
               },
             });
             workerLogger.info(
@@ -604,11 +607,13 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
                 ) / 10;
               await storage.updateAnalysisReport(jobId, {
                 currentStage: null,
+                fromCache: true,
                 finalScores: {
                   overall: clientOverallScore,
                   content_score: clientContentScore,
                   crawlability_score: clientCrawlabilityScore,
                   _fromCache: true,
+                  snapshot: buildScoreSnapshot(reportForScoring),
                 },
               });
             }
@@ -1178,6 +1183,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         overall: clientOverallScore,
         content_score: clientContentScore,
         crawlability_score: clientCrawlabilityScore,
+        snapshot: buildScoreSnapshot(reportForScoring),
       },
       aiPromptResults,
       contentHash,

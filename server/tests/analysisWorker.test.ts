@@ -138,6 +138,7 @@ vi.mock('../workers/analysis/htmlProcessing', () => ({
 vi.mock('@shared/scoring', () => ({
   calculateTotalAIReadinessScore: vi.fn().mockReturnValue(72),
   calculateDetailedContentScore: vi.fn().mockReturnValue({ overall: 6.5 }),
+  getCriticalCrawlabilityIssues: vi.fn().mockReturnValue([]),
 }));
 
 vi.mock('../services/contentSummaryService', () => ({
