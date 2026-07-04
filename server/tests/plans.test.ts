@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PLANS, getDomainLimits, getSiteAnalysisPageCap, isUnlimitedPlan, getPlanLimits } from '@shared/plans';
+import { PLANS, getDomainLimits, getSiteAnalysisPageCap, isUnlimitedPlan, getPlanLimits, getEntitlements, hasFeature } from '@shared/plans';
 
 describe('plan domain limits', () => {
   it('free plan allows 0 registered domains', () => {
@@ -94,5 +94,47 @@ describe('plan scheduledScans limits', () => {
 
   it('unknown plan falls back to 0 slots', () => {
     expect(getPlanLimits('bogus').scheduledScans).toBe(0);
+  });
+});
+
+describe('feature entitlements', () => {
+  it('free plan has no premium features', () => {
+    expect(getEntitlements('free').size).toBe(0);
+    expect(hasFeature('free', 'report.recommendations')).toBe(false);
+  });
+
+  it('pro plan unlocks recommendations, pdf export, monitoring, full API', () => {
+    for (const key of [
+      'report.recommendations',
+      'report.fixArtifacts',
+      'report.pdfExport',
+      'monitoring.recurring',
+      'monitoring.trends',
+      'monitoring.alerts',
+      'monitoring.fixVerification',
+      'api.fullResponse',
+    ] as const) {
+      expect(hasFeature('pro', key)).toBe(true);
+    }
+    expect(hasFeature('pro', 'report.whiteLabel')).toBe(false);
+    expect(hasFeature('pro', 'benchmark.competitive')).toBe(false);
+  });
+
+  it('agency plan is a superset of pro plus agency features', () => {
+    for (const key of getEntitlements('pro')) {
+      expect(hasFeature('agency', key)).toBe(true);
+    }
+    expect(hasFeature('agency', 'report.whiteLabel')).toBe(true);
+    expect(hasFeature('agency', 'benchmark.competitive')).toBe(true);
+  });
+
+  it('internal plan has every feature', () => {
+    expect(hasFeature('internal', 'report.recommendations')).toBe(true);
+    expect(hasFeature('internal', 'benchmark.competitive')).toBe(true);
+  });
+
+  it('unknown plan falls back to free (no features)', () => {
+    expect(getEntitlements('bogus').size).toBe(0);
+    expect(getEntitlements(null).size).toBe(0);
   });
 });

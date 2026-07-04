@@ -5,6 +5,44 @@
  * (usage checks, pricing page, API limits) reads from here.
  */
 
+/**
+ * Feature entitlements. Sections of the product map to these keys via
+ * shared/reportSections.ts - moving the paywall line is a config edit here
+ * or there, never a code change.
+ */
+export type FeatureKey =
+  | 'report.recommendations'   // suggestions, action items, fix checklist, "why" detail
+  | 'report.fixArtifacts'      // generated llms.txt / robots.txt / JSON-LD (Phase 2+)
+  | 'report.pdfExport'
+  | 'report.whiteLabel'
+  | 'monitoring.recurring'     // scheduled scans + weekly site analyses
+  | 'monitoring.trends'        // Phase 3
+  | 'monitoring.alerts'        // Phase 3
+  | 'monitoring.fixVerification' // Phase 3
+  | 'analytics.aiBots'         // Phase 4
+  | 'tracking.citations'       // Phase 4
+  | 'benchmark.competitive'    // Phase 5
+  | 'api.fullResponse';
+
+const PRO_FEATURES: readonly FeatureKey[] = [
+  'report.recommendations',
+  'report.fixArtifacts',
+  'report.pdfExport',
+  'monitoring.recurring',
+  'monitoring.trends',
+  'monitoring.alerts',
+  'monitoring.fixVerification',
+  'api.fullResponse',
+];
+
+const AGENCY_FEATURES: readonly FeatureKey[] = [
+  ...PRO_FEATURES,
+  'report.whiteLabel',
+  'analytics.aiBots',
+  'tracking.citations',
+  'benchmark.competitive',
+];
+
 export interface PlanLimits {
   /** Monthly report limit (web UI). null = unlimited / not enforced */
   reportsPerMonth: number | null;
@@ -30,6 +68,8 @@ export interface PlanConfig extends PlanLimits {
   description: string;
   /** Monthly price in USD. 0 = free, null = not publicly sold */
   monthlyPrice: number | null;
+  /** Feature entitlements for this plan */
+  features: readonly FeatureKey[];
   /** Display strings for the pricing page */
   display: {
     reports: string;
@@ -54,6 +94,7 @@ export const PLANS = {
     siteAnalysisPageCap: 10,
     scheduledScans: 0,
     monthlyPrice: 0,
+    features: [],
     display: {
       reports: '1 per day + 5 welcome',
       apiCredits: '',
@@ -75,6 +116,7 @@ export const PLANS = {
     siteAnalysisPageCap: 50,
     scheduledScans: 3,
     monthlyPrice: 9,
+    features: [],
     display: {
       reports: '100',
       apiCredits: '',
@@ -96,6 +138,7 @@ export const PLANS = {
     siteAnalysisPageCap: 200,
     scheduledScans: 10,
     monthlyPrice: 29,
+    features: PRO_FEATURES,
     display: {
       reports: '500',
       apiCredits: '500',
@@ -117,8 +160,31 @@ export const PLANS = {
     siteAnalysisPageCap: 1000,
     scheduledScans: 30,
     monthlyPrice: 99,
+    features: PRO_FEATURES,
     display: {
       reports: '3,000',
+      apiCredits: '3,000',
+      overageReport: '-',
+      overageApi: '-',
+      support: 'Priority email',
+      history: 'Unlimited',
+    },
+  },
+  agency: {
+    label: 'Agency',
+    description: 'For agencies and SEO teams.',
+    reportsPerMonth: null,
+    reportsPerDay: null,
+    apiCreditsPerMonth: 3000,
+    registeredDomains: 10,
+    siteAnalysesPerMonth: 'weekly',
+    oneOffScansPerMonth: null,
+    siteAnalysisPageCap: 1000,
+    scheduledScans: 30,
+    monthlyPrice: 99,
+    features: AGENCY_FEATURES,
+    display: {
+      reports: 'Unlimited',
       apiCredits: '3,000',
       overageReport: '-',
       overageApi: '-',
@@ -138,6 +204,7 @@ export const PLANS = {
     siteAnalysisPageCap: 5000,
     scheduledScans: null,
     monthlyPrice: null,
+    features: AGENCY_FEATURES,
     display: {
       reports: 'Unlimited',
       apiCredits: 'Unlimited',
@@ -219,4 +286,16 @@ export function getDomainLimits(plan: string | undefined | null): DomainLimits {
     siteAnalysesPerMonth: limits.siteAnalysesPerMonth,
     oneOffScansPerMonth: limits.oneOffScansPerMonth,
   };
+}
+
+const EMPTY_FEATURES: ReadonlySet<FeatureKey> = new Set();
+
+export function getEntitlements(plan: string | undefined | null): ReadonlySet<FeatureKey> {
+  const config = PLANS[(plan ?? 'free') as PlanName];
+  if (!config) return EMPTY_FEATURES;
+  return new Set(config.features);
+}
+
+export function hasFeature(plan: string | undefined | null, key: FeatureKey): boolean {
+  return getEntitlements(plan).has(key);
 }
