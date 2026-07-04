@@ -6,12 +6,16 @@ import { users } from './auth';
 export const reportUnlocks = pgTable(
   'report_unlocks',
   {
-    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     domain: varchar('domain', { length: 255 }).notNull(),
-    grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().default(sql`NOW()`),
+    grantedAt: timestamp('granted_at', { withTimezone: true })
+      .notNull()
+      .default(sql`NOW()`),
   },
   (table) => [
     unique('report_unlocks_user_domain_unique').on(table.userId, table.domain),

@@ -11,17 +11,17 @@
  * or there, never a code change.
  */
 export type FeatureKey =
-  | 'report.recommendations'   // suggestions, action items, fix checklist, "why" detail
-  | 'report.fixArtifacts'      // generated llms.txt / robots.txt / JSON-LD (Phase 2+)
+  | 'report.recommendations' // suggestions, action items, fix checklist, "why" detail
+  | 'report.fixArtifacts' // generated llms.txt / robots.txt / JSON-LD (Phase 2+)
   | 'report.pdfExport'
   | 'report.whiteLabel'
-  | 'monitoring.recurring'     // scheduled scans + weekly site analyses
-  | 'monitoring.trends'        // Phase 3
-  | 'monitoring.alerts'        // Phase 3
+  | 'monitoring.recurring' // scheduled scans + weekly site analyses
+  | 'monitoring.trends' // Phase 3
+  | 'monitoring.alerts' // Phase 3
   | 'monitoring.fixVerification' // Phase 3
-  | 'analytics.aiBots'         // Phase 4
-  | 'tracking.citations'       // Phase 4
-  | 'benchmark.competitive'    // Phase 5
+  | 'analytics.aiBots' // Phase 4
+  | 'tracking.citations' // Phase 4
+  | 'benchmark.competitive' // Phase 5
   | 'api.fullResponse';
 
 const PRO_FEATURES: readonly FeatureKey[] = [

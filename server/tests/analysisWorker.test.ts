@@ -664,9 +664,7 @@ describe('analysisWorker', () => {
       await waitForJob();
 
       const calls = mStorage.updateAnalysisReport.mock.calls;
-      const cacheWrite = calls.find(
-        (c: any) => c[1]?.finalScores?._crawlabilityRefreshed === true,
-      );
+      const cacheWrite = calls.find((c: any) => c[1]?.finalScores?._crawlabilityRefreshed === true);
       expect(cacheWrite).toBeTruthy();
       expect(cacheWrite[1].fromCache).toBe(true);
       const snapshot = cacheWrite[1].finalScores.snapshot;

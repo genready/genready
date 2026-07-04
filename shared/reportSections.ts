@@ -10,9 +10,9 @@ export type ReportSectionId =
   | 'categoryScores'
   | 'subMetricScores'
   | 'checkStatuses'
-  | 'recommendations'   // prioritized issues + action items ("why" detail)
-  | 'fixChecklist'      // fix-checklist view
-  | 'contentDetail'     // extracted content, markdown views, AI prompt detail
+  | 'recommendations' // prioritized issues + action items ("why" detail)
+  | 'fixChecklist' // fix-checklist view
+  | 'contentDetail' // extracted content, markdown views, AI prompt detail
   | 'pdfExport';
 
 /**

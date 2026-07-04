@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { PLANS, getDomainLimits, getSiteAnalysisPageCap, isUnlimitedPlan, getPlanLimits, getEntitlements, hasFeature } from '@shared/plans';
+import {
+  PLANS,
+  getDomainLimits,
+  getSiteAnalysisPageCap,
+  isUnlimitedPlan,
+  getPlanLimits,
+  getEntitlements,
+  hasFeature,
+} from '@shared/plans';
 
 describe('plan domain limits', () => {
   it('free plan allows 0 registered domains', () => {
