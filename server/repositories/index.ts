@@ -4,3 +4,4 @@ export { reportRepository } from "./reportRepository";
 export { articleRepository } from "./articleRepository";
 export { settingsRepository } from "./settingsRepository";
 export { securityRepository } from "./securityRepository";
+export * from "./unlockRepository";

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, jsonb, timestamp, uuid, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, jsonb, timestamp, uuid, index, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { users } from "./auth";
@@ -28,6 +28,7 @@ export const analysisReports = pgTable("analysis_reports", {
   contentHash: varchar("content_hash", { length: 64 }), // SHA-256 hash of stripped static HTML for cache dedup
   currentStage: text("current_stage"), // Live sub-stage label shown in the progress tracker; cleared on completion
   domainId: uuid("domain_id"), // FK to domains.id - created via migration, nullable
+  fromCache: boolean("from_cache").notNull().default(false), // true when analysis was cloned from the content-hash cache
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`NOW()`)
 }, (table) => [
