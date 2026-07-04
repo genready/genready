@@ -15,20 +15,31 @@ import { validateURL, logSuspiciousURL } from '../utils/urlSecurity';
 import { onScreenshotReady, emitScreenshotReady } from '../events/reportEvents';
 import rateLimit from 'express-rate-limit';
 import {
-  isReportOverLimit,
   getMonthPeriod,
   resolveEffectivePlan,
   getFullUsage,
+  countTodayNonCachedReports,
 } from '../services/usageService';
 import { getBrowser } from '../services/browserRenderer';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
 import { getNextUtcMidnight } from '../services/scanQuota';
 import { createHash } from 'crypto';
-import { isUnlimitedPlan, getEntitlements, hasFeature } from '@shared/plans';
+import {
+  isUnlimitedPlan,
+  getEntitlements,
+  hasFeature,
+  getPlanLimits,
+  ANON_SCANS_PER_DAY_PER_IP,
+} from '@shared/plans';
 import { getLockedSections } from '@shared/reportSections';
 import { combineEntitlements } from '../services/entitlementService';
-import { isUnlockedForUser } from '../services/unlockService';
+import {
+  isUnlockedForUser,
+  ensureUnlockForScan,
+  countGrantsThisMonth,
+} from '../services/unlockService';
 import { serializeReportForViewer } from '../services/reportSerializer';
+import { decideScanGuardrail } from '../services/scanGuardrails';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -174,88 +185,54 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
     }
 
     const clientIp = getClientIp(req);
-
-    // Anonymous scan gate: 1 scan per calendar month (UTC) for
-    // unauthenticated users. Registered free users get 5/month.
-    if (!authReq.user) {
-      const userAgent = req.headers['user-agent'] || '';
-      const fingerprintHash = createHash('sha256')
-        .update(clientIp + userAgent)
-        .digest('hex');
-      const anonCount = await storage.getAnonymousScanCount(fingerprintHash);
-      if (anonCount >= 1) {
-        return res.status(403).json({
-          message:
-            "You've used your free scan for this month. Create an account to get 5 free scans every month!",
-          code: 'ANONYMOUS_LIMIT_REACHED',
-        });
-      }
-      // Increment anonymous scan count (monthly-scoped in storage layer)
-      await storage.incrementAnonymousScan(fingerprintHash);
-    }
-
     const effectivePlan = resolveEffectivePlan(
       (authReq.user as any)?.plan,
       authReq.user?.role,
       clientIp,
     );
-    const usageLimitCheck = await isReportOverLimit(
-      effectivePlan,
-      authReq.user?.id,
-      authReq.user?.id ? undefined : sessionId,
-    );
+    const limits = getPlanLimits(effectivePlan);
 
-    if (usageLimitCheck.overLimit) {
-      if (usageLimitCheck.reason === 'daily_exhausted') {
-        console.log('[quota] free user hit daily wall', {
-          userId: authReq.user?.id,
-          event: 'free_user_hit_daily_wall',
-          resetAt: usageLimitCheck.resetAt,
-        });
-        return res.status(429).json({
-          message:
-            "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
-          code: 'DAILY_LIMIT_REACHED',
-          reason: 'daily_exhausted',
-          resetAt: usageLimitCheck.resetAt,
-          plan: effectivePlan,
-        });
-      }
-      return res.status(403).json({
-        message: `You've used all ${usageLimitCheck.usage.limit} scans for this billing period. Upgrade your plan for more.`,
-        code: 'SCAN_LIMIT_REACHED',
-        reason: usageLimitCheck.reason ?? 'monthly_exhausted',
-        used: usageLimitCheck.usage.used,
-        limit: usageLimitCheck.usage.limit,
+    let anonScansToday = 0;
+    let userScansToday = 0;
+    let fingerprintHash: string | undefined;
+    if (!authReq.user) {
+      const userAgent = req.headers['user-agent'] || '';
+      fingerprintHash = createHash('sha256')
+        .update(clientIp + userAgent)
+        .digest('hex');
+      anonScansToday = await storage.getAnonymousScanCount(fingerprintHash);
+    } else if (limits.scansPerDayPerUser !== null) {
+      userScansToday = await countTodayNonCachedReports(authReq.user.id);
+    }
+
+    const guardrail = decideScanGuardrail({
+      isAuthenticated: Boolean(authReq.user),
+      anonScansToday,
+      userScansToday,
+      dailyCap: limits.scansPerDayPerUser,
+    });
+    if (!guardrail.allowed) {
+      return res.status(429).json({
+        message:
+          guardrail.reason === 'anon_daily_cap'
+            ? 'Daily scan limit reached for anonymous scans. Create a free account to keep scanning.'
+            : "You've hit today's fair-use scan limit. It resets at midnight UTC.",
+        code: 'SCAN_GUARDRAIL_REACHED',
+        reason: guardrail.reason,
+        resetAt: getNextUtcMidnight().toISOString(),
         plan: effectivePlan,
       });
     }
+    if (fingerprintHash) await storage.incrementAnonymousScan(fingerprintHash);
 
-    // If the scan is allowed by consuming the welcome bucket, decrement it
-    // BEFORE kicking off the analysis. Matches existing semantics where
-    // failed scans still count against quota.
-    if (usageLimitCheck.bucket === 'welcome' && authReq.user?.id) {
-      const consumeResult = await storage.consumeWelcomeCredit(authReq.user.id);
-      if (!consumeResult.consumed) {
-        // Race: someone else drained the balance between check and consume.
-        console.log('[quota] free user hit daily wall', {
-          userId: authReq.user?.id,
-          event: 'free_user_hit_daily_wall',
-          reason: 'race_on_welcome_consume',
-        });
-        return res.status(429).json({
-          message:
-            "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
-          code: 'DAILY_LIMIT_REACHED',
-          reason: 'daily_exhausted',
-          resetAt: getNextUtcMidnight().toISOString(),
-          plan: effectivePlan,
-        });
-      }
-      console.log('[quota] welcome credit consumed', {
-        userId: authReq.user.id,
-        event: 'welcome_credit_consumed',
-      });
+    // First-full-report grant (spec §3): signed-in users only, web only.
+    let unlockResult = { unlocked: false, granted: false };
+    if (authReq.user?.id) {
+      unlockResult = await ensureUnlockForScan(
+        authReq.user.id,
+        urlValidation.sanitizedUrl || validatedData.url,
+        effectivePlan,
+      );
     }
 
     const reportData = {
@@ -276,7 +253,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
 
     startAnalysisWorker(report.id);
 
-    res.json({ jobId: report.id });
+    res.json({ jobId: report.id, fullReportGrant: unlockResult.granted });
   } catch (error) {
     console.error('Error creating analysis job:', error);
 
@@ -593,6 +570,8 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       authReq.user?.id ? undefined : sessionId,
     );
     const period = await getMonthPeriod(authReq.user?.id);
+    const limits = getPlanLimits(effectivePlan);
+    const resetAt = getNextUtcMidnight().toISOString();
 
     // Include bonus credit info for free plan users
     let bonusCredits = 0;
@@ -607,8 +586,9 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
         .update(clientIp + userAgent)
         .digest('hex');
       const anonUsed = await storage.getAnonymousScanCount(fingerprintHash);
-      const anonLimit = 1;
+      const anonLimit = ANON_SCANS_PER_DAY_PER_IP;
       return res.json({
+        // Legacy shape (kept for existing client consumers until Task 10/12).
         used: anonUsed,
         limit: anonLimit,
         remaining: Math.max(0, anonLimit - anonUsed),
@@ -618,8 +598,16 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
         periodStart: period.periodStart,
         periodEnd: period.periodEnd,
         bonusCredits: 0,
+        // New guardrail-era shape.
+        scansToday: anonUsed,
+        dailyCap: anonLimit,
+        resetAt,
+        fullReportGrants: { usedThisMonth: 0, cap: 0 },
       });
     }
+
+    const userScansToday = await countTodayNonCachedReports(authReq.user.id);
+    const fullReportGrantsUsedThisMonth = await countGrantsThisMonth(authReq.user.id);
 
     // Derive isUnlimited from the plan, not from a single bucket.
     // Free plan has reportsPerMonth=null but reportsPerDay=1 — the bucket-level
@@ -643,6 +631,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     const subscriptionPlan = (authReq.user as any)?.plan || 'free';
 
     res.json({
+      // Legacy shape (kept for existing client consumers until Task 10/12).
       used: topUsed,
       limit: topLimit,
       remaining: topRemaining,
@@ -661,6 +650,14 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
         limit: usage.apiCredits.limit,
         remaining: usage.apiCredits.remaining,
         isUnlimited: usage.apiCredits.isUnlimited,
+      },
+      // New guardrail-era shape (spec §7).
+      scansToday: userScansToday,
+      dailyCap: limits.scansPerDayPerUser,
+      resetAt,
+      fullReportGrants: {
+        usedThisMonth: fullReportGrantsUsedThisMonth,
+        cap: limits.fullReportGrantsPerMonth,
       },
     });
   } catch (error) {

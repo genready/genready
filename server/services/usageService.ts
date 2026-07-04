@@ -141,6 +141,30 @@ async function countTodayReports(userId: string): Promise<number> {
 }
 
 /**
+ * Reports created today, excluding content-hash cache clones (they cost
+ * nothing and shouldn't count against the daily fair-use guardrail).
+ */
+export async function countTodayNonCachedReports(userId: string): Promise<number> {
+  const now = new Date();
+  const startOfDay = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+  );
+  const endOfDay = getNextUtcMidnight(now);
+  const result = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(analysisReports)
+    .where(
+      and(
+        eq(analysisReports.userId, userId),
+        eq(analysisReports.fromCache, false),
+        gte(analysisReports.createdAt, startOfDay),
+        lt(analysisReports.createdAt, endOfDay),
+      ),
+    );
+  return result[0]?.count ?? 0;
+}
+
+/**
  * Get daily report usage for a user. Only meaningful for plans with
  * `reportsPerDay !== null` (currently only `free`).
  */
@@ -421,10 +445,7 @@ export interface CanScanUrlInput {
   url: string;
 }
 
-export type CanScanUrlReason =
-  | 'within_registered_domain'
-  | 'one_off_allowed'
-  | 'one_off_exhausted';
+export type CanScanUrlReason = 'within_registered_domain' | 'one_off_allowed' | 'one_off_exhausted';
 
 export interface CanScanUrlResult {
   allowed: boolean;

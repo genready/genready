@@ -62,7 +62,12 @@ export interface PlanLimits {
   scheduledScans: number | null;
   /** Monthly first-full-report unlock grants per domain. Paid plans hold the entitlement outright, so this is 0 for them. */
   fullReportGrantsPerMonth: number;
+  /** Abuse guardrail: max scans/day for a signed-in user. null = no daily guardrail (paid/internal). */
+  scansPerDayPerUser: number | null;
 }
+
+/** Abuse guardrail: max scans/day/IP for unauthenticated (anonymous) users. */
+export const ANON_SCANS_PER_DAY_PER_IP = 5;
 
 export interface PlanConfig extends PlanLimits {
   label: string;
@@ -96,6 +101,7 @@ export const PLANS = {
     siteAnalysisPageCap: 10,
     scheduledScans: 0,
     fullReportGrantsPerMonth: 3,
+    scansPerDayPerUser: 30,
     monthlyPrice: 0,
     features: [],
     display: {
@@ -119,6 +125,7 @@ export const PLANS = {
     siteAnalysisPageCap: 50,
     scheduledScans: 3,
     fullReportGrantsPerMonth: 0,
+    scansPerDayPerUser: 30,
     monthlyPrice: 9,
     features: [],
     display: {
@@ -142,6 +149,7 @@ export const PLANS = {
     siteAnalysisPageCap: 200,
     scheduledScans: 10,
     fullReportGrantsPerMonth: 0,
+    scansPerDayPerUser: null,
     monthlyPrice: 29,
     features: PRO_FEATURES,
     display: {
@@ -165,6 +173,7 @@ export const PLANS = {
     siteAnalysisPageCap: 1000,
     scheduledScans: 30,
     fullReportGrantsPerMonth: 0,
+    scansPerDayPerUser: null,
     monthlyPrice: 99,
     features: PRO_FEATURES,
     display: {
@@ -188,6 +197,7 @@ export const PLANS = {
     siteAnalysisPageCap: 1000,
     scheduledScans: 30,
     fullReportGrantsPerMonth: 0,
+    scansPerDayPerUser: null,
     monthlyPrice: 99,
     features: AGENCY_FEATURES,
     display: {
@@ -211,6 +221,7 @@ export const PLANS = {
     siteAnalysisPageCap: 5000,
     scheduledScans: null,
     fullReportGrantsPerMonth: 0,
+    scansPerDayPerUser: null,
     monthlyPrice: null,
     features: AGENCY_FEATURES,
     display: {
@@ -250,6 +261,7 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
       siteAnalysisPageCap: PLANS.free.siteAnalysisPageCap,
       scheduledScans: PLANS.free.scheduledScans,
       fullReportGrantsPerMonth: PLANS.free.fullReportGrantsPerMonth,
+      scansPerDayPerUser: PLANS.free.scansPerDayPerUser,
     };
   }
   return {
@@ -262,6 +274,7 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
     siteAnalysisPageCap: config.siteAnalysisPageCap,
     scheduledScans: config.scheduledScans,
     fullReportGrantsPerMonth: config.fullReportGrantsPerMonth,
+    scansPerDayPerUser: config.scansPerDayPerUser,
   };
 }
 

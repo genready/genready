@@ -83,3 +83,13 @@ export async function isUnlockedForUser(userId: string, url: string): Promise<bo
   if (!domain) return false;
   return (await findUnlock(userId, domain)) !== null;
 }
+
+/**
+ * Count first-full-report unlock grants used this month for a user, using
+ * the same month-bounds resolution as ensureUnlockForScan (anniversary of
+ * the user's createdAt, or calendar month as a fallback).
+ */
+export async function countGrantsThisMonth(userId: string): Promise<number> {
+  const { start, end } = await resolveMonthBounds(userId);
+  return countUnlocksInWindow(userId, start, end);
+}
