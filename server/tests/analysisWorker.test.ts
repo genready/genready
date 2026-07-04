@@ -24,7 +24,10 @@ vi.mock('../db', () => {
 
 vi.mock('drizzle-orm', () => ({
   eq: vi.fn((...args: any[]) => ({ op: 'eq', args })),
-  sql: Object.assign(vi.fn((...args: any[]) => args), { raw: vi.fn((s: string) => s) }),
+  sql: Object.assign(
+    vi.fn((...args: any[]) => args),
+    { raw: vi.fn((s: string) => s) },
+  ),
   and: vi.fn((...args: any[]) => ({ op: 'and', args })),
   lt: vi.fn((...args: any[]) => ({ op: 'lt', args })),
   gt: vi.fn((...args: any[]) => ({ op: 'gt', args })),
@@ -35,8 +38,11 @@ vi.mock('drizzle-orm', () => ({
 
 vi.mock('@shared/schema', () => ({
   analysisReports: {
-    id: 'id', status: 'status', createdAt: 'created_at',
-    url: 'url', contentHash: 'content_hash',
+    id: 'id',
+    status: 'status',
+    createdAt: 'created_at',
+    url: 'url',
+    contentHash: 'content_hash',
   },
 }));
 
@@ -52,7 +58,10 @@ vi.mock('../storage', () => ({
 vi.mock('../utils/fetchWithTimeout', () => ({
   fetchWithTimeout: vi.fn(),
   UnsafeRedirectError: class UnsafeRedirectError extends Error {
-    constructor(msg: string) { super(msg); this.name = 'UnsafeRedirectError'; }
+    constructor(msg: string) {
+      super(msg);
+      this.name = 'UnsafeRedirectError';
+    }
   },
 }));
 
@@ -98,9 +107,11 @@ vi.mock('../workers/analysis/statisticsExtractor', () => ({
 }));
 
 vi.mock('../workers/analysis/errorDetection', () => ({
-  detectPageErrors: vi.fn().mockReturnValue({ shouldFail: false, errorMessage: '', errorDetails: [] }),
+  detectPageErrors: vi
+    .fn()
+    .mockReturnValue({ shouldFail: false, errorMessage: '', errorDetails: [] }),
   formatErrorMessage: vi.fn((msg: string, details: string[]) =>
-    details.length > 0 ? `${msg}\n\n${details.join('\n')}` : msg
+    details.length > 0 ? `${msg}\n\n${details.join('\n')}` : msg,
   ),
 }));
 
@@ -153,7 +164,10 @@ vi.mock('../services/contentSummaryService', () => ({
 
 vi.mock('../utils/logger', () => ({
   workerLogger: {
-    info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
   },
 }));
 
@@ -163,9 +177,12 @@ vi.mock('../utils/hostCache', () => ({
 
 vi.mock('cheerio', () => ({
   load: vi.fn().mockReturnValue(
-    Object.assign(vi.fn().mockReturnValue({
-      map: vi.fn().mockReturnValue({ get: vi.fn().mockReturnValue([]) }),
-    }), {})
+    Object.assign(
+      vi.fn().mockReturnValue({
+        map: vi.fn().mockReturnValue({ get: vi.fn().mockReturnValue([]) }),
+      }),
+      {},
+    ),
   ),
 }));
 
@@ -181,7 +198,9 @@ vi.mock('../services/embeddingService', () => ({
 }));
 
 vi.mock('../utils/crawlFetchers', () => ({
-  fetchRobotsTxt: vi.fn().mockResolvedValue({ status: 'success', content: 'User-agent: *\nAllow: /' }),
+  fetchRobotsTxt: vi
+    .fn()
+    .mockResolvedValue({ status: 'success', content: 'User-agent: *\nAllow: /' }),
   fetchSitemap: vi.fn().mockResolvedValue({ status: 'not_found', content: null }),
 }));
 
@@ -194,16 +213,26 @@ vi.mock('../workers/analysis/config', () => ({
 
 // ── Now import the module under test + mocked modules ─────────────────────
 
-import { startAnalysisWorker, hasActiveJobs, waitForJobCompletion } from '../workers/analysisWorker';
+import {
+  startAnalysisWorker,
+  hasActiveJobs,
+  waitForJobCompletion,
+} from '../workers/analysisWorker';
 import { storage } from '../storage';
 import { aiService } from '../services/ai';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { db } from '../db';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
-import { computeContentHash, findCachedAnalysis, cloneCachedResult } from '../workers/analysis/contentHashService';
+import {
+  computeContentHash,
+  findCachedAnalysis,
+  cloneCachedResult,
+} from '../workers/analysis/contentHashService';
 import { detectFramework } from '../workers/analysis/jsVisibilityGap';
 import { renderWithBrowser } from '../services/browserRenderer';
 import { performDeterministicAnalysis } from '../services/analysisService';
+import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
+import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 
 // ── Typed mock accessors ──────────────────────────────────────────────────
 
@@ -217,6 +246,9 @@ const mCloneCachedResult = cloneCachedResult as ReturnType<typeof vi.fn>;
 const mDetectFramework = detectFramework as ReturnType<typeof vi.fn>;
 const mRenderWithBrowser = renderWithBrowser as ReturnType<typeof vi.fn>;
 const mPerformDeterministicAnalysis = performDeterministicAnalysis as ReturnType<typeof vi.fn>;
+const mAnalyzeCrawlability = analyzeCrawlability as ReturnType<typeof vi.fn>;
+const mFetchRobotsTxt = fetchRobotsTxt as ReturnType<typeof vi.fn>;
+const mFetchSitemap = fetchSitemap as ReturnType<typeof vi.fn>;
 const mAiService = aiService as any;
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -266,10 +298,10 @@ for the analysis engine to work with properly.</p>
 async function waitForJob(timeoutMs = 5000) {
   const start = Date.now();
   while (hasActiveJobs() && Date.now() - start < timeoutMs) {
-    await new Promise(r => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 50));
   }
   // Extra tick to ensure final .finally() callbacks run
-  await new Promise(r => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 100));
 }
 
 // ── Setup ─────────────────────────────────────────────────────────────────
@@ -321,7 +353,6 @@ afterEach(async () => {
 // ── Tests ─────────────────────────────────────────────────────────────────
 
 describe('analysisWorker', () => {
-
   describe('job initialization and processing flow', () => {
     it('should fetch the report from storage and begin processing', async () => {
       await startAnalysisWorker('test-job-123');
@@ -344,7 +375,7 @@ describe('analysisWorker', () => {
       await waitForJob();
       // No failed status update — just returns early
       const failCalls = mStorage.updateAnalysisReport.mock.calls.filter(
-        (c: any) => c[0] === 'nonexistent-id' && c[1]?.status === 'failed'
+        (c: any) => c[0] === 'nonexistent-id' && c[1]?.status === 'failed',
       );
       expect(failCalls.length).toBe(0);
     });
@@ -416,6 +447,28 @@ describe('analysisWorker', () => {
       const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
       expect(completeCall[1].finalScores.content_score).toBeDefined();
       expect(completeCall[1].finalScores.crawlability_score).toBeDefined();
+    });
+
+    it('should include finalScores.snapshot with the precomputed breakdown', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall).toBeTruthy();
+      const snapshot = completeCall[1].finalScores.snapshot;
+      expect(snapshot).toBeDefined();
+      // Concrete values derived from this file's @shared/scoring mocks:
+      // calculateTotalAIReadinessScore -> 72; calculateDetailedContentScore ->
+      // { overall: 6.5 } so contentScore = 65 and contentBreakdown is that
+      // object verbatim; getCriticalCrawlabilityIssues -> [] so count = 0;
+      // crawlability from performDeterministicAnalysis mock (overallScore 75).
+      expect(snapshot.overall).toBe(72);
+      expect(snapshot.contentScore).toBe(65);
+      expect(snapshot.crawlabilityScore).toBe(75);
+      expect(snapshot.criticalIssueCount).toBe(0);
+      expect(snapshot.contentBreakdown).toEqual({ overall: 6.5 });
+      // Fresh analysis must NOT flag the report as cache-cloned
+      expect(completeCall[1].fromCache).toBeUndefined();
     });
 
     it('should store extractedText, markdown, and contentHash', async () => {
@@ -571,16 +624,93 @@ describe('analysisWorker', () => {
       mCloneCachedResult.mockResolvedValue(true);
       mStorage.getAnalysisReport
         .mockResolvedValueOnce(makeReport()) // initial fetch
-        .mockResolvedValueOnce(makeReport({ // cloned report
-          deterministicData: { crawlability_analysis: { overallScore: 80 } },
-          aiPromptResults: {},
-        }))
+        .mockResolvedValueOnce(
+          makeReport({
+            // cloned report
+            deterministicData: { crawlability_analysis: { overallScore: 80 } },
+            aiPromptResults: {},
+          }),
+        )
         .mockResolvedValueOnce(makeReport({ finalScores: {} })); // pre-scores
 
       await startAnalysisWorker('test-job-123');
       await waitForJob();
       expect(mCloneCachedResult).toHaveBeenCalledWith('cached-report-id', 'test-job-123');
       expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('should persist fromCache and finalScores.snapshot on cache hit (fresh crawlability path)', async () => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      // Pin every mock the crawlability-refresh path depends on so this test
+      // deterministically exercises the FIRST cache-clone write site.
+      mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+      mFetchRobotsTxt.mockResolvedValue({
+        status: 'success',
+        content: 'User-agent: *\nAllow: /',
+      });
+      mFetchSitemap.mockResolvedValue({ status: 'not_found', content: null });
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport()) // initial fetch
+        .mockResolvedValueOnce(
+          makeReport({
+            // cloned report
+            deterministicData: { crawlability_analysis: { overallScore: 80 } },
+            aiPromptResults: {},
+          }),
+        );
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const cacheWrite = calls.find(
+        (c: any) => c[1]?.finalScores?._crawlabilityRefreshed === true,
+      );
+      expect(cacheWrite).toBeTruthy();
+      expect(cacheWrite[1].fromCache).toBe(true);
+      const snapshot = cacheWrite[1].finalScores.snapshot;
+      expect(snapshot).toBeDefined();
+      // Values derived from the mocks: overall 72, contentScore 6.5*10 = 65,
+      // crawlability from the FRESH analyzeCrawlability result (75, not the
+      // cloned report's stale 80), criticalIssueCount [] -> 0.
+      expect(snapshot.overall).toBe(72);
+      expect(snapshot.contentScore).toBe(65);
+      expect(snapshot.crawlabilityScore).toBe(75);
+      expect(snapshot.criticalIssueCount).toBe(0);
+      expect(snapshot.contentBreakdown).toEqual({ overall: 6.5 });
+    });
+
+    it('should persist fromCache and snapshot on the fallback path when crawlability refresh fails', async () => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      // Force the first cache-clone path to throw so the worker falls back to
+      // the cloned report's stored scores — the SECOND cache-clone write site.
+      mAnalyzeCrawlability.mockRejectedValue(new Error('crawlability check failed'));
+      mStorage.getAnalysisReport.mockResolvedValue(
+        makeReport({
+          deterministicData: { crawlability_analysis: { overallScore: 80 } },
+          aiPromptResults: {},
+        }),
+      );
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const cacheWrite = calls.find((c: any) => c[1]?.finalScores?._fromCache === true);
+      expect(cacheWrite).toBeTruthy();
+      // Fallback path never sets _crawlabilityRefreshed
+      expect(cacheWrite[1].finalScores._crawlabilityRefreshed).toBeUndefined();
+      expect(cacheWrite[1].fromCache).toBe(true);
+      const snapshot = cacheWrite[1].finalScores.snapshot;
+      expect(snapshot).toBeDefined();
+      expect(snapshot.overall).toBe(72);
+      expect(snapshot.contentScore).toBe(65);
+      // Fallback reads crawlability from the cloned report's deterministicData
+      expect(snapshot.crawlabilityScore).toBe(80);
+      expect(snapshot.criticalIssueCount).toBe(0);
+      expect(snapshot.contentBreakdown).toEqual({ overall: 6.5 });
     });
 
     it('should fall back to fresh analysis when clone fails', async () => {
@@ -681,7 +811,7 @@ describe('analysisWorker', () => {
       });
 
       await startAnalysisWorker('queued-job');
-      await new Promise(r => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 200));
       // Should have called db.update to set status to 'queued'
       expect(mDb.update).toHaveBeenCalled();
     });
