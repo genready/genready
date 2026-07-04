@@ -14,7 +14,6 @@ import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
 import {
   isApiCreditOverLimit,
-  deductTrialApiCredit,
   getFullUsage,
   getMonthPeriod,
   resolveEffectivePlan,
@@ -25,7 +24,9 @@ import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { getPlanLimits } from '@shared/plans';
+import { getEntitlements } from '@shared/plans';
+import { serializeReportForViewer } from '../services/reportSerializer';
+import type { ReportSectionId } from '@shared/reportSections';
 import {
   createWebhook,
   updateWebhook,
@@ -127,6 +128,34 @@ router.use(apiRateLimiter);
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// ── Report gating (pure plan-based — no unlock grants via API) ────────────
+
+/**
+ * Gate a `transformReportForApi` result by the key owner's plan entitlements.
+ *
+ * `transformReportForApi` recomputes scores/details straight from the report's
+ * raw `deterministicData`/`aiPromptResults` (those sub-scores are 'open' per
+ * shared/reportSections.ts), so we keep the original report as the input to
+ * that transform. We only use `serializeReportForViewer`'s `meta.locked`
+ * manifest here to decide whether to strip the gated `recommendations` /
+ * `fixChecklist` fields from the bespoke API shape — same paywall line the
+ * web viewer uses, applied to the fields that actually exist in this shape.
+ */
+function gateApiReport<T extends { recommendations?: unknown; fixChecklist?: unknown }>(
+  report: Record<string, any>,
+  transformed: T,
+  plan: string,
+): T & { locked: ReportSectionId[] } {
+  const entitlements = getEntitlements(plan);
+  const { locked } = serializeReportForViewer(report, entitlements).meta;
+  return {
+    ...transformed,
+    recommendations: locked.includes('recommendations') ? [] : transformed.recommendations,
+    fixChecklist: locked.includes('fixChecklist') ? null : transformed.fixChecklist,
+    locked,
+  };
+}
+
 // ── POST /analyze ─────────────────────────────────────────────────────────
 
 const analyzeSchema = z.object({
@@ -175,12 +204,6 @@ router.post(
           used: usageLimitCheck.usage.used,
           limit: usageLimitCheck.usage.limit,
         });
-      }
-
-      // Deduct trial credit for plans with no monthly API credits (free/starter)
-      const planLimits = getPlanLimits(effectivePlan);
-      if (planLimits.apiCreditsPerMonth === 0) {
-        await deductTrialApiCredit(req.user!.id);
       }
 
       // Create the analysis report, then store scope metadata
@@ -249,7 +272,8 @@ router.post(
             }
 
             const transformed = transformReportForApi(currentReport, scope);
-            return apiResponse(res, 200, transformed);
+            const gated = gateApiReport(currentReport, transformed, effectivePlan);
+            return apiResponse(res, 200, gated);
           }
 
           if (currentReport.status === 'failed' || currentReport.status === 'error') {
@@ -435,7 +459,13 @@ router.get(
 
       const scope = (report.finalScores as any)?.apiScope || 'full';
       const transformed = transformReportForApi(report, scope);
-      return apiResponse(res, 200, transformed);
+      const effectivePlan = resolveEffectivePlan(
+        (req.user as any)?.plan,
+        req.user!.role,
+        getClientIp(req),
+      );
+      const gated = gateApiReport(report, transformed, effectivePlan);
+      return apiResponse(res, 200, gated);
     } catch (error: any) {
       // RLS violations or permission errors should return NOT_FOUND (not INTERNAL_ERROR)
       if (
@@ -484,7 +514,7 @@ router.delete(
       }
 
       // Atomic conditional update — prevents TOCTOU race where two concurrent
-      // cancellations both pass the status check and both refund a credit.
+      // cancellations both pass the status check and both report success.
       const { db: database } = await import('../db');
       const cancelResult = await database.execute(
         sql`UPDATE analysis_reports
@@ -497,24 +527,10 @@ router.delete(
         return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
       }
 
-      // Refund trial credit if the user is on a plan with no monthly API credits
-      const effectivePlan = resolveEffectivePlan(
-        (req.user as any)?.plan,
-        req.user!.role,
-        getClientIp(req),
-      );
-      const planLimits = getPlanLimits(effectivePlan);
-      if (planLimits.apiCreditsPerMonth === 0) {
-        // Refund by incrementing trial credits (capped at initial grant of 10)
-        await database.execute(
-          sql`UPDATE users SET trial_api_credits = LEAST(trial_api_credits + 1, 10) WHERE id = ${req.user!.id}`,
-        );
-      }
-
       return apiResponse(res, 200, {
         reportId: id,
         status: 'cancelled',
-        message: 'Analysis cancelled. API credit refunded.',
+        message: 'Analysis cancelled.',
       });
     } catch (error: any) {
       if (

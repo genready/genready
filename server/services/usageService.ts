@@ -364,7 +364,8 @@ export async function isReportOverLimit(
 
 /**
  * Check if the user is over their API CREDIT limit (API v1).
- * For users with 0 monthly API credits (free/starter), checks one-time trial credits.
+ * All plans now carry a real monthly allowance (free 25, pro 500, agency/business
+ * 3000) — the one-time trial-credit mechanism was retired in the pricing pivot.
  */
 export async function isApiCreditOverLimit(plan: string, userId: string): Promise<OverLimitInfo> {
   const usage = await getMonthlyApiCreditUsage(plan, userId);
@@ -372,34 +373,10 @@ export async function isApiCreditOverLimit(plan: string, userId: string): Promis
     return { overLimit: false, usage: { used: usage.used, limit: null } };
   }
 
-  // If user has monthly API credits, use standard check
-  if (usage.limit! > 0) {
-    return {
-      overLimit: usage.used >= usage.limit!,
-      usage: { used: usage.used, limit: usage.limit },
-    };
-  }
-
-  // No monthly credits — check one-time trial credits (trialApiCredits tracks remaining balance)
-  const user = await storage.getUser(userId);
-  const trialRemaining = user?.trialApiCredits ?? 0;
-  const trialTotal = 10; // initial grant
   return {
-    overLimit: trialRemaining <= 0,
-    usage: { used: trialTotal - trialRemaining, limit: trialTotal },
+    overLimit: usage.used >= usage.limit!,
+    usage: { used: usage.used, limit: usage.limit },
   };
-}
-
-/**
- * Atomically deduct one trial API credit from a user (for free/starter plans with no monthly credits).
- * Uses a single UPDATE with WHERE guard to prevent race conditions.
- * Returns true if a credit was deducted, false if none remaining.
- */
-export async function deductTrialApiCredit(userId: string): Promise<boolean> {
-  const result = await db.execute(
-    sql`UPDATE users SET trial_api_credits = trial_api_credits - 1, updated_at = NOW() WHERE id = ${userId} AND trial_api_credits > 0`,
-  );
-  return (result as any).rowCount > 0;
 }
 
 // ── Backward-compatible wrappers ──────────────────────────────────────────

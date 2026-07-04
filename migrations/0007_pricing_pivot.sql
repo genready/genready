@@ -10,3 +10,8 @@ CREATE INDEX IF NOT EXISTS "idx_report_unlocks_user_granted"
 
 ALTER TABLE "analysis_reports"
   ADD COLUMN IF NOT EXISTS "from_cache" boolean NOT NULL DEFAULT false;
+
+-- trial_api_credits column retired; dropped in a later cleanup migration
+-- (see migrations/0003_trial_api_credits.sql). Free/paid keys now use a
+-- real monthly apiCreditsPerMonth allowance instead of a one-time grant.
+-- Column intentionally left in place here in case of rollback.

@@ -94,7 +94,7 @@ export const PLANS = {
     description: 'To try it out.',
     reportsPerMonth: null,
     reportsPerDay: 1,
-    apiCreditsPerMonth: 0,
+    apiCreditsPerMonth: 25,
     registeredDomains: 0,
     siteAnalysesPerMonth: 0,
     oneOffScansPerMonth: null,
@@ -106,7 +106,7 @@ export const PLANS = {
     features: [],
     display: {
       reports: '1 per day + 5 welcome',
-      apiCredits: '',
+      apiCredits: '25',
       overageReport: '-',
       overageApi: '-',
       support: 'Community',

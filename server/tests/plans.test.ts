@@ -105,6 +105,14 @@ describe('plan scheduledScans limits', () => {
   });
 });
 
+describe('API allowances', () => {
+  it('API allowances follow the pivot: free 25, pro 500, agency 3000', () => {
+    expect(getPlanLimits('free').apiCreditsPerMonth).toBe(25);
+    expect(getPlanLimits('pro').apiCreditsPerMonth).toBe(500);
+    expect(getPlanLimits('agency').apiCreditsPerMonth).toBe(3000);
+  });
+});
+
 describe('feature entitlements', () => {
   it('free plan has no premium features', () => {
     expect(getEntitlements('free').size).toBe(0);
