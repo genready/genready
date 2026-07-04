@@ -25,6 +25,7 @@ import { handleRateLimitViolation, getClientIp } from '../middleware/securityMid
 import { getNextUtcMidnight } from '../services/scanQuota';
 import { createHash } from 'crypto';
 import { isUnlimitedPlan, getEntitlements, hasFeature } from '@shared/plans';
+import { getLockedSections } from '@shared/reportSections';
 import { combineEntitlements } from '../services/entitlementService';
 import { isUnlockedForUser } from '../services/unlockService';
 import { serializeReportForViewer } from '../services/reportSerializer';
@@ -33,6 +34,34 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 function isValidUUID(value: string): boolean {
   return UUID_REGEX.test(value);
 }
+
+/**
+ * Shared gate for the raw content-detail endpoints (extracted-text,
+ * readability-markdown, cleaned-html). Same entitlement math as the main
+ * GET /api/report/:jobId serializer path: effective plan (admin/whitelisted
+ * IP → internal) plus any first-full-report unlock grant for the report's
+ * domain. Returns true when 'contentDetail' is locked for this viewer.
+ */
+async function isContentDetailLocked(
+  req: Parameters<typeof getClientIp>[0],
+  authReq: AuthenticatedRequest,
+  reportUrl: string,
+): Promise<boolean> {
+  const effectivePlan = resolveEffectivePlan(
+    (authReq.user as any)?.plan,
+    authReq.user?.role,
+    getClientIp(req),
+  );
+  const unlocked = authReq.user?.id ? await isUnlockedForUser(authReq.user.id, reportUrl) : false;
+  const entitlements = combineEntitlements(effectivePlan, unlocked);
+  return getLockedSections(entitlements).includes('contentDetail');
+}
+
+const CONTENT_DETAIL_LOCKED_RESPONSE = {
+  message: 'Full content detail is available on Pro and Agency plans.',
+  code: 'FEATURE_LOCKED',
+  feature: 'report.recommendations',
+} as const;
 
 const router = Router();
 
@@ -336,9 +365,7 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
     const fullReportGrant =
       unlocked && !getEntitlements(effectivePlan).has('report.recommendations');
 
-    return res.json(
-      serializeReportForViewer(lightReport, entitlements, { fullReportGrant }),
-    );
+    return res.json(serializeReportForViewer(lightReport, entitlements, { fullReportGrant }));
   } catch (error) {
     console.error('Error fetching analysis report:', error);
     res.status(500).json({ message: 'Failed to fetch analysis report' });
@@ -699,6 +726,10 @@ router.get(
         return res.status(404).json({ message: 'Analysis report not found' });
       }
 
+      if (await isContentDetailLocked(req, authReq, report.url)) {
+        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
+      }
+
       if (!report.extractedText) {
         return res.status(404).json({ message: 'Extracted text not available' });
       }
@@ -737,6 +768,10 @@ router.get(
         return res.status(404).json({ message: 'Analysis report not found' });
       }
 
+      if (await isContentDetailLocked(req, authReq, report.url)) {
+        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
+      }
+
       if (!report.readabilityMarkdown) {
         return res.status(404).json({ message: 'Readability markdown not available' });
       }
@@ -770,6 +805,10 @@ router.get('/api/report/:jobId/cleaned-html', authenticateToken as any, async (r
 
     if (!report) {
       return res.status(404).json({ message: 'Analysis report not found' });
+    }
+
+    if (await isContentDetailLocked(req, authReq, report.url)) {
+      return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
     }
 
     if (!report.cleanedHtml) {
