@@ -24,9 +24,7 @@ import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { getEntitlements } from '@shared/plans';
-import { serializeReportForViewer } from '../services/reportSerializer';
-import type { ReportSectionId } from '@shared/reportSections';
+import { gateApiReport } from '../utils/apiResponseGating';
 import {
   createWebhook,
   updateWebhook,
@@ -127,34 +125,6 @@ router.use(apiRateLimiter);
 // ── UUID validation helper ────────────────────────────────────────────────
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// ── Report gating (pure plan-based — no unlock grants via API) ────────────
-
-/**
- * Gate a `transformReportForApi` result by the key owner's plan entitlements.
- *
- * `transformReportForApi` recomputes scores/details straight from the report's
- * raw `deterministicData`/`aiPromptResults` (those sub-scores are 'open' per
- * shared/reportSections.ts), so we keep the original report as the input to
- * that transform. We only use `serializeReportForViewer`'s `meta.locked`
- * manifest here to decide whether to strip the gated `recommendations` /
- * `fixChecklist` fields from the bespoke API shape — same paywall line the
- * web viewer uses, applied to the fields that actually exist in this shape.
- */
-function gateApiReport<T extends { recommendations?: unknown; fixChecklist?: unknown }>(
-  report: Record<string, any>,
-  transformed: T,
-  plan: string,
-): T & { locked: ReportSectionId[] } {
-  const entitlements = getEntitlements(plan);
-  const { locked } = serializeReportForViewer(report, entitlements).meta;
-  return {
-    ...transformed,
-    recommendations: locked.includes('recommendations') ? [] : transformed.recommendations,
-    fixChecklist: locked.includes('fixChecklist') ? null : transformed.fixChecklist,
-    locked,
-  };
-}
 
 // ── POST /analyze ─────────────────────────────────────────────────────────
 
