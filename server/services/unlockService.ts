@@ -2,7 +2,9 @@
  * First-full-report unlock grants (spec §3).
  * Pure decision helpers up top, I/O wrappers below — same split as scanQuota.ts.
  */
+import { sql } from 'drizzle-orm';
 import { getPlanLimits } from '@shared/plans';
+import { db } from '../db';
 import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
 import { findUnlock, countUnlocksInWindow, createUnlock } from '../repositories/unlockRepository';
@@ -52,17 +54,27 @@ export async function ensureUnlockForScan(
   if (!domain) return { unlocked: false, granted: false };
 
   const cap = getPlanLimits(plan).fullReportGrantsPerMonth ?? 0;
-  const existing = await findUnlock(userId, domain);
   const { start, end } = await resolveMonthBounds(userId);
-  const grantsThisMonth = await countUnlocksInWindow(userId, start, end);
 
-  const decision = decideUnlockGrant({
-    alreadyUnlocked: existing !== null,
-    grantsThisMonth,
-    cap,
+  // Serialize the check-then-act (count → decide → insert) per user with a
+  // transaction-scoped advisory lock. Without it, N concurrent scans at
+  // different new domains could each read the same pre-insert count and all
+  // grant, blowing past the monthly cap. The lock releases automatically at
+  // commit/rollback.
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${userId}))`);
+
+    const existing = await findUnlock(userId, domain, tx);
+    const grantsThisMonth = await countUnlocksInWindow(userId, start, end, tx);
+
+    const decision = decideUnlockGrant({
+      alreadyUnlocked: existing !== null,
+      grantsThisMonth,
+      cap,
+    });
+    if (decision.granted) await createUnlock(userId, domain, tx);
+    return decision;
   });
-  if (decision.granted) await createUnlock(userId, domain);
-  return decision;
 }
 
 /** Read-side check: does this user hold an unlock for this URL's domain? */
