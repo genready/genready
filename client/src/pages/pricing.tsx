@@ -20,15 +20,12 @@ import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 /* ─── Plan data (sourced from shared config) ─── */
 
 interface Plan {
+  key: string;
   name: string;
   description: string;
   monthlyPrice: number;
-  reports: string;
-  apiCredits: string;
-  overageReport: string;
-  overageApi: string;
-  support: string;
-  history: string;
+  annualMonthlyPrice: number;
+  bullets: string[];
   popular?: boolean;
   popularLabel?: string;
   cta: string;
@@ -40,24 +37,58 @@ const PLAN_META: Record<
   { popular?: boolean; popularLabel?: string; cta: string; ctaLink?: string }
 > = {
   free: { cta: 'Start scanning free', ctaLink: '/' },
-  starter: { cta: 'Get 100 reports/mo' },
   pro: { cta: 'Start your Pro plan', popular: true, popularLabel: 'Best value' },
-  business: { cta: 'Scale with Business' },
+  agency: { cta: 'Scale with Agency' },
+};
+
+/**
+ * Annual monthly-equivalent price per plan. Not derived from monthlyPrice -
+ * these are fixed price points (~30% off monthly), matching the Polar annual
+ * products. NOTE: checkout is not yet annual-aware (see use-embedded-checkout);
+ * this only controls what's displayed on this page.
+ */
+const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
+  free: 0,
+  pro: 20,
+  agency: 69,
+};
+
+const PLAN_BULLETS: Record<string, string[]> = {
+  free: [
+    'Unlimited scans with full scores',
+    'Every sub-metric visible, not just the summary',
+    `1 full report per domain (${PLANS.free.fullReportGrantsPerMonth}/mo)`,
+    `${PLANS.free.apiCallsPerMonth} API/MCP calls a month (scores only)`,
+    `${PLANS.free.historyDays}-day score history`,
+  ],
+  pro: [
+    'Everything in Free',
+    'Full recommendations and a fix checklist on every report',
+    `${PLANS.pro.monitoredDomains} monitored domains`,
+    'Weekly site analysis plus scheduled scans',
+    'PDF export',
+    `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
+    'Full score history',
+  ],
+  agency: [
+    'Everything in Pro',
+    `${PLANS.agency.monitoredDomains} monitored domains`,
+    `Site analyses up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages`,
+    `${PLANS.agency.apiCallsPerMonth?.toLocaleString()} API/MCP calls a month`,
+    'Priority support',
+  ],
 };
 
 const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
   const cfg = PLANS[key];
   const meta = PLAN_META[key] || { cta: 'Subscribe' };
   return {
+    key,
     name: cfg.label,
     description: cfg.description,
     monthlyPrice: cfg.monthlyPrice ?? 0,
-    reports: cfg.display.reports,
-    apiCredits: cfg.display.apiCredits,
-    overageReport: cfg.display.overageReport,
-    overageApi: cfg.display.overageApi,
-    support: cfg.display.support,
-    history: cfg.display.history,
+    annualMonthlyPrice: ANNUAL_MONTHLY_PRICE[key] ?? cfg.monthlyPrice ?? 0,
+    bullets: PLAN_BULLETS[key] ?? [],
     ...meta,
   };
 });
@@ -68,7 +99,7 @@ type CellValue = string | boolean;
 
 interface FeatureRow {
   label: string;
-  values: [CellValue, CellValue, CellValue, CellValue];
+  values: [CellValue, CellValue, CellValue];
 }
 
 interface FeatureGroup {
@@ -78,68 +109,71 @@ interface FeatureGroup {
 
 const comparisonData: FeatureGroup[] = [
   {
-    category: 'Analysis',
+    category: 'Scans & Reports',
     rows: [
-      { label: 'Reports / month', values: ['5', '100', '500', '3,000'] },
-      { label: 'API credits / month', values: ['10 trial', '10 trial', '500', '3,000'] },
+      { label: 'Scans with full scores', values: ['Unlimited', 'Unlimited', 'Unlimited'] },
+      {
+        label: 'Full reports with recommendations',
+        values: ['1 per domain (3/mo)', 'Unlimited', 'Unlimited'],
+      },
+      { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
     ],
   },
   {
     category: 'Crawlability Checks',
     rows: [
-      { label: 'AI crawler permissions', values: [true, true, true, true] },
-      { label: 'AI agent instructions file', values: [true, true, true, true] },
-      { label: 'Bot blocking detection', values: [true, true, true, true] },
-      { label: 'Sitemap validation', values: [true, true, true, true] },
-      { label: 'Structured data markup', values: [true, true, true, true] },
-      { label: 'Internal link structure', values: [true, true, true, true] },
-      { label: 'HTTPS & response speed', values: [true, true, true, true] },
-      { label: 'Paywall detection', values: [true, true, true, true] },
-      { label: 'AI content restrictions', values: [true, true, true, true] },
-      { label: 'Image alt text coverage', values: [true, true, true, true] },
-      { label: 'Page size & complexity', values: [true, true, true, true] },
+      { label: 'AI crawler permissions', values: [true, true, true] },
+      { label: 'AI agent instructions file', values: [true, true, true] },
+      { label: 'Bot blocking detection', values: [true, true, true] },
+      { label: 'Sitemap validation', values: [true, true, true] },
+      { label: 'Structured data markup', values: [true, true, true] },
+      { label: 'Internal link structure', values: [true, true, true] },
+      { label: 'HTTPS & response speed', values: [true, true, true] },
+      { label: 'Paywall detection', values: [true, true, true] },
+      { label: 'AI content restrictions', values: [true, true, true] },
+      { label: 'Image alt text coverage', values: [true, true, true] },
+      { label: 'Page size & complexity', values: [true, true, true] },
     ],
   },
   {
     category: 'Content Intelligence',
     rows: [
-      { label: 'Fact-to-fluff ratio', values: [true, true, true, true] },
-      { label: 'Verifiable claims density', values: [true, true, true, true] },
-      { label: 'Filler word detection', values: [true, true, true, true] },
-      { label: 'External source citations', values: [true, true, true, true] },
-      { label: 'Topic consistency scoring', values: [true, true, true, true] },
-      { label: 'Heading hierarchy check', values: [true, true, true, true] },
-      { label: 'Tables & lists usage', values: [true, true, true, true] },
-      { label: 'Schema markup validation', values: [true, true, true, true] },
-      { label: 'Content date signals', values: [true, true, true, true] },
-      { label: 'Content repetition check', values: [true, true, true, true] },
-      { label: 'Tone & audience fit', values: [true, true, true, true] },
-      { label: 'Content visibility analysis', values: [true, true, true, true] },
+      { label: 'Fact-to-fluff ratio', values: [true, true, true] },
+      { label: 'Verifiable claims density', values: [true, true, true] },
+      { label: 'Filler word detection', values: [true, true, true] },
+      { label: 'External source citations', values: [true, true, true] },
+      { label: 'Topic consistency scoring', values: [true, true, true] },
+      { label: 'Heading hierarchy check', values: [true, true, true] },
+      { label: 'Tables & lists usage', values: [true, true, true] },
+      { label: 'Schema markup validation', values: [true, true, true] },
+      { label: 'Content date signals', values: [true, true, true] },
+      { label: 'Content repetition check', values: [true, true, true] },
+      { label: 'Tone & audience fit', values: [true, true, true] },
+      { label: 'Content visibility analysis', values: [true, true, true] },
     ],
   },
   {
-    category: 'Integrations',
+    category: 'Monitoring & Recommendations',
     rows: [
-      {
-        label: 'REST API',
-        values: ['10 trial calls', '10 trial calls', '500 calls', '3,000 calls'],
-      },
-      { label: 'MCP integration', values: [false, false, true, true] },
-      { label: 'Webhooks', values: [false, false, false, true] },
+      { label: 'Fix recommendations & checklist', values: [false, true, true] },
+      { label: 'Monitored domains', values: ['-', '3', '10'] },
+      { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
+      { label: 'PDF export', values: [false, true, true] },
+    ],
+  },
+  {
+    category: 'API & Integrations',
+    rows: [
+      { label: 'API/MCP calls per month', values: ['25', '500', '3,000'] },
+      { label: 'Full recommendations via API', values: [false, true, true] },
     ],
   },
   {
     category: 'Support',
     rows: [
-      { label: 'Documentation', values: [true, true, true, true] },
-      { label: 'Email support', values: [false, true, true, true] },
-      { label: 'Priority support', values: [false, false, true, true] },
-    ],
-  },
-  {
-    category: 'History & Reporting',
-    rows: [
-      { label: 'Score history retention', values: ['30 days', '90 days', '1 year', 'Unlimited'] },
+      { label: 'Documentation', values: [true, true, true] },
+      { label: 'Community support', values: [true, true, true] },
+      { label: 'Priority support', values: [false, true, true] },
     ],
   },
 ];
@@ -213,28 +247,28 @@ const accentStyles: Record<string, { border: string; dot: string; heading: strin
 
 const faqs = [
   {
-    q: 'What counts as one analysis report?',
-    a: 'Each URL you scan counts as one report. Re-scanning the same URL after making changes counts as a new report - and that is the whole point. You fix what we flag, scan again, and watch your score climb. Every report includes crawlability checks, content intelligence scoring, and prioritized fix recommendations.',
+    q: "What's the difference between a free scan and a full report?",
+    a: 'Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what\'s wrong, why it matters, and how to fix it. Free includes three full-report unlocks a month, one per domain. Pro and Agency include a full report on every scan.',
   },
   {
-    q: 'What are API credits and how do they work?',
-    a: 'API credits let you run the same full analysis programmatically - through our REST API or MCP integration. One API call that triggers a full analysis uses one credit. Your API credits are separate from your dashboard report limit, so you get both allocations every month.',
+    q: 'How do the API and MCP calls work?',
+    a: 'Each API or MCP call that runs an analysis counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free plan calls return scores only. Pro and Agency calls return the full report, including recommendations.',
   },
   {
     q: 'What happens if I hit my monthly limit?',
-    a: "You won't lose access to any reports you've already generated. You just can't run new scans until your next billing cycle starts. If you're consistently hitting your limit, that's a good sign - it means you're actively improving. Upgrading takes 30 seconds and kicks in immediately.",
+    a: "Scanning never runs out. Score-only scans are unlimited on every plan, including Free. If you use up your API/MCP calls or your free full-report unlocks, you'll wait for the next billing cycle or upgrade. Upgrades take effect immediately.",
   },
   {
     q: 'Can I upgrade or downgrade at any time?',
-    a: 'Yes, with no hoops to jump through. Upgrades take effect immediately so you get instant access to higher limits. Downgrades apply at your next billing cycle so you keep the value you paid for.',
+    a: 'Yes, with no hoops to jump through. Upgrades take effect immediately, so you get instant access to higher limits. Downgrades apply at your next billing cycle, so you keep what you paid for.',
   },
   {
-    q: 'Do unused credits roll over?',
-    a: 'No. Reports and API credits reset each billing cycle. We considered rollover, but it adds complexity that makes pricing harder to understand. Simple and predictable beats complicated and confusing.',
+    q: 'Do unused API calls or report unlocks roll over?',
+    a: 'No. API/MCP calls and full-report unlocks reset every billing cycle. Rollover sounds nice, but it makes the pricing harder to reason about, so we skip it.',
   },
   {
     q: 'How does billing work?',
-    a: 'Paid plans bill monthly or annually. Annual billing saves you 2 full months - pay for 10, use 12. Your cycle starts the day you subscribe.',
+    a: 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe.',
   },
   {
     q: 'What payment methods do you accept?',
@@ -242,7 +276,7 @@ const faqs = [
   },
   {
     q: 'Is there a free trial?',
-    a: "Better than a trial - the Free plan gives you 5 reports a month forever. No credit card, no time limit. Use it as long as you want. When you need more volume, you'll already know exactly what you're paying for.",
+    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card, no expiration date. Upgrade when you want the fix checklist, monitoring, or higher API limits.',
   },
   {
     q: 'Can I cancel anytime?',
@@ -250,7 +284,7 @@ const faqs = [
   },
   {
     q: 'Why should I pay for AI readiness analysis?',
-    a: "Because AI search is replacing traditional search for a growing share of queries, and most websites aren't ready. You could manually check your robots.txt, test your structured data, audit your content density, verify your JS rendering, review your heading hierarchy - or you could let GenReady do all 20+ checks in 30 seconds and tell you exactly what to fix. The question isn't whether this is worth $9/month. The question is what your invisible pages are costing you right now.",
+    a: "AI search is eating a growing share of queries, and most sites aren't ready for it. You could manually check your robots.txt, your structured data, your content density, your JS rendering, your heading hierarchy, or you could scan for free and see all of it in 30 seconds. Scanning costs nothing, so there's no reason to skip it. Paying comes in once you want the fix checklist and monitoring instead of doing it by hand.",
   },
 ];
 
@@ -262,7 +296,7 @@ function PricingJsonLd() {
     '@type': 'Product',
     name: 'GenReady AI Readiness Analyzer',
     description:
-      "Analyze your website's readiness for AI search engines. Check AI visibility, get actionable recommendations, and improve your content for ChatGPT, Perplexity, and Google AI Overviews.",
+      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for fix recommendations and monitoring across ChatGPT, Perplexity, and Google AI Overviews.",
     url: 'https://genready.ai/pricing',
     brand: { '@type': 'Brand', name: 'GenReady' },
     offers: [
@@ -271,15 +305,7 @@ function PricingJsonLd() {
         name: 'Free',
         price: '0',
         priceCurrency: 'USD',
-        description: '5 reports/month, community support',
-        url: 'https://genready.ai/pricing',
-      },
-      {
-        '@type': 'Offer',
-        name: 'Starter',
-        price: '9',
-        priceCurrency: 'USD',
-        description: '100 reports/month, email support',
+        description: 'Unlimited scans with full scores, 1 full report per domain (3/mo)',
         url: 'https://genready.ai/pricing',
       },
       {
@@ -287,15 +313,15 @@ function PricingJsonLd() {
         name: 'Pro',
         price: '29',
         priceCurrency: 'USD',
-        description: '500 reports/month, priority support',
+        description: 'Full recommendations on every report, 3 monitored domains, weekly scans',
         url: 'https://genready.ai/pricing',
       },
       {
         '@type': 'Offer',
-        name: 'Business',
+        name: 'Agency',
         price: '99',
         priceCurrency: 'USD',
-        description: '3,000 reports/month, priority support, webhooks',
+        description: '10 monitored domains, 1,000-page site analyses, priority support',
         url: 'https://genready.ai/pricing',
       },
     ],
@@ -307,14 +333,14 @@ function PricingJsonLd() {
 
 /* ─── Helpers ─── */
 
-function formatPrice(monthly: number, annual: boolean): string {
-  if (monthly === 0) return 'Free';
-  const price = annual ? (monthly * 10) / 12 : monthly;
+function formatPrice(monthlyPrice: number, annualMonthlyPrice: number, annual: boolean): string {
+  if (monthlyPrice === 0) return 'Free';
+  const price = annual ? annualMonthlyPrice : monthlyPrice;
   return price % 1 === 0 ? `$${price}` : `$${price.toFixed(2)}`;
 }
 
-function formatAnnualTotal(monthly: number): string {
-  const total = monthly * 10;
+function formatAnnualTotal(annualMonthlyPrice: number): string {
+  const total = annualMonthlyPrice * 12;
   return total % 1 === 0 ? `$${total}` : `$${total.toFixed(2)}`;
 }
 
@@ -378,7 +404,7 @@ export default function Pricing() {
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
       description:
-        'Scan any page for AI search readiness. 20+ crawlability and content checks in 30 seconds. Free plan available. See what AI engines see.',
+        'Scan any page for free and see your AI-readiness score in 30 seconds. Unlimited scans on every plan. Upgrade for fix recommendations, monitoring, and higher API limits.',
       path: '/pricing',
     });
   }, []);
@@ -421,17 +447,17 @@ export default function Pricing() {
               }`}
             >
               Annual
-              <span className="ml-1.5 text-xs font-semibold text-emerald-600">2 months free</span>
+              <span className="ml-1.5 text-xs font-semibold text-emerald-600">Save 30%</span>
             </button>
           </div>
         </div>
 
         {/* ── Pricing Cards ── */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch max-w-5xl mx-auto">
             {plans.map((plan) => (
               <div
-                key={plan.name}
+                key={plan.key}
                 className={`relative bg-white rounded-2xl flex flex-col transition-shadow duration-200 ${
                   plan.popular
                     ? 'border-2 border-blue-600 shadow-lg shadow-blue-100/50 scale-[1.02] z-10'
@@ -470,7 +496,7 @@ export default function Pricing() {
                         plan.popular ? 'text-blue-900' : 'text-slate-900'
                       }`}
                     >
-                      {formatPrice(plan.monthlyPrice, annual)}
+                      {formatPrice(plan.monthlyPrice, plan.annualMonthlyPrice, annual)}
                     </span>
                     {plan.monthlyPrice > 0 && (
                       <span className="text-slate-400 text-sm ml-1">per month</span>
@@ -478,7 +504,7 @@ export default function Pricing() {
                   </div>
                   {plan.monthlyPrice > 0 && annual && (
                     <p className="text-xs text-slate-400">
-                      {formatAnnualTotal(plan.monthlyPrice)}/year billed annually
+                      {formatAnnualTotal(plan.annualMonthlyPrice)}/year billed annually
                     </p>
                   )}
                   {plan.monthlyPrice === 0 && (
@@ -492,54 +518,23 @@ export default function Pricing() {
                 {/* Features */}
                 <div className="px-6 pt-4 pb-6 flex-1 flex flex-col">
                   <ul className="space-y-3 text-sm text-slate-600 flex-1 mb-6">
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                      <span>
-                        <strong className="text-slate-900">{plan.reports}</strong> reports/mo
-                      </span>
-                    </li>
-                    {plan.apiCredits ? (
-                      <li className="flex items-start gap-2.5">
+                    {plan.bullets.map((bullet) => (
+                      <li key={bullet} className="flex items-start gap-2.5">
                         <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                        <span>
-                          <strong className="text-slate-900">{plan.apiCredits}</strong> API
-                          credits/mo
-                        </span>
+                        <span>{bullet}</span>
                       </li>
-                    ) : (
-                      <li className="flex items-start gap-2.5">
-                        <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                        <span>
-                          <strong className="text-slate-900">10</strong> trial API calls
-                        </span>
-                      </li>
-                    )}
-                    {plan.apiCredits ? (
-                      <li className="flex items-start gap-2.5">
-                        <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                        <span>MCP integration</span>
-                      </li>
-                    ) : (
-                      <li className="flex items-start gap-2.5 text-slate-400">
-                        <X className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                        <span>MCP integration</span>
-                      </li>
-                    )}
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                      <span>{plan.support} support</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-emerald-500 mt-0.5 flex-shrink-0" />
-                      <span>
-                        <strong className="text-slate-900">{plan.history}</strong> score history
-                      </span>
-                    </li>
+                    ))}
                   </ul>
 
                   {plan.cta ? (
                     plan.ctaLink ? (
-                      <Link href={plan.ctaLink}>
+                      <Link
+                        href={
+                          user
+                            ? plan.ctaLink
+                            : `/auth/register?returnTo=${encodeURIComponent(plan.ctaLink)}`
+                        }
+                      >
                         <Button
                           className={`w-full h-11 text-sm font-medium transition-all ${
                             plan.popular
@@ -560,16 +555,9 @@ export default function Pricing() {
                         }`}
                         variant={plan.popular ? 'default' : 'outline'}
                         disabled={loadingPlan !== null}
-                        onClick={() => {
-                          const planKey = PUBLIC_PLAN_NAMES.find(
-                            (k) => PLANS[k].label === plan.name,
-                          );
-                          if (planKey) handleSubscribe(planKey);
-                        }}
+                        onClick={() => handleSubscribe(plan.key)}
                       >
-                        {loadingPlan === PUBLIC_PLAN_NAMES.find((k) => PLANS[k].label === plan.name)
-                          ? 'Loading…'
-                          : plan.cta}
+                        {loadingPlan === plan.key ? 'Loading…' : plan.cta}
                       </Button>
                     )
                   ) : null}
@@ -601,9 +589,9 @@ export default function Pricing() {
                     <th className="text-left font-semibold text-slate-700 py-3 px-4 sm:px-5">
                       Feature
                     </th>
-                    {plans.map((p, i) => (
+                    {plans.map((p) => (
                       <th
-                        key={p.name}
+                        key={p.key}
                         className={`text-center font-semibold py-3 px-3 sm:px-4 ${
                           p.popular ? 'text-blue-600 bg-blue-50/40' : 'text-slate-700'
                         }`}
@@ -618,7 +606,7 @@ export default function Pricing() {
                     <>
                       <tr key={`cat-${group.category}`}>
                         <td
-                          colSpan={5}
+                          colSpan={plans.length + 1}
                           className="bg-slate-50/80 px-4 sm:px-5 py-2.5 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
                         >
                           {group.category}
@@ -634,7 +622,7 @@ export default function Pricing() {
                             <td
                               key={i}
                               className={`py-2 px-3 sm:px-4 text-center text-slate-700 ${
-                                i === 2 ? 'bg-blue-50/40' : ''
+                                plans[i]?.popular ? 'bg-blue-50/40' : ''
                               }`}
                             >
                               <CellDisplay value={val} />
