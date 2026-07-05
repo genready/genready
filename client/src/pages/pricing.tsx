@@ -17,6 +17,14 @@ import { trackEvent } from '@/lib/analytics';
 import { PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 
+/**
+ * Annual checkout isn't wired to Polar yet (no annual product IDs). Flip to
+ * true once POLAR_*_ANNUAL product wiring lands - all annual UI below is
+ * ready (billing toggle, annual per-month prices, billed-annually totals,
+ * and the annual-pricing FAQ answer).
+ */
+const ANNUAL_BILLING_ENABLED: boolean = false;
+
 /* ─── Plan data (sourced from shared config) ─── */
 
 interface Plan {
@@ -43,9 +51,8 @@ const PLAN_META: Record<
 
 /**
  * Annual monthly-equivalent price per plan. Not derived from monthlyPrice -
- * these are fixed price points (~30% off monthly), matching the Polar annual
- * products. NOTE: checkout is not yet annual-aware (see use-embedded-checkout);
- * this only controls what's displayed on this page.
+ * these are fixed price points (~30% off monthly) for the planned Polar
+ * annual products. Display-only until ANNUAL_BILLING_ENABLED flips on.
  */
 const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
   free: 0,
@@ -92,6 +99,18 @@ const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
     ...meta,
   };
 });
+
+// Dev-time guard: catch plan-map drift when plans are added/renamed in
+// shared/plans.ts without updating the local maps above.
+if (import.meta.env.DEV) {
+  for (const key of PUBLIC_PLAN_NAMES) {
+    if (!(key in PLAN_BULLETS) || !(key in ANNUAL_MONTHLY_PRICE) || !(key in PLAN_META)) {
+      console.warn(
+        `[pricing] Plan "${key}" is missing from PLAN_BULLETS, ANNUAL_MONTHLY_PRICE, or PLAN_META - its card will render incomplete.`,
+      );
+    }
+  }
+}
 
 /* ─── Comparison table data ─── */
 
@@ -248,7 +267,7 @@ const accentStyles: Record<string, { border: string; dot: string; heading: strin
 const faqs = [
   {
     q: "What's the difference between a free scan and a full report?",
-    a: 'Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what\'s wrong, why it matters, and how to fix it. Free includes three full-report unlocks a month, one per domain. Pro and Agency include a full report on every scan.',
+    a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Free includes three full-report unlocks a month, one per domain. Pro and Agency include a full report on every scan.",
   },
   {
     q: 'How do the API and MCP calls work?',
@@ -268,7 +287,9 @@ const faqs = [
   },
   {
     q: 'How does billing work?',
-    a: 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe.',
+    a: ANNUAL_BILLING_ENABLED
+      ? 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe.'
+      : 'Pro and Agency bill monthly. Your billing cycle starts the day you subscribe, and you can change plans whenever you want.',
   },
   {
     q: 'What payment methods do you accept?',
@@ -359,6 +380,8 @@ function CellDisplay({ value }: { value: CellValue }) {
 
 export default function Pricing() {
   const [annual, setAnnual] = useState(false);
+  // Annual display is dead-but-ready until annual checkout is wired to Polar.
+  const showAnnual = ANNUAL_BILLING_ENABLED && annual;
   const { user } = useAuth();
   const autoTriggeredRef = useRef(false);
   const { openCheckout, loading: loadingPlan } = useEmbeddedCheckout();
@@ -427,30 +450,36 @@ export default function Pricing() {
       </div>
 
       <main className="flex-1 w-full">
-        {/* ── Billing toggle ── */}
-        <div className="text-center pt-10 pb-10">
-          <div className="inline-flex items-center gap-3 bg-slate-100 rounded-full p-1">
-            <button
-              onClick={() => setAnnual(false)}
-              className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                !annual
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Monthly
-            </button>
-            <button
-              onClick={() => setAnnual(true)}
-              className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                annual ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Annual
-              <span className="ml-1.5 text-xs font-semibold text-emerald-600">Save 30%</span>
-            </button>
+        {/* ── Billing toggle (hidden until annual checkout is wired) ── */}
+        {ANNUAL_BILLING_ENABLED ? (
+          <div className="text-center pt-10 pb-10">
+            <div className="inline-flex items-center gap-3 bg-slate-100 rounded-full p-1">
+              <button
+                onClick={() => setAnnual(false)}
+                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+                  !annual
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                onClick={() => setAnnual(true)}
+                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+                  annual
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Annual
+                <span className="ml-1.5 text-xs font-semibold text-emerald-600">Save 30%</span>
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="pt-10" />
+        )}
 
         {/* ── Pricing Cards ── */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
@@ -496,13 +525,13 @@ export default function Pricing() {
                         plan.popular ? 'text-blue-900' : 'text-slate-900'
                       }`}
                     >
-                      {formatPrice(plan.monthlyPrice, plan.annualMonthlyPrice, annual)}
+                      {formatPrice(plan.monthlyPrice, plan.annualMonthlyPrice, showAnnual)}
                     </span>
                     {plan.monthlyPrice > 0 && (
                       <span className="text-slate-400 text-sm ml-1">per month</span>
                     )}
                   </div>
-                  {plan.monthlyPrice > 0 && annual && (
+                  {plan.monthlyPrice > 0 && showAnnual && (
                     <p className="text-xs text-slate-400">
                       {formatAnnualTotal(plan.annualMonthlyPrice)}/year billed annually
                     </p>
