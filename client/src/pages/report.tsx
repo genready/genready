@@ -30,6 +30,7 @@ import { PrintFixChecklistPage } from '@/components/print-fix-checklist-page';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { apiRequest, queryClient } from '@/lib/queryClient';
+import { classifyScanError } from '@/lib/scan-error';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useDebugTiming } from '@/hooks/use-debug-timing';
 import { ScoreHistoryChart } from '@/components/score-history-chart';
@@ -57,6 +58,10 @@ export default function Report() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
+  const [upgradePromptData, setUpgradePromptData] = useState<{
+    resetAt?: string | null;
+    plan?: string;
+  }>({});
   const [grantBannerDismissed, setGrantBannerDismissed] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -267,18 +272,15 @@ export default function Report() {
       const response = await analyzeUrl(processedUrl);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);
-    } catch (error: any) {
-      const message = error?.message || 'Failed to start analysis. Please try again.';
-      if (
-        message.includes('ANONYMOUS_LIMIT_REACHED') ||
-        message.includes('free scan') ||
-        message.includes('Sign up')
-      ) {
+    } catch (error: unknown) {
+      const action = classifyScanError(error);
+      if (action.kind === 'signup') {
         setShowSignupPrompt(true);
-      } else if (message.includes('SCAN_LIMIT_REACHED') || message.includes('Upgrade your plan')) {
+      } else if (action.kind === 'upgrade') {
+        setUpgradePromptData({ resetAt: action.resetAt, plan: action.plan });
         setShowUpgradePrompt(true);
       } else {
-        setAnalyzeError(message);
+        setAnalyzeError(action.message);
       }
     } finally {
       setIsAnalyzing(false);
@@ -372,7 +374,13 @@ export default function Report() {
   return (
     <HelpPanelProvider reportData={helpReportData}>
       <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
-      <UpgradePromptDialog open={showUpgradePrompt} onOpenChange={setShowUpgradePrompt} />
+      <UpgradePromptDialog
+        open={showUpgradePrompt}
+        onOpenChange={setShowUpgradePrompt}
+        reason="daily_exhausted"
+        resetAt={upgradePromptData.resetAt}
+        plan={upgradePromptData.plan}
+      />
       {isPrintMode && (
         <style>{`
         /* Print mode styles (applied via .print-mode class for Playwright, and @media print for browser print) */
