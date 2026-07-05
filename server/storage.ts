@@ -31,6 +31,7 @@ import {
 } from '@shared/schemas/articles';
 import { securityLogs } from '@shared/schemas/security';
 import { db, pool } from './db';
+import { appSettingsStore } from './services/appSettingsStore';
 import type { PoolClient } from '@neondatabase/serverless';
 import { eq, sql, desc, or, and, isNull, lt, gte } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
@@ -592,28 +593,17 @@ export class DatabaseStorage implements IStorage {
     await db.delete(aiPrompts).where(eq(aiPrompts.id, id));
   }
 
-  // App Settings methods — in-memory only (app_settings table dropped; config from .env)
-  private _appSettings: Map<string, AppSetting> = new Map();
-
+  // App Settings methods — durable, file-backed (see services/appSettingsStore).
   async getAppSetting(id: string): Promise<AppSetting | undefined> {
-    return this._appSettings.get(id);
+    return appSettingsStore.get(id);
   }
 
   async getAllAppSettings(): Promise<AppSetting[]> {
-    return Array.from(this._appSettings.values());
+    return appSettingsStore.getAll();
   }
 
   async upsertAppSetting(setting: InsertAppSetting): Promise<AppSetting> {
-    const now = new Date();
-    const existing = this._appSettings.get(setting.id);
-    const updated: AppSetting = {
-      id: setting.id,
-      value: setting.value,
-      description: setting.description ?? existing?.description ?? null,
-      updatedAt: now,
-    };
-    this._appSettings.set(setting.id, updated);
-    return updated;
+    return appSettingsStore.upsert(setting);
   }
 
   // Password Reset methods

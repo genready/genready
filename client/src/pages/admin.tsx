@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -214,6 +215,30 @@ function AdminContent() {
   // Fetch current logo
   const { data: logoData } = useQuery<{ logoUrl: string | null }>({
     queryKey: ['/api/logo'],
+  });
+
+  const { data: publicSettings } = useQuery<{ upgradeNudgeEnabled: boolean }>({
+    queryKey: ['/api/public-settings'],
+  });
+
+  const upgradeNudgeMutation = useMutation({
+    mutationFn: (enabled: boolean) =>
+      apiRequest('/api/admin/settings', 'POST', {
+        id: 'upgrade_nudge_enabled',
+        value: enabled ? 'true' : 'false',
+        description: 'Show the free-plan upgrade nudge (header pill and profile badge)',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/public-settings'] });
+      toast({ title: 'Upgrade nudge setting updated' });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Failed to update setting',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   // Fetch models for current provider
@@ -993,6 +1018,28 @@ function AdminContent() {
                       Recommended: Square image, PNG or JPG, max 5MB
                     </p>
                   </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Upgrade Nudge</CardTitle>
+                <CardDescription>
+                  Show the upgrade prompt (header pill and profile badge) to free-plan users.
+                  Turn off to run free-only until paid plans are ready. This persists across restarts.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="upgrade-nudge-switch">Show upgrade nudge</Label>
+                  <Switch
+                    id="upgrade-nudge-switch"
+                    checked={publicSettings?.upgradeNudgeEnabled ?? false}
+                    disabled={upgradeNudgeMutation.isPending}
+                    onCheckedChange={(checked) => upgradeNudgeMutation.mutate(checked)}
+                    data-testid="switch-upgrade-nudge"
+                  />
                 </div>
               </CardContent>
             </Card>

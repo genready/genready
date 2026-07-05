@@ -13,11 +13,22 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
 import { DomainPicker } from '@/components/domain-picker';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
-import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen, Clock } from 'lucide-react';
+import {
+  User,
+  LogOut,
+  Shield,
+  Menu,
+  BookOpen,
+  PanelLeftOpen,
+  Clock,
+  ArrowUp,
+} from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { useState } from 'react';
 import { PLANS } from '@shared/plans';
+import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
+import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 
 interface HeaderProps {
@@ -35,6 +46,12 @@ export function Header({
   const { user, isAuthenticated, isAdmin, hasCmsAccess } = useAuth();
   const logout = useLogout();
   const { data: usage } = useUsage();
+  const upgradeNudgeEnabled = useUpgradeNudgeEnabled();
+  const showUpgrade = shouldShowUpgradeNudge({
+    upgradeNudgeEnabled,
+    isAuthenticated,
+    plan: usage?.plan,
+  });
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const freeScansQuota = PLANS.free.scansPerDayPerUser ?? 30;
 
@@ -173,6 +190,16 @@ export function Header({
                   Get {freeScansQuota} more free scans
                 </button>
               )}
+            {showUpgrade && (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+                data-testid="header-upgrade-pill"
+              >
+                <ArrowUp className="h-3.5 w-3.5" />
+                Upgrade
+              </Link>
+            )}
             {isAuthenticated ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -241,6 +268,17 @@ export function Header({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end" forceMount>
+                {showUpgrade && (
+                  <>
+                    <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
+                      <span className="flex items-center gap-1 text-sm font-semibold text-blue-600">
+                        <ArrowUp className="h-4 w-4" />
+                        Upgrade
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
                 {/* Scan counter */}
                 {usage &&
                   usage.plan !== 'anonymous' &&
