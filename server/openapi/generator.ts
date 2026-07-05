@@ -127,7 +127,7 @@ const AnalyzeRequestSchema = z
       .default("full")
       .openapi({
         description:
-          "What to analyze:\n- `full` — Content + Crawlability + AI analysis (1 credit)\n- `content` — Content quality only (0.5 credit)\n- `crawlability` — Technical crawlability only (0.5 credit)",
+          "What to analyze:\n- `full` — Content + Crawlability + AI analysis (default)\n- `content` — Content quality only\n- `crawlability` — Technical crawlability only\n\nEvery call counts once against your monthly allowance regardless of scope — there is no per-scope weighting.",
       }),
     options: z
       .object({
@@ -190,6 +190,22 @@ const ReportSchema = z
       })
       .optional(),
     recommendations: z.array(RecommendationSchema).optional(),
+    fixChecklist: z
+      .array(z.record(z.unknown()))
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Prioritized fix items (severity, category, metric, problem, fix) derived from the report. `null` when the `fixChecklist` section is locked for the caller's plan — see `locked`.",
+      }),
+    locked: z
+      .array(z.string())
+      .optional()
+      .openapi({
+        description:
+          "Report section IDs withheld from this response because the API key's plan (or unlock grant) doesn't include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `[\"recommendations\", \"fixChecklist\", \"contentDetail\"]`). Pro and Agency keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.",
+        example: ["recommendations", "fixChecklist", "contentDetail"],
+      }),
   })
   .openapi("Report");
 
@@ -246,11 +262,17 @@ const UsageDataSchema = z
       used: z.number().int(),
       limit: z.number().int(),
       remaining: z.number().int(),
+    }).openapi({
+      description:
+        "Web-UI scans are unlimited under the pivot model (guardrails only, not a plan limit). The live API currently returns { used: 0, limit: null, remaining: null } for this field — the non-nullable int type here reflects the pre-pivot response shape and should be treated as nullable in practice.",
     }),
     apiCredits: z.object({
       used: z.number().int(),
       limit: z.number().int(),
       remaining: z.number().int(),
+    }).openapi({
+      description:
+        "Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500, Agency 3,000; Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage billing yet.",
     }),
   })
   .openapi("UsageData");
@@ -375,9 +397,11 @@ registry.registerPath({
 you can poll. Set \`options.waitForCompletion: true\` to block until the analysis finishes (up to 120s).
 
 **Scopes:**
-- \`full\` — Content + Crawlability + AI analysis (1 credit, ~25-40s)
-- \`content\` — Content quality only (0.5 credit, ~15-25s)
-- \`crawlability\` — Technical crawlability only (0.5 credit, ~10-15s)`,
+- \`full\` — Content + Crawlability + AI analysis (~25-40s)
+- \`content\` — Content quality only (~15-25s)
+- \`crawlability\` — Technical crawlability only (~10-15s)
+
+Every call counts once against your monthly allowance regardless of scope (Free 25/mo, Pro 500/mo, Agency 3,000/mo — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; Pro and Agency keys get full responses including recommendations and the fix checklist.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -399,10 +423,10 @@ you can poll. Set \`options.waitForCompletion: true\` to block until the analysi
     400: commonErrorResponses[400],
     401: commonErrorResponses[401],
     402: {
-      description: "Monthly API credits exhausted",
+      description: "Monthly API call allowance exhausted",
       content: {
         "application/json": {
-          schema: errorEnvelope("CREDITS_EXHAUSTED", "Monthly API credit limit reached"),
+          schema: errorEnvelope("CREDITS_EXHAUSTED", "API credit limit reached"),
         },
       },
     },
@@ -533,7 +557,7 @@ registry.registerPath({
   tags: ["Usage"],
   summary: "Current billing period usage",
   description:
-    "Returns usage statistics for the current billing period including report counts and API credit consumption.",
+    "Returns usage statistics for the current billing period: web-UI report counts (unlimited under the pivot model) and monthly API call consumption against the plan's allowance (Free 25, Pro 500, Agency 3,000).",
   security: [{ [bearerAuth.name]: [] }],
   responses: {
     200: {
@@ -771,7 +795,12 @@ export function generateOpenAPIDocument() {
       description: `Analyze websites for AI readiness — content quality, crawlability, and overall AI search optimization.
 
 GenReady helps you understand how well your content performs in AI-powered search engines like
-ChatGPT, Perplexity, and Google AI Overviews.`,
+ChatGPT, Perplexity, and Google AI Overviews.
+
+**Plan allowances:** Free 25 calls/mo (score-only responses, with a \`locked\` manifest listing
+withheld sections), Pro 500 calls/mo (full responses), Agency 3,000 calls/mo (full responses).
+Every call counts once against the monthly allowance regardless of \`scope\`. See \`GET /api/v1/usage\`
+for current consumption and \`PRICING.md\` in the repo for the full plan comparison.`,
       contact: {
         name: "GenReady Support",
         url: "https://genready.ai",
