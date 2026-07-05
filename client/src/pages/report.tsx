@@ -16,12 +16,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
-import { ClipboardCopy, Check } from 'lucide-react';
+import { Gift, X } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { useAuth } from '@/hooks/use-auth';
+import { useUsage } from '@/hooks/use-usage';
 import { useReportScores } from '@/hooks/use-report-scores';
+import { LockedSection } from '@/components/locked-section';
+import type { ReportSectionId } from '@shared/reportSections';
 import { PrintCoverPage } from '@/components/print-cover-page';
 import { PrintFixChecklistPage } from '@/components/print-fix-checklist-page';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
@@ -54,9 +57,11 @@ export default function Report() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
+  const [grantBannerDismissed, setGrantBannerDismissed] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin, user } = useAuth();
+  const { data: usage } = useUsage();
   const { insideDashboard } = useDashboardContext();
   const isMobile = useIsMobile();
 
@@ -351,6 +356,20 @@ export default function Report() {
 
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
+  const reportMeta = (report as any)?.meta as
+    | { locked?: ReportSectionId[]; fullReportGrant?: boolean }
+    | undefined;
+  const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
+  const showGrantBanner = Boolean(reportMeta?.fullReportGrant) && !grantBannerDismissed;
+  const grantBannerHostname = (() => {
+    try {
+      return new URL(report.url).hostname;
+    } catch {
+      return report.url;
+    }
+  })();
+  const fullReportGrantCap = usage?.fullReportGrants?.cap ?? 3; // fallback matches PLANS.free.fullReportGrantsPerMonth
+
   return (
     <HelpPanelProvider reportData={helpReportData}>
       <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
@@ -540,6 +559,33 @@ export default function Report() {
               </div>
             ) : isComplete ? (
               <>
+                {showGrantBanner && !isPrintMode && (
+                  <div
+                    className="mb-6 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-4 sm:items-center"
+                    data-testid="banner-full-report-grant"
+                  >
+                    <Gift className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 sm:mt-0" aria-hidden />
+                    <p className="flex-1 text-sm text-blue-900">
+                      This is your free full report for{' '}
+                      <span className="font-semibold">{grantBannerHostname}</span> - you get{' '}
+                      {fullReportGrantCap} per month.{' '}
+                      <Link href="/pricing" className="font-medium underline hover:no-underline">
+                        Subscribe
+                      </Link>{' '}
+                      to keep every report unlocked and monitor this site.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setGrantBannerDismissed(true)}
+                      className="shrink-0 rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-600"
+                      aria-label="Dismiss"
+                      data-testid="button-dismiss-grant-banner"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+
                 {renderAIPromptResults('top')}
 
                 {isPrintMode ? (
@@ -726,21 +772,6 @@ export default function Report() {
                                     navigator.clipboard.writeText(window.location.href);
                                     setLinkCopied(true);
                                     setTimeout(() => setLinkCopied(false), 2000);
-
-                                    // Fire-and-forget: claim share reward if authenticated
-                                    if (isAuthenticated) {
-                                      apiRequest('POST', '/api/scan-credits/claim-share')
-                                        .then(async (res) => {
-                                          const data = await res.json();
-                                          toast({ description: data.message });
-                                          queryClient.invalidateQueries({
-                                            queryKey: ['/api/usage'],
-                                          });
-                                        })
-                                        .catch(() => {
-                                          // 400 (already claimed) or 401 (not logged in) - silently ignore
-                                        });
-                                    }
                                   }}
                                   className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                                   title="Share report"
@@ -831,7 +862,17 @@ export default function Report() {
 
                 {renderAIPromptResults('before-analysis')}
 
-                {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
+                {locked.has('contentDetail') ? (
+                  <div className="mt-10">
+                    <LockedSection
+                      sectionId="contentDetail"
+                      title="How AI sees your site"
+                      teaser="See the exact markdown and text AI crawlers extract from your page, stripped of styling and layout."
+                      isAuthenticated={Boolean(isAuthenticated)}
+                    />
+                  </div>
+                ) : (
+                  (report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
                   <Card
                     className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
                   >
@@ -928,25 +969,46 @@ export default function Report() {
                       />
                     </CardContent>
                   </Card>
+                  )
                 )}
 
-                <div className={isPrintMode ? 'print-section-break' : ''}>
-                  <AnalysisResults report={report} />
-                </div>
+                {locked.has('recommendations') ? (
+                  <LockedSection
+                    sectionId="recommendations"
+                    title="Recommendations & action items"
+                    teaser="See exactly what to fix, in priority order, and re-scan to watch your score climb."
+                    isAuthenticated={Boolean(isAuthenticated)}
+                  />
+                ) : (
+                  <div className={isPrintMode ? 'print-section-break' : ''}>
+                    <AnalysisResults report={report} />
+                  </div>
+                )}
 
                 {renderAIPromptResults('after-analysis')}
 
                 {renderAIPromptResults('bottom')}
 
-                <div className={`mt-10 ${isPrintMode ? 'print-section-break' : ''}`}>
-                  <FixChecklist
-                    report={report}
-                    contentScoreData={scores.contentScore}
-                    crawlabilityReport={
-                      (report.deterministicData as any)?.crawlability_analysis ?? null
-                    }
-                  />
-                </div>
+                {locked.has('fixChecklist') ? (
+                  <div className="mt-10">
+                    <LockedSection
+                      sectionId="fixChecklist"
+                      title="Fix checklist"
+                      teaser="Get a copy-paste checklist of every fix, ready to hand to your AI coding assistant."
+                      isAuthenticated={Boolean(isAuthenticated)}
+                    />
+                  </div>
+                ) : (
+                  <div className={`mt-10 ${isPrintMode ? 'print-section-break' : ''}`}>
+                    <FixChecklist
+                      report={report}
+                      contentScoreData={scores.contentScore}
+                      crawlabilityReport={
+                        (report.deterministicData as any)?.crawlability_analysis ?? null
+                      }
+                    />
+                  </div>
+                )}
 
                 {report.url && jobId && !isPrintMode && (
                   <div className="mt-12">

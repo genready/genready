@@ -8,7 +8,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Link } from 'wouter';
 import { TrendingUp, Clock } from 'lucide-react';
-import { NextScanCountdown } from '@/components/next-scan-countdown';
 
 interface UpgradePromptDialogProps {
   open: boolean;
@@ -27,7 +26,6 @@ export function UpgradePromptDialog({
   limit,
   plan,
   reason,
-  resetAt,
 }: UpgradePromptDialogProps) {
   const isFree = !plan || plan === 'free';
   const isDaily = reason === 'daily_exhausted';
@@ -44,13 +42,11 @@ export function UpgradePromptDialog({
             )}
           </div>
           <DialogTitle className="text-xl">
-            {isDaily ? (
-              <NextScanCountdown resetAt={resetAt ?? null} />
-            ) : isFree ? (
-              'Upgrade for more scans'
-            ) : (
-              'Monthly scan limit reached'
-            )}
+            {isDaily
+              ? "Today's scan limit reached"
+              : isFree
+                ? 'Upgrade for more scans'
+                : 'Monthly scan limit reached'}
           </DialogTitle>
           <DialogDescription className="text-base mt-2">
             {isDaily ? (

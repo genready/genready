@@ -1426,39 +1426,19 @@ function AdminContent() {
 
 function UsersCreditsTab() {
   const { toast } = useToast();
-  const queryClient = useQueryClient();
   const [searchEmail, setSearchEmail] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
-
-  // Grant dialog state
-  const [grantDialog, setGrantDialog] = useState<{ open: boolean; userId: string; email: string }>({ open: false, userId: "", email: "" });
-  const [grantAmount, setGrantAmount] = useState("");
-  const [grantNote, setGrantNote] = useState("");
-  const [grantExpires, setGrantExpires] = useState("");
 
   // Set limit dialog state
   const [limitDialog, setLimitDialog] = useState<{ open: boolean; userId: string; email: string; currentLimit: number | null }>({ open: false, userId: "", email: "", currentLimit: null });
   const [newLimit, setNewLimit] = useState("");
 
-  // History dialog state
-  const [historyDialog, setHistoryDialog] = useState<{ open: boolean; userId: string; email: string }>({ open: false, userId: "", email: "" });
-
-  // Fetch credit history when dialog is open
-  const { data: creditHistory, isLoading: historyLoading } = useQuery<{ credits: any[]; bonusBalance: number; monthlyScanLimit: number }>({
-    queryKey: ["/api/admin/users", historyDialog.userId, "scan-credits"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/admin/users/${historyDialog.userId}/scan-credits`);
-      return res.json();
-    },
-    enabled: historyDialog.open && !!historyDialog.userId,
-  });
-
   const searchUsers = async () => {
     if (!searchEmail.trim()) return;
     setSearching(true);
     try {
-      const res = await apiRequest("GET", `/api/admin/users/search?q=${encodeURIComponent(searchEmail.trim())}`);
+      const res = await apiRequest(`/api/admin/users/search?q=${encodeURIComponent(searchEmail.trim())}`, "GET");
       const data = await res.json();
       setSearchResults(data.users || []);
     } catch {
@@ -1468,30 +1448,9 @@ function UsersCreditsTab() {
     }
   };
 
-  const grantMutation = useMutation({
-    mutationFn: async () => {
-      const body: any = { userId: grantDialog.userId, amount: parseInt(grantAmount) };
-      if (grantNote.trim()) body.note = grantNote.trim();
-      if (grantExpires) body.expiresAt = new Date(grantExpires).toISOString();
-      const res = await apiRequest("POST", "/api/admin/scan-credits/grant", body);
-      return res.json();
-    },
-    onSuccess: (data) => {
-      toast({ description: data.message });
-      setGrantDialog({ open: false, userId: "", email: "" });
-      setGrantAmount("");
-      setGrantNote("");
-      setGrantExpires("");
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/users", grantDialog.userId, "scan-credits"] });
-    },
-    onError: () => {
-      toast({ variant: "destructive", description: "Failed to grant credits" });
-    },
-  });
-
   const limitMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("PATCH", `/api/admin/users/${limitDialog.userId}/scan-limit`, {
+      const res = await apiRequest(`/api/admin/users/${limitDialog.userId}/scan-limit`, "PATCH", {
         monthlyScanLimit: parseInt(newLimit),
       });
       return res.json();
@@ -1511,8 +1470,8 @@ function UsersCreditsTab() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Users & Credits</CardTitle>
-        <CardDescription>Search users, grant scan credits, and manage limits</CardDescription>
+        <CardTitle>Users</CardTitle>
+        <CardDescription>Search users and manage their daily scan limit</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Search */}
@@ -1557,26 +1516,12 @@ function UsersCreditsTab() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => setGrantDialog({ open: true, userId: u.id, email: u.email })}
-                        >
-                          Grant Scans
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
                           onClick={() => {
                             setLimitDialog({ open: true, userId: u.id, email: u.email, currentLimit: u.monthlyScanLimit });
                             setNewLimit(String(u.monthlyScanLimit ?? 10));
                           }}
                         >
                           Set Limit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setHistoryDialog({ open: true, userId: u.id, email: u.email })}
-                        >
-                          View History
                         </Button>
                       </div>
                     </td>
@@ -1586,55 +1531,6 @@ function UsersCreditsTab() {
             </table>
           </div>
         )}
-
-        {/* Grant Scans Dialog */}
-        <AlertDialog open={grantDialog.open} onOpenChange={(open) => !open && setGrantDialog({ open: false, userId: "", email: "" })}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Grant Scan Credits</AlertDialogTitle>
-              <AlertDialogDescription>
-                Grant bonus scan credits to {grantDialog.email}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <div className="space-y-4 py-2">
-              <div>
-                <Label>Amount</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={grantAmount}
-                  onChange={(e) => setGrantAmount(e.target.value)}
-                  placeholder="e.g. 20"
-                />
-              </div>
-              <div>
-                <Label>Note (optional)</Label>
-                <Input
-                  value={grantNote}
-                  onChange={(e) => setGrantNote(e.target.value)}
-                  placeholder="e.g. Beta tester reward"
-                />
-              </div>
-              <div>
-                <Label>Expires (optional)</Label>
-                <Input
-                  type="date"
-                  value={grantExpires}
-                  onChange={(e) => setGrantExpires(e.target.value)}
-                />
-              </div>
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => grantMutation.mutate()}
-                disabled={!grantAmount || parseInt(grantAmount) < 1 || grantMutation.isPending}
-              >
-                {grantMutation.isPending ? "Granting..." : "Grant"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
 
         {/* Set Limit Dialog */}
         <AlertDialog open={limitDialog.open} onOpenChange={(open) => !open && setLimitDialog({ open: false, userId: "", email: "", currentLimit: null })}>
@@ -1664,58 +1560,6 @@ function UsersCreditsTab() {
               >
                 {limitMutation.isPending ? "Saving..." : "Save"}
               </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
-        {/* Credit History Dialog */}
-        <AlertDialog open={historyDialog.open} onOpenChange={(open) => !open && setHistoryDialog({ open: false, userId: "", email: "" })}>
-          <AlertDialogContent className="max-w-2xl">
-            <AlertDialogHeader>
-              <AlertDialogTitle>Credit History - {historyDialog.email}</AlertDialogTitle>
-            </AlertDialogHeader>
-            <div className="py-2">
-              {historyLoading ? (
-                <p className="text-sm text-slate-500">Loading...</p>
-              ) : creditHistory ? (
-                <div className="space-y-4">
-                  <div className="flex gap-4 text-sm">
-                    <span className="font-medium">Bonus balance: <span className="text-blue-600">{creditHistory.bonusBalance}</span></span>
-                    <span className="font-medium">Monthly limit: <span className="text-blue-600">{creditHistory.monthlyScanLimit === -1 ? "Unlimited" : creditHistory.monthlyScanLimit}</span></span>
-                  </div>
-                  {creditHistory.credits.length === 0 ? (
-                    <p className="text-sm text-slate-500">No credit history</p>
-                  ) : (
-                    <div className="border rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-                      <table className="w-full text-sm">
-                        <thead className="bg-slate-50 border-b sticky top-0">
-                          <tr>
-                            <th className="text-left p-2 font-medium">Date</th>
-                            <th className="text-left p-2 font-medium">Amount</th>
-                            <th className="text-left p-2 font-medium">Source</th>
-                            <th className="text-left p-2 font-medium">Note</th>
-                            <th className="text-left p-2 font-medium">Expires</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {creditHistory.credits.map((c: any, i: number) => (
-                            <tr key={i} className="border-b last:border-0">
-                              <td className="p-2">{new Date(c.createdAt).toLocaleDateString()}</td>
-                              <td className="p-2 font-medium text-emerald-600">+{c.amount}</td>
-                              <td className="p-2">{c.source}</td>
-                              <td className="p-2 text-slate-500">{c.note || "-"}</td>
-                              <td className="p-2 text-slate-500">{c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : "never"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Close</AlertDialogCancel>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

@@ -5,7 +5,8 @@ import { ScoreRangeBar } from '@/components/ui/score-range-bar';
 import { CompactToneAnalysis } from './compact-tone-analysis';
 import { useHelpPanel } from '@/components/ui/help-panel';
 import { metricHelpContent } from '@/lib/metric-help';
-import { contentCategories, type ContentScoreResult } from '@/lib/scoring';
+import { contentCategories } from '@/lib/scoring';
+import type { ContentScoreResult } from '@shared/scoring';
 import { HelpCircle } from 'lucide-react';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -62,6 +63,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const { openHelp } = useHelpPanel();
   const det = report.deterministicData as any;
   const ai = report.aiPromptResults as any;
+  // Locked viewers (contentDetail feature) and pre-pivot reports fetched
+  // without the raw blob both land here with det === null; scores still
+  // come from the (possibly snapshot-derived) contentScoreData prop.
+  const hasDeterministicData = !!report.deterministicData;
 
   // Build set of excluded metric names (categories with score -1)
   const excludedMetrics = new Set<string>();
@@ -1213,6 +1218,20 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         {contentVerdict && (
           <div className="mx-5 sm:mx-6 mb-4 p-3 bg-blue-50/50 rounded-lg border border-blue-100">
             <p className="text-sm text-slate-700 leading-relaxed">{contentVerdict}</p>
+          </div>
+        )}
+
+        {/* Locked viewers (and any report missing the raw analysis blob) still
+            get accurate scores via finalScores.snapshot, but the per-metric
+            "Details" numbers below (word counts, entity counts, etc.) come
+            straight from deterministicData - flag when that's unavailable so
+            the 0s below don't read as "your content has zero of this." */}
+        {!hasDeterministicData && (
+          <div className="mx-5 sm:mx-6 mb-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
+            <p className="text-xs text-slate-500">
+              Detailed signal data (word counts, specific phrases, etc.) isn't available for this
+              report. The scores above reflect the original analysis.
+            </p>
           </div>
         )}
 

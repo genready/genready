@@ -91,17 +91,23 @@ export function DashboardOverview() {
       {/* Plan + usage strip */}
       {usage && (
         <section className="border border-slate-200 bg-white rounded-2xl px-5 py-4 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <span className="text-xs font-semibold uppercase tracking-wide bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100">
               {usage.plan?.charAt(0).toUpperCase() + usage.plan?.slice(1)} plan
             </span>
             <span className="text-sm text-slate-600">
-              {usage.isUnlimited
-                ? 'Unlimited scans'
-                : `${usage.used} / ${usage.limit} scans used this month`}
+              {usage.dailyCap != null
+                ? `${usage.scansToday} / ${usage.dailyCap} scans used today`
+                : 'Unlimited scans'}
             </span>
+            {usage.fullReportGrants.cap > 0 && (
+              <span className="text-sm text-slate-400">
+                · {usage.fullReportGrants.usedThisMonth} / {usage.fullReportGrants.cap} full
+                reports this month
+              </span>
+            )}
           </div>
-          {!usage.isUnlimited && usage.plan !== 'business' && (
+          {usage.dailyCap != null && (
             <Link href="/pricing" className="text-sm font-medium text-blue-600 hover:text-blue-700">
               Upgrade →
             </Link>

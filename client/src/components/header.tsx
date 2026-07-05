@@ -16,7 +16,6 @@ import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen, Clock } from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
 import { getScanCounterState } from '@/lib/scan-counter-text';
-import { NextScanCountdown } from '@/components/next-scan-countdown';
 import { useState } from 'react';
 import { PLANS } from '@shared/plans';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
@@ -147,17 +146,6 @@ export function Header({
               location.startsWith('/report/') &&
               (() => {
                 const state = getScanCounterState(usage);
-                if (state.kind === 'free-daily-used') {
-                  return (
-                    <Link
-                      href="/pricing"
-                      className="text-sm font-medium text-amber-600 hover:text-amber-700 transition-colors"
-                      data-testid="scans-left-indicator"
-                    >
-                      <NextScanCountdown resetAt={usage.nextResetAt} />
-                    </Link>
-                  );
-                }
                 return (
                   <Link
                     href="/pricing"
@@ -265,18 +253,10 @@ export function Header({
                         <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
                           <span
                             className={`text-sm font-medium ${
-                              state.kind === 'free-daily-used'
-                                ? 'text-amber-600'
-                                : state.warning
-                                  ? 'text-red-600'
-                                  : 'text-slate-600'
+                              state.warning ? 'text-red-600' : 'text-slate-600'
                             }`}
                           >
-                            {state.kind === 'free-daily-used' ? (
-                              <NextScanCountdown resetAt={usage.nextResetAt} />
-                            ) : (
-                              state.label
-                            )}
+                            {state.label}
                           </span>
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
