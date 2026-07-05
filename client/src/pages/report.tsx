@@ -357,8 +357,7 @@ export default function Report() {
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
   const reportMeta = (report as any)?.meta as
-    | { locked?: ReportSectionId[]; fullReportGrant?: boolean }
-    | undefined;
+    { locked?: ReportSectionId[]; fullReportGrant?: boolean } | undefined;
   const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
   const showGrantBanner = Boolean(reportMeta?.fullReportGrant) && !grantBannerDismissed;
   const grantBannerHostname = (() => {
@@ -873,102 +872,106 @@ export default function Report() {
                   </div>
                 ) : (
                   (report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
-                  <Card
-                    className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
-                  >
-                    <CardContent className="p-8 md:p-10">
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-                          How AI sees your site
-                        </h3>
-                        {!isPrintMode && (
-                          <button
-                            onClick={async () => {
-                              const md = report.readabilityMarkdown || '';
-                              const text = md
-                                .replace(/^#{1,6}\s+/gm, '')
-                                .replace(/\*\*(.+?)\*\*/g, '$1')
-                                .replace(/\*(.+?)\*/g, '$1')
-                                .replace(/\[(.+?)\]\(.+?\)/g, '$1')
-                                .replace(/^>\s+/gm, '')
-                                .replace(/^[\*\-]\s+/gm, '')
-                                .replace(/^\d+\.\s+/gm, '')
-                                .replace(/`(.+?)`/g, '$1')
-                                .replace(/```[\s\S]*?```/g, '')
-                                .trim();
-                              try {
-                                await navigator.clipboard.writeText(text);
-                                setAiViewCopied(true);
-                                setTimeout(() => setAiViewCopied(false), 2000);
-                              } catch {}
-                            }}
-                            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
-                          >
-                            {aiViewCopied ? (
-                              <span className="text-emerald-600">Copied!</span>
-                            ) : (
-                              <span>Copy</span>
-                            )}
-                          </button>
+                    <Card
+                      className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
+                    >
+                      <CardContent className="p-8 md:p-10">
+                        <div className="flex items-center justify-between mb-2">
+                          <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+                            How AI sees your site
+                          </h3>
+                          {!isPrintMode && (
+                            <button
+                              onClick={async () => {
+                                const md = report.readabilityMarkdown || '';
+                                const text = md
+                                  .replace(/^#{1,6}\s+/gm, '')
+                                  .replace(/\*\*(.+?)\*\*/g, '$1')
+                                  .replace(/\*(.+?)\*/g, '$1')
+                                  .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+                                  .replace(/^>\s+/gm, '')
+                                  .replace(/^[\*\-]\s+/gm, '')
+                                  .replace(/^\d+\.\s+/gm, '')
+                                  .replace(/`(.+?)`/g, '$1')
+                                  .replace(/```[\s\S]*?```/g, '')
+                                  .trim();
+                                try {
+                                  await navigator.clipboard.writeText(text);
+                                  setAiViewCopied(true);
+                                  setTimeout(() => setAiViewCopied(false), 2000);
+                                } catch {}
+                              }}
+                              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
+                            >
+                              {aiViewCopied ? (
+                                <span className="text-emerald-600">Copied!</span>
+                              ) : (
+                                <span>Copy</span>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-sm text-slate-500 mb-6">
+                          This is how AI crawlers likely filter and index your page. By stripping
+                          away visual styling and complex layouts, we can see exactly what content
+                          is visible to large language models.
+                        </p>
+
+                        {report.readabilityMarkdown ? (
+                          <ContentViewTabs
+                            readabilityMarkdown={report.readabilityMarkdown}
+                            readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
+                            cleanedHtml={report.cleanedHtml}
+                            serverWordCount={
+                              (report.deterministicData as any)?.helpful_content_signals?.word_count
+                            }
+                            staticWordCount={
+                              (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
+                            }
+                            hasJsGap={
+                              ((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ??
+                                0) >= 10
+                            }
+                            rawStaticWordCount={
+                              (report.deterministicData as any)?.rawStaticWordCount
+                            }
+                            extractedWordCount={
+                              (report.deterministicData as any)?.extractedWordCount
+                            }
+                          />
+                        ) : (
+                          <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
+                            Markdown content not available
+                          </div>
                         )}
-                      </div>
-                      <p className="text-sm text-slate-500 mb-6">
-                        This is how AI crawlers likely filter and index your page. By stripping away
-                        visual styling and complex layouts, we can see exactly what content is
-                        visible to large language models.
-                      </p>
 
-                      {report.readabilityMarkdown ? (
-                        <ContentViewTabs
+                        {(report.aiPromptResults as any)?.page_description?.result && (
+                          <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
+                            <p className="text-xs font-medium text-slate-500 mb-1">
+                              How AI understands your page
+                            </p>
+                            <p className="text-sm text-slate-700 leading-relaxed">
+                              {(report.aiPromptResults as any).page_description.result}
+                            </p>
+                          </div>
+                        )}
+
+                        <DeterministicOptimizationPrompt
                           readabilityMarkdown={report.readabilityMarkdown}
-                          readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
-                          cleanedHtml={report.cleanedHtml}
-                          serverWordCount={
-                            (report.deterministicData as any)?.helpful_content_signals?.word_count
+                          sentences={null}
+                          pageType={
+                            (report.deterministicData as any)?.enhanced_schema_analysis
+                              ?.likelyPageType ?? 'Unknown'
                           }
-                          staticWordCount={
-                            (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
-                          }
-                          hasJsGap={
-                            ((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ??
-                              0) >= 10
-                          }
-                          rawStaticWordCount={(report.deterministicData as any)?.rawStaticWordCount}
-                          extractedWordCount={(report.deterministicData as any)?.extractedWordCount}
+                          highPct={0}
+                          mediumPct={0}
+                          lowPct={0}
+                          issues={[]}
+                          userPlan={(user as any)?.plan ?? null}
+                          isAdmin={isAdmin}
                         />
-                      ) : (
-                        <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
-                          Markdown content not available
-                        </div>
-                      )}
-
-                      {(report.aiPromptResults as any)?.page_description?.result && (
-                        <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
-                          <p className="text-xs font-medium text-slate-500 mb-1">
-                            How AI understands your page
-                          </p>
-                          <p className="text-sm text-slate-700 leading-relaxed">
-                            {(report.aiPromptResults as any).page_description.result}
-                          </p>
-                        </div>
-                      )}
-
-                      <DeterministicOptimizationPrompt
-                        readabilityMarkdown={report.readabilityMarkdown}
-                        sentences={null}
-                        pageType={
-                          (report.deterministicData as any)?.enhanced_schema_analysis
-                            ?.likelyPageType ?? 'Unknown'
-                        }
-                        highPct={0}
-                        mediumPct={0}
-                        lowPct={0}
-                        issues={[]}
-                        userPlan={(user as any)?.plan ?? null}
-                        isAdmin={isAdmin}
-                      />
-                    </CardContent>
-                  </Card>
+                      </CardContent>
+                    </Card>
                   )
                 )}
 

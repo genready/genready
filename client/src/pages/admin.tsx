@@ -1,23 +1,73 @@
-import React, { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AuthGuard } from "@/components/auth-guard";
-import { useAuth, useLogout } from "@/hooks/use-auth";
-import { apiRequest } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Settings, User, Bot, FileText, Trash2, Plus, LogOut, CheckCircle, XCircle, ArrowLeft, Image as ImageIcon, Upload, Edit, Eye, RefreshCw, Save, Globe, BookOpen, HelpCircle, Search } from "lucide-react";
-import { Link } from "wouter";
-import { Footer } from "@/components/footer";
-import { RichTextEditor } from "@/components/rich-text-editor";
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RechartsTooltip, CartesianGrid, PieChart, Pie, Cell, BarChart, Bar } from "recharts";
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { AuthGuard } from '@/components/auth-guard';
+import { useAuth, useLogout } from '@/hooks/use-auth';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import {
+  Settings,
+  User,
+  Bot,
+  FileText,
+  Trash2,
+  Plus,
+  LogOut,
+  CheckCircle,
+  XCircle,
+  ArrowLeft,
+  Image as ImageIcon,
+  Upload,
+  Edit,
+  Eye,
+  RefreshCw,
+  Save,
+  Globe,
+  BookOpen,
+  HelpCircle,
+  Search,
+} from 'lucide-react';
+import { Link } from 'wouter';
+import { Footer } from '@/components/footer';
+import { RichTextEditor } from '@/components/rich-text-editor';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip as RechartsTooltip,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+} from 'recharts';
 
 interface Article {
   id: string;
@@ -77,70 +127,74 @@ function AdminContent() {
   const logout = useLogout();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  
+
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
   const [isEditingArticle, setIsEditingArticle] = useState(false);
   const [isCreatingArticle, setIsCreatingArticle] = useState(false);
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [articleSearchQuery, setArticleSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [articleSearchQuery, setArticleSearchQuery] = useState('');
 
   const [articleFormData, setArticleFormData] = useState({
-    title: "",
-    slug: "",
-    content: "",
-    excerpt: "",
-    category: "blog" as "blog" | "help",
-    status: "draft" as "draft" | "published",
-    featuredImage: "",
-    metaTitle: "",
-    metaDescription: ""
+    title: '',
+    slug: '',
+    content: '',
+    excerpt: '',
+    category: 'blog' as 'blog' | 'help',
+    status: 'draft' as 'draft' | 'published',
+    featuredImage: '',
+    metaTitle: '',
+    metaDescription: '',
   });
 
   const [currentConfig, setCurrentConfig] = useState({
     provider: 'mock' as string,
     model: '',
     temperature: 0.3,
-    maxTokens: 2000
+    maxTokens: 2000,
   });
 
   const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [testText, setTestText] = useState("This is a sample website about professional services and consulting.");
+  const [testText, setTestText] = useState(
+    'This is a sample website about professional services and consulting.',
+  );
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
   // AI Prompts state
   const [newPrompt, setNewPrompt] = useState({
-    name: "",
-    description: "",
-    prompt: "",
-    isActive: true as boolean
+    name: '',
+    description: '',
+    prompt: '',
+    isActive: true as boolean,
   });
   const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
   const [editedPrompts, setEditedPrompts] = useState<Record<string, any>>({});
-  const [testSemanticText, setTestSemanticText] = useState("");
-  const [testSemanticResult, setTestSemanticResult] = useState("");
-  const [testMode, setTestMode] = useState<"raw" | "analyzed">("raw");
-  const [selectedAnalysisId, setSelectedAnalysisId] = useState("");
-  const [selectedPromptName, setSelectedPromptName] = useState("semantic_summary");
+  const [testSemanticText, setTestSemanticText] = useState('');
+  const [testSemanticResult, setTestSemanticResult] = useState('');
+  const [testMode, setTestMode] = useState<'raw' | 'analyzed'>('raw');
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState('');
+  const [selectedPromptName, setSelectedPromptName] = useState('semantic_summary');
 
   // Fetch articles for CMS
   const { data: articlesData, isLoading: articlesLoading } = useQuery<ArticlesResponse>({
     queryKey: ['/api/cms/articles', categoryFilter],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (categoryFilter !== "all") params.append("category", categoryFilter);
+      if (categoryFilter !== 'all') params.append('category', categoryFilter);
       const response = await fetch(`/api/cms/articles?${params.toString()}`, {
-        credentials: 'include'
+        credentials: 'include',
       });
-      if (!response.ok) throw new Error("Failed to fetch articles");
+      if (!response.ok) throw new Error('Failed to fetch articles');
       return response.json();
-    }
+    },
   });
 
-  const filteredArticles = articlesData?.articles.filter(article => 
-    article.title.toLowerCase().includes(articleSearchQuery.toLowerCase()) ||
-    article.slug.toLowerCase().includes(articleSearchQuery.toLowerCase())
-  ) || [];
+  const filteredArticles =
+    articlesData?.articles.filter(
+      (article) =>
+        article.title.toLowerCase().includes(articleSearchQuery.toLowerCase()) ||
+        article.slug.toLowerCase().includes(articleSearchQuery.toLowerCase()),
+    ) || [];
 
   // Fetch AI providers
   const { data: aiData, isLoading: aiLoading } = useQuery<AIProvidersResponse>({
@@ -181,7 +235,7 @@ function AdminContent() {
         provider: aiData.current.provider || 'mock',
         model: aiData.current.model || '',
         temperature: aiData.current.temperature || 0.3,
-        maxTokens: aiData.current.maxTokens || 2000
+        maxTokens: aiData.current.maxTokens || 2000,
       });
     }
   }, [aiData]);
@@ -202,21 +256,21 @@ function AdminContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ title })
+        body: JSON.stringify({ title }),
       });
       if (!response.ok) throw new Error('Failed to generate slug');
       return response.json() as Promise<{ slug: string }>;
     },
     onSuccess: (data) => {
-      setArticleFormData(prev => ({ ...prev, slug: data.slug }));
+      setArticleFormData((prev) => ({ ...prev, slug: data.slug }));
     },
     onError: () => {
       toast({
-        title: "Error",
-        description: "Failed to generate slug",
-        variant: "destructive"
+        title: 'Error',
+        description: 'Failed to generate slug',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   const createArticleMutation = useMutation({
@@ -226,19 +280,19 @@ function AdminContent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
       toast({
-        title: "Success",
-        description: "Article created successfully"
+        title: 'Success',
+        description: 'Article created successfully',
       });
       resetArticleForm();
       setIsCreatingArticle(false);
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error.message || "Failed to create article",
-        variant: "destructive"
+        title: 'Error',
+        description: error.message || 'Failed to create article',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   const updateArticleMutation = useMutation({
@@ -248,19 +302,19 @@ function AdminContent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
       toast({
-        title: "Success",
-        description: "Article updated successfully"
+        title: 'Success',
+        description: 'Article updated successfully',
       });
       setIsEditingArticle(false);
       setSelectedArticle(null);
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error.message || "Failed to update article",
-        variant: "destructive"
+        title: 'Error',
+        description: error.message || 'Failed to update article',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   const deleteArticleMutation = useMutation({
@@ -270,31 +324,39 @@ function AdminContent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
       toast({
-        title: "Success",
-        description: "Article deleted successfully"
+        title: 'Success',
+        description: 'Article deleted successfully',
       });
       setSelectedArticle(null);
     },
     onError: (error: any) => {
       toast({
-        title: "Error",
-        description: error.message || "Failed to delete article",
-        variant: "destructive"
+        title: 'Error',
+        description: error.message || 'Failed to delete article',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   // AI configuration mutations
   const updateAIConfigMutation = useMutation({
-    mutationFn: (config: { provider: string; model?: string; temperature?: number; maxTokens?: number }) => 
-      apiRequest('/api/ai/providers/config', 'POST', config),
+    mutationFn: (config: {
+      provider: string;
+      model?: string;
+      temperature?: number;
+      maxTokens?: number;
+    }) => apiRequest('/api/ai/providers/config', 'POST', config),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/ai/providers'] });
-      toast({ title: "AI configuration updated successfully" });
+      toast({ title: 'AI configuration updated successfully' });
     },
     onError: (error: Error) => {
-      toast({ title: "Failed to update AI configuration", description: error.message, variant: "destructive" });
-    }
+      toast({
+        title: 'Failed to update AI configuration',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const testAIMutation = useMutation({
@@ -303,24 +365,24 @@ function AdminContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ text: testText })
+        body: JSON.stringify({ text: testText }),
       });
       if (!response.ok) throw new Error('Test failed');
       return response.json();
     },
     onSuccess: (data) => {
-      toast({ 
-        title: "AI Test Successful", 
-        description: `Analysis completed using ${data.provider}` 
+      toast({
+        title: 'AI Test Successful',
+        description: `Analysis completed using ${data.provider}`,
       });
     },
     onError: (error: Error) => {
-      toast({ 
-        title: "AI Test Failed", 
-        description: error.message, 
-        variant: "destructive" 
+      toast({
+        title: 'AI Test Failed',
+        description: error.message,
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   // AI Prompts mutations
@@ -328,49 +390,62 @@ function AdminContent() {
     mutationFn: (data: typeof newPrompt) => apiRequest('/api/admin/prompts', 'POST', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/prompts'] });
-      setNewPrompt({ name: "", description: "", prompt: "", isActive: true as boolean });
-      toast({ title: "Prompt created successfully" });
+      setNewPrompt({ name: '', description: '', prompt: '', isActive: true as boolean });
+      toast({ title: 'Prompt created successfully' });
     },
     onError: (error: Error) => {
-      toast({ title: "Failed to create prompt", description: error.message, variant: "destructive" });
-    }
+      toast({
+        title: 'Failed to create prompt',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const updatePromptMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => 
+    mutationFn: ({ id, data }: { id: string; data: any }) =>
       apiRequest(`/api/admin/prompts/${id}`, 'PUT', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/prompts'] });
       setEditingPrompt(null);
       setEditedPrompts({});
-      toast({ title: "Prompt updated successfully" });
+      toast({ title: 'Prompt updated successfully' });
     },
     onError: (error: Error) => {
-      toast({ title: "Failed to update prompt", description: error.message, variant: "destructive" });
-    }
+      toast({
+        title: 'Failed to update prompt',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const deletePromptMutation = useMutation({
     mutationFn: (id: string) => apiRequest(`/api/admin/prompts/${id}`, 'DELETE'),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/prompts'] });
-      toast({ title: "Prompt deleted successfully" });
+      toast({ title: 'Prompt deleted successfully' });
     },
     onError: (error: Error) => {
-      toast({ title: "Failed to delete prompt", description: error.message, variant: "destructive" });
-    }
+      toast({
+        title: 'Failed to delete prompt',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const testSemanticMutation = useMutation({
     mutationFn: async () => {
-      const requestBody = testMode === "raw" 
-        ? { content: testSemanticText, promptName: selectedPromptName }
-        : { jobId: selectedAnalysisId, promptName: selectedPromptName };
+      const requestBody =
+        testMode === 'raw'
+          ? { content: testSemanticText, promptName: selectedPromptName }
+          : { jobId: selectedAnalysisId, promptName: selectedPromptName };
 
       const response = await fetch('/api/analyze/semantic', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody)
+        body: JSON.stringify(requestBody),
       });
       if (!response.ok) {
         const errorData = await response.json();
@@ -379,19 +454,19 @@ function AdminContent() {
       return response.json();
     },
     onSuccess: (data) => {
-      setTestSemanticResult(data.analysis || "No result");
-      toast({ 
-        title: "Semantic analysis completed",
-        description: `Using ${data.promptUsed} prompt on ${data.sourceType === "analyzed_url" ? "analyzed URL" : "raw content"}`
+      setTestSemanticResult(data.analysis || 'No result');
+      toast({
+        title: 'Semantic analysis completed',
+        description: `Using ${data.promptUsed} prompt on ${data.sourceType === 'analyzed_url' ? 'analyzed URL' : 'raw content'}`,
       });
     },
     onError: (error: Error) => {
-      toast({ 
-        title: "Semantic analysis failed", 
-        description: error.message, 
-        variant: "destructive" 
+      toast({
+        title: 'Semantic analysis failed',
+        description: error.message,
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   // Upload logo mutation
@@ -402,7 +477,7 @@ function AdminContent() {
 
       const response = await fetch('/api/admin/logo/upload', {
         method: 'POST',
-        body: formData
+        body: formData,
       });
 
       if (!response.ok) {
@@ -415,30 +490,30 @@ function AdminContent() {
       setLogoFile(null);
       setLogoPreview(null);
       toast({
-        title: "Logo Updated",
-        description: "Your logo has been uploaded successfully"
+        title: 'Logo Updated',
+        description: 'Your logo has been uploaded successfully',
       });
     },
     onError: (error) => {
       toast({
-        title: "Upload Failed",
-        description: error instanceof Error ? error.message : "Failed to upload logo",
-        variant: "destructive"
+        title: 'Upload Failed',
+        description: error instanceof Error ? error.message : 'Failed to upload logo',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   const resetArticleForm = () => {
     setArticleFormData({
-      title: "",
-      slug: "",
-      content: "",
-      excerpt: "",
-      category: "blog",
-      status: "draft",
-      featuredImage: "",
-      metaTitle: "",
-      metaDescription: ""
+      title: '',
+      slug: '',
+      content: '',
+      excerpt: '',
+      category: 'blog',
+      status: 'draft',
+      featuredImage: '',
+      metaTitle: '',
+      metaDescription: '',
     });
   };
 
@@ -447,19 +522,19 @@ function AdminContent() {
       title: article.title,
       slug: article.slug,
       content: article.content,
-      excerpt: article.excerpt || "",
+      excerpt: article.excerpt || '',
       category: article.category,
       status: article.status,
-      featuredImage: article.featuredImage || "",
-      metaTitle: article.metaTitle || "",
-      metaDescription: article.metaDescription || ""
+      featuredImage: article.featuredImage || '',
+      metaTitle: article.metaTitle || '',
+      metaDescription: article.metaDescription || '',
     });
     setSelectedArticle(article);
     setIsEditingArticle(true);
   };
 
   const handleArticleTitleChange = (title: string) => {
-    setArticleFormData(prev => ({ ...prev, title }));
+    setArticleFormData((prev) => ({ ...prev, title }));
     if (isCreatingArticle && !articleFormData.slug) {
       generateSlugMutation.mutate(title);
     }
@@ -474,9 +549,9 @@ function AdminContent() {
   const handleSubmitArticle = () => {
     if (!articleFormData.title || !articleFormData.slug || !articleFormData.content) {
       toast({
-        title: "Validation Error",
-        description: "Title, slug, and content are required",
-        variant: "destructive"
+        title: 'Validation Error',
+        description: 'Title, slug, and content are required',
+        variant: 'destructive',
       });
       return;
     }
@@ -493,9 +568,9 @@ function AdminContent() {
   };
 
   const handleConfigChange = (field: string, value: string | number) => {
-    setCurrentConfig(prev => ({
+    setCurrentConfig((prev) => ({
       ...prev,
-      [field]: value
+      [field]: value,
     }));
 
     // Update models query when provider changes
@@ -509,13 +584,13 @@ function AdminContent() {
       provider: currentConfig.provider,
       model: currentConfig.model || undefined,
       temperature: currentConfig.temperature,
-      maxTokens: currentConfig.maxTokens
+      maxTokens: currentConfig.maxTokens,
     });
   };
 
   const handleTestProvider = () => {
     if (!testText.trim()) {
-      toast({ title: "Please enter test text", variant: "destructive" });
+      toast({ title: 'Please enter test text', variant: 'destructive' });
       return;
     }
     testAIMutation.mutate();
@@ -524,7 +599,7 @@ function AdminContent() {
   // AI Prompts handlers
   const handleCreatePrompt = () => {
     if (!newPrompt.name || !newPrompt.description || !newPrompt.prompt) {
-      toast({ title: "Please fill in all fields", variant: "destructive" });
+      toast({ title: 'Please fill in all fields', variant: 'destructive' });
       return;
     }
     createPromptMutation.mutate(newPrompt);
@@ -537,22 +612,22 @@ function AdminContent() {
   };
 
   const handleDeletePrompt = (id: string) => {
-    if (confirm("Are you sure you want to delete this prompt?")) {
+    if (confirm('Are you sure you want to delete this prompt?')) {
       deletePromptMutation.mutate(id);
     }
   };
 
   const handleTestSemanticAnalysis = () => {
-    if (testMode === "raw" && !testSemanticText.trim()) {
-      toast({ title: "Please enter content to test", variant: "destructive" });
+    if (testMode === 'raw' && !testSemanticText.trim()) {
+      toast({ title: 'Please enter content to test', variant: 'destructive' });
       return;
     }
-    if (testMode === "analyzed" && !selectedAnalysisId) {
-      toast({ title: "Please select an analyzed URL", variant: "destructive" });
+    if (testMode === 'analyzed' && !selectedAnalysisId) {
+      toast({ title: 'Please select an analyzed URL', variant: 'destructive' });
       return;
     }
     if (!selectedPromptName) {
-      toast({ title: "Please select a prompt", variant: "destructive" });
+      toast({ title: 'Please select a prompt', variant: 'destructive' });
       return;
     }
     testSemanticMutation.mutate();
@@ -563,18 +638,18 @@ function AdminContent() {
     if (file) {
       if (!file.type.startsWith('image/')) {
         toast({
-          title: "Invalid File",
-          description: "Please select an image file",
-          variant: "destructive"
+          title: 'Invalid File',
+          description: 'Please select an image file',
+          variant: 'destructive',
         });
         return;
       }
-      
+
       if (file.size > 5 * 1024 * 1024) {
         toast({
-          title: "File Too Large",
-          description: "Logo must be less than 5MB",
-          variant: "destructive"
+          title: 'File Too Large',
+          description: 'Logo must be less than 5MB',
+          variant: 'destructive',
         });
         return;
       }
@@ -615,7 +690,7 @@ function AdminContent() {
                 <p className="text-sm text-slate-500">Generative Readiness Management</p>
               </div>
             </div>
-            
+
             <div className="flex items-center space-x-4">
               <div className="flex items-center space-x-2">
                 <User className="w-4 h-4 text-slate-400" />
@@ -624,8 +699,8 @@ function AdminContent() {
                   {user?.role}
                 </Badge>
               </div>
-              <Button 
-                variant="outline" 
+              <Button
+                variant="outline"
                 size="sm"
                 onClick={() => logout.mutate()}
                 disabled={logout.isPending}
@@ -640,9 +715,7 @@ function AdminContent() {
 
       {/* Main Content */}
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
-        
-
-        <Tabs defaultValue={isAdmin ? "ai-settings" : "content-management"} className="space-y-6">
+        <Tabs defaultValue={isAdmin ? 'ai-settings' : 'content-management'} className="space-y-6">
           <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-5' : 'grid-cols-1'}`}>
             {isAdmin && (
               <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
@@ -679,9 +752,7 @@ function AdminContent() {
             <Card>
               <CardHeader>
                 <CardTitle>AI Provider Configuration</CardTitle>
-                <CardDescription>
-                  Manage AI provider settings for content analysis
-                </CardDescription>
+                <CardDescription>Manage AI provider settings for content analysis</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 {aiLoading ? (
@@ -721,10 +792,24 @@ function AdminContent() {
                       <div className="space-y-4 p-4 bg-slate-50 rounded-lg">
                         <div className="flex items-center justify-between">
                           <h3 className="font-medium text-slate-900">
-                            {aiData?.available?.find(p => p.type === currentConfig.provider)?.name} Settings
+                            {
+                              aiData?.available?.find((p) => p.type === currentConfig.provider)
+                                ?.name
+                            }{' '}
+                            Settings
                           </h3>
-                          <Badge variant={aiData?.available?.find(p => p.type === currentConfig.provider)?.configured ? "default" : "destructive"}>
-                            {aiData?.available?.find(p => p.type === currentConfig.provider)?.configured ? "Configured" : "Not Configured"}
+                          <Badge
+                            variant={
+                              aiData?.available?.find((p) => p.type === currentConfig.provider)
+                                ?.configured
+                                ? 'default'
+                                : 'destructive'
+                            }
+                          >
+                            {aiData?.available?.find((p) => p.type === currentConfig.provider)
+                              ?.configured
+                              ? 'Configured'
+                              : 'Not Configured'}
                           </Badge>
                         </div>
 
@@ -738,7 +823,9 @@ function AdminContent() {
                               disabled={modelsLoading || updateAIConfigMutation.isPending}
                             >
                               <SelectTrigger>
-                                <SelectValue placeholder={modelsLoading ? "Loading models..." : "Select model"} />
+                                <SelectValue
+                                  placeholder={modelsLoading ? 'Loading models...' : 'Select model'}
+                                />
                               </SelectTrigger>
                               <SelectContent>
                                 {availableModels.map((model) => (
@@ -759,7 +846,9 @@ function AdminContent() {
                               max="2"
                               step="0.1"
                               value={currentConfig.temperature}
-                              onChange={(e) => handleConfigChange('temperature', parseFloat(e.target.value))}
+                              onChange={(e) =>
+                                handleConfigChange('temperature', parseFloat(e.target.value))
+                              }
                               disabled={updateAIConfigMutation.isPending}
                             />
                           </div>
@@ -772,7 +861,9 @@ function AdminContent() {
                               min="1"
                               max="4000"
                               value={currentConfig.maxTokens}
-                              onChange={(e) => handleConfigChange('maxTokens', parseInt(e.target.value))}
+                              onChange={(e) =>
+                                handleConfigChange('maxTokens', parseInt(e.target.value))
+                              }
                               disabled={updateAIConfigMutation.isPending}
                             />
                           </div>
@@ -782,20 +873,20 @@ function AdminContent() {
 
                     {/* Action Buttons */}
                     <div className="flex items-center space-x-4">
-                      <Button 
+                      <Button
                         onClick={handleUpdateConfig}
                         disabled={updateAIConfigMutation.isPending}
                         className="flex-1"
                       >
-                        {updateAIConfigMutation.isPending ? "Updating..." : "Update Configuration"}
+                        {updateAIConfigMutation.isPending ? 'Updating...' : 'Update Configuration'}
                       </Button>
-                      <Button 
+                      <Button
                         variant="outline"
                         onClick={handleTestProvider}
                         disabled={testAIMutation.isPending}
                         className="flex-1"
                       >
-                        {testAIMutation.isPending ? "Testing..." : "Test Provider"}
+                        {testAIMutation.isPending ? 'Testing...' : 'Test Provider'}
                       </Button>
                     </div>
 
@@ -816,12 +907,13 @@ function AdminContent() {
                       <div className="flex items-center space-x-2">
                         <Bot className="w-5 h-5 text-blue-600" />
                         <span className="font-medium text-blue-900">
-                          Status: {aiData?.hasRealProvider ? 'Real AI Available' : 'Mock Provider Only'}
+                          Status:{' '}
+                          {aiData?.hasRealProvider ? 'Real AI Available' : 'Mock Provider Only'}
                         </span>
                       </div>
                       <p className="text-sm text-blue-700 mt-1">
-                        Current Provider: {aiData?.currentProviderName || 'None'} 
-                        {aiData?.hasRealProvider 
+                        Current Provider: {aiData?.currentProviderName || 'None'}
+                        {aiData?.hasRealProvider
                           ? ' - Ready for content analysis'
                           : ' - Configure API keys for real AI analysis'}
                       </p>
@@ -838,9 +930,7 @@ function AdminContent() {
                   <ImageIcon className="w-5 h-5" />
                   Custom Logo
                 </CardTitle>
-                <CardDescription>
-                  Upload a custom logo for your application
-                </CardDescription>
+                <CardDescription>Upload a custom logo for your application</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
@@ -849,14 +939,12 @@ function AdminContent() {
                     <div className="space-y-2">
                       <Label>Current Logo</Label>
                       <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
-                        <img 
-                          src={logoData.logoUrl} 
-                          alt="Current logo" 
+                        <img
+                          src={logoData.logoUrl}
+                          alt="Current logo"
                           className="h-16 w-16 object-contain"
                         />
-                        <div className="text-sm text-slate-600">
-                          Active logo
-                        </div>
+                        <div className="text-sm text-slate-600">Active logo</div>
                       </div>
                     </div>
                   )}
@@ -866,14 +954,12 @@ function AdminContent() {
                     <div className="space-y-2">
                       <Label>New Logo Preview</Label>
                       <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
-                        <img 
-                          src={logoPreview} 
-                          alt="Logo preview" 
+                        <img
+                          src={logoPreview}
+                          alt="Logo preview"
                           className="h-16 w-16 object-contain"
                         />
-                        <div className="text-sm text-slate-600">
-                          {logoFile?.name}
-                        </div>
+                        <div className="text-sm text-slate-600">{logoFile?.name}</div>
                       </div>
                     </div>
                   )}
@@ -942,7 +1028,9 @@ function AdminContent() {
                       <Input
                         placeholder="e.g., Summarizes content in one sentence"
                         value={newPrompt.description}
-                        onChange={(e) => setNewPrompt({ ...newPrompt, description: e.target.value })}
+                        onChange={(e) =>
+                          setNewPrompt({ ...newPrompt, description: e.target.value })
+                        }
                       />
                     </div>
                   </div>
@@ -955,7 +1043,9 @@ function AdminContent() {
                       rows={4}
                       className="font-mono text-sm"
                     />
-                    <p className="text-xs text-slate-500">Use {"{{content}}"} where the webpage content should be inserted</p>
+                    <p className="text-xs text-slate-500">
+                      Use {'{{content}}'} where the webpage content should be inserted
+                    </p>
                   </div>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-2">
@@ -968,11 +1058,8 @@ function AdminContent() {
                       />
                       <Label htmlFor="prompt-active">Active</Label>
                     </div>
-                    <Button 
-                      onClick={handleCreatePrompt}
-                      disabled={createPromptMutation.isPending}
-                    >
-                      {createPromptMutation.isPending ? "Creating..." : "Create Prompt"}
+                    <Button onClick={handleCreatePrompt} disabled={createPromptMutation.isPending}>
+                      {createPromptMutation.isPending ? 'Creating...' : 'Create Prompt'}
                     </Button>
                   </div>
                 </div>
@@ -983,19 +1070,24 @@ function AdminContent() {
                   {promptsLoading ? (
                     <div className="text-center py-8 text-slate-500">Loading prompts...</div>
                   ) : promptsData?.length === 0 ? (
-                    <div className="text-center py-8 text-slate-500">No prompts found. Create your first prompt above.</div>
+                    <div className="text-center py-8 text-slate-500">
+                      No prompts found. Create your first prompt above.
+                    </div>
                   ) : (
                     <div className="space-y-4">
                       {promptsData?.map((prompt) => (
-                        <div key={prompt.id} className="p-4 border border-slate-200 rounded-lg space-y-3">
+                        <div
+                          key={prompt.id}
+                          className="p-4 border border-slate-200 rounded-lg space-y-3"
+                        >
                           <div className="flex items-center justify-between">
                             <div>
                               <h4 className="font-medium text-slate-900">{prompt.name}</h4>
                               <p className="text-sm text-slate-600">{prompt.description}</p>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <Badge variant={prompt.isActive ? "default" : "secondary"}>
-                                {prompt.isActive ? "Active" : "Inactive"}
+                              <Badge variant={prompt.isActive ? 'default' : 'secondary'}>
+                                {prompt.isActive ? 'Active' : 'Inactive'}
                               </Badge>
                               <Button
                                 variant="outline"
@@ -1007,13 +1099,13 @@ function AdminContent() {
                                     setEditingPrompt(prompt.id);
                                     setEditedPrompts({
                                       ...editedPrompts,
-                                      [prompt.id]: { ...prompt }
+                                      [prompt.id]: { ...prompt },
                                     });
                                   }
                                 }}
                                 disabled={updatePromptMutation.isPending}
                               >
-                                {editingPrompt === prompt.id ? "Save" : "Edit"}
+                                {editingPrompt === prompt.id ? 'Save' : 'Edit'}
                               </Button>
                               {editingPrompt === prompt.id && (
                                 <Button
@@ -1043,27 +1135,31 @@ function AdminContent() {
                               <div className="space-y-2">
                                 <Label>Description</Label>
                                 <Input
-                                  value={editedPrompts[prompt.id]?.description || ""}
-                                  onChange={(e) => setEditedPrompts({
-                                    ...editedPrompts,
-                                    [prompt.id]: {
-                                      ...editedPrompts[prompt.id],
-                                      description: e.target.value
-                                    }
-                                  })}
+                                  value={editedPrompts[prompt.id]?.description || ''}
+                                  onChange={(e) =>
+                                    setEditedPrompts({
+                                      ...editedPrompts,
+                                      [prompt.id]: {
+                                        ...editedPrompts[prompt.id],
+                                        description: e.target.value,
+                                      },
+                                    })
+                                  }
                                 />
                               </div>
                               <div className="space-y-2">
                                 <Label>Prompt Template</Label>
                                 <Textarea
-                                  value={editedPrompts[prompt.id]?.prompt || ""}
-                                  onChange={(e) => setEditedPrompts({
-                                    ...editedPrompts,
-                                    [prompt.id]: {
-                                      ...editedPrompts[prompt.id],
-                                      prompt: e.target.value
-                                    }
-                                  })}
+                                  value={editedPrompts[prompt.id]?.prompt || ''}
+                                  onChange={(e) =>
+                                    setEditedPrompts({
+                                      ...editedPrompts,
+                                      [prompt.id]: {
+                                        ...editedPrompts[prompt.id],
+                                        prompt: e.target.value,
+                                      },
+                                    })
+                                  }
                                   rows={6}
                                   className="font-mono text-sm"
                                 />
@@ -1073,13 +1169,15 @@ function AdminContent() {
                                   type="checkbox"
                                   id={`prompt-active-${prompt.id}`}
                                   checked={editedPrompts[prompt.id]?.isActive === true}
-                                  onChange={(e) => setEditedPrompts({
-                                    ...editedPrompts,
-                                    [prompt.id]: {
-                                      ...editedPrompts[prompt.id],
-                                      isActive: e.target.checked
-                                    }
-                                  })}
+                                  onChange={(e) =>
+                                    setEditedPrompts({
+                                      ...editedPrompts,
+                                      [prompt.id]: {
+                                        ...editedPrompts[prompt.id],
+                                        isActive: e.target.checked,
+                                      },
+                                    })
+                                  }
                                   className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                 />
                                 <Label htmlFor={`prompt-active-${prompt.id}`}>Active</Label>
@@ -1087,7 +1185,9 @@ function AdminContent() {
                             </div>
                           ) : (
                             <div className="bg-slate-50 p-3 rounded-md">
-                              <pre className="text-sm text-slate-700 whitespace-pre-wrap font-mono">{prompt.prompt}</pre>
+                              <pre className="text-sm text-slate-700 whitespace-pre-wrap font-mono">
+                                {prompt.prompt}
+                              </pre>
                             </div>
                           )}
                         </div>
@@ -1099,13 +1199,13 @@ function AdminContent() {
                 {/* Test Semantic Analysis */}
                 <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
                   <h3 className="font-medium text-blue-900">Test AI Prompts with Content</h3>
-                  
+
                   {/* Mode Selection */}
                   <div className="space-y-2">
                     <Label>Content Source</Label>
                     <Select
                       value={testMode}
-                      onValueChange={(value: "raw" | "analyzed") => setTestMode(value)}
+                      onValueChange={(value: 'raw' | 'analyzed') => setTestMode(value)}
                     >
                       <SelectTrigger>
                         <SelectValue />
@@ -1120,25 +1220,24 @@ function AdminContent() {
                   {/* Prompt Selection */}
                   <div className="space-y-2">
                     <Label>AI Prompt</Label>
-                    <Select
-                      value={selectedPromptName}
-                      onValueChange={setSelectedPromptName}
-                    >
+                    <Select value={selectedPromptName} onValueChange={setSelectedPromptName}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {promptsData?.filter(p => p.isActive).map((prompt) => (
-                          <SelectItem key={prompt.name} value={prompt.name}>
-                            {prompt.name} - {prompt.description}
-                          </SelectItem>
-                        ))}
+                        {promptsData
+                          ?.filter((p) => p.isActive)
+                          .map((prompt) => (
+                            <SelectItem key={prompt.name} value={prompt.name}>
+                              {prompt.name} - {prompt.description}
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </div>
 
                   {/* Content Input - Raw Text */}
-                  {testMode === "raw" && (
+                  {testMode === 'raw' && (
                     <div className="space-y-2">
                       <Label>Test Content</Label>
                       <Textarea
@@ -1151,18 +1250,17 @@ function AdminContent() {
                   )}
 
                   {/* Content Input - Analyzed URL Selection */}
-                  {testMode === "analyzed" && (
+                  {testMode === 'analyzed' && (
                     <div className="space-y-2">
                       <Label>Select Analyzed URL</Label>
                       {recentAnalysesLoading ? (
                         <div className="text-sm text-slate-500">Loading recent analyses...</div>
                       ) : recentAnalysesData?.length === 0 ? (
-                        <div className="text-sm text-slate-500">No analyzed URLs available. Analyze some URLs first.</div>
+                        <div className="text-sm text-slate-500">
+                          No analyzed URLs available. Analyze some URLs first.
+                        </div>
                       ) : (
-                        <Select
-                          value={selectedAnalysisId}
-                          onValueChange={setSelectedAnalysisId}
-                        >
+                        <Select value={selectedAnalysisId} onValueChange={setSelectedAnalysisId}>
                           <SelectTrigger>
                             <SelectValue placeholder="Select an analyzed URL..." />
                           </SelectTrigger>
@@ -1183,18 +1281,24 @@ function AdminContent() {
                     </div>
                   )}
 
-                  <Button 
+                  <Button
                     onClick={handleTestSemanticAnalysis}
-                    disabled={testSemanticMutation.isPending || (testMode === "raw" && !testSemanticText.trim()) || (testMode === "analyzed" && !selectedAnalysisId)}
+                    disabled={
+                      testSemanticMutation.isPending ||
+                      (testMode === 'raw' && !testSemanticText.trim()) ||
+                      (testMode === 'analyzed' && !selectedAnalysisId)
+                    }
                     className="w-full"
                   >
-                    {testSemanticMutation.isPending ? "Testing..." : "Test AI Prompt"}
+                    {testSemanticMutation.isPending ? 'Testing...' : 'Test AI Prompt'}
                   </Button>
-                  
+
                   {testSemanticResult && (
                     <div className="p-3 bg-white rounded-md">
                       <p className="text-sm font-medium text-slate-700">Result:</p>
-                      <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">{testSemanticResult}</p>
+                      <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">
+                        {testSemanticResult}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -1204,7 +1308,7 @@ function AdminContent() {
 
           {/* Articles Tab */}
           <TabsContent value="content-management" className="space-y-6">
-            {(isEditingArticle || isCreatingArticle) ? (
+            {isEditingArticle || isCreatingArticle ? (
               <ArticleEditor
                 formData={articleFormData}
                 setFormData={setArticleFormData}
@@ -1226,11 +1330,14 @@ function AdminContent() {
                 <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
                   <div>
                     <h2 className="text-2xl font-bold text-slate-900">Articles</h2>
-                    <p className="text-slate-600">
-                      Manage your blog posts and help articles
-                    </p>
+                    <p className="text-slate-600">Manage your blog posts and help articles</p>
                   </div>
-                  <Button onClick={() => { resetArticleForm(); setIsCreatingArticle(true); }}>
+                  <Button
+                    onClick={() => {
+                      resetArticleForm();
+                      setIsCreatingArticle(true);
+                    }}
+                  >
                     <Plus className="w-4 h-4 mr-2" />
                     New Article
                   </Button>
@@ -1265,7 +1372,7 @@ function AdminContent() {
                       Published
                       {!articlesLoading && (
                         <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
-                          {filteredArticles.filter(a => a.status === 'published').length}
+                          {filteredArticles.filter((a) => a.status === 'published').length}
                         </Badge>
                       )}
                     </TabsTrigger>
@@ -1274,7 +1381,7 @@ function AdminContent() {
                       Drafts
                       {!articlesLoading && (
                         <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
-                          {filteredArticles.filter(a => a.status === 'draft').length}
+                          {filteredArticles.filter((a) => a.status === 'draft').length}
                         </Badge>
                       )}
                     </TabsTrigger>
@@ -1282,7 +1389,7 @@ function AdminContent() {
 
                   {(['published', 'drafts'] as const).map((tab) => {
                     const statusValue = tab === 'drafts' ? 'draft' : 'published';
-                    const tabArticles = filteredArticles.filter(a => a.status === statusValue);
+                    const tabArticles = filteredArticles.filter((a) => a.status === statusValue);
 
                     return (
                       <TabsContent key={tab} value={tab} className="mt-4">
@@ -1299,13 +1406,18 @@ function AdminContent() {
                               </h3>
                               <p className="text-slate-600 mb-4">
                                 {articleSearchQuery
-                                  ? "Try a different search term"
+                                  ? 'Try a different search term'
                                   : tab === 'drafts'
-                                    ? "Articles saved as drafts will appear here"
-                                    : "Publish an article to see it here"}
+                                    ? 'Articles saved as drafts will appear here'
+                                    : 'Publish an article to see it here'}
                               </p>
                               {!articleSearchQuery && (
-                                <Button onClick={() => { resetArticleForm(); setIsCreatingArticle(true); }}>
+                                <Button
+                                  onClick={() => {
+                                    resetArticleForm();
+                                    setIsCreatingArticle(true);
+                                  }}
+                                >
                                   <Plus className="w-4 h-4 mr-2" />
                                   Create Article
                                 </Button>
@@ -1356,8 +1468,8 @@ function AdminContent() {
                                           </Button>
                                         </a>
                                       )}
-                                      <Button 
-                                        variant="ghost" 
+                                      <Button
+                                        variant="ghost"
                                         size="sm"
                                         onClick={() => handleEditArticle(article)}
                                       >
@@ -1365,7 +1477,11 @@ function AdminContent() {
                                       </Button>
                                       <AlertDialog>
                                         <AlertDialogTrigger asChild>
-                                          <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700">
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="text-red-600 hover:text-red-700"
+                                          >
                                             <Trash2 className="w-4 h-4" />
                                           </Button>
                                         </AlertDialogTrigger>
@@ -1373,13 +1489,16 @@ function AdminContent() {
                                           <AlertDialogHeader>
                                             <AlertDialogTitle>Delete Article</AlertDialogTitle>
                                             <AlertDialogDescription>
-                                              Are you sure you want to delete "{article.title}"? This action cannot be undone.
+                                              Are you sure you want to delete "{article.title}"?
+                                              This action cannot be undone.
                                             </AlertDialogDescription>
                                           </AlertDialogHeader>
                                           <AlertDialogFooter>
                                             <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                            <AlertDialogAction 
-                                              onClick={() => deleteArticleMutation.mutate(article.id)}
+                                            <AlertDialogAction
+                                              onClick={() =>
+                                                deleteArticleMutation.mutate(article.id)
+                                              }
                                               className="bg-red-600 hover:bg-red-700"
                                             >
                                               Delete
@@ -1426,23 +1545,31 @@ function AdminContent() {
 
 function UsersCreditsTab() {
   const { toast } = useToast();
-  const [searchEmail, setSearchEmail] = useState("");
+  const [searchEmail, setSearchEmail] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
 
   // Set limit dialog state
-  const [limitDialog, setLimitDialog] = useState<{ open: boolean; userId: string; email: string; currentLimit: number | null }>({ open: false, userId: "", email: "", currentLimit: null });
-  const [newLimit, setNewLimit] = useState("");
+  const [limitDialog, setLimitDialog] = useState<{
+    open: boolean;
+    userId: string;
+    email: string;
+    currentLimit: number | null;
+  }>({ open: false, userId: '', email: '', currentLimit: null });
+  const [newLimit, setNewLimit] = useState('');
 
   const searchUsers = async () => {
     if (!searchEmail.trim()) return;
     setSearching(true);
     try {
-      const res = await apiRequest(`/api/admin/users/search?q=${encodeURIComponent(searchEmail.trim())}`, "GET");
+      const res = await apiRequest(
+        `/api/admin/users/search?q=${encodeURIComponent(searchEmail.trim())}`,
+        'GET',
+      );
       const data = await res.json();
       setSearchResults(data.users || []);
     } catch {
-      toast({ variant: "destructive", description: "Failed to search users" });
+      toast({ variant: 'destructive', description: 'Failed to search users' });
     } finally {
       setSearching(false);
     }
@@ -1450,20 +1577,20 @@ function UsersCreditsTab() {
 
   const limitMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest(`/api/admin/users/${limitDialog.userId}/scan-limit`, "PATCH", {
+      const res = await apiRequest(`/api/admin/users/${limitDialog.userId}/scan-limit`, 'PATCH', {
         monthlyScanLimit: parseInt(newLimit),
       });
       return res.json();
     },
     onSuccess: (data) => {
       toast({ description: data.message });
-      setLimitDialog({ open: false, userId: "", email: "", currentLimit: null });
-      setNewLimit("");
+      setLimitDialog({ open: false, userId: '', email: '', currentLimit: null });
+      setNewLimit('');
       // Refresh search results
       searchUsers();
     },
     onError: () => {
-      toast({ variant: "destructive", description: "Failed to set scan limit" });
+      toast({ variant: 'destructive', description: 'Failed to set scan limit' });
     },
   });
 
@@ -1480,12 +1607,12 @@ function UsersCreditsTab() {
             placeholder="Search by email..."
             value={searchEmail}
             onChange={(e) => setSearchEmail(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && searchUsers()}
+            onKeyDown={(e) => e.key === 'Enter' && searchUsers()}
             className="max-w-md"
           />
           <Button onClick={searchUsers} disabled={searching}>
             <Search className="w-4 h-4 mr-2" />
-            {searching ? "Searching..." : "Search"}
+            {searching ? 'Searching...' : 'Search'}
           </Button>
         </div>
 
@@ -1508,16 +1635,25 @@ function UsersCreditsTab() {
                     <td className="p-3">{u.email}</td>
                     <td className="p-3">{u.name}</td>
                     <td className="p-3">
-                      <Badge variant={u.plan === "internal" ? "default" : "secondary"}>{u.plan}</Badge>
+                      <Badge variant={u.plan === 'internal' ? 'default' : 'secondary'}>
+                        {u.plan}
+                      </Badge>
                     </td>
-                    <td className="p-3">{u.monthlyScanLimit === -1 ? "Unlimited" : (u.monthlyScanLimit ?? 10)}</td>
+                    <td className="p-3">
+                      {u.monthlyScanLimit === -1 ? 'Unlimited' : (u.monthlyScanLimit ?? 10)}
+                    </td>
                     <td className="p-3">
                       <div className="flex gap-1">
                         <Button
                           size="sm"
                           variant="outline"
                           onClick={() => {
-                            setLimitDialog({ open: true, userId: u.id, email: u.email, currentLimit: u.monthlyScanLimit });
+                            setLimitDialog({
+                              open: true,
+                              userId: u.id,
+                              email: u.email,
+                              currentLimit: u.monthlyScanLimit,
+                            });
                             setNewLimit(String(u.monthlyScanLimit ?? 10));
                           }}
                         >
@@ -1533,7 +1669,12 @@ function UsersCreditsTab() {
         )}
 
         {/* Set Limit Dialog */}
-        <AlertDialog open={limitDialog.open} onOpenChange={(open) => !open && setLimitDialog({ open: false, userId: "", email: "", currentLimit: null })}>
+        <AlertDialog
+          open={limitDialog.open}
+          onOpenChange={(open) =>
+            !open && setLimitDialog({ open: false, userId: '', email: '', currentLimit: null })
+          }
+        >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Set Monthly Scan Limit</AlertDialogTitle>
@@ -1556,9 +1697,9 @@ function UsersCreditsTab() {
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => limitMutation.mutate()}
-                disabled={newLimit === "" || limitMutation.isPending}
+                disabled={newLimit === '' || limitMutation.isPending}
               >
-                {limitMutation.isPending ? "Saving..." : "Save"}
+                {limitMutation.isPending ? 'Saving...' : 'Save'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1596,9 +1737,8 @@ function DevToolsCard() {
       <CardHeader>
         <CardTitle>Dev Tools</CardTitle>
         <CardDescription>
-          Admin-only maintenance actions. Resetting IP counts clears the
-          anonymous monthly scan tally and in-memory rate-limit buckets for
-          your current IP so you can test freely.
+          Admin-only maintenance actions. Resetting IP counts clears the anonymous monthly scan
+          tally and in-memory rate-limit buckets for your current IP so you can test freely.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -1610,9 +1750,7 @@ function DevToolsCard() {
           <RefreshCw className={`w-4 h-4 mr-2 ${resetMutation.isPending ? 'animate-spin' : ''}`} />
           {resetMutation.isPending ? 'Resetting...' : 'Reset My IP Counts'}
         </Button>
-        {lastResult && (
-          <p className="text-sm text-slate-500">{lastResult}</p>
-        )}
+        {lastResult && <p className="text-sm text-slate-500">{lastResult}</p>}
       </CardContent>
     </Card>
   );
@@ -1624,8 +1762,8 @@ interface ArticleEditorProps {
     slug: string;
     content: string;
     excerpt: string;
-    category: "blog" | "help";
-    status: "draft" | "published";
+    category: 'blog' | 'help';
+    status: 'draft' | 'published';
     featuredImage: string;
     metaTitle: string;
     metaDescription: string;
@@ -1649,17 +1787,17 @@ function ArticleEditor({
   onCancel,
   isLoading,
   isGeneratingSlug,
-  isNew
+  isNew,
 }: ArticleEditorProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">
-            {isNew ? "Create New Article" : "Edit Article"}
+            {isNew ? 'Create New Article' : 'Edit Article'}
           </h2>
           <p className="text-slate-600">
-            Fill in the details below to {isNew ? "create" : "update"} your article
+            Fill in the details below to {isNew ? 'create' : 'update'} your article
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -1712,13 +1850,15 @@ function ArticleEditor({
                         <Input
                           id="slug"
                           value={formData.slug}
-                          onChange={(e) => setFormData((prev: any) => ({ ...prev, slug: e.target.value }))}
+                          onChange={(e) =>
+                            setFormData((prev: any) => ({ ...prev, slug: e.target.value }))
+                          }
                           placeholder="url-slug"
                           className="flex-1"
                         />
                       </div>
-                      <Button 
-                        variant="outline" 
+                      <Button
+                        variant="outline"
                         onClick={onGenerateSlug}
                         disabled={isGeneratingSlug || !formData.title}
                       >
@@ -1752,9 +1892,9 @@ function ArticleEditor({
                 <CardContent className="space-y-4">
                   <div>
                     <Label htmlFor="status">Status</Label>
-                    <Select 
-                      value={formData.status} 
-                      onValueChange={(value: "draft" | "published") => 
+                    <Select
+                      value={formData.status}
+                      onValueChange={(value: 'draft' | 'published') =>
                         setFormData((prev: any) => ({ ...prev, status: value }))
                       }
                     >
@@ -1770,9 +1910,9 @@ function ArticleEditor({
 
                   <div>
                     <Label htmlFor="category">Category</Label>
-                    <Select 
-                      value={formData.category} 
-                      onValueChange={(value: "blog" | "help") => 
+                    <Select
+                      value={formData.category}
+                      onValueChange={(value: 'blog' | 'help') =>
                         setFormData((prev: any) => ({ ...prev, category: value }))
                       }
                     >
@@ -1791,14 +1931,14 @@ function ArticleEditor({
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Excerpt</CardTitle>
-                  <CardDescription>
-                    A short summary displayed in article listings
-                  </CardDescription>
+                  <CardDescription>A short summary displayed in article listings</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Textarea
                     value={formData.excerpt}
-                    onChange={(e) => setFormData((prev: any) => ({ ...prev, excerpt: e.target.value }))}
+                    onChange={(e) =>
+                      setFormData((prev: any) => ({ ...prev, excerpt: e.target.value }))
+                    }
                     placeholder="Brief description of the article..."
                     rows={3}
                   />
@@ -1812,7 +1952,9 @@ function ArticleEditor({
                 <CardContent>
                   <Input
                     value={formData.featuredImage}
-                    onChange={(e) => setFormData((prev: any) => ({ ...prev, featuredImage: e.target.value }))}
+                    onChange={(e) =>
+                      setFormData((prev: any) => ({ ...prev, featuredImage: e.target.value }))
+                    }
                     placeholder="Image URL"
                   />
                 </CardContent>
@@ -1835,8 +1977,10 @@ function ArticleEditor({
                 <Input
                   id="metaTitle"
                   value={formData.metaTitle}
-                  onChange={(e) => setFormData((prev: any) => ({ ...prev, metaTitle: e.target.value }))}
-                  placeholder={formData.title || "Article title"}
+                  onChange={(e) =>
+                    setFormData((prev: any) => ({ ...prev, metaTitle: e.target.value }))
+                  }
+                  placeholder={formData.title || 'Article title'}
                   className="mt-1"
                 />
                 <p className="text-xs text-slate-500 mt-1">
@@ -1849,8 +1993,10 @@ function ArticleEditor({
                 <Textarea
                   id="metaDescription"
                   value={formData.metaDescription}
-                  onChange={(e) => setFormData((prev: any) => ({ ...prev, metaDescription: e.target.value }))}
-                  placeholder={formData.excerpt || "Brief description for search engines..."}
+                  onChange={(e) =>
+                    setFormData((prev: any) => ({ ...prev, metaDescription: e.target.value }))
+                  }
+                  placeholder={formData.excerpt || 'Brief description for search engines...'}
                   rows={3}
                   className="mt-1"
                 />
@@ -1861,13 +2007,15 @@ function ArticleEditor({
 
               <div className="bg-slate-100 rounded-lg p-4">
                 <p className="text-sm font-medium text-blue-600 mb-1">
-                  {formData.metaTitle || formData.title || "Article Title"}
+                  {formData.metaTitle || formData.title || 'Article Title'}
                 </p>
                 <p className="text-xs text-green-700 mb-1">
-                  yoursite.com/{formData.category}/{formData.slug || "url-slug"}
+                  yoursite.com/{formData.category}/{formData.slug || 'url-slug'}
                 </p>
                 <p className="text-xs text-slate-600 line-clamp-2">
-                  {formData.metaDescription || formData.excerpt || "No description available. Add a meta description to improve your search results appearance."}
+                  {formData.metaDescription ||
+                    formData.excerpt ||
+                    'No description available. Add a meta description to improve your search results appearance.'}
                 </p>
               </div>
             </CardContent>
@@ -1882,7 +2030,9 @@ function AnalyticsTab() {
   const { data: signupsSeries = [] } = useQuery<any[]>({
     queryKey: ['/api/admin/analytics/timeseries', 'signups'],
     queryFn: async () => {
-      const res = await fetch('/api/admin/analytics/timeseries?metric=signups&period=day&days=30', { credentials: 'include' });
+      const res = await fetch('/api/admin/analytics/timeseries?metric=signups&period=day&days=30', {
+        credentials: 'include',
+      });
       if (!res.ok) throw new Error('Failed to load signups timeseries');
       return res.json();
     },
@@ -1890,62 +2040,252 @@ function AnalyticsTab() {
   const { data: reportsSeries = [] } = useQuery<any[]>({
     queryKey: ['/api/admin/analytics/timeseries', 'reports'],
     queryFn: async () => {
-      const res = await fetch('/api/admin/analytics/timeseries?metric=reports&period=day&days=30', { credentials: 'include' });
+      const res = await fetch('/api/admin/analytics/timeseries?metric=reports&period=day&days=30', {
+        credentials: 'include',
+      });
       if (!res.ok) throw new Error('Failed to load reports timeseries');
       return res.json();
     },
   });
   const { data: funnel } = useQuery<any>({ queryKey: ['/api/admin/analytics/funnel'] });
-  const { data: referrers = [] } = useQuery<any[]>({ queryKey: ['/api/admin/analytics/referrers'] });
-  const { data: powerUsers = [] } = useQuery<any[]>({ queryKey: ['/api/admin/analytics/power-users'] });
+  const { data: referrers = [] } = useQuery<any[]>({
+    queryKey: ['/api/admin/analytics/referrers'],
+  });
+  const { data: powerUsers = [] } = useQuery<any[]>({
+    queryKey: ['/api/admin/analytics/power-users'],
+  });
   const { data: recentReports = [], isLoading: reportsLoading } = useQuery<any[]>({
     queryKey: ['/api/admin/analytics/recent-reports'],
     queryFn: async () => {
-      const res = await fetch('/api/admin/analytics/recent-reports?limit=50', { credentials: 'include' });
+      const res = await fetch('/api/admin/analytics/recent-reports?limit=50', {
+        credentials: 'include',
+      });
       if (!res.ok) throw new Error('Failed to load recent reports');
       return res.json();
     },
   });
 
-  const pieData = overview ? Object.entries(overview.planDistribution || {}).map(([name, value]) => ({ name, value })) : [];
+  const pieData = overview
+    ? Object.entries(overview.planDistribution || {}).map(([name, value]) => ({ name, value }))
+    : [];
   const domainData = overview?.topDomains || [];
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card><CardHeader><CardDescription>Total Users</CardDescription><CardTitle>{overview?.totalUsers ?? '-'}</CardTitle></CardHeader><CardContent className="text-sm text-slate-500">Daily change: {overview?.usersDailyChange ?? 0}</CardContent></Card>
-        <Card><CardHeader><CardDescription>Total Reports</CardDescription><CardTitle>{overview?.totalReports ?? '-'}</CardTitle></CardHeader><CardContent className="text-sm text-slate-500">Daily change: {overview?.reportsDailyChange ?? 0}</CardContent></Card>
-        <Card><CardHeader><CardDescription>Active Users Today</CardDescription><CardTitle>{overview?.activeUsersToday ?? '-'}</CardTitle></CardHeader></Card>
-        <Card><CardHeader><CardDescription>Scan Success Rate</CardDescription><CardTitle>{overview?.scanSuccessRate ?? 0}%</CardTitle></CardHeader></Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Total Users</CardDescription>
+            <CardTitle>{overview?.totalUsers ?? '-'}</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-slate-500">
+            Daily change: {overview?.usersDailyChange ?? 0}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Total Reports</CardDescription>
+            <CardTitle>{overview?.totalReports ?? '-'}</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-slate-500">
+            Daily change: {overview?.reportsDailyChange ?? 0}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Active Users Today</CardDescription>
+            <CardTitle>{overview?.activeUsersToday ?? '-'}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Scan Success Rate</CardDescription>
+            <CardTitle>{overview?.scanSuccessRate ?? 0}%</CardTitle>
+          </CardHeader>
+        </Card>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <Card><CardHeader><CardTitle>Signups (30d)</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={signupsSeries}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis/><RechartsTooltip/><Line type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2} label={{ position: 'top', fill: '#2563eb', fontSize: 12 }}/></LineChart></ResponsiveContainer></CardContent></Card>
-        <Card><CardHeader><CardTitle>Reports (30d)</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><LineChart data={reportsSeries}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis/><RechartsTooltip/><Line type="monotone" dataKey="value" stroke="#16a34a" strokeWidth={2} label={{ position: 'top', fill: '#16a34a', fontSize: 12 }}/></LineChart></ResponsiveContainer></CardContent></Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Signups (30d)</CardTitle>
+          </CardHeader>
+          <CardContent className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={signupsSeries}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" />
+                <YAxis />
+                <RechartsTooltip />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  stroke="#2563eb"
+                  strokeWidth={2}
+                  label={{ position: 'top', fill: '#2563eb', fontSize: 12 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Reports (30d)</CardTitle>
+          </CardHeader>
+          <CardContent className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={reportsSeries}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" />
+                <YAxis />
+                <RechartsTooltip />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  stroke="#16a34a"
+                  strokeWidth={2}
+                  label={{ position: 'top', fill: '#16a34a', fontSize: 12 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <Card><CardHeader><CardTitle>Plan Distribution</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={pieData} dataKey="value" nameKey="name" outerRadius={100} label={({ name, value }: { name: string; value: number }) => `${name}: ${value}`}>{pieData.map((_: any, i: number) => <Cell key={i} fill={["#94a3b8","#60a5fa","#34d399","#f59e0b"][i % 4]} />)}</Pie><RechartsTooltip/></PieChart></ResponsiveContainer></CardContent></Card>
-        <Card><CardHeader><CardTitle>Top Domains</CardTitle></CardHeader><CardContent className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={domainData}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="domain" hide/><YAxis/><RechartsTooltip/><Bar dataKey="count" fill="#8b5cf6" label={{ position: 'top', fill: '#8b5cf6', fontSize: 12 }}/></BarChart></ResponsiveContainer></CardContent></Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Plan Distribution</CardTitle>
+          </CardHeader>
+          <CardContent className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={pieData}
+                  dataKey="value"
+                  nameKey="name"
+                  outerRadius={100}
+                  label={({ name, value }: { name: string; value: number }) => `${name}: ${value}`}
+                >
+                  {pieData.map((_: any, i: number) => (
+                    <Cell key={i} fill={['#94a3b8', '#60a5fa', '#34d399', '#f59e0b'][i % 4]} />
+                  ))}
+                </Pie>
+                <RechartsTooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Top Domains</CardTitle>
+          </CardHeader>
+          <CardContent className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={domainData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="domain" hide />
+                <YAxis />
+                <RechartsTooltip />
+                <Bar
+                  dataKey="count"
+                  fill="#8b5cf6"
+                  label={{ position: 'top', fill: '#8b5cf6', fontSize: 12 }}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <Card><CardHeader><CardTitle>Conversion Funnel</CardTitle></CardHeader><CardContent className="space-y-3">{['visitors','signups','firstScan','repeatScan','paidUsers'].map((key) => { const max = Math.max(1, funnel?.visitors || 1); const value = funnel?.[key] || 0; return <div key={key}><div className="flex justify-between text-sm"><span>{key}</span><span>{value}</span></div><div className="h-2 bg-slate-100 rounded"><div className="h-2 bg-blue-500 rounded" style={{ width: String((value/max)*100) + '%' }} /></div></div>; })}</CardContent></Card>
-        <Card><CardHeader><CardTitle>Top Referrers</CardTitle></CardHeader><CardContent><table className="w-full text-sm"><thead><tr><th className="text-left">Source</th><th className="text-right">Count</th></tr></thead><tbody>{referrers.map((r: any, i: number) => <tr key={i} className="border-t"><td className="py-2">{r.source}</td><td className="text-right">{r.count}</td></tr>)}</tbody></table></CardContent></Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Conversion Funnel</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {['visitors', 'signups', 'firstScan', 'repeatScan', 'paidUsers'].map((key) => {
+              const max = Math.max(1, funnel?.visitors || 1);
+              const value = funnel?.[key] || 0;
+              return (
+                <div key={key}>
+                  <div className="flex justify-between text-sm">
+                    <span>{key}</span>
+                    <span>{value}</span>
+                  </div>
+                  <div className="h-2 bg-slate-100 rounded">
+                    <div
+                      className="h-2 bg-blue-500 rounded"
+                      style={{ width: String((value / max) * 100) + '%' }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Top Referrers</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th className="text-left">Source</th>
+                  <th className="text-right">Count</th>
+                </tr>
+              </thead>
+              <tbody>
+                {referrers.map((r: any, i: number) => (
+                  <tr key={i} className="border-t">
+                    <td className="py-2">{r.source}</td>
+                    <td className="text-right">{r.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Power Users</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle>Power Users</CardTitle>
+        </CardHeader>
         <CardContent>
           <table className="w-full text-sm">
-            <thead><tr><th className="text-left pr-4">Email</th><th className="text-left pr-4">Plan</th><th className="text-left pr-4">Signup Date</th><th className="text-right pr-6">Total Scans</th><th className="text-left">Last Active</th></tr></thead>
-            <tbody>{powerUsers.map((u: any) => <tr key={u.id} className="border-t"><td className="py-2 pr-4">{u.email}</td><td className="pr-4">{u.plan}</td><td className="pr-4">{u.signupDate ? new Date(u.signupDate).toLocaleDateString() : '-'}</td><td className="text-right pr-6">{u.totalScans}</td><td>{u.lastActive ? new Date(u.lastActive).toLocaleDateString() : '-'}</td></tr>)}</tbody>
+            <thead>
+              <tr>
+                <th className="text-left pr-4">Email</th>
+                <th className="text-left pr-4">Plan</th>
+                <th className="text-left pr-4">Signup Date</th>
+                <th className="text-right pr-6">Total Scans</th>
+                <th className="text-left">Last Active</th>
+              </tr>
+            </thead>
+            <tbody>
+              {powerUsers.map((u: any) => (
+                <tr key={u.id} className="border-t">
+                  <td className="py-2 pr-4">{u.email}</td>
+                  <td className="pr-4">{u.plan}</td>
+                  <td className="pr-4">
+                    {u.signupDate ? new Date(u.signupDate).toLocaleDateString() : '-'}
+                  </td>
+                  <td className="text-right pr-6">{u.totalScans}</td>
+                  <td>{u.lastActive ? new Date(u.lastActive).toLocaleDateString() : '-'}</td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Recent Reports</CardTitle><CardDescription>Latest analysis reports with target URLs and results</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>Recent Reports</CardTitle>
+          <CardDescription>Latest analysis reports with target URLs and results</CardDescription>
+        </CardHeader>
         <CardContent>
           {reportsLoading ? (
             <div className="text-center py-8 text-slate-500">Loading...</div>
@@ -1968,21 +2308,44 @@ function AnalyticsTab() {
                   {recentReports.map((r: any) => (
                     <tr key={r.id} className="border-t hover:bg-slate-50">
                       <td className="p-2 max-w-xs truncate" title={r.url}>
-                        <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-                          {r.url.replace(/^https?:\/\//, '').slice(0, 50)}{r.url.replace(/^https?:\/\//, '').length > 50 ? '...' : ''}
+                        <a
+                          href={r.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:underline"
+                        >
+                          {r.url.replace(/^https?:\/\//, '').slice(0, 50)}
+                          {r.url.replace(/^https?:\/\//, '').length > 50 ? '...' : ''}
                         </a>
                       </td>
-                      <td className="p-2 text-slate-600">{r.userEmail || (r.sessionId ? `Session: ${r.sessionId.slice(0, 8)}...` : '\u2014')}</td>
-                      <td className="p-2 font-medium">{r.overallScore != null ? `${r.overallScore}/100` : '\u2014'}</td>
+                      <td className="p-2 text-slate-600">
+                        {r.userEmail ||
+                          (r.sessionId ? `Session: ${r.sessionId.slice(0, 8)}...` : '\u2014')}
+                      </td>
+                      <td className="p-2 font-medium">
+                        {r.overallScore != null ? `${r.overallScore}/100` : '\u2014'}
+                      </td>
                       <td className="p-2">
-                        <Badge variant={r.status === 'completed' ? 'default' : r.status === 'failed' ? 'destructive' : 'secondary'}>
+                        <Badge
+                          variant={
+                            r.status === 'completed'
+                              ? 'default'
+                              : r.status === 'failed'
+                                ? 'destructive'
+                                : 'secondary'
+                          }
+                        >
                           {r.status}
                         </Badge>
                       </td>
-                      <td className="p-2 text-slate-500">{new Date(r.createdAt).toLocaleString()}</td>
+                      <td className="p-2 text-slate-500">
+                        {new Date(r.createdAt).toLocaleString()}
+                      </td>
                       <td className="p-2">
                         <a href={`/report/${r.id}`} target="_blank" rel="noopener noreferrer">
-                          <Button variant="ghost" size="sm"><Eye className="w-4 h-4" /></Button>
+                          <Button variant="ghost" size="sm">
+                            <Eye className="w-4 h-4" />
+                          </Button>
                         </a>
                       </td>
                     </tr>

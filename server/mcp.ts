@@ -478,15 +478,13 @@ mcpRouter.get('/sse', async (req: Request, res: Response) => {
   // Enforce per-key SSE connection limit
   const currentConnections = sseConnectionsPerKey.get(apiKey) ?? 0;
   if (currentConnections >= MAX_SSE_CONNECTIONS_PER_KEY) {
-    res
-      .status(429)
-      .json({
-        error: {
-          message:
-            'Too many concurrent SSE connections for this API key. Limit: ' +
-            MAX_SSE_CONNECTIONS_PER_KEY,
-        },
-      });
+    res.status(429).json({
+      error: {
+        message:
+          'Too many concurrent SSE connections for this API key. Limit: ' +
+          MAX_SSE_CONNECTIONS_PER_KEY,
+      },
+    });
     return;
   }
 

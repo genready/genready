@@ -24,10 +24,14 @@ const {
 } = vi.hoisted(() => {
   const mockAuthFn = vi.fn((_req: any, _res: any, next: any) => next());
   return {
-    mockCheckoutsCreate: vi.fn().mockResolvedValue({ url: 'https://polar.sh/checkout/test-session' }),
+    mockCheckoutsCreate: vi
+      .fn()
+      .mockResolvedValue({ url: 'https://polar.sh/checkout/test-session' }),
     mockGetStateExternal: vi.fn().mockResolvedValue({ id: 'cust_1' }),
     mockGetExternal: vi.fn().mockResolvedValue({ id: 'cust_1' }),
-    mockSessionsCreate: vi.fn().mockResolvedValue({ customerPortalUrl: 'https://polar.sh/portal/test' }),
+    mockSessionsCreate: vi
+      .fn()
+      .mockResolvedValue({ customerPortalUrl: 'https://polar.sh/portal/test' }),
     mockValidateEvent: vi.fn(),
     MockWebhookVerificationError: class WebhookVerificationError extends Error {
       constructor(msg?: string) {
@@ -196,9 +200,7 @@ describe('polar routes', () => {
 
   describe('POST /api/polar/checkout', () => {
     it('returns 401 if not authenticated', async () => {
-      const res = await request(app)
-        .post('/api/polar/checkout')
-        .send({ planName: 'pro' });
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
 
       expect(res.status).toBe(401);
       expect(res.body.error).toBe('Not authenticated');
@@ -211,9 +213,7 @@ describe('polar routes', () => {
       });
       app = await buildApp();
 
-      const res = await request(app)
-        .post('/api/polar/checkout')
-        .send({ planName: 'enterprise' });
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'enterprise' });
 
       expect(res.status).toBe(400);
       expect(res.body.error).toContain('Invalid plan name');
@@ -240,9 +240,7 @@ describe('polar routes', () => {
       });
       app = await buildApp();
 
-      const res = await request(app)
-        .post('/api/polar/checkout')
-        .send({ planName: 'pro' });
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
 
       expect(res.status).toBe(200);
       expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');

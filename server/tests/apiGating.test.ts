@@ -72,8 +72,16 @@ describe('gateApiReport', () => {
     expect(gated.scores.overall).toBe(72);
     expect(gated.scores.content).toBe(68);
     expect(gated.scores.crawlability).toBe(80);
-    expect(gated.scores.details.entity_ratio).toEqual({ score: 6, wordCount: 900, verdict: 'warn' });
-    expect(gated.scores.details.robots_txt).toEqual({ score: 18, blockedBots: [], verdict: 'pass' });
+    expect(gated.scores.details.entity_ratio).toEqual({
+      score: 6,
+      wordCount: 900,
+      verdict: 'warn',
+    });
+    expect(gated.scores.details.robots_txt).toEqual({
+      score: 18,
+      blockedBots: [],
+      verdict: 'pass',
+    });
   });
 
   it('pro plan: everything present, locked empty', () => {

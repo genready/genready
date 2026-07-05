@@ -458,8 +458,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </div>
           {(() => {
             const fluffWords = det?.density_signals?.fluffWords as
-              | { word: string; count: number }[]
-              | undefined;
+              { word: string; count: number }[] | undefined;
             if (fluffWords && fluffWords.length > 0) {
               return (
                 <>
@@ -599,8 +598,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </div>
           {(() => {
             const drifting = vectorConsensus?.driftingChunks as
-              | { text: string; similarity: number }[]
-              | undefined;
+              { text: string; similarity: number }[] | undefined;
             if (drifting && drifting.length > 0) {
               return (
                 <>
@@ -697,8 +695,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </div>
           {(() => {
             const headingDetailsData = det?.structural_signals?.heading_details as
-              | { level: number; text: string; issue?: string }[]
-              | undefined;
+              { level: number; text: string; issue?: string }[] | undefined;
             if (headingDetailsData && headingDetailsData.length > 0) {
               const issueHeadings = headingDetailsData.filter((h) => h.issue);
               if (issueHeadings.length === 0) {

@@ -22,11 +22,7 @@ import type { ReportSectionId } from '@shared/reportSections';
  */
 export function gateApiReport<
   T extends { recommendations?: unknown; fixChecklist?: unknown; scores?: any },
->(
-  report: Record<string, any>,
-  transformed: T,
-  plan: string,
-): T & { locked: ReportSectionId[] } {
+>(report: Record<string, any>, transformed: T, plan: string): T & { locked: ReportSectionId[] } {
   const entitlements = getEntitlements(plan);
   const { locked } = serializeReportForViewer(report, entitlements).meta;
 
