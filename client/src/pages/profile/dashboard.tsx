@@ -1,44 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@/hooks/use-auth";
-import { useBillingPortal } from "@/hooks/use-billing-portal";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { Loader2, BarChart3, Zap, Calendar, Gift, ArrowUpRight } from "lucide-react";
-import { PLANS, type PlanName } from "@shared/plans";
-import { Link } from "wouter";
-
-interface UsageData {
-  used: number;
-  limit: number | null;
-  remaining: number | null;
-  isUnlimited: boolean;
-  plan: string;
-  subscriptionPlan?: string;
-  periodStart: string;
-  periodEnd: string;
-  bonusCredits: number;
-  apiCredits?: {
-    used: number;
-    limit: number | null;
-    remaining: number | null;
-    isUnlimited: boolean;
-  };
-}
+import { useAuth } from '@/hooks/use-auth';
+import { useBillingPortal } from '@/hooks/use-billing-portal';
+import { useUsage } from '@/hooks/use-usage';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { Loader2, BarChart3, Zap, Calendar, Gift, ArrowUpRight } from 'lucide-react';
+import { PLANS, type PlanName } from '@shared/plans';
+import { Link } from 'wouter';
 
 export default function ProfileDashboard() {
   const { user } = useAuth();
   const { openPortal, isLoading: portalLoading } = useBillingPortal();
 
-  const { data: usage, isLoading } = useQuery<UsageData>({
-    queryKey: ["/api/usage"],
-    staleTime: 30_000,
-  });
+  const { data: usage, isLoading } = useUsage();
 
-  const planKey = ((usage?.plan || user?.plan) as PlanName) || "free";
+  const planKey = ((usage?.plan || user?.plan) as PlanName) || 'free';
   const planConfig = PLANS[planKey] || PLANS.free;
-  const isPaid = planKey !== "free";
+  const isPaid = planKey !== 'free';
 
   if (isLoading) {
     return (
@@ -48,14 +27,16 @@ export default function ProfileDashboard() {
     );
   }
 
-  const reportPercent = usage && !usage.isUnlimited && usage.limit
-    ? Math.min(100, Math.round((usage.used / usage.limit) * 100))
-    : 0;
+  const reportPercent =
+    usage && usage.dailyCap
+      ? Math.min(100, Math.round((usage.scansToday / usage.dailyCap) * 100))
+      : 0;
 
   const apiCredits = usage?.apiCredits;
-  const apiPercent = apiCredits && !apiCredits.isUnlimited && apiCredits.limit
-    ? Math.min(100, Math.round((apiCredits.used / apiCredits.limit) * 100))
-    : 0;
+  const apiPercent =
+    apiCredits && !apiCredits.isUnlimited && apiCredits.limit
+      ? Math.min(100, Math.round((apiCredits.used / apiCredits.limit) * 100))
+      : 0;
 
   return (
     <div className="space-y-6">
@@ -64,21 +45,14 @@ export default function ProfileDashboard() {
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <CardTitle className="text-lg">Current Plan</CardTitle>
-            <Badge variant={isPaid ? "default" : "secondary"}>
-              {planConfig.label}
-            </Badge>
+            <Badge variant={isPaid ? 'default' : 'secondary'}>{planConfig.label}</Badge>
           </div>
           <CardDescription>{planConfig.description}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex gap-3">
             {isPaid ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={openPortal}
-                disabled={portalLoading}
-              >
+              <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
                 {portalLoading ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
@@ -106,24 +80,24 @@ export default function ProfileDashboard() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
                 <BarChart3 className="h-4 w-4" />
-                Reports This Month
+                Scans Today
               </div>
             </CardHeader>
             <CardContent>
-              {usage.isUnlimited ? (
+              {usage.dailyCap == null ? (
                 <div>
-                  <p className="text-2xl font-bold">{usage.used}</p>
+                  <p className="text-2xl font-bold">{usage.scansToday}</p>
                   <p className="text-sm text-slate-500">Unlimited</p>
                 </div>
               ) : (
                 <div className="space-y-2">
                   <div className="flex items-baseline justify-between">
-                    <p className="text-2xl font-bold">{usage.used}</p>
-                    <p className="text-sm text-slate-500">/ {usage.limit}</p>
+                    <p className="text-2xl font-bold">{usage.scansToday}</p>
+                    <p className="text-sm text-slate-500">/ {usage.dailyCap}</p>
                   </div>
                   <Progress value={reportPercent} className="h-2" />
                   <p className="text-xs text-slate-500">
-                    {usage.remaining} remaining
+                    {Math.max(0, usage.dailyCap - usage.scansToday)} remaining today
                   </p>
                 </div>
               )}
@@ -151,9 +125,7 @@ export default function ProfileDashboard() {
                     <p className="text-sm text-slate-500">/ {apiCredits.limit}</p>
                   </div>
                   <Progress value={apiPercent} className="h-2" />
-                  <p className="text-xs text-slate-500">
-                    {apiCredits.remaining} remaining
-                  </p>
+                  <p className="text-xs text-slate-500">{apiCredits.remaining} remaining</p>
                 </div>
               ) : (
                 <p className="text-sm text-slate-500">No API usage data</p>
@@ -163,7 +135,7 @@ export default function ProfileDashboard() {
         </div>
       )}
 
-      {/* Period & Bonus */}
+      {/* Period & Full Report Grants */}
       {usage && (
         <Card>
           <CardContent className="pt-6">
@@ -174,10 +146,13 @@ export default function ProfileDashboard() {
                   Period: {usage.periodStart} - {usage.periodEnd}
                 </span>
               </div>
-              {usage.bonusCredits > 0 && (
+              {usage.fullReportGrants.cap > 0 && (
                 <div className="flex items-center gap-2 text-sm text-emerald-600">
                   <Gift className="h-4 w-4" />
-                  <span>{usage.bonusCredits} bonus credits</span>
+                  <span>
+                    {usage.fullReportGrants.usedThisMonth} / {usage.fullReportGrants.cap} free full
+                    reports used this month
+                  </span>
                 </div>
               )}
             </div>

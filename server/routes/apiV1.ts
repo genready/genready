@@ -14,7 +14,6 @@ import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
 import {
   isApiCreditOverLimit,
-  deductTrialApiCredit,
   getFullUsage,
   getMonthPeriod,
   resolveEffectivePlan,
@@ -25,7 +24,7 @@ import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { getPlanLimits } from '@shared/plans';
+import { gateApiReport } from '../utils/apiResponseGating';
 import {
   createWebhook,
   updateWebhook,
@@ -177,12 +176,6 @@ router.post(
         });
       }
 
-      // Deduct trial credit for plans with no monthly API credits (free/starter)
-      const planLimits = getPlanLimits(effectivePlan);
-      if (planLimits.apiCreditsPerMonth === 0) {
-        await deductTrialApiCredit(req.user!.id);
-      }
-
       // Create the analysis report, then store scope metadata
       const report = await storage.createAnalysisReport(
         {
@@ -249,7 +242,8 @@ router.post(
             }
 
             const transformed = transformReportForApi(currentReport, scope);
-            return apiResponse(res, 200, transformed);
+            const gated = gateApiReport(currentReport, transformed, effectivePlan);
+            return apiResponse(res, 200, gated);
           }
 
           if (currentReport.status === 'failed' || currentReport.status === 'error') {
@@ -435,7 +429,13 @@ router.get(
 
       const scope = (report.finalScores as any)?.apiScope || 'full';
       const transformed = transformReportForApi(report, scope);
-      return apiResponse(res, 200, transformed);
+      const effectivePlan = resolveEffectivePlan(
+        (req.user as any)?.plan,
+        req.user!.role,
+        getClientIp(req),
+      );
+      const gated = gateApiReport(report, transformed, effectivePlan);
+      return apiResponse(res, 200, gated);
     } catch (error: any) {
       // RLS violations or permission errors should return NOT_FOUND (not INTERNAL_ERROR)
       if (
@@ -484,7 +484,7 @@ router.delete(
       }
 
       // Atomic conditional update — prevents TOCTOU race where two concurrent
-      // cancellations both pass the status check and both refund a credit.
+      // cancellations both pass the status check and both report success.
       const { db: database } = await import('../db');
       const cancelResult = await database.execute(
         sql`UPDATE analysis_reports
@@ -497,24 +497,10 @@ router.delete(
         return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
       }
 
-      // Refund trial credit if the user is on a plan with no monthly API credits
-      const effectivePlan = resolveEffectivePlan(
-        (req.user as any)?.plan,
-        req.user!.role,
-        getClientIp(req),
-      );
-      const planLimits = getPlanLimits(effectivePlan);
-      if (planLimits.apiCreditsPerMonth === 0) {
-        // Refund by incrementing trial credits (capped at initial grant of 10)
-        await database.execute(
-          sql`UPDATE users SET trial_api_credits = LEAST(trial_api_credits + 1, 10) WHERE id = ${req.user!.id}`,
-        );
-      }
-
       return apiResponse(res, 200, {
         reportId: id,
         status: 'cancelled',
-        message: 'Analysis cancelled. API credit refunded.',
+        message: 'Analysis cancelled.',
       });
     } catch (error: any) {
       if (
@@ -631,10 +617,13 @@ router.get(
           start: `${period.periodStart}T00:00:00Z`,
           end: `${period.periodEnd}T23:59:59Z`,
         },
+        // Web-UI reports are unlimited under the pivot model; the key is kept
+        // for response-shape compatibility (null limit = unlimited, matching
+        // the API's existing convention).
         reports: {
-          used: usage.reports.used,
-          limit: usage.reports.limit,
-          remaining: usage.reports.remaining,
+          used: 0,
+          limit: null,
+          remaining: null,
         },
         apiCredits: {
           used: usage.apiCredits.used,

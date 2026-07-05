@@ -2,7 +2,11 @@
 
 **Version:** 1.0  
 **Date:** 2026-03-17  
-**Status:** Draft
+**Status:** Draft — architecture and endpoint shapes below reflect what shipped. Plan
+names, credit weighting, and rate-limit tiers described in this draft predate the
+2026-07-03 pricing pivot and have been corrected in place where wrong; for the
+current source of truth on plans/allowances see `shared/plans.ts`, `PRICING.md`,
+and `docs/superpowers/specs/2026-07-03-pricing-pivot-design.md`.
 
 ---
 
@@ -95,10 +99,12 @@ CREATE INDEX idx_api_usage_log_user_id_created ON api_usage_log(user_id, created
 
 ### Extend `users` table
 
-```sql
-ALTER TABLE users ADD COLUMN api_credits_used INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE users ADD COLUMN api_credits_reset_at TIMESTAMP WITH TIME ZONE;
-```
+**Not implemented as drafted.** The shipped design derives monthly API usage from
+`api_usage_log` row counts within the user's billing-anniversary month
+(`server/services/usageService.ts: countMonthlyApiCredits`) rather than a running
+counter column on `users`. There is no `api_credits_used` / `api_credits_reset_at`
+column — usage checks are computed on read, which avoids counter-drift and reset-job
+bugs at the cost of one more query per check.
 
 ---
 
@@ -147,7 +153,7 @@ All responses follow a consistent envelope:
   "data": { ... },          // on success
   "error": {                // on failure
     "code": "RATE_LIMITED",
-    "message": "Monthly API credit limit reached",
+    "message": "Too many requests. Please slow down.",
     "details": { ... }
   },
   "meta": {                 // always present
@@ -185,15 +191,16 @@ Submit a URL for analysis. Supports full analysis or individual modules.
 
 **`scope` parameter:**
 
-| Value | What runs | Credit cost | Est. time |
-|-------|-----------|-------------|-----------|
-| `"full"` (default) | Content + Crawlability + AI analysis | 1 credit | ~25-40s |
-| `"content"` | Content quality only (Facts & Details, Filler Words, Detail Per Sentence, Key Facts First, Links to Sources, Topic Focus, Clear Subjects, Heading Structure, Tables and Lists, Schema Markup, Meta Tags, Freshness, Recent References, Word Variety, Content Repetition) | 0.5 credit | ~15-25s |
-| `"crawlability"` | Technical crawlability only (HTTPS Security, AI Access Rules, Firewall, Loading Speed, Site Map, Meta Tags Restrictions, Page Size, Paywall Block, LLM File, Image Descriptions, Internal Links) | 0.5 credit | ~10-15s |
+| Value | What runs | Est. time |
+|-------|-----------|-----------|
+| `"full"` (default) | Content + Crawlability + AI analysis | ~25-40s |
+| `"content"` | Content quality only (Facts & Details, Filler Words, Detail Per Sentence, Key Facts First, Links to Sources, Topic Focus, Clear Subjects, Heading Structure, Tables and Lists, Schema Markup, Meta Tags, Freshness, Recent References, Word Variety, Content Repetition) | ~15-25s |
+| `"crawlability"` | Technical crawlability only (HTTPS Security, AI Access Rules, Firewall, Loading Speed, Site Map, Meta Tags Restrictions, Page Size, Paywall Block, LLM File, Image Descriptions, Internal Links) | ~10-15s |
 
-- Half-credit scopes are rounded up at billing (e.g., 3 content-only calls = 2 credits)
+- Every call counts once against the plan's monthly allowance regardless of scope — there is no per-scope weighting or half-credit billing. Scope only changes what runs and how fast the report comes back.
 - The `overall` score is only calculated on `"full"` scope. Partial scopes return their category score as the top-level score.
 - Partial scopes skip the LLM-powered AI analysis step (recommendations are deterministic only)
+- Free-plan keys receive score-only responses regardless of scope, with a `locked` array naming the withheld sections (see §4.1 below and `GET /api/v1/reports/:id`).
 
 **Response (async, 202):**
 ```json
@@ -275,9 +282,14 @@ Status values: `queued` → `analyzing` → `completed` | `failed`
 
 ### `GET /api/v1/reports/:id`
 
-Retrieve a completed report. Response shape adapts to the scope used during analysis.
+Retrieve a completed report. Response shape adapts to the scope used during analysis
+**and to the calling key's plan.** Every response carries a top-level `locked` array
+naming which report sections were withheld (`recommendations`, `fixChecklist`,
+`contentDetail`) — empty for Pro/Agency keys, populated for Free keys. This mirrors
+the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); see
+§3 of the pricing pivot design doc for the section → feature mapping.
 
-**Response — full scope (200):**
+**Response — full scope, Pro/Agency key (200):**
 ```json
 {
   "data": {
@@ -319,10 +331,51 @@ Retrieve a completed report. Response shape adapts to the scope used during anal
         "title": "Add more statistics and data points",
         "description": "Pages with 3+ cited statistics are 2.4x more likely to be referenced by AI."
       }
-    ]
+    ],
+    "fixChecklist": [
+      {
+        "severity": "high",
+        "category": "content",
+        "metric": "Entity-to-Token Ratio",
+        "problem": "Low ratio of concrete facts to filler text.",
+        "fix": "Add specific statistics, names, and dates in the first two paragraphs."
+      }
+    ],
+    "locked": []
   }
 }
 ```
+
+**Response — full scope, Free key (200, score-only + `locked` manifest):**
+```json
+{
+  "data": {
+    "reportId": "acae9782-...",
+    "url": "https://example.com/page",
+    "scope": "full",
+    "status": "completed",
+    "createdAt": "2026-03-17T06:00:00Z",
+    "completedAt": "2026-03-17T06:00:28Z",
+    "scores": {
+      "overall": 78,
+      "content": 71,
+      "crawlability": 85,
+      "details": {
+        "entity_ratio": { "key": "entity_ratio", "name": "Facts & Details", "score": 7.2, "wordCount": 1995, "verdict": "pass" },
+        "https": { "key": "https", "name": "HTTPS Security", "score": 18, "verdict": "pass" }
+      }
+    },
+    "recommendations": [],
+    "fixChecklist": null,
+    "locked": ["recommendations", "fixChecklist", "contentDetail"]
+  }
+}
+```
+
+All check scores and verdicts are open on every plan — only recommendations, the fix
+checklist, and extracted content text (`contentDetail`) are stripped for Free keys.
+Upgrading the account, or unlocking this domain via the web app's first-full-report
+grant, removes the corresponding entries from `locked` on subsequent calls.
 
 **Response — content scope (200):**
 ```json
@@ -396,10 +449,23 @@ Retrieve a completed report. Response shape adapts to the scope used during anal
         "title": "Update sitemap lastmod dates",
         "description": "Stale lastmod dates reduce crawl priority for AI bots."
       }
-    ]
+    ],
+    "fixChecklist": [
+      {
+        "severity": "medium",
+        "category": "crawlability",
+        "metric": "Site Map",
+        "problem": "Sitemap lastmod dates are stale.",
+        "fix": "Regenerate the sitemap on publish so lastmod reflects the true update time."
+      }
+    ],
+    "locked": []
   }
 }
 ```
+
+The `content` and `crawlability` scope shapes carry the same `locked` array (and the
+same Free-key stripping behavior shown above) — omitted here for brevity.
 
 If report is still in progress → 202 with status info.  
 If report belongs to another user → 404 (not 403, to prevent ID enumeration).
@@ -455,12 +521,18 @@ Current billing period usage stats.
       "start": "2026-03-01T00:00:00Z",
       "end": "2026-04-01T00:00:00Z"
     },
-    "reports": { "used": 142, "limit": 500, "remaining": 358 },
-    "apiCredits": { "used": 87, "limit": 200, "remaining": 113 },
-    "overage": { "reportsOverage": 0, "apiOverage": 0, "cost": "$0.00" }
+    "reports": { "used": 0, "limit": null, "remaining": null },
+    "apiCredits": { "used": 87, "limit": 500, "remaining": 413 }
   }
 }
 ```
+
+`reports` reflects the web-UI scan model: unlimited under the pivot, so `limit` and
+`remaining` are always `null`. `apiCredits` is the real allowance check — a flat
+monthly count of `POST /api/v1/analyze` calls against the plan's limit (Free 25, Pro
+500, Agency 3,000; Internal `null`/unlimited), with no scope weighting. There is no
+`overage` field — overage packs are a post-Phase-1 add-on (§8 of the pricing pivot
+design doc), not yet implemented.
 
 ---
 
@@ -661,32 +733,47 @@ Cache-Control: no-store
 
 ## 7. Rate Limiting & Quotas
 
-### Rate Limits (per API key, per minute)
+As shipped, rate limiting and monthly quotas are two separate, simpler mechanisms
+than this draft originally proposed — no per-plan rate-limit tiers, no concurrency
+caps, and no credit weighting by scope.
 
-| Plan | Requests/min | Concurrent analyses | Burst |
-|------|-------------|---------------------|-------|
-| Free (trial) | 10 | 1 | 15 |
-| Starter | 30 | 3 | 45 |
-| Pro | 60 | 10 | 90 |
-| Business | 120 | 25 | 180 |
+### Rate Limits (flat, not tiered by plan)
 
-### Monthly Quotas (from pricing tiers)
+| Scope | Limit | Keyed by |
+|-------|-------|----------|
+| All authenticated `/api/v1/*` routes | 60 requests/min | API key ID (falls back to client IP) |
+| `GET /api/v1/ping` (no auth) | 120 requests/min | Client IP |
 
-| Plan | API Credits/month | Overage/call |
-|------|-------------------|-------------|
-| Free | 5 trial | N/A |
-| Starter ($19.99) | 20 | $0.08 |
-| Pro ($49.99) | 200 | $0.05 |
-| Business ($99.99) | 2,000 | $0.03 |
+There is no separate concurrency cap or burst allowance, and the limit does not vary
+by plan — Free, Pro, and Agency keys all get the same 60 req/min. `X-RateLimit-*`
+headers are returned on every response (`server/routes/apiV1.ts`).
 
-- `POST /api/v1/analyze` with `scope: "full"` → 1 API credit
-- `POST /api/v1/analyze` with `scope: "content"` or `"crawlability"` → 0.5 API credit (rounded up at billing: 3 half-credit calls = 2 credits)
-- Read endpoints (`GET /reports`, `GET /status`, `GET /usage`) are free (rate-limited but no credit cost)
-- When credits exhausted: return `402` with upgrade prompt (no silent degradation)
+### Monthly Quotas (from `shared/plans.ts`)
+
+| Plan | API calls/month | Response shape |
+|------|-----------------|-----------------|
+| Free | 25 | Score-only, with `locked` manifest |
+| Pro | 500 | Full |
+| Agency | 3,000 | Full |
+| Internal | Unlimited | Full |
+
+- Every `POST /api/v1/analyze` call counts once against the monthly allowance,
+  regardless of `scope` — there is no half-credit weighting.
+- Read endpoints (`GET /reports`, `GET /status`, `GET /usage`) don't count against
+  the monthly allowance, only against the flat per-minute rate limit above.
+- When the allowance is exhausted: `402 CREDITS_EXHAUSTED` with `used`/`limit` in
+  `error.details` (no silent degradation).
+- Overage packs ($5 per 1,000 calls, per the pricing pivot design doc §2) are a
+  post-Phase-1 add-on and are **not implemented** — there is currently no way to
+  buy extra calls mid-period.
 
 ### Implementation
-- Redis-backed sliding window (existing rate limiter pattern)
-- Quota checks at middleware level before hitting the analysis engine
+- In-memory sliding window via `express-rate-limit` (not Redis-backed — fine at
+  current scale since each app instance enforces its own window; revisit if the
+  API tier scales past a single instance without sticky routing)
+- Monthly quota is computed on read from `api_usage_log` row counts within the
+  user's billing-anniversary month (`server/services/usageService.ts`), not a
+  running counter column
 - `X-RateLimit-*` headers on every response
 
 ---

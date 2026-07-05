@@ -1,6 +1,6 @@
 import type { UsageData } from '@/hooks/use-usage';
 
-export type ScanCounterKind = 'free-daily-available' | 'free-daily-used' | 'legacy';
+export type ScanCounterKind = 'available' | 'used-up';
 
 export interface ScanCounterState {
   kind: ScanCounterKind;
@@ -10,47 +10,20 @@ export interface ScanCounterState {
 }
 
 /**
- * Compute the header scan-counter label for a given usage payload.
- * Free plan logged-in users get the new daily/welcome mental model.
- * Everyone else keeps the legacy "X scans left" string.
+ * Compute the header scan-counter label for a given usage payload, driven by
+ * the fair-use daily guardrail (Task 7: unlimited scans, daily cap only).
+ * Callers should only invoke this when `usage.dailyCap != null` (equivalently
+ * `!usage.isUnlimited`) - unlimited plans have nothing to count down.
  */
 export function getScanCounterState(usage: UsageData): ScanCounterState {
-  const isFreeDailyThrottled = usage.plan === 'free' && usage.dailyReports != null;
-
-  if (isFreeDailyThrottled) {
-    const dailyRemaining = usage.dailyReports?.remaining ?? 0;
-    const welcomeRemaining = usage.welcomeCreditsRemaining ?? 0;
-
-    if (welcomeRemaining > 0) {
-      const todayPart = dailyRemaining > 0 ? '1 today' : '0 today';
-      return {
-        kind: 'free-daily-available',
-        label: `${welcomeRemaining} welcome + ${todayPart}`,
-        warning: false,
-      };
-    }
-
-    if (dailyRemaining > 0) {
-      return {
-        kind: 'free-daily-available',
-        label: '1 scan available today',
-        warning: false,
-      };
-    }
-
-    return {
-      kind: 'free-daily-used',
-      label: '', // Rendered by NextScanCountdown component, not a static label
-      warning: true,
-    };
+  if (usage.dailyCap == null) {
+    return { kind: 'available', label: '', warning: false };
   }
 
-  // Legacy fallback: paid users + any plan without the new daily fields.
-  const remaining = usage.remaining ?? 0;
-  const unit = usage.plan === 'free' ? 'free scan' : 'scan';
+  const remaining = Math.max(0, usage.dailyCap - usage.scansToday);
   return {
-    kind: 'legacy',
-    label: `${remaining} ${unit}${remaining !== 1 ? 's' : ''} left`,
+    kind: remaining > 0 ? 'available' : 'used-up',
+    label: `${remaining} scan${remaining !== 1 ? 's' : ''} left today`,
     warning: remaining === 0,
   };
 }

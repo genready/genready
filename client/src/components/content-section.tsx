@@ -5,7 +5,8 @@ import { ScoreRangeBar } from '@/components/ui/score-range-bar';
 import { CompactToneAnalysis } from './compact-tone-analysis';
 import { useHelpPanel } from '@/components/ui/help-panel';
 import { metricHelpContent } from '@/lib/metric-help';
-import { contentCategories, type ContentScoreResult } from '@/lib/scoring';
+import { contentCategories } from '@/lib/scoring';
+import type { ContentScoreResult } from '@shared/scoring';
 import { HelpCircle } from 'lucide-react';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -62,6 +63,20 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const { openHelp } = useHelpPanel();
   const det = report.deterministicData as any;
   const ai = report.aiPromptResults as any;
+  // Locked viewers (contentDetail feature) and pre-pivot reports fetched
+  // without the raw blob both land here with det === null; scores still
+  // come from the (possibly snapshot-derived) contentScoreData prop.
+  const hasDeterministicData = !!report.deterministicData;
+
+  // Written as an escape so the pre-commit em-dash hook doesn't rewrite it.
+  const NO_DATA = '\u2014';
+  /**
+   * Headline value shown next to a metric name. Raw percentages/counts come
+   * straight from the deterministic/AI blobs, which are nulled for locked
+   * viewers - without this guard the `?? 0` defaults above would render as
+   * fabricated "0%" values next to correct snapshot-derived status badges.
+   */
+  const rawOr = (value: string): string => (hasDeterministicData ? value : NO_DATA);
 
   // Build set of excluded metric names (categories with score -1)
   const excludedMetrics = new Set<string>();
@@ -291,7 +306,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Entity-to-Token Ratio')) {
     allMetrics.push({
       name: 'Facts & Details',
-      rawValue: `${r(entityRatio)}%`,
+      rawValue: rawOr(`${r(entityRatio)}%`),
       score: entityScore,
       status: toBadge(entityStatus),
       children: (
@@ -344,7 +359,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Filler Words')) {
     allMetrics.push({
       name: 'Filler Words',
-      rawValue: `${r(fluffPercentage)}% filler`,
+      rawValue: rawOr(`${r(fluffPercentage)}% filler`),
       score: fluffScore,
       status: toBadge(fluffStatus),
       children: (
@@ -453,8 +468,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </div>
           {(() => {
             const fluffWords = det?.density_signals?.fluffWords as
-              | { word: string; count: number }[]
-              | undefined;
+              { word: string; count: number }[] | undefined;
             if (fluffWords && fluffWords.length > 0) {
               return (
                 <>
@@ -489,7 +503,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Outbound Citation Density')) {
     allMetrics.push({
       name: 'Links to Sources',
-      rawValue: `${contentCitations} in content`,
+      rawValue: rawOr(`${contentCitations} in content`),
       score: citationScore,
       status: toBadge(citationStatus as 'good' | 'warn' | 'bad'),
       children: (
@@ -547,7 +561,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Semantic Cohesion')) {
     allMetrics.push({
       name: 'Topic Focus',
-      rawValue: `${r(cohesionRaw)}/10`,
+      rawValue: rawOr(`${r(cohesionRaw)}/10`),
       score: cohesionScore,
       status: toBadge(cohesionStatus),
       children: (
@@ -594,8 +608,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </div>
           {(() => {
             const drifting = vectorConsensus?.driftingChunks as
-              | { text: string; similarity: number }[]
-              | undefined;
+              { text: string; similarity: number }[] | undefined;
             if (drifting && drifting.length > 0) {
               return (
                 <>
@@ -692,8 +705,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           </div>
           {(() => {
             const headingDetailsData = det?.structural_signals?.heading_details as
-              | { level: number; text: string; issue?: string }[]
-              | undefined;
+              { level: number; text: string; issue?: string }[] | undefined;
             if (headingDetailsData && headingDetailsData.length > 0) {
               const issueHeadings = headingDetailsData.filter((h) => h.issue);
               if (issueHeadings.length === 0) {
@@ -741,7 +753,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Table/List Density')) {
     allMetrics.push({
       name: 'Tables and Lists',
-      rawValue: `${r(tableListDensity)}%`,
+      rawValue: rawOr(`${r(tableListDensity)}%`),
       score: tableListScore,
       status: toBadge(tableListStatus),
       children: (
@@ -792,7 +804,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('JSON-LD Schema')) {
     allMetrics.push({
       name: 'Schema Markup',
-      rawValue: jsonLdRaw,
+      rawValue: rawOr(jsonLdRaw),
       score: jsonLdScore,
       status: toBadge(jsonLdStatus as 'good' | 'warn' | 'bad'),
       children: (
@@ -934,7 +946,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Content Repetition')) {
     allMetrics.push({
       name: 'Content Repetition',
-      rawValue: hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(uniqueWordPct)}% unique words`,
+      rawValue: rawOr(
+        hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(uniqueWordPct)}% unique words`,
+      ),
       score: originalityScore,
       status: toBadge(originalityStatus),
       children: (
@@ -1213,6 +1227,20 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         {contentVerdict && (
           <div className="mx-5 sm:mx-6 mb-4 p-3 bg-blue-50/50 rounded-lg border border-blue-100">
             <p className="text-sm text-slate-700 leading-relaxed">{contentVerdict}</p>
+          </div>
+        )}
+
+        {/* Locked viewers (and any report missing the raw analysis blob) still
+            get accurate scores via finalScores.snapshot, but the per-metric
+            "Details" numbers below (word counts, entity counts, etc.) come
+            straight from deterministicData - flag when that's unavailable so
+            the 0s below don't read as "your content has zero of this." */}
+        {!hasDeterministicData && (
+          <div className="mx-5 sm:mx-6 mb-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
+            <p className="text-xs text-slate-500">
+              Detailed signal data (word counts, specific phrases, etc.) isn't available for this
+              report. The scores above reflect the original analysis.
+            </p>
           </div>
         )}
 

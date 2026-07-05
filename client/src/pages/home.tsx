@@ -5,7 +5,8 @@ import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { useToast } from '@/hooks/use-toast';
 import { analyzeUrl } from '@/lib/api';
-import { queryClient, ApiError } from '@/lib/queryClient';
+import { queryClient } from '@/lib/queryClient';
+import { classifyScanError } from '@/lib/scan-error';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import {
@@ -176,35 +177,19 @@ export default function Home() {
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);
-    } catch (error: any) {
-      const isApiError = error instanceof ApiError;
-      const body = isApiError ? error.body : {};
-      const message = error?.message || 'Failed to start analysis. Please try again.';
-      const code = body?.code;
-
-      if (code === 'ANONYMOUS_LIMIT_REACHED') {
+    } catch (error: unknown) {
+      const action = classifyScanError(error);
+      if (action.kind === 'signup') {
         setShowSignupPrompt(true);
-      } else if (code === 'DAILY_LIMIT_REACHED') {
+      } else if (action.kind === 'upgrade') {
         setUpgradePromptData({
           reason: 'daily_exhausted',
-          resetAt: (body.resetAt as string | null | undefined) ?? null,
-          plan: body.plan as string | undefined,
+          resetAt: action.resetAt,
+          plan: action.plan,
         });
         setShowUpgradePrompt(true);
-      } else if (code === 'SCAN_LIMIT_REACHED') {
-        setUpgradePromptData({
-          reason: 'monthly_exhausted',
-          resetAt: null,
-          used: body.used as number | undefined,
-          limit: (body.limit as number | null | undefined) ?? undefined,
-          plan: body.plan as string | undefined,
-        });
-        setShowUpgradePrompt(true);
-      } else if (message.includes('free scan') || message.includes('Sign up')) {
-        // Fallback for older/legacy error messages without structured codes.
-        setShowSignupPrompt(true);
       } else {
-        setAnalyzeError(message);
+        setAnalyzeError(action.message);
       }
     } finally {
       setIsAnalyzing(false);

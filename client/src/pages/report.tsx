@@ -16,17 +16,21 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
-import { ClipboardCopy, Check } from 'lucide-react';
+import { Gift, X } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { useAuth } from '@/hooks/use-auth';
+import { useUsage } from '@/hooks/use-usage';
 import { useReportScores } from '@/hooks/use-report-scores';
+import { LockedSection } from '@/components/locked-section';
+import type { ReportSectionId } from '@shared/reportSections';
 import { PrintCoverPage } from '@/components/print-cover-page';
 import { PrintFixChecklistPage } from '@/components/print-fix-checklist-page';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { apiRequest, queryClient } from '@/lib/queryClient';
+import { classifyScanError } from '@/lib/scan-error';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useDebugTiming } from '@/hooks/use-debug-timing';
 import { ScoreHistoryChart } from '@/components/score-history-chart';
@@ -54,9 +58,15 @@ export default function Report() {
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
+  const [upgradePromptData, setUpgradePromptData] = useState<{
+    resetAt?: string | null;
+    plan?: string;
+  }>({});
+  const [grantBannerDismissed, setGrantBannerDismissed] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin, user } = useAuth();
+  const { data: usage } = useUsage();
   const { insideDashboard } = useDashboardContext();
   const isMobile = useIsMobile();
 
@@ -262,18 +272,15 @@ export default function Report() {
       const response = await analyzeUrl(processedUrl);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(`/report/${response.jobId}`);
-    } catch (error: any) {
-      const message = error?.message || 'Failed to start analysis. Please try again.';
-      if (
-        message.includes('ANONYMOUS_LIMIT_REACHED') ||
-        message.includes('free scan') ||
-        message.includes('Sign up')
-      ) {
+    } catch (error: unknown) {
+      const action = classifyScanError(error);
+      if (action.kind === 'signup') {
         setShowSignupPrompt(true);
-      } else if (message.includes('SCAN_LIMIT_REACHED') || message.includes('Upgrade your plan')) {
+      } else if (action.kind === 'upgrade') {
+        setUpgradePromptData({ resetAt: action.resetAt, plan: action.plan });
         setShowUpgradePrompt(true);
       } else {
-        setAnalyzeError(message);
+        setAnalyzeError(action.message);
       }
     } finally {
       setIsAnalyzing(false);
@@ -351,10 +358,29 @@ export default function Report() {
 
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
+  const reportMeta = (report as any)?.meta as
+    { locked?: ReportSectionId[]; fullReportGrant?: boolean } | undefined;
+  const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
+  const showGrantBanner = Boolean(reportMeta?.fullReportGrant) && !grantBannerDismissed;
+  const grantBannerHostname = (() => {
+    try {
+      return new URL(report.url).hostname;
+    } catch {
+      return report.url;
+    }
+  })();
+  const fullReportGrantCap = usage?.fullReportGrants?.cap ?? 3; // fallback matches PLANS.free.fullReportGrantsPerMonth
+
   return (
     <HelpPanelProvider reportData={helpReportData}>
       <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
-      <UpgradePromptDialog open={showUpgradePrompt} onOpenChange={setShowUpgradePrompt} />
+      <UpgradePromptDialog
+        open={showUpgradePrompt}
+        onOpenChange={setShowUpgradePrompt}
+        reason="daily_exhausted"
+        resetAt={upgradePromptData.resetAt}
+        plan={upgradePromptData.plan}
+      />
       {isPrintMode && (
         <style>{`
         /* Print mode styles (applied via .print-mode class for Playwright, and @media print for browser print) */
@@ -540,6 +566,33 @@ export default function Report() {
               </div>
             ) : isComplete ? (
               <>
+                {showGrantBanner && !isPrintMode && (
+                  <div
+                    className="mb-6 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-4 sm:items-center"
+                    data-testid="banner-full-report-grant"
+                  >
+                    <Gift className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 sm:mt-0" aria-hidden />
+                    <p className="flex-1 text-sm text-blue-900">
+                      This is your free full report for{' '}
+                      <span className="font-semibold">{grantBannerHostname}</span> - you get{' '}
+                      {fullReportGrantCap} per month.{' '}
+                      <Link href="/pricing" className="font-medium underline hover:no-underline">
+                        Subscribe
+                      </Link>{' '}
+                      to keep every report unlocked and monitor this site.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setGrantBannerDismissed(true)}
+                      className="shrink-0 rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-600"
+                      aria-label="Dismiss"
+                      data-testid="button-dismiss-grant-banner"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+
                 {renderAIPromptResults('top')}
 
                 {isPrintMode ? (
@@ -726,21 +779,6 @@ export default function Report() {
                                     navigator.clipboard.writeText(window.location.href);
                                     setLinkCopied(true);
                                     setTimeout(() => setLinkCopied(false), 2000);
-
-                                    // Fire-and-forget: claim share reward if authenticated
-                                    if (isAuthenticated) {
-                                      apiRequest('POST', '/api/scan-credits/claim-share')
-                                        .then(async (res) => {
-                                          const data = await res.json();
-                                          toast({ description: data.message });
-                                          queryClient.invalidateQueries({
-                                            queryKey: ['/api/usage'],
-                                          });
-                                        })
-                                        .catch(() => {
-                                          // 400 (already claimed) or 401 (not logged in) - silently ignore
-                                        });
-                                    }
                                   }}
                                   className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                                   title="Share report"
@@ -831,122 +869,157 @@ export default function Report() {
 
                 {renderAIPromptResults('before-analysis')}
 
-                {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
-                  <Card
-                    className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
-                  >
-                    <CardContent className="p-8 md:p-10">
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-                          How AI sees your site
-                        </h3>
-                        {!isPrintMode && (
-                          <button
-                            onClick={async () => {
-                              const md = report.readabilityMarkdown || '';
-                              const text = md
-                                .replace(/^#{1,6}\s+/gm, '')
-                                .replace(/\*\*(.+?)\*\*/g, '$1')
-                                .replace(/\*(.+?)\*/g, '$1')
-                                .replace(/\[(.+?)\]\(.+?\)/g, '$1')
-                                .replace(/^>\s+/gm, '')
-                                .replace(/^[\*\-]\s+/gm, '')
-                                .replace(/^\d+\.\s+/gm, '')
-                                .replace(/`(.+?)`/g, '$1')
-                                .replace(/```[\s\S]*?```/g, '')
-                                .trim();
-                              try {
-                                await navigator.clipboard.writeText(text);
-                                setAiViewCopied(true);
-                                setTimeout(() => setAiViewCopied(false), 2000);
-                              } catch {}
-                            }}
-                            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
-                          >
-                            {aiViewCopied ? (
-                              <span className="text-emerald-600">Copied!</span>
-                            ) : (
-                              <span>Copy</span>
-                            )}
-                          </button>
+                {locked.has('contentDetail') ? (
+                  <div className="mt-10">
+                    <LockedSection
+                      sectionId="contentDetail"
+                      title="How AI sees your site"
+                      teaser="See the exact markdown and text AI crawlers extract from your page, stripped of styling and layout."
+                      isAuthenticated={Boolean(isAuthenticated)}
+                    />
+                  </div>
+                ) : (
+                  (report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
+                    <Card
+                      className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
+                    >
+                      <CardContent className="p-8 md:p-10">
+                        <div className="flex items-center justify-between mb-2">
+                          <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+                            How AI sees your site
+                          </h3>
+                          {!isPrintMode && (
+                            <button
+                              onClick={async () => {
+                                const md = report.readabilityMarkdown || '';
+                                const text = md
+                                  .replace(/^#{1,6}\s+/gm, '')
+                                  .replace(/\*\*(.+?)\*\*/g, '$1')
+                                  .replace(/\*(.+?)\*/g, '$1')
+                                  .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+                                  .replace(/^>\s+/gm, '')
+                                  .replace(/^[\*\-]\s+/gm, '')
+                                  .replace(/^\d+\.\s+/gm, '')
+                                  .replace(/`(.+?)`/g, '$1')
+                                  .replace(/```[\s\S]*?```/g, '')
+                                  .trim();
+                                try {
+                                  await navigator.clipboard.writeText(text);
+                                  setAiViewCopied(true);
+                                  setTimeout(() => setAiViewCopied(false), 2000);
+                                } catch {}
+                              }}
+                              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
+                            >
+                              {aiViewCopied ? (
+                                <span className="text-emerald-600">Copied!</span>
+                              ) : (
+                                <span>Copy</span>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-sm text-slate-500 mb-6">
+                          This is how AI crawlers likely filter and index your page. By stripping
+                          away visual styling and complex layouts, we can see exactly what content
+                          is visible to large language models.
+                        </p>
+
+                        {report.readabilityMarkdown ? (
+                          <ContentViewTabs
+                            readabilityMarkdown={report.readabilityMarkdown}
+                            readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
+                            cleanedHtml={report.cleanedHtml}
+                            serverWordCount={
+                              (report.deterministicData as any)?.helpful_content_signals?.word_count
+                            }
+                            staticWordCount={
+                              (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
+                            }
+                            hasJsGap={
+                              ((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ??
+                                0) >= 10
+                            }
+                            rawStaticWordCount={
+                              (report.deterministicData as any)?.rawStaticWordCount
+                            }
+                            extractedWordCount={
+                              (report.deterministicData as any)?.extractedWordCount
+                            }
+                          />
+                        ) : (
+                          <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
+                            Markdown content not available
+                          </div>
                         )}
-                      </div>
-                      <p className="text-sm text-slate-500 mb-6">
-                        This is how AI crawlers likely filter and index your page. By stripping away
-                        visual styling and complex layouts, we can see exactly what content is
-                        visible to large language models.
-                      </p>
 
-                      {report.readabilityMarkdown ? (
-                        <ContentViewTabs
+                        {(report.aiPromptResults as any)?.page_description?.result && (
+                          <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
+                            <p className="text-xs font-medium text-slate-500 mb-1">
+                              How AI understands your page
+                            </p>
+                            <p className="text-sm text-slate-700 leading-relaxed">
+                              {(report.aiPromptResults as any).page_description.result}
+                            </p>
+                          </div>
+                        )}
+
+                        <DeterministicOptimizationPrompt
                           readabilityMarkdown={report.readabilityMarkdown}
-                          readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
-                          cleanedHtml={report.cleanedHtml}
-                          serverWordCount={
-                            (report.deterministicData as any)?.helpful_content_signals?.word_count
+                          sentences={null}
+                          pageType={
+                            (report.deterministicData as any)?.enhanced_schema_analysis
+                              ?.likelyPageType ?? 'Unknown'
                           }
-                          staticWordCount={
-                            (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
-                          }
-                          hasJsGap={
-                            ((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ??
-                              0) >= 10
-                          }
-                          rawStaticWordCount={(report.deterministicData as any)?.rawStaticWordCount}
-                          extractedWordCount={(report.deterministicData as any)?.extractedWordCount}
+                          highPct={0}
+                          mediumPct={0}
+                          lowPct={0}
+                          issues={[]}
+                          userPlan={(user as any)?.plan ?? null}
+                          isAdmin={isAdmin}
                         />
-                      ) : (
-                        <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
-                          Markdown content not available
-                        </div>
-                      )}
-
-                      {(report.aiPromptResults as any)?.page_description?.result && (
-                        <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
-                          <p className="text-xs font-medium text-slate-500 mb-1">
-                            How AI understands your page
-                          </p>
-                          <p className="text-sm text-slate-700 leading-relaxed">
-                            {(report.aiPromptResults as any).page_description.result}
-                          </p>
-                        </div>
-                      )}
-
-                      <DeterministicOptimizationPrompt
-                        readabilityMarkdown={report.readabilityMarkdown}
-                        sentences={null}
-                        pageType={
-                          (report.deterministicData as any)?.enhanced_schema_analysis
-                            ?.likelyPageType ?? 'Unknown'
-                        }
-                        highPct={0}
-                        mediumPct={0}
-                        lowPct={0}
-                        issues={[]}
-                        userPlan={(user as any)?.plan ?? null}
-                        isAdmin={isAdmin}
-                      />
-                    </CardContent>
-                  </Card>
+                      </CardContent>
+                    </Card>
+                  )
                 )}
 
-                <div className={isPrintMode ? 'print-section-break' : ''}>
-                  <AnalysisResults report={report} />
-                </div>
+                {locked.has('recommendations') ? (
+                  <LockedSection
+                    sectionId="recommendations"
+                    title="Recommendations & action items"
+                    teaser="See exactly what to fix, in priority order, and re-scan to watch your score climb."
+                    isAuthenticated={Boolean(isAuthenticated)}
+                  />
+                ) : (
+                  <div className={isPrintMode ? 'print-section-break' : ''}>
+                    <AnalysisResults report={report} />
+                  </div>
+                )}
 
                 {renderAIPromptResults('after-analysis')}
 
                 {renderAIPromptResults('bottom')}
 
-                <div className={`mt-10 ${isPrintMode ? 'print-section-break' : ''}`}>
-                  <FixChecklist
-                    report={report}
-                    contentScoreData={scores.contentScore}
-                    crawlabilityReport={
-                      (report.deterministicData as any)?.crawlability_analysis ?? null
-                    }
-                  />
-                </div>
+                {locked.has('fixChecklist') ? (
+                  <div className="mt-10">
+                    <LockedSection
+                      sectionId="fixChecklist"
+                      title="Fix checklist"
+                      teaser="Get a copy-paste checklist of every fix, ready to hand to your AI coding assistant."
+                      isAuthenticated={Boolean(isAuthenticated)}
+                    />
+                  </div>
+                ) : (
+                  <div className={`mt-10 ${isPrintMode ? 'print-section-break' : ''}`}>
+                    <FixChecklist
+                      report={report}
+                      contentScoreData={scores.contentScore}
+                      crawlabilityReport={
+                        (report.deterministicData as any)?.crawlability_analysis ?? null
+                      }
+                    />
+                  </div>
+                )}
 
                 {report.url && jobId && !isPrintMode && (
                   <div className="mt-12">

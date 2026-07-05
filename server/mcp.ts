@@ -267,6 +267,17 @@ function createMcpServerForConnection(apiKey: string): McpServer {
       lines.push('');
     }
 
+    // Report which sections this API key's plan doesn't unlock — mirrors the
+    // `locked` manifest returned by the REST API (server/routes/apiV1.ts),
+    // itself derived from serializeReportForViewer. No unlock grants via API —
+    // this is purely plan-based, so free keys always see this on real reports.
+    if (Array.isArray(report.locked) && report.locked.length > 0) {
+      lines.push(
+        `_Locked on this API key's plan: ${report.locked.join(', ')}. Upgrade for full recommendations._`,
+        '',
+      );
+    }
+
     if (lines.length <= 3) {
       lines.push('```json', JSON.stringify(report, null, 2).slice(0, 3000), '```');
     }
@@ -467,15 +478,13 @@ mcpRouter.get('/sse', async (req: Request, res: Response) => {
   // Enforce per-key SSE connection limit
   const currentConnections = sseConnectionsPerKey.get(apiKey) ?? 0;
   if (currentConnections >= MAX_SSE_CONNECTIONS_PER_KEY) {
-    res
-      .status(429)
-      .json({
-        error: {
-          message:
-            'Too many concurrent SSE connections for this API key. Limit: ' +
-            MAX_SSE_CONNECTIONS_PER_KEY,
-        },
-      });
+    res.status(429).json({
+      error: {
+        message:
+          'Too many concurrent SSE connections for this API key. Limit: ' +
+          MAX_SSE_CONNECTIONS_PER_KEY,
+      },
+    });
     return;
   }
 

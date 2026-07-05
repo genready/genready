@@ -68,7 +68,14 @@ export class ReportRepository {
   ): Promise<
     | Pick<
         AnalysisReport,
-        'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt' | 'screenshotUrl'
+        | 'id'
+        | 'status'
+        | 'errorMessage'
+        | 'finalScores'
+        | 'url'
+        | 'createdAt'
+        | 'updatedAt'
+        | 'screenshotUrl'
       >
     | undefined
   > {
@@ -310,53 +317,6 @@ export class ReportRepository {
       .returning({ id: analysisReports.id });
 
     return result.length;
-  }
-
-  async getReportsByUrl(
-    url: string,
-    userId?: string,
-    sessionId?: string,
-  ): Promise<AnalysisReport[]> {
-    if (!userId && !sessionId) {
-      return [];
-    }
-
-    let ownerCondition;
-    if (userId) {
-      ownerCondition = eq(analysisReports.userId, userId);
-    } else {
-      ownerCondition = and(
-        eq(analysisReports.sessionId, sessionId!),
-        isNull(analysisReports.userId),
-      );
-    }
-
-    const reports = await db
-      .select({
-        id: analysisReports.id,
-        userId: analysisReports.userId,
-        sessionId: analysisReports.sessionId,
-        url: analysisReports.url,
-        status: analysisReports.status,
-        errorMessage: analysisReports.errorMessage,
-        finalScores: analysisReports.finalScores,
-        screenshotUrl: analysisReports.screenshotUrl,
-        deterministicData: analysisReports.deterministicData,
-        llmData: analysisReports.llmData,
-        aiPromptResults: analysisReports.aiPromptResults,
-        contentAuthor: analysisReports.contentAuthor,
-        contentPublishedDate: analysisReports.contentPublishedDate,
-        contentLastUpdatedDate: analysisReports.contentLastUpdatedDate,
-        createdAt: analysisReports.createdAt,
-        updatedAt: analysisReports.updatedAt,
-      })
-      .from(analysisReports)
-      .where(
-        and(eq(analysisReports.url, url), eq(analysisReports.status, 'complete'), ownerCondition),
-      )
-      .orderBy(analysisReports.createdAt);
-
-    return reports as unknown as AnalysisReport[];
   }
 }
 

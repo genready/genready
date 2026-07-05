@@ -15,22 +15,72 @@ import { validateURL, logSuspiciousURL } from '../utils/urlSecurity';
 import { onScreenshotReady, emitScreenshotReady } from '../events/reportEvents';
 import rateLimit from 'express-rate-limit';
 import {
-  isReportOverLimit,
   getMonthPeriod,
-  isWhitelistedIp,
   resolveEffectivePlan,
   getFullUsage,
+  countTodayNonCachedReports,
 } from '../services/usageService';
 import { getBrowser } from '../services/browserRenderer';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
-import { getNextUtcMidnight } from '../services/scanQuota';
 import { createHash } from 'crypto';
-import { isUnlimitedPlan } from '@shared/plans';
+import {
+  getEntitlements,
+  hasFeature,
+  getPlanLimits,
+  ANON_SCANS_PER_DAY_PER_IP,
+} from '@shared/plans';
+import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
+import { getLockedSections } from '@shared/reportSections';
+import { combineEntitlements } from '../services/entitlementService';
+import {
+  isUnlockedForUser,
+  ensureUnlockForScan,
+  countGrantsThisMonth,
+} from '../services/unlockService';
+import { serializeReportForViewer } from '../services/reportSerializer';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
   return UUID_REGEX.test(value);
 }
+
+/**
+ * History-retention cutoff for a plan. Free retains 30 days; paid/internal
+ * plans have `historyDays === null` and get no cutoff (full history).
+ * Anonymous users resolve to the 'free' plan, so they inherit the 30-day window.
+ */
+function historyRetentionCutoff(plan: string): Date | undefined {
+  const historyDays = getPlanLimits(plan).historyDays;
+  return historyDays !== null ? new Date(Date.now() - historyDays * 86400000) : undefined;
+}
+
+/**
+ * Shared gate for the raw content-detail endpoints (extracted-text,
+ * readability-markdown, cleaned-html). Same entitlement math as the main
+ * GET /api/report/:jobId serializer path: effective plan (admin/whitelisted
+ * IP → internal) plus any first-full-report unlock grant for the report's
+ * domain. Returns true when 'contentDetail' is locked for this viewer.
+ */
+async function isContentDetailLocked(
+  req: Parameters<typeof getClientIp>[0],
+  authReq: AuthenticatedRequest,
+  reportUrl: string,
+): Promise<boolean> {
+  const effectivePlan = resolveEffectivePlan(
+    (authReq.user as any)?.plan,
+    authReq.user?.role,
+    getClientIp(req),
+  );
+  const unlocked = authReq.user?.id ? await isUnlockedForUser(authReq.user.id, reportUrl) : false;
+  const entitlements = combineEntitlements(effectivePlan, unlocked);
+  return getLockedSections(entitlements).includes('contentDetail');
+}
+
+const CONTENT_DETAIL_LOCKED_RESPONSE = {
+  message: 'Full content detail is available on Pro and Agency plans.',
+  code: 'FEATURE_LOCKED',
+  feature: 'report.recommendations',
+} as const;
 
 const router = Router();
 
@@ -143,88 +193,61 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
     }
 
     const clientIp = getClientIp(req);
-
-    // Anonymous scan gate: 1 scan per calendar month (UTC) for
-    // unauthenticated users. Registered free users get 5/month.
-    if (!authReq.user) {
-      const userAgent = req.headers['user-agent'] || '';
-      const fingerprintHash = createHash('sha256')
-        .update(clientIp + userAgent)
-        .digest('hex');
-      const anonCount = await storage.getAnonymousScanCount(fingerprintHash);
-      if (anonCount >= 1) {
-        return res.status(403).json({
-          message:
-            "You've used your free scan for this month. Create an account to get 5 free scans every month!",
-          code: 'ANONYMOUS_LIMIT_REACHED',
-        });
-      }
-      // Increment anonymous scan count (monthly-scoped in storage layer)
-      await storage.incrementAnonymousScan(fingerprintHash);
-    }
-
     const effectivePlan = resolveEffectivePlan(
       (authReq.user as any)?.plan,
       authReq.user?.role,
       clientIp,
     );
-    const usageLimitCheck = await isReportOverLimit(
-      effectivePlan,
-      authReq.user?.id,
-      authReq.user?.id ? undefined : sessionId,
-    );
+    const limits = getPlanLimits(effectivePlan);
 
-    if (usageLimitCheck.overLimit) {
-      if (usageLimitCheck.reason === 'daily_exhausted') {
-        console.log('[quota] free user hit daily wall', {
-          userId: authReq.user?.id,
-          event: 'free_user_hit_daily_wall',
-          resetAt: usageLimitCheck.resetAt,
-        });
-        return res.status(429).json({
-          message:
-            "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
-          code: 'DAILY_LIMIT_REACHED',
-          reason: 'daily_exhausted',
-          resetAt: usageLimitCheck.resetAt,
-          plan: effectivePlan,
-        });
-      }
-      return res.status(403).json({
-        message: `You've used all ${usageLimitCheck.usage.limit} scans for this billing period. Upgrade your plan for more.`,
-        code: 'SCAN_LIMIT_REACHED',
-        reason: usageLimitCheck.reason ?? 'monthly_exhausted',
-        used: usageLimitCheck.usage.used,
-        limit: usageLimitCheck.usage.limit,
+    // NOTE: the per-user monthly_scan_limit override (admin support tool,
+    // storage.getUserMonthlyScanLimit) is deliberately NOT applied to the
+    // daily guardrail: the users column carries a legacy DEFAULT 10, so
+    // treating it as a daily-cap override would clamp everyone (including
+    // paid plans) to 10 scans/day. Kept present-but-unused pending a data
+    // cleanup migration (see Task 9 report).
+
+    let anonScansToday = 0;
+    let userScansToday = 0;
+    let fingerprintHash: string | undefined;
+    if (!authReq.user) {
+      const userAgent = req.headers['user-agent'] || '';
+      fingerprintHash = createHash('sha256')
+        .update(clientIp + userAgent)
+        .digest('hex');
+      anonScansToday = await storage.getAnonymousScanCount(fingerprintHash);
+    } else if (limits.scansPerDayPerUser !== null) {
+      userScansToday = await countTodayNonCachedReports(authReq.user.id);
+    }
+
+    const guardrail = decideScanGuardrail({
+      isAuthenticated: Boolean(authReq.user),
+      anonScansToday,
+      userScansToday,
+      dailyCap: limits.scansPerDayPerUser,
+    });
+    if (!guardrail.allowed) {
+      return res.status(429).json({
+        message:
+          guardrail.reason === 'anon_daily_cap'
+            ? 'Daily scan limit reached for anonymous scans. Create a free account to keep scanning.'
+            : "You've hit today's fair-use scan limit. It resets at midnight UTC.",
+        code: 'SCAN_GUARDRAIL_REACHED',
+        reason: guardrail.reason,
+        resetAt: getNextUtcMidnight().toISOString(),
         plan: effectivePlan,
       });
     }
+    if (fingerprintHash) await storage.incrementAnonymousScan(fingerprintHash);
 
-    // If the scan is allowed by consuming the welcome bucket, decrement it
-    // BEFORE kicking off the analysis. Matches existing semantics where
-    // failed scans still count against quota.
-    if (usageLimitCheck.bucket === 'welcome' && authReq.user?.id) {
-      const consumeResult = await storage.consumeWelcomeCredit(authReq.user.id);
-      if (!consumeResult.consumed) {
-        // Race: someone else drained the balance between check and consume.
-        console.log('[quota] free user hit daily wall', {
-          userId: authReq.user?.id,
-          event: 'free_user_hit_daily_wall',
-          reason: 'race_on_welcome_consume',
-        });
-        return res.status(429).json({
-          message:
-            "You've used today's free scan. Upgrade to scan without limits, or come back tomorrow.",
-          code: 'DAILY_LIMIT_REACHED',
-          reason: 'daily_exhausted',
-          resetAt: getNextUtcMidnight().toISOString(),
-          plan: effectivePlan,
-        });
-      }
-      console.log('[quota] welcome credit consumed', {
-        userId: authReq.user.id,
-        event: 'welcome_credit_consumed',
-      });
+    // First-full-report grant (spec §3): signed-in users only, web only.
+    let unlockResult = { unlocked: false, granted: false };
+    if (authReq.user?.id) {
+      unlockResult = await ensureUnlockForScan(
+        authReq.user.id,
+        urlValidation.sanitizedUrl || validatedData.url,
+        effectivePlan,
+      );
     }
 
     const reportData = {
@@ -245,7 +268,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
 
     startAnalysisWorker(report.id);
 
-    res.json({ jobId: report.id });
+    res.json({ jobId: report.id, fullReportGrant: unlockResult.granted });
   } catch (error) {
     console.error('Error creating analysis job:', error);
 
@@ -322,24 +345,19 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
 
     const { cleanedHtml, ...lightReport } = report as any;
 
-    // If report is flagged as limited view and user is not admin/whitelisted, strip details
-    const reportScores = report.finalScores as Record<string, any> | null;
-    if (reportScores?.limitedView) {
-      const reqClientIp = getClientIp(req);
-      const isPrivileged = authReq.user?.role === 'admin' || isWhitelistedIp(reqClientIp);
-      if (!isPrivileged) {
-        lightReport.deterministicData = null;
-        lightReport.llmData = null;
-        lightReport.extractedText = null;
-        lightReport.markdownContent = null;
-        lightReport.readabilityMarkdown = null;
-        lightReport.readabilityStaticMarkdown = null;
-        lightReport.aiPromptResults = null;
-        lightReport.limitedView = true;
-      }
-    }
+    const effectivePlan = resolveEffectivePlan(
+      (authReq.user as any)?.plan,
+      authReq.user?.role,
+      getClientIp(req),
+    );
+    const unlocked = authReq.user?.id
+      ? await isUnlockedForUser(authReq.user.id, report.url)
+      : false;
+    const entitlements = combineEntitlements(effectivePlan, unlocked);
+    const fullReportGrant =
+      unlocked && !getEntitlements(effectivePlan).has('report.recommendations');
 
-    res.json(lightReport);
+    return res.json(serializeReportForViewer(lightReport, entitlements, { fullReportGrant }));
   } catch (error) {
     console.error('Error fetching analysis report:', error);
     res.status(500).json({ message: 'Failed to fetch analysis report' });
@@ -388,15 +406,6 @@ router.get('/api/report/:jobId/pdf', optionalAuthenticateToken as any, async (re
       return res.status(400).json({ message: 'Invalid report ID format' });
     }
 
-    const clientIp = getClientIp(req);
-    const isPrivileged = authReq.user?.role === 'admin' || isWhitelistedIp(clientIp);
-    if (!isPrivileged) {
-      return res.status(403).json({
-        message: 'PDF export is available on paid plans',
-        upgrade: true,
-      });
-    }
-
     const userContext = authReq.user
       ? {
           userId: authReq.user.id,
@@ -410,6 +419,19 @@ router.get('/api/report/:jobId/pdf', optionalAuthenticateToken as any, async (re
     }
     if (report.status !== 'complete') {
       return res.status(400).json({ message: 'Report is not complete yet' });
+    }
+
+    const pdfPlan = resolveEffectivePlan(
+      (authReq.user as any)?.plan,
+      authReq.user?.role,
+      getClientIp(req),
+    );
+    if (!hasFeature(pdfPlan, 'report.pdfExport')) {
+      return res.status(403).json({
+        message: 'PDF export is available on Pro and Agency plans.',
+        code: 'FEATURE_LOCKED',
+        feature: 'report.pdfExport',
+      });
     }
 
     const port = parseInt(process.env.PORT || '5000', 10);
@@ -512,6 +534,9 @@ router.get('/api/my-reports', optionalAuthenticateToken as any, async (req, res)
       sessionId,
       limit,
       offset,
+      createdAfter: historyRetentionCutoff(
+        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role, getClientIp(req)),
+      ),
     });
 
     res.json(result);
@@ -536,7 +561,14 @@ router.get('/api/history', optionalAuthenticateToken as any, async (req, res) =>
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 
-    const reports = await storage.getReportsByUrl(url, authReq.user?.id, sessionId);
+    const reports = await storage.getReportsByUrl(
+      url,
+      authReq.user?.id,
+      sessionId,
+      historyRetentionCutoff(
+        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role, getClientIp(req)),
+      ),
+    );
     res.json(reports);
   } catch (error) {
     console.error('Error fetching URL history:', error);
@@ -563,12 +595,8 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       authReq.user?.id ? undefined : sessionId,
     );
     const period = await getMonthPeriod(authReq.user?.id);
-
-    // Include bonus credit info for free plan users
-    let bonusCredits = 0;
-    if (effectivePlan === 'free' && authReq.user?.id) {
-      bonusCredits = await storage.getUserBonusCreditBalance(authReq.user.id);
-    }
+    const limits = getPlanLimits(effectivePlan);
+    const resetAt = getNextUtcMidnight().toISOString();
 
     // Anonymous usage: track by fingerprint
     if (!authReq.user) {
@@ -577,8 +605,9 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
         .update(clientIp + userAgent)
         .digest('hex');
       const anonUsed = await storage.getAnonymousScanCount(fingerprintHash);
-      const anonLimit = 1;
+      const anonLimit = ANON_SCANS_PER_DAY_PER_IP;
       return res.json({
+        // Legacy shape (kept for existing client consumers until Task 10/12).
         used: anonUsed,
         limit: anonLimit,
         remaining: Math.max(0, anonLimit - anonUsed),
@@ -588,31 +617,37 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
         periodStart: period.periodStart,
         periodEnd: period.periodEnd,
         bonusCredits: 0,
+        // New guardrail-era shape.
+        scansToday: anonUsed,
+        dailyCap: anonLimit,
+        resetAt,
+        fullReportGrants: { usedThisMonth: 0, cap: 0 },
       });
     }
 
-    // Derive isUnlimited from the plan, not from a single bucket.
-    // Free plan has reportsPerMonth=null but reportsPerDay=1 — the bucket-level
-    // isUnlimited flag would incorrectly flag free users as unlimited.
-    const planIsUnlimited = isUnlimitedPlan(effectivePlan);
+    const userScansToday = await countTodayNonCachedReports(authReq.user.id);
+    const fullReportGrantsUsedThisMonth = await countGrantsThisMonth(authReq.user.id);
 
-    // For daily-throttled plans (currently only free), the top-level
-    // used/limit/remaining fields mirror the daily bucket so existing UI
-    // (dashboard card, etc.) shows sensible numbers.
-    const isDailyThrottled = usage.dailyReports != null;
+    // Daily fair-use cap comes straight from the plan (the per-user
+    // monthly_scan_limit override is intentionally unwired — see the note in
+    // POST /api/analyze).
+    const dailyCap = limits.scansPerDayPerUser;
 
-    const topUsed = isDailyThrottled ? usage.dailyReports!.used : usage.reports.used;
-    const topLimit = planIsUnlimited
-      ? null
-      : isDailyThrottled
-        ? usage.dailyReports!.limit
-        : (usage.reports.limit ?? 0) + bonusCredits;
-    const topRemaining = planIsUnlimited ? null : Math.max(0, (topLimit ?? 0) - topUsed);
+    // Web-UI scans are unlimited in the pivot model; "unlimited" here means the
+    // user has no daily fair-use guardrail (paid/internal).
+    const planIsUnlimited = dailyCap === null;
+
+    // Top-level used/limit/remaining mirror the daily guardrail bucket so the
+    // existing dashboard/header UI keeps showing sensible numbers.
+    const topUsed = userScansToday;
+    const topLimit = planIsUnlimited ? null : dailyCap;
+    const topRemaining = planIsUnlimited ? null : Math.max(0, (dailyCap ?? 0) - userScansToday);
 
     // The user's actual subscription plan (for profile display)
     const subscriptionPlan = (authReq.user as any)?.plan || 'free';
 
     res.json({
+      // Legacy shape (kept for existing client consumers until Task 10/12).
       used: topUsed,
       limit: topLimit,
       remaining: topRemaining,
@@ -622,15 +657,26 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       subscriptionPlan,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
-      bonusCredits,
-      dailyReports: usage.dailyReports ?? null,
-      welcomeCreditsRemaining: usage.welcomeCreditsRemaining ?? null,
-      nextResetAt: usage.nextResetAt ?? null,
+      // Welcome/bonus scan credits were retired in the pricing pivot; these
+      // legacy fields are retained (as null/0) so the current client keeps
+      // compiling until the Task 10/12 client rewrite.
+      bonusCredits: 0,
+      dailyReports: null,
+      welcomeCreditsRemaining: null,
+      nextResetAt: resetAt,
       apiCredits: {
         used: usage.apiCredits.used,
         limit: usage.apiCredits.limit,
         remaining: usage.apiCredits.remaining,
         isUnlimited: usage.apiCredits.isUnlimited,
+      },
+      // New guardrail-era shape (spec §7).
+      scansToday: userScansToday,
+      dailyCap,
+      resetAt,
+      fullReportGrants: {
+        usedThisMonth: fullReportGrantsUsedThisMonth,
+        cap: limits.fullReportGrantsPerMonth,
       },
     });
   } catch (error) {
@@ -696,6 +742,10 @@ router.get(
         return res.status(404).json({ message: 'Analysis report not found' });
       }
 
+      if (await isContentDetailLocked(req, authReq, report.url)) {
+        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
+      }
+
       if (!report.extractedText) {
         return res.status(404).json({ message: 'Extracted text not available' });
       }
@@ -734,6 +784,10 @@ router.get(
         return res.status(404).json({ message: 'Analysis report not found' });
       }
 
+      if (await isContentDetailLocked(req, authReq, report.url)) {
+        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
+      }
+
       if (!report.readabilityMarkdown) {
         return res.status(404).json({ message: 'Readability markdown not available' });
       }
@@ -767,6 +821,10 @@ router.get('/api/report/:jobId/cleaned-html', authenticateToken as any, async (r
 
     if (!report) {
       return res.status(404).json({ message: 'Analysis report not found' });
+    }
+
+    if (await isContentDetailLocked(req, authReq, report.url)) {
+      return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
     }
 
     if (!report.cleanedHtml) {
@@ -932,6 +990,9 @@ router.post('/api/analyze/semantic', authenticateToken as any, async (req, res) 
       const report = await storage.getAnalysisReport(jobId, userContext);
       if (!report) {
         return res.status(404).json({ message: 'Analysis report not found' });
+      }
+      if (await isContentDetailLocked(req, authReq, report.url)) {
+        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
       }
       if (!report.extractedText) {
         return res

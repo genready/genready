@@ -30,8 +30,8 @@ router.post(
       }
 
       const { planName } = req.body as { planName?: string };
-      if (!planName || !['free', 'starter', 'pro', 'business'].includes(planName)) {
-        return res.status(400).json({ error: 'Invalid plan name. Must be free, starter, pro, or business.' });
+      if (!planName || !['free', 'pro', 'agency'].includes(planName)) {
+        return res.status(400).json({ error: 'Invalid plan name. Must be free, pro, or agency.' });
       }
 
       const productId = getProductIdForPlan(planName);
@@ -61,11 +61,7 @@ router.post(
       }
 
       // req.body is a Buffer when express.raw() is used
-      const event = validateEvent(
-        req.body,
-        req.headers as Record<string, string>,
-        webhookSecret,
-      );
+      const event = validateEvent(req.body, req.headers as Record<string, string>, webhookSecret);
 
       const eventType = event.type;
       console.log(`[Polar] Webhook received: ${eventType}`);
@@ -162,7 +158,9 @@ router.get(
       // Look up the Polar customer by GenReady user ID
       const customer = await getCustomerByExternalId(user.id);
       if (!customer) {
-        return res.status(404).json({ error: 'No subscription found. Please subscribe to a plan first.' });
+        return res
+          .status(404)
+          .json({ error: 'No subscription found. Please subscribe to a plan first.' });
       }
 
       const { portalUrl } = await createCustomerPortalSession(customer.id);
@@ -171,7 +169,9 @@ router.get(
       console.error('[Polar] Portal error:', err.message);
       // If customer not found in Polar, return a friendly error
       if (err.statusCode === 404 || err.status === 404) {
-        return res.status(404).json({ error: 'No subscription found. Please subscribe to a plan first.' });
+        return res
+          .status(404)
+          .json({ error: 'No subscription found. Please subscribe to a plan first.' });
       }
       return res.status(500).json({ error: 'Failed to create portal session' });
     }

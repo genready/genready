@@ -7,6 +7,11 @@ info:
 
     GenReady helps you understand how well your content performs in AI-powered search engines like
     ChatGPT, Perplexity, and Google AI Overviews.
+
+    **Plan allowances:** Free 25 calls/mo (score-only responses, with a `locked` manifest listing
+    withheld sections), Pro 500 calls/mo (full responses), Agency 3,000 calls/mo (full responses).
+    Every call counts once against the monthly allowance regardless of `scope`. See `GET /api/v1/usage`
+    for current consumption and `PRICING.md` in the repo for the full plan comparison.
   contact:
     name: GenReady Support
     url: https://genready.ai
@@ -83,7 +88,7 @@ components:
           example: entity_ratio
         name:
           type: string
-          example: Facts & Details
+          example: Entity-to-Token Ratio
         score:
           type: number
         verdict:
@@ -172,6 +177,28 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Recommendation"
+        fixChecklist:
+          type:
+            - array
+            - "null"
+          items:
+            type: object
+            additionalProperties: {}
+          description: Prioritized fix items (severity, category, metric, problem, fix) derived from the report. `null` when the
+            `fixChecklist` section is locked for the caller's plan — see `locked`.
+        locked:
+          type: array
+          items:
+            type: string
+          description: "Report section IDs withheld from this response because the API key's plan (or unlock grant) doesn't
+            include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key
+            would additionally return (typically `[\"recommendations\", \"fixChecklist\", \"contentDetail\"]`). Pro and
+            Agency keys receive full responses (`locked: []`). The section → feature mapping lives in
+            `shared/reportSections.ts`."
+          example:
+            - recommendations
+            - fixChecklist
+            - contentDetail
       required:
         - reportId
         - url
@@ -231,9 +258,11 @@ components:
           default: full
           description: |-
             What to analyze:
-            - `full` — Content + Crawlability + AI analysis (1 credit)
-            - `content` — Content quality only (0.5 credit)
-            - `crawlability` — Technical crawlability only (0.5 credit)
+            - `full` — Content + Crawlability + AI analysis (default)
+            - `content` — Content quality only
+            - `crawlability` — Technical crawlability only
+
+            Every call counts once against your monthly allowance regardless of scope — there is no per-scope weighting.
         options:
           type: object
           properties:
@@ -362,6 +391,9 @@ components:
             - used
             - limit
             - remaining
+          description: "Web-UI scans are unlimited under the pivot model (guardrails only, not a plan limit). The live API
+            currently returns { used: 0, limit: null, remaining: null } for this field — the non-nullable int type here
+            reflects the pre-pivot response shape and should be treated as nullable in practice."
         apiCredits:
           type: object
           properties:
@@ -375,6 +407,9 @@ components:
             - used
             - limit
             - remaining
+          description: Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500, Agency 3,000;
+            Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage
+            billing yet.
       required:
         - plan
         - billingPeriod
@@ -593,7 +628,7 @@ paths:
                 example: &a2
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.120Z
+                    timestamp: 2026-07-05T20:45:54.514Z
                   error:
                     code: RATE_LIMITED
                     message: Too many requests. Please slow down.
@@ -603,14 +638,24 @@ paths:
       tags:
         - Analysis
       summary: Submit a URL for AI readiness analysis
-      description: |-
+      description: >-
         Submits a URL for analysis. By default returns immediately with a `202 Accepted` and a report ID
+
         you can poll. Set `options.waitForCompletion: true` to block until the analysis finishes (up to 120s).
 
+
         **Scopes:**
-        - `full` — Content + Crawlability + AI analysis (1 credit, ~25-40s)
-        - `content` — Content quality only (0.5 credit, ~15-25s)
-        - `crawlability` — Technical crawlability only (0.5 credit, ~10-15s)
+
+        - `full` — Content + Crawlability + AI analysis (~25-40s)
+
+        - `content` — Content quality only (~15-25s)
+
+        - `crawlability` — Technical crawlability only (~10-15s)
+
+
+        Every call counts once against your monthly allowance regardless of scope (Free 25/mo, Pro 500/mo, Agency
+        3,000/mo — see `GET /api/v1/usage`). Free-tier keys get score-only responses with a `locked` manifest; Pro and
+        Agency keys get full responses including recommendations and the fix checklist.
       security:
         - BearerApiKey: []
       requestBody:
@@ -685,7 +730,7 @@ paths:
                 example: &a3
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.119Z
+                    timestamp: 2026-07-05T20:45:54.514Z
                   error:
                     code: VALIDATION_ERROR
                     message: Invalid request body
@@ -705,12 +750,12 @@ paths:
                 example: &a4
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.120Z
+                    timestamp: 2026-07-05T20:45:54.514Z
                   error:
                     code: UNAUTHORIZED
                     message: Missing or invalid Authorization header
         "402":
-          description: Monthly API credits exhausted
+          description: Monthly API call allowance exhausted
           content:
             application/json:
               schema:
@@ -725,10 +770,10 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.123Z
+                    timestamp: 2026-07-05T20:45:54.521Z
                   error:
                     code: CREDITS_EXHAUSTED
-                    message: Monthly API credit limit reached
+                    message: API credit limit reached
         "429":
           description: Rate limit exceeded
           content:
@@ -759,7 +804,7 @@ paths:
                 example: &a5
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.120Z
+                    timestamp: 2026-07-05T20:45:54.514Z
                   error:
                     code: INTERNAL_ERROR
                     message: An unexpected error occurred
@@ -841,7 +886,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.124Z
+                    timestamp: 2026-07-05T20:45:54.521Z
                   error:
                     code: NOT_FOUND
                     message: Report not found
@@ -984,7 +1029,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.124Z
+                    timestamp: 2026-07-05T20:45:54.521Z
                   error:
                     code: NOT_FOUND
                     message: Report not found
@@ -1140,7 +1185,8 @@ paths:
       tags:
         - Usage
       summary: Current billing period usage
-      description: Returns usage statistics for the current billing period including report counts and API credit consumption.
+      description: "Returns usage statistics for the current billing period: web-UI report counts (unlimited under the pivot
+        model) and monthly API call consumption against the plan's allowance (Free 25, Pro 500, Agency 3,000)."
       security:
         - BearerApiKey: []
       responses:
@@ -1520,7 +1566,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.124Z
+                    timestamp: 2026-07-05T20:45:54.522Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
@@ -1619,7 +1665,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.124Z
+                    timestamp: 2026-07-05T20:45:54.522Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
@@ -1739,7 +1785,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.124Z
+                    timestamp: 2026-07-05T20:45:54.524Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
@@ -1848,7 +1894,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-03-19T17:49:17.125Z
+                    timestamp: 2026-07-05T20:45:54.524Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found

@@ -8,7 +8,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Link } from 'wouter';
 import { TrendingUp, Clock } from 'lucide-react';
-import { NextScanCountdown } from '@/components/next-scan-countdown';
 
 interface UpgradePromptDialogProps {
   open: boolean;
@@ -32,6 +31,16 @@ export function UpgradePromptDialog({
   const isFree = !plan || plan === 'free';
   const isDaily = reason === 'daily_exhausted';
 
+  // The daily fair-use guardrail resets at midnight UTC; show it in the
+  // viewer's local time so "resets at" reads naturally.
+  let resetTimeText: string | null = null;
+  if (isDaily && resetAt) {
+    const resetDate = new Date(resetAt);
+    if (!isNaN(resetDate.getTime())) {
+      resetTimeText = resetDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -44,17 +53,18 @@ export function UpgradePromptDialog({
             )}
           </div>
           <DialogTitle className="text-xl">
-            {isDaily ? (
-              <NextScanCountdown resetAt={resetAt ?? null} />
-            ) : isFree ? (
-              'Upgrade for more scans'
-            ) : (
-              'Monthly scan limit reached'
-            )}
+            {isDaily
+              ? "Today's scan limit reached"
+              : isFree
+                ? 'Upgrade for more scans'
+                : 'Monthly scan limit reached'}
           </DialogTitle>
           <DialogDescription className="text-base mt-2">
             {isDaily ? (
-              <>Upgrade to skip the wait and scan as often as you need.</>
+              <>
+                {resetTimeText ? `Your daily limit resets at ${resetTimeText}. ` : ''}
+                Upgrade to skip the wait and scan as often as you need.
+              </>
             ) : (
               <>
                 {limit != null && used != null ? (

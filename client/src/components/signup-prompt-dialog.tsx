@@ -16,10 +16,9 @@ interface SignupPromptDialogProps {
 }
 
 export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogProps) {
-  const freeQuota = PLANS.free.reportsPerMonth ?? 5;
-  // Signing up grants a fresh monthly quota on top of the anonymous scan(s)
-  // already used, so we advertise the full quota.
-  const moreScans = freeQuota;
+  // Free accounts get unlimited scans (subject to a generous daily fair-use
+  // cap), so we advertise the daily allowance the signup unlocks.
+  const moreScans = PLANS.free.scansPerDayPerUser ?? 30;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
