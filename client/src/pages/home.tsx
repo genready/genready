@@ -182,24 +182,19 @@ export default function Home() {
       const message = error?.message || 'Failed to start analysis. Please try again.';
       const code = body?.code;
 
-      if (code === 'ANONYMOUS_LIMIT_REACHED') {
-        setShowSignupPrompt(true);
-      } else if (code === 'DAILY_LIMIT_REACHED') {
-        setUpgradePromptData({
-          reason: 'daily_exhausted',
-          resetAt: (body.resetAt as string | null | undefined) ?? null,
-          plan: body.plan as string | undefined,
-        });
-        setShowUpgradePrompt(true);
-      } else if (code === 'SCAN_LIMIT_REACHED') {
-        setUpgradePromptData({
-          reason: 'monthly_exhausted',
-          resetAt: null,
-          used: body.used as number | undefined,
-          limit: (body.limit as number | null | undefined) ?? undefined,
-          plan: body.plan as string | undefined,
-        });
-        setShowUpgradePrompt(true);
+      // POST /api/analyze's 429 shape (server/routes/reports.ts):
+      // { code: 'SCAN_GUARDRAIL_REACHED', reason: 'anon_daily_cap' | 'user_daily_cap', resetAt, plan }
+      if (code === 'SCAN_GUARDRAIL_REACHED') {
+        if (body.reason === 'anon_daily_cap') {
+          setShowSignupPrompt(true);
+        } else {
+          setUpgradePromptData({
+            reason: 'daily_exhausted',
+            resetAt: (body.resetAt as string | null | undefined) ?? null,
+            plan: body.plan as string | undefined,
+          });
+          setShowUpgradePrompt(true);
+        }
       } else if (message.includes('free scan') || message.includes('Sign up')) {
         // Fallback for older/legacy error messages without structured codes.
         setShowSignupPrompt(true);

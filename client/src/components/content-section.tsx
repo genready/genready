@@ -68,6 +68,16 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   // come from the (possibly snapshot-derived) contentScoreData prop.
   const hasDeterministicData = !!report.deterministicData;
 
+  // Written as an escape so the pre-commit em-dash hook doesn't rewrite it.
+  const NO_DATA = '\u2014';
+  /**
+   * Headline value shown next to a metric name. Raw percentages/counts come
+   * straight from the deterministic/AI blobs, which are nulled for locked
+   * viewers - without this guard the `?? 0` defaults above would render as
+   * fabricated "0%" values next to correct snapshot-derived status badges.
+   */
+  const rawOr = (value: string): string => (hasDeterministicData ? value : NO_DATA);
+
   // Build set of excluded metric names (categories with score -1)
   const excludedMetrics = new Set<string>();
   for (const cat of contentCategories) {
@@ -296,7 +306,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Entity-to-Token Ratio')) {
     allMetrics.push({
       name: 'Facts & Details',
-      rawValue: `${r(entityRatio)}%`,
+      rawValue: rawOr(`${r(entityRatio)}%`),
       score: entityScore,
       status: toBadge(entityStatus),
       children: (
@@ -349,7 +359,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Filler Words')) {
     allMetrics.push({
       name: 'Filler Words',
-      rawValue: `${r(fluffPercentage)}% filler`,
+      rawValue: rawOr(`${r(fluffPercentage)}% filler`),
       score: fluffScore,
       status: toBadge(fluffStatus),
       children: (
@@ -493,7 +503,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Outbound Citation Density')) {
     allMetrics.push({
       name: 'Links to Sources',
-      rawValue: `${contentCitations} in content`,
+      rawValue: rawOr(`${contentCitations} in content`),
       score: citationScore,
       status: toBadge(citationStatus as 'good' | 'warn' | 'bad'),
       children: (
@@ -551,7 +561,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Semantic Cohesion')) {
     allMetrics.push({
       name: 'Topic Focus',
-      rawValue: `${r(cohesionRaw)}/10`,
+      rawValue: rawOr(`${r(cohesionRaw)}/10`),
       score: cohesionScore,
       status: toBadge(cohesionStatus),
       children: (
@@ -743,7 +753,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Table/List Density')) {
     allMetrics.push({
       name: 'Tables and Lists',
-      rawValue: `${r(tableListDensity)}%`,
+      rawValue: rawOr(`${r(tableListDensity)}%`),
       score: tableListScore,
       status: toBadge(tableListStatus),
       children: (
@@ -794,7 +804,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('JSON-LD Schema')) {
     allMetrics.push({
       name: 'Schema Markup',
-      rawValue: jsonLdRaw,
+      rawValue: rawOr(jsonLdRaw),
       score: jsonLdScore,
       status: toBadge(jsonLdStatus as 'good' | 'warn' | 'bad'),
       children: (
@@ -936,7 +946,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   if (!excludedMetrics.has('Content Repetition')) {
     allMetrics.push({
       name: 'Content Repetition',
-      rawValue: hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(uniqueWordPct)}% unique words`,
+      rawValue: rawOr(
+        hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(uniqueWordPct)}% unique words`,
+      ),
       score: originalityScore,
       status: toBadge(originalityStatus),
       children: (
