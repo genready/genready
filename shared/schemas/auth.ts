@@ -13,7 +13,7 @@ export const users = pgTable("users", {
   name: varchar("name", { length: 255 }).notNull(),
   avatar: text("avatar"),
   role: varchar("role", { length: 20 }).notNull().default("user"), // user, admin
-  plan: varchar("plan", { length: 20 }).notNull().default("free"), // free, starter, pro, business, internal
+  plan: varchar("plan", { length: 20 }).notNull().default("free"), // free, pro, agency, internal
   monthlyScanLimit: integer("monthly_scan_limit").default(10),
   trialApiCredits: integer("trial_api_credits").notNull().default(10),
   lastShareRewardAt: timestamp("last_share_reward_at", { withTimezone: true }),

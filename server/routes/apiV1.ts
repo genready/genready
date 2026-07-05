@@ -617,10 +617,13 @@ router.get(
           start: `${period.periodStart}T00:00:00Z`,
           end: `${period.periodEnd}T23:59:59Z`,
         },
+        // Web-UI reports are unlimited under the pivot model; the key is kept
+        // for response-shape compatibility (null limit = unlimited, matching
+        // the API's existing convention).
         reports: {
-          used: usage.reports.used,
-          limit: usage.reports.limit,
-          remaining: usage.reports.remaining,
+          used: 0,
+          limit: null,
+          remaining: null,
         },
         apiCredits: {
           used: usage.apiCredits.used,

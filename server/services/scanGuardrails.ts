@@ -26,3 +26,14 @@ export function decideScanGuardrail(input: ScanGuardrailInput): ScanGuardrailDec
   }
   return { allowed: true };
 }
+
+/**
+ * Returns the next 00:00:00 UTC instant strictly after `now`.
+ * Used to compute the daily-guardrail reset timestamp shown in the frontend
+ * countdown.
+ */
+export function getNextUtcMidnight(now: Date = new Date()): Date {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0),
+  );
+}

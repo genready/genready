@@ -37,7 +37,7 @@ export function Header({
   const logout = useLogout();
   const { data: usage } = useUsage();
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
-  const freeScansQuota = PLANS.free.reportsPerMonth ?? 5;
+  const freeScansQuota = PLANS.free.scansPerDayPerUser ?? 30;
 
   const handleLogout = () => {
     logout.mutate();

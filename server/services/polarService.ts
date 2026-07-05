@@ -20,9 +20,8 @@ const polar = new Polar({
 /** Map plan names → Polar product IDs (env vars). */
 const PLAN_TO_PRODUCT: Record<string, string | undefined> = {
   free: process.env.POLAR_FREE_PRODUCT_ID,
-  starter: process.env.POLAR_STARTER_PRODUCT_ID,
   pro: process.env.POLAR_PRO_PRODUCT_ID,
-  business: process.env.POLAR_BUSINESS_PRODUCT_ID,
+  agency: process.env.POLAR_AGENCY_PRODUCT_ID,
 };
 
 /** Map Polar product IDs → GenReady plan names (env vars). */
@@ -30,16 +29,29 @@ export const POLAR_PRODUCT_TO_PLAN: Record<string, PlanName> = {
   ...(process.env.POLAR_FREE_PRODUCT_ID
     ? { [process.env.POLAR_FREE_PRODUCT_ID]: 'free' as PlanName }
     : {}),
-  ...(process.env.POLAR_STARTER_PRODUCT_ID
-    ? { [process.env.POLAR_STARTER_PRODUCT_ID]: 'starter' as PlanName }
-    : {}),
   ...(process.env.POLAR_PRO_PRODUCT_ID
     ? { [process.env.POLAR_PRO_PRODUCT_ID]: 'pro' as PlanName }
     : {}),
-  ...(process.env.POLAR_BUSINESS_PRODUCT_ID
-    ? { [process.env.POLAR_BUSINESS_PRODUCT_ID]: 'business' as PlanName }
+  ...(process.env.POLAR_AGENCY_PRODUCT_ID
+    ? { [process.env.POLAR_AGENCY_PRODUCT_ID]: 'agency' as PlanName }
     : {}),
 };
+
+// Startup warning: paid product IDs must be configured in production so
+// checkout + webhook plan resolution work. Creating the products themselves is
+// a Polar dashboard task (see PR deploy notes).
+if (process.env.NODE_ENV === 'production') {
+  for (const [envVar, value] of [
+    ['POLAR_PRO_PRODUCT_ID', process.env.POLAR_PRO_PRODUCT_ID],
+    ['POLAR_AGENCY_PRODUCT_ID', process.env.POLAR_AGENCY_PRODUCT_ID],
+  ] as const) {
+    if (!value) {
+      console.warn(
+        `[Polar] ${envVar} is not set — checkout and webhook plan mapping for that plan will fail until it is configured.`,
+      );
+    }
+  }
+}
 
 /**
  * Resolve the Polar product ID for a given plan name.

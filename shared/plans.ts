@@ -44,26 +44,24 @@ const AGENCY_FEATURES: readonly FeatureKey[] = [
 ];
 
 export interface PlanLimits {
-  /** Monthly report limit (web UI). null = unlimited / not enforced */
-  reportsPerMonth: number | null;
-  /** Daily report limit (web UI). null = not daily-throttled */
-  reportsPerDay: number | null;
-  /** Monthly API credit limit (API v1 /analyze calls). null = unlimited */
-  apiCreditsPerMonth: number | null;
-  /** Number of registered domains allowed. 0 = none, null = unlimited */
-  registeredDomains: number | null;
-  /** Site analyses per month. 0 = none, 'weekly' = ~4/month, null = unlimited */
-  siteAnalysesPerMonth: number | 'weekly' | null;
-  /** One-off (non-domain) scans per month. null = unlimited */
-  oneOffScansPerMonth: number | null;
-  /** Hard per-run page cap for a site analysis crawl */
-  siteAnalysisPageCap: number;
+  /** Number of monitored (verified) domains allowed. 0 = none, null = unlimited */
+  monitoredDomains: number | null;
+  /** Seats included with the plan. Config-only in Phase 1 (not yet enforced). */
+  seats: number;
+  /** Monthly API call allowance (API v1 /analyze calls). null = unlimited */
+  apiCallsPerMonth: number | null;
   /** Number of scheduled (recurring) page scan slots. 0 = none, null = unlimited */
   scheduledScans: number | null;
-  /** Monthly first-full-report unlock grants per domain. Paid plans hold the entitlement outright, so this is 0 for them. */
-  fullReportGrantsPerMonth: number;
+  /** Site analyses per month. 0 = none, 'weekly' = ~4/month, null = unlimited */
+  siteAnalysesPerMonth: number | 'weekly' | null;
+  /** Hard per-run page cap for a site analysis crawl */
+  siteAnalysisPageCap: number;
+  /** Report history retention in days. null = unrestricted. */
+  historyDays: number | null;
   /** Abuse guardrail: max scans/day for a signed-in user. null = no daily guardrail (paid/internal). */
   scansPerDayPerUser: number | null;
+  /** Monthly first-full-report unlock grants per domain. Paid plans hold the entitlement outright, so this is 0 for them. */
+  fullReportGrantsPerMonth: number;
 }
 
 /** Abuse guardrail: max scans/day/IP for unauthenticated (anonymous) users. */
@@ -91,94 +89,44 @@ export interface PlanConfig extends PlanLimits {
 export const PLANS = {
   free: {
     label: 'Free',
-    description: 'To try it out.',
-    reportsPerMonth: null,
-    reportsPerDay: 1,
-    apiCreditsPerMonth: 25,
-    registeredDomains: 0,
-    siteAnalysesPerMonth: 0,
-    oneOffScansPerMonth: null,
-    siteAnalysisPageCap: 10,
+    description: 'Unlimited scans to try it out.',
+    monitoredDomains: 0,
+    seats: 1,
+    apiCallsPerMonth: 25,
     scheduledScans: 0,
-    fullReportGrantsPerMonth: 3,
+    siteAnalysesPerMonth: 0,
+    siteAnalysisPageCap: 10,
+    historyDays: 30,
     scansPerDayPerUser: 30,
+    fullReportGrantsPerMonth: 3,
     monthlyPrice: 0,
     features: [],
     display: {
-      reports: '1 per day + 5 welcome',
-      apiCredits: '25',
+      reports: 'Unlimited',
+      apiCredits: '25 / mo',
       overageReport: '-',
       overageApi: '-',
       support: 'Community',
       history: '30 days',
     },
   },
-  starter: {
-    label: 'Starter',
-    description: 'For solo site owners.',
-    reportsPerMonth: 100,
-    reportsPerDay: null,
-    apiCreditsPerMonth: 0,
-    registeredDomains: 1,
-    siteAnalysesPerMonth: 1,
-    oneOffScansPerMonth: 100,
-    siteAnalysisPageCap: 50,
-    scheduledScans: 3,
-    fullReportGrantsPerMonth: 0,
-    scansPerDayPerUser: 30,
-    monthlyPrice: 9,
-    features: [],
-    display: {
-      reports: '100',
-      apiCredits: '',
-      overageReport: '-',
-      overageApi: '-',
-      support: 'Email',
-      history: '90 days',
-    },
-  },
   pro: {
     label: 'Pro',
     description: 'For developers and freelancers.',
-    reportsPerMonth: 500,
-    reportsPerDay: null,
-    apiCreditsPerMonth: 500,
-    registeredDomains: 3,
-    siteAnalysesPerMonth: 2,
-    oneOffScansPerMonth: 500,
-    siteAnalysisPageCap: 200,
+    monitoredDomains: 3,
+    seats: 1,
+    apiCallsPerMonth: 500,
     scheduledScans: 10,
-    fullReportGrantsPerMonth: 0,
+    siteAnalysesPerMonth: 'weekly',
+    siteAnalysisPageCap: 200,
+    historyDays: null,
     scansPerDayPerUser: null,
+    fullReportGrantsPerMonth: 0,
     monthlyPrice: 29,
     features: PRO_FEATURES,
     display: {
-      reports: '500',
-      apiCredits: '500',
-      overageReport: '-',
-      overageApi: '-',
-      support: 'Priority email',
-      history: '1 year',
-    },
-  },
-  business: {
-    label: 'Business',
-    description: 'For agencies and SEO teams.',
-    reportsPerMonth: 3000,
-    reportsPerDay: null,
-    apiCreditsPerMonth: 3000,
-    registeredDomains: 10,
-    siteAnalysesPerMonth: 'weekly',
-    oneOffScansPerMonth: 3000,
-    siteAnalysisPageCap: 1000,
-    scheduledScans: 30,
-    fullReportGrantsPerMonth: 0,
-    scansPerDayPerUser: null,
-    monthlyPrice: 99,
-    features: PRO_FEATURES,
-    display: {
-      reports: '3,000',
-      apiCredits: '3,000',
+      reports: 'Unlimited',
+      apiCredits: '500 / mo',
       overageReport: '-',
       overageApi: '-',
       support: 'Priority email',
@@ -188,21 +136,20 @@ export const PLANS = {
   agency: {
     label: 'Agency',
     description: 'For agencies and SEO teams.',
-    reportsPerMonth: null,
-    reportsPerDay: null,
-    apiCreditsPerMonth: 3000,
-    registeredDomains: 10,
-    siteAnalysesPerMonth: 'weekly',
-    oneOffScansPerMonth: null,
-    siteAnalysisPageCap: 1000,
+    monitoredDomains: 10,
+    seats: 5,
+    apiCallsPerMonth: 3000,
     scheduledScans: 30,
-    fullReportGrantsPerMonth: 0,
+    siteAnalysesPerMonth: 'weekly',
+    siteAnalysisPageCap: 1000,
+    historyDays: null,
     scansPerDayPerUser: null,
+    fullReportGrantsPerMonth: 0,
     monthlyPrice: 99,
     features: AGENCY_FEATURES,
     display: {
       reports: 'Unlimited',
-      apiCredits: '3,000',
+      apiCredits: '3,000 / mo',
       overageReport: '-',
       overageApi: '-',
       support: 'Priority email',
@@ -212,16 +159,15 @@ export const PLANS = {
   internal: {
     label: 'Internal',
     description: 'Internal use only.',
-    reportsPerMonth: null,
-    reportsPerDay: null,
-    apiCreditsPerMonth: null,
-    registeredDomains: null,
-    siteAnalysesPerMonth: null,
-    oneOffScansPerMonth: null,
-    siteAnalysisPageCap: 5000,
+    monitoredDomains: null,
+    seats: 1,
+    apiCallsPerMonth: null,
     scheduledScans: null,
-    fullReportGrantsPerMonth: 0,
+    siteAnalysesPerMonth: null,
+    siteAnalysisPageCap: 5000,
+    historyDays: null,
     scansPerDayPerUser: null,
+    fullReportGrantsPerMonth: 0,
     monthlyPrice: null,
     features: AGENCY_FEATURES,
     display: {
@@ -249,51 +195,21 @@ export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as E
 export function getPlanLimits(plan: string | undefined | null): PlanLimits {
   const key = (plan ?? 'free') as PlanName;
   const config = PLANS[key];
-  if (!config) {
-    // Unknown plan → fall back to free
-    return {
-      reportsPerMonth: PLANS.free.reportsPerMonth,
-      reportsPerDay: PLANS.free.reportsPerDay,
-      apiCreditsPerMonth: PLANS.free.apiCreditsPerMonth,
-      registeredDomains: PLANS.free.registeredDomains,
-      siteAnalysesPerMonth: PLANS.free.siteAnalysesPerMonth,
-      oneOffScansPerMonth: PLANS.free.oneOffScansPerMonth,
-      siteAnalysisPageCap: PLANS.free.siteAnalysisPageCap,
-      scheduledScans: PLANS.free.scheduledScans,
-      fullReportGrantsPerMonth: PLANS.free.fullReportGrantsPerMonth,
-      scansPerDayPerUser: PLANS.free.scansPerDayPerUser,
-    };
-  }
+  const source = config ?? PLANS.free;
   return {
-    reportsPerMonth: config.reportsPerMonth,
-    reportsPerDay: config.reportsPerDay,
-    apiCreditsPerMonth: config.apiCreditsPerMonth,
-    registeredDomains: config.registeredDomains,
-    siteAnalysesPerMonth: config.siteAnalysesPerMonth,
-    oneOffScansPerMonth: config.oneOffScansPerMonth,
-    siteAnalysisPageCap: config.siteAnalysisPageCap,
-    scheduledScans: config.scheduledScans,
-    fullReportGrantsPerMonth: config.fullReportGrantsPerMonth,
-    scansPerDayPerUser: config.scansPerDayPerUser,
+    monitoredDomains: source.monitoredDomains,
+    seats: source.seats,
+    apiCallsPerMonth: source.apiCallsPerMonth,
+    scheduledScans: source.scheduledScans,
+    siteAnalysesPerMonth: source.siteAnalysesPerMonth,
+    siteAnalysisPageCap: source.siteAnalysisPageCap,
+    historyDays: source.historyDays,
+    scansPerDayPerUser: source.scansPerDayPerUser,
+    fullReportGrantsPerMonth: source.fullReportGrantsPerMonth,
   };
 }
 
-export function isUnlimitedPlan(plan: string | undefined | null): boolean {
-  const limits = getPlanLimits(plan);
-  return (
-    limits.reportsPerMonth === null &&
-    limits.reportsPerDay === null &&
-    limits.apiCreditsPerMonth === null &&
-    limits.registeredDomains === null &&
-    limits.siteAnalysesPerMonth === null &&
-    limits.oneOffScansPerMonth === null
-  );
-}
-
-export type DomainLimits = Pick<
-  PlanLimits,
-  'registeredDomains' | 'siteAnalysesPerMonth' | 'oneOffScansPerMonth'
->;
+export type DomainLimits = Pick<PlanLimits, 'monitoredDomains' | 'siteAnalysesPerMonth'>;
 
 /** Hard per-run page cap for a site analysis, by plan. */
 export function getSiteAnalysisPageCap(plan: string | undefined | null): number {
@@ -305,9 +221,8 @@ export function getSiteAnalysisPageCap(plan: string | undefined | null): number 
 export function getDomainLimits(plan: string | undefined | null): DomainLimits {
   const limits = getPlanLimits(plan);
   return {
-    registeredDomains: limits.registeredDomains,
+    monitoredDomains: limits.monitoredDomains,
     siteAnalysesPerMonth: limits.siteAnalysesPerMonth,
-    oneOffScansPerMonth: limits.oneOffScansPerMonth,
   };
 }
 

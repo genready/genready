@@ -1,7 +1,7 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
-import { getPlanLimits } from '@shared/plans';
+import { getPlanLimits, hasFeature } from '@shared/plans';
 import { db } from '../db';
 import { scheduledScans } from '@shared/schemas/scheduledScans';
 import { analysisReports } from '@shared/schemas/reports';
@@ -55,8 +55,9 @@ router.post(
     const plan = req.user!.plan ?? 'free';
     const limits = getPlanLimits(plan);
 
-    // Gate: free plan has 0 slots
-    if (limits.scheduledScans === 0) {
+    // Gate: recurring monitoring is a paid entitlement (feature) AND requires
+    // at least one slot. Free plan has neither.
+    if (!hasFeature(plan, 'monitoring.recurring') || limits.scheduledScans === 0) {
       return res.status(403).json({
         error: 'scheduled_scans_not_available',
         plan,

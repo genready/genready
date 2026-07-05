@@ -51,7 +51,7 @@ router.post(
     const plan = req.user!.plan ?? 'free';
     const limits = getDomainLimits(plan);
     const existing = await listDomainsForUser(req.user!.id);
-    if (limits.registeredDomains !== null && existing.length >= limits.registeredDomains) {
+    if (limits.monitoredDomains !== null && existing.length >= limits.monitoredDomains) {
       return res.status(402).json({ error: 'domain_limit_reached', plan });
     }
 

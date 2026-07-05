@@ -22,15 +22,14 @@ import {
 } from '../services/usageService';
 import { getBrowser } from '../services/browserRenderer';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
-import { getNextUtcMidnight } from '../services/scanQuota';
 import { createHash } from 'crypto';
 import {
-  isUnlimitedPlan,
   getEntitlements,
   hasFeature,
   getPlanLimits,
   ANON_SCANS_PER_DAY_PER_IP,
 } from '@shared/plans';
+import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
 import { getLockedSections } from '@shared/reportSections';
 import { combineEntitlements } from '../services/entitlementService';
 import {
@@ -39,11 +38,20 @@ import {
   countGrantsThisMonth,
 } from '../services/unlockService';
 import { serializeReportForViewer } from '../services/reportSerializer';
-import { decideScanGuardrail } from '../services/scanGuardrails';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
   return UUID_REGEX.test(value);
+}
+
+/**
+ * History-retention cutoff for a plan. Free retains 30 days; paid/internal
+ * plans have `historyDays === null` and get no cutoff (full history).
+ * Anonymous users resolve to the 'free' plan, so they inherit the 30-day window.
+ */
+function historyRetentionCutoff(plan: string): Date | undefined {
+  const historyDays = getPlanLimits(plan).historyDays;
+  return historyDays !== null ? new Date(Date.now() - historyDays * 86400000) : undefined;
 }
 
 /**
@@ -191,6 +199,13 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       clientIp,
     );
     const limits = getPlanLimits(effectivePlan);
+
+    // NOTE: the per-user monthly_scan_limit override (admin support tool,
+    // storage.getUserMonthlyScanLimit) is deliberately NOT applied to the
+    // daily guardrail: the users column carries a legacy DEFAULT 10, so
+    // treating it as a daily-cap override would clamp everyone (including
+    // paid plans) to 10 scans/day. Kept present-but-unused pending a data
+    // cleanup migration (see Task 9 report).
 
     let anonScansToday = 0;
     let userScansToday = 0;
@@ -519,6 +534,9 @@ router.get('/api/my-reports', optionalAuthenticateToken as any, async (req, res)
       sessionId,
       limit,
       offset,
+      createdAfter: historyRetentionCutoff(
+        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role, getClientIp(req)),
+      ),
     });
 
     res.json(result);
@@ -543,7 +561,14 @@ router.get('/api/history', optionalAuthenticateToken as any, async (req, res) =>
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 
-    const reports = await storage.getReportsByUrl(url, authReq.user?.id, sessionId);
+    const reports = await storage.getReportsByUrl(
+      url,
+      authReq.user?.id,
+      sessionId,
+      historyRetentionCutoff(
+        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role, getClientIp(req)),
+      ),
+    );
     res.json(reports);
   } catch (error) {
     console.error('Error fetching URL history:', error);
@@ -572,12 +597,6 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     const period = await getMonthPeriod(authReq.user?.id);
     const limits = getPlanLimits(effectivePlan);
     const resetAt = getNextUtcMidnight().toISOString();
-
-    // Include bonus credit info for free plan users
-    let bonusCredits = 0;
-    if (effectivePlan === 'free' && authReq.user?.id) {
-      bonusCredits = await storage.getUserBonusCreditBalance(authReq.user.id);
-    }
 
     // Anonymous usage: track by fingerprint
     if (!authReq.user) {
@@ -609,23 +628,20 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     const userScansToday = await countTodayNonCachedReports(authReq.user.id);
     const fullReportGrantsUsedThisMonth = await countGrantsThisMonth(authReq.user.id);
 
-    // Derive isUnlimited from the plan, not from a single bucket.
-    // Free plan has reportsPerMonth=null but reportsPerDay=1 — the bucket-level
-    // isUnlimited flag would incorrectly flag free users as unlimited.
-    const planIsUnlimited = isUnlimitedPlan(effectivePlan);
+    // Daily fair-use cap comes straight from the plan (the per-user
+    // monthly_scan_limit override is intentionally unwired — see the note in
+    // POST /api/analyze).
+    const dailyCap = limits.scansPerDayPerUser;
 
-    // For daily-throttled plans (currently only free), the top-level
-    // used/limit/remaining fields mirror the daily bucket so existing UI
-    // (dashboard card, etc.) shows sensible numbers.
-    const isDailyThrottled = usage.dailyReports != null;
+    // Web-UI scans are unlimited in the pivot model; "unlimited" here means the
+    // user has no daily fair-use guardrail (paid/internal).
+    const planIsUnlimited = dailyCap === null;
 
-    const topUsed = isDailyThrottled ? usage.dailyReports!.used : usage.reports.used;
-    const topLimit = planIsUnlimited
-      ? null
-      : isDailyThrottled
-        ? usage.dailyReports!.limit
-        : (usage.reports.limit ?? 0) + bonusCredits;
-    const topRemaining = planIsUnlimited ? null : Math.max(0, (topLimit ?? 0) - topUsed);
+    // Top-level used/limit/remaining mirror the daily guardrail bucket so the
+    // existing dashboard/header UI keeps showing sensible numbers.
+    const topUsed = userScansToday;
+    const topLimit = planIsUnlimited ? null : dailyCap;
+    const topRemaining = planIsUnlimited ? null : Math.max(0, (dailyCap ?? 0) - userScansToday);
 
     // The user's actual subscription plan (for profile display)
     const subscriptionPlan = (authReq.user as any)?.plan || 'free';
@@ -641,10 +657,13 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       subscriptionPlan,
       periodStart: period.periodStart,
       periodEnd: period.periodEnd,
-      bonusCredits,
-      dailyReports: usage.dailyReports ?? null,
-      welcomeCreditsRemaining: usage.welcomeCreditsRemaining ?? null,
-      nextResetAt: usage.nextResetAt ?? null,
+      // Welcome/bonus scan credits were retired in the pricing pivot; these
+      // legacy fields are retained (as null/0) so the current client keeps
+      // compiling until the Task 10/12 client rewrite.
+      bonusCredits: 0,
+      dailyReports: null,
+      welcomeCreditsRemaining: null,
+      nextResetAt: resetAt,
       apiCredits: {
         used: usage.apiCredits.used,
         limit: usage.apiCredits.limit,
@@ -653,7 +672,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       },
       // New guardrail-era shape (spec §7).
       scansToday: userScansToday,
-      dailyCap: limits.scansPerDayPerUser,
+      dailyCap,
       resetAt,
       fullReportGrants: {
         usedThisMonth: fullReportGrantsUsedThisMonth,

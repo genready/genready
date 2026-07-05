@@ -2,7 +2,6 @@ import {
   users,
   sessions,
   passwordResetTokens,
-  scanCredits,
   anonymousScans,
   type User,
   type InsertUser,
@@ -11,7 +10,6 @@ import {
   type InsertSession,
   type PasswordResetToken,
   type InsertPasswordResetToken,
-  type ScanCredit,
 } from '@shared/schemas/auth';
 import {
   analysisReports,
@@ -34,7 +32,7 @@ import {
 import { securityLogs } from '@shared/schemas/security';
 import { db, pool } from './db';
 import type { PoolClient } from '@neondatabase/serverless';
-import { eq, sql, desc, or, and, isNull, lt } from 'drizzle-orm';
+import { eq, sql, desc, or, and, isNull, lt, gte } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 
 // Helper function to convert snake_case keys to camelCase
@@ -109,6 +107,8 @@ export interface IStorage {
     sessionId?: string;
     limit?: number;
     offset?: number;
+    /** History-retention cutoff: only reports created at/after this instant. */
+    createdAfter?: Date;
   }): Promise<{ reports: AnalysisReport[]; total: number }>;
   deleteReport(id: string, params: { userId?: string; sessionId?: string }): Promise<boolean>;
   transferSessionReportsToUser(sessionId: string, userId: string): Promise<number>;
@@ -150,28 +150,21 @@ export interface IStorage {
   incrementArticleViewCount(category: string, slug: string): Promise<void>;
 
   // URL history — returns completed reports for a given URL, scoped to the user/session
-  getReportsByUrl(url: string, userId?: string, sessionId?: string): Promise<AnalysisReport[]>;
+  getReportsByUrl(
+    url: string,
+    userId?: string,
+    sessionId?: string,
+    createdAfter?: Date,
+  ): Promise<AnalysisReport[]>;
 
   // Security log retention
   deleteOldSecurityLogs(olderThanDays?: number): Promise<number>;
 
-  // Scan credit methods
+  // Anonymous-scan guardrail + per-user daily-cap override (admin support tool)
   getAnonymousScanCount(fingerprintHash: string): Promise<number>;
   incrementAnonymousScan(fingerprintHash: string): Promise<void>;
   resetAnonymousScan(fingerprintHash: string): Promise<number>;
-  getUserBonusCreditBalance(userId: string): Promise<number>;
-  grantWelcomeCredits(userId: string, amount?: number): Promise<{ granted: boolean }>;
-  consumeWelcomeCredit(userId: string): Promise<{ consumed: boolean }>;
-  insertScanCredit(credit: {
-    userId: string;
-    amount: number;
-    source: string;
-    note?: string;
-    expiresAt?: Date;
-  }): Promise<ScanCredit>;
-  claimShareReward(userId: string): Promise<{ granted: number } | { error: string }>;
   setUserScanLimit(userId: string, limit: number): Promise<void>;
-  getUserScanCredits(userId: string): Promise<ScanCredit[]>;
   getUserMonthlyScanLimit(userId: string): Promise<number | null>;
   searchUsersByEmail(
     query: string,
@@ -465,30 +458,36 @@ export class DatabaseStorage implements IStorage {
     sessionId?: string;
     limit?: number;
     offset?: number;
+    createdAfter?: Date;
   }): Promise<{ reports: AnalysisReport[]; total: number }> {
-    const { userId, sessionId, limit = 20, offset = 0 } = params;
+    const { userId, sessionId, limit = 20, offset = 0, createdAfter } = params;
 
     if (!userId && !sessionId) {
       return { reports: [], total: 0 };
     }
 
-    // Build the where condition
-    let whereCondition;
+    // Build the ownership condition
+    let ownerCondition;
     if (userId && sessionId) {
       // For authenticated users, get reports by userId OR sessionId (to include old session reports)
-      whereCondition = or(
+      ownerCondition = or(
         eq(analysisReports.userId, userId),
         eq(analysisReports.sessionId, sessionId),
       );
     } else if (userId) {
-      whereCondition = eq(analysisReports.userId, userId);
+      ownerCondition = eq(analysisReports.userId, userId);
     } else if (sessionId) {
       // For unregistered users, only get reports with matching sessionId that don't have a userId
-      whereCondition = and(
+      ownerCondition = and(
         eq(analysisReports.sessionId, sessionId),
         isNull(analysisReports.userId),
       );
     }
+
+    // Apply history-retention cutoff when the plan restricts it (free = 30d).
+    const whereCondition = createdAfter
+      ? and(ownerCondition, gte(analysisReports.createdAt, createdAfter))
+      : ownerCondition;
 
     // Get total count
     const countResult = await db
@@ -788,6 +787,7 @@ export class DatabaseStorage implements IStorage {
     url: string,
     userId?: string,
     sessionId?: string,
+    createdAfter?: Date,
   ): Promise<AnalysisReport[]> {
     if (!userId && !sessionId) {
       return [];
@@ -825,7 +825,13 @@ export class DatabaseStorage implements IStorage {
       })
       .from(analysisReports)
       .where(
-        and(eq(analysisReports.url, url), eq(analysisReports.status, 'complete'), ownerCondition),
+        and(
+          eq(analysisReports.url, url),
+          eq(analysisReports.status, 'complete'),
+          ownerCondition,
+          // History-retention cutoff (free = 30d); paid/internal pass no cutoff.
+          createdAfter ? gte(analysisReports.createdAt, createdAfter) : undefined,
+        ),
       )
       .orderBy(analysisReports.createdAt);
 
@@ -889,140 +895,11 @@ export class DatabaseStorage implements IStorage {
     return result.length;
   }
 
-  async getUserBonusCreditBalance(userId: string): Promise<number> {
-    // Sum of unexpired bonus credits (source != 'monthly_reset')
-    const result = await db
-      .select({ total: sql<number>`COALESCE(SUM(amount), 0)::int` })
-      .from(scanCredits)
-      .where(
-        and(
-          eq(scanCredits.userId, userId),
-          sql`${scanCredits.source} != 'monthly_reset'`,
-          or(isNull(scanCredits.expiresAt), sql`${scanCredits.expiresAt} > NOW()`),
-        ),
-      );
-    return result[0]?.total ?? 0;
-  }
-
-  async insertScanCredit(credit: {
-    userId: string;
-    amount: number;
-    source: string;
-    note?: string;
-    expiresAt?: Date;
-  }): Promise<ScanCredit> {
-    const [row] = await db
-      .insert(scanCredits)
-      .values({
-        userId: credit.userId,
-        amount: credit.amount,
-        source: credit.source,
-        note: credit.note ?? null,
-        expiresAt: credit.expiresAt ?? null,
-      })
-      .returning();
-    return row;
-  }
-
-  /**
-   * Grant N welcome scan credits to a user. Idempotent: if the user already
-   * has any row in scan_credits with source starting with 'welcome', this is
-   * a no-op and returns { granted: false }.
-   */
-  async grantWelcomeCredits(userId: string, amount: number = 5): Promise<{ granted: boolean }> {
-    // Idempotency guard: look for any prior welcome grant.
-    const existing = await db
-      .select({ id: scanCredits.id })
-      .from(scanCredits)
-      .where(and(eq(scanCredits.userId, userId), sql`${scanCredits.source} LIKE 'welcome%'`))
-      .limit(1);
-
-    if (existing.length > 0) {
-      return { granted: false };
-    }
-
-    const expiresAt = new Date();
-    expiresAt.setUTCFullYear(expiresAt.getUTCFullYear() + 1);
-
-    await this.insertScanCredit({
-      userId,
-      amount,
-      source: 'welcome',
-      note: 'Welcome bonus on registration',
-      expiresAt,
-    });
-
-    return { granted: true };
-  }
-
-  /**
-   * Atomically consume one welcome/bonus credit by inserting a -1 entry.
-   * Uses a CTE to check balance and conditionally insert in a single
-   * statement, preventing the balance from going negative under normal load.
-   *
-   * Returns { consumed: true } if a credit was deducted, { consumed: false }
-   * if the balance was already zero.
-   */
-  async consumeWelcomeCredit(userId: string): Promise<{ consumed: boolean }> {
-    const result = await db.execute(sql`
-      WITH balance AS (
-        SELECT COALESCE(SUM(amount), 0)::int AS total
-        FROM scan_credits
-        WHERE user_id = ${userId}
-          AND source != 'monthly_reset'
-          AND (expires_at IS NULL OR expires_at > NOW())
-      )
-      INSERT INTO scan_credits (user_id, amount, source, note)
-      SELECT ${userId}, -1, 'welcome_use', 'Consumed by daily wall bypass'
-      FROM balance
-      WHERE balance.total > 0
-      RETURNING id
-    `);
-
-    return { consumed: (result as any).rowCount > 0 };
-  }
-
-  async claimShareReward(userId: string): Promise<{ granted: number } | { error: string }> {
-    const user = await this.getUser(userId);
-    if (!user) return { error: 'User not found' };
-
-    // Check if already claimed this calendar month
-    const now = new Date();
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-
-    if (user.lastShareRewardAt && new Date(user.lastShareRewardAt) >= monthStart) {
-      return { error: 'You have already claimed your share reward this month' };
-    }
-
-    // Grant 5 bonus credits
-    await this.insertScanCredit({
-      userId,
-      amount: 5,
-      source: 'link_copy_share',
-    });
-
-    // Update last_share_reward_at
-    await db
-      .update(users)
-      .set({ lastShareRewardAt: now, updatedAt: now })
-      .where(eq(users.id, userId));
-
-    return { granted: 5 };
-  }
-
   async setUserScanLimit(userId: string, limit: number): Promise<void> {
     await db
       .update(users)
       .set({ monthlyScanLimit: limit, updatedAt: new Date() })
       .where(eq(users.id, userId));
-  }
-
-  async getUserScanCredits(userId: string): Promise<ScanCredit[]> {
-    return await db
-      .select()
-      .from(scanCredits)
-      .where(eq(scanCredits.userId, userId))
-      .orderBy(desc(scanCredits.createdAt));
   }
 
   async getUserMonthlyScanLimit(userId: string): Promise<number | null> {

@@ -4,9 +4,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.hoisted(() => {
   process.env.POLAR_ACCESS_TOKEN = 'test-token';
   process.env.POLAR_FREE_PRODUCT_ID = 'prod_free_123';
-  process.env.POLAR_STARTER_PRODUCT_ID = 'prod_starter_123';
   process.env.POLAR_PRO_PRODUCT_ID = 'prod_pro_123';
-  process.env.POLAR_BUSINESS_PRODUCT_ID = 'prod_business_123';
+  process.env.POLAR_AGENCY_PRODUCT_ID = 'prod_agency_123';
   process.env.POLAR_WEBHOOK_SECRET = 'whsec_test_secret';
   process.env.APP_BASE_URL = 'https://test.genready.ai';
 });
@@ -111,21 +110,26 @@ describe('polarService', () => {
       expect(getProductIdForPlan('free')).toBe('prod_free_123');
     });
 
-    it('returns correct product ID for starter plan', () => {
-      expect(getProductIdForPlan('starter')).toBe('prod_starter_123');
-    });
-
     it('returns correct product ID for pro plan', () => {
       expect(getProductIdForPlan('pro')).toBe('prod_pro_123');
     });
 
-    it('returns correct product ID for business plan', () => {
-      expect(getProductIdForPlan('business')).toBe('prod_business_123');
+    it('returns correct product ID for agency plan', () => {
+      expect(getProductIdForPlan('agency')).toBe('prod_agency_123');
     });
 
     it('throws for unknown plan name', () => {
       expect(() => getProductIdForPlan('enterprise')).toThrow(
         'No Polar product ID configured for plan "enterprise"',
+      );
+    });
+
+    it('throws for retired plans (starter/business)', () => {
+      expect(() => getProductIdForPlan('starter')).toThrow(
+        'No Polar product ID configured for plan "starter"',
+      );
+      expect(() => getProductIdForPlan('business')).toThrow(
+        'No Polar product ID configured for plan "business"',
       );
     });
   });
@@ -135,16 +139,12 @@ describe('polarService', () => {
       expect(getPlanForProductId('prod_free_123')).toBe('free');
     });
 
-    it('returns starter for the starter product ID', () => {
-      expect(getPlanForProductId('prod_starter_123')).toBe('starter');
-    });
-
     it('returns pro for the pro product ID', () => {
       expect(getPlanForProductId('prod_pro_123')).toBe('pro');
     });
 
-    it('returns business for the business product ID', () => {
-      expect(getPlanForProductId('prod_business_123')).toBe('business');
+    it('returns agency for the agency product ID', () => {
+      expect(getPlanForProductId('prod_agency_123')).toBe('agency');
     });
 
     it('returns undefined for unknown product ID', () => {
@@ -154,7 +154,7 @@ describe('polarService', () => {
 
   describe('createCheckoutSession', () => {
     it('returns a checkout URL', async () => {
-      const result = await createCheckoutSession('prod_starter_123', 'user@test.com', 'user-1');
+      const result = await createCheckoutSession('prod_pro_123', 'user@test.com', 'user-1');
       expect(result.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
     });
   });
@@ -198,7 +198,7 @@ describe('polar routes', () => {
     it('returns 401 if not authenticated', async () => {
       const res = await request(app)
         .post('/api/polar/checkout')
-        .send({ planName: 'starter' });
+        .send({ planName: 'pro' });
 
       expect(res.status).toBe(401);
       expect(res.body.error).toBe('Not authenticated');
@@ -219,6 +219,20 @@ describe('polar routes', () => {
       expect(res.body.error).toContain('Invalid plan name');
     });
 
+    it('returns 400 for retired plan names (starter/business)', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      app = await buildApp();
+
+      for (const planName of ['starter', 'business']) {
+        const res = await request(app).post('/api/polar/checkout').send({ planName });
+        expect(res.status).toBe(400);
+        expect(res.body.error).toContain('Invalid plan name');
+      }
+    });
+
     it('returns checkoutUrl for valid plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
         req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
@@ -228,7 +242,7 @@ describe('polar routes', () => {
 
       const res = await request(app)
         .post('/api/polar/checkout')
-        .send({ planName: 'starter' });
+        .send({ planName: 'pro' });
 
       expect(res.status).toBe(200);
       expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
@@ -294,7 +308,7 @@ describe('polar routes', () => {
         type: 'order.paid',
         data: {
           customer: { externalId: 'user-3' },
-          product: { id: 'prod_business_123' },
+          product: { id: 'prod_agency_123' },
         },
       });
 
@@ -304,7 +318,7 @@ describe('polar routes', () => {
         .send(JSON.stringify({ type: 'order.paid' }));
 
       expect(res.status).toBe(200);
-      expect(mockUpdateUser).toHaveBeenCalledWith('user-3', { plan: 'business' });
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-3', { plan: 'agency' });
     });
   });
 

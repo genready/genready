@@ -25,11 +25,11 @@ describe('canScanUrl', () => {
     vi.clearAllMocks();
   });
 
-  it('allows unlimited scans within a verified domain', async () => {
+  it('attributes a scan to a verified domain when the URL falls under one', async () => {
     (findVerifiedDomainForUrl as any).mockResolvedValue({ id: 'd1' });
     const result = await canScanUrl({
       userId: 'u1',
-      plan: 'starter',
+      plan: 'pro',
       url: 'https://owned.com/page',
     });
     expect(result.allowed).toBe(true);
@@ -37,51 +37,16 @@ describe('canScanUrl', () => {
     expect(result.domainId).toBe('d1');
   });
 
-  it('allows one-off scan when under quota', async () => {
+  it('allows scans of URLs outside any verified domain (scans are unlimited)', async () => {
     (findVerifiedDomainForUrl as any).mockResolvedValue(null);
-    // Mock db query to return count = 5
-    (db.select as any).mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue([{ count: 5 }]),
-      }),
-    });
-
     const result = await canScanUrl({
       userId: 'u1',
-      plan: 'starter',
+      plan: 'free',
       url: 'https://other.com/page',
     });
     expect(result.allowed).toBe(true);
-    expect(result.reason).toBe('one_off_allowed');
-    expect(result.remainingOneOff).toBe(95); // starter cap 100 - 5
-  });
-
-  it('blocks one-off scan when quota exhausted', async () => {
-    (findVerifiedDomainForUrl as any).mockResolvedValue(null);
-    (db.select as any).mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue([{ count: 100 }]),
-      }),
-    });
-
-    const result = await canScanUrl({
-      userId: 'u1',
-      plan: 'starter',
-      url: 'https://other.com/page',
-    });
-    expect(result.allowed).toBe(false);
-    expect(result.reason).toBe('one_off_exhausted');
-  });
-
-  it('allows one-off scan on unlimited plans (null cap)', async () => {
-    (findVerifiedDomainForUrl as any).mockResolvedValue(null);
-    const result = await canScanUrl({
-      userId: 'u1',
-      plan: 'internal',
-      url: 'https://other.com/page',
-    });
-    expect(result.allowed).toBe(true);
-    expect(result.reason).toBe('one_off_allowed');
+    expect(result.reason).toBe('no_registered_domain');
+    expect(result.domainId).toBeUndefined();
   });
 });
 
@@ -101,28 +66,7 @@ describe('canStartSiteAnalysis', () => {
     expect(result.allowed).toBe(true);
   });
 
-  it('blocks second site analysis in month for starter', async () => {
-    (db.select as any).mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue([{ count: 1 }]),
-      }),
-    });
-    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'starter', domainId: 'd1' });
-    expect(result.allowed).toBe(false);
-    expect(result.reason).toBe('monthly_cap_reached');
-  });
-
-  it('allows first site analysis in month for starter', async () => {
-    (db.select as any).mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue([{ count: 0 }]),
-      }),
-    });
-    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'starter', domainId: 'd1' });
-    expect(result.allowed).toBe(true);
-  });
-
-  it('for business, blocks if last scan was within 7 days', async () => {
+  it('for pro (weekly), blocks if last scan was within 7 days', async () => {
     const threeDaysAgo = new Date(Date.now() - 3 * 24 * 3600 * 1000);
     (db.select as any).mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -133,12 +77,12 @@ describe('canStartSiteAnalysis', () => {
         }),
       }),
     });
-    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'business', domainId: 'd1' });
+    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'pro', domainId: 'd1' });
     expect(result.allowed).toBe(false);
     expect(result.reason).toBe('weekly_cap_reached');
   });
 
-  it('for business, allows if last scan >7 days ago', async () => {
+  it('for pro (weekly), allows if last scan >7 days ago', async () => {
     const eightDaysAgo = new Date(Date.now() - 8 * 24 * 3600 * 1000);
     (db.select as any).mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -149,11 +93,11 @@ describe('canStartSiteAnalysis', () => {
         }),
       }),
     });
-    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'business', domainId: 'd1' });
+    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'pro', domainId: 'd1' });
     expect(result.allowed).toBe(true);
   });
 
-  it('for business, allows if no prior site analysis', async () => {
+  it('for agency (weekly), allows if no prior site analysis', async () => {
     (db.select as any).mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -163,7 +107,7 @@ describe('canStartSiteAnalysis', () => {
         }),
       }),
     });
-    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'business', domainId: 'd1' });
+    const result = await canStartSiteAnalysis({ userId: 'u1', plan: 'agency', domainId: 'd1' });
     expect(result.allowed).toBe(true);
   });
 });

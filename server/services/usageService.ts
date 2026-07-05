@@ -1,13 +1,13 @@
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { apiUsageLog } from '@shared/schemas/api';
-import { sql, and, eq, gte, lt, isNull, desc } from 'drizzle-orm';
+import { sql, and, eq, gte, lt, desc } from 'drizzle-orm';
 import { getPlanLimits, getDomainLimits, type PlanName } from '@shared/plans';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { findVerifiedDomainForUrl } from './domainService';
 import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
-import { decideFreeScanQuota, getNextUtcMidnight } from './scanQuota';
+import { getNextUtcMidnight } from './scanGuardrails';
 
 const WHITELISTED_IPS: Set<string> = new Set(
   process.env.USAGE_WHITELISTED_IPS
@@ -25,23 +25,13 @@ export interface UsageInfo {
 }
 
 export interface ReportAndApiUsage {
-  reports: UsageInfo;
   apiCredits: UsageInfo;
-  dailyReports?: UsageInfo;
-  welcomeCreditsRemaining?: number;
-  nextResetAt?: string;
   plan: string;
 }
 
 export interface OverLimitInfo {
   overLimit: boolean;
   usage: { used: number; limit: number | null };
-  /** Why the user is blocked (only set when overLimit = true). */
-  reason?: 'daily_exhausted' | 'monthly_exhausted';
-  /** When the block lifts (ISO timestamp, only set for daily_exhausted). */
-  resetAt?: string;
-  /** Which bucket will be consumed if allowed (only set when overLimit = false). */
-  bucket?: 'daily' | 'welcome' | 'monthly';
 }
 
 /**
@@ -88,59 +78,6 @@ function buildUsageInfo(used: number, limit: number | null): UsageInfo {
 }
 
 /**
- * Count analysis reports created this month for a user/session.
- */
-async function countMonthlyReports(userId?: string, sessionId?: string): Promise<number> {
-  if (!userId && !sessionId) return 0;
-
-  const { start, end } = await resolveMonthBounds(userId);
-  const conditions = [];
-
-  if (userId) {
-    conditions.push(eq(analysisReports.userId, userId));
-  } else if (sessionId) {
-    conditions.push(eq(analysisReports.sessionId, sessionId));
-  }
-
-  conditions.push(gte(analysisReports.createdAt, start));
-  conditions.push(lt(analysisReports.createdAt, end));
-
-  const result = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(analysisReports)
-    .where(and(...conditions));
-
-  return result[0]?.count ?? 0;
-}
-
-/**
- * Count analysis reports created by this user within today's UTC window
- * [today 00:00 UTC, tomorrow 00:00 UTC).
- *
- * Anonymous users are not daily-throttled — only registered users pass userId.
- */
-async function countTodayReports(userId: string): Promise<number> {
-  const now = new Date();
-  const startOfDay = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
-  );
-  const endOfDay = getNextUtcMidnight(now);
-
-  const result = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(analysisReports)
-    .where(
-      and(
-        eq(analysisReports.userId, userId),
-        gte(analysisReports.createdAt, startOfDay),
-        lt(analysisReports.createdAt, endOfDay),
-      ),
-    );
-
-  return result[0]?.count ?? 0;
-}
-
-/**
  * Reports created today, excluding content-hash cache clones (they cost
  * nothing and shouldn't count against the daily fair-use guardrail).
  */
@@ -162,19 +99,6 @@ export async function countTodayNonCachedReports(userId: string): Promise<number
       ),
     );
   return result[0]?.count ?? 0;
-}
-
-/**
- * Get daily report usage for a user. Only meaningful for plans with
- * `reportsPerDay !== null` (currently only `free`).
- */
-export async function getDailyReportUsage(plan: string, userId: string): Promise<UsageInfo> {
-  const limits = getPlanLimits(plan);
-  if (limits.reportsPerDay === null) {
-    return buildUsageInfo(0, null); // not daily-throttled
-  }
-  const used = await countTodayReports(userId);
-  return buildUsageInfo(used, limits.reportsPerDay);
 }
 
 /**
@@ -200,172 +124,37 @@ async function countMonthlyApiCredits(userId: string): Promise<number> {
 }
 
 /**
- * Get report usage for web UI (monthly reports).
- *
- * Includes the user's effective monthly scan limit:
- *  - Per-user override from `monthly_scan_limit` when set (-1 = unlimited)
- *  - Otherwise the plan default (`reportsPerMonth`)
- */
-export async function getMonthlyReportUsage(
-  plan: string,
-  userId?: string,
-  sessionId?: string,
-): Promise<UsageInfo> {
-  const limits = getPlanLimits(plan);
-  const used = await countMonthlyReports(userId, sessionId);
-
-  let effectiveLimit: number | null = limits.reportsPerMonth;
-
-  if (userId) {
-    const userLimit = await storage.getUserMonthlyScanLimit(userId);
-    if (userLimit === -1) {
-      effectiveLimit = null; // unlimited override
-    } else if (userLimit !== null && userLimit !== undefined) {
-      effectiveLimit = userLimit;
-    }
-  }
-
-  return buildUsageInfo(used, effectiveLimit);
-}
-
-/**
- * Get API credit usage for API v1.
+ * Get API call usage for API v1.
  */
 export async function getMonthlyApiCreditUsage(plan: string, userId: string): Promise<UsageInfo> {
   const limits = getPlanLimits(plan);
   const used = await countMonthlyApiCredits(userId);
-  return buildUsageInfo(used, limits.apiCreditsPerMonth);
+  return buildUsageInfo(used, limits.apiCallsPerMonth);
 }
 
 /**
- * Get combined usage info (reports + API credits).
+ * Get combined usage info. Web-UI scans are unlimited under the pivot model,
+ * so this only surfaces the monthly API-call allowance; the daily fair-use
+ * guardrail is enforced separately in POST /api/analyze.
  */
 export async function getFullUsage(
   plan: string,
   userId?: string,
-  sessionId?: string,
+  _sessionId?: string,
 ): Promise<ReportAndApiUsage> {
   const limits = getPlanLimits(plan);
-
-  const reportCount = await countMonthlyReports(userId, sessionId);
   const apiCreditCount = userId ? await countMonthlyApiCredits(userId) : 0;
 
-  const base: ReportAndApiUsage = {
-    reports: buildUsageInfo(reportCount, limits.reportsPerMonth),
-    apiCredits: buildUsageInfo(apiCreditCount, limits.apiCreditsPerMonth),
+  return {
+    apiCredits: buildUsageInfo(apiCreditCount, limits.apiCallsPerMonth),
     plan,
   };
-
-  // Daily-throttled plans (currently only free + logged in) get extra fields.
-  if (limits.reportsPerDay !== null && userId) {
-    const dailyUsage = await getDailyReportUsage(plan, userId);
-    const welcomeBalance = await storage.getUserBonusCreditBalance(userId);
-    base.dailyReports = dailyUsage;
-    base.welcomeCreditsRemaining = Math.max(0, welcomeBalance);
-    base.nextResetAt = getNextUtcMidnight().toISOString();
-  }
-
-  return base;
 }
 
 /**
- * Check if the user is over their REPORT limit (web UI).
- * For FREE plan logged-in users: routes through daily + welcome quota logic.
- * Also respects per-user monthly_scan_limit override (-1 = unlimited).
- */
-export async function isReportOverLimit(
-  plan: string,
-  userId?: string,
-  sessionId?: string,
-): Promise<OverLimitInfo> {
-  const limits = getPlanLimits(plan);
-
-  // Per-user override always wins, regardless of plan defaults.
-  if (userId) {
-    const userLimit = await storage.getUserMonthlyScanLimit(userId);
-    if (userLimit === -1) {
-      return {
-        overLimit: false,
-        usage: { used: 0, limit: null },
-        bucket: 'monthly',
-      };
-    }
-    if (userLimit !== null && userLimit !== undefined) {
-      // User has an explicit monthly override — fall back to legacy monthly logic.
-      const usage = await getMonthlyReportUsage(plan, userId, sessionId);
-      if (usage.used < usage.limit!) {
-        return {
-          overLimit: false,
-          usage: { used: usage.used, limit: usage.limit },
-          bucket: 'monthly',
-        };
-      }
-      return {
-        overLimit: true,
-        usage: { used: usage.used, limit: usage.limit },
-        reason: 'monthly_exhausted',
-      };
-    }
-  }
-
-  // Daily-throttled plans (currently only `free` with a logged-in user).
-  if (limits.reportsPerDay !== null && userId) {
-    const dailyUsage = await getDailyReportUsage(plan, userId);
-    const welcomeBalance = await storage.getUserBonusCreditBalance(userId);
-    const resetAt = getNextUtcMidnight();
-
-    const decision = decideFreeScanQuota({
-      dailyUsed: dailyUsage.used,
-      dailyLimit: dailyUsage.limit!,
-      welcomeBalance,
-      resetAt,
-    });
-
-    if (decision.allowed) {
-      return {
-        overLimit: false,
-        usage: { used: dailyUsage.used, limit: dailyUsage.limit },
-        bucket: decision.bucket,
-      };
-    }
-
-    return {
-      overLimit: true,
-      usage: { used: dailyUsage.used, limit: dailyUsage.limit },
-      reason: 'daily_exhausted',
-      resetAt: decision.resetAt.toISOString(),
-    };
-  }
-
-  // Legacy monthly path (anonymous users, paid plans, free without daily limit).
-  const usage = await getMonthlyReportUsage(plan, userId, sessionId);
-  if (usage.isUnlimited) {
-    return {
-      overLimit: false,
-      usage: { used: usage.used, limit: null },
-      bucket: 'monthly',
-    };
-  }
-
-  if (usage.used < usage.limit!) {
-    return {
-      overLimit: false,
-      usage: { used: usage.used, limit: usage.limit },
-      bucket: 'monthly',
-    };
-  }
-
-  return {
-    overLimit: true,
-    usage: { used: usage.used, limit: usage.limit },
-    reason: 'monthly_exhausted',
-  };
-}
-
-/**
- * Check if the user is over their API CREDIT limit (API v1).
- * All plans now carry a real monthly allowance (free 25, pro 500, agency/business
- * 3000) — the one-time trial-credit mechanism was retired in the pricing pivot.
+ * Check if the user is over their monthly API-call allowance (API v1).
+ * All plans carry a real monthly allowance (free 25, pro 500, agency 3000);
+ * `internal` is unlimited.
  */
 export async function isApiCreditOverLimit(plan: string, userId: string): Promise<OverLimitInfo> {
   const usage = await getMonthlyApiCreditUsage(plan, userId);
@@ -377,30 +166,6 @@ export async function isApiCreditOverLimit(plan: string, userId: string): Promis
     overLimit: usage.used >= usage.limit!,
     usage: { used: usage.used, limit: usage.limit },
   };
-}
-
-// ── Backward-compatible wrappers ──────────────────────────────────────────
-
-/**
- * @deprecated Use getMonthlyReportUsage() with explicit plan instead.
- * Kept for backward compatibility during migration.
- */
-export async function getMonthlyUsage(userId?: string, sessionId?: string): Promise<UsageInfo> {
-  return getMonthlyReportUsage('free', userId, sessionId);
-}
-
-/**
- * @deprecated Use isReportOverLimit() with explicit plan instead.
- * Kept for backward compatibility during migration.
- */
-export async function isOverLimit(
-  userId?: string,
-  sessionId?: string,
-  userRole?: string,
-  clientIp?: string,
-): Promise<OverLimitInfo> {
-  const plan = resolveEffectivePlan(undefined, userRole, clientIp);
-  return isReportOverLimit(plan, userId, sessionId);
 }
 
 export async function getMonthPeriod(
@@ -422,49 +187,26 @@ export interface CanScanUrlInput {
   url: string;
 }
 
-export type CanScanUrlReason = 'within_registered_domain' | 'one_off_allowed' | 'one_off_exhausted';
+export type CanScanUrlReason = 'within_registered_domain' | 'no_registered_domain';
 
 export interface CanScanUrlResult {
   allowed: boolean;
   reason: CanScanUrlReason;
-  remainingOneOff?: number;
   domainId?: string;
 }
 
+/**
+ * Scans are unlimited under the pivot model (subject only to the daily
+ * fair-use guardrail enforced in POST /api/analyze). This helper now only
+ * resolves whether the URL falls under one of the user's verified domains,
+ * so the caller can attribute the report to that domain.
+ */
 export async function canScanUrl(input: CanScanUrlInput): Promise<CanScanUrlResult> {
   const domain = await findVerifiedDomainForUrl(input.userId, input.url);
   if (domain) {
-    return {
-      allowed: true,
-      reason: 'within_registered_domain',
-      domainId: domain.id,
-    };
+    return { allowed: true, reason: 'within_registered_domain', domainId: domain.id };
   }
-
-  const limits = getDomainLimits(input.plan);
-  if (limits.oneOffScansPerMonth === null) {
-    return { allowed: true, reason: 'one_off_allowed' };
-  }
-
-  const { start, end } = await resolveMonthBounds(input.userId);
-  const rows = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(analysisReports)
-    .where(
-      and(
-        eq(analysisReports.userId, input.userId),
-        isNull(analysisReports.domainId),
-        gte(analysisReports.createdAt, start),
-        lt(analysisReports.createdAt, end),
-      ),
-    );
-  const used = rows[0]?.count ?? 0;
-  const remaining = limits.oneOffScansPerMonth - used;
-
-  if (remaining <= 0) {
-    return { allowed: false, reason: 'one_off_exhausted', remainingOneOff: 0 };
-  }
-  return { allowed: true, reason: 'one_off_allowed', remainingOneOff: remaining };
+  return { allowed: true, reason: 'no_registered_domain' };
 }
 
 export interface CanStartSiteAnalysisInput {

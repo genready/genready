@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decideScanGuardrail } from '../services/scanGuardrails';
+import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
 
 describe('decideScanGuardrail', () => {
   it('anonymous under cap → allowed', () => {
@@ -51,5 +51,25 @@ describe('decideScanGuardrail', () => {
         dailyCap: null,
       }),
     ).toEqual({ allowed: true });
+  });
+});
+
+describe('getNextUtcMidnight', () => {
+  it('returns the next UTC midnight strictly after a mid-day instant', () => {
+    const now = new Date('2026-03-15T13:45:00.000Z');
+    const next = getNextUtcMidnight(now);
+    expect(next.toISOString()).toBe('2026-03-16T00:00:00.000Z');
+  });
+
+  it('rolls to the next day even at exactly midnight', () => {
+    const now = new Date('2026-03-15T00:00:00.000Z');
+    const next = getNextUtcMidnight(now);
+    expect(next.toISOString()).toBe('2026-03-16T00:00:00.000Z');
+  });
+
+  it('handles month boundaries', () => {
+    const now = new Date('2026-01-31T23:59:59.000Z');
+    const next = getNextUtcMidnight(now);
+    expect(next.toISOString()).toBe('2026-02-01T00:00:00.000Z');
   });
 });

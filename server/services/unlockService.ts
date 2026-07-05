@@ -1,6 +1,6 @@
 /**
  * First-full-report unlock grants (spec §3).
- * Pure decision helpers up top, I/O wrappers below — same split as scanQuota.ts.
+ * Pure decision helpers up top, I/O wrappers below — same split as scanGuardrails.ts.
  */
 import { sql } from 'drizzle-orm';
 import { getPlanLimits } from '@shared/plans';
