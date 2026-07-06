@@ -12,7 +12,7 @@ export class GroqProvider extends BaseAIProvider {
 
   constructor(
     apiKey?: string,
-    model = 'llama-3.1-8b-instant', // Fast and reliable
+    model = 'openai/gpt-oss-20b', // Fast and reliable
     temperature = 0.3,
     maxTokens = 2000
   ) {
@@ -125,23 +125,23 @@ export class GroqProvider extends BaseAIProvider {
     }
   }
 
-  // Get available Groq models (updated with current production models - January 2025)
+  // Get available Groq models (updated - July 2026, llama-3.1-8b-instant deprecated)
   static getAvailableModels() {
     return [
       // Production Models (Recommended)
-      'llama-3.3-70b-versatile',   // Latest flagship model (128K context)
-      'llama-3.1-8b-instant',      // Fast and reliable (128K context) - DEFAULT
+      'openai/gpt-oss-20b',        // Fast and reliable (128K context) - DEFAULT
+      'llama-3.3-70b-versatile',   // Latest flagship Llama model (128K context)
       'gemma2-9b-it',              // Google's Gemma 2 (8K context)
       'llama-guard-3-8b',          // Content moderation
-      
+
       // Preview/Experimental Models
+      'openai/gpt-oss-120b',       // Larger OpenAI OSS model
       'meta-llama/llama-4-scout-17b-16e-instruct',    // Vision, tool use, JSON mode
       'meta-llama/llama-4-maverick-17b-128e-instruct', // Vision, tool use, JSON mode
       'qwen/qwen3-32b',            // Latest Qwen model
-      
-      // Legacy Models (Being deprecated)
+
+      // Legacy Models (deprecated by Groq)
       'llama3-70b-8192',           // Legacy (8K context) - use llama-3.3-70b-versatile instead
-      'llama3-8b-8192',            // Legacy (8K context) - use llama-3.1-8b-instant instead
     ];
   }
 }

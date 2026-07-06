@@ -210,12 +210,9 @@ function SettingsContent() {
         return ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-1.5-pro'];
       case 'groq':
         return [
-          'llama-3.1-70b-versatile',
-          'llama-3.1-8b-instant', 
-          'llama-3.2-90b-text-preview',
-          'llama-3.2-11b-text-preview',
-          'mixtral-8x7b-32768',
-          'gemma-7b-it',
+          'openai/gpt-oss-20b',
+          'openai/gpt-oss-120b',
+          'llama-3.3-70b-versatile',
           'gemma2-9b-it'
         ];
       default:
