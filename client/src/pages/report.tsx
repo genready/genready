@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
-import { Gift, X } from 'lucide-react';
+import { Download, Gift, X } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
@@ -25,6 +25,7 @@ import { useUsage } from '@/hooks/use-usage';
 import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
+import { hasFeature } from '@shared/plans';
 import { PrintCoverPage } from '@/components/print-cover-page';
 import { PrintFixChecklistPage } from '@/components/print-fix-checklist-page';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
@@ -43,7 +44,14 @@ import { useDashboardContext } from '@/contexts/dashboard-context';
 
 const SCREENSHOT_HEIGHT = 400;
 
-const isPrintMode = new URLSearchParams(window.location.search).get('print') === 'true';
+const printParams = new URLSearchParams(window.location.search);
+const isPrintMode = printParams.get('print') === 'true';
+// White-label export (Agency): the server-side PDF renderer appends
+// wl=1&brand=<name>; entitlement is enforced server-side at the PDF route.
+const whiteLabelBrand =
+  isPrintMode && printParams.get('wl') === '1' ? (printParams.get('brand') ?? '') : null;
+const whiteLabelLogo =
+  isPrintMode && printParams.get('wl') === '1' ? (printParams.get('logo') ?? null) : null;
 
 export default function Report() {
   const { jobId } = useParams();
@@ -53,7 +61,7 @@ export default function Report() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
-  // const [isDownloadingPdf, setIsDownloadingPdf] = useState(false); // PDF download hidden for now
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [aiViewCopied, setAiViewCopied] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
@@ -191,6 +199,25 @@ export default function Report() {
 
   const scores = useReportScores(report);
 
+  // Name the tab after the report so browser print-to-PDF gets a useful
+  // filename (browsers derive it from document.title) instead of the
+  // generic marketing title.
+  useEffect(() => {
+    if (!report?.url) return;
+    let domain = report.url;
+    try {
+      domain = new URL(report.url).hostname;
+    } catch {}
+    const date = report.createdAt
+      ? new Date(report.createdAt).toISOString().slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    const previousTitle = document.title;
+    document.title = `GenReady Report - ${domain} - ${date}`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [report?.url, report?.createdAt]);
+
   useDebugTiming(
     report?.deterministicData as {
       _stageTiming?: Record<string, number>;
@@ -231,6 +258,49 @@ export default function Report() {
     const newPositions = { ...aiPromptPositions, [promptName]: position };
     setAiPromptPositions(newPositions);
     updatePositions.mutate(newPositions);
+  };
+
+  const canExportPdf = isAdmin || hasFeature(user?.plan ?? null, 'report.pdfExport');
+
+  const handleDownloadPdf = async () => {
+    if (!jobId) return;
+    if (!canExportPdf) {
+      toast({
+        title: 'PDF export is a Pro feature',
+        description: 'Upgrade to Pro or Agency to download branded PDF reports.',
+        action: (
+          <ToastAction altText="See plans" onClick={() => setLocation('/pricing')}>
+            See plans
+          </ToastAction>
+        ),
+      });
+      return;
+    }
+    setIsDownloadingPdf(true);
+    try {
+      const res = await fetch(`/api/report/${jobId}/pdf`, { credentials: 'include' });
+      if (!res.ok) throw new Error(`PDF generation failed (${res.status})`);
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') ?? '';
+      const filename = disposition.match(/filename="?([^";]+)"?/)?.[1] ?? 'genready-report.pdf';
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      trackEvent('pdf_downloaded', { reportId: jobId });
+    } catch {
+      toast({
+        title: 'PDF export failed',
+        description: 'Please try again in a moment.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   const handleAnalyze = async () => {
@@ -404,9 +474,10 @@ export default function Report() {
           page-break-before: always;
           break-before: page;
         }
-        .print-mode .print-avoid-break,
-        .print-mode [class*="Card"],
-        .print-mode [class*="card"] {
+        /* Only explicitly-marked small blocks avoid page breaks. A blanket
+           rule on every Card pushed tall cards to fresh pages wholesale,
+           leaving large gaps and blank sheets. */
+        .print-mode .print-avoid-break {
           page-break-inside: avoid;
           break-inside: avoid;
         }
@@ -438,13 +509,15 @@ export default function Report() {
         {...(isPrintMode && isComplete && report ? { 'data-print-ready': 'true' } : {})}
       >
         {isComplete && !isPrintMode && !insideDashboard && (
-          <AnalysisSidebar
-            isCollapsed={sidebarCollapsed}
-            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-            isMobile={isMobile}
-            isOpen={mobileSidebarOpen}
-            onClose={() => setMobileSidebarOpen(false)}
-          />
+          <div className="contents print-hide">
+            <AnalysisSidebar
+              isCollapsed={sidebarCollapsed}
+              onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+              isMobile={isMobile}
+              isOpen={mobileSidebarOpen}
+              onClose={() => setMobileSidebarOpen(false)}
+            />
+          </div>
         )}
         <div className="flex flex-col flex-1 min-w-0">
           {!isPrintMode && !insideDashboard && (
@@ -464,14 +537,32 @@ export default function Report() {
                   jobId={jobId}
                   score={scores.totalAIReadinessScore}
                   createdAt={report.createdAt}
+                  whiteLabelBrand={whiteLabelBrand}
+                  whiteLabelLogo={whiteLabelLogo}
                 />
-                <PrintFixChecklistPage
-                  report={report}
-                  contentScoreData={scores.contentScore}
-                  crawlabilityReport={
-                    (report.deterministicData as any)?.crawlability_analysis ?? null
-                  }
-                />
+                {locked.has('fixChecklist') ? (
+                  <div
+                    style={{
+                      margin: '24px 0',
+                      padding: '16px 24px',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '12px',
+                      color: '#475569',
+                      fontSize: '14px',
+                    }}
+                  >
+                    The prioritized fix checklist is available on paid plans - see
+                    genready.ai/pricing.
+                  </div>
+                ) : (
+                  <PrintFixChecklistPage
+                    report={report}
+                    contentScoreData={scores.contentScore}
+                    crawlabilityReport={
+                      (report.deterministicData as any)?.crawlability_analysis ?? null
+                    }
+                  />
+                )}
               </>
             )}
             {!isPrintMode && (report as any).domainId && (
@@ -573,13 +664,13 @@ export default function Report() {
                   >
                     <Gift className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 sm:mt-0" aria-hidden />
                     <p className="flex-1 text-sm text-blue-900">
-                      This is your free full report for{' '}
+                      You've unlocked the fix checklist for{' '}
                       <span className="font-semibold">{grantBannerHostname}</span> - you get{' '}
-                      {fullReportGrantCap} per month.{' '}
+                      {fullReportGrantCap} free per month.{' '}
                       <Link href="/pricing" className="font-medium underline hover:no-underline">
                         Subscribe
                       </Link>{' '}
-                      to keep every report unlocked and monitor this site.
+                      for unlimited fix checklists and automatic monitoring.
                     </p>
                     <button
                       type="button"
@@ -610,7 +701,7 @@ export default function Report() {
                     </p>
                   </div>
                 ) : (
-                  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
+                  <div className="print-hide bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
                     <div className="mb-5">
                       <h3 className="text-sm font-medium text-slate-500">
                         Report from{' '}
@@ -682,8 +773,19 @@ export default function Report() {
                 <Card
                   className={`mb-10 border-0 rounded-2xl overflow-hidden print-avoid-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
                 >
-                  <CardContent className="p-8 md:p-10">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                  <CardContent className={isPrintMode ? 'p-6' : 'p-8 md:p-10'}>
+                    {/* Print renders at ~680px layout width, below the lg:
+                        breakpoint - without the explicit 2-col override the
+                        score + screenshot stack taller than a page and
+                        print-avoid-break shoves the whole card, leaving a
+                        blank page behind. */}
+                    <div
+                      className={
+                        isPrintMode
+                          ? 'grid grid-cols-2 gap-6'
+                          : 'grid grid-cols-1 lg:grid-cols-2 gap-10'
+                      }
+                    >
                       <div className="flex flex-col">
                         <h3 className="text-xl font-semibold text-slate-900 mb-6">
                           AI Readiness Score:{' '}
@@ -803,7 +905,19 @@ export default function Report() {
                                   </span>
                                 )}
                               </div>
-                              {/* PDF download - hidden for now, re-enable later */}
+                              <button
+                                onClick={handleDownloadPdf}
+                                disabled={isDownloadingPdf}
+                                className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-50"
+                                title="Download PDF report"
+                                data-testid="button-download-pdf"
+                              >
+                                {isDownloadingPdf ? (
+                                  <div className="animate-spin rounded-full h-[22px] w-[22px] border-b-2 border-slate-500" />
+                                ) : (
+                                  <Download className="w-[22px] h-[22px]" strokeWidth={2} />
+                                )}
+                              </button>
                             </div>
                           )}
                         </div>
@@ -869,170 +983,167 @@ export default function Report() {
 
                 {renderAIPromptResults('before-analysis')}
 
-                {locked.has('contentDetail') ? (
-                  <div className="mt-10">
-                    <LockedSection
-                      sectionId="contentDetail"
-                      title="How AI sees your site"
-                      teaser="See the exact markdown and text AI crawlers extract from your page, stripped of styling and layout."
-                      isAuthenticated={Boolean(isAuthenticated)}
-                    />
-                  </div>
-                ) : (
-                  (report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
-                    <Card
-                      className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
-                    >
-                      <CardContent className="p-8 md:p-10">
-                        <div className="flex items-center justify-between mb-2">
-                          <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-                            How AI sees your site
-                          </h3>
-                          {!isPrintMode && (
-                            <button
-                              onClick={async () => {
-                                const md = report.readabilityMarkdown || '';
-                                const text = md
-                                  .replace(/^#{1,6}\s+/gm, '')
-                                  .replace(/\*\*(.+?)\*\*/g, '$1')
-                                  .replace(/\*(.+?)\*/g, '$1')
-                                  .replace(/\[(.+?)\]\(.+?\)/g, '$1')
-                                  .replace(/^>\s+/gm, '')
-                                  .replace(/^[\*\-]\s+/gm, '')
-                                  .replace(/^\d+\.\s+/gm, '')
-                                  .replace(/`(.+?)`/g, '$1')
-                                  .replace(/```[\s\S]*?```/g, '')
-                                  .trim();
-                                try {
-                                  await navigator.clipboard.writeText(text);
-                                  setAiViewCopied(true);
-                                  setTimeout(() => setAiViewCopied(false), 2000);
-                                } catch {}
-                              }}
-                              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
-                            >
-                              {aiViewCopied ? (
-                                <span className="text-emerald-600">Copied!</span>
-                              ) : (
-                                <span>Copy</span>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                        <p className="text-sm text-slate-500 mb-6">
-                          This is how AI crawlers likely filter and index your page. By stripping
-                          away visual styling and complex layouts, we can see exactly what content
-                          is visible to large language models.
-                        </p>
-
-                        {report.readabilityMarkdown ? (
-                          <ContentViewTabs
-                            readabilityMarkdown={report.readabilityMarkdown}
-                            readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
-                            cleanedHtml={report.cleanedHtml}
-                            serverWordCount={
-                              (report.deterministicData as any)?.helpful_content_signals?.word_count
-                            }
-                            staticWordCount={
-                              (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
-                            }
-                            hasJsGap={
-                              ((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ??
-                                0) >= 10
-                            }
-                            rawStaticWordCount={
-                              (report.deterministicData as any)?.rawStaticWordCount
-                            }
-                            extractedWordCount={
-                              (report.deterministicData as any)?.extractedWordCount
-                            }
-                          />
-                        ) : (
-                          <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
-                            Markdown content not available
-                          </div>
+                {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
+                  <Card
+                    className={`mb-10 mt-10 border-0 rounded-2xl overflow-hidden print-section-break ${isPrintMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'}`}
+                  >
+                    <CardContent className="p-8 md:p-10">
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+                          How AI sees your site
+                        </h3>
+                        {!isPrintMode && (
+                          <button
+                            onClick={async () => {
+                              const md = report.readabilityMarkdown || '';
+                              const text = md
+                                .replace(/^#{1,6}\s+/gm, '')
+                                .replace(/\*\*(.+?)\*\*/g, '$1')
+                                .replace(/\*(.+?)\*/g, '$1')
+                                .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+                                .replace(/^>\s+/gm, '')
+                                .replace(/^[\*\-]\s+/gm, '')
+                                .replace(/^\d+\.\s+/gm, '')
+                                .replace(/`(.+?)`/g, '$1')
+                                .replace(/```[\s\S]*?```/g, '')
+                                .trim();
+                              try {
+                                await navigator.clipboard.writeText(text);
+                                setAiViewCopied(true);
+                                setTimeout(() => setAiViewCopied(false), 2000);
+                              } catch {}
+                            }}
+                            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
+                          >
+                            {aiViewCopied ? (
+                              <span className="text-emerald-600">Copied!</span>
+                            ) : (
+                              <span>Copy</span>
+                            )}
+                          </button>
                         )}
+                      </div>
+                      <p className="text-sm text-slate-500 mb-6">
+                        This is how AI crawlers likely filter and index your page. By stripping away
+                        visual styling and complex layouts, we can see exactly what content is
+                        visible to large language models.
+                      </p>
 
-                        {(report.aiPromptResults as any)?.page_description?.result && (
-                          <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
-                            <p className="text-xs font-medium text-slate-500 mb-1">
-                              How AI understands your page
-                            </p>
-                            <p className="text-sm text-slate-700 leading-relaxed">
-                              {(report.aiPromptResults as any).page_description.result}
-                            </p>
-                          </div>
-                        )}
-
-                        <DeterministicOptimizationPrompt
+                      {report.readabilityMarkdown ? (
+                        <ContentViewTabs
                           readabilityMarkdown={report.readabilityMarkdown}
-                          sentences={null}
-                          pageType={
-                            (report.deterministicData as any)?.enhanced_schema_analysis
-                              ?.likelyPageType ?? 'Unknown'
+                          readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
+                          cleanedHtml={report.cleanedHtml}
+                          serverWordCount={
+                            (report.deterministicData as any)?.helpful_content_signals?.word_count
                           }
-                          highPct={0}
-                          mediumPct={0}
-                          lowPct={0}
-                          issues={[]}
-                          userPlan={(user as any)?.plan ?? null}
-                          isAdmin={isAdmin}
+                          staticWordCount={
+                            (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
+                          }
+                          hasJsGap={
+                            ((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ??
+                              0) >= 10
+                          }
+                          rawStaticWordCount={(report.deterministicData as any)?.rawStaticWordCount}
+                          extractedWordCount={(report.deterministicData as any)?.extractedWordCount}
                         />
-                      </CardContent>
-                    </Card>
-                  )
+                      ) : (
+                        <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
+                          Markdown content not available
+                        </div>
+                      )}
+
+                      {(report.aiPromptResults as any)?.page_description?.result && (
+                        <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
+                          <p className="text-xs font-medium text-slate-500 mb-1">
+                            How AI understands your page
+                          </p>
+                          <p className="text-sm text-slate-700 leading-relaxed">
+                            {(report.aiPromptResults as any).page_description.result}
+                          </p>
+                        </div>
+                      )}
+
+                      <DeterministicOptimizationPrompt
+                        readabilityMarkdown={report.readabilityMarkdown}
+                        sentences={null}
+                        pageType={
+                          (report.deterministicData as any)?.enhanced_schema_analysis
+                            ?.likelyPageType ?? 'Unknown'
+                        }
+                        highPct={0}
+                        mediumPct={0}
+                        lowPct={0}
+                        issues={[]}
+                        userPlan={(user as any)?.plan ?? null}
+                        isAdmin={isAdmin}
+                      />
+                    </CardContent>
+                  </Card>
                 )}
 
-                {locked.has('recommendations') ? (
-                  <LockedSection
-                    sectionId="recommendations"
-                    title="Recommendations & action items"
-                    teaser="See exactly what to fix, in priority order, and re-scan to watch your score climb."
-                    isAuthenticated={Boolean(isAuthenticated)}
-                  />
-                ) : (
-                  <div className={isPrintMode ? 'print-section-break' : ''}>
-                    <AnalysisResults report={report} />
-                  </div>
-                )}
+                <div className={isPrintMode ? 'print-section-break' : ''}>
+                  <AnalysisResults report={report} />
+                </div>
 
                 {renderAIPromptResults('after-analysis')}
 
                 {renderAIPromptResults('bottom')}
 
-                {locked.has('fixChecklist') ? (
-                  <div className="mt-10">
-                    <LockedSection
-                      sectionId="fixChecklist"
-                      title="Fix checklist"
-                      teaser="Get a copy-paste checklist of every fix, ready to hand to your AI coding assistant."
-                      isAuthenticated={Boolean(isAuthenticated)}
-                    />
-                  </div>
-                ) : (
-                  <div className={`mt-10 ${isPrintMode ? 'print-section-break' : ''}`}>
-                    <FixChecklist
-                      report={report}
-                      contentScoreData={scores.contentScore}
-                      crawlabilityReport={
-                        (report.deterministicData as any)?.crawlability_analysis ?? null
-                      }
-                    />
-                  </div>
-                )}
+                {/* Screen only: the PDF renders the print-optimized
+                    "Recommended Fixes" page (PrintFixChecklistPage) instead,
+                    so rendering FixChecklist here too would duplicate it. */}
+                {!isPrintMode &&
+                  (locked.has('fixChecklist') ? (
+                    <div className="mt-10">
+                      <LockedSection
+                        sectionId="fixChecklist"
+                        title="Fix checklist"
+                        teaser="Get a copy-paste checklist of every fix, ready to hand to your AI coding assistant."
+                        isAuthenticated={Boolean(isAuthenticated)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="mt-10">
+                      <FixChecklist
+                        report={report}
+                        contentScoreData={scores.contentScore}
+                        crawlabilityReport={
+                          (report.deterministicData as any)?.crawlability_analysis ?? null
+                        }
+                      />
+                    </div>
+                  ))}
 
-                {report.url && jobId && !isPrintMode && (
-                  <div className="mt-12">
-                    <ScoreHistoryChart url={report.url} currentReportId={jobId} />
-                    {isAuthenticated && user?.plan && user.plan !== 'free' && (
-                      <ScheduleSection url={report.url} />
-                    )}
+                {report.url && jobId && (
+                  <div className={isPrintMode ? '' : 'mt-12'}>
+                    {/* In print mode the chart renders only when the domain has
+                        2+ scans (the component returns null otherwise) and
+                        handles its own page break. */}
+                    <ScoreHistoryChart
+                      url={report.url}
+                      currentReportId={jobId}
+                      printMode={isPrintMode}
+                    />
+                    {!isPrintMode &&
+                      (isAuthenticated && hasFeature(user?.plan, 'monitoring.recurring') ? (
+                        <ScheduleSection url={report.url} />
+                      ) : (
+                        <div className="mt-10">
+                          <LockedSection
+                            testId="locked-section-monitoring"
+                            title="Monitor this site automatically"
+                            teaser="Get weekly re-scans, score history over time, and alerts when your AI readiness drifts."
+                            isAuthenticated={Boolean(isAuthenticated)}
+                          />
+                        </div>
+                      ))}
                   </div>
                 )}
 
                 {/* Signup prompt banner for anonymous users */}
                 {!isAuthenticated && !isPrintMode && (
-                  <div className="mt-10 mb-4">
+                  <div className="print-hide mt-10 mb-4">
                     <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-2xl shadow-sm">
                       <CardContent className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-8">
                         <div className="text-center sm:text-left">

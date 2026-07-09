@@ -73,7 +73,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Full recommendations and a fix checklist on every report',
     `${PLANS.pro.monitoredDomains} monitored domains`,
     'Weekly site analysis plus scheduled scans',
-    'PDF export',
+    'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
     'Full score history',
   ],
@@ -82,6 +82,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     `${PLANS.agency.monitoredDomains} monitored domains`,
     `Site analyses up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages`,
     `${PLANS.agency.apiCallsPerMonth?.toLocaleString()} API/MCP calls a month`,
+    'White-label PDF reports - your branding, not ours',
     'Priority support',
   ],
 };
@@ -177,7 +178,8 @@ const comparisonData: FeatureGroup[] = [
       { label: 'Fix recommendations & checklist', values: [false, true, true] },
       { label: 'Monitored domains', values: ['-', '3', '10'] },
       { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
-      { label: 'PDF export', values: [false, true, true] },
+      { label: 'PDF export with score history', values: [false, true, true] },
+      { label: 'White-label PDF branding', values: [false, false, true] },
     ],
   },
   {
@@ -304,6 +306,10 @@ const faqs = [
     a: "Anytime. No contracts, no cancellation fees. Cancel from your account settings and you keep access through the end of your paid period. We'd rather earn your business every month than lock you in.",
   },
   {
+    q: 'What do the PDF reports look like?',
+    a: "Pro and Agency plans can download a branded PDF of any report: your score, the crawlability and content breakdowns, the fix checklist, and score history if you've scanned the site before. Agency PDFs are white-label - your company name replaces GenReady branding throughout, so you can hand them straight to a client.",
+  },
+  {
     q: 'Why should I pay for AI readiness analysis?',
     a: "AI search is eating a growing share of queries, and most sites aren't ready for it. You could manually check your robots.txt, your structured data, your content density, your JS rendering, your heading hierarchy, or you could scan for free and see all of it in 30 seconds. Scanning costs nothing, so there's no reason to skip it. Paying comes in once you want the fix checklist and monitoring instead of doing it by hand.",
   },
@@ -334,7 +340,8 @@ function PricingJsonLd() {
         name: 'Pro',
         price: '29',
         priceCurrency: 'USD',
-        description: 'Full recommendations on every report, 3 monitored domains, weekly scans',
+        description:
+          'Full recommendations on every report, 3 monitored domains, weekly scans, downloadable PDF reports',
         url: 'https://genready.ai/pricing',
       },
       {
@@ -342,7 +349,8 @@ function PricingJsonLd() {
         name: 'Agency',
         price: '99',
         priceCurrency: 'USD',
-        description: '10 monitored domains, 1,000-page site analyses, priority support',
+        description:
+          '10 monitored domains, 1,000-page site analyses, white-label PDF reports, priority support',
         url: 'https://genready.ai/pricing',
       },
     ],

@@ -10,6 +10,8 @@ export interface User {
   avatar: string | null;
   role: string;
   plan?: string;
+  brandName?: string | null;
+  brandLogo?: string | null;
   hasPassword?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;

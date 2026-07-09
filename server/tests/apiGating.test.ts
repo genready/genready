@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { gateApiReport } from '../utils/apiResponseGating';
+import { SECTION_FEATURES } from '@shared/reportSections';
 
 /** Raw report row — only consumed by serializeReportForViewer for meta.locked. */
 const rawReport = {
@@ -118,5 +119,17 @@ describe('gateApiReport', () => {
     const before = JSON.stringify(transformed);
     gateApiReport(rawReport, transformed, 'free');
     expect(JSON.stringify(transformed)).toBe(before);
+  });
+
+  it('is independent of the web section map: recommendations open on web, still gated on free API', () => {
+    // Web opens these; the API must NOT follow.
+    expect(SECTION_FEATURES.recommendations).toBe('open');
+    expect(SECTION_FEATURES.contentDetail).toBe('open');
+
+    const gated = gateApiReport(rawReport, makeTransformed(), 'free');
+    expect(gated.locked).toContain('recommendations');
+    expect(gated.locked).toContain('contentDetail');
+    expect(gated.recommendations).toEqual([]);
+    expect(gated.scores.details.ai_text).not.toHaveProperty('topTellPhrases');
   });
 });

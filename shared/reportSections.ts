@@ -18,15 +18,17 @@ export type ReportSectionId =
 /**
  * THE PAYWALL LINE. Edit this map (or plan `features` arrays) to move it.
  * 'open' sections are visible to everyone including anonymous users.
+ * The full one-off report (recommendations, contentDetail) is now open.
+ * Only the fix checklist and pdf export remain paid artifacts.
  */
 export const SECTION_FEATURES: Record<ReportSectionId, FeatureKey | 'open'> = {
   overallScore: 'open',
   categoryScores: 'open',
   subMetricScores: 'open',
   checkStatuses: 'open',
-  recommendations: 'report.recommendations',
-  fixChecklist: 'report.recommendations',
-  contentDetail: 'report.recommendations',
+  recommendations: 'open',
+  fixChecklist: 'report.fixArtifacts',
+  contentDetail: 'open',
   pdfExport: 'report.pdfExport',
 };
 

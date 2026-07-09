@@ -25,6 +25,10 @@ export const users = pgTable('users', {
   avatar: text('avatar'),
   role: varchar('role', { length: 20 }).notNull().default('user'), // user, admin
   plan: varchar('plan', { length: 20 }).notNull().default('free'), // free, pro, agency, internal
+  // White-label PDF branding (Agency plan). brandName defaults to the
+  // account name at render time when unset; brandLogo is an uploaded image URL.
+  brandName: varchar('brand_name', { length: 120 }),
+  brandLogo: text('brand_logo'),
   monthlyScanLimit: integer('monthly_scan_limit').default(10),
   trialApiCredits: integer('trial_api_credits').notNull().default(10),
   lastShareRewardAt: timestamp('last_share_reward_at', { withTimezone: true }),

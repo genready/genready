@@ -1,39 +1,45 @@
-import { getEntitlements } from '@shared/plans';
-import { serializeReportForViewer } from '../services/reportSerializer';
+import { getEntitlements, type FeatureKey } from '@shared/plans';
 import type { ReportSectionId } from '@shared/reportSections';
 
 /**
- * Gate a `transformReportForApi` result by the key owner's plan entitlements.
+ * Gate a `transformReportForApi` result by the key owner's PLAN entitlements.
  * Pure plan-based — no unlock grants via API (spec §3/§4).
  *
- * `transformReportForApi` recomputes scores/details straight from the report's
- * raw `deterministicData`/`aiPromptResults` (those sub-scores are 'open' per
- * shared/reportSections.ts), so the ORIGINAL report stays the input to that
- * transform. We use `serializeReportForViewer`'s `meta.locked` manifest as the
- * paywall-line signal to strip the gated substance that exists in the bespoke
- * API shape:
- *
- * - `recommendations` / `fixChecklist` (section: recommendations/fixChecklist)
- * - verbatim page-extracted text inside `scores.details` (section:
- *   contentDetail) — currently `ai_text.topTellPhrases` / `ai_text.topTellWords`,
- *   the same substance fixChecklistService quotes to explain the "AI Text" fix.
- *   Numeric signals (scores, counts, verdicts, ratios) stay open; extracted
- *   TEXT is what paid plans buy.
+ * This gating is intentionally INDEPENDENT of shared/reportSections.ts: the web
+ * report opens `recommendations`/`contentDetail` to everyone, but the paid API
+ * keeps them behind `report.recommendations`. Numeric signals (scores, counts,
+ * verdicts, ratios) stay open; extracted TEXT and the fix checklist are what
+ * paid plans buy.
  */
+const API_FEATURE_BY_SECTION: Record<
+  'recommendations' | 'contentDetail' | 'fixChecklist',
+  FeatureKey
+> = {
+  recommendations: 'report.recommendations',
+  contentDetail: 'report.recommendations',
+  fixChecklist: 'report.fixArtifacts',
+};
+
 export function gateApiReport<
   T extends { recommendations?: unknown; fixChecklist?: unknown; scores?: any },
 >(report: Record<string, any>, transformed: T, plan: string): T & { locked: ReportSectionId[] } {
   const entitlements = getEntitlements(plan);
-  const { locked } = serializeReportForViewer(report, entitlements).meta;
+  const isLocked = (section: keyof typeof API_FEATURE_BY_SECTION) =>
+    !entitlements.has(API_FEATURE_BY_SECTION[section]);
+
+  const locked: ReportSectionId[] = [];
+  if (isLocked('recommendations')) locked.push('recommendations');
+  if (isLocked('contentDetail')) locked.push('contentDetail');
+  if (isLocked('fixChecklist')) locked.push('fixChecklist');
 
   const gated: T & { locked: ReportSectionId[] } = {
     ...transformed,
-    recommendations: locked.includes('recommendations') ? [] : transformed.recommendations,
-    fixChecklist: locked.includes('fixChecklist') ? null : transformed.fixChecklist,
+    recommendations: isLocked('recommendations') ? [] : transformed.recommendations,
+    fixChecklist: isLocked('fixChecklist') ? null : transformed.fixChecklist,
     locked,
   };
 
-  if (locked.includes('contentDetail')) {
+  if (isLocked('contentDetail')) {
     const aiText = gated.scores?.details?.ai_text;
     if (aiText && ('topTellPhrases' in aiText || 'topTellWords' in aiText)) {
       const { topTellPhrases: _phrases, topTellWords: _words, ...openAiText } = aiText;

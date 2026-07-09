@@ -1,15 +1,46 @@
-import { Router } from "express";
-import { storage } from "../storage";
-import { authenticateToken, type AuthenticatedRequest } from "../auth";
-import { z } from "zod";
-import { uploadImage, validateUploadedFile } from "../middleware/fileUpload";
+import { Router, type Response, type NextFunction } from 'express';
+import { storage } from '../storage';
+import { authenticateToken, type AuthenticatedRequest } from '../auth';
+import { z } from 'zod';
+import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
+import { hasFeature } from '@shared/plans';
+import { resolveEffectivePlan } from '../services/usageService';
+import { getClientIp } from '../middleware/securityMiddleware';
 import fs from 'fs/promises';
 import path from 'path';
 
 const router = Router();
 
+/**
+ * Gate white-label branding endpoints to plans that hold report.whiteLabel
+ * (Agency/internal) plus admins. Mirrors the entitlement check the PDF route
+ * uses so the settings UI and the export stay in lockstep.
+ */
+function requireWhiteLabel(req: any, res: Response, next: NextFunction) {
+  const authReq = req as AuthenticatedRequest;
+  const plan = resolveEffectivePlan(
+    (authReq.user as any)?.plan,
+    authReq.user?.role,
+    getClientIp(req),
+  );
+  if (!hasFeature(plan, 'report.whiteLabel')) {
+    return res.status(403).json({
+      message: 'White-label branding is available on the Agency plan.',
+      code: 'FEATURE_LOCKED',
+      feature: 'report.whiteLabel',
+    });
+  }
+  next();
+}
+
+function sanitizeUser(user: any) {
+  const { password, ...rest } = user;
+  return { ...rest, hasPassword: !!password };
+}
+
 // Upload avatar
-router.post("/api/profile/avatar",
+router.post(
+  '/api/profile/avatar',
   authenticateToken as any,
   uploadImage,
   validateUploadedFile,
@@ -17,7 +48,7 @@ router.post("/api/profile/avatar",
     try {
       const authReq = req as AuthenticatedRequest;
       if (!req.file) {
-        return res.status(400).json({ message: "No file uploaded" });
+        return res.status(400).json({ message: 'No file uploaded' });
       }
 
       const uploadsDir = path.join(process.cwd(), 'attached_assets', 'uploads', 'avatars');
@@ -32,44 +63,131 @@ router.post("/api/profile/avatar",
 
       const { password, ...userResponse } = updatedUser;
       res.json({
-        message: "Avatar uploaded successfully",
+        message: 'Avatar uploaded successfully',
         user: {
           ...userResponse,
-          hasPassword: !!password
-        }
+          hasPassword: !!password,
+        },
       });
     } catch (error) {
-      console.error("Error uploading avatar:", error);
-      res.status(500).json({ message: "Failed to upload avatar" });
+      console.error('Error uploading avatar:', error);
+      res.status(500).json({ message: 'Failed to upload avatar' });
     }
-  }
+  },
+);
+
+// ── White-label branding (Agency) ──────────────────────────────────────────
+
+const brandNameSchema = z.object({
+  // Empty string clears the custom brand (falls back to account name at render).
+  brandName: z.string().trim().max(120, 'Brand name cannot exceed 120 characters'),
+});
+
+// Update the company/brand name shown on white-label PDFs
+router.post(
+  '/api/profile/branding',
+  authenticateToken as any,
+  requireWhiteLabel,
+  async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const { brandName } = brandNameSchema.parse(req.body);
+      const updated = await storage.updateUser(authReq.user!.id, {
+        brandName: brandName.length > 0 ? brandName : null,
+      });
+      res.json({ message: 'Branding updated', user: sanitizeUser(updated) });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0]?.message || 'Invalid brand name' });
+      }
+      console.error('Error updating branding:', error);
+      res.status(500).json({ message: 'Failed to update branding' });
+    }
+  },
+);
+
+// Upload a brand logo shown on white-label PDF cover pages
+router.post(
+  '/api/profile/brand-logo',
+  authenticateToken as any,
+  requireWhiteLabel,
+  uploadImage,
+  validateUploadedFile,
+  async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      if (!req.file) {
+        return res.status(400).json({ message: 'No file uploaded' });
+      }
+
+      const uploadsDir = path.join(process.cwd(), 'attached_assets', 'uploads', 'logos');
+      await fs.mkdir(uploadsDir, { recursive: true });
+
+      const filePath = path.join(uploadsDir, req.file.filename);
+      await fs.writeFile(filePath, req.file.buffer);
+
+      const brandLogo = `/attached_assets/uploads/logos/${req.file.filename}?t=${Date.now()}`;
+      const updated = await storage.updateUser(authReq.user!.id, { brandLogo });
+
+      res.json({ message: 'Logo uploaded', user: sanitizeUser(updated) });
+    } catch (error) {
+      console.error('Error uploading brand logo:', error);
+      res.status(500).json({ message: 'Failed to upload logo' });
+    }
+  },
+);
+
+// Remove the brand logo
+router.delete(
+  '/api/profile/brand-logo',
+  authenticateToken as any,
+  requireWhiteLabel,
+  async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const current = await storage.getUser(authReq.user!.id);
+      const updated = await storage.updateUser(authReq.user!.id, { brandLogo: null });
+
+      // Best-effort delete of the underlying file (strip the ?t= cache-buster).
+      const rel = (current?.brandLogo || '').split('?')[0];
+      if (rel.startsWith('/attached_assets/uploads/logos/')) {
+        fs.unlink(path.join(process.cwd(), rel.replace(/^\//, ''))).catch(() => {});
+      }
+
+      res.json({ message: 'Logo removed', user: sanitizeUser(updated) });
+    } catch (error) {
+      console.error('Error removing brand logo:', error);
+      res.status(500).json({ message: 'Failed to remove logo' });
+    }
+  },
 );
 
 // Change password (for password-based users only)
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "Current password is required"),
-  newPassword: z.string()
-    .min(8, "Password must be at least 8 characters")
-    .max(128, "Password cannot exceed 128 characters")
-    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
-    .regex(/[a-z]/, "Password must contain at least one lowercase letter")
-    .regex(/[0-9]/, "Password must contain at least one number")
-    .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character")
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password cannot exceed 128 characters')
+    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+    .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+    .regex(/[0-9]/, 'Password must contain at least one number')
+    .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character'),
 });
 
-router.post("/api/profile/change-password", authenticateToken as any, async (req, res) => {
+router.post('/api/profile/change-password', authenticateToken as any, async (req, res) => {
   try {
     const authReq = req as AuthenticatedRequest;
     const userId = authReq.user!.id;
 
     const user = await storage.getUser(userId);
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({ message: 'User not found' });
     }
 
     if (!user.password) {
       return res.status(400).json({
-        message: "Password change is not available for accounts that signed up with Google"
+        message: 'Password change is not available for accounts that signed up with Google',
       });
     }
 
@@ -79,27 +197,29 @@ router.post("/api/profile/change-password", authenticateToken as any, async (req
     const isValidPassword = await bcrypt.compare(currentPassword, user.password);
 
     if (!isValidPassword) {
-      return res.status(400).json({ message: "Current password is incorrect" });
+      return res.status(400).json({ message: 'Current password is incorrect' });
     }
 
     const isSamePassword = await bcrypt.compare(newPassword, user.password);
     if (isSamePassword) {
-      return res.status(400).json({ message: "New password must be different from current password" });
+      return res
+        .status(400)
+        .json({ message: 'New password must be different from current password' });
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     await storage.updateUser(userId, { password: hashedPassword });
 
-    res.json({ message: "Password changed successfully" });
+    res.json({ message: 'Password changed successfully' });
   } catch (error) {
-    console.error("Error changing password:", error);
+    console.error('Error changing password:', error);
     if (error instanceof z.ZodError) {
       return res.status(400).json({
-        message: error.errors[0]?.message || "Invalid password format"
+        message: error.errors[0]?.message || 'Invalid password format',
       });
     }
-    res.status(500).json({ message: "Failed to change password" });
+    res.status(500).json({ message: 'Failed to change password' });
   }
 });
 

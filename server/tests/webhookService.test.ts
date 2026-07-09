@@ -11,8 +11,15 @@ vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);
 
 // Use vi.hoisted so mock variables are available when vi.mock factories run
 const {
-  mockReturning, mockLimit, mockOffset, mockOrderBy, mockWhere,
-  mockInsert, mockUpdate, mockDelete, mockSelect,
+  mockReturning,
+  mockLimit,
+  mockOffset,
+  mockOrderBy,
+  mockWhere,
+  mockInsert,
+  mockUpdate,
+  mockDelete,
+  mockSelect,
 } = vi.hoisted(() => {
   const mockReturning = vi.fn().mockResolvedValue([]);
   const mockLimit = vi.fn().mockReturnThis();
@@ -54,7 +61,17 @@ const {
     })),
   }));
 
-  return { mockReturning, mockLimit, mockOffset, mockOrderBy, mockWhere, mockInsert, mockUpdate, mockDelete, mockSelect };
+  return {
+    mockReturning,
+    mockLimit,
+    mockOffset,
+    mockOrderBy,
+    mockWhere,
+    mockInsert,
+    mockUpdate,
+    mockDelete,
+    mockSelect,
+  };
 });
 
 vi.mock('../db', () => ({
@@ -182,7 +199,9 @@ describe('webhookService', () => {
     it('generates a 64-char hex secret (32 bytes entropy)', async () => {
       // Mock DB to allow insert
       mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([]) }); // no existing
-      const insertValues = vi.fn(() => ({ returning: vi.fn().mockResolvedValue([{ id: 'wh-new', secret: 'encrypted' }]) }));
+      const insertValues = vi.fn(() => ({
+        returning: vi.fn().mockResolvedValue([{ id: 'wh-new', secret: 'encrypted' }]),
+      }));
       mockInsert.mockReturnValueOnce({ values: insertValues });
 
       const result = await createWebhook('ak-001', 'user-001', 'https://example.com/hook');
@@ -193,7 +212,9 @@ describe('webhookService', () => {
       const secrets = new Set<string>();
       for (let i = 0; i < 20; i++) {
         mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([]) });
-        const insertValues = vi.fn(() => ({ returning: vi.fn().mockResolvedValue([{ id: `wh-${i}` }]) }));
+        const insertValues = vi.fn(() => ({
+          returning: vi.fn().mockResolvedValue([{ id: `wh-${i}` }]),
+        }));
         mockInsert.mockReturnValueOnce({ values: insertValues });
 
         const result = await createWebhook(`ak-${i}`, 'user-001', 'https://example.com/hook');
@@ -293,9 +314,7 @@ describe('webhookService', () => {
       const payload = JSON.stringify({ event: 'test', data: 'hello' });
       const signedPayload = `${timestamp}.${payload}`;
 
-      const expected = createHmac('sha256', secret)
-        .update(signedPayload)
-        .digest('hex');
+      const expected = createHmac('sha256', secret).update(signedPayload).digest('hex');
 
       // Verify the algorithm matches what the service uses
       expect(expected).toMatch(/^[0-9a-f]{64}$/); // SHA-256 = 64 hex chars
@@ -448,23 +467,26 @@ describe('webhookService', () => {
 
   describe('Webhook Creation & Validation', () => {
     it('rejects non-HTTPS URLs', async () => {
-      await expect(
-        createWebhook('ak-001', 'user-001', 'http://example.com/hook')
-      ).rejects.toThrow('Webhook URL must use HTTPS');
+      await expect(createWebhook('ak-001', 'user-001', 'http://example.com/hook')).rejects.toThrow(
+        'Webhook URL must use HTTPS',
+      );
     });
 
     it('rejects URLs that fail safety validation', async () => {
-      vi.mocked(validateURL).mockResolvedValueOnce({ isValid: false, error: 'Private IP not allowed' });
-      await expect(
-        createWebhook('ak-001', 'user-001', 'https://192.168.1.1/hook')
-      ).rejects.toThrow('Private IP not allowed');
+      vi.mocked(validateURL).mockResolvedValueOnce({
+        isValid: false,
+        error: 'Private IP not allowed',
+      });
+      await expect(createWebhook('ak-001', 'user-001', 'https://192.168.1.1/hook')).rejects.toThrow(
+        'Private IP not allowed',
+      );
     });
 
     it('rejects duplicate webhook for same API key', async () => {
       mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([{ id: 'existing' }]) });
-      await expect(
-        createWebhook('ak-001', 'user-001', 'https://example.com/hook')
-      ).rejects.toThrow('already exists');
+      await expect(createWebhook('ak-001', 'user-001', 'https://example.com/hook')).rejects.toThrow(
+        'already exists',
+      );
     });
 
     it('uses default events when none specified', async () => {
@@ -586,7 +608,9 @@ describe('webhookService', () => {
       });
 
       // Should not throw
-      await expect(deliverWebhook('wh-001', 'report.completed', { data: 'test' })).resolves.toBeUndefined();
+      await expect(
+        deliverWebhook('wh-001', 'report.completed', { data: 'test' }),
+      ).resolves.toBeUndefined();
 
       vi.unstubAllGlobals();
       vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);
@@ -681,10 +705,12 @@ describe('webhookService', () => {
       expect(insertedValues.statusCode).toBe(500);
       expect(insertedValues.deliveryStatus).toBe('pending');
       expect(insertedValues.nextRetryAt).toBeInstanceOf(Date);
-      // First retry backoff = 30s, measured from before the call to avoid suite-runtime drift
+      // First retry backoff = 30s, measured from before the call. Tolerance is
+      // deliberately wide (+/-15s): under full-suite load this has flaked in
+      // BOTH directions with a +/-5s window (observed 35075ms and 24781ms).
       const retryDelay = insertedValues.nextRetryAt.getTime() - before;
-      expect(retryDelay).toBeGreaterThan(25_000);
-      expect(retryDelay).toBeLessThan(35_000);
+      expect(retryDelay).toBeGreaterThan(15_000);
+      expect(retryDelay).toBeLessThan(45_000);
 
       vi.unstubAllGlobals();
       vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);
@@ -763,7 +789,9 @@ describe('webhookService', () => {
       const mockFetch = vi.fn();
       vi.stubGlobal('fetch', mockFetch);
 
-      await triggerReportCompletedWebhook('ak-001', 'r-001', 'https://example.com', 'full', { overall: 80 });
+      await triggerReportCompletedWebhook('ak-001', 'r-001', 'https://example.com', 'full', {
+        overall: 80,
+      });
 
       expect(mockFetch).not.toHaveBeenCalled();
 
@@ -794,13 +822,14 @@ describe('webhookService', () => {
         set: vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) })),
       });
 
-      await triggerReportCompletedWebhook(
-        'ak-001', 'r-001', 'https://example.com', 'full',
-        { overall: 80, content_score: 75, crawlability_score: 90 }
-      );
+      await triggerReportCompletedWebhook('ak-001', 'r-001', 'https://example.com', 'full', {
+        overall: 80,
+        content_score: 75,
+        crawlability_score: 90,
+      });
 
       // Wait for fire-and-forget to settle
-      await new Promise(r => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, 100));
 
       if (capturedBody) {
         expect(capturedBody.event).toBe('report.completed');
@@ -827,7 +856,9 @@ describe('webhookService', () => {
       const mockFetch = vi.fn();
       vi.stubGlobal('fetch', mockFetch);
 
-      await triggerReportCompletedWebhook('ak-001', 'r-001', 'https://example.com', 'full', { overall: 80 });
+      await triggerReportCompletedWebhook('ak-001', 'r-001', 'https://example.com', 'full', {
+        overall: 80,
+      });
 
       expect(mockFetch).not.toHaveBeenCalled();
 
@@ -979,9 +1010,9 @@ describe('webhookService', () => {
     });
 
     it('update rejects non-HTTPS URL', async () => {
-      await expect(
-        updateWebhook('wh-001', 'user-001', { url: 'http://evil.com' })
-      ).rejects.toThrow('Webhook URL must use HTTPS');
+      await expect(updateWebhook('wh-001', 'user-001', { url: 'http://evil.com' })).rejects.toThrow(
+        'Webhook URL must use HTTPS',
+      );
     });
   });
 });

@@ -199,3 +199,23 @@
     transform: translateX(100%);
   }
 }
+/* Global print rules: applied on any browser print (Ctrl+P), including the
+   normal report view. The ?print=true PDF view additionally applies its own
+   .print-mode styles in report.tsx. */
+@media print {
+  header,
+  .print-hide,
+  [data-testid^='locked-section'],
+  [data-testid='banner-full-report-grant'],
+  [data-testid='sidebar-backdrop'] {
+    display: none !important;
+  }
+
+  body {
+    background: white !important;
+  }
+
+  main {
+    max-width: 100% !important;
+  }
+}

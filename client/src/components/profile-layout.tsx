@@ -5,21 +5,23 @@ import {
   LayoutDashboard,
   UserCircle,
   CreditCard,
+  Palette,
   Key,
   HelpCircle,
   KeyRound,
   LogOut,
 } from 'lucide-react';
 import { useLogout } from '@/hooks/use-auth';
-import { useUsage } from "@/hooks/use-usage";
-import { useAuth } from "@/hooks/use-auth";
-import { useUpgradeNudgeEnabled } from "@/hooks/use-upgrade-nudge";
-import { shouldShowUpgradeNudge } from "@/lib/upgrade-nudge";
+import { useUsage } from '@/hooks/use-usage';
+import { useAuth } from '@/hooks/use-auth';
+import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
+import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 
 const NAV_ITEMS = [
   { href: '/profile', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/profile/account', label: 'Account', icon: UserCircle },
   { href: '/profile/billing', label: 'Billing', icon: CreditCard },
+  { href: '/profile/branding', label: 'Branding', icon: Palette },
   { href: '/profile/password', label: 'Password', icon: Key },
   { href: '/help', label: 'Help', icon: HelpCircle },
   { href: '/api-keys', label: 'API Keys', icon: KeyRound },
@@ -49,7 +51,7 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
 
       {showUpgrade && (
         <p className="-mt-4 mb-6 text-sm text-slate-500" data-testid="profile-upgrade-badge">
-          Free plan ·{" "}
+          Free plan ·{' '}
           <Link href="/pricing" className="font-medium text-blue-600 hover:text-blue-700">
             Upgrade →
           </Link>

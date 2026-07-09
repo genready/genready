@@ -16,6 +16,9 @@ interface LockedSectionProps {
    * rows when omitted.
    */
   children?: ReactNode;
+  /** Free-form test id for locked surfaces that are not a ReportSectionId
+   *  (e.g. the recurring-monitoring upsell). Overrides the sectionId-derived id. */
+  testId?: string;
 }
 
 /**
@@ -29,6 +32,7 @@ export function LockedSection({
   teaser,
   isAuthenticated,
   children,
+  testId,
 }: LockedSectionProps) {
   const returnTo =
     typeof window !== 'undefined'
@@ -38,7 +42,7 @@ export function LockedSection({
 
   return (
     <div
-      data-testid={sectionId ? `locked-section-${sectionId}` : 'locked-section'}
+      data-testid={testId ?? (sectionId ? `locked-section-${sectionId}` : 'locked-section')}
       className="relative mb-10 overflow-hidden rounded-2xl border-0 bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
     >
       <div aria-hidden className="pointer-events-none select-none blur-sm opacity-40">

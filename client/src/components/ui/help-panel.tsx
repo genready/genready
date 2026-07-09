@@ -11,10 +11,10 @@
  *   </HelpPanelProvider>
  */
 
-import { createContext, useContext, useState, useCallback, ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { X, BookOpen, ExternalLink, Loader2 } from "lucide-react";
-import { metricHelpContent, type MetricHelp } from "@/lib/metric-help";
+import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { X, BookOpen, ExternalLink, Loader2 } from 'lucide-react';
+import { metricHelpContent, type MetricHelp } from '@/lib/metric-help';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -120,15 +120,17 @@ function HelpPanel({
       {/* Backdrop */}
       {activeId && (
         <div
-          className="fixed inset-0 bg-black/20 z-40 transition-opacity"
+          className="print-hide fixed inset-0 bg-black/20 z-40 transition-opacity"
           onClick={onClose}
           aria-hidden
         />
       )}
 
-      {/* Slide-out panel */}
+      {/* Slide-out panel. print-hide: fixed elements repeat on every printed
+          page, so the (off-screen) drawer bleeds a grey band down the right
+          edge of every PDF page unless it's removed from print entirely. */}
       <div
-        className={`fixed top-0 right-0 h-full w-full sm:w-[480px] max-w-full bg-white shadow-2xl z-50 flex flex-col
+        className={`print-hide fixed top-0 right-0 h-full w-full sm:w-[480px] max-w-full bg-white shadow-2xl z-50 flex flex-col
           transform transition-transform duration-300 ease-in-out
           ${activeId ? 'translate-x-0' : 'translate-x-full'}`}
         role="dialog"
@@ -139,7 +141,9 @@ function HelpPanel({
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50 flex-shrink-0">
           <div className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-blue-600" />
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">GenReady Docs</span>
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+              GenReady Docs
+            </span>
           </div>
           <button
             onClick={onClose}
@@ -170,13 +174,17 @@ function HelpPanel({
           ) : hasCmsContent ? (
             <div className="px-5 py-5">
               <div className="mb-5">
-                <h2 className="text-lg font-bold text-slate-900 leading-snug">{cmsArticle.title}</h2>
+                <h2 className="text-lg font-bold text-slate-900 leading-snug">
+                  {cmsArticle.title}
+                </h2>
               </div>
 
               {/* Your Result card */}
               {reportContext && (
                 <div className="mb-5 p-3.5 bg-blue-50 border border-blue-200 rounded-lg">
-                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">Your Result</p>
+                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">
+                    Your Result
+                  </p>
                   <p className="text-sm font-bold text-blue-900">{reportContext.value}</p>
                   <p className="text-xs text-blue-700 mt-1">{reportContext.summary}</p>
                 </div>
@@ -199,13 +207,17 @@ function HelpPanel({
           ) : hasFallback ? (
             <div className="px-5 py-5">
               <div className="mb-5">
-                <h2 className="text-lg font-bold text-slate-900 leading-snug">{metricHelp!.title}</h2>
+                <h2 className="text-lg font-bold text-slate-900 leading-snug">
+                  {metricHelp!.title}
+                </h2>
               </div>
 
               {/* Your Result card */}
               {reportContext && (
                 <div className="mb-5 p-3.5 bg-blue-50 border border-blue-200 rounded-lg">
-                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">Your Result</p>
+                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">
+                    Your Result
+                  </p>
                   <p className="text-sm font-bold text-blue-900">{reportContext.value}</p>
                   <p className="text-xs text-blue-700 mt-1">{reportContext.summary}</p>
                 </div>

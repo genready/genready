@@ -24,3 +24,4 @@ id_ed25519
 
 # Runtime app settings (file-backed store)
 /data/
+cache/

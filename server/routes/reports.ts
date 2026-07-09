@@ -30,7 +30,6 @@ import {
   ANON_SCANS_PER_DAY_PER_IP,
 } from '@shared/plans';
 import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
-import { getLockedSections } from '@shared/reportSections';
 import { combineEntitlements } from '../services/entitlementService';
 import {
   isUnlockedForUser,
@@ -38,6 +37,8 @@ import {
   countGrantsThisMonth,
 } from '../services/unlockService';
 import { serializeReportForViewer } from '../services/reportSerializer';
+import { pdfExportFilename } from '../utils/pdfFilename';
+import { readCachedPdf, writeCachedPdf, sweepPdfCache } from '../utils/pdfCache';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -53,34 +54,6 @@ function historyRetentionCutoff(plan: string): Date | undefined {
   const historyDays = getPlanLimits(plan).historyDays;
   return historyDays !== null ? new Date(Date.now() - historyDays * 86400000) : undefined;
 }
-
-/**
- * Shared gate for the raw content-detail endpoints (extracted-text,
- * readability-markdown, cleaned-html). Same entitlement math as the main
- * GET /api/report/:jobId serializer path: effective plan (admin/whitelisted
- * IP → internal) plus any first-full-report unlock grant for the report's
- * domain. Returns true when 'contentDetail' is locked for this viewer.
- */
-async function isContentDetailLocked(
-  req: Parameters<typeof getClientIp>[0],
-  authReq: AuthenticatedRequest,
-  reportUrl: string,
-): Promise<boolean> {
-  const effectivePlan = resolveEffectivePlan(
-    (authReq.user as any)?.plan,
-    authReq.user?.role,
-    getClientIp(req),
-  );
-  const unlocked = authReq.user?.id ? await isUnlockedForUser(authReq.user.id, reportUrl) : false;
-  const entitlements = combineEntitlements(effectivePlan, unlocked);
-  return getLockedSections(entitlements).includes('contentDetail');
-}
-
-const CONTENT_DETAIL_LOCKED_RESPONSE = {
-  message: 'Full content detail is available on Pro and Agency plans.',
-  code: 'FEATURE_LOCKED',
-  feature: 'report.recommendations',
-} as const;
 
 const router = Router();
 
@@ -354,8 +327,7 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
       ? await isUnlockedForUser(authReq.user.id, report.url)
       : false;
     const entitlements = combineEntitlements(effectivePlan, unlocked);
-    const fullReportGrant =
-      unlocked && !getEntitlements(effectivePlan).has('report.recommendations');
+    const fullReportGrant = unlocked && !getEntitlements(effectivePlan).has('report.fixArtifacts');
 
     return res.json(serializeReportForViewer(lightReport, entitlements, { fullReportGrant }));
   } catch (error) {
@@ -397,125 +369,203 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
   }
 });
 
-router.get('/api/report/:jobId/pdf', optionalAuthenticateToken as any, async (req, res) => {
-  try {
-    const authReq = req as AuthenticatedRequest;
-    const { jobId } = req.params;
+// Expired PDF cache entries are swept once per process start.
+void sweepPdfCache();
 
-    if (!isValidUUID(jobId)) {
-      return res.status(400).json({ message: 'Invalid report ID format' });
-    }
+// Headless-Chromium renders are CPU-heavy (~5-10s each); cap exports per
+// user so a paid key can't exhaust the render pool. Cache hits are cheap
+// but count anyway - 10/h is far above legitimate use.
+const pdfExportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 10,
+  keyGenerator: (req) => (req as AuthenticatedRequest).user?.id ?? getClientIp(req) ?? 'unknown',
+  message: { message: 'PDF export limit reached (10 per hour). Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { trustProxy: false, keyGeneratorIpFallback: false },
+});
 
-    const userContext = authReq.user
-      ? {
-          userId: authReq.user.id,
-          role: authReq.user.role,
-        }
-      : undefined;
-
-    const report = await storage.getAnalysisReport(jobId, userContext);
-    if (!report) {
-      return res.status(404).json({ message: 'Analysis report not found' });
-    }
-    if (report.status !== 'complete') {
-      return res.status(400).json({ message: 'Report is not complete yet' });
-    }
-
-    const pdfPlan = resolveEffectivePlan(
-      (authReq.user as any)?.plan,
-      authReq.user?.role,
-      getClientIp(req),
-    );
-    if (!hasFeature(pdfPlan, 'report.pdfExport')) {
-      return res.status(403).json({
-        message: 'PDF export is available on Pro and Agency plans.',
-        code: 'FEATURE_LOCKED',
-        feature: 'report.pdfExport',
-      });
-    }
-
-    const port = parseInt(process.env.PORT || '5000', 10);
-    const reportUrl = `http://localhost:${port}/report/${jobId}?print=true`;
-
-    // Build header/footer templates for the PDF
-    let reportDomain = 'unknown';
+router.get(
+  '/api/report/:jobId/pdf',
+  optionalAuthenticateToken as any,
+  pdfExportLimiter,
+  async (req, res) => {
     try {
-      reportDomain = new URL(report.url).hostname;
-    } catch {}
-    const reportDate = report.createdAt
-      ? new Date(report.createdAt).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        })
-      : new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+      const authReq = req as AuthenticatedRequest;
+      const { jobId } = req.params;
 
-    const headerTemplate = `
+      if (!isValidUUID(jobId)) {
+        return res.status(400).json({ message: 'Invalid report ID format' });
+      }
+
+      const userContext = authReq.user
+        ? {
+            userId: authReq.user.id,
+            role: authReq.user.role,
+          }
+        : undefined;
+
+      const report = await storage.getAnalysisReport(jobId, userContext);
+      if (!report) {
+        return res.status(404).json({ message: 'Analysis report not found' });
+      }
+      if (report.status !== 'complete') {
+        return res.status(400).json({ message: 'Report is not complete yet' });
+      }
+
+      const pdfPlan = resolveEffectivePlan(
+        (authReq.user as any)?.plan,
+        authReq.user?.role,
+        getClientIp(req),
+      );
+      if (!hasFeature(pdfPlan, 'report.pdfExport')) {
+        return res.status(403).json({
+          message: 'PDF export is available on Pro and Agency plans.',
+          code: 'FEATURE_LOCKED',
+          feature: 'report.pdfExport',
+        });
+      }
+
+      // Agency (and internal) exports are white-label: no GenReady branding,
+      // the agency's own name/logo in the header/footer and on the cover page.
+      // Brand name falls back to the account name when no custom brand is set.
+      const whiteLabel = hasFeature(pdfPlan, 'report.whiteLabel');
+      const brandUser = authReq.user as any;
+      const brandName = whiteLabel ? brandUser?.brandName || brandUser?.name || '' : '';
+      const brandLogo = whiteLabel ? brandUser?.brandLogo || '' : '';
+
+      // Bust cached white-label PDFs when the brand name/logo changes.
+      const brandTag = whiteLabel
+        ? createHash('sha1').update(`${brandName}|${brandLogo}`).digest('hex').slice(0, 8)
+        : undefined;
+
+      const downloadFilename = pdfExportFilename(report.url, report.createdAt);
+
+      // Reports are immutable once complete; serve a cached render when we
+      // have one for this (report, user, variant). The user is part of the
+      // key because the score-history page and branding are user-scoped.
+      const cachedPdf = await readCachedPdf(jobId, authReq.user?.id, whiteLabel, brandTag);
+      if (cachedPdf) {
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
+        res.setHeader('X-PDF-Cache', 'hit');
+        return res.send(cachedPdf);
+      }
+
+      const port = parseInt(process.env.PORT || '5000', 10);
+      const wlParams = whiteLabel
+        ? `&wl=1&brand=${encodeURIComponent(brandName)}${
+            brandLogo ? `&logo=${encodeURIComponent(brandLogo)}` : ''
+          }`
+        : '';
+      const reportUrl = `http://localhost:${port}/report/${jobId}?print=true${wlParams}`;
+
+      // Build header/footer templates for the PDF
+      let reportDomain = 'unknown';
+      try {
+        reportDomain = new URL(report.url).hostname;
+      } catch {}
+      const reportDate = report.createdAt
+        ? new Date(report.createdAt).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          })
+        : new Date().toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          });
+
+      const escapeHtml = (value: string) =>
+        value
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      const headerBrand = whiteLabel ? escapeHtml(brandName).toUpperCase() : 'GENREADY';
+      const footerBrand = whiteLabel ? escapeHtml(brandName) : 'Analyzed by GenReady — genready.ai';
+
+      const headerTemplate = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; font-size: 8px; color: #94a3b8; padding: 0 15mm; display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-weight: 600; color: #64748b; letter-spacing: 0.5px;">GENREADY</span>
+        <span style="font-weight: 600; color: #64748b; letter-spacing: 0.5px;">${headerBrand}</span>
         <span>${reportDomain}</span>
       </div>`;
 
-    const footerTemplate = `
+      const footerTemplate = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; font-size: 8px; color: #94a3b8; padding: 0 15mm; display: flex; justify-content: space-between; align-items: center;">
-        <span>Analyzed by GenReady — genready.ai</span>
+        <span>${footerBrand}</span>
         <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
         <span>${reportDate}</span>
       </div>`;
 
-    let page: any = null;
-    try {
-      const browser = await getBrowser();
-      page = await browser.newPage();
-
-      await page.setViewportSize({ width: 1280, height: 900 });
-
-      await page.goto(reportUrl, {
-        waitUntil: 'networkidle',
-        timeout: 25000,
-      });
-
+      let page: any = null;
       try {
-        await page.waitForSelector('[data-print-ready="true"]', { timeout: 15000 });
-      } catch {
-        await page.waitForTimeout(3000);
-      }
+        const browser = await getBrowser();
+        page = await browser.newPage();
 
-      const pdfBuffer = await page.pdf({
-        format: 'A4',
-        printBackground: true,
-        displayHeaderFooter: true,
-        headerTemplate,
-        footerTemplate,
-        margin: { top: '25mm', bottom: '25mm', left: '15mm', right: '15mm' },
-      });
+        const authToken = (req as any).cookies?.['auth-token'];
+        if (authToken) {
+          await page.context().addCookies([
+            {
+              name: 'auth-token',
+              value: authToken,
+              domain: 'localhost',
+              path: '/',
+              httpOnly: true,
+              sameSite: 'Lax',
+            },
+          ]);
+        }
 
-      let domain = 'unknown';
-      try {
-        domain = new URL(report.url).hostname.replace(/[^a-zA-Z0-9.-]/g, '_');
-      } catch {}
+        await page.setViewportSize({ width: 1280, height: 900 });
 
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="genready-report-${domain}.pdf"`);
-      res.send(Buffer.from(pdfBuffer));
-    } catch (err: any) {
-      console.error(
-        `[PDF Export] Failed to generate PDF for ${jobId}:`,
-        err?.message?.slice(0, 200),
-      );
-      return res.status(500).json({ message: 'Failed to generate PDF. Please try again.' });
-    } finally {
-      if (page) {
+        await page.goto(reportUrl, {
+          waitUntil: 'networkidle',
+          timeout: 25000,
+        });
+
         try {
-          await page.close();
-        } catch {}
+          await page.waitForSelector('[data-print-ready="true"]', { timeout: 15000 });
+        } catch {
+          await page.waitForTimeout(3000);
+        }
+
+        const pdfBuffer = await page.pdf({
+          format: 'A4',
+          printBackground: true,
+          displayHeaderFooter: true,
+          headerTemplate,
+          footerTemplate,
+          margin: { top: '25mm', bottom: '25mm', left: '15mm', right: '15mm' },
+        });
+
+        const pdf = Buffer.from(pdfBuffer);
+        await writeCachedPdf(jobId, authReq.user?.id, whiteLabel, pdf, brandTag);
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
+        res.setHeader('X-PDF-Cache', 'miss');
+        res.send(pdf);
+      } catch (err: any) {
+        console.error(
+          `[PDF Export] Failed to generate PDF for ${jobId}:`,
+          err?.message?.slice(0, 200),
+        );
+        return res.status(500).json({ message: 'Failed to generate PDF. Please try again.' });
+      } finally {
+        if (page) {
+          try {
+            await page.close();
+          } catch {}
+        }
       }
+    } catch (error) {
+      console.error('Error generating PDF export:', error);
+      res.status(500).json({ message: 'Failed to generate PDF export' });
     }
-  } catch (error) {
-    console.error('Error generating PDF export:', error);
-    res.status(500).json({ message: 'Failed to generate PDF export' });
-  }
-});
+  },
+);
 
 // Get user's analysis reports with pagination
 router.get('/api/my-reports', optionalAuthenticateToken as any, async (req, res) => {
@@ -742,10 +792,6 @@ router.get(
         return res.status(404).json({ message: 'Analysis report not found' });
       }
 
-      if (await isContentDetailLocked(req, authReq, report.url)) {
-        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
-      }
-
       if (!report.extractedText) {
         return res.status(404).json({ message: 'Extracted text not available' });
       }
@@ -784,10 +830,6 @@ router.get(
         return res.status(404).json({ message: 'Analysis report not found' });
       }
 
-      if (await isContentDetailLocked(req, authReq, report.url)) {
-        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
-      }
-
       if (!report.readabilityMarkdown) {
         return res.status(404).json({ message: 'Readability markdown not available' });
       }
@@ -821,10 +863,6 @@ router.get('/api/report/:jobId/cleaned-html', authenticateToken as any, async (r
 
     if (!report) {
       return res.status(404).json({ message: 'Analysis report not found' });
-    }
-
-    if (await isContentDetailLocked(req, authReq, report.url)) {
-      return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
     }
 
     if (!report.cleanedHtml) {
@@ -990,9 +1028,6 @@ router.post('/api/analyze/semantic', authenticateToken as any, async (req, res) 
       const report = await storage.getAnalysisReport(jobId, userContext);
       if (!report) {
         return res.status(404).json({ message: 'Analysis report not found' });
-      }
-      if (await isContentDetailLocked(req, authReq, report.url)) {
-        return res.status(403).json(CONTENT_DETAIL_LOCKED_RESPONSE);
       }
       if (!report.extractedText) {
         return res

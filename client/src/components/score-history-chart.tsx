@@ -18,6 +18,8 @@ import type { AnalysisReport } from '@shared/schemas/reports';
 interface ScoreHistoryChartProps {
   url: string;
   currentReportId: string;
+  /** PDF/print rendering: no animations or loading spinner, own page break. */
+  printMode?: boolean;
 }
 
 interface HistoryDataPoint {
@@ -150,7 +152,11 @@ function EndLineLabels({ yAxisMap, xAxisMap, visibleLines, dataPoints }: EndLine
   );
 }
 
-export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartProps) {
+export function ScoreHistoryChart({
+  url,
+  currentReportId,
+  printMode = false,
+}: ScoreHistoryChartProps) {
   const [, setLocation] = useLocation();
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
@@ -168,6 +174,9 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
   });
 
   if (isLoading) {
+    // Never print a spinner - in print mode the section simply appears once
+    // the data lands (the PDF renderer waits for network idle).
+    if (printMode) return null;
     return (
       <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
         <CardContent className="p-8 md:p-10 flex items-center justify-center h-40">
@@ -219,7 +228,12 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
   })();
 
   return (
-    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+    <Card
+      className={`mb-10 border-0 rounded-2xl overflow-hidden ${
+        printMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'
+      }`}
+      style={printMode ? { pageBreakBefore: 'always', breakBefore: 'page' } : undefined}
+    >
       <CardContent className="p-8 md:p-10">
         <div className="mb-6">
           <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
@@ -253,6 +267,7 @@ export function ScoreHistoryChart({ url, currentReportId }: ScoreHistoryChartPro
                 stroke={color}
                 strokeWidth={2}
                 animationDuration={200}
+                isAnimationActive={!printMode}
                 dot={(props: any) => {
                   const { cx, cy, payload, index } = props;
                   if (cx == null || cy == null || !payload)

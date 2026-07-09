@@ -1,11 +1,9 @@
 import { getEntitlements, type FeatureKey } from '@shared/plans';
 import { isUnlockedForUser } from './unlockService';
 
-/** What a first-full-report grant unlocks (view-only; PDF/API stay paid). */
-export const UNLOCK_GRANT_FEATURES: readonly FeatureKey[] = [
-  'report.recommendations',
-  'report.fixArtifacts',
-];
+/** What a first-full-report grant unlocks. The one-off report is open to all;
+ *  the grant now buys just the fix checklist (view-only; PDF/API stay paid). */
+export const UNLOCK_GRANT_FEATURES: readonly FeatureKey[] = ['report.fixArtifacts'];
 
 export function combineEntitlements(
   plan: string | null | undefined,
