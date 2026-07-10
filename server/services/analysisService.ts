@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import { analyzeSchemaMarkup, performEnhancedSchemaAnalysis, EnhancedSchemaAnalysis } from './schemaService';
 import { analyzeCrawlability, CrawlabilityReport, CrawlabilityExtraData } from './crawlabilityAnalysis';
+import { analyzeAgentReadiness, AgentReadinessReport } from './agentReadinessAnalysis';
 import { AuthorityScores } from './authorityService';
 import { extractReadableContent, cleanTextContent } from '../workers/analysisWorker';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
@@ -92,6 +93,7 @@ export interface DeterministicAnalysisResult {
     faq_sections: number;
   };
   crawlability_analysis: CrawlabilityReport;
+  agent_readiness_analysis: AgentReadinessReport;
   authority_scores: AuthorityScores;
 }
 
@@ -224,11 +226,13 @@ export async function performDeterministicAnalysis(
     };
 
     // Run all independent async operations in parallel for better performance
-    const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis] = await Promise.all([
-      analyzeRobotsTxt(url),
-      analyzeSitemap(url),
-      analyzeCrawlability(url, html, enrichedCrawlabilityExtra),
-    ]);
+    const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis, agentReadinessAnalysis] =
+      await Promise.all([
+        analyzeRobotsTxt(url),
+        analyzeSitemap(url),
+        analyzeCrawlability(url, html, enrichedCrawlabilityExtra),
+        analyzeAgentReadiness(url, html),
+      ]);
     
     // Authority scores are disabled - return null values without API call
     // To re-enable: Set ENABLE_AUTHORITY_SCORES=true and add back to Promise.all above
@@ -249,6 +253,7 @@ export async function performDeterministicAnalysis(
       authoritativeness_signals: authoritySignals,
       helpful_content_signals: contentSignals,
       crawlability_analysis: crawlabilityAnalysis,
+      agent_readiness_analysis: agentReadinessAnalysis,
       authority_scores: authorityScores,
     };
     
