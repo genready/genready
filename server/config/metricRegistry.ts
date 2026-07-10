@@ -7,7 +7,7 @@ export interface MetricDefinition {
   key: string;
   displayName: string;
   description: string;
-  category: 'content' | 'crawlability';
+  category: 'content' | 'crawlability' | 'agent_readiness';
   subcategory?: string;
   weight?: number;
   maxPoints?: number;
@@ -238,6 +238,64 @@ const METRICS: MetricDefinition[] = [
     category: 'crawlability',
     maxPoints: 2,
   },
+
+  // ── Agent Readiness Metrics (bonus-only; no weight/maxPoints) ────────
+  {
+    key: 'mcp_server_card',
+    displayName: 'MCP Server Card',
+    description:
+      'Checks for an MCP server card at /.well-known/mcp/server-card.json (or mcp.json). A server card lets AI clients like Claude auto-discover and connect to your MCP server. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
+  {
+    key: 'a2a_agent_card',
+    displayName: 'A2A Agent Card',
+    description:
+      'Checks for an Agent2Agent (A2A) card at /.well-known/agent-card.json. The card tells autonomous agents what your agent can do and how to talk to it. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
+  {
+    key: 'webmcp',
+    displayName: 'webMCP',
+    description:
+      'Detects webMCP tool declarations in your page — script-level integrations that let browser-based AI agents call functions on your site directly. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
+  {
+    key: 'nlweb',
+    displayName: 'NLWeb',
+    description:
+      'Probes for an NLWeb /ask endpoint that answers natural-language questions about your site with schema.org-shaped results. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
+  {
+    key: 'markdown_negotiation',
+    displayName: 'Markdown for Agents',
+    description:
+      'Checks whether your server returns Markdown when a client sends Accept: text/markdown. Markdown responses are cheaper and cleaner for AI agents to read than HTML. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
+  {
+    key: 'agent_skills_index',
+    displayName: 'Agent Skills',
+    description:
+      'Checks for an Agent Skills index at /.well-known/skills/index.json — packaged instructions AI agents can load to work with your site or product. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
+  {
+    key: 'ucp',
+    displayName: 'UCP Commerce',
+    description:
+      'Checks for a Universal Commerce Protocol manifest at /.well-known/ucp. UCP tells AI shopping agents what you sell and how to transact with your store. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
+  {
+    key: 'x402',
+    displayName: 'x402 Payments',
+    description:
+      'Checks for an x402 discovery manifest at /.well-known/x402.json, which advertises pay-per-use resources AI agents can purchase via HTTP 402 micropayments. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    category: 'agent_readiness',
+  },
 ];
 
 const metricMap = new Map<string, MetricDefinition>(METRICS.map((m) => [m.key, m]));
@@ -248,7 +306,9 @@ export function getMetric(key: string): MetricDefinition | undefined {
 }
 
 /** Get all non-deprecated metrics, optionally filtered by category. */
-export function getActiveMetrics(category?: 'content' | 'crawlability'): MetricDefinition[] {
+export function getActiveMetrics(
+  category?: 'content' | 'crawlability' | 'agent_readiness',
+): MetricDefinition[] {
   return METRICS.filter((m) => !m.deprecated && (!category || m.category === category));
 }
 
