@@ -20,6 +20,7 @@ import {
   AIReadinessPreview,
   ContentAnalysisPreview,
   CrawlabilityPreview,
+  AgentReadinessPreview,
   AIViewPreview,
 } from '@/components/homepage-previews';
 import { setPageSEO } from '@/lib/seo';
@@ -106,6 +107,14 @@ function HomeJsonLd() {
           acceptedAnswer: {
             '@type': 'Answer',
             text: "Most AI crawlers don't have JavaScript rendering capabilities. Server-side rendered content is typically indexed well, but client-side only content (React, Vue, Angular SPAs without SSR) may be partially or completely invisible to AI crawlers. We recommend using Server-Side Rendering (SSR) or Static Site Generation (SSG) to ensure your content is AI-readable.",
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can AI agents use my website - and what is Agent Readiness?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Agent Readiness measures whether AI agents can act on your site, not just read it. GenReady checks eight emerging standards: MCP Server Cards, A2A Agent Cards, webMCP, NLWeb, Markdown content negotiation, Agent Skills, UCP for agentic commerce, and x402 micropayments. Because adoption is still early, it is scored as a pure bonus - each detected standard adds a point to your total score (up to four) and missing them never lowers it. The check runs free on every scan.',
           },
         },
       ],
@@ -289,6 +298,7 @@ export default function Home() {
               <AIReadinessPreview />
               <ContentAnalysisPreview />
               <CrawlabilityPreview />
+              <AgentReadinessPreview />
               <AIViewPreview />
             </div>
           </div>
@@ -850,6 +860,46 @@ export default function Home() {
                       If there's a significant difference, we'll flag it and explain what content
                       might be invisible to AI crawlers. This helps you understand if you need to
                       implement SSR or make other changes to improve AI visibility.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem
+                  value="item-11"
+                  className="px-6 transition-colors hover:bg-slate-50/50"
+                  data-testid="faq-item-11"
+                >
+                  <AccordionTrigger
+                    className="text-left text-slate-900 hover:no-underline py-6 font-medium"
+                    data-testid="faq-trigger-11"
+                  >
+                    Can AI agents use my website - and what is Agent Readiness?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-11">
+                    <p className="mb-3" data-testid="faq-answer-intro-11">
+                      AI search engines read your site to cite it. AI agents go further - they
+                      query it, book through it, and buy from it. Agent Readiness measures whether
+                      your site supports the standards that make that possible.
+                    </p>
+                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-11">
+                      <li>
+                        <strong>Discovery:</strong> MCP Server Cards, A2A Agent Cards, and Agent
+                        Skills tell agents what your site can do.
+                      </li>
+                      <li>
+                        <strong>Interfaces:</strong> webMCP and NLWeb let agents call your site
+                        directly instead of scraping it; Markdown responses cut their reading
+                        cost.
+                      </li>
+                      <li>
+                        <strong>Commerce:</strong> UCP manifests and x402 micropayments let agents
+                        transact with you.
+                      </li>
+                    </ul>
+                    <p className="mt-3" data-testid="faq-answer-summary-11">
+                      Almost no sites implement these yet, so we grade it as a pure bonus: each
+                      detected standard adds a point to your total score (up to four), and missing
+                      them never costs you anything. Every scan includes the check, free.
                     </p>
                   </AccordionContent>
                 </AccordionItem>

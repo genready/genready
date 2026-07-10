@@ -15,6 +15,7 @@ import {
   Brain,
   Zap,
   Search,
+  Bot,
 } from 'lucide-react';
 
 const DEMO_VALUES = {
@@ -346,6 +347,109 @@ export function CrawlabilityPreview() {
             </div>
             <p className="text-[14px] text-slate-500 text-center mt-3">
               and 5 more crawlability checks
+            </p>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+export function AgentReadinessPreview() {
+  const agentMetrics = [
+    { status: 'detected' as const, name: 'MCP Server Card', rawValue: 'Found' },
+    { status: 'detected' as const, name: 'NLWeb', rawValue: '/ask endpoint' },
+    { status: 'none' as const, name: 'A2A Agent Card', rawValue: 'Not found' },
+    { status: 'none' as const, name: 'UCP Commerce', rawValue: 'Not found' },
+    { status: 'detected' as const, name: 'Markdown for Agents', rawValue: 'Supported' },
+  ];
+
+  const statusConfig = {
+    detected: { className: 'bg-emerald-100 text-emerald-700', label: 'Found', icon: CheckCircle },
+    none: { className: 'bg-slate-100 text-slate-500', label: '-', icon: AlertTriangle },
+  };
+
+  return (
+    <motion.div
+      className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
+      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-50px' }}
+      transition={{ duration: 0.5 }}
+    >
+      <div className="grid md:grid-cols-2 gap-0">
+        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center">
+          <div className="flex items-center gap-4 mb-5">
+            <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
+              <Bot className="w-6 h-6 text-white" />
+            </div>
+            <h3 className="text-xl md:text-2xl font-bold text-slate-900">Agent Readiness</h3>
+          </div>
+          <p className="text-slate-600 mb-5 leading-relaxed">
+            AI search reads your site. AI agents act on it. We check whether agents can discover,
+            query, and transact with your site through eight emerging standards.
+          </p>
+          <ul className="space-y-3 text-slate-600">
+            <li className="flex items-start gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+              <span>
+                <strong className="text-slate-800">Agent discovery</strong> - MCP Server Cards,
+                A2A Agent Cards, and Agent Skills that make your site visible to the agent
+                ecosystem
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+              <span>
+                <strong className="text-slate-800">Agent interfaces</strong> - webMCP tools,
+                NLWeb natural-language endpoints, and Markdown responses agents can actually use
+              </span>
+            </li>
+            <li className="flex items-start gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+              <span>
+                <strong className="text-slate-800">Agentic commerce</strong> - UCP manifests and
+                x402 micropayments that let agents buy from you
+              </span>
+            </li>
+          </ul>
+        </div>
+        <div className="bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center">
+                <span className="text-[10px] font-bold text-violet-700">3/8</span>
+              </div>
+              <h4 className="text-sm font-semibold text-slate-900">Agent Readiness</h4>
+            </div>
+            <p className="text-[11px] text-emerald-600 font-medium mb-3">
+              +3 bonus added to total score
+            </p>
+            <div className="divide-y divide-slate-100">
+              {agentMetrics.map((metric) => {
+                const config = statusConfig[metric.status];
+                return (
+                  <div key={metric.name} className="flex items-center gap-2 py-2.5 px-1">
+                    <div className="flex-shrink-0" style={{ minWidth: '56px' }}>
+                      <Badge
+                        variant="secondary"
+                        className={`text-[10px] font-medium inline-flex items-center gap-0.5 ${config.className}`}
+                      >
+                        <config.icon className="w-2.5 h-2.5" strokeWidth={2.5} />
+                        {config.label}
+                      </Badge>
+                    </div>
+                    <span className="flex-1 text-xs text-slate-800 truncate">
+                      {metric.name}
+                      <span className="text-slate-400 mx-1">-</span>
+                      <span className="text-slate-800">{metric.rawValue}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-[14px] text-slate-500 text-center mt-3">
+              and 3 more agent standards - bonus only, never subtracts
             </p>
           </div>
         </div>
