@@ -864,6 +864,34 @@ export default function Report() {
                                 Crawlability
                               </p>
                             </div>
+
+                            {(report.deterministicData as any)?.agent_readiness_analysis && (
+                              <div
+                                className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
+                                onClick={() =>
+                                  document
+                                    .getElementById('agent-readiness')
+                                    ?.scrollIntoView({ behavior: 'smooth' })
+                                }
+                                data-testid="button-scroll-agent-readiness"
+                              >
+                                <div className="w-12 h-12 mx-auto rounded-full bg-violet-100 flex items-center justify-center">
+                                  <span className="text-sm font-bold text-violet-700">
+                                    {
+                                      (report.deterministicData as any).agent_readiness_analysis
+                                        .detectedCount
+                                    }
+                                    /8
+                                  </span>
+                                </div>
+                                <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
+                                  Agents
+                                  {(report.deterministicData as any).agent_readiness_analysis
+                                    .bonusPoints > 0 &&
+                                    ` +${(report.deterministicData as any).agent_readiness_analysis.bonusPoints}`}
+                                </p>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
