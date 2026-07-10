@@ -471,3 +471,55 @@ describe('edge cases', () => {
     expect(total).toBeLessThanOrEqual(100);
   });
 });
+
+describe('agent readiness bonus in calculateTotalAIReadinessScore', () => {
+  it('report without agent_readiness_analysis scores exactly as before (backward compat)', () => {
+    const report = makeFullReport({
+      deterministicData: {
+        ...makeFullReport().deterministicData,
+        crawlability_analysis: { overallScore: 80 },
+      },
+    });
+    const withoutKey = calculateTotalAIReadinessScore(report);
+    // sanity: same report, explicitly zero bonus
+    (report.deterministicData as any).agent_readiness_analysis = { bonusPoints: 0 };
+    expect(calculateTotalAIReadinessScore(report)).toBe(withoutKey);
+  });
+
+  it('adds bonusPoints to the total', () => {
+    const report = makeFullReport({
+      deterministicData: {
+        ...makeFullReport().deterministicData,
+        crawlability_analysis: { overallScore: 80 },
+      },
+    });
+    const base = calculateTotalAIReadinessScore(report);
+    (report.deterministicData as any).agent_readiness_analysis = { bonusPoints: 3 };
+    expect(calculateTotalAIReadinessScore(report)).toBe(Math.min(100, base + 3));
+  });
+
+  it('caps the total at 100', () => {
+    const report = makeFullReport({
+      deterministicData: {
+        ...makeFullReport().deterministicData,
+        crawlability_analysis: { overallScore: 100 },
+        agent_readiness_analysis: { bonusPoints: 4 },
+      },
+    });
+    expect(calculateTotalAIReadinessScore(report)).toBeLessThanOrEqual(100);
+  });
+
+  it('never lets malformed bonus values subtract or exceed +4', () => {
+    const report = makeFullReport({
+      deterministicData: {
+        ...makeFullReport().deterministicData,
+        crawlability_analysis: { overallScore: 80 },
+      },
+    });
+    const base = calculateTotalAIReadinessScore(report);
+    (report.deterministicData as any).agent_readiness_analysis = { bonusPoints: -5 };
+    expect(calculateTotalAIReadinessScore(report)).toBe(base);
+    (report.deterministicData as any).agent_readiness_analysis = { bonusPoints: 99 };
+    expect(calculateTotalAIReadinessScore(report)).toBe(Math.min(100, base + 4));
+  });
+});
