@@ -173,3 +173,94 @@ describe('error isolation', () => {
     expect(report.bonusPoints).toBe(0);
   });
 });
+
+describe('webMCP detector (HTML-based)', () => {
+  it('detects a webmcp script tag', async () => {
+    routeFetch({});
+    const html = '<html><head><script type="application/webmcp+json">{"tools":[]}</script></head></html>';
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
+    expect(report.webmcp.status).toBe('detected');
+  });
+
+  it('detects navigator.modelContext API usage in inline scripts', async () => {
+    routeFetch({});
+    const html = '<html><body><script>navigator.modelContext.registerTool({name:"t"});</script></body></html>';
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
+    expect(report.webmcp.status).toBe('detected');
+  });
+
+  it('does NOT trigger on article text mentioning webMCP', async () => {
+    routeFetch({});
+    const html =
+      '<html><body><h1>What is webMCP?</h1><p>webMCP and navigator.modelContext are emerging standards.</p></body></html>';
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
+    expect(report.webmcp.status).toBe('not_detected');
+  });
+});
+
+describe('NLWeb detector', () => {
+  it('detects a schema.org-shaped JSON answer from POST /ask', async () => {
+    routeFetch({
+      '/ask': json({
+        results: [{ '@type': 'Article', name: 'Hello', url: 'https://example.com/hello' }],
+      }),
+    });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.nlweb.status).toBe('detected');
+    // Must have been a POST with a query payload
+    const askCall = mockFetch.mock.calls.find(([u]) => (u as string).includes('/ask'));
+    expect(askCall?.[1]?.method).toBe('POST');
+  });
+
+  it('rejects an /ask endpoint returning HTML (human page)', async () => {
+    routeFetch({ '/ask': spaHtml() });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.nlweb.status).toBe('not_detected');
+  });
+
+  it('treats 404/405 on /ask as not_detected, not unknown', async () => {
+    routeFetch({ '/ask': res(405, 'Method Not Allowed', 'text/plain') });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.nlweb.status).toBe('not_detected');
+  });
+});
+
+describe('Markdown content negotiation detector', () => {
+  it('detects when server honors Accept: text/markdown', async () => {
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      const accept = (opts?.headers as Record<string, string>)?.['Accept'] ?? '';
+      if (url === URL_UNDER_TEST && accept.includes('text/markdown')) {
+        return res(200, '# Hello', 'text/markdown; charset=utf-8');
+      }
+      return notFound();
+    });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.markdownNegotiation.status).toBe('detected');
+  });
+
+  it('not detected when server ignores Accept and returns HTML', async () => {
+    mockFetch.mockImplementation(async (url: string) =>
+      url === URL_UNDER_TEST ? spaHtml() : notFound(),
+    );
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.markdownNegotiation.status).toBe('not_detected');
+  });
+});
+
+describe('bonus math and summary', () => {
+  it('caps bonusPoints at 4 with many detections', async () => {
+    routeFetch({
+      '/.well-known/mcp/server-card.json': json({ name: 'X', endpoint: '/mcp' }),
+      '/.well-known/agent-card.json': json({ name: 'A', url: 'https://example.com/a2a' }),
+      '/.well-known/skills/index.json': json({ skills: [{ name: 's', description: 'd' }] }),
+      '/.well-known/ucp': json({ version: '2026-01-12', services: {} }),
+      '/.well-known/x402.json': json({ x402Version: 1 }),
+      '/ask': json({ results: [{ '@type': 'Thing' }] }),
+    });
+    const html = '<script type="application/webmcp+json">{}</script>';
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
+    expect(report.detectedCount).toBeGreaterThanOrEqual(6);
+    expect(report.bonusPoints).toBe(4);
+    expect(report.summary).toContain('+4 bonus');
+  });
+});

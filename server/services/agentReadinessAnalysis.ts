@@ -3,6 +3,7 @@
  * Bonus-only category: detections add up to +4 to the total score, never subtract.
  * Spec: docs/superpowers/specs/2026-07-09-agent-readiness-design.md
  */
+import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
 
@@ -264,16 +265,156 @@ async function detectX402(base: URL): Promise<AgentDetectorResult> {
 
 // ── Detectors implemented in Task 3 (stubs for now) ──────────────────────
 
-function detectWebmcp(_html: string): AgentDetectorResult {
-  return { status: 'unknown', message: 'webMCP detection not yet implemented.' };
+function detectWebmcp(html: string): AgentDetectorResult {
+  try {
+    if (!html || html.trim().length === 0) {
+      return { status: 'unknown', message: 'No HTML available to check for webMCP.' };
+    }
+    const $ = cheerio.load(html);
+    let scriptTypeMatch = false;
+    let apiCallMatch = false;
+    $('script').each((_, el) => {
+      const type = ($(el).attr('type') || '').toLowerCase();
+      if (type.includes('webmcp')) scriptTypeMatch = true;
+      if (!$(el).attr('src')) {
+        const code = $(el).html() || '';
+        if (code.includes('navigator.modelContext.')) apiCallMatch = true;
+      }
+    });
+    if (scriptTypeMatch || apiCallMatch) {
+      return {
+        status: 'detected',
+        message:
+          'webMCP integration found in the page. Browser-based AI agents can call tools on this site directly.',
+        details: { scriptTypeMatch, apiCallMatch },
+      };
+    }
+    return {
+      status: 'not_detected',
+      message:
+        'No webMCP tool declarations found. webMCP lets browser-based AI agents interact with your page as a tool.',
+    };
+  } catch {
+    return { status: 'unknown', message: 'Could not check for webMCP integration.' };
+  }
 }
 
-async function detectNlweb(_base: URL): Promise<AgentDetectorResult> {
-  return { status: 'unknown', message: 'NLWeb detection not yet implemented.' };
+async function detectNlweb(base: URL): Promise<AgentDetectorResult> {
+  const cacheKey = 'agent:nlweb-ask';
+  const cached = hostCache.get(base.hostname, cacheKey);
+  if (cached) {
+    if (cached.status === 'error') {
+      return { status: 'unknown', message: 'Could not check for an NLWeb endpoint.' };
+    }
+    if (cached.status === 'success') {
+      return {
+        status: 'detected',
+        message: 'NLWeb /ask endpoint found. AI agents can query this site in natural language.',
+        details: { endpoint: '/ask' },
+      };
+    }
+    return {
+      status: 'not_detected',
+      message:
+        'No NLWeb endpoint found. NLWeb gives your site a natural-language /ask interface for AI agents.',
+    };
+  }
+
+  try {
+    const response = await fetchWithTimeout(
+      `${base.protocol}//${base.host}/ask`,
+      {
+        method: 'POST',
+        headers: {
+          'User-Agent': USER_AGENT,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ query: 'what is this site about' }),
+      },
+      PROBE_TIMEOUT_MS,
+    );
+    const notDetected = (): AgentDetectorResult => {
+      hostCache.set(base.hostname, cacheKey, null, 'not_found');
+      return {
+        status: 'not_detected',
+        message:
+          'No NLWeb endpoint found. NLWeb gives your site a natural-language /ask interface for AI agents.',
+      };
+    };
+    if (!response.ok) return notDetected();
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('html')) return notDetected();
+    const body = await response.text();
+    let parsed: any;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return notDetected();
+    }
+    // Strict shape validation: schema.org-typed results (spec FP rule for /ask)
+    const hasSchemaType = body.includes('"@type"');
+    const hasResultShape =
+      Array.isArray(parsed?.results) || Array.isArray(parsed?.items) || !!parsed?.['@type'];
+    if (hasSchemaType && hasResultShape) {
+      hostCache.set(base.hostname, cacheKey, body, 'success');
+      return {
+        status: 'detected',
+        message: 'NLWeb /ask endpoint found. AI agents can query this site in natural language.',
+        details: { endpoint: '/ask' },
+      };
+    }
+    return notDetected();
+  } catch {
+    hostCache.set(base.hostname, cacheKey, null, 'error');
+    return { status: 'unknown', message: 'Could not check for an NLWeb endpoint.' };
+  }
 }
 
-async function detectMarkdownNegotiation(_pageUrl: URL): Promise<AgentDetectorResult> {
-  return { status: 'unknown', message: 'Markdown negotiation detection not yet implemented.' };
+async function detectMarkdownNegotiation(pageUrl: URL): Promise<AgentDetectorResult> {
+  const cacheKey = 'agent:md-negotiation';
+  const cached = hostCache.get(pageUrl.hostname, cacheKey);
+  if (cached) {
+    if (cached.status === 'error') {
+      return { status: 'unknown', message: 'Could not check Markdown content negotiation.' };
+    }
+    if (cached.status === 'success') {
+      return {
+        status: 'detected',
+        message: 'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
+      };
+    }
+    return {
+      status: 'not_detected',
+      message:
+        'Server does not offer Markdown via content negotiation. Serving text/markdown to agents reduces their parsing cost.',
+    };
+  }
+
+  try {
+    const response = await fetchWithTimeout(
+      pageUrl.toString(),
+      { headers: { 'User-Agent': USER_AGENT, Accept: 'text/markdown' } },
+      PROBE_TIMEOUT_MS,
+    );
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (response.ok && contentType.startsWith('text/markdown')) {
+      hostCache.set(pageUrl.hostname, cacheKey, null, 'success');
+      return {
+        status: 'detected',
+        message: 'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
+      };
+    }
+    hostCache.set(pageUrl.hostname, cacheKey, null, 'not_found');
+    return {
+      status: 'not_detected',
+      message:
+        'Server does not offer Markdown via content negotiation. Serving text/markdown to agents reduces their parsing cost.',
+    };
+  } catch {
+    hostCache.set(pageUrl.hostname, cacheKey, null, 'error');
+    return { status: 'unknown', message: 'Could not check Markdown content negotiation.' };
+  }
 }
 
 // ── Assembly ──────────────────────────────────────────────────────────────
