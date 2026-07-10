@@ -182,4 +182,69 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <p>The AI-visible word count is a close approximation of what tools like Readability, Trafilatura, and other content extractors pull from your page - the same libraries used by AI search engines to process web content.</p>
 </div>`,
   },
+
+  // === Agent Readiness (bonus-only category) ===
+  'Agent Readiness': {
+    title: 'Agent Readiness',
+    description: 'Whether AI agents can act on your site - not just read it',
+    details:
+      'Agent Readiness checks your site for eight emerging standards that let AI agents discover, query, and transact with it: MCP Server Cards, A2A Agent Cards, webMCP, NLWeb, Markdown content negotiation, Agent Skills, UCP, and x402. Almost no sites implement these yet, so this category is bonus-only: each detected standard adds one point to your total score (up to four), and missing them never costs you anything. Adding even one puts you ahead of nearly every site on the web as AI agents become a real traffic source.',
+    helpSlug: 'what-is-agent-readiness',
+  },
+  'MCP Server Card': {
+    title: 'MCP Server Card',
+    description: 'A discovery file that lets AI clients auto-connect to your MCP server',
+    details:
+      'An MCP server card is a small JSON file at /.well-known/mcp/server-card.json (or /.well-known/mcp.json) that describes your Model Context Protocol server: its name, endpoint, transport, and authentication. AI clients like Claude fetch this card to connect without any manual setup. If you run an MCP server for your product or data, publishing a card makes it discoverable. Detected cards add +1 to your total score.',
+    helpSlug: 'mcp-server-cards-explained',
+  },
+  'A2A Agent Card': {
+    title: 'A2A Agent Card',
+    description: 'A machine-readable card describing your agent to other agents',
+    details:
+      "The Agent2Agent (A2A) protocol lets autonomous agents find and work with each other. Your agent card at /.well-known/agent-card.json declares your agent's name, endpoint, skills, and how to authenticate. Other agents fetch it to decide whether and how to collaborate with yours. If your business exposes an agent, the card is how the rest of the agent ecosystem finds it. Detected cards add +1 to your total score.",
+    helpSlug: 'a2a-agent-cards-explained',
+  },
+  webMCP: {
+    title: 'webMCP',
+    description: 'In-page tool declarations that browser-based AI agents can call',
+    details:
+      'webMCP embeds tool definitions directly in your web pages - via script declarations or the navigator.modelContext browser API - so AI agents driving a browser can interact with your site through defined functions instead of guessing at buttons and forms. That means fewer failed interactions and more completed tasks when agents visit on behalf of users. Detected integrations add +1 to your total score.',
+    helpSlug: 'what-is-webmcp',
+  },
+  NLWeb: {
+    title: 'NLWeb',
+    description: 'A natural-language /ask endpoint backed by your schema.org data',
+    details:
+      "NLWeb gives your site a conversational interface: agents POST a natural-language question to your /ask endpoint and get back structured, schema.org-shaped answers drawn from your content. Every NLWeb instance also doubles as an MCP server, so it plugs straight into the agent ecosystem. It's the difference between agents scraping your pages and agents asking your site directly. Detected endpoints add +1 to your total score.",
+    helpSlug: 'what-is-nlweb',
+  },
+  'Markdown for Agents': {
+    title: 'Markdown for Agents',
+    description: 'Serving clean Markdown when a client asks for text/markdown',
+    details:
+      'AI agents pay for every token they read. When your server honors the Accept: text/markdown request header and returns Markdown instead of HTML, agents get your content without the markup noise - cheaper to process, easier to cite accurately. Several CDNs and frameworks now support this with minimal configuration. Detected support adds +1 to your total score.',
+    helpSlug: 'markdown-content-negotiation',
+  },
+  'Agent Skills': {
+    title: 'Agent Skills',
+    description: 'Packaged instructions AI agents can load to work with your product',
+    details:
+      'Agent Skills are folders of instructions (SKILL.md files) that teach AI agents how to do specific tasks with your site, product, or API. Publishing an index at /.well-known/skills/index.json lets agents discover and load them on demand. The format started at Anthropic and is now an open standard adopted by dozens of agent products. Detected indices add +1 to your total score.',
+    helpSlug: 'agent-skills-for-websites',
+  },
+  'UCP Commerce': {
+    title: 'UCP (Universal Commerce Protocol)',
+    description: 'A manifest that lets AI shopping agents transact with your store',
+    details:
+      "UCP is Google's open standard for agentic commerce. A JSON manifest at /.well-known/ucp declares what your store sells, which capabilities you support, and how agents pay - so AI shopping assistants in Google AI Mode, ChatGPT, and Perplexity can find your products and complete purchases. Without a manifest, agents skip your store entirely. For commerce sites this is quickly becoming table stakes. Detected manifests add +1 to your total score.",
+    helpSlug: 'ucp-universal-commerce-protocol',
+  },
+  'x402 Payments': {
+    title: 'x402 Payments',
+    description: 'HTTP micropayments that let agents pay for your content or API',
+    details:
+      'x402 revives the HTTP 402 "Payment Required" status code for machine payments: agents hit your paid resource, receive payment instructions, pay programmatically, and get the content - no accounts or API keys. A manifest at /.well-known/x402.json advertises what you offer and at what price, and directories like Coinbase\'s Agent.market index it. If you sell data, API access, or content, x402 opens it to paying AI agents. Detected manifests add +1 to your total score.',
+    helpSlug: 'x402-micropayments-for-agents',
+  },
 };
