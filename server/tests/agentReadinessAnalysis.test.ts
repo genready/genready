@@ -177,14 +177,16 @@ describe('error isolation', () => {
 describe('webMCP detector (HTML-based)', () => {
   it('detects a webmcp script tag', async () => {
     routeFetch({});
-    const html = '<html><head><script type="application/webmcp+json">{"tools":[]}</script></head></html>';
+    const html =
+      '<html><head><script type="application/webmcp+json">{"tools":[]}</script></head></html>';
     const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
     expect(report.webmcp.status).toBe('detected');
   });
 
   it('detects navigator.modelContext API usage in inline scripts', async () => {
     routeFetch({});
-    const html = '<html><body><script>navigator.modelContext.registerTool({name:"t"});</script></body></html>';
+    const html =
+      '<html><body><script>navigator.modelContext.registerTool({name:"t"});</script></body></html>';
     const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
     expect(report.webmcp.status).toBe('detected');
   });

@@ -110,8 +110,8 @@ export function AgentReadiness({ data }: AgentReadinessProps) {
             ) : (
               <>
                 No agent interfaces detected - like almost every site on the web today. These
-                standards are how AI agents will find, query, and buy from websites. Adding even
-                one puts you ahead of the curve.
+                standards are how AI agents will find, query, and buy from websites. Adding even one
+                puts you ahead of the curve.
               </>
             )}
           </p>

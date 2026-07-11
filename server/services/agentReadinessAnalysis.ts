@@ -36,7 +36,7 @@ export interface AgentReadinessReport {
 type ProbeOutcome =
   | { kind: 'valid'; json: any }
   | { kind: 'invalid' } // reachable but not a valid manifest (incl. 404, HTML, bad JSON)
-  | { kind: 'error' };  // network/timeout — cannot conclude
+  | { kind: 'error' }; // network/timeout — cannot conclude
 
 /**
  * Fetch a well-known JSON resource with host-level caching and strict
@@ -116,7 +116,11 @@ const isObject = (v: any): v is Record<string, unknown> =>
 
 // ── Detectors: well-known JSON manifests ─────────────────────────────────
 
-const MCP_PATHS = ['/.well-known/mcp/server-card.json', '/.well-known/mcp.json', '/.well-known/mcp'];
+const MCP_PATHS = [
+  '/.well-known/mcp/server-card.json',
+  '/.well-known/mcp.json',
+  '/.well-known/mcp',
+];
 
 function isValidMcpCard(j: any): boolean {
   return (
@@ -191,7 +195,11 @@ function isValidSkillsIndex(j: any): boolean {
 }
 
 async function detectAgentSkillsIndex(base: URL): Promise<AgentDetectorResult> {
-  const outcome = await probeWellKnownJson(base, '/.well-known/skills/index.json', isValidSkillsIndex);
+  const outcome = await probeWellKnownJson(
+    base,
+    '/.well-known/skills/index.json',
+    isValidSkillsIndex,
+  );
   if (outcome.kind === 'valid') {
     return {
       status: 'detected',
@@ -210,7 +218,9 @@ async function detectAgentSkillsIndex(base: URL): Promise<AgentDetectorResult> {
 }
 
 function isValidUcpManifest(j: any): boolean {
-  return isObject(j) && typeof j.version === 'string' && !!(j.services || j.capabilities || j.payment);
+  return (
+    isObject(j) && typeof j.version === 'string' && !!(j.services || j.capabilities || j.payment)
+  );
 }
 
 async function detectUcp(base: URL): Promise<AgentDetectorResult> {
@@ -381,7 +391,8 @@ async function detectMarkdownNegotiation(pageUrl: URL): Promise<AgentDetectorRes
     if (cached.status === 'success') {
       return {
         status: 'detected',
-        message: 'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
+        message:
+          'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
       };
     }
     return {
@@ -402,7 +413,8 @@ async function detectMarkdownNegotiation(pageUrl: URL): Promise<AgentDetectorRes
       hostCache.set(pageUrl.hostname, cacheKey, null, 'success');
       return {
         status: 'detected',
-        message: 'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
+        message:
+          'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
       };
     }
     hostCache.set(pageUrl.hostname, cacheKey, null, 'not_found');
@@ -424,7 +436,9 @@ const UNKNOWN_RESULT: AgentDetectorResult = {
   message: 'Check could not be completed.',
 };
 
-function buildReport(results: Omit<AgentReadinessReport, 'detectedCount' | 'bonusPoints' | 'summary'>): AgentReadinessReport {
+function buildReport(
+  results: Omit<AgentReadinessReport, 'detectedCount' | 'bonusPoints' | 'summary'>,
+): AgentReadinessReport {
   const detectedCount = Object.values(results).filter((r) => r.status === 'detected').length;
   const bonusPoints = Math.min(4, detectedCount);
   const summary =

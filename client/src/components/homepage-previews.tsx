@@ -393,16 +393,15 @@ export function AgentReadinessPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Agent discovery</strong> - MCP Server Cards,
-                A2A Agent Cards, and Agent Skills that make your site visible to the agent
-                ecosystem
+                <strong className="text-slate-800">Agent discovery</strong> - MCP Server Cards, A2A
+                Agent Cards, and Agent Skills that make your site visible to the agent ecosystem
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Agent interfaces</strong> - webMCP tools,
-                NLWeb natural-language endpoints, and Markdown responses agents can actually use
+                <strong className="text-slate-800">Agent interfaces</strong> - webMCP tools, NLWeb
+                natural-language endpoints, and Markdown responses agents can actually use
               </span>
             </li>
             <li className="flex items-start gap-3">

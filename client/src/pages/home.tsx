@@ -877,9 +877,9 @@ export default function Home() {
                   </AccordionTrigger>
                   <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-11">
                     <p className="mb-3" data-testid="faq-answer-intro-11">
-                      AI search engines read your site to cite it. AI agents go further - they
-                      query it, book through it, and buy from it. Agent Readiness measures whether
-                      your site supports the standards that make that possible.
+                      AI search engines read your site to cite it. AI agents go further - they query
+                      it, book through it, and buy from it. Agent Readiness measures whether your
+                      site supports the standards that make that possible.
                     </p>
                     <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-11">
                       <li>
@@ -888,8 +888,7 @@ export default function Home() {
                       </li>
                       <li>
                         <strong>Interfaces:</strong> webMCP and NLWeb let agents call your site
-                        directly instead of scraping it; Markdown responses cut their reading
-                        cost.
+                        directly instead of scraping it; Markdown responses cut their reading cost.
                       </li>
                       <li>
                         <strong>Commerce:</strong> UCP manifests and x402 micropayments let agents
