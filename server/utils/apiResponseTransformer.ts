@@ -309,6 +309,43 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
   return details;
 }
 
+/** Map AgentReadinessReport camelCase fields to metric registry keys. */
+const AGENT_FIELD_TO_KEY: Record<string, string> = {
+  mcpServerCard: 'mcp_server_card',
+  a2aAgentCard: 'a2a_agent_card',
+  webmcp: 'webmcp',
+  nlweb: 'nlweb',
+  markdownNegotiation: 'markdown_negotiation',
+  agentSkillsIndex: 'agent_skills_index',
+  ucp: 'ucp',
+  x402: 'x402',
+};
+
+/**
+ * Transform the bonus-only agent readiness block for API responses.
+ * Returns null when the report predates the feature.
+ */
+function transformAgentReadiness(report: any): any | null {
+  const ar = (report.deterministicData as any)?.agent_readiness_analysis;
+  if (!ar) return null;
+  const standards: Record<string, any> = {};
+  for (const [field, key] of Object.entries(AGENT_FIELD_TO_KEY)) {
+    const result = ar[field];
+    if (!result) continue;
+    standards[key] = {
+      key,
+      name: getMetric(key)?.displayName ?? key,
+      status: result.status,
+      message: result.message,
+    };
+  }
+  return {
+    detectedCount: ar.detectedCount ?? 0,
+    bonusPoints: ar.bonusPoints ?? 0,
+    standards,
+  };
+}
+
 /**
  * Extract recommendations from AI analysis results.
  */
@@ -377,6 +414,10 @@ export function transformReportForApi(report: AnalysisReport, scope: Scope = 'fu
         ...transformCrawlabilityDetails(report),
       }),
     };
+    const agentReadiness = transformAgentReadiness(report);
+    if (agentReadiness) {
+      result.scores.agentReadiness = agentReadiness;
+    }
   } else if (scope === 'content') {
     result.scores = {
       content: contentScorePercent,

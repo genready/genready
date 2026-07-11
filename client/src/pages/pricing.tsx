@@ -64,6 +64,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
   free: [
     'Unlimited scans with full scores',
     'Every sub-metric visible, not just the summary',
+    'Agent Readiness checks - webMCP, NLWeb, MCP, A2A, UCP & x402 detection on every scan',
     `1 full report per domain (${PLANS.free.fullReportGrantsPerMonth}/mo)`,
     `${PLANS.free.apiCallsPerMonth} API/MCP calls a month (scores only)`,
     `${PLANS.free.historyDays}-day score history`,
@@ -270,6 +271,10 @@ const faqs = [
   {
     q: "What's the difference between a free scan and a full report?",
     a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Free includes three full-report unlocks a month, one per domain. Pro and Agency include a full report on every scan.",
+  },
+  {
+    q: 'What is Agent Readiness and which plan includes it?',
+    a: "Every plan, including Free. Agent Readiness checks whether AI agents - not just AI search - can discover, query, and transact with your site. We probe eight emerging standards: MCP Server Cards, A2A Agent Cards, webMCP, NLWeb, Markdown content negotiation, Agent Skills, UCP for agentic commerce, and x402 micropayments. It's scored as a pure bonus: detected standards add up to four points to your total score, and missing them never subtracts anything.",
   },
   {
     q: 'How do the API and MCP calls work?',

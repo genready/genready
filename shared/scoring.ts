@@ -562,7 +562,17 @@ export const calculateTotalAIReadinessScore = (report: any): number => {
   const crawlability = crawlabilityAnalysis?.overallScore || 0;
   const contentScore = calculateDetailedContentScore(report).overall * 10; // 0-100
 
-  return Math.round(contentScore * 0.5 + crawlability * 0.5);
+  const base = Math.round(contentScore * 0.5 + crawlability * 0.5);
+
+  // Agent Readiness bonus: +1 per detected standard, capped at +4. Never negative.
+  // Reports without the key (all pre-existing reports) get 0 - no score drift.
+  const rawBonus = (report.deterministicData as any)?.agent_readiness_analysis?.bonusPoints;
+  const agentBonus =
+    typeof rawBonus === 'number' && Number.isFinite(rawBonus)
+      ? Math.min(4, Math.max(0, Math.round(rawBonus)))
+      : 0;
+
+  return Math.min(100, base + agentBonus);
 };
 
 // ── Crawlability issues ───────────────────────────────────────────────────

@@ -32,10 +32,26 @@ const requireInternalKey = (req: any, res: any, next: any) => {
 // Publish article from Den (internal endpoint)
 router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req, res) => {
   try {
-    const { denId, title, content, excerpt, tags, coverImage, subcategory, genreadyId } = req.body;
+    const {
+      denId,
+      title,
+      content,
+      excerpt,
+      tags,
+      coverImage,
+      subcategory,
+      genreadyId,
+      category,
+      slug: providedSlug,
+      metricKey,
+    } = req.body;
 
     if (!title || !content) {
       return res.status(400).json({ message: 'title and content are required' });
+    }
+
+    if (category !== undefined && category !== 'blog' && category !== 'help') {
+      return res.status(400).json({ message: "category must be 'blog' or 'help'" });
     }
 
     // Sync article images from Den to GenReady uploads
@@ -65,7 +81,9 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
 
     const htmlContent = await marked(content);
 
-    const baseSlug = title
+    const resolvedCategory: 'blog' | 'help' = category === 'help' ? 'help' : 'blog';
+
+    const baseSlug = (providedSlug || title)
       .toLowerCase()
       .replace(/[^a-z0-9\s-]/g, '')
       .replace(/\s+/g, '-')
@@ -78,13 +96,14 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
       slug,
       content: htmlContent,
       excerpt: excerpt || '',
-      category: 'blog' as const,
+      category: resolvedCategory,
       status: 'published' as const,
       featuredImage: coverImage || null,
       metaTitle: title,
       metaDescription: JSON.stringify({ subcategory: subcategory || '', tags: tags || [], denId }),
       publishedAt: new Date(),
       authorId: null,
+      ...(metricKey !== undefined ? { metricKey } : {}),
     };
 
     let article;
@@ -108,9 +127,23 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
         }),
         status: 'published',
         publishedAt: new Date(),
+        ...(category !== undefined ? { category: resolvedCategory } : {}),
+        ...(metricKey !== undefined ? { metricKey } : {}),
       };
 
-      if (existing.title !== title) {
+      const normalizedProvidedSlug = providedSlug
+        ? providedSlug
+            .toLowerCase()
+            .replace(/[^a-z0-9\s-]/g, '')
+            .replace(/\s+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-+|-+$/g, '')
+        : null;
+
+      if (normalizedProvidedSlug && normalizedProvidedSlug !== existing.slug) {
+        oldSlug = existing.slug;
+        updatePayload.slug = await storage.generateUniqueSlug(normalizedProvidedSlug);
+      } else if (!normalizedProvidedSlug && existing.title !== title) {
         oldSlug = existing.slug;
         const newBaseSlug = title
           .toLowerCase()
@@ -138,7 +171,7 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
       article: {
         id: article.id,
         slug: article.slug,
-        url: '/blog/' + article.slug,
+        url: '/' + (article.category === 'help' ? 'help' : 'blog') + '/' + article.slug,
       },
     });
   } catch (error) {

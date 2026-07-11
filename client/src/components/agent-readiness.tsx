@@ -1,0 +1,266 @@
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { CollapsibleMetric } from '@/components/ui/collapsible-metric';
+import { useHelpPanel } from '@/components/ui/help-panel';
+import { Bot, CheckCircle, Circle, HelpCircle, MinusCircle } from 'lucide-react';
+
+// Mirrors server/services/agentReadinessAnalysis.ts (client copy, like crawlability-analysis.tsx does)
+interface AgentDetectorResult {
+  status: 'detected' | 'not_detected' | 'unknown';
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+export interface AgentReadinessData {
+  mcpServerCard: AgentDetectorResult;
+  a2aAgentCard: AgentDetectorResult;
+  webmcp: AgentDetectorResult;
+  nlweb: AgentDetectorResult;
+  markdownNegotiation: AgentDetectorResult;
+  agentSkillsIndex: AgentDetectorResult;
+  ucp: AgentDetectorResult;
+  x402: AgentDetectorResult;
+  detectedCount: number;
+  bonusPoints: number;
+  summary: string;
+}
+
+interface AgentReadinessProps {
+  data: AgentReadinessData;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+const SectionLabel = ({ children }: { children: React.ReactNode }) => (
+  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mt-3 mb-1">
+    {children}
+  </p>
+);
+
+const Tip = ({ children }: { children: React.ReactNode }) => (
+  <li className="text-xs text-slate-600">{children}</li>
+);
+
+/** Maps our detected/not_detected/unknown vocabulary onto CollapsibleMetric's internal status semantics. */
+function toCollapsibleStatus(status: AgentDetectorResult['status']): 'pass' | 'average' | 'fail' {
+  if (status === 'detected') return 'pass';
+  return 'average';
+}
+
+const badgeByStatus = {
+  detected: {
+    label: 'Detected',
+    className: 'bg-emerald-100 text-emerald-700',
+    icon: CheckCircle,
+  },
+  not_detected: {
+    label: 'Not detected',
+    className: 'bg-slate-100 text-slate-500',
+    icon: Circle,
+  },
+  unknown: {
+    label: "Couldn't check",
+    className: 'bg-amber-100 text-amber-700',
+    icon: MinusCircle,
+  },
+} as const;
+
+const rawValueByStandard: Record<string, Record<AgentDetectorResult['status'], string>> = {
+  mcpServerCard: {
+    detected: 'Card found',
+    not_detected: 'No server card',
+    unknown: 'Check failed',
+  },
+  a2aAgentCard: {
+    detected: 'Card found',
+    not_detected: 'No agent card',
+    unknown: 'Check failed',
+  },
+  webmcp: {
+    detected: 'Tools declared',
+    not_detected: 'No tool declarations',
+    unknown: 'Check failed',
+  },
+  nlweb: {
+    detected: '/ask endpoint live',
+    not_detected: 'No /ask endpoint',
+    unknown: 'Check failed',
+  },
+  markdownNegotiation: {
+    detected: 'Markdown served',
+    not_detected: 'Not offered',
+    unknown: 'Check failed',
+  },
+  agentSkillsIndex: {
+    detected: 'Skills index found',
+    not_detected: 'No skills index',
+    unknown: 'Check failed',
+  },
+  ucp: {
+    detected: 'Manifest found',
+    not_detected: 'No manifest',
+    unknown: 'Check failed',
+  },
+  x402: {
+    detected: 'Manifest found',
+    not_detected: 'No manifest',
+    unknown: 'Check failed',
+  },
+};
+
+/** Row order, display names, and help-panel keys (must match metric-help.ts). */
+const STANDARDS: { field: keyof AgentReadinessData; name: string; helpKey: string }[] = [
+  { field: 'mcpServerCard', name: 'MCP Server Card', helpKey: 'MCP Server Card' },
+  { field: 'a2aAgentCard', name: 'A2A Agent Card', helpKey: 'A2A Agent Card' },
+  { field: 'webmcp', name: 'webMCP', helpKey: 'webMCP' },
+  { field: 'nlweb', name: 'NLWeb', helpKey: 'NLWeb' },
+  { field: 'markdownNegotiation', name: 'Markdown for Agents', helpKey: 'Markdown for Agents' },
+  { field: 'agentSkillsIndex', name: 'Agent Skills', helpKey: 'Agent Skills' },
+  { field: 'ucp', name: 'UCP Commerce', helpKey: 'UCP Commerce' },
+  { field: 'x402', name: 'x402 Payments', helpKey: 'x402 Payments' },
+];
+
+const TIPS_BY_STANDARD: Record<string, string[]> = {
+  mcpServerCard: [
+    'Publish a server card at /.well-known/mcp/server-card.json describing your MCP server',
+    'Include the name, endpoint URL, and transport so clients can connect without setup',
+    'If your server needs auth, add OAuth discovery at /.well-known/oauth-authorization-server',
+  ],
+  a2aAgentCard: [
+    "Publish an agent card at /.well-known/agent-card.json with your agent's name, URL, and skills",
+    'Describe each skill clearly - other agents use these descriptions to decide whether to work with yours',
+    'Declare your authentication requirements in the card so agents can connect securely',
+  ],
+  webmcp: [
+    'Fastest path: add toolname and tooldescription attributes to your existing HTML forms (declarative WebMCP)',
+    'For dynamic apps, register tools with navigator.modelContext.registerTool() in JavaScript',
+    'WebMCP ships natively in Edge and runs as a Chrome origin trial - register your origin to test today',
+  ],
+  nlweb: [
+    'Deploy the open-source NLWeb reference implementation (github.com/nlweb-ai/NLWeb) in front of your content',
+    'Publish clean schema.org markup first - NLWeb answers are built from your structured data',
+    'Expose the /ask endpoint at your site root; every NLWeb instance also doubles as an MCP server',
+  ],
+  markdownNegotiation: [
+    'On Cloudflare (Pro and up), enable "Markdown for Agents" - it converts pages on the fly, no origin changes',
+    'Otherwise, return a text/markdown response when the Accept header asks for it',
+    'Markdown cuts agent token costs roughly 5x versus HTML - agents prefer sites that offer it',
+  ],
+  agentSkillsIndex: [
+    "Publish a skills index at /.well-known/skills/index.json listing each skill's name and description",
+    'Write each skill as a SKILL.md - step-by-step instructions an agent can follow to use your product',
+    'Keep descriptions specific: agents load a skill only when its description matches their task',
+  ],
+  ucp: [
+    'Publish a UCP manifest at /.well-known/ucp declaring your services, capabilities, and payment handlers',
+    'Validate it against the official UCP JSON schema before going live',
+    'Shopify and Google Merchant integrations can generate the manifest for you if you sell through them',
+  ],
+  x402: [
+    'Publish a manifest at /.well-known/x402.json advertising your paid endpoints and prices',
+    "Integrate an x402 facilitator (like Coinbase's) to verify and settle payments on your 402 responses",
+    'List your services in x402 directories such as Agent.market so paying agents can find them',
+  ],
+};
+
+export function AgentReadiness({ data }: AgentReadinessProps) {
+  const { openHelp } = useHelpPanel();
+
+  function LearnMore({ metricKey }: { metricKey: string }) {
+    return (
+      <button
+        onClick={() => openHelp(metricKey)}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-3 py-1.5 mt-3 transition-colors"
+      >
+        <HelpCircle className="w-3.5 h-3.5" />
+        Learn more
+      </button>
+    );
+  }
+
+  return (
+    <Card
+      id="agent-readiness"
+      className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden scroll-mt-20"
+      data-testid="agent-readiness-section"
+    >
+      <CardContent className="p-0">
+        {/* Header */}
+        <div className="p-5 sm:p-6 pb-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30 flex-shrink-0">
+              <Bot className="w-6 h-6 text-white" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg font-semibold text-slate-900">Agent Readiness</h2>
+                <Badge className="bg-violet-100 text-violet-700 text-[10px] font-semibold">
+                  New
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Can AI agents act on your site - not just read it?
+              </p>
+            </div>
+          </div>
+          <p className="text-sm text-slate-600 mt-4" data-testid="agent-readiness-summary">
+            {data.detectedCount > 0 ? (
+              <>
+                <span className="font-semibold text-slate-900">
+                  {data.detectedCount} of 8 agent standards detected
+                </span>
+                {data.bonusPoints > 0 && (
+                  <span className="text-emerald-600 font-medium">
+                    {' '}
+                    (+{data.bonusPoints} added to your total score)
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                No agent interfaces detected - like almost every site on the web today. These
+                standards are how AI agents will find, query, and buy from websites. Adding even one
+                puts you ahead of the curve.
+              </>
+            )}
+          </p>
+        </div>
+
+        {/* Standards rows */}
+        <div className="border-t border-slate-100">
+          {STANDARDS.map(({ field, name, helpKey }) => {
+            const result = data[field] as AgentDetectorResult | undefined;
+            const status = result?.status ?? 'unknown';
+            const badge = badgeByStatus[status];
+            const rawValue = rawValueByStandard[field as string]?.[status];
+            const tips = TIPS_BY_STANDARD[field as string] ?? [];
+
+            return (
+              <CollapsibleMetric
+                key={field}
+                status={toCollapsibleStatus(status)}
+                name={name}
+                rawValue={rawValue}
+                badgeOverride={badge}
+              >
+                <SectionLabel>What we found</SectionLabel>
+                <p className="text-xs text-slate-600">{result?.message ?? ''}</p>
+                {status !== 'detected' && (
+                  <>
+                    <SectionLabel>How to improve</SectionLabel>
+                    <ul className="list-disc list-inside space-y-1">
+                      {tips.map((tip) => (
+                        <Tip key={tip}>{tip}</Tip>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                <LearnMore metricKey={helpKey} />
+              </CollapsibleMetric>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

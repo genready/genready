@@ -1,5 +1,6 @@
 import type { AnalysisReport } from '@shared/schemas/reports';
 import { CrawlabilityAnalysis } from './crawlability-analysis';
+import { AgentReadiness } from './agent-readiness';
 
 interface AnalysisResultsProps {
   report: AnalysisReport;
@@ -21,6 +22,11 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               rawStaticWordCount={deterministicData?.rawStaticWordCount ?? null}
               extractedWordCount={deterministicData?.extractedWordCount ?? null}
             />
+          )}
+
+          {/* Agent Readiness (bonus-only) - absent on reports predating the feature */}
+          {deterministicData?.agent_readiness_analysis && (
+            <AgentReadiness data={deterministicData.agent_readiness_analysis} />
           )}
         </div>
       </div>

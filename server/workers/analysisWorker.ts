@@ -16,6 +16,7 @@ import {
   analyzeCrawlability,
   recalculateCrawlabilityWithJsGap,
 } from '../services/crawlabilityAnalysis';
+import { analyzeAgentReadiness } from '../services/agentReadinessAnalysis';
 import { hostCache } from '../utils/hostCache';
 import { emitScreenshotReady } from '../events/reportEvents';
 
@@ -487,6 +488,11 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
               `[cache] Fresh crawlability score: ${freshCrawlability.overallScore} (was ${(clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 'unknown'})`,
             );
 
+            const freshAgentReadiness = await analyzeAgentReadiness(report.url, staticHtml);
+            workerLogger.info(
+              `[cache] Fresh agent readiness: ${freshAgentReadiness.detectedCount}/8 detected (+${freshAgentReadiness.bonusPoints})`,
+            );
+
             const { hostname: host, protocol } = new URL(report.url);
             const { fetchRobotsTxt: fetchRobots, fetchSitemap: fetchSmap } =
               await import('../utils/crawlFetchers');
@@ -544,6 +550,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
             const patchedDeterministicData = {
               ...(clonedReport.deterministicData as any),
               crawlability_analysis: freshCrawlability,
+              agent_readiness_analysis: freshAgentReadiness,
               robots_txt_analysis: freshRobotsTxtAnalysis,
               sitemap_analysis: freshSitemapAnalysis,
             };
