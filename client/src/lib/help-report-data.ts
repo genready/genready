@@ -253,5 +253,29 @@ export function buildHelpReportData(report: any): HelpReportData {
     };
   }
 
+  // ── Agent Readiness metrics ──────────────────────────────────────
+  const ar = det?.agent_readiness_analysis;
+  if (ar) {
+    const statusLabel = (r: any) =>
+      r?.status === 'detected' ? 'Detected' : r?.status === 'unknown' ? "Couldn't check" : 'Not found';
+    const agentResult = (r: any) => ({ value: statusLabel(r), summary: r?.message ?? '' });
+
+    data['Agent Readiness'] = {
+      value: `${ar.detectedCount ?? 0} of 8 standards detected`,
+      summary:
+        (ar.bonusPoints ?? 0) > 0
+          ? `+${ar.bonusPoints} bonus added to your total score.`
+          : 'Bonus-only: adding any standard raises your score. Missing them never lowers it.',
+    };
+    data['MCP Server Card'] = agentResult(ar.mcpServerCard);
+    data['A2A Agent Card'] = agentResult(ar.a2aAgentCard);
+    data['webMCP'] = agentResult(ar.webmcp);
+    data['NLWeb'] = agentResult(ar.nlweb);
+    data['Markdown for Agents'] = agentResult(ar.markdownNegotiation);
+    data['Agent Skills'] = agentResult(ar.agentSkillsIndex);
+    data['UCP Commerce'] = agentResult(ar.ucp);
+    data['x402 Payments'] = agentResult(ar.x402);
+  }
+
   return data;
 }
