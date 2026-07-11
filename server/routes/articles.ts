@@ -171,7 +171,7 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
       article: {
         id: article.id,
         slug: article.slug,
-        url: '/blog/' + article.slug,
+        url: '/' + (article.category === 'help' ? 'help' : 'blog') + '/' + article.slug,
       },
     });
   } catch (error) {
