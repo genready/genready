@@ -257,7 +257,11 @@ export function buildHelpReportData(report: any): HelpReportData {
   const ar = det?.agent_readiness_analysis;
   if (ar) {
     const statusLabel = (r: any) =>
-      r?.status === 'detected' ? 'Detected' : r?.status === 'unknown' ? "Couldn't check" : 'Not found';
+      r?.status === 'detected'
+        ? 'Detected'
+        : r?.status === 'unknown'
+          ? "Couldn't check"
+          : 'Not found';
     const agentResult = (r: any) => ({ value: statusLabel(r), summary: r?.message ?? '' });
 
     data['Agent Readiness'] = {

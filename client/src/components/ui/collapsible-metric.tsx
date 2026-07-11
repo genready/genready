@@ -1,7 +1,7 @@
-import { useState, useRef, useEffect } from "react";
-import { Badge } from "@/components/ui/badge";
-import { ChevronDown, Check, AlertTriangle, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useState, useRef, useEffect } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { ChevronDown, Check, AlertTriangle, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface CollapsibleMetricProps {
   status: 'pass' | 'average' | 'fail';
@@ -13,10 +13,13 @@ interface CollapsibleMetricProps {
   badgeOverride?: { label: string; className: string; icon: typeof Check };
 }
 
-const statusConfig: Record<'pass' | 'average' | 'fail', { className: string; label: string; icon: typeof Check }> = {
-  pass: { className: "bg-emerald-100 text-emerald-700", label: "Pass", icon: Check },
-  average: { className: "bg-amber-100 text-amber-700", label: "Warn", icon: AlertTriangle },
-  fail: { className: "bg-red-100 text-red-700", label: "Fail", icon: X },
+const statusConfig: Record<
+  'pass' | 'average' | 'fail',
+  { className: string; label: string; icon: typeof Check }
+> = {
+  pass: { className: 'bg-emerald-100 text-emerald-700', label: 'Pass', icon: Check },
+  average: { className: 'bg-amber-100 text-amber-700', label: 'Warn', icon: AlertTriangle },
+  fail: { className: 'bg-red-100 text-red-700', label: 'Fail', icon: X },
 };
 
 export function getMetricStatus(score: number): 'pass' | 'average' | 'fail' {
@@ -55,7 +58,7 @@ export function CollapsibleMetric({
         <div className="flex-shrink-0 flex justify-start" style={{ minWidth: '70px' }}>
           <Badge
             variant="secondary"
-            className={cn("text-xs font-medium inline-flex items-center gap-1", config.className)}
+            className={cn('text-xs font-medium inline-flex items-center gap-1', config.className)}
           >
             <config.icon className="w-3 h-3" strokeWidth={2.5} />
             {config.label}
@@ -64,14 +67,20 @@ export function CollapsibleMetric({
 
         {/* Metric name + raw value together */}
         <span className="flex-1 text-sm text-slate-800 text-left truncate">
-          {name}{rawValue && <><span className="text-slate-400 mx-1.5">–</span><span className="text-slate-800">{rawValue}</span></>}
+          {name}
+          {rawValue && (
+            <>
+              <span className="text-slate-400 mx-1.5">–</span>
+              <span className="text-slate-800">{rawValue}</span>
+            </>
+          )}
         </span>
 
         {/* Chevron - down when collapsed, up when expanded */}
         <ChevronDown
           className={cn(
-            "w-4 h-4 flex-shrink-0 text-slate-400 transition-transform duration-200",
-            isOpen && "rotate-180"
+            'w-4 h-4 flex-shrink-0 text-slate-400 transition-transform duration-200',
+            isOpen && 'rotate-180',
           )}
         />
       </button>
