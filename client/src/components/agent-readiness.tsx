@@ -54,13 +54,13 @@ const badgeByStatus = {
     icon: CheckCircle,
   },
   not_detected: {
-    label: 'Not found',
+    label: 'Not detected',
     className: 'bg-slate-100 text-slate-500',
     icon: Circle,
   },
   unknown: {
     label: "Couldn't check",
-    className: 'bg-amber-50 text-amber-600',
+    className: 'bg-amber-100 text-amber-700',
     icon: MinusCircle,
   },
 } as const;
