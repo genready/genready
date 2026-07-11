@@ -9,6 +9,8 @@ interface CollapsibleMetricProps {
   rawValue?: string;
   children: React.ReactNode;
   defaultOpen?: boolean;
+  /** Override the rendered badge (label/className/icon) while keeping `status` for internal semantics. */
+  badgeOverride?: { label: string; className: string; icon: typeof Check };
 }
 
 const statusConfig: Record<'pass' | 'average' | 'fail', { className: string; label: string; icon: typeof Check }> = {
@@ -29,6 +31,7 @@ export function CollapsibleMetric({
   rawValue,
   children,
   defaultOpen = false,
+  badgeOverride,
 }: CollapsibleMetricProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -40,7 +43,7 @@ export function CollapsibleMetric({
     }
   }, [isOpen, children]);
 
-  const config = statusConfig[status];
+  const config = badgeOverride ?? statusConfig[status];
 
   return (
     <div className="border-b border-slate-100 last:border-b-0">
