@@ -122,7 +122,7 @@ export function AgentReadiness({ data }: AgentReadinessProps) {
           {STANDARDS.map(({ field, name, helpKey }) => {
             const result = data[field] as AgentDetectorResult | undefined;
             const status = result?.status ?? 'unknown';
-            const config = statusConfig[status];
+            const config = statusConfig[status] ?? statusConfig.unknown;
             return (
               <div
                 key={field}
