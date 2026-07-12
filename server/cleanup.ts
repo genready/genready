@@ -5,6 +5,7 @@ import { storage } from './storage';
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Run every hour
 const SECURITY_LOG_RETENTION_DAYS = 90;
+const STALE_REPORT_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 async function cleanupExpiredSessions(): Promise<number> {
   const now = new Date();
@@ -46,17 +47,31 @@ async function runCleanup() {
 }
 
 let cleanupInterval: ReturnType<typeof setInterval> | null = null;
+let staleReportInterval: ReturnType<typeof setInterval> | null = null;
 
 export function startCleanupScheduler() {
   runCleanup();
 
   cleanupInterval = setInterval(runCleanup, CLEANUP_INTERVAL_MS);
   console.log('[cleanup] Scheduled cleanup job running every hour');
+
+  // Sweep reports stuck in active states — a pm2 restart mid-analysis
+  // otherwise strands them in 'processing' until the next restart.
+  staleReportInterval = setInterval(() => {
+    import('./workers/analysisWorker')
+      .then((m) => m.cleanupStaleReports())
+      .catch((err) => console.warn('[cleanup] Stale report sweep failed:', err?.message));
+  }, STALE_REPORT_SWEEP_INTERVAL_MS);
+  staleReportInterval.unref();
 }
 
 export function stopCleanupScheduler() {
   if (cleanupInterval) {
     clearInterval(cleanupInterval);
     cleanupInterval = null;
+  }
+  if (staleReportInterval) {
+    clearInterval(staleReportInterval);
+    staleReportInterval = null;
   }
 }

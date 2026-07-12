@@ -102,18 +102,30 @@ export async function cleanupStaleReports(): Promise<void> {
   try {
     const result = await db
       .update(analysisReports)
-      .set({ status: 'failed', errorMessage: 'Analysis interrupted by server restart' })
+      .set({ status: 'failed', errorMessage: 'Analysis timed out or was interrupted' })
       .where(
         and(
           sql`${analysisReports.status} IN ('processing', 'analyzing', 'analyzing_ai')`,
           sql`${analysisReports.createdAt} < NOW() - INTERVAL '10 minutes'`,
         ),
       )
-      .returning({ id: analysisReports.id });
+      .returning({
+        id: analysisReports.id,
+        url: analysisReports.url,
+        finalScores: analysisReports.finalScores,
+      });
     workerLogger.info(
       { count: result.length },
       `Cleaned up ${result.length} stale analysis report(s) stuck in active states`,
     );
+    for (const row of result) {
+      notifyReportFailed(
+        row.id,
+        row.url,
+        row.finalScores as any,
+        'Analysis timed out or was interrupted',
+      ).catch(() => {});
+    }
   } catch (error) {
     workerLogger.error({ err: (error as any)?.message }, 'Error cleaning up stale reports');
   }
