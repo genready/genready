@@ -23,7 +23,7 @@ const bearerAuth = registry.registerComponent('securitySchemes', 'BearerApiKey',
   type: 'http',
   scheme: 'bearer',
   description: `API key authentication. Obtain a key from the GenReady dashboard.
-Keys use the format \`gr_live_<32chars>\` (production) or \`gr_test_<32chars>\` (test mode).
+Keys use the format \`gr_live_<32chars>\`.
 
 Example: \`Authorization: Bearer gr_live_abc123...\``,
 });

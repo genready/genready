@@ -156,19 +156,14 @@ describe('apiKeyAuth middleware', () => {
     expect(req.apiKey).toEqual(mockKey);
   });
 
-  it('should accept gr_test_ prefix keys', async () => {
-    const mockUser = { id: 1, email: 'test@example.com' };
-    const mockKey = { id: 'key2', userId: 1, scopes: ['analyze'] };
-
-    mockedValidateApiKey.mockResolvedValue(mockKey as any);
-    mockedGetUser.mockResolvedValue(mockUser as any);
-
+  it('rejects gr_test_ prefix keys (test mode not implemented)', async () => {
     const req = createMockReq({ authorization: 'Bearer gr_test_test1234567890' });
     const res = createMockRes();
 
     await apiKeyAuth(req, res, next);
 
-    expect(next).toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(401);
   });
 
   it('should return 500 on unexpected errors', async () => {

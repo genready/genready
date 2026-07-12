@@ -136,7 +136,7 @@ export interface ApiKeyAuthenticatedRequest extends Request {
 
 /**
  * Middleware that authenticates requests using API key Bearer tokens.
- * Checks Authorization: Bearer gr_live_xxx or gr_test_xxx header.
+ * Checks Authorization: Bearer gr_live_xxx header.
  */
 export async function apiKeyAuth(
   req: ApiKeyAuthenticatedRequest,
@@ -164,7 +164,7 @@ export async function apiKeyAuth(
   const key = authHeader.slice(7); // Remove "Bearer "
 
   // Only process keys with our prefix
-  if (!key.startsWith('gr_live_') && !key.startsWith('gr_test_')) {
+  if (!key.startsWith('gr_live_')) {
     return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'Invalid API key format');
   }
 

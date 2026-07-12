@@ -141,7 +141,7 @@ export async function generateApiKey(
  * Uses constant-time comparison for the hash lookup result.
  */
 export async function validateApiKey(key: string, ip?: string): Promise<ValidatedApiKey | null> {
-  if (!key.startsWith('gr_live_') && !key.startsWith('gr_test_')) {
+  if (!key.startsWith('gr_live_')) {
     return null;
   }
 
