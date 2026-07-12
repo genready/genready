@@ -1,6 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
-import { generateRequestId, apiResponse, apiError, API_ERROR_CODES, zodIssueDetails, creditHeaderValues } from '../utils/apiResponse';
+import {
+  generateRequestId,
+  apiResponse,
+  apiError,
+  API_ERROR_CODES,
+  zodIssueDetails,
+  creditHeaderValues,
+} from '../utils/apiResponse';
 
 function createMockRes() {
   const res: any = {

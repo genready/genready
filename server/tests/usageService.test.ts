@@ -31,20 +31,32 @@ function countColumnRefs(node: unknown, column: unknown, seen = new Set<unknown>
 
 describe('billableApiCallConditions', () => {
   it('filters on status_code so failed/rejected calls are not billed', () => {
-    const cond = billableApiCallConditions('user-1', new Date('2026-07-01'), new Date('2026-08-01'));
+    const cond = billableApiCallConditions(
+      'user-1',
+      new Date('2026-07-01'),
+      new Date('2026-08-01'),
+    );
     // gte(statusCode, 200) + lt(statusCode, 300) → the column appears at least twice
     expect(countColumnRefs(cond, apiUsageLog.statusCode)).toBeGreaterThanOrEqual(2);
   });
 
   it('still filters on user, endpoint, and period', () => {
-    const cond = billableApiCallConditions('user-1', new Date('2026-07-01'), new Date('2026-08-01'));
+    const cond = billableApiCallConditions(
+      'user-1',
+      new Date('2026-07-01'),
+      new Date('2026-08-01'),
+    );
     expect(countColumnRefs(cond, apiUsageLog.userId)).toBeGreaterThanOrEqual(1);
     expect(countColumnRefs(cond, apiUsageLog.endpoint)).toBeGreaterThanOrEqual(1);
     expect(countColumnRefs(cond, apiUsageLog.createdAt)).toBeGreaterThanOrEqual(2);
   });
 
   it('renders the exact 2xx bounds — [200, 300) via >= and < — not <= on the upper bound', () => {
-    const cond = billableApiCallConditions('user-1', new Date('2026-07-01'), new Date('2026-08-01'));
+    const cond = billableApiCallConditions(
+      'user-1',
+      new Date('2026-07-01'),
+      new Date('2026-08-01'),
+    );
     const { sql: renderedSql, params } = dialect.sqlToQuery(cond);
 
     // The rendered SQL must reference the actual DB column name.

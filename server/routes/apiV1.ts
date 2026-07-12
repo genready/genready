@@ -7,7 +7,13 @@ import {
   type ApiKeyAuthenticatedRequest,
 } from '../middleware/apiKeyAuth';
 import { logApiUsage } from '../services/apiKeyService';
-import { apiResponse, apiError, generateRequestId, zodIssueDetails, creditHeaderValues } from '../utils/apiResponse';
+import {
+  apiResponse,
+  apiError,
+  generateRequestId,
+  zodIssueDetails,
+  creditHeaderValues,
+} from '../utils/apiResponse';
 import { transformReportForApi, transformReportSummary } from '../utils/apiResponseTransformer';
 import { storage } from '../storage';
 import { startAnalysisWorker } from '../workers/analysisWorker';

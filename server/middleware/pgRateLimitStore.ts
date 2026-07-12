@@ -63,8 +63,6 @@ export class PgRateLimitStore implements Store {
 
   async resetKey(key: string): Promise<void> {
     const namespacedKey = `${this.keyPrefix}:${key}`;
-    await db
-      .execute(sql`DELETE FROM api_rate_limits WHERE key = ${namespacedKey}`)
-      .catch(() => {});
+    await db.execute(sql`DELETE FROM api_rate_limits WHERE key = ${namespacedKey}`).catch(() => {});
   }
 }
