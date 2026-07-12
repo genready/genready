@@ -7,7 +7,7 @@ import {
   type ApiKeyAuthenticatedRequest,
 } from '../middleware/apiKeyAuth';
 import { logApiUsage } from '../services/apiKeyService';
-import { apiResponse, apiError, generateRequestId } from '../utils/apiResponse';
+import { apiResponse, apiError, generateRequestId, zodIssueDetails } from '../utils/apiResponse';
 import { transformReportForApi, transformReportSummary } from '../utils/apiResponseTransformer';
 import { storage } from '../storage';
 import { startAnalysisWorker } from '../workers/analysisWorker';
@@ -168,7 +168,13 @@ router.post(
         const path = firstIssue?.path?.[0];
         const code =
           path === 'scope' ? 'INVALID_SCOPE' : path === 'url' ? 'INVALID_URL' : 'VALIDATION_ERROR';
-        return apiError(res, 400, code, firstIssue?.message || 'Invalid request body');
+        return apiError(
+          res,
+          400,
+          code,
+          firstIssue?.message || 'Invalid request body',
+          zodIssueDetails(parsed.error),
+        );
       }
 
       const { url, scope, options } = parsed.data;
@@ -749,6 +755,7 @@ router.post(
           400,
           'VALIDATION_ERROR',
           firstIssue?.message || 'Invalid request body',
+          zodIssueDetails(parsed.error),
         );
       }
 
@@ -829,6 +836,7 @@ router.patch(
           400,
           'VALIDATION_ERROR',
           firstIssue?.message || 'Invalid request body',
+          zodIssueDetails(parsed.error),
         );
       }
 
