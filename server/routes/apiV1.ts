@@ -19,6 +19,7 @@ import {
   resolveEffectivePlan,
 } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { apiRateLimitPerMinute } from '../utils/apiRateTiers';
 import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import { apiUsageLog } from '@shared/schemas/api';
@@ -73,7 +74,16 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
 
 const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 60,
+  max: (req) => {
+    const apiReq = req as ApiKeyAuthenticatedRequest;
+    if (!apiReq.user) return 60;
+    const plan = resolveEffectivePlan(
+      (apiReq.user as any)?.plan,
+      apiReq.user.role,
+      getClientIp(req),
+    );
+    return apiRateLimitPerMinute(plan);
+  },
   standardHeaders: true,
   legacyHeaders: false,
   store: new PgRateLimitStore('v1'),
