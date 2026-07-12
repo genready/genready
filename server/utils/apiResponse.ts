@@ -109,3 +109,18 @@ export function zodIssueDetails(error: ZodError): {
     })),
   };
 }
+
+/**
+ * Credit-quota headers for billable endpoints. `remaining` accounts for
+ * the request currently being served. Null for unlimited plans (no headers).
+ */
+export function creditHeaderValues(
+  used: number,
+  limit: number | null,
+): Record<string, string> | null {
+  if (limit === null) return null;
+  return {
+    'X-Credits-Limit': String(limit),
+    'X-Credits-Remaining': String(Math.max(0, limit - used - 1)),
+  };
+}

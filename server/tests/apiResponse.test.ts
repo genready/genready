@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
-import { generateRequestId, apiResponse, apiError, API_ERROR_CODES, zodIssueDetails } from '../utils/apiResponse';
+import { generateRequestId, apiResponse, apiError, API_ERROR_CODES, zodIssueDetails, creditHeaderValues } from '../utils/apiResponse';
 
 function createMockRes() {
   const res: any = {
@@ -134,5 +134,22 @@ describe('zodIssueDetails', () => {
     const parsed = z.object({ a: z.string() }).safeParse('not-an-object');
     if (parsed.success) throw new Error('expected failure');
     expect(zodIssueDetails(parsed.error).issues[0].field).toBe('(root)');
+  });
+});
+
+describe('creditHeaderValues', () => {
+  it('returns limit and remaining, counting the current request', () => {
+    expect(creditHeaderValues(10, 25)).toEqual({
+      'X-Credits-Limit': '25',
+      'X-Credits-Remaining': '14', // 25 - 10 - 1 (this request)
+    });
+  });
+
+  it('clamps remaining at zero', () => {
+    expect(creditHeaderValues(25, 25)!['X-Credits-Remaining']).toBe('0');
+  });
+
+  it('returns null for unlimited plans', () => {
+    expect(creditHeaderValues(10, null)).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import {
   type ApiKeyAuthenticatedRequest,
 } from '../middleware/apiKeyAuth';
 import { logApiUsage } from '../services/apiKeyService';
-import { apiResponse, apiError, generateRequestId, zodIssueDetails } from '../utils/apiResponse';
+import { apiResponse, apiError, generateRequestId, zodIssueDetails, creditHeaderValues } from '../utils/apiResponse';
 import { transformReportForApi, transformReportSummary } from '../utils/apiResponseTransformer';
 import { storage } from '../storage';
 import { startAnalysisWorker } from '../workers/analysisWorker';
@@ -198,6 +198,17 @@ router.post(
           used: usageLimitCheck.usage.used,
           limit: usageLimitCheck.usage.limit,
         });
+      }
+
+      // Set credit headers if plan has limits
+      const creditHeaders = creditHeaderValues(
+        usageLimitCheck.usage.used,
+        usageLimitCheck.usage.limit,
+      );
+      if (creditHeaders) {
+        for (const [name, value] of Object.entries(creditHeaders)) {
+          res.setHeader(name, value);
+        }
       }
 
       // Create the analysis report, then store scope metadata
