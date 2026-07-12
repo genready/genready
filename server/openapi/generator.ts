@@ -40,7 +40,23 @@ const ApiErrorSchema = z
   .object({
     code: z.string().openapi({ example: 'VALIDATION_ERROR' }),
     message: z.string().openapi({ example: 'Invalid request body' }),
-    details: z.record(z.unknown()).optional(),
+    details: z
+      .record(z.unknown())
+      .optional()
+      .openapi({
+        description:
+          'Additional error context. On `VALIDATION_ERROR` responses this includes `issues[]` — every failing field, not just the first — so callers can fix a bad request in one round-trip. Each issue has `field` (dotted path, or `(root)`), `message`, and `code` (the underlying Zod issue code, e.g. `invalid_type`, `too_small`, `invalid_enum_value`).',
+        example: {
+          issues: [
+            { field: 'url', message: 'URL is required', code: 'too_small' },
+            {
+              field: 'options.waitForCompletion',
+              message: 'Expected boolean, received string',
+              code: 'invalid_type',
+            },
+          ],
+        },
+      }),
   })
   .openapi('ApiError');
 
@@ -77,6 +93,20 @@ const rateLimitHeaders = {
   'X-RateLimit-Reset': {
     description: 'Unix timestamp when the rate limit window resets',
     schema: { type: 'integer' as const, example: 1710658800 },
+  },
+};
+
+// -- Credit headers (POST /analyze only) --
+const creditHeaders = {
+  'X-Credits-Limit': {
+    description:
+      "Monthly API call allowance for this key's plan (Free 25, Pro 500, Agency 3,000). Absent entirely on unlimited plans (e.g. Internal) — do not treat a missing header as zero.",
+    schema: { type: 'string' as const, example: '500' },
+  },
+  'X-Credits-Remaining': {
+    description:
+      'Calls remaining in the current billing period, accounting for the request currently being served. Absent entirely on unlimited plans.',
+    schema: { type: 'string' as const, example: '499' },
   },
 };
 
@@ -236,6 +266,14 @@ const ReportStatusSchema = z
   })
   .openapi('ReportStatus');
 
+const ReportCancelledSchema = z
+  .object({
+    reportId: z.string().uuid(),
+    status: z.literal('cancelled'),
+    message: z.string().openapi({ example: 'Analysis cancelled.' }),
+  })
+  .openapi('ReportCancelled');
+
 const ReportSummarySchema = z
   .object({
     reportId: z.string().uuid(),
@@ -291,13 +329,49 @@ const UsageDataSchema = z
   })
   .openapi('UsageData');
 
+// Webhooks fire for exactly two events: a report finishing successfully, or failing.
+const webhookEventEnum = z.enum(['report.completed', 'report.failed']).openapi('WebhookEvent');
+
+const WebhookReportCompletedPayloadSchema = z
+  .object({
+    event: z.literal('report.completed'),
+    reportId: z.string().uuid(),
+    url: z.string().url(),
+    scope: z.enum(['full', 'content', 'crawlability']),
+    scores: z.object({
+      overall: z.number().nullable(),
+      content: z.number().nullable(),
+      crawlability: z.number().nullable(),
+    }),
+    reportUrl: z.string().openapi({ example: 'https://genready.ai/api/v1/reports/{id}' }),
+    timestamp: z.string().datetime(),
+  })
+  .openapi('WebhookReportCompletedPayload');
+
+const WebhookReportFailedPayloadSchema = z
+  .object({
+    event: z.literal('report.failed'),
+    reportId: z.string().uuid(),
+    url: z.string().url(),
+    scope: z.enum(['full', 'content', 'crawlability']),
+    error: z.string().openapi({ example: 'Failed to fetch URL: timeout after 30s' }),
+    timestamp: z.string().datetime(),
+  })
+  .openapi('WebhookReportFailedPayload');
+
+// Explicitly registered so both payload shapes appear under components/schemas
+// even though no request/response body references them directly (they're
+// documented for reference from the webhook-create endpoint description).
+registry.register('WebhookReportCompletedPayload', WebhookReportCompletedPayloadSchema);
+registry.register('WebhookReportFailedPayload', WebhookReportFailedPayloadSchema);
+
 const WebhookSchema = z
   .object({
     id: z.string().uuid(),
     apiKeyId: z.string().uuid(),
     url: z.string().url(),
     secret: z.string().openapi({ example: 'whsec_****', description: 'Masked after creation' }),
-    events: z.array(z.string()),
+    events: z.array(webhookEventEnum),
     active: z.boolean(),
     failCount: z.number().int(),
     lastDeliveryAt: z.string().datetime().nullable(),
@@ -321,16 +395,25 @@ const WebhookCreateSchema = z
       example: 'https://your-app.com/hooks/genready',
     }),
     events: z
-      .array(z.string())
+      .array(webhookEventEnum)
+      .min(1)
       .default(['report.completed'])
-      .openapi({ description: 'Events to subscribe to' }),
+      .openapi({
+        description:
+          'Events to subscribe to — at least one required. Exactly two events exist:\n' +
+          '- `report.completed` — an analysis finished successfully. Payload: `WebhookReportCompletedPayload` (`event`, `reportId`, `url`, `scope`, `scores`, `reportUrl`, `timestamp`).\n' +
+          '- `report.failed` — an analysis failed. Payload: `WebhookReportFailedPayload` (`event`, `reportId`, `url`, `scope`, `error`, `timestamp`).',
+      }),
   })
   .openapi('WebhookCreateRequest');
 
 const WebhookUpdateSchema = z
   .object({
     url: z.string().url().optional(),
-    events: z.array(z.string()).optional(),
+    events: z.array(webhookEventEnum).min(1).optional().openapi({
+      description:
+        'Replaces the subscribed events entirely. Same two-value enum as webhook creation: `report.completed`, `report.failed`.',
+    }),
     active: z.boolean().optional(),
   })
   .openapi('WebhookUpdateRequest');
@@ -338,7 +421,7 @@ const WebhookUpdateSchema = z
 const WebhookDeliverySchema = z
   .object({
     id: z.string().uuid(),
-    event: z.string().openapi({ example: 'report.completed' }),
+    event: webhookEventEnum,
     reportId: z.string().uuid(),
     statusCode: z.number().int(),
     responseBody: z.string().nullable(),
@@ -421,7 +504,9 @@ you can poll. Set \`options.waitForCompletion: true\` to block until the analysi
 - \`content\` — Content quality only (~15-25s)
 - \`crawlability\` — Technical crawlability only (~10-15s)
 
-Every call counts once against your monthly allowance regardless of scope (Free 25/mo, Pro 500/mo, Agency 3,000/mo — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; Pro and Agency keys get full responses including recommendations and the fix checklist.`,
+Every call counts once against your monthly allowance regardless of scope (Free 25/mo, Pro 500/mo, Agency 3,000/mo — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; Pro and Agency keys get full responses including recommendations and the fix checklist.
+
+**Degraded sync:** the server caps how many \`waitForCompletion: true\` requests it will hold open concurrently. If that capacity is full when your request arrives, it silently degrades to the async flow — you get a \`202\` with a \`message\` noting the degradation instead of a blocking \`200\`. Always poll \`statusUrl\` as a fallback rather than assuming synchronous mode is guaranteed.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -432,12 +517,13 @@ Every call counts once against your monthly allowance regardless of scope (Free 
   responses: {
     200: {
       description: 'Analysis completed (synchronous mode with `waitForCompletion: true`)',
-      headers: rateLimitHeaders,
+      headers: { ...rateLimitHeaders, ...creditHeaders },
       content: { 'application/json': { schema: envelope(ReportSchema) } },
     },
     202: {
-      description: 'Analysis queued (async mode, default)',
-      headers: rateLimitHeaders,
+      description:
+        'Analysis queued (async mode, default — or a degraded fallback when synchronous capacity was full; see `message` in the response body)',
+      headers: { ...rateLimitHeaders, ...creditHeaders },
       content: { 'application/json': { schema: envelope(AnalyzeAcceptedSchema) } },
     },
     400: commonErrorResponses[400],
@@ -522,6 +608,67 @@ Reports belonging to other users return \`404\` (not \`403\`) to prevent ID enum
     429: commonErrorResponses[429],
     500: commonErrorResponses[500],
   },
+});
+
+// Shared responses for the cancel endpoint and its deprecated DELETE alias —
+// both are backed by the same handler and return identical shapes.
+const cancelReportResponses = {
+  200: {
+    description: 'Report cancelled',
+    content: { 'application/json': { schema: envelope(ReportCancelledSchema) } },
+  },
+  400: commonErrorResponses[400],
+  401: commonErrorResponses[401],
+  404: {
+    description: 'Resource not found',
+    content: { 'application/json': { schema: errorEnvelope('NOT_FOUND', 'Report not found') } },
+  },
+  409: {
+    description: 'Report is not in a cancellable state (already completed, failed, or cancelled)',
+    content: {
+      'application/json': {
+        schema: errorEnvelope(
+          'NOT_CANCELLABLE',
+          "Report cannot be cancelled — status is 'complete'",
+        ),
+      },
+    },
+  },
+  429: commonErrorResponses[429],
+  500: commonErrorResponses[500],
+} as const;
+
+// POST /reports/{id}/cancel
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/reports/{id}/cancel',
+  operationId: 'cancelReport',
+  tags: ['Reports'],
+  summary: 'Cancel an in-progress analysis',
+  description:
+    'Cancels a report that is still queued or analyzing. Only reports in a cancellable status ' +
+    '(`queued`, `processing`, `fetching`, `rendering`, `analyzing_ai`) can be cancelled — anything ' +
+    'else returns `409 NOT_CANCELLABLE`. This is the preferred endpoint; `DELETE /reports/{id}` is a ' +
+    'deprecated alias with identical behavior.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: cancelReportResponses,
+});
+
+// DELETE /reports/{id} — deprecated alias for POST /reports/{id}/cancel
+registry.registerPath({
+  method: 'delete',
+  path: '/api/v1/reports/{id}',
+  operationId: 'deleteReport',
+  tags: ['Reports'],
+  summary: 'Cancel an in-progress analysis (deprecated)',
+  description:
+    'Deprecated alias for `POST /reports/{id}/cancel`, kept for existing clients. Identical ' +
+    'request/response shape. Will be removed in v2 — switch to the POST endpoint.',
+  deprecated: true,
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: cancelReportResponses,
 });
 
 // GET /reports
@@ -619,7 +766,10 @@ registry.registerPath({
   operationId: 'createWebhook',
   tags: ['Webhooks'],
   summary: 'Create a webhook endpoint',
-  description: `Registers a webhook URL to receive event notifications (e.g., \`report.completed\`).
+  description: `Registers a webhook URL to receive event notifications. Exactly two events are supported:
+\`report.completed\` (analysis finished successfully) and \`report.failed\` (analysis failed) —
+see \`WebhookReportCompletedPayload\` and \`WebhookReportFailedPayload\` in the schema components for the
+exact payload shape of each.
 The webhook secret is returned **once** at creation — store it securely.
 Payloads are signed with HMAC-SHA256 via the \`X-GenReady-Signature\` header.`,
   security: [{ [bearerAuth.name]: [] }],
