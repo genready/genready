@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 // usageService imports db at module load — mock it so no DATABASE_URL is needed
 vi.mock('../db', () => ({
@@ -7,6 +8,11 @@ vi.mock('../db', () => ({
 
 import { billableApiCallConditions } from '../services/usageService';
 import { apiUsageLog } from '@shared/schemas/api';
+
+// PgDialect builds the parameterized SQL string without needing a live DB
+// connection, so we can render the real WHERE clause and inspect the exact
+// operators/bound values instead of just checking column presence.
+const dialect = new PgDialect();
 
 /** Recursively collect every reference to a given drizzle column inside an SQL condition tree. */
 function countColumnRefs(node: unknown, column: unknown, seen = new Set<unknown>()): number {
@@ -35,5 +41,30 @@ describe('billableApiCallConditions', () => {
     expect(countColumnRefs(cond, apiUsageLog.userId)).toBeGreaterThanOrEqual(1);
     expect(countColumnRefs(cond, apiUsageLog.endpoint)).toBeGreaterThanOrEqual(1);
     expect(countColumnRefs(cond, apiUsageLog.createdAt)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('renders the exact 2xx bounds — [200, 300) via >= and < — not <= on the upper bound', () => {
+    const cond = billableApiCallConditions('user-1', new Date('2026-07-01'), new Date('2026-08-01'));
+    const { sql: renderedSql, params } = dialect.sqlToQuery(cond);
+
+    // The rendered SQL must reference the actual DB column name.
+    expect(renderedSql).toContain('status_code');
+
+    // Isolate the status_code comparisons so we assert on their operators
+    // specifically, not just anywhere else in the WHERE clause.
+    const statusCodeClauses = renderedSql
+      .split(/\s+and\s+/i)
+      .filter((clause) => clause.includes('status_code'));
+    expect(statusCodeClauses).toHaveLength(2);
+    expect(statusCodeClauses.some((clause) => clause.includes('>='))).toBe(true);
+    expect(statusCodeClauses.some((clause) => /<(?!=)/.test(clause))).toBe(true);
+    // A lt→lte regression on the upper bound would introduce this operator.
+    expect(statusCodeClauses.some((clause) => clause.includes('<='))).toBe(false);
+
+    // The bound literals themselves — a 200→201 or 300→301 off-by-one must fail here.
+    expect(params).toContain(200);
+    expect(params).toContain(300);
+    expect(params).not.toContain(201);
+    expect(params).not.toContain(301);
   });
 });
