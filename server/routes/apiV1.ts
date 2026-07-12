@@ -19,6 +19,7 @@ import {
   resolveEffectivePlan,
 } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
@@ -75,6 +76,7 @@ const apiRateLimiter = rateLimit({
   max: 60,
   standardHeaders: true,
   legacyHeaders: false,
+  store: new PgRateLimitStore('v1'),
   keyGenerator: (req) => {
     const apiReq = req as ApiKeyAuthenticatedRequest;
     return apiReq.apiKey?.id || getClientIp(req);
@@ -98,6 +100,7 @@ const pingRateLimiter = rateLimit({
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  store: new PgRateLimitStore('ping'),
   keyGenerator: (req) => getClientIp(req),
   handler: (_req, res) => {
     res.setHeader('Retry-After', '60');

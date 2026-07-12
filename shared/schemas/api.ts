@@ -71,3 +71,13 @@ export const insertApiUsageLogSchema = createInsertSchema(apiUsageLog).pick({
 
 export type InsertApiUsageLog = z.infer<typeof insertApiUsageLogSchema>;
 export type ApiUsageLog = typeof apiUsageLog.$inferSelect;
+
+/**
+ * Shared rate-limit counters - pm2 runs multiple cluster instances, so
+ * in-memory stores undercount. Rows are upserted atomically per window.
+ */
+export const apiRateLimits = pgTable("api_rate_limits", {
+  key: text("key").primaryKey(),
+  hits: integer("hits").notNull().default(0),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});

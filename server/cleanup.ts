@@ -1,6 +1,6 @@
 import { db } from './db';
 import { sessions, passwordResetTokens } from '@shared/schemas/auth';
-import { lt, eq, or } from 'drizzle-orm';
+import { lt, eq, or, sql } from 'drizzle-orm';
 import { storage } from './storage';
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Run every hour
@@ -29,6 +29,11 @@ async function runCleanup() {
     const sessionsRemoved = await cleanupExpiredSessions();
     const tokensRemoved = await cleanupExpiredPasswordResetTokens();
     const securityLogsRemoved = await storage.deleteOldSecurityLogs(SECURITY_LOG_RETENTION_DAYS);
+
+    // Purge expired rate-limit windows (rows are worthless after reset_at)
+    await db
+      .execute(sql`DELETE FROM api_rate_limits WHERE reset_at < NOW() - INTERVAL '1 hour'`)
+      .catch(() => {});
 
     if (sessionsRemoved > 0 || tokensRemoved > 0 || securityLogsRemoved > 0) {
       console.log(
