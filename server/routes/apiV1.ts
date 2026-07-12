@@ -27,6 +27,7 @@ import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { gateApiReport } from '../utils/apiResponseGating';
+import { createSlotCounter } from '../utils/slotCounter';
 import {
   createWebhook,
   updateWebhook,
@@ -119,6 +120,10 @@ const pingRateLimiter = rateLimit({
     });
   },
 });
+
+// Cap concurrent synchronous waits so waitForCompletion can't exhaust
+// sockets / DB pool. Over the cap, requests degrade to the async 202 flow.
+const syncWaitSlots = createSlotCounter(10);
 
 // ── Health Check (no auth, but rate-limited) ──────────────────────────────
 
@@ -215,77 +220,86 @@ router.post(
       // Start the analysis worker
       startAnalysisWorker(report.id);
 
-      // Synchronous mode: wait for completion
-      if (options.waitForCompletion) {
-        const maxWaitMs = 90_000; // 90 seconds
-        let pollIntervalMs = 500; // start fast, back off exponentially
-        const startTime = Date.now();
+      // Synchronous mode: wait for completion (capped concurrency — see syncWaitSlots)
+      if (options.waitForCompletion && syncWaitSlots.tryAcquire()) {
+        try {
+          const maxWaitMs = 90_000; // 90 seconds
+          let pollIntervalMs = 500; // start fast, back off exponentially
+          const startTime = Date.now();
 
-        // Track client disconnection to stop polling early
-        let clientDisconnected = false;
-        req.on('close', () => {
-          clientDisconnected = true;
-        });
-
-        while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
-          await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-          pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
-          if (clientDisconnected) break;
-
-          const currentReport = await storage.getAnalysisReport(report.id, {
-            userId: req.user!.id,
-            role: req.user!.role,
+          // Track client disconnection to stop polling early
+          let clientDisconnected = false;
+          req.on('close', () => {
+            clientDisconnected = true;
           });
 
-          if (!currentReport) {
-            return apiError(res, 404, 'NOT_FOUND', 'Report was deleted or access revoked');
-          }
+          while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
+            await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+            pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
+            if (clientDisconnected) break;
 
-          if (currentReport.status === 'complete') {
-            // Backfill overall score if missing
-            if (!(currentReport.finalScores as any)?.overall) {
-              try {
-                const overall = calculateTotalAIReadinessScore(currentReport);
-                const updatedScores = { ...(currentReport.finalScores as any), overall };
-                await storage.updateAnalysisReport(report.id, { finalScores: updatedScores });
-                (currentReport.finalScores as any) = updatedScores;
-              } catch {
-                /* non-critical */
-              }
+            const currentReport = await storage.getAnalysisReport(report.id, {
+              userId: req.user!.id,
+              role: req.user!.role,
+            });
+
+            if (!currentReport) {
+              return apiError(res, 404, 'NOT_FOUND', 'Report was deleted or access revoked');
             }
 
-            const transformed = transformReportForApi(currentReport, scope);
-            const gated = gateApiReport(currentReport, transformed, effectivePlan);
-            return apiResponse(res, 200, gated);
+            if (currentReport.status === 'complete') {
+              // Backfill overall score if missing
+              if (!(currentReport.finalScores as any)?.overall) {
+                try {
+                  const overall = calculateTotalAIReadinessScore(currentReport);
+                  const updatedScores = { ...(currentReport.finalScores as any), overall };
+                  await storage.updateAnalysisReport(report.id, { finalScores: updatedScores });
+                  (currentReport.finalScores as any) = updatedScores;
+                } catch {
+                  /* non-critical */
+                }
+              }
+
+              const transformed = transformReportForApi(currentReport, scope);
+              const gated = gateApiReport(currentReport, transformed, effectivePlan);
+              return apiResponse(res, 200, gated);
+            }
+
+            if (currentReport.status === 'failed' || currentReport.status === 'error') {
+              return apiError(
+                res,
+                500,
+                'ANALYSIS_FAILED',
+                currentReport.errorMessage || 'Analysis failed',
+              );
+            }
           }
 
-          if (currentReport.status === 'failed' || currentReport.status === 'error') {
-            return apiError(
-              res,
-              500,
-              'ANALYSIS_FAILED',
-              currentReport.errorMessage || 'Analysis failed',
-            );
-          }
+          // Timeout — return 202 with status info
+          return apiResponse(res, 202, {
+            reportId: report.id,
+            scope,
+            status: 'analyzing',
+            message: 'Analysis is still in progress. Poll the status endpoint.',
+            statusUrl: `/api/v1/reports/${report.id}/status`,
+            reportUrl: `/api/v1/reports/${report.id}`,
+          });
+        } finally {
+          syncWaitSlots.release();
         }
-
-        // Timeout — return 202 with status info
-        return apiResponse(res, 202, {
-          reportId: report.id,
-          scope,
-          status: 'analyzing',
-          message: 'Analysis is still in progress. Poll the status endpoint.',
-          statusUrl: `/api/v1/reports/${report.id}/status`,
-          reportUrl: `/api/v1/reports/${report.id}`,
-        });
       }
 
-      // Async mode (default): return 202 immediately
+      // Async mode (default), or degraded sync when the concurrent-wait cap is full
+      const degradedSync = options.waitForCompletion === true;
       return apiResponse(res, 202, {
         reportId: report.id,
         scope,
         status: 'queued',
         estimatedSeconds: scope === 'full' ? 30 : scope === 'crawlability' ? 12 : 20,
+        ...(degradedSync && {
+          message:
+            'Synchronous capacity is full — analysis started in async mode. Poll the status endpoint.',
+        }),
         statusUrl: `/api/v1/reports/${report.id}/status`,
         reportUrl: `/api/v1/reports/${report.id}`,
       });
