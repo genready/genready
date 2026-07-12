@@ -171,6 +171,19 @@ async function attemptDelivery(
   payload: Record<string, any>,
   attempt: number,
 ): Promise<{ statusCode: number | null; responseBody: string | null; durationMs: number }> {
+  // Re-validate at delivery time: DNS may have been re-pointed at a private
+  // address since registration (rebinding). Residual TOCTOU between this
+  // resolve and the fetch below remains — full mitigation would require a
+  // custom undici dispatcher that pins the resolved IP (follow-up).
+  const revalidation = await validateURL(webhook.url);
+  if (!revalidation.isValid) {
+    return {
+      statusCode: null,
+      responseBody: `Delivery blocked: ${revalidation.error || 'URL failed safety validation'}`,
+      durationMs: 0,
+    };
+  }
+
   const payloadJson = JSON.stringify(payload);
   const timestamp = Math.floor(Date.now() / 1000).toString();
 
@@ -199,6 +212,7 @@ async function attemptDelivery(
       },
       body: payloadJson,
       signal: controller.signal,
+      redirect: 'manual',
     });
 
     clearTimeout(timeoutId);
@@ -600,6 +614,20 @@ export async function sendTestWebhook(
     throw new Error('Webhook not found');
   }
 
+  // Re-validate at delivery time: DNS may have been re-pointed at a private
+  // address since registration (rebinding). Residual TOCTOU between this
+  // resolve and the fetch below remains — full mitigation would require a
+  // custom undici dispatcher that pins the resolved IP (follow-up).
+  const revalidation = await validateURL(webhook.url);
+  if (!revalidation.isValid) {
+    return {
+      success: false,
+      statusCode: null,
+      durationMs: 0,
+      responseBody: `Delivery blocked: ${revalidation.error || 'URL failed safety validation'}`,
+    };
+  }
+
   const payload = {
     event: 'test',
     reportId: '00000000-0000-0000-0000-000000000000',
@@ -646,6 +674,7 @@ export async function sendTestWebhook(
       },
       body: payloadJson,
       signal: controller.signal,
+      redirect: 'manual',
     });
 
     clearTimeout(timeoutId);
