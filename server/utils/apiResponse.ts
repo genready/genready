@@ -1,4 +1,5 @@
 import type { Response } from 'express';
+import type { ZodError } from 'zod';
 import { randomUUID } from 'crypto';
 
 export interface ApiErrorBody {
@@ -91,4 +92,35 @@ export function apiError(
   details?: Record<string, any>,
 ): void {
   apiResponse(res, statusCode, undefined, { code, message, details });
+}
+
+/**
+ * Map a ZodError to the envelope `details` shape — ALL issues, not just
+ * the first, so clients can fix a bad request in one round-trip.
+ */
+export function zodIssueDetails(error: ZodError): {
+  issues: Array<{ field: string; message: string; code: string }>;
+} {
+  return {
+    issues: error.issues.map((issue) => ({
+      field: issue.path.join('.') || '(root)',
+      message: issue.message,
+      code: issue.code,
+    })),
+  };
+}
+
+/**
+ * Credit-quota headers for billable endpoints. `remaining` accounts for
+ * the request currently being served. Null for unlimited plans (no headers).
+ */
+export function creditHeaderValues(
+  used: number,
+  limit: number | null,
+): Record<string, string> | null {
+  if (limit === null) return null;
+  return {
+    'X-Credits-Limit': String(limit),
+    'X-Credits-Remaining': String(Math.max(0, limit - used - 1)),
+  };
 }

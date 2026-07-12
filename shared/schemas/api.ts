@@ -1,27 +1,50 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, uuid, index, integer, bigserial, smallint } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod";
-import { users } from "./auth";
+import { sql } from 'drizzle-orm';
+import {
+  pgTable,
+  text,
+  varchar,
+  timestamp,
+  uuid,
+  index,
+  integer,
+  bigserial,
+  smallint,
+} from 'drizzle-orm/pg-core';
+import { createInsertSchema } from 'drizzle-zod';
+import { z } from 'zod';
+import { users } from './auth';
 
 // API Keys table for public API access
-export const apiKeys = pgTable("api_keys", {
-  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  keyHash: varchar("key_hash", { length: 64 }).notNull().unique(), // SHA-256 hash, never store plaintext
-  keyPrefix: varchar("key_prefix", { length: 12 }).notNull(), // e.g. "gr_live_abc1" for display
-  name: varchar("name", { length: 100 }).notNull(), // user-given name
-  scopes: text("scopes").array().notNull().default(sql`'{analyze,report:read,report:list,usage:read}'`),
-  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-  lastIp: varchar("last_ip", { length: 45 }),
-  expiresAt: timestamp("expires_at", { withTimezone: true }),
-  revokedAt: timestamp("revoked_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
-}, (table) => [
-  index("idx_api_keys_user_id").on(table.userId),
-  index("idx_api_keys_key_hash").on(table.keyHash),
-  index("idx_api_keys_key_prefix").on(table.keyPrefix),
-]);
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    keyHash: varchar('key_hash', { length: 64 }).notNull().unique(), // SHA-256 hash, never store plaintext
+    keyPrefix: varchar('key_prefix', { length: 12 }).notNull(), // e.g. "gr_live_abc1" for display
+    name: varchar('name', { length: 100 }).notNull(), // user-given name
+    scopes: text('scopes')
+      .array()
+      .notNull()
+      .default(sql`'{analyze,report:read,report:list,usage:read}'`),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    lastIp: varchar('last_ip', { length: 45 }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`NOW()`),
+  },
+  (table) => [
+    index('idx_api_keys_user_id').on(table.userId),
+    index('idx_api_keys_key_hash').on(table.keyHash),
+    index('idx_api_keys_key_prefix').on(table.keyPrefix),
+  ],
+);
 
 export const insertApiKeySchema = createInsertSchema(apiKeys).pick({
   userId: true,
@@ -33,7 +56,7 @@ export const insertApiKeySchema = createInsertSchema(apiKeys).pick({
 });
 
 export const createApiKeyRequestSchema = z.object({
-  name: z.string().min(1, "Name is required").max(100, "Name cannot exceed 100 characters"),
+  name: z.string().min(1, 'Name is required').max(100, 'Name cannot exceed 100 characters'),
   scopes: z.array(z.string()).optional(),
 });
 
@@ -42,21 +65,31 @@ export type ApiKey = typeof apiKeys.$inferSelect;
 export type CreateApiKeyRequest = z.infer<typeof createApiKeyRequestSchema>;
 
 // API Usage Log table for tracking API usage
-export const apiUsageLog = pgTable("api_usage_log", {
-  id: bigserial("id", { mode: "number" }).primaryKey(),
-  apiKeyId: uuid("api_key_id").notNull().references(() => apiKeys.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  endpoint: varchar("endpoint", { length: 100 }).notNull(),
-  method: varchar("method", { length: 10 }).notNull(),
-  statusCode: smallint("status_code").notNull(),
-  responseTimeMs: integer("response_time_ms").notNull(),
-  ip: varchar("ip", { length: 45 }),
-  userAgent: varchar("user_agent", { length: 500 }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`NOW()`),
-}, (table) => [
-  index("idx_api_usage_log_api_key_created").on(table.apiKeyId, table.createdAt),
-  index("idx_api_usage_log_user_created").on(table.userId, table.createdAt),
-]);
+export const apiUsageLog = pgTable(
+  'api_usage_log',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    apiKeyId: uuid('api_key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    endpoint: varchar('endpoint', { length: 100 }).notNull(),
+    method: varchar('method', { length: 10 }).notNull(),
+    statusCode: smallint('status_code').notNull(),
+    responseTimeMs: integer('response_time_ms').notNull(),
+    ip: varchar('ip', { length: 45 }),
+    userAgent: varchar('user_agent', { length: 500 }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`NOW()`),
+  },
+  (table) => [
+    index('idx_api_usage_log_api_key_created').on(table.apiKeyId, table.createdAt),
+    index('idx_api_usage_log_user_created').on(table.userId, table.createdAt),
+  ],
+);
 
 export const insertApiUsageLogSchema = createInsertSchema(apiUsageLog).pick({
   apiKeyId: true,
@@ -71,3 +104,13 @@ export const insertApiUsageLogSchema = createInsertSchema(apiUsageLog).pick({
 
 export type InsertApiUsageLog = z.infer<typeof insertApiUsageLogSchema>;
 export type ApiUsageLog = typeof apiUsageLog.$inferSelect;
+
+/**
+ * Shared rate-limit counters - pm2 runs multiple cluster instances, so
+ * in-memory stores undercount. Rows are upserted atomically per window.
+ */
+export const apiRateLimits = pgTable('api_rate_limits', {
+  key: text('key').primaryKey(),
+  hits: integer('hits').notNull().default(0),
+  resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+});

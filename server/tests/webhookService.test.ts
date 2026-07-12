@@ -157,6 +157,7 @@ import {
   triggerReportCompletedWebhook,
   startRetryProcessor,
   stopRetryProcessor,
+  notifyReportCompleted,
 } from '../services/webhookService';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -934,6 +935,79 @@ describe('webhookService', () => {
     });
   });
 
+  // ── Delivery-Time SSRF Protection ──────────────────────────────────────
+
+  describe('delivery-time SSRF protection', () => {
+    it('blocks test delivery when the URL no longer passes validation', async () => {
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+
+      // webhook row returned by the mocked db lookup
+      mockLimit.mockResolvedValueOnce([
+        {
+          id: 'wh-1',
+          userId: 'user-1',
+          apiKeyId: 'key-1',
+          url: 'https://rebound.example.com/hook',
+          secret: encryptSecret(randomBytes(32).toString('hex')),
+          events: ['report.completed'],
+          active: true,
+          failCount: 0,
+        },
+      ]);
+
+      // validateURL mock returns invalid for this call
+      vi.mocked(validateURL).mockResolvedValueOnce({
+        isValid: false,
+        error: 'Hostname resolves to private IP',
+      });
+
+      const result = await sendTestWebhook('wh-1', 'user-1');
+
+      expect(result.success).toBe(false);
+      expect(result.statusCode).toBeNull();
+      expect(result.responseBody).toContain('blocked');
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      vi.unstubAllGlobals();
+      vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);
+    });
+
+    it('blocks scheduled delivery when the URL no longer passes validation', async () => {
+      const webhook = makeWebhook();
+      let insertedValues: any = null;
+
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+
+      mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([webhook]) });
+      const valsFn = vi.fn((vals: any) => {
+        insertedValues = vals;
+        return {
+          returning: vi.fn(() => ({ catch: vi.fn().mockResolvedValue([{ id: 1 }]) })),
+        };
+      });
+      mockInsert.mockReturnValueOnce({ values: valsFn });
+      mockUpdate.mockReturnValueOnce({
+        set: vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) })),
+      });
+
+      vi.mocked(validateURL).mockResolvedValueOnce({
+        isValid: false,
+        error: 'Hostname resolves to private IP',
+      });
+
+      await deliverWebhook('wh-001', 'report.completed', { data: 'test' });
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(insertedValues.statusCode).toBeNull();
+      expect(insertedValues.responseBody).toContain('blocked');
+
+      vi.unstubAllGlobals();
+      vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);
+    });
+  });
+
   // ── Retry Processor ───────────────────────────────────────────────────
 
   describe('Retry Processor', () => {
@@ -945,6 +1019,60 @@ describe('webhookService', () => {
 
     it('stopRetryProcessor is safe when not started', () => {
       stopRetryProcessor(); // should not throw
+    });
+  });
+
+  // ── notifyReportCompleted ─────────────────────────────────────────────
+
+  describe('notifyReportCompleted', () => {
+    it('does nothing when finalScores has no apiKeyId (web-UI report)', async () => {
+      await notifyReportCompleted('report-1', 'https://example.com', { overall: 80 });
+      expect(mockSelect).not.toHaveBeenCalled();
+    });
+
+    it('looks up the webhook when apiKeyId is present', async () => {
+      mockLimit.mockResolvedValueOnce([]); // no webhook registered — should return quietly
+      await notifyReportCompleted('report-1', 'https://example.com', {
+        apiKeyId: 'key-1',
+        apiScope: 'full',
+        overall: 80,
+        content_score: 71,
+        crawlability_score: 85,
+      });
+      expect(mockSelect).toHaveBeenCalled();
+    });
+  });
+
+  // ── webhook event validation ─────────────────────────────────────────
+
+  describe('webhook event validation', () => {
+    it('rejects unknown events at creation', async () => {
+      const { createWebhook } = await import('../services/webhookService');
+      await expect(
+        createWebhook('key-1', 'user-1', 'https://example.com/hook', ['report.complete']),
+      ).rejects.toThrow(/Invalid webhook events/);
+    });
+  });
+
+  // ── notifyReportFailed ────────────────────────────────────────────────
+
+  describe('notifyReportFailed', () => {
+    it('does nothing when finalScores has no apiKeyId', async () => {
+      const { notifyReportFailed } = await import('../services/webhookService');
+      await notifyReportFailed('report-1', 'https://example.com', null, 'boom');
+      expect(mockSelect).not.toHaveBeenCalled();
+    });
+
+    it('looks up the webhook when apiKeyId is present', async () => {
+      const { notifyReportFailed } = await import('../services/webhookService');
+      mockLimit.mockResolvedValueOnce([]);
+      await notifyReportFailed(
+        'report-1',
+        'https://example.com',
+        { apiKeyId: 'key-1' },
+        'Analysis failed',
+      );
+      expect(mockSelect).toHaveBeenCalled();
     });
   });
 

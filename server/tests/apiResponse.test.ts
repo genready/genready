@@ -1,5 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { generateRequestId, apiResponse, apiError, API_ERROR_CODES } from '../utils/apiResponse';
+import { z } from 'zod';
+import {
+  generateRequestId,
+  apiResponse,
+  apiError,
+  API_ERROR_CODES,
+  zodIssueDetails,
+  creditHeaderValues,
+} from '../utils/apiResponse';
 
 function createMockRes() {
   const res: any = {
@@ -105,5 +113,50 @@ describe('API_ERROR_CODES', () => {
     // Verify the canonical code for 429 is RATE_LIMITED everywhere
     expect(API_ERROR_CODES).not.toHaveProperty('TOO_MANY_REQUESTS');
     expect(API_ERROR_CODES.RATE_LIMITED).toBe('RATE_LIMITED');
+  });
+});
+
+describe('zodIssueDetails', () => {
+  it('maps every issue with dotted field paths', () => {
+    const schema = z.object({
+      url: z.string().min(1),
+      options: z.object({ waitForCompletion: z.boolean() }),
+    });
+    const parsed = schema.safeParse({ url: '', options: { waitForCompletion: 'yes' } });
+    if (parsed.success) throw new Error('expected failure');
+
+    const details = zodIssueDetails(parsed.error);
+
+    expect(details.issues).toHaveLength(2);
+    const fields = details.issues.map((i) => i.field);
+    expect(fields).toContain('url');
+    expect(fields).toContain('options.waitForCompletion');
+    for (const issue of details.issues) {
+      expect(issue.message).toBeTruthy();
+      expect(issue.code).toBeTruthy();
+    }
+  });
+
+  it('labels root-level issues as (root)', () => {
+    const parsed = z.object({ a: z.string() }).safeParse('not-an-object');
+    if (parsed.success) throw new Error('expected failure');
+    expect(zodIssueDetails(parsed.error).issues[0].field).toBe('(root)');
+  });
+});
+
+describe('creditHeaderValues', () => {
+  it('returns limit and remaining, counting the current request', () => {
+    expect(creditHeaderValues(10, 25)).toEqual({
+      'X-Credits-Limit': '25',
+      'X-Credits-Remaining': '14', // 25 - 10 - 1 (this request)
+    });
+  });
+
+  it('clamps remaining at zero', () => {
+    expect(creditHeaderValues(25, 25)!['X-Credits-Remaining']).toBe('0');
+  });
+
+  it('returns null for unlimited plans', () => {
+    expect(creditHeaderValues(10, null)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { storage } from '../storage';
+import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { eq, sql, and, lt, asc } from 'drizzle-orm';
@@ -101,18 +102,30 @@ export async function cleanupStaleReports(): Promise<void> {
   try {
     const result = await db
       .update(analysisReports)
-      .set({ status: 'failed', errorMessage: 'Analysis interrupted by server restart' })
+      .set({ status: 'failed', errorMessage: 'Analysis timed out or was interrupted' })
       .where(
         and(
           sql`${analysisReports.status} IN ('processing', 'analyzing', 'analyzing_ai')`,
           sql`${analysisReports.createdAt} < NOW() - INTERVAL '10 minutes'`,
         ),
       )
-      .returning({ id: analysisReports.id });
+      .returning({
+        id: analysisReports.id,
+        url: analysisReports.url,
+        finalScores: analysisReports.finalScores,
+      });
     workerLogger.info(
       { count: result.length },
       `Cleaned up ${result.length} stale analysis report(s) stuck in active states`,
     );
+    for (const row of result) {
+      notifyReportFailed(
+        row.id,
+        row.url,
+        row.finalScores as any,
+        'Analysis timed out or was interrupted',
+      ).catch(() => {});
+    }
   } catch (error) {
     workerLogger.error({ err: (error as any)?.message }, 'Error cleaning up stale reports');
   }
@@ -412,9 +425,12 @@ export async function runAnalysisJobAndWait(
 async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) {
   const startTime = Date.now();
   const stages: Record<string, number> = {};
+  // Hoisted above the try block so the failure-webhook notify in `catch` can
+  // still read report.url / report.finalScores.
+  let report: Awaited<ReturnType<typeof storage.getAnalysisReport>>;
 
   try {
-    const report = await storage.getAnalysisReport(jobId);
+    report = await storage.getAnalysisReport(jobId);
     if (!report) {
       workerLogger.error(`Analysis report ${jobId} not found`);
       return;
@@ -979,7 +995,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const aiPromptsTask = async () => {
       const start = Date.now();
       workerLogger.info('Running AI prompts on markdown content...');
-      const result = await runAIPrompts(readabilityMarkdown || '', report.url);
+      // Non-null assertion is safe: `report` was checked for existence above,
+      // before this closure is defined and invoked (same synchronous try block).
+      const result = await runAIPrompts(readabilityMarkdown || '', report!.url);
       stages['AI Prompts'] = Date.now() - start;
       return result;
     };
@@ -1196,6 +1214,14 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       contentHash,
     });
 
+    // Notify API webhook subscribers (fire-and-forget; no-op for web-UI reports)
+    notifyReportCompleted(jobId, report.url, {
+      ...((report.finalScores as any) ?? {}),
+      overall: clientOverallScore,
+      content_score: clientContentScore,
+      crawlability_score: clientCrawlabilityScore,
+    }).catch((err) => workerLogger.error({ err, jobId }, 'Completion webhook notify failed'));
+
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
     workerLogger.info('Breakdown by stages:');
     Object.entries(stages).forEach(([stage, duration]) => {
@@ -1228,5 +1254,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     }
 
     await storage.updateAnalysisReport(jobId, { status: 'failed', errorMessage });
+
+    notifyReportFailed(
+      jobId,
+      report?.url ?? '',
+      (report?.finalScores as any) ?? null,
+      errorMessage,
+    ).catch((err) => workerLogger.error({ err, jobId }, 'Failure webhook notify failed'));
   }
 }

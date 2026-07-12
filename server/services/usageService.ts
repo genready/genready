@@ -102,6 +102,23 @@ export async function countTodayNonCachedReports(userId: string): Promise<number
 }
 
 /**
+ * Conditions selecting BILLABLE API calls: successful (2xx) POST /analyze
+ * requests within a billing period. 4xx/5xx/429 responses are logged for
+ * analytics but must never consume a credit.
+ */
+export function billableApiCallConditions(userId: string, start: Date, end: Date) {
+  return and(
+    eq(apiUsageLog.userId, userId),
+    eq(apiUsageLog.endpoint, '/analyze'),
+    eq(apiUsageLog.method, 'POST'),
+    gte(apiUsageLog.statusCode, 200),
+    lt(apiUsageLog.statusCode, 300),
+    gte(apiUsageLog.createdAt, start),
+    lt(apiUsageLog.createdAt, end),
+  );
+}
+
+/**
  * Count API v1 /analyze calls this month for a user.
  */
 async function countMonthlyApiCredits(userId: string): Promise<number> {
@@ -110,15 +127,7 @@ async function countMonthlyApiCredits(userId: string): Promise<number> {
   const result = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(apiUsageLog)
-    .where(
-      and(
-        eq(apiUsageLog.userId, userId),
-        eq(apiUsageLog.endpoint, '/analyze'),
-        eq(apiUsageLog.method, 'POST'),
-        gte(apiUsageLog.createdAt, start),
-        lt(apiUsageLog.createdAt, end),
-      ),
-    );
+    .where(billableApiCallConditions(userId, start, end));
 
   return result[0]?.count ?? 0;
 }

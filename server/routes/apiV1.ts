@@ -7,7 +7,13 @@ import {
   type ApiKeyAuthenticatedRequest,
 } from '../middleware/apiKeyAuth';
 import { logApiUsage } from '../services/apiKeyService';
-import { apiResponse, apiError, generateRequestId } from '../utils/apiResponse';
+import {
+  apiResponse,
+  apiError,
+  generateRequestId,
+  zodIssueDetails,
+  creditHeaderValues,
+} from '../utils/apiResponse';
 import { transformReportForApi, transformReportSummary } from '../utils/apiResponseTransformer';
 import { storage } from '../storage';
 import { startAnalysisWorker } from '../workers/analysisWorker';
@@ -19,12 +25,15 @@ import {
   resolveEffectivePlan,
 } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { apiRateLimitPerMinute } from '../utils/apiRateTiers';
+import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { gateApiReport } from '../utils/apiResponseGating';
+import { createSlotCounter } from '../utils/slotCounter';
 import {
   createWebhook,
   updateWebhook,
@@ -72,9 +81,19 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
 
 const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 60,
+  max: (req) => {
+    const apiReq = req as ApiKeyAuthenticatedRequest;
+    if (!apiReq.user) return 60;
+    const plan = resolveEffectivePlan(
+      (apiReq.user as any)?.plan,
+      apiReq.user.role,
+      getClientIp(req),
+    );
+    return apiRateLimitPerMinute(plan);
+  },
   standardHeaders: true,
   legacyHeaders: false,
+  store: new PgRateLimitStore('v1'),
   keyGenerator: (req) => {
     const apiReq = req as ApiKeyAuthenticatedRequest;
     return apiReq.apiKey?.id || getClientIp(req);
@@ -98,6 +117,7 @@ const pingRateLimiter = rateLimit({
   max: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  store: new PgRateLimitStore('ping'),
   keyGenerator: (req) => getClientIp(req),
   handler: (_req, res) => {
     res.setHeader('Retry-After', '60');
@@ -106,6 +126,10 @@ const pingRateLimiter = rateLimit({
     });
   },
 });
+
+// Cap concurrent synchronous waits so waitForCompletion can't exhaust
+// sockets / DB pool. Over the cap, requests degrade to the async 202 flow.
+const syncWaitSlots = createSlotCounter(10);
 
 // ── Health Check (no auth, but rate-limited) ──────────────────────────────
 
@@ -150,7 +174,13 @@ router.post(
         const path = firstIssue?.path?.[0];
         const code =
           path === 'scope' ? 'INVALID_SCOPE' : path === 'url' ? 'INVALID_URL' : 'VALIDATION_ERROR';
-        return apiError(res, 400, code, firstIssue?.message || 'Invalid request body');
+        return apiError(
+          res,
+          400,
+          code,
+          firstIssue?.message || 'Invalid request body',
+          zodIssueDetails(parsed.error),
+        );
       }
 
       const { url, scope, options } = parsed.data;
@@ -174,6 +204,17 @@ router.post(
           used: usageLimitCheck.usage.used,
           limit: usageLimitCheck.usage.limit,
         });
+      }
+
+      // Set credit headers if plan has limits
+      const creditHeaders = creditHeaderValues(
+        usageLimitCheck.usage.used,
+        usageLimitCheck.usage.limit,
+      );
+      if (creditHeaders) {
+        for (const [name, value] of Object.entries(creditHeaders)) {
+          res.setHeader(name, value);
+        }
       }
 
       // Create the analysis report, then store scope metadata
@@ -202,77 +243,86 @@ router.post(
       // Start the analysis worker
       startAnalysisWorker(report.id);
 
-      // Synchronous mode: wait for completion
-      if (options.waitForCompletion) {
-        const maxWaitMs = 90_000; // 90 seconds
-        let pollIntervalMs = 500; // start fast, back off exponentially
-        const startTime = Date.now();
+      // Synchronous mode: wait for completion (capped concurrency — see syncWaitSlots)
+      if (options.waitForCompletion && syncWaitSlots.tryAcquire()) {
+        try {
+          const maxWaitMs = 90_000; // 90 seconds
+          let pollIntervalMs = 500; // start fast, back off exponentially
+          const startTime = Date.now();
 
-        // Track client disconnection to stop polling early
-        let clientDisconnected = false;
-        req.on('close', () => {
-          clientDisconnected = true;
-        });
-
-        while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
-          await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-          pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
-          if (clientDisconnected) break;
-
-          const currentReport = await storage.getAnalysisReport(report.id, {
-            userId: req.user!.id,
-            role: req.user!.role,
+          // Track client disconnection to stop polling early
+          let clientDisconnected = false;
+          req.on('close', () => {
+            clientDisconnected = true;
           });
 
-          if (!currentReport) {
-            return apiError(res, 404, 'NOT_FOUND', 'Report was deleted or access revoked');
-          }
+          while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
+            await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+            pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
+            if (clientDisconnected) break;
 
-          if (currentReport.status === 'complete') {
-            // Backfill overall score if missing
-            if (!(currentReport.finalScores as any)?.overall) {
-              try {
-                const overall = calculateTotalAIReadinessScore(currentReport);
-                const updatedScores = { ...(currentReport.finalScores as any), overall };
-                await storage.updateAnalysisReport(report.id, { finalScores: updatedScores });
-                (currentReport.finalScores as any) = updatedScores;
-              } catch {
-                /* non-critical */
-              }
+            const currentReport = await storage.getAnalysisReport(report.id, {
+              userId: req.user!.id,
+              role: req.user!.role,
+            });
+
+            if (!currentReport) {
+              return apiError(res, 404, 'NOT_FOUND', 'Report was deleted or access revoked');
             }
 
-            const transformed = transformReportForApi(currentReport, scope);
-            const gated = gateApiReport(currentReport, transformed, effectivePlan);
-            return apiResponse(res, 200, gated);
+            if (currentReport.status === 'complete') {
+              // Backfill overall score if missing
+              if (!(currentReport.finalScores as any)?.overall) {
+                try {
+                  const overall = calculateTotalAIReadinessScore(currentReport);
+                  const updatedScores = { ...(currentReport.finalScores as any), overall };
+                  await storage.updateAnalysisReport(report.id, { finalScores: updatedScores });
+                  (currentReport.finalScores as any) = updatedScores;
+                } catch {
+                  /* non-critical */
+                }
+              }
+
+              const transformed = transformReportForApi(currentReport, scope);
+              const gated = gateApiReport(currentReport, transformed, effectivePlan);
+              return apiResponse(res, 200, gated);
+            }
+
+            if (currentReport.status === 'failed' || currentReport.status === 'error') {
+              return apiError(
+                res,
+                500,
+                'ANALYSIS_FAILED',
+                currentReport.errorMessage || 'Analysis failed',
+              );
+            }
           }
 
-          if (currentReport.status === 'failed' || currentReport.status === 'error') {
-            return apiError(
-              res,
-              500,
-              'ANALYSIS_FAILED',
-              currentReport.errorMessage || 'Analysis failed',
-            );
-          }
+          // Timeout — return 202 with status info
+          return apiResponse(res, 202, {
+            reportId: report.id,
+            scope,
+            status: 'analyzing',
+            message: 'Analysis is still in progress. Poll the status endpoint.',
+            statusUrl: `/api/v1/reports/${report.id}/status`,
+            reportUrl: `/api/v1/reports/${report.id}`,
+          });
+        } finally {
+          syncWaitSlots.release();
         }
-
-        // Timeout — return 202 with status info
-        return apiResponse(res, 202, {
-          reportId: report.id,
-          scope,
-          status: 'analyzing',
-          message: 'Analysis is still in progress. Poll the status endpoint.',
-          statusUrl: `/api/v1/reports/${report.id}/status`,
-          reportUrl: `/api/v1/reports/${report.id}`,
-        });
       }
 
-      // Async mode (default): return 202 immediately
+      // Async mode (default), or degraded sync when the concurrent-wait cap is full
+      const degradedSync = options.waitForCompletion === true;
       return apiResponse(res, 202, {
         reportId: report.id,
         scope,
         status: 'queued',
         estimatedSeconds: scope === 'full' ? 30 : scope === 'crawlability' ? 12 : 20,
+        ...(degradedSync && {
+          message:
+            'Synchronous capacity is full — analysis started in async mode. Poll the status endpoint.',
+        }),
         statusUrl: `/api/v1/reports/${report.id}/status`,
         reportUrl: `/api/v1/reports/${report.id}`,
       });
@@ -451,70 +501,73 @@ router.get(
   },
 );
 
-// ── DELETE /reports/:id ───────────────────────────────────────────────────
+// ── Cancel Report Handler ─────────────────────────────────────────────────
 
-router.delete(
-  '/reports/:id',
-  requireScope('analyze'),
-  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
-    try {
-      const { id } = req.params;
-      if (!UUID_REGEX.test(id)) {
-        return apiError(res, 400, 'INVALID_ID', 'Invalid report ID format');
-      }
-
-      const report = await storage.getAnalysisReport(id, {
-        userId: req.user!.id,
-        role: req.user!.role,
-      });
-
-      if (!report) {
-        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
-      }
-
-      // Only allow cancellation of in-progress analyses
-      const cancellableStatuses = ['queued', 'processing', 'fetching', 'rendering', 'analyzing_ai'];
-      if (!cancellableStatuses.includes(report.status)) {
-        return apiError(
-          res,
-          409,
-          'NOT_CANCELLABLE',
-          `Report cannot be cancelled — status is '${report.status}'`,
-        );
-      }
-
-      // Atomic conditional update — prevents TOCTOU race where two concurrent
-      // cancellations both pass the status check and both report success.
-      const { db: database } = await import('../db');
-      const cancelResult = await database.execute(
-        sql`UPDATE analysis_reports
-            SET status = 'cancelled', error_message = 'Cancelled by user via API', updated_at = NOW()
-            WHERE id = ${id} AND status = ANY(${cancellableStatuses})
-            RETURNING id`,
-      );
-
-      if (!cancelResult.rows.length) {
-        return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
-      }
-
-      return apiResponse(res, 200, {
-        reportId: id,
-        status: 'cancelled',
-        message: 'Analysis cancelled.',
-      });
-    } catch (error: any) {
-      if (
-        error?.code === '42501' ||
-        error?.message?.includes('permission') ||
-        error?.message?.includes('policy')
-      ) {
-        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
-      }
-      console.error('API v1 cancel report error:', error);
-      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to cancel report');
+const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_REGEX.test(id)) {
+      return apiError(res, 400, 'INVALID_ID', 'Invalid report ID format');
     }
-  },
-);
+
+    const report = await storage.getAnalysisReport(id, {
+      userId: req.user!.id,
+      role: req.user!.role,
+    });
+
+    if (!report) {
+      return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+    }
+
+    // Only allow cancellation of in-progress analyses
+    const cancellableStatuses = ['queued', 'processing', 'fetching', 'rendering', 'analyzing_ai'];
+    if (!cancellableStatuses.includes(report.status)) {
+      return apiError(
+        res,
+        409,
+        'NOT_CANCELLABLE',
+        `Report cannot be cancelled — status is '${report.status}'`,
+      );
+    }
+
+    // Atomic conditional update — prevents TOCTOU race where two concurrent
+    // cancellations both pass the status check and both report success.
+    const { db: database } = await import('../db');
+    const cancelResult = await database.execute(
+      sql`UPDATE analysis_reports
+          SET status = 'cancelled', error_message = 'Cancelled by user via API', updated_at = NOW()
+          WHERE id = ${id} AND status = ANY(${cancellableStatuses})
+          RETURNING id`,
+    );
+
+    if (!cancelResult.rows.length) {
+      return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
+    }
+
+    return apiResponse(res, 200, {
+      reportId: id,
+      status: 'cancelled',
+      message: 'Analysis cancelled.',
+    });
+  } catch (error: any) {
+    if (
+      error?.code === '42501' ||
+      error?.message?.includes('permission') ||
+      error?.message?.includes('policy')
+    ) {
+      return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+    }
+    console.error('API v1 cancel report error:', error);
+    return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to cancel report');
+  }
+};
+
+// ── POST /reports/:id/cancel (preferred) and DELETE /reports/:id (deprecated) ──
+
+router.post('/reports/:id/cancel', requireScope('analyze'), cancelReportHandler);
+
+// DELETE is kept as a deprecated alias for existing clients; will be removed in v2
+router.delete('/reports/:id', requireScope('analyze'), cancelReportHandler);
 
 // ── GET /reports ──────────────────────────────────────────────────────────
 
@@ -696,14 +749,16 @@ router.get(
 
 // ── Webhook Management Routes ─────────────────────────────────────────────
 
+const webhookEventEnum = z.enum(['report.completed', 'report.failed']);
+
 const webhookCreateSchema = z.object({
   url: z.string().min(1, 'URL is required').max(2048),
-  events: z.array(z.string()).default(['report.completed']),
+  events: z.array(webhookEventEnum).min(1).default(['report.completed']),
 });
 
 const webhookUpdateSchema = z.object({
   url: z.string().min(1).max(2048).optional(),
-  events: z.array(z.string()).optional(),
+  events: z.array(webhookEventEnum).min(1).optional(),
   active: z.boolean().optional(),
 });
 
@@ -720,6 +775,7 @@ router.post(
           400,
           'VALIDATION_ERROR',
           firstIssue?.message || 'Invalid request body',
+          zodIssueDetails(parsed.error),
         );
       }
 
@@ -800,6 +856,7 @@ router.patch(
           400,
           'VALIDATION_ERROR',
           firstIssue?.message || 'Invalid request body',
+          zodIssueDetails(parsed.error),
         );
       }
 
