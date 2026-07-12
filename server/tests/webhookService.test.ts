@@ -970,6 +970,39 @@ describe('webhookService', () => {
     });
   });
 
+  // ── webhook event validation ─────────────────────────────────────────
+
+  describe('webhook event validation', () => {
+    it('rejects unknown events at creation', async () => {
+      const { createWebhook } = await import('../services/webhookService');
+      await expect(
+        createWebhook('key-1', 'user-1', 'https://example.com/hook', ['report.complete']),
+      ).rejects.toThrow(/Invalid webhook events/);
+    });
+  });
+
+  // ── notifyReportFailed ────────────────────────────────────────────────
+
+  describe('notifyReportFailed', () => {
+    it('does nothing when finalScores has no apiKeyId', async () => {
+      const { notifyReportFailed } = await import('../services/webhookService');
+      await notifyReportFailed('report-1', 'https://example.com', null, 'boom');
+      expect(mockSelect).not.toHaveBeenCalled();
+    });
+
+    it('looks up the webhook when apiKeyId is present', async () => {
+      const { notifyReportFailed } = await import('../services/webhookService');
+      mockLimit.mockResolvedValueOnce([]);
+      await notifyReportFailed(
+        'report-1',
+        'https://example.com',
+        { apiKeyId: 'key-1' },
+        'Analysis failed',
+      );
+      expect(mockSelect).toHaveBeenCalled();
+    });
+  });
+
   // ── Edge Cases ────────────────────────────────────────────────────────
 
   describe('Edge Cases', () => {

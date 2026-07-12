@@ -6,6 +6,18 @@ import { validateURL } from '../utils/urlSecurity';
 import { workerLogger } from '../utils/logger';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 
+export const KNOWN_WEBHOOK_EVENTS = ['report.completed', 'report.failed'] as const;
+export type WebhookEvent = (typeof KNOWN_WEBHOOK_EVENTS)[number];
+
+function assertKnownEvents(events: string[]): void {
+  const invalid = events.filter((e) => !KNOWN_WEBHOOK_EVENTS.includes(e as WebhookEvent));
+  if (invalid.length > 0) {
+    throw new Error(
+      `Invalid webhook events: ${invalid.join(', ')}. Allowed: ${KNOWN_WEBHOOK_EVENTS.join(', ')}`,
+    );
+  }
+}
+
 // ── Webhook Registration ────────────────────────────────────────────────────
 
 export async function createWebhook(
@@ -24,6 +36,8 @@ export async function createWebhook(
   if (!urlValidation.isValid) {
     throw new Error(urlValidation.error || 'Invalid webhook URL');
   }
+
+  assertKnownEvents(events);
 
   // Check for existing webhook on this API key
   const existing = await db
@@ -72,6 +86,7 @@ export async function updateWebhook(
 
   const setValues: Record<string, any> = { updatedAt: new Date() };
   if (updates.url !== undefined) setValues.url = updates.url;
+  if (updates.events !== undefined) assertKnownEvents(updates.events);
   if (updates.events !== undefined) setValues.events = updates.events;
   if (updates.active !== undefined) {
     setValues.active = updates.active;
@@ -493,6 +508,59 @@ export async function triggerReportCompletedWebhook(
   } catch (err) {
     workerLogger.error({ err }, `Failed to trigger webhook for report ${reportId}`);
   }
+}
+
+/**
+ * Trigger webhook delivery for a failed report (fire-and-forget).
+ */
+export async function triggerReportFailedWebhook(
+  apiKeyId: string,
+  reportId: string,
+  url: string,
+  scope: string,
+  errorMessage: string,
+): Promise<void> {
+  try {
+    const webhook = await getWebhook(apiKeyId);
+    if (!webhook || !webhook.active) return;
+    if (!webhook.events.includes('report.failed')) return;
+
+    const payload = {
+      event: 'report.failed',
+      reportId,
+      url,
+      scope,
+      error: errorMessage,
+      timestamp: new Date().toISOString(),
+    };
+
+    deliverWebhook(webhook.id, 'report.failed', payload).catch((err) => {
+      workerLogger.error({ err }, `Failed to deliver failure webhook for report ${reportId}`);
+    });
+  } catch (err) {
+    workerLogger.error({ err }, `Failed to trigger failure webhook for report ${reportId}`);
+  }
+}
+
+/**
+ * Notify webhook subscribers that a report failed.
+ * No-op unless the report was created via the API (finalScores.apiKeyId present).
+ */
+export async function notifyReportFailed(
+  reportId: string,
+  url: string,
+  finalScores: Record<string, any> | null | undefined,
+  errorMessage: string,
+): Promise<void> {
+  const apiKeyId = finalScores?.apiKeyId;
+  if (!apiKeyId) return;
+  await triggerReportFailedWebhook(
+    apiKeyId,
+    reportId,
+    url,
+    finalScores?.apiScope || 'full',
+    errorMessage,
+  );
 }
 
 /**

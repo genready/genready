@@ -1,5 +1,5 @@
 import { storage } from '../storage';
-import { notifyReportCompleted } from '../services/webhookService';
+import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { eq, sql, and, lt, asc } from 'drizzle-orm';
@@ -413,9 +413,12 @@ export async function runAnalysisJobAndWait(
 async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) {
   const startTime = Date.now();
   const stages: Record<string, number> = {};
+  // Hoisted above the try block so the failure-webhook notify in `catch` can
+  // still read report.url / report.finalScores.
+  let report: Awaited<ReturnType<typeof storage.getAnalysisReport>>;
 
   try {
-    const report = await storage.getAnalysisReport(jobId);
+    report = await storage.getAnalysisReport(jobId);
     if (!report) {
       workerLogger.error(`Analysis report ${jobId} not found`);
       return;
@@ -980,7 +983,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const aiPromptsTask = async () => {
       const start = Date.now();
       workerLogger.info('Running AI prompts on markdown content...');
-      const result = await runAIPrompts(readabilityMarkdown || '', report.url);
+      // Non-null assertion is safe: `report` was checked for existence above,
+      // before this closure is defined and invoked (same synchronous try block).
+      const result = await runAIPrompts(readabilityMarkdown || '', report!.url);
       stages['AI Prompts'] = Date.now() - start;
       return result;
     };
@@ -1237,5 +1242,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     }
 
     await storage.updateAnalysisReport(jobId, { status: 'failed', errorMessage });
+
+    notifyReportFailed(
+      jobId,
+      report?.url ?? '',
+      (report?.finalScores as any) ?? null,
+      errorMessage,
+    ).catch((err) => workerLogger.error({ err, jobId }, 'Failure webhook notify failed'));
   }
 }

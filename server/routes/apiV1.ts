@@ -696,14 +696,16 @@ router.get(
 
 // ── Webhook Management Routes ─────────────────────────────────────────────
 
+const webhookEventEnum = z.enum(['report.completed', 'report.failed']);
+
 const webhookCreateSchema = z.object({
   url: z.string().min(1, 'URL is required').max(2048),
-  events: z.array(z.string()).default(['report.completed']),
+  events: z.array(webhookEventEnum).min(1).default(['report.completed']),
 });
 
 const webhookUpdateSchema = z.object({
   url: z.string().min(1).max(2048).optional(),
-  events: z.array(z.string()).optional(),
+  events: z.array(webhookEventEnum).min(1).optional(),
   active: z.boolean().optional(),
 });
 
