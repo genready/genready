@@ -495,70 +495,73 @@ router.get(
   },
 );
 
-// ── DELETE /reports/:id ───────────────────────────────────────────────────
+// ── Cancel Report Handler ─────────────────────────────────────────────────
 
-router.delete(
-  '/reports/:id',
-  requireScope('analyze'),
-  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
-    try {
-      const { id } = req.params;
-      if (!UUID_REGEX.test(id)) {
-        return apiError(res, 400, 'INVALID_ID', 'Invalid report ID format');
-      }
-
-      const report = await storage.getAnalysisReport(id, {
-        userId: req.user!.id,
-        role: req.user!.role,
-      });
-
-      if (!report) {
-        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
-      }
-
-      // Only allow cancellation of in-progress analyses
-      const cancellableStatuses = ['queued', 'processing', 'fetching', 'rendering', 'analyzing_ai'];
-      if (!cancellableStatuses.includes(report.status)) {
-        return apiError(
-          res,
-          409,
-          'NOT_CANCELLABLE',
-          `Report cannot be cancelled — status is '${report.status}'`,
-        );
-      }
-
-      // Atomic conditional update — prevents TOCTOU race where two concurrent
-      // cancellations both pass the status check and both report success.
-      const { db: database } = await import('../db');
-      const cancelResult = await database.execute(
-        sql`UPDATE analysis_reports
-            SET status = 'cancelled', error_message = 'Cancelled by user via API', updated_at = NOW()
-            WHERE id = ${id} AND status = ANY(${cancellableStatuses})
-            RETURNING id`,
-      );
-
-      if (!cancelResult.rows.length) {
-        return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
-      }
-
-      return apiResponse(res, 200, {
-        reportId: id,
-        status: 'cancelled',
-        message: 'Analysis cancelled.',
-      });
-    } catch (error: any) {
-      if (
-        error?.code === '42501' ||
-        error?.message?.includes('permission') ||
-        error?.message?.includes('policy')
-      ) {
-        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
-      }
-      console.error('API v1 cancel report error:', error);
-      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to cancel report');
+const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_REGEX.test(id)) {
+      return apiError(res, 400, 'INVALID_ID', 'Invalid report ID format');
     }
-  },
-);
+
+    const report = await storage.getAnalysisReport(id, {
+      userId: req.user!.id,
+      role: req.user!.role,
+    });
+
+    if (!report) {
+      return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+    }
+
+    // Only allow cancellation of in-progress analyses
+    const cancellableStatuses = ['queued', 'processing', 'fetching', 'rendering', 'analyzing_ai'];
+    if (!cancellableStatuses.includes(report.status)) {
+      return apiError(
+        res,
+        409,
+        'NOT_CANCELLABLE',
+        `Report cannot be cancelled — status is '${report.status}'`,
+      );
+    }
+
+    // Atomic conditional update — prevents TOCTOU race where two concurrent
+    // cancellations both pass the status check and both report success.
+    const { db: database } = await import('../db');
+    const cancelResult = await database.execute(
+      sql`UPDATE analysis_reports
+          SET status = 'cancelled', error_message = 'Cancelled by user via API', updated_at = NOW()
+          WHERE id = ${id} AND status = ANY(${cancellableStatuses})
+          RETURNING id`,
+    );
+
+    if (!cancelResult.rows.length) {
+      return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
+    }
+
+    return apiResponse(res, 200, {
+      reportId: id,
+      status: 'cancelled',
+      message: 'Analysis cancelled.',
+    });
+  } catch (error: any) {
+    if (
+      error?.code === '42501' ||
+      error?.message?.includes('permission') ||
+      error?.message?.includes('policy')
+    ) {
+      return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+    }
+    console.error('API v1 cancel report error:', error);
+    return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to cancel report');
+  }
+};
+
+// ── POST /reports/:id/cancel (preferred) and DELETE /reports/:id (deprecated) ──
+
+router.post('/reports/:id/cancel', requireScope('analyze'), cancelReportHandler);
+
+// DELETE is kept as a deprecated alias for existing clients; will be removed in v2
+router.delete('/reports/:id', requireScope('analyze'), cancelReportHandler);
 
 // ── GET /reports ──────────────────────────────────────────────────────────
 
