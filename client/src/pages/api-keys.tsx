@@ -1,16 +1,17 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
-import { AuthGuard } from "@/components/auth-guard";
-import { Header } from "@/components/header";
-import { Footer } from "@/components/footer";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { useToast } from "@/hooks/use-toast";
-import { Separator } from "@/components/ui/separator";
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiRequest } from '@/lib/queryClient';
+import { AuthGuard } from '@/components/auth-guard';
+import { Header } from '@/components/header';
+import { Footer } from '@/components/footer';
+import { ProfileLayout } from '@/components/profile-layout';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/hooks/use-toast';
+import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog";
+} from '@/components/ui/dialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,10 +31,28 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Key, Plus, Copy, Check, Trash2, ArrowLeft, AlertTriangle, Clock, Shield, Webhook, Send, Eye, Settings, XCircle, CheckCircle2, AlertCircle, RefreshCw, BarChart3 } from "lucide-react";
-import { Link } from "wouter";
-import { Switch } from "@/components/ui/switch";
+} from '@/components/ui/alert-dialog';
+import {
+  Key,
+  Plus,
+  Copy,
+  Check,
+  Trash2,
+  AlertTriangle,
+  Clock,
+  Shield,
+  Webhook,
+  Send,
+  Eye,
+  Settings,
+  XCircle,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  BarChart3,
+} from 'lucide-react';
+import { Link } from 'wouter';
+import { Switch } from '@/components/ui/switch';
 
 interface ApiKeyItem {
   id: string;
@@ -139,40 +158,40 @@ function ApiKeysContent() {
   const queryClient = useQueryClient();
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [newKeyName, setNewKeyName] = useState("");
+  const [newKeyName, setNewKeyName] = useState('');
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const { data, isLoading } = useQuery<ApiKeysResponse>({
-    queryKey: ["/api/keys"],
+    queryKey: ['/api/keys'],
   });
 
   const createMutation = useMutation({
     mutationFn: async (name: string) => {
-      const res = await apiRequest("/api/keys", "POST", { name });
+      const res = await apiRequest('/api/keys', 'POST', { name });
       return (await res.json()) as CreateKeyResponse;
     },
     onSuccess: (data) => {
       setCreatedKey(data.key);
-      setNewKeyName("");
-      queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
-      toast({ title: "API key created", description: "Copy it now - it won't be shown again." });
+      setNewKeyName('');
+      queryClient.invalidateQueries({ queryKey: ['/api/keys'] });
+      toast({ title: 'API key created', description: "Copy it now - it won't be shown again." });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
     },
   });
 
   const revokeMutation = useMutation({
     mutationFn: async (keyId: string) => {
-      await apiRequest(`/api/keys/${keyId}`, "DELETE");
+      await apiRequest(`/api/keys/${keyId}`, 'DELETE');
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
-      toast({ title: "API key revoked" });
+      queryClient.invalidateQueries({ queryKey: ['/api/keys'] });
+      toast({ title: 'API key revoked' });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
     },
   });
 
@@ -191,7 +210,7 @@ function ApiKeysContent() {
   const handleDialogClose = (open: boolean) => {
     if (!open) {
       setCreatedKey(null);
-      setNewKeyName("");
+      setNewKeyName('');
       setCopied(false);
     }
     setCreateDialogOpen(open);
@@ -199,13 +218,13 @@ function ApiKeysContent() {
 
   // Usage data
   const { data: usageData } = useQuery<UsageData>({
-    queryKey: ["/api/usage"],
+    queryKey: ['/api/usage'],
   });
 
   const { data: dailyUsage } = useQuery<DailyUsageData>({
-    queryKey: ["/api/keys/usage/daily"],
+    queryKey: ['/api/keys/usage/daily'],
     queryFn: async () => {
-      const res = await apiRequest("/api/keys/usage/daily", "GET");
+      const res = await apiRequest('/api/keys/usage/daily', 'GET');
       return res.json();
     },
   });
@@ -217,17 +236,20 @@ function ApiKeysContent() {
 
   const rotateMutation = useMutation({
     mutationFn: async (keyId: string) => {
-      const res = await apiRequest(`/api/keys/${keyId}/rotate`, "POST");
+      const res = await apiRequest(`/api/keys/${keyId}/rotate`, 'POST');
       return (await res.json()) as RotateKeyResponse;
     },
     onSuccess: (data) => {
       setRotatedKey(data);
       setRotateDialogOpen(true);
-      queryClient.invalidateQueries({ queryKey: ["/api/keys"] });
-      toast({ title: "Key rotated", description: "Copy your new key - old key expires in 24 hours." });
+      queryClient.invalidateQueries({ queryKey: ['/api/keys'] });
+      toast({
+        title: 'Key rotated',
+        description: 'Copy your new key - old key expires in 24 hours.',
+      });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
     },
   });
 
@@ -243,323 +265,369 @@ function ApiKeysContent() {
   const revokedKeys = keys.filter((k) => k.revokedAt);
 
   // Usage alert calculations
-  const usagePercent = usageData && usageData.limit ? Math.round((usageData.used / usageData.limit) * 100) : 0;
-  const daysRemaining = usageData ? Math.max(0, Math.ceil((new Date(usageData.periodEnd + "T23:59:59Z").getTime() - Date.now()) / 86400000)) : 0;
+  const usagePercent =
+    usageData && usageData.limit ? Math.round((usageData.used / usageData.limit) * 100) : 0;
+  const daysRemaining = usageData
+    ? Math.max(
+        0,
+        Math.ceil((new Date(usageData.periodEnd + 'T23:59:59Z').getTime() - Date.now()) / 86400000),
+      )
+    : 0;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
-      <main className="flex-1 max-w-4xl mx-auto w-full px-4 py-8">
-        <div className="mb-6">
-          <Link href="/profile">
-            <Button variant="ghost" size="sm" className="mb-4">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Profile
-            </Button>
-          </Link>
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-                <Key className="h-6 w-6" />
-                API Keys
-              </h1>
-              <p className="text-slate-600 mt-1">
-                Manage API keys for programmatic access to GenReady.
-              </p>
-            </div>
+      <main>
+        <ProfileLayout>
+          <div className="mb-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                  <Key className="h-6 w-6" />
+                  API Keys
+                </h1>
+                <p className="text-slate-600 mt-1">
+                  Manage API keys for programmatic access to GenReady.
+                </p>
+              </div>
 
-            <Dialog open={createDialogOpen} onOpenChange={handleDialogClose}>
-              <DialogTrigger asChild>
-                <Button disabled={activeKeys.length >= 5}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create API Key
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
-                {createdKey ? (
-                  <>
-                    <DialogHeader>
-                      <DialogTitle className="flex items-center gap-2">
-                        <AlertTriangle className="h-5 w-5 text-amber-500" />
-                        Copy Your API Key
-                      </DialogTitle>
-                      <DialogDescription>
-                        This key will only be shown once. Copy it now and store it securely.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4">
-                      <div className="relative">
-                        <Input
-                          readOnly
-                          value={createdKey}
-                          className="pr-10 font-mono text-sm bg-slate-50"
-                        />
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-                          onClick={handleCopy}
-                        >
-                          {copied ? (
-                            <Check className="h-4 w-4 text-green-500" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
+              <Dialog open={createDialogOpen} onOpenChange={handleDialogClose}>
+                <DialogTrigger asChild>
+                  <Button disabled={activeKeys.length >= 5}>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create API Key
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-md">
+                  {createdKey ? (
+                    <>
+                      <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                          <AlertTriangle className="h-5 w-5 text-amber-500" />
+                          Copy Your API Key
+                        </DialogTitle>
+                        <DialogDescription>
+                          This key will only be shown once. Copy it now and store it securely.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div className="relative">
+                          <Input
+                            readOnly
+                            value={createdKey}
+                            className="pr-10 font-mono text-sm bg-slate-50"
+                          />
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
+                            onClick={handleCopy}
+                          >
+                            {copied ? (
+                              <Check className="h-4 w-4 text-green-500" />
+                            ) : (
+                              <Copy className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                        <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
+                          <strong>Warning:</strong> This key won't be shown again. Make sure to copy
+                          and store it in a secure location.
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button onClick={() => handleDialogClose(false)}>Done</Button>
+                      </DialogFooter>
+                    </>
+                  ) : (
+                    <>
+                      <DialogHeader>
+                        <DialogTitle>Create New API Key</DialogTitle>
+                        <DialogDescription>
+                          Give your API key a descriptive name so you can identify it later.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div>
+                          <Label htmlFor="key-name">Key Name</Label>
+                          <Input
+                            id="key-name"
+                            placeholder="e.g. Production Server, CI/CD Pipeline"
+                            value={newKeyName}
+                            onChange={(e) => setNewKeyName(e.target.value)}
+                            maxLength={100}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleCreate();
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => handleDialogClose(false)}>
+                          Cancel
                         </Button>
-                      </div>
-                      <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
-                        <strong>Warning:</strong> This key won't be shown again.
-                        Make sure to copy and store it in a secure location.
-                      </div>
-                    </div>
-                    <DialogFooter>
-                      <Button onClick={() => handleDialogClose(false)}>Done</Button>
-                    </DialogFooter>
-                  </>
-                ) : (
-                  <>
-                    <DialogHeader>
-                      <DialogTitle>Create New API Key</DialogTitle>
-                      <DialogDescription>
-                        Give your API key a descriptive name so you can identify it later.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4">
-                      <div>
-                        <Label htmlFor="key-name">Key Name</Label>
-                        <Input
-                          id="key-name"
-                          placeholder="e.g. Production Server, CI/CD Pipeline"
-                          value={newKeyName}
-                          onChange={(e) => setNewKeyName(e.target.value)}
-                          maxLength={100}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") handleCreate();
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <DialogFooter>
-                      <Button
-                        variant="outline"
-                        onClick={() => handleDialogClose(false)}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        onClick={handleCreate}
-                        disabled={!newKeyName.trim() || createMutation.isPending}
-                      >
-                        {createMutation.isPending ? "Creating..." : "Create Key"}
-                      </Button>
-                    </DialogFooter>
-                  </>
+                        <Button
+                          onClick={handleCreate}
+                          disabled={!newKeyName.trim() || createMutation.isPending}
+                        >
+                          {createMutation.isPending ? 'Creating...' : 'Create Key'}
+                        </Button>
+                      </DialogFooter>
+                    </>
+                  )}
+                </DialogContent>
+              </Dialog>
+            </div>
+          </div>
+
+          {/* Usage Alerts */}
+          {usageData && !usageData.isUnlimited && usagePercent >= 100 && (
+            <div className="bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-800 mb-4 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+              <span>
+                Monthly API credit limit reached. API requests will return 402.{' '}
+                <Link href="/pricing" className="underline font-medium">
+                  Upgrade your plan
+                </Link>
+              </span>
+            </div>
+          )}
+          {usageData && !usageData.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+              <span>
+                You've used {usagePercent}% of your monthly API credits. Consider{' '}
+                <Link href="/pricing" className="underline font-medium">
+                  upgrading
+                </Link>
+                .
+              </span>
+            </div>
+          )}
+
+          {/* Usage Overview */}
+          {usageData && (
+            <Card className="mb-6">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <BarChart3 className="h-5 w-5" />
+                    Usage Overview
+                  </CardTitle>
+                  <Badge variant="outline" className="text-xs">
+                    Free Plan
+                  </Badge>
+                </div>
+                <CardDescription>
+                  {daysRemaining} days remaining in billing period ({usageData.periodStart} –{' '}
+                  {usageData.periodEnd})
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* API Credits progress bar */}
+                <div>
+                  <div className="flex items-center justify-between text-sm mb-1">
+                    <span className="text-slate-600">API Credits</span>
+                    <span className="font-medium">
+                      {usageData.used} / {usageData.isUnlimited ? '∞' : usageData.limit}
+                    </span>
+                  </div>
+                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        usagePercent >= 100
+                          ? 'bg-red-500'
+                          : usagePercent >= 80
+                            ? 'bg-amber-500'
+                            : 'bg-blue-500'
+                      }`}
+                      style={{ width: `${Math.min(100, usagePercent)}%` }}
+                    />
+                  </div>
+                </div>
+                {/* Reports progress bar */}
+                <div>
+                  <div className="flex items-center justify-between text-sm mb-1">
+                    <span className="text-slate-600">Reports</span>
+                    <span className="font-medium">
+                      {usageData.used} / {usageData.isUnlimited ? '∞' : usageData.limit}
+                    </span>
+                  </div>
+                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        usagePercent >= 100
+                          ? 'bg-red-500'
+                          : usagePercent >= 80
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${Math.min(100, usagePercent)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Usage Chart */}
+                {dailyUsage?.data?.days && dailyUsage.data.days.length > 0 && (
+                  <div className="pt-4 border-t">
+                    <p className="text-sm font-medium text-slate-700 mb-3">Daily API Usage</p>
+                    <UsageChart days={dailyUsage.data.days} />
+                  </div>
                 )}
-              </DialogContent>
-            </Dialog>
-          </div>
-        </div>
+              </CardContent>
+            </Card>
+          )}
 
-        {/* Usage Alerts */}
-        {usageData && !usageData.isUnlimited && usagePercent >= 100 && (
-          <div className="bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-800 mb-4 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-            <span>
-              Monthly API credit limit reached. API requests will return 402.{" "}
-              <Link href="/pricing" className="underline font-medium">Upgrade your plan</Link>
-            </span>
-          </div>
-        )}
-        {usageData && !usageData.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-            <span>
-              You've used {usagePercent}% of your monthly API credits. Consider{" "}
-              <Link href="/pricing" className="underline font-medium">upgrading</Link>.
-            </span>
-          </div>
-        )}
+          {activeKeys.length >= 5 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4">
+              You've reached the maximum of 5 active API keys. Revoke an existing key to create a
+              new one.
+            </div>
+          )}
 
-        {/* Usage Overview */}
-        {usageData && (
-          <Card className="mb-6">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <BarChart3 className="h-5 w-5" />
-                  Usage Overview
-                </CardTitle>
-                <Badge variant="outline" className="text-xs">Free Plan</Badge>
-              </div>
-              <CardDescription>
-                {daysRemaining} days remaining in billing period ({usageData.periodStart} – {usageData.periodEnd})
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* API Credits progress bar */}
-              <div>
-                <div className="flex items-center justify-between text-sm mb-1">
-                  <span className="text-slate-600">API Credits</span>
-                  <span className="font-medium">
-                    {usageData.used} / {usageData.isUnlimited ? "∞" : usageData.limit}
-                  </span>
-                </div>
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      usagePercent >= 100 ? "bg-red-500" : usagePercent >= 80 ? "bg-amber-500" : "bg-blue-500"
-                    }`}
-                    style={{ width: `${Math.min(100, usagePercent)}%` }}
-                  />
-                </div>
-              </div>
-              {/* Reports progress bar */}
-              <div>
-                <div className="flex items-center justify-between text-sm mb-1">
-                  <span className="text-slate-600">Reports</span>
-                  <span className="font-medium">
-                    {usageData.used} / {usageData.isUnlimited ? "∞" : usageData.limit}
-                  </span>
-                </div>
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      usagePercent >= 100 ? "bg-red-500" : usagePercent >= 80 ? "bg-amber-500" : "bg-emerald-500"
-                    }`}
-                    style={{ width: `${Math.min(100, usagePercent)}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Usage Chart */}
-              {dailyUsage?.data?.days && dailyUsage.data.days.length > 0 && (
-                <div className="pt-4 border-t">
-                  <p className="text-sm font-medium text-slate-700 mb-3">Daily API Usage</p>
-                  <UsageChart days={dailyUsage.data.days} />
+          {/* Rotated key dialog */}
+          <Dialog
+            open={rotateDialogOpen}
+            onOpenChange={(open) => {
+              if (!open) {
+                setRotatedKey(null);
+                setRotatedKeyCopied(false);
+              }
+              setRotateDialogOpen(open);
+            }}
+          >
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5 text-amber-500" />
+                  Key Rotated Successfully
+                </DialogTitle>
+                <DialogDescription>
+                  Copy your new API key now - it won't be shown again.
+                </DialogDescription>
+              </DialogHeader>
+              {rotatedKey && (
+                <div className="space-y-4">
+                  <div className="relative">
+                    <Input
+                      readOnly
+                      value={rotatedKey.newKey.key}
+                      className="pr-10 font-mono text-sm bg-slate-50"
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
+                      onClick={handleCopyRotatedKey}
+                    >
+                      {rotatedKeyCopied ? (
+                        <Check className="h-4 w-4 text-green-500" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
+                    <strong>Warning:</strong> {rotatedKey.message}
+                  </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        )}
+              <DialogFooter>
+                <Button
+                  onClick={() => {
+                    setRotateDialogOpen(false);
+                    setRotatedKey(null);
+                  }}
+                >
+                  Done
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
-        {activeKeys.length >= 5 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4">
-            You've reached the maximum of 5 active API keys. Revoke an existing key to create a new one.
-          </div>
-        )}
+          {isLoading ? (
+            <Card>
+              <CardContent className="py-8 text-center text-slate-500">
+                Loading API keys...
+              </CardContent>
+            </Card>
+          ) : keys.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <Key className="h-12 w-12 mx-auto text-slate-300 mb-4" />
+                <p className="text-slate-600 font-medium mb-1">No API keys yet</p>
+                <p className="text-sm text-slate-500">
+                  Create an API key to start using the GenReady API programmatically.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {activeKeys.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg">Active Keys</CardTitle>
+                    <CardDescription>{activeKeys.length} of 5 keys active</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {activeKeys.map((key) => (
+                      <KeyRow
+                        key={key.id}
+                        apiKey={key}
+                        onRevoke={revokeMutation.mutate}
+                        onRotate={rotateMutation.mutate}
+                        isRotating={rotateMutation.isPending}
+                      />
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
 
-        {/* Rotated key dialog */}
-        <Dialog open={rotateDialogOpen} onOpenChange={(open) => { if (!open) { setRotatedKey(null); setRotatedKeyCopied(false); } setRotateDialogOpen(open); }}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-amber-500" />
-                Key Rotated Successfully
-              </DialogTitle>
-              <DialogDescription>
-                Copy your new API key now - it won't be shown again.
-              </DialogDescription>
-            </DialogHeader>
-            {rotatedKey && (
-              <div className="space-y-4">
-                <div className="relative">
-                  <Input
-                    readOnly
-                    value={rotatedKey.newKey.key}
-                    className="pr-10 font-mono text-sm bg-slate-50"
-                  />
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-                    onClick={handleCopyRotatedKey}
-                  >
-                    {rotatedKeyCopied ? (
-                      <Check className="h-4 w-4 text-green-500" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                  </Button>
-                </div>
-                <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
-                  <strong>Warning:</strong> {rotatedKey.message}
-                </div>
-              </div>
-            )}
-            <DialogFooter>
-              <Button onClick={() => { setRotateDialogOpen(false); setRotatedKey(null); }}>Done</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              {revokedKeys.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg text-slate-500">Revoked Keys</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {revokedKeys.map((key) => (
+                      <KeyRow
+                        key={key.id}
+                        apiKey={key}
+                        onRevoke={revokeMutation.mutate}
+                        onRotate={rotateMutation.mutate}
+                        isRotating={false}
+                      />
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
 
-        {isLoading ? (
-          <Card>
-            <CardContent className="py-8 text-center text-slate-500">
-              Loading API keys...
-            </CardContent>
-          </Card>
-        ) : keys.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <Key className="h-12 w-12 mx-auto text-slate-300 mb-4" />
-              <p className="text-slate-600 font-medium mb-1">No API keys yet</p>
-              <p className="text-sm text-slate-500">
-                Create an API key to start using the GenReady API programmatically.
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Shield className="h-5 w-5" />
+                API Usage
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-slate-600 space-y-2">
+              <p>
+                Use your API key by including it in the{' '}
+                <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono">
+                  Authorization
+                </code>{' '}
+                header:
               </p>
+              <pre className="bg-slate-900 text-slate-100 p-3 rounded-md text-xs overflow-x-auto">
+                {`curl -H "Authorization: Bearer gr_live_..." \\
+  https://genready.ai/api/v1/analyze`}
+              </pre>
             </CardContent>
           </Card>
-        ) : (
-          <div className="space-y-4">
-            {activeKeys.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Active Keys</CardTitle>
-                  <CardDescription>
-                    {activeKeys.length} of 5 keys active
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {activeKeys.map((key) => (
-                    <KeyRow key={key.id} apiKey={key} onRevoke={revokeMutation.mutate} onRotate={rotateMutation.mutate} isRotating={rotateMutation.isPending} />
-                  ))}
-                </CardContent>
-              </Card>
-            )}
 
-            {revokedKeys.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg text-slate-500">Revoked Keys</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {revokedKeys.map((key) => (
-                    <KeyRow key={key.id} apiKey={key} onRevoke={revokeMutation.mutate} onRotate={rotateMutation.mutate} isRotating={false} />
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        )}
-
-        <Card className="mt-6">
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Shield className="h-5 w-5" />
-              API Usage
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-slate-600 space-y-2">
-            <p>
-              Use your API key by including it in the <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono">Authorization</code> header:
-            </p>
-            <pre className="bg-slate-900 text-slate-100 p-3 rounded-md text-xs overflow-x-auto">
-{`curl -H "Authorization: Bearer gr_live_..." \\
-  https://genready.ai/api/v1/analyze`}
-            </pre>
-          </CardContent>
-        </Card>
-
-        {activeKeys.length > 0 && <WebhooksSection apiKeys={activeKeys} />}
+          {activeKeys.length > 0 && <WebhooksSection apiKeys={activeKeys} />}
+        </ProfileLayout>
       </main>
       <Footer />
     </div>
@@ -572,23 +640,23 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
 
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
   const [selectedKeyId, setSelectedKeyId] = useState<string | null>(null);
-  const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookUrl, setWebhookUrl] = useState('');
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
   const [secretCopied, setSecretCopied] = useState(false);
   const [deliveryLogId, setDeliveryLogId] = useState<string | null>(null);
 
   const { data: webhooksData } = useQuery<{ webhooks: WebhookItem[] }>({
-    queryKey: ["/api/webhooks"],
+    queryKey: ['/api/webhooks'],
   });
 
   const { data: deliveriesData } = useQuery<{
     deliveries: WebhookDeliveryItem[];
     total: number;
   }>({
-    queryKey: ["/api/webhooks", deliveryLogId, "deliveries"],
+    queryKey: ['/api/webhooks', deliveryLogId, 'deliveries'],
     enabled: !!deliveryLogId,
     queryFn: async () => {
-      const res = await apiRequest(`/api/webhooks/${deliveryLogId}/deliveries?limit=10`, "GET");
+      const res = await apiRequest(`/api/webhooks/${deliveryLogId}/deliveries?limit=10`, 'GET');
       return res.json();
     },
   });
@@ -598,63 +666,69 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
 
   const createMutation = useMutation({
     mutationFn: async ({ apiKeyId, url }: { apiKeyId: string; url: string }) => {
-      const res = await apiRequest("/api/webhooks", "POST", { apiKeyId, url });
+      const res = await apiRequest('/api/webhooks', 'POST', { apiKeyId, url });
       return res.json();
     },
     onSuccess: (data) => {
       setCreatedSecret(data.secret);
-      queryClient.invalidateQueries({ queryKey: ["/api/webhooks"] });
-      toast({ title: "Webhook created", description: "Copy the signing secret - it won't be shown again." });
+      queryClient.invalidateQueries({ queryKey: ['/api/webhooks'] });
+      toast({
+        title: 'Webhook created',
+        description: "Copy the signing secret - it won't be shown again.",
+      });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
     },
   });
 
   const toggleMutation = useMutation({
     mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
-      const res = await apiRequest(`/api/webhooks/${id}`, "PATCH", { active });
+      const res = await apiRequest(`/api/webhooks/${id}`, 'PATCH', { active });
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/webhooks"] });
+      queryClient.invalidateQueries({ queryKey: ['/api/webhooks'] });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      await apiRequest(`/api/webhooks/${id}`, "DELETE");
+      await apiRequest(`/api/webhooks/${id}`, 'DELETE');
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/webhooks"] });
-      toast({ title: "Webhook deleted" });
+      queryClient.invalidateQueries({ queryKey: ['/api/webhooks'] });
+      toast({ title: 'Webhook deleted' });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
     },
   });
 
   const testMutation = useMutation({
     mutationFn: async (id: string) => {
-      const res = await apiRequest(`/api/webhooks/${id}/test`, "POST");
+      const res = await apiRequest(`/api/webhooks/${id}/test`, 'POST');
       return res.json();
     },
     onSuccess: (data) => {
       if (data.success) {
-        toast({ title: "Test successful", description: `Status ${data.statusCode} in ${data.durationMs}ms` });
+        toast({
+          title: 'Test successful',
+          description: `Status ${data.statusCode} in ${data.durationMs}ms`,
+        });
       } else {
         toast({
-          title: "Test failed",
-          description: `Status ${data.statusCode || "N/A"} - ${data.responseBody?.slice(0, 100) || "No response"}`,
-          variant: "destructive",
+          title: 'Test failed',
+          description: `Status ${data.statusCode || 'N/A'} - ${data.responseBody?.slice(0, 100) || 'No response'}`,
+          variant: 'destructive',
         });
       }
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
     },
   });
 
@@ -673,7 +747,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
   const handleCloseConfigDialog = (open: boolean) => {
     if (!open) {
       setCreatedSecret(null);
-      setWebhookUrl("");
+      setWebhookUrl('');
       setSelectedKeyId(null);
       setSecretCopied(false);
     }
@@ -682,10 +756,18 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
 
   const getStatusBadge = (webhook: WebhookItem) => {
     if (!webhook.active) {
-      return <Badge variant="secondary" className="text-xs">Inactive</Badge>;
+      return (
+        <Badge variant="secondary" className="text-xs">
+          Inactive
+        </Badge>
+      );
     }
     if (webhook.failCount >= 5) {
-      return <Badge variant="destructive" className="text-xs">Failing</Badge>;
+      return (
+        <Badge variant="destructive" className="text-xs">
+          Failing
+        </Badge>
+      );
     }
     return <Badge className="text-xs bg-green-100 text-green-800 hover:bg-green-100">Active</Badge>;
   };
@@ -702,9 +784,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
               <Webhook className="h-5 w-5" />
               Webhooks
             </CardTitle>
-            <CardDescription>
-              Receive notifications when analyses complete.
-            </CardDescription>
+            <CardDescription>Receive notifications when analyses complete.</CardDescription>
           </div>
 
           {keysWithoutWebhook.length > 0 && (
@@ -748,8 +828,8 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                         </Button>
                       </div>
                       <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
-                        <strong>Warning:</strong> This secret won't be shown again.
-                        Store it securely to verify webhook signatures.
+                        <strong>Warning:</strong> This secret won't be shown again. Store it
+                        securely to verify webhook signatures.
                       </div>
                     </div>
                     <DialogFooter>
@@ -769,7 +849,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                         <Label>API Key</Label>
                         <select
                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                          value={selectedKeyId || ""}
+                          value={selectedKeyId || ''}
                           onChange={(e) => setSelectedKeyId(e.target.value || null)}
                         >
                           <option value="">Select an API key...</option>
@@ -800,7 +880,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                         onClick={handleCreate}
                         disabled={!selectedKeyId || !webhookUrl.trim() || createMutation.isPending}
                       >
-                        {createMutation.isPending ? "Creating..." : "Create Webhook"}
+                        {createMutation.isPending ? 'Creating...' : 'Create Webhook'}
                       </Button>
                     </DialogFooter>
                   </>
@@ -816,12 +896,14 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
           <div className="text-center py-6 text-slate-500">
             <Webhook className="h-8 w-8 mx-auto mb-2 text-slate-300" />
             <p className="text-sm">No webhooks configured yet.</p>
-            <p className="text-xs mt-1">Add a webhook to receive notifications when API analyses complete.</p>
+            <p className="text-xs mt-1">
+              Add a webhook to receive notifications when API analyses complete.
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
             {webhooks.map((webhook) => {
-              const keyName = apiKeys.find((k) => k.id === webhook.apiKeyId)?.name || "Unknown key";
+              const keyName = apiKeys.find((k) => k.id === webhook.apiKeyId)?.name || 'Unknown key';
               return (
                 <div key={webhook.id} className="p-3 rounded-lg border bg-white">
                   <div className="flex items-center justify-between mb-2">
@@ -862,7 +944,11 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                       </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700 hover:bg-red-50">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </AlertDialogTrigger>
@@ -870,8 +956,9 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                           <AlertDialogHeader>
                             <AlertDialogTitle>Delete Webhook</AlertDialogTitle>
                             <AlertDialogDescription>
-                              This will permanently delete the webhook for <strong>{keyName}</strong>.
-                              You'll stop receiving notifications for this API key.
+                              This will permanently delete the webhook for{' '}
+                              <strong>{keyName}</strong>. You'll stop receiving notifications for
+                              this API key.
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
@@ -891,13 +978,11 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                     <p className="font-mono truncate">{webhook.url}</p>
                     <div className="flex items-center gap-3">
                       <span>Secret: {webhook.secret}</span>
-                      <span>Events: {webhook.events.join(", ")}</span>
+                      <span>Events: {webhook.events.join(', ')}</span>
                       {webhook.lastDeliveryAt && (
                         <span>
                           Last delivery: {new Date(webhook.lastDeliveryAt).toLocaleString()}
-                          {webhook.lastDeliveryStatus && (
-                            <> ({webhook.lastDeliveryStatus})</>
-                          )}
+                          {webhook.lastDeliveryStatus && <> ({webhook.lastDeliveryStatus})</>}
                         </span>
                       )}
                     </div>
@@ -922,9 +1007,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                                 <XCircle className="h-3 w-3 text-red-500 flex-shrink-0" />
                               )}
                               <span className="text-slate-600">{d.event}</span>
-                              <span className="text-slate-400">
-                                {d.statusCode || "ERR"}
-                              </span>
+                              <span className="text-slate-400">{d.statusCode || 'ERR'}</span>
                               {d.durationMs && (
                                 <span className="text-slate-400">{d.durationMs}ms</span>
                               )}
@@ -969,18 +1052,28 @@ function KeyRow({
   return (
     <div
       className={`flex items-center justify-between p-3 rounded-lg border ${
-        isRevoked ? "bg-slate-50 opacity-60" : isExpiring ? "bg-amber-50 border-amber-200" : "bg-white"
+        isRevoked
+          ? 'bg-slate-50 opacity-60'
+          : isExpiring
+            ? 'bg-amber-50 border-amber-200'
+            : 'bg-white'
       }`}
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1">
           <span className="font-medium text-sm text-slate-900">{apiKey.name}</span>
           {isRevoked ? (
-            <Badge variant="destructive" className="text-xs">Revoked</Badge>
+            <Badge variant="destructive" className="text-xs">
+              Revoked
+            </Badge>
           ) : isExpiring ? (
-            <Badge className="text-xs bg-amber-100 text-amber-800 hover:bg-amber-100">Expiring</Badge>
+            <Badge className="text-xs bg-amber-100 text-amber-800 hover:bg-amber-100">
+              Expiring
+            </Badge>
           ) : (
-            <Badge variant="secondary" className="text-xs">Active</Badge>
+            <Badge variant="secondary" className="text-xs">
+              Active
+            </Badge>
           )}
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
@@ -992,9 +1085,7 @@ function KeyRow({
             Created {new Date(apiKey.createdAt).toLocaleDateString()}
           </span>
           {apiKey.lastUsedAt && (
-            <span>
-              Last used {new Date(apiKey.lastUsedAt).toLocaleDateString()}
-            </span>
+            <span>Last used {new Date(apiKey.lastUsedAt).toLocaleDateString()}</span>
           )}
           {isExpiring && apiKey.expiresAt && (
             <span className="text-amber-700 font-medium">
@@ -1010,16 +1101,16 @@ function KeyRow({
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="ghost" size="sm" title="Rotate key" disabled={isRotating}>
-                  <RefreshCw className={`h-4 w-4 ${isRotating ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`h-4 w-4 ${isRotating ? 'animate-spin' : ''}`} />
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
                   <AlertDialogTitle>Rotate API Key</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This will create a new key with the same permissions.
-                    The old key <strong>{apiKey.name}</strong> will remain active for 24 hours,
-                    then automatically stop working.
+                    This will create a new key with the same permissions. The old key{' '}
+                    <strong>{apiKey.name}</strong> will remain active for 24 hours, then
+                    automatically stop working.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -1033,7 +1124,11 @@ function KeyRow({
           )}
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700 hover:bg-red-50">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+              >
                 <Trash2 className="h-4 w-4" />
               </Button>
             </AlertDialogTrigger>
@@ -1041,9 +1136,8 @@ function KeyRow({
               <AlertDialogHeader>
                 <AlertDialogTitle>Revoke API Key</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Are you sure you want to revoke <strong>{apiKey.name}</strong>?
-                  Any applications using this key will immediately lose access.
-                  This action cannot be undone.
+                  Are you sure you want to revoke <strong>{apiKey.name}</strong>? Any applications
+                  using this key will immediately lose access. This action cannot be undone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -1064,7 +1158,11 @@ function KeyRow({
 }
 
 /** Pure SVG bar chart for daily usage */
-function UsageChart({ days }: { days: Array<{ date: string; apiCalls: number; reports: number }> }) {
+function UsageChart({
+  days,
+}: {
+  days: Array<{ date: string; apiCalls: number; reports: number }>;
+}) {
   const maxValue = Math.max(1, ...days.map((d) => Math.max(d.apiCalls, d.reports)));
   const chartHeight = 120;
   const barWidth = Math.max(8, Math.min(24, Math.floor(600 / days.length) - 4));
@@ -1094,7 +1192,7 @@ function UsageChart({ days }: { days: Array<{ date: string; apiCalls: number; re
           const x = 34 + i * (barWidth + 4);
           const apiH = (day.apiCalls / maxValue) * chartHeight;
           const repH = (day.reports / maxValue) * chartHeight;
-          const dayNum = new Date(day.date + "T00:00:00Z").getUTCDate();
+          const dayNum = new Date(day.date + 'T00:00:00Z').getUTCDate();
 
           return (
             <g key={day.date}>
@@ -1107,7 +1205,9 @@ function UsageChart({ days }: { days: Array<{ date: string; apiCalls: number; re
                 rx={2}
                 className="fill-blue-400"
               >
-                <title>{day.date}: {day.apiCalls} API calls</title>
+                <title>
+                  {day.date}: {day.apiCalls} API calls
+                </title>
               </rect>
               {/* Reports bar */}
               <rect
@@ -1118,11 +1218,19 @@ function UsageChart({ days }: { days: Array<{ date: string; apiCalls: number; re
                 rx={2}
                 className="fill-emerald-400"
               >
-                <title>{day.date}: {day.reports} reports</title>
+                <title>
+                  {day.date}: {day.reports} reports
+                </title>
               </rect>
               {/* Day label */}
               {(days.length <= 15 || i % 2 === 0) && (
-                <text x={x + barWidth / 2} y={chartHeight + 24} textAnchor="middle" fontSize={9} fill="currentColor">
+                <text
+                  x={x + barWidth / 2}
+                  y={chartHeight + 24}
+                  textAnchor="middle"
+                  fontSize={9}
+                  fill="currentColor"
+                >
                   {dayNum}
                 </text>
               )}
