@@ -535,6 +535,11 @@ process.on('SIGINT', () => {
   const { startScheduledScansJob } = await import('./jobs/scheduledScans');
   startScheduledScansJob();
 
+  // Start the webhook retry processor (uses FOR UPDATE SKIP LOCKED —
+  // safe to run on every pm2 cluster instance)
+  const { startRetryProcessor } = await import('./services/webhookService');
+  startRetryProcessor();
+
   // Serve uploaded files (screenshots, etc.) from /uploads/
   const uploadsDir = path.join(process.cwd(), 'uploads');
   app.use(

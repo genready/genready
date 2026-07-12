@@ -496,6 +496,26 @@ export async function triggerReportCompletedWebhook(
 }
 
 /**
+ * Notify webhook subscribers that a report completed.
+ * No-op unless the report was created via the API (finalScores.apiKeyId present).
+ * Called from the analysis worker after the final status write.
+ */
+export async function notifyReportCompleted(
+  reportId: string,
+  url: string,
+  finalScores: Record<string, any> | null | undefined,
+): Promise<void> {
+  const apiKeyId = finalScores?.apiKeyId;
+  if (!apiKeyId) return;
+
+  await triggerReportCompletedWebhook(apiKeyId, reportId, url, finalScores?.apiScope || 'full', {
+    overall: finalScores?.overall,
+    content_score: finalScores?.content_score,
+    crawlability_score: finalScores?.crawlability_score,
+  });
+}
+
+/**
  * Send a test delivery to verify the webhook endpoint.
  */
 export async function sendTestWebhook(

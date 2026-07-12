@@ -157,6 +157,7 @@ import {
   triggerReportCompletedWebhook,
   startRetryProcessor,
   stopRetryProcessor,
+  notifyReportCompleted,
 } from '../services/webhookService';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -945,6 +946,27 @@ describe('webhookService', () => {
 
     it('stopRetryProcessor is safe when not started', () => {
       stopRetryProcessor(); // should not throw
+    });
+  });
+
+  // ── notifyReportCompleted ─────────────────────────────────────────────
+
+  describe('notifyReportCompleted', () => {
+    it('does nothing when finalScores has no apiKeyId (web-UI report)', async () => {
+      await notifyReportCompleted('report-1', 'https://example.com', { overall: 80 });
+      expect(mockSelect).not.toHaveBeenCalled();
+    });
+
+    it('looks up the webhook when apiKeyId is present', async () => {
+      mockLimit.mockResolvedValueOnce([]); // no webhook registered — should return quietly
+      await notifyReportCompleted('report-1', 'https://example.com', {
+        apiKeyId: 'key-1',
+        apiScope: 'full',
+        overall: 80,
+        content_score: 71,
+        crawlability_score: 85,
+      });
+      expect(mockSelect).toHaveBeenCalled();
     });
   });
 

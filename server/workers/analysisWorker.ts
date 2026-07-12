@@ -1,4 +1,5 @@
 import { storage } from '../storage';
+import { notifyReportCompleted } from '../services/webhookService';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { eq, sql, and, lt, asc } from 'drizzle-orm';
@@ -1195,6 +1196,14 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       aiPromptResults,
       contentHash,
     });
+
+    // Notify API webhook subscribers (fire-and-forget; no-op for web-UI reports)
+    notifyReportCompleted(jobId, report.url, {
+      ...((report.finalScores as any) ?? {}),
+      overall: clientOverallScore,
+      content_score: clientContentScore,
+      crawlability_score: clientCrawlabilityScore,
+    }).catch((err) => workerLogger.error({ err, jobId }, 'Completion webhook notify failed'));
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
     workerLogger.info('Breakdown by stages:');
