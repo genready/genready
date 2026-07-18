@@ -52,8 +52,11 @@ module.exports = {
     name: 'genready',
     script: 'dist/index.js',
     cwd: '/home/petko/genready-ai',
-    instances: 2,
-    exec_mode: 'cluster',
+    // Single fork instance: the startup block (scheduled scans, cleanup,
+    // verification recheck) runs on every instance and is not cluster-safe,
+    // so running >1 instance would double-execute those jobs.
+    instances: 1,
+    exec_mode: 'fork',
     env: {
       ...dotenv,
       NODE_ENV: 'production',
@@ -72,7 +75,11 @@ module.exports = {
     merge_logs: true,
     // Graceful shutdown
     kill_timeout: 5000,
-    listen_timeout: 10000,
+    // Wait for the app's process.send('ready') before marking it online.
+    // If a boot hangs before binding the port, PM2 kills and restarts it
+    // after listen_timeout instead of leaving it "online" but dead.
+    wait_ready: true,
+    listen_timeout: 30000,
     // Watch (disabled in production)
     watch: false,
   }]

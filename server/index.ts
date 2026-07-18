@@ -585,4 +585,11 @@ process.on('SIGINT', () => {
   }
 
   log(`Server fully initialized on port ${port}`);
+
+  // Signal PM2 (wait_ready) that startup completed and the port is bound.
+  // If a boot hangs before this point, PM2's listen_timeout fires and
+  // restarts us instead of leaving a half-dead process reported as "online".
+  if (process.send) {
+    process.send('ready');
+  }
 })();
