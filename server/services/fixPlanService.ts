@@ -126,7 +126,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         source: 'site_check',
         title: 'Expand llms.txt coverage',
         severity: 'medium',
-        impactTier: 'medium',
+        impactTier: checks.llmsTxt.topPagesMissing.length > 0 ? 'medium' : 'low',
         category: 'discovery',
         affectedPageCount: missing,
         problem: `llms.txt exists but ${missing} top pages are missing and ${stale} listed entries look stale.`,
@@ -206,7 +206,7 @@ export function getCachedFixPlan(runId: string): FixPlan | null {
 
 export function setCachedFixPlan(runId: string, plan: FixPlan): void {
   if (planCache.size >= MAX_ENTRIES) {
-    const oldest = planCache.keys().next().value;
+    const oldest = Array.from(planCache.keys())[0];
     if (oldest) planCache.delete(oldest);
   }
   planCache.set(runId, plan);

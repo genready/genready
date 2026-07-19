@@ -98,4 +98,23 @@ describe('buildFixPlan', () => {
     expect(plan.actions[0].source).toBe('issue');
     expect(plan.actions[0].verifyUrls).toEqual(['https://x.com/blog/a', 'https://x.com/blog/b']);
   });
+
+  it('assigns low impact tier to stale-only llms.txt coverage warning (no top pages missing)', () => {
+    const checksWithStaleOnly: SiteChecks = {
+      ...checks,
+      llmsTxt: {
+        status: 'warn',
+        present: true,
+        fullVariantPresent: false,
+        listedCount: 5,
+        matchedCount: 3,
+        topPagesMissing: [],
+        staleEntries: ['https://x.com/old', 'https://x.com/archived'],
+      },
+    };
+    const plan = buildFixPlan({ issues: [], checks: checksWithStaleOnly, pageTypeByUrl });
+    const coverageAction = plan.actions.find((a) => a.id === 'check-llms-txt-coverage')!;
+    expect(coverageAction).toBeDefined();
+    expect(coverageAction.impactTier).toBe('low');
+  });
 });
