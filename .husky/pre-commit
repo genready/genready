@@ -7,4 +7,7 @@ if [ -n "$files" ]; then
   echo "$files" | xargs git add
 fi
 
+# Lint + format staged files; remaining errors in staged files block the commit
+npx lint-staged
+
 npm run check

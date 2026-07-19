@@ -564,7 +564,7 @@ export async function performEnhancedSchemaAnalysis(
   
   const detectedSchemas: DetectedSchema[] = [];
   let totalScore = 0;
-  let aggregatedBreakdown: SchemaScoreBreakdown = {
+  const aggregatedBreakdown: SchemaScoreBreakdown = {
     syntaxScore: 0,
     typeMatchScore: 0,
     completenessScore: 0,

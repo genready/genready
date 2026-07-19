@@ -1,9 +1,9 @@
-// lint-staged configuration
-// TODO: Once the codebase is clean of ESLint errors, replace './scripts/eslint-fix.sh' with:
-//   'eslint --fix --max-warnings=0'
-// The wrapper script suppresses eslint exit code so pre-existing errors don't block commits.
+// lint-staged configuration — invoked by .husky/pre-commit via `npx lint-staged`.
+// `--fix` auto-repairs formatting (prettier runs as an ESLint rule) and fixable
+// issues; `--quiet` means remaining *errors* in staged files block the commit
+// while pre-existing warnings (tracked debt) do not.
 
 export default {
-  '*.{ts,tsx,js,jsx}': ['./scripts/eslint-fix.sh', 'prettier --write'],
+  '*.{ts,tsx,js,jsx,cjs,mjs}': ['eslint --fix --quiet'],
   '*.{json,md,yml,yaml,css}': ['prettier --write'],
 };

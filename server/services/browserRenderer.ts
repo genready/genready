@@ -21,7 +21,7 @@ export interface BrowserRenderResult {
 let browserInstance: any = null;
 let pageCount = 0;
 let inflightPages = 0;
-let pageQueue: Array<() => void> = [];
+const pageQueue: Array<() => void> = [];
 let browserStarting: Promise<any> | null = null;
 
 const MAX_PAGES = parseInt(process.env.PLAYWRIGHT_MAX_PAGES || '2', 10);

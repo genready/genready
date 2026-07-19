@@ -9,7 +9,18 @@ import globals from 'globals';
 export default tseslint.config(
   // Global ignores
   {
-    ignores: ['node_modules/**', 'dist/**', 'build/**', '**/*.db', 'attached_assets/**'],
+    ignores: [
+      'node_modules/**',
+      '**/dist/**',
+      'build/**',
+      '**/*.db',
+      'attached_assets/**',
+      '.claude/**',
+      'coverage/**',
+      'logs/**',
+      'cache/**',
+      'drafts/**',
+    ],
   },
 
   // Base JS recommended rules
@@ -58,6 +69,19 @@ export default tseslint.config(
     },
   },
 
+  // Root-level build/config scripts and tooling (Node.js environment)
+  {
+    files: ['*.{js,cjs,mjs,ts}', 'scripts/**/*.{js,cjs,mjs}', 'e2e/**/*.{ts,js}'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+
   // Shared files
   {
     files: ['shared/**/*.{ts,tsx}'],
@@ -66,6 +90,49 @@ export default tseslint.config(
         ...globals.node,
         ...globals.browser,
       },
+    },
+  },
+
+  // Baseline adjustments (2026-07-19): the codebase predates linting, so
+  // strictness/style rules run as warnings (tracked debt, auto-fixed or cleaned
+  // as files are touched via lint-staged) while the error level stays at zero
+  // and is enforced in CI with `eslint --quiet`.
+  {
+    files: ['**/*.{ts,tsx}'],
+    rules: {
+      // TS compiler owns undefined-variable checking; no-undef false-positives on TS
+      'no-undef': 'off',
+    },
+  },
+  {
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-unused-vars': 'warn',
+      '@typescript-eslint/no-non-null-assertion': 'warn',
+      'no-empty': 'warn',
+      'no-useless-escape': 'warn',
+      'no-misleading-character-class': 'warn',
+    },
+  },
+  {
+    files: ['client/**/*.{ts,tsx}'],
+    rules: {
+      'react/no-unescaped-entities': 'warn',
+      // React Compiler-era rules: pre-existing violations need careful
+      // behavioral fixes, not drive-by edits. Warn until cleaned up.
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-hooks/static-components': 'warn',
+      'react-hooks/immutability': 'warn',
+      'react-hooks/purity': 'warn',
+      'react-hooks/preserve-manual-memoization': 'warn',
+    },
+  },
+  {
+    rules: {
+      '@typescript-eslint/no-dynamic-delete': 'warn',
+      '@typescript-eslint/no-empty-object-type': 'warn',
+      'no-control-regex': 'warn',
+      'no-case-declarations': 'warn',
     },
   },
 

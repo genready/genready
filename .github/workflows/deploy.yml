@@ -3,10 +3,11 @@ name: Deploy GenReady
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'deploy' }}
   cancel-in-progress: true
 
 jobs:
@@ -31,12 +32,16 @@ jobs:
       - name: Type check
         run: npm run check
 
-      - name: Run tests
-        run: npx vitest run
+      - name: Lint (errors block, warnings are tracked debt)
+        run: npm run lint:ci
+
+      - name: Run tests with coverage thresholds
+        run: npm run test:coverage
 
   deploy:
     name: Deploy to Production
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 

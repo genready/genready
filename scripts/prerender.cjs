@@ -158,6 +158,7 @@ async function renderPage(context, urlPath) {
 
     // Scroll to the bottom to trigger all whileInView animations (Framer Motion),
     // then back to the top so the captured HTML reflects a fully-animated state.
+    /* eslint-disable no-undef -- callback runs in the browser via page.evaluate */
     await page.evaluate(async () => {
       const delay = (ms) => new Promise(r => setTimeout(r, ms));
       // Scroll in steps so IntersectionObserver fires for each section
@@ -168,6 +169,7 @@ async function renderPage(context, urlPath) {
       }
       window.scrollTo(0, 0);
     });
+    /* eslint-enable no-undef */
     await page.waitForTimeout(800);
 
     let html = await page.content();
