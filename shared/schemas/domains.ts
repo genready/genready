@@ -60,6 +60,7 @@ export const siteAnalyses = pgTable(
     sampledUrls: jsonb('sampled_urls'),
     pageTypeDistribution: jsonb('page_type_distribution'),
     aggregateScores: jsonb('aggregate_scores'),
+    siteChecks: jsonb('site_checks'),
     totalPages: integer('total_pages').notNull().default(0),
     completedPages: integer('completed_pages').notNull().default(0),
     failedPages: integer('failed_pages').notNull().default(0),

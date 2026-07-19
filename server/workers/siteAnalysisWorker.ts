@@ -12,6 +12,9 @@ import {
 import type { PageType } from '../services/pageTypeDetector';
 import { emitUpdate } from '../events/siteAnalysisEvents';
 import { sendSiteAnalysisCompletedEmail } from '../services/emailNotifications';
+import { computeSiteChecks } from '../services/siteChecks';
+import { fetchRobotsTxt } from '../utils/crawlFetchers';
+import type { ClassifiedUrl } from '../services/siteAnalysisService';
 
 const CONCURRENT_PER_DOMAIN = 3;
 
@@ -157,12 +160,48 @@ async function run(siteAnalysisId: string): Promise<void> {
 
   const agg = aggregateScores(scores);
 
+  // Site checks: never allowed to fail the run. Errors inside individual
+  // checks are captured per-check; a total failure stores null.
+  let siteChecksResult = null;
+  try {
+    const [domainRow] = await db.select().from(domains).where(eq(domains.id, sa.domainId));
+    if (domainRow) {
+      const robots = await fetchRobotsTxt(domainRow.hostname, `https://${domainRow.hostname}`);
+      const discovered = ((sa.discoveredUrls as ClassifiedUrl[] | null) ?? []).map((d) => ({
+        url: d.url,
+        pageType: d.pageType as string,
+      }));
+      const checkPages = completedPages.map((p) => {
+        const report = p.analysisReportId ? reportsById.get(p.analysisReportId) : undefined;
+        const det = (report?.deterministicData ?? {}) as {
+          schema_analysis?: { schema_types_found?: string[] };
+          agent_readiness_analysis?: Record<string, unknown>;
+        };
+        return {
+          url: p.url,
+          pageType: p.pageType,
+          schemaTypesFound: det.schema_analysis?.schema_types_found ?? [],
+          agentReadiness: det.agent_readiness_analysis,
+        };
+      });
+      siteChecksResult = await computeSiteChecks({
+        hostname: domainRow.hostname,
+        robotsTxt: robots.content,
+        discovered,
+        pages: checkPages,
+      });
+    }
+  } catch (err) {
+    console.warn('[site-analysis] site checks failed, completing run without them', err);
+  }
+
   await db
     .update(siteAnalyses)
     .set({
       status: 'complete',
       completedAt: new Date(),
       aggregateScores: agg,
+      siteChecks: siteChecksResult,
     })
     .where(eq(siteAnalyses.id, siteAnalysisId));
 
