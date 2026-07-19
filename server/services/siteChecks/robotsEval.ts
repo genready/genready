@@ -47,13 +47,31 @@ export function parseRobots(content: string): RobotsRules {
   return { groups };
 }
 
+const REGEX_METACHARS = /[.+?^${}()|[\]\\]/g;
+
+/**
+ * Converts a robots.txt rule path into a regex that matches it as a pattern:
+ * - `*` matches any sequence of characters
+ * - a trailing `$` anchors the match to the end of the path
+ * - everything else is matched literally, anchored at the start
+ */
+function ruleToRegExp(rulePath: string): RegExp {
+  const hasEndAnchor = rulePath.endsWith('$');
+  const body = hasEndAnchor ? rulePath.slice(0, -1) : rulePath;
+  const pattern = body
+    .split('*')
+    .map((segment) => segment.replace(REGEX_METACHARS, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${pattern}${hasEndAnchor ? '$' : ''}`);
+}
+
 export function isAllowed(rules: RobotsRules, bot: string, path: string): boolean {
   const group = rules.groups.get(bot.toLowerCase()) ?? rules.groups.get('*');
   if (!group || group.length === 0) return true;
 
   let best: RobotsRule | null = null;
   for (const rule of group) {
-    if (!path.startsWith(rule.path)) continue;
+    if (!ruleToRegExp(rule.path).test(path)) continue;
     if (
       best === null ||
       rule.path.length > best.path.length ||

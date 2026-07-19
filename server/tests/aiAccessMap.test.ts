@@ -28,6 +28,32 @@ describe('robotsEval', () => {
   it('is case-insensitive on user-agent names', () => {
     expect(isAllowed(rules, 'gptbot', '/docs/x')).toBe(false);
   });
+
+  it('supports * wildcard matching any sequence', () => {
+    const wildcardRules = parseRobots(`
+User-agent: BadBot
+Disallow: /*
+`);
+    expect(isAllowed(wildcardRules, 'BadBot', '/anything')).toBe(false);
+  });
+
+  it('supports trailing $ anchor for extension blocking', () => {
+    const pdfRules = parseRobots(`
+User-agent: BadBot
+Disallow: /*.pdf$
+`);
+    expect(isAllowed(pdfRules, 'BadBot', '/reports/q3.pdf')).toBe(false);
+    expect(isAllowed(pdfRules, 'BadBot', '/reports/q3.html')).toBe(true);
+  });
+
+  it('supports * wildcard within a path segment', () => {
+    const adminRules = parseRobots(`
+User-agent: BadBot
+Disallow: /admin/*
+`);
+    expect(isAllowed(adminRules, 'BadBot', '/admin/users')).toBe(false);
+    expect(isAllowed(adminRules, 'BadBot', '/about')).toBe(true);
+  });
 });
 
 describe('computeAiAccessMap', () => {

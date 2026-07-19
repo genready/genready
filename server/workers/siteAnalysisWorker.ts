@@ -15,6 +15,7 @@ import { sendSiteAnalysisCompletedEmail } from '../services/emailNotifications';
 import { computeSiteChecks } from '../services/siteChecks';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import type { ClassifiedUrl } from '../services/siteAnalysisService';
+import type { SiteChecks } from '@shared/siteChecks';
 
 const CONCURRENT_PER_DOMAIN = 3;
 
@@ -162,7 +163,7 @@ async function run(siteAnalysisId: string): Promise<void> {
 
   // Site checks: never allowed to fail the run. Errors inside individual
   // checks are captured per-check; a total failure stores null.
-  let siteChecksResult = null;
+  let siteChecksResult: SiteChecks | null = null;
   try {
     const [domainRow] = await db.select().from(domains).where(eq(domains.id, sa.domainId));
     if (domainRow) {
