@@ -131,6 +131,24 @@ export interface AggregatedIssue {
   commonProblem: string;
 }
 
+export interface FixPlanAction {
+  id: string;
+  source: 'issue' | 'site_check';
+  title: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  impactTier: 'high' | 'medium' | 'low';
+  category: string;
+  affectedPageCount: number;
+  problem: string;
+  fix: string;
+  verifyUrls: string[];
+}
+
+export interface FixPlan {
+  actions: FixPlanAction[];
+  generatedAt: string;
+}
+
 export const domainsApi = {
   list: async () => {
     const res = await apiRequest('/api/domains', 'GET');
@@ -190,5 +208,9 @@ export const siteAnalysesApi = {
   resume: async (id: string) => {
     const res = await apiRequest(`/api/site-analyses/${id}/resume`, 'POST');
     return (await res.json()) as { status: string };
+  },
+  fixPlan: async (id: string) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/fix-plan`, 'GET');
+    return (await res.json()) as { fixPlan: FixPlan };
   },
 };

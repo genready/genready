@@ -29,6 +29,8 @@ import {
   type IssueCounts,
   type ScoreBundle,
 } from '../services/siteAnalysisDelta';
+import { buildFixPlan, getCachedFixPlan, setCachedFixPlan } from '../services/fixPlanService';
+import type { SiteChecks } from '@shared/siteChecks';
 
 const router = Router();
 
@@ -420,6 +422,51 @@ router.get(
 
     const issues = computeDomainIssues(enriched as any);
     return res.json({ issues });
+  },
+);
+
+router.get(
+  '/api/site-analyses/:id/fix-plan',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    if (!sa || sa.userId !== req.user!.id) {
+      return res.status(404).json({ error: 'not found' });
+    }
+
+    const cached = getCachedFixPlan(sa.id);
+    if (cached) return res.json({ fixPlan: cached });
+
+    const pages = await db
+      .select()
+      .from(siteAnalysisPages)
+      .where(eq(siteAnalysisPages.siteAnalysisId, sa.id));
+
+    const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+    const reports =
+      reportIds.length > 0
+        ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+        : [];
+    const reportsById = new Map(reports.map((r) => [r.id, r]));
+
+    const enriched = pages.map((p) => ({
+      id: p.id,
+      url: p.url,
+      pageType: p.pageType,
+      status: p.status,
+      report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
+    }));
+
+    const issues = computeDomainIssues(enriched as any);
+    const pageTypeByUrl = new Map(pages.map((p) => [p.url, p.pageType]));
+    const fixPlan = buildFixPlan({
+      issues,
+      checks: (sa.siteChecks as SiteChecks | null) ?? null,
+      pageTypeByUrl,
+    });
+
+    if (sa.status === 'complete') setCachedFixPlan(sa.id, fixPlan);
+    return res.json({ fixPlan });
   },
 );
 
