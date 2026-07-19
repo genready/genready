@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocation } from 'wouter';
 import { useFixPlan, useStartTargetedAnalysis } from '../hooks/use-domains';
 import type { FixPlanAction } from '../lib/api-domains';
 import { ChevronDown, ChevronUp } from 'lucide-react';
@@ -71,6 +72,7 @@ function ActionCard({
 export function TopActions({ siteAnalysisId, domainId, watermark }: TopActionsProps) {
   const { data, isLoading } = useFixPlan(siteAnalysisId, watermark);
   const { mutate: rescan, isPending } = useStartTargetedAnalysis(domainId);
+  const [, navigate] = useLocation();
 
   if (isLoading) {
     return <div className="text-sm text-gray-500 py-4">Building your fix plan...</div>;
@@ -95,7 +97,7 @@ export function TopActions({ siteAnalysisId, domainId, watermark }: TopActionsPr
             key={action.id}
             action={action}
             rank={i + 1}
-            onVerify={(urls) => rescan(urls, { onSuccess: () => {} })}
+            onVerify={(urls) => rescan(urls, { onSuccess: (res) => { navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`); } })}
             verifyPending={isPending}
           />
         ))}
