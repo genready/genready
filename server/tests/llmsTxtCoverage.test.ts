@@ -60,4 +60,25 @@ describe('computeLlmsTxtCoverage', () => {
     expect(result.fullVariantPresent).toBe(true);
     expect(result.topPagesMissing).toEqual([]);
   });
+
+  it('dedupes the same URL listed with different formatting', async () => {
+    // Same page (pricing) listed twice: with and without trailing slash
+    const body = [
+      '[home](https://x.com/)',
+      '[pricing-no-slash](https://x.com/pricing)',
+      '[pricing-with-slash](https://x.com/pricing/)',
+    ].join('\n');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+    });
+    // listedCount should be 2 (unique normalized URLs: / and /pricing)
+    // matchedCount should be 2 (both / and /pricing are in discovered)
+    // staleEntries should be empty (all listed URLs match discovered)
+    expect(result.listedCount).toBe(2);
+    expect(result.matchedCount).toBe(2);
+    expect(result.staleEntries).toEqual([]);
+    expect(result.status).toBe('warn'); // product page missing
+  });
 });

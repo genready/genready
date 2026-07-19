@@ -71,9 +71,22 @@ export async function computeLlmsTxtCoverage(
   }
 
   const listedRaw = extractLlmsTxtUrls(content);
-  const listedNormalized = new Set(
-    listedRaw.map(normalizeUrl).filter((u): u is string => u !== null),
-  );
+
+  // Build a map: normalizedUrl -> first raw form seen, deduping on normalized form
+  const listedByNormalized = new Map<string, string>();
+  const unparseableRaw: string[] = [];
+  for (const raw of listedRaw) {
+    const n = normalizeUrl(raw);
+    if (n === null) {
+      unparseableRaw.push(raw);
+    } else if (!listedByNormalized.has(n)) {
+      listedByNormalized.set(n, raw);
+    }
+  }
+
+  // Unique normalized URLs + unparseable entries
+  const listedCount = listedByNormalized.size + unparseableRaw.length;
+  const listedNormalized = new Set(listedByNormalized.keys());
 
   const discoveredNormalized = new Map<string, { url: string; pageType: string }>();
   for (const d of input.discovered) {
@@ -81,12 +94,21 @@ export async function computeLlmsTxtCoverage(
     if (n) discoveredNormalized.set(n, d);
   }
 
+  // Count matches and collect stale entries over unique normalized URLs
   let matchedCount = 0;
   const staleEntries: string[] = [];
-  for (const raw of listedRaw) {
-    const n = normalizeUrl(raw);
-    if (n && discoveredNormalized.has(n)) matchedCount++;
-    else if (staleEntries.length < LIST_CAP) staleEntries.push(raw);
+  for (const [normalized, raw] of Array.from(listedByNormalized.entries())) {
+    if (discoveredNormalized.has(normalized)) {
+      matchedCount++;
+    } else if (staleEntries.length < LIST_CAP) {
+      staleEntries.push(raw);
+    }
+  }
+  // Also add unparseable URLs as stale
+  for (const raw of unparseableRaw) {
+    if (staleEntries.length < LIST_CAP) {
+      staleEntries.push(raw);
+    }
   }
 
   const topPagesMissing: string[] = [];
@@ -101,7 +123,7 @@ export async function computeLlmsTxtCoverage(
     status: topPagesMissing.length > 0 || staleEntries.length > 0 ? 'warn' : 'pass',
     present: true,
     fullVariantPresent: fullContent !== null,
-    listedCount: listedRaw.length,
+    listedCount,
     matchedCount,
     topPagesMissing,
     staleEntries,
