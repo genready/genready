@@ -41,13 +41,7 @@ export default function DomainDashboardPage() {
   const latestIsTerminal = latest && (latest.status === 'complete' || latest.status === 'failed');
   const isComplete = !!(latestIsTerminal && latest?.status === 'complete');
 
-  // `siteChecks` is a real column on site_analyses (server/routes/domains.ts
-  // returns the raw row) but isn't yet declared on the client-side
-  // SiteAnalysisSummary/SiteAnalysisDetail types in lib/api-domains.ts. Cast
-  // narrowly through `unknown` here rather than widening the shared API
-  // types, since this task is scoped to domain-dashboard.tsx only.
-  const siteChecks =
-    (latest as unknown as { siteChecks?: SiteChecks | null } | null)?.siteChecks ?? null;
+  const siteChecks = latest?.siteChecks ?? null;
 
   // Must stay above the early return below so this hook is called
   // unconditionally on every render (rules-of-hooks); it handles an

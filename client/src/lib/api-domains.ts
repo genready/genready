@@ -1,4 +1,5 @@
 import { apiRequest } from './queryClient';
+import type { SiteChecks } from '@shared/siteChecks';
 
 export interface Domain {
   id: string;
@@ -31,6 +32,7 @@ export interface SiteAnalysisSummary {
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;
+  siteChecks?: SiteChecks | null;
 }
 
 export interface ClassifiedUrl {
