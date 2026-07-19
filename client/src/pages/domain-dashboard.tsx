@@ -1,14 +1,26 @@
 import { useState } from 'react';
 import { useParams, Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { useDomain, useStartSiteAnalysis, useSiteAnalysis } from '../hooks/use-domains';
-import { DomainScoreCard } from '../components/domain-score-card';
+import {
+  useDomain,
+  useStartSiteAnalysis,
+  useSiteAnalysis,
+  useSiteAnalysisDelta,
+} from '../hooks/use-domains';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
 import { DomainIssuesTrend } from '../components/domain-issues-trend';
 import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-panel';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
+import { ReportHeader } from '../components/report-header';
+import { TopActions } from '../components/top-actions';
+import { AiAccessMap } from '../components/ai-access-map';
+import { LlmsCoverageCard } from '../components/llms-coverage-card';
+import { AgentStandardsCard } from '../components/agent-standards-card';
+import { SchemaConsistencyCard } from '../components/schema-consistency-card';
+import { SectionGrades } from '../components/section-grades';
+import type { SiteChecks } from '@shared/siteChecks';
 import { ShieldCheck } from 'lucide-react';
 
 export default function DomainDashboardPage() {
@@ -21,19 +33,37 @@ export default function DomainDashboardPage() {
   const cachedLatest = domainData?.latestSiteAnalysis ?? null;
   const { data: latestDetail } = useSiteAnalysis(cachedLatest?.id);
 
-  if (isLoading || !domainData) {
-    return <div className="max-w-5xl mx-auto p-6 text-gray-500">Loading...</div>;
-  }
-
-  const { domain } = domainData;
-  const isUnverified = domain.verificationStatus !== 'verified';
-
   // Prefer the live-polled detail over the cached useDomain copy so status
   // transitions (discovering -> awaiting_curation -> analyzing -> complete)
   // surface immediately without a manual refresh.
   const latest = latestDetail?.siteAnalysis ?? cachedLatest;
   const latestIsRunning = latest && latest.status !== 'complete' && latest.status !== 'failed';
   const latestIsTerminal = latest && (latest.status === 'complete' || latest.status === 'failed');
+  const isComplete = !!(latestIsTerminal && latest?.status === 'complete');
+
+  // `siteChecks` is a real column on site_analyses (server/routes/domains.ts
+  // returns the raw row) but isn't yet declared on the client-side
+  // SiteAnalysisSummary/SiteAnalysisDetail types in lib/api-domains.ts. Cast
+  // narrowly through `unknown` here rather than widening the shared API
+  // types, since this task is scoped to domain-dashboard.tsx only.
+  const siteChecks =
+    (latest as unknown as { siteChecks?: SiteChecks | null } | null)?.siteChecks ?? null;
+
+  // Must stay above the early return below so this hook is called
+  // unconditionally on every render (rules-of-hooks); it handles an
+  // `undefined` id internally via its `enabled` option.
+  const { data: deltaData } = useSiteAnalysisDelta(
+    latest?.status === 'complete' ? latest.id : undefined,
+    latest?.completedAt ?? null,
+  );
+  const deltaOverall = deltaData?.delta?.aggregate?.overall?.delta ?? null;
+
+  if (isLoading || !domainData) {
+    return <div className="max-w-5xl mx-auto p-6 text-gray-500">Loading...</div>;
+  }
+
+  const { domain } = domainData;
+  const isUnverified = domain.verificationStatus !== 'verified';
 
   function handleStartAnalysis() {
     startAnalysis(undefined, {
@@ -59,19 +89,21 @@ export default function DomainDashboardPage() {
             {domain.verificationStatus === 'verified' ? 'Verified' : 'Not verified'}
           </div>
         </div>
-        <button
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-          disabled={starting || !!latestIsRunning}
-          onClick={handleStartAnalysis}
-        >
-          {starting
-            ? 'Starting…'
-            : latest?.status === 'paused'
-              ? 'Paused'
-              : latestIsRunning
-                ? 'Running…'
-                : 'Run site analysis'}
-        </button>
+        {!isComplete && (
+          <button
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            disabled={starting || !!latestIsRunning}
+            onClick={handleStartAnalysis}
+          >
+            {starting
+              ? 'Starting…'
+              : latest?.status === 'paused'
+                ? 'Paused'
+                : latestIsRunning
+                  ? 'Running…'
+                  : 'Run site analysis'}
+          </button>
+        )}
       </div>
 
       {isUnverified && (
@@ -118,15 +150,57 @@ export default function DomainDashboardPage() {
         <SiteAnalysisRunnerPanel siteAnalysisId={latest.id} hideWhenComplete />
       )}
 
-      {/* Latest run is terminal (complete or failed) - render the full
-          dashboard layout with score card, delta, issues, trend. */}
-      {latestIsTerminal && latest?.status === 'complete' && (
+      {/* Latest run is terminal and complete - render the Site Health Report:
+          header grade + top actions + discovery/schema check cards + section
+          grades, then the existing delta/issues/trend/worst-pages sections. */}
+      {isComplete && latest && (
         <>
-          <DomainScoreCard
-            overall={latest?.aggregateScores?.overall}
-            content={latest?.aggregateScores?.content}
-            crawlability={latest?.aggregateScores?.crawlability}
+          <ReportHeader
+            hostname={domain.hostname}
+            scores={latest.aggregateScores ?? {}}
+            siteChecks={siteChecks}
+            completedAt={latest.completedAt ?? null}
+            deltaOverall={deltaOverall}
+            onRerun={handleStartAnalysis}
+            rerunLabel={starting ? 'Starting…' : 'Re-run analysis'}
+            rerunDisabled={starting || !!latestIsRunning}
           />
+
+          <div className="mt-8">
+            <TopActions
+              siteAnalysisId={latest.id}
+              domainId={id ?? ''}
+              watermark={latest.completedAt ?? latest.id}
+            />
+          </div>
+
+          <div className="mt-8">
+            <h2 className="text-lg font-semibold mb-3">Agent readiness &amp; discovery</h2>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <AiAccessMap check={siteChecks?.aiAccess} />
+              <LlmsCoverageCard check={siteChecks?.llmsTxt} />
+              <AgentStandardsCard check={siteChecks?.agentStandards} />
+            </div>
+          </div>
+
+          <div className="mt-8">
+            <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
+          </div>
+
+          {latestDetail?.pages && latestDetail.pages.length > 0 && (
+            <div className="mt-8">
+              <SectionGrades
+                pages={latestDetail.pages.map((p) => {
+                  const scores = (p.report?.finalScores ?? null) as { overall?: number } | null;
+                  return {
+                    url: p.url,
+                    overall: typeof scores?.overall === 'number' ? scores.overall : null,
+                    pageType: p.pageType,
+                  };
+                })}
+              />
+            </div>
+          )}
 
           <div className="mt-8">
             <SiteAnalysisDeltaCard
