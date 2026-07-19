@@ -27,3 +27,7 @@ id_ed25519
 cache/
 coverage/
 logs/
+
+# Claude Code superpowers plugin scratch state (task briefs, review diffs) -
+# working notes for in-progress plans, not source
+/.superpowers/
