@@ -25,7 +25,7 @@ export function computeSchemaConsistency(
 
     const schemaCounts = new Map<string, number>();
     for (const page of group) {
-      for (const schemaType of new Set(page.schemaTypesFound)) {
+      for (const schemaType of Array.from(new Set(page.schemaTypesFound))) {
         schemaCounts.set(schemaType, (schemaCounts.get(schemaType) ?? 0) + 1);
       }
     }
