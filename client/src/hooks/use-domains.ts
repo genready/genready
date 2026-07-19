@@ -107,3 +107,12 @@ export function useSiteAnalysisIssues(id: string | undefined, watermark?: string
     enabled: !!id,
   });
 }
+
+export function useFixPlan(id: string | undefined, watermark?: string | null) {
+  return useQuery({
+    queryKey: ['fix-plan', id, watermark ?? null],
+    queryFn: () => siteAnalysesApi.fixPlan(id!),
+    enabled: !!id,
+    staleTime: 5 * 60 * 1000,
+  });
+}
