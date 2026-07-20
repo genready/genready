@@ -97,7 +97,13 @@ export function TopActions({ siteAnalysisId, domainId, watermark }: TopActionsPr
             key={action.id}
             action={action}
             rank={i + 1}
-            onVerify={(urls) => rescan(urls, { onSuccess: (res) => { navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`); } })}
+            onVerify={(urls) =>
+              rescan(urls, {
+                onSuccess: (res) => {
+                  navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`);
+                },
+              })
+            }
             verifyPending={isPending}
           />
         ))}
