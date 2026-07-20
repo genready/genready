@@ -40,3 +40,34 @@ test.describe('Site-wide analysis', () => {
     await expect(page.locator('text=Start analysis')).toBeVisible();
   });
 });
+
+test.describe('Site health report', () => {
+  test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
+
+  test('completed run renders the report', async ({ page }) => {
+    await page.goto(`${BASE_URL}/domains`);
+    const firstDomain = page.locator('a[href^="/domains/"]').first();
+    await firstDomain.click();
+
+    await expect(page.locator('text=Site Health Report')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#top-actions-heading')).toBeVisible();
+    await expect(page.locator('text=Agent readiness & discovery')).toBeVisible();
+
+    for (const width of [320, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({
+        path: `e2e/screenshots/site-health-report-${width}.png`,
+        fullPage: true,
+      });
+    }
+  });
+
+  test('legacy run without site checks shows the legacy note', async ({ page }) => {
+    // Requires a domain whose latest run predates the site_checks migration.
+    test.skip(!process.env.E2E_LEGACY_DOMAIN_URL, 'Set E2E_LEGACY_DOMAIN_URL to run');
+    await page.goto(String(process.env.E2E_LEGACY_DOMAIN_URL));
+    await expect(page.locator('text=Run a new analysis to get this check').first()).toBeVisible({
+      timeout: 10000,
+    });
+  });
+});

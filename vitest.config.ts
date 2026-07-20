@@ -20,13 +20,14 @@ export default defineConfig({
       exclude: ['**/*.test.ts', '**/tests/**', '**/*.sql'],
       reporter: ['text-summary', 'html'],
       // Ratchet thresholds: set just below the measured baseline
-      // (2026-07-19: 22.7% stmts / 19.7% branches / 17.7% funcs).
-      // CI fails if coverage drops below these; raise them as coverage grows.
+      // (2026-07-19 after site-checks + fix-plan: 24.1% stmts / 20.8% branches
+      // / 19.7% funcs / 24.3% lines). CI fails if coverage drops below these;
+      // raise them as coverage grows.
       thresholds: {
-        statements: 22,
-        branches: 19,
-        functions: 17,
-        lines: 22,
+        statements: 24,
+        branches: 20,
+        functions: 19,
+        lines: 24,
       },
     },
   },

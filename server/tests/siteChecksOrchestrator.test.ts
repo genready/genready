@@ -1,0 +1,42 @@
+import { describe, it, expect } from 'vitest';
+import { computeSiteChecks } from '../services/siteChecks';
+
+describe('computeSiteChecks', () => {
+  it('computes all four checks and stamps version/computedAt', async () => {
+    const result = await computeSiteChecks({
+      hostname: 'x.com',
+      robotsTxt: 'User-agent: GPTBot\nDisallow: /',
+      discovered: [{ url: 'https://x.com/', pageType: 'homepage' }],
+      pages: [
+        {
+          url: 'https://x.com/',
+          pageType: 'homepage',
+          schemaTypesFound: ['WebSite'],
+          agentReadiness: { mcpServerCard: { status: 'detected' } },
+        },
+      ],
+      fetchText: async () => null, // llms.txt missing
+    });
+    expect(result.version).toBe(1);
+    expect(new Date(result.computedAt).getTime()).toBeGreaterThan(0);
+    expect(result.llmsTxt.status).toBe('fail');
+    expect(result.aiAccess.status).toBe('fail');
+    expect(result.schemaConsistency.status).toBe('pass');
+    expect(result.agentStandards.status).toBe('pass');
+  });
+
+  it('isolates a throwing check as status error without failing the rest', async () => {
+    const result = await computeSiteChecks({
+      hostname: 'x.com',
+      robotsTxt: null,
+      discovered: [{ url: 'https://x.com/', pageType: 'homepage' }],
+      pages: [{ url: 'https://x.com/', pageType: 'homepage', schemaTypesFound: [] }],
+      fetchText: async () => {
+        throw new Error('boom');
+      },
+    });
+    expect(result.llmsTxt.status).toBe('error');
+    expect(result.aiAccess.status).toBe('pass');
+    expect(result.agentStandards.status).toBe('warn');
+  });
+});

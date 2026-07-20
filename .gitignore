@@ -31,3 +31,6 @@ logs/
 # Claude Code superpowers plugin scratch state (task briefs, review diffs) -
 # working notes for in-progress plans, not source
 /.superpowers/
+
+# Playwright E2E screenshots (regenerated locally / in CI, not source)
+e2e/screenshots/

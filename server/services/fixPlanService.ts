@@ -1,0 +1,213 @@
+/**
+ * Merges aggregated per-page issues with failing site checks into one
+ * impact-ranked action list. Impact tiers are honest High/Med/Low labels
+ * derived from severity and page-type weights - never fabricated points.
+ */
+import type { AggregatedIssue } from './domainIssuesAggregator';
+import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
+import type { PageType } from './pageTypeDetector';
+import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+
+export type Severity = 'critical' | 'high' | 'medium' | 'low';
+export type ImpactTier = 'high' | 'medium' | 'low';
+
+export interface FixPlanAction {
+  id: string;
+  source: 'issue' | 'site_check';
+  title: string;
+  severity: Severity;
+  impactTier: ImpactTier;
+  category: string;
+  affectedPageCount: number;
+  problem: string;
+  fix: string;
+  verifyUrls: string[];
+}
+
+export interface FixPlan {
+  actions: FixPlanAction[];
+  generatedAt: string;
+}
+
+export interface BuildFixPlanInput {
+  issues: AggregatedIssue[];
+  checks: SiteChecks | null;
+  pageTypeByUrl: Map<string, string>;
+}
+
+const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const VERIFY_URL_CAP = 50;
+
+function weightOf(pageType: string | undefined): number {
+  return PAGE_TYPE_WEIGHTS[(pageType ?? 'informational') as PageType] ?? 1.0;
+}
+
+function impactTier(severity: Severity, weightedImpact: number): ImpactTier {
+  if (severity === 'critical') return 'high';
+  if (severity === 'high') return weightedImpact >= 6 ? 'high' : 'medium';
+  if (severity === 'medium') return weightedImpact >= 12 ? 'medium' : 'low';
+  return 'low';
+}
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+type RankedAction = FixPlanAction & { weightedImpact: number };
+
+function issueActions(
+  issues: AggregatedIssue[],
+  pageTypeByUrl: Map<string, string>,
+): RankedAction[] {
+  return issues.map((issue): RankedAction => {
+    const weightedImpact = issue.affectedPages.reduce(
+      (sum, p) => sum + weightOf(pageTypeByUrl.get(p.url)),
+      0,
+    );
+    return {
+      id: `issue-${slugify(issue.metric)}`,
+      source: 'issue',
+      title: `Fix ${issue.metric} (${issue.affectedPageCount} pages)`,
+      severity: issue.maxSeverity,
+      impactTier: impactTier(issue.maxSeverity, weightedImpact),
+      category: issue.category,
+      affectedPageCount: issue.affectedPageCount,
+      problem: issue.commonProblem,
+      fix: issue.commonFix,
+      verifyUrls: issue.affectedPages.slice(0, VERIFY_URL_CAP).map((p) => p.url),
+      weightedImpact,
+    };
+  });
+}
+
+function checkActions(checks: SiteChecks): RankedAction[] {
+  const actions: RankedAction[] = [];
+
+  if (!isCheckError(checks.aiAccess) && checks.aiAccess.status === 'fail') {
+    const bots = checks.aiAccess.bots.map((b) => b.bot).join(', ');
+    actions.push({
+      id: 'check-ai-access',
+      source: 'site_check',
+      title: `Unblock AI crawlers in robots.txt (${checks.aiAccess.totalBlockedPages} pages)`,
+      severity: 'critical',
+      impactTier: 'high',
+      category: 'crawlability',
+      affectedPageCount: checks.aiAccess.totalBlockedPages,
+      problem: `robots.txt blocks ${bots} from parts of the site, making those pages invisible to AI search.`,
+      fix: 'Remove or narrow the Disallow rules for AI crawlers in robots.txt so AI search engines can read and cite these pages.',
+      verifyUrls: [],
+      weightedImpact: Number.MAX_SAFE_INTEGER,
+    });
+  }
+
+  if (!isCheckError(checks.llmsTxt)) {
+    if (!checks.llmsTxt.present) {
+      actions.push({
+        id: 'check-llms-txt-missing',
+        source: 'site_check',
+        title: 'Add an llms.txt file',
+        severity: 'high',
+        impactTier: 'high',
+        category: 'discovery',
+        affectedPageCount: 0,
+        problem: 'No llms.txt found. AI agents have no curated map of your most important content.',
+        fix: 'Publish /llms.txt listing your key pages in markdown so AI agents and crawlers know what matters on your site.',
+        verifyUrls: [],
+        weightedImpact: 0,
+      });
+    } else if (checks.llmsTxt.status === 'warn') {
+      const missing = checks.llmsTxt.topPagesMissing.length;
+      const stale = checks.llmsTxt.staleEntries.length;
+      actions.push({
+        id: 'check-llms-txt-coverage',
+        source: 'site_check',
+        title: 'Expand llms.txt coverage',
+        severity: 'medium',
+        impactTier: checks.llmsTxt.topPagesMissing.length > 0 ? 'medium' : 'low',
+        category: 'discovery',
+        affectedPageCount: missing,
+        problem: `llms.txt exists but ${missing} top pages are missing and ${stale} listed entries look stale.`,
+        fix: 'Add your key pages to llms.txt and remove entries that no longer resolve to live pages.',
+        verifyUrls: [],
+        weightedImpact: missing,
+      });
+    }
+  }
+
+  if (!isCheckError(checks.schemaConsistency)) {
+    for (const gap of checks.schemaConsistency.gaps) {
+      actions.push({
+        id: `check-schema-${slugify(gap.pageType)}-${slugify(gap.expectedType)}`,
+        source: 'site_check',
+        title: `Add ${gap.expectedType} schema to ${gap.pageType} pages (${gap.missingCount} pages)`,
+        severity: 'medium',
+        impactTier: impactTier('medium', gap.missingCount * 1.5),
+        category: 'content',
+        affectedPageCount: gap.missingCount,
+        problem: `${gap.withCount} ${gap.pageType} pages declare ${gap.expectedType} schema but ${gap.missingCount} do not - likely a template gap.`,
+        fix: `Add ${gap.expectedType} JSON-LD to the ${gap.pageType} template so every page of this type carries it.`,
+        verifyUrls: gap.missingUrls.slice(0, VERIFY_URL_CAP),
+        weightedImpact: gap.missingCount * 1.5,
+      });
+    }
+  }
+
+  if (!isCheckError(checks.agentStandards)) {
+    for (const standard of checks.agentStandards.standards) {
+      if (standard.detected) continue;
+      actions.push({
+        id: `check-agent-${slugify(standard.key)}`,
+        source: 'site_check',
+        title: `Adopt ${standard.label}`,
+        severity: 'low',
+        impactTier: 'low',
+        category: 'agent_readiness',
+        affectedPageCount: 0,
+        problem: `${standard.label} not detected on this site.`,
+        fix: standard.fix,
+        verifyUrls: [],
+        weightedImpact: 0,
+      });
+    }
+  }
+
+  return actions;
+}
+
+export function buildFixPlan(input: BuildFixPlanInput): FixPlan {
+  const all = [
+    ...issueActions(input.issues, input.pageTypeByUrl),
+    ...(input.checks ? checkActions(input.checks) : []),
+  ];
+
+  all.sort(
+    (a, b) =>
+      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+      b.weightedImpact - a.weightedImpact ||
+      b.affectedPageCount - a.affectedPageCount,
+  );
+
+  return {
+    actions: all.map(({ weightedImpact: _ignored, ...action }) => action),
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+// Per-run cache: completed runs are immutable (same pattern as issueCountsCache).
+const MAX_ENTRIES = 500;
+const planCache = new Map<string, FixPlan>();
+
+export function getCachedFixPlan(runId: string): FixPlan | null {
+  return planCache.get(runId) ?? null;
+}
+
+export function setCachedFixPlan(runId: string, plan: FixPlan): void {
+  if (planCache.size >= MAX_ENTRIES) {
+    const oldest = Array.from(planCache.keys())[0];
+    if (oldest) planCache.delete(oldest);
+  }
+  planCache.set(runId, plan);
+}
