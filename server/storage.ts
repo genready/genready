@@ -25,9 +25,13 @@ import {
 } from '@shared/schemas/settings';
 import {
   articles,
+  blogSubcategories,
   type Article,
   type InsertArticle,
   type UpdateArticle,
+  type BlogSubcategory,
+  type InsertBlogSubcategory,
+  type UpdateBlogSubcategory,
 } from '@shared/schemas/articles';
 import { securityLogs } from '@shared/schemas/security';
 import { db, pool } from './db';
@@ -149,6 +153,17 @@ export interface IStorage {
   generateUniqueSlug(baseSlug: string): Promise<string>;
   getPopularArticles(category: string, limit?: number): Promise<Article[]>;
   incrementArticleViewCount(category: string, slug: string): Promise<void>;
+
+  // Blog subcategory (topic) taxonomy — admin-managed
+  getBlogSubcategories(): Promise<BlogSubcategory[]>;
+  getBlogSubcategory(id: string): Promise<BlogSubcategory | undefined>;
+  getBlogSubcategoryBySlug(slug: string): Promise<BlogSubcategory | undefined>;
+  createBlogSubcategory(data: InsertBlogSubcategory): Promise<BlogSubcategory>;
+  updateBlogSubcategory(
+    id: string,
+    updates: UpdateBlogSubcategory,
+  ): Promise<BlogSubcategory | undefined>;
+  deleteBlogSubcategory(id: string): Promise<void>;
 
   // URL history — returns completed reports for a given URL, scoped to the user/session
   getReportsByUrl(
@@ -714,6 +729,52 @@ export class DatabaseStorage implements IStorage {
 
   async deleteArticle(id: string): Promise<void> {
     await db.delete(articles).where(eq(articles.id, id));
+  }
+
+  // Blog subcategory (topic) taxonomy — admin-managed
+  async getBlogSubcategories(): Promise<BlogSubcategory[]> {
+    return await db
+      .select()
+      .from(blogSubcategories)
+      .orderBy(blogSubcategories.sortOrder, blogSubcategories.name);
+  }
+
+  async getBlogSubcategory(id: string): Promise<BlogSubcategory | undefined> {
+    const [row] = await db
+      .select()
+      .from(blogSubcategories)
+      .where(eq(blogSubcategories.id, id));
+    return row || undefined;
+  }
+
+  async getBlogSubcategoryBySlug(slug: string): Promise<BlogSubcategory | undefined> {
+    const [row] = await db
+      .select()
+      .from(blogSubcategories)
+      .where(eq(blogSubcategories.slug, slug));
+    return row || undefined;
+  }
+
+  async createBlogSubcategory(data: InsertBlogSubcategory): Promise<BlogSubcategory> {
+    const [created] = await db.insert(blogSubcategories).values(data).returning();
+    return created;
+  }
+
+  async updateBlogSubcategory(
+    id: string,
+    updates: UpdateBlogSubcategory,
+  ): Promise<BlogSubcategory | undefined> {
+    const [updated] = await db
+      .update(blogSubcategories)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(blogSubcategories.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteBlogSubcategory(id: string): Promise<void> {
+    // Articles referencing this subcategory are un-tagged via ON DELETE SET NULL.
+    await db.delete(blogSubcategories).where(eq(blogSubcategories.id, id));
   }
 
   async generateUniqueSlug(baseSlug: string): Promise<string> {
