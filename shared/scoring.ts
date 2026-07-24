@@ -578,7 +578,7 @@ export const calculateTotalAIReadinessScore = (report: any): number => {
 // ── Crawlability issues ───────────────────────────────────────────────────
 
 export interface CriticalCrawlabilityIssue {
-  type: 'https' | 'robots' | 'llmTxt';
+  type: 'https' | 'robots';
   label: string;
   description: string;
 }
@@ -601,13 +601,6 @@ export const getCriticalCrawlabilityIssues = (report: any): CriticalCrawlability
       type: 'robots',
       label: 'Robots.txt Blocking AI Agents',
       description: `Your robots.txt blocks these AI agents: ${blocked.join(', ')}`,
-    });
-  }
-  if (ca.llmTxtAnalysis?.blocksLLMs === true) {
-    issues.push({
-      type: 'llmTxt',
-      label: 'LLM.txt Blocking Access',
-      description: 'Your llm.txt file is blocking LLM crawlers from accessing your content.',
     });
   }
   return issues;

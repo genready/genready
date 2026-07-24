@@ -38,7 +38,7 @@ import { apiRequest, queryClient } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
-import { calculateTotalAIReadinessScore } from '@/lib/scoring';
+import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import type { AnalysisReport } from '@shared/schemas/reports';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 import {

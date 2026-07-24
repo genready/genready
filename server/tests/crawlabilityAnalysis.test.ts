@@ -256,6 +256,61 @@ describe('robots.txt Analysis', () => {
   });
 });
 
+// ─── AI-access evaluator fixes (C1 / C2 / C5) ────────────────────────────────
+
+describe('AI-access evaluator (RFC 9309)', () => {
+  it('C1: flags GPTBot when it is blocked (previously missed)', async () => {
+    const robotsTxt = `User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Warn');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('GPTBot');
+  });
+
+  it('C2: does NOT fatally gate when * is blocked but a named AI bot is allowed', async () => {
+    const robotsTxt = `User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).not.toBe('Fail');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).not.toContain('GPTBot');
+    expect(report.gate.cap).toBeGreaterThan(10);
+  });
+
+  it('C2: still fails when every crawler is blocked with no allow override', async () => {
+    const robotsTxt = `User-agent: *\nDisallow: /\n`;
+    setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Fail');
+    expect(report.gate.cap).toBe(10);
+  });
+
+  it('C5: a robots.txt fetch error is Warn, not full-credit Pass', async () => {
+    setupDefaultMocks({ robotsTxt: { content: null, status: 'error' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.robotsAnalysis.status).toBe('Warn');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual([]);
+  });
+});
+
+// ─── llms.txt (C3) ───────────────────────────────────────────────────────────
+
+describe('llms.txt analysis', () => {
+  it('C3: probes /llms.txt and never reports blocking', async () => {
+    setupDefaultMocks({
+      llmTxtResponse: {
+        ok: true,
+        status: 200,
+        text: async () => '# Docs\n- [Home](https://example.com/)\n',
+        headers: new Headers({ 'content-type': 'text/markdown' }),
+      },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.llmTxtAnalysis.llmTxtUrl).toBe('https://example.com/llms.txt');
+    expect(report.llmTxtAnalysis.blocksLLMs).toBe(false);
+    expect(report.llmTxtAnalysis.status).toBe('Pass');
+  });
+});
+
 // ─── Sitemap Analysis ───────────────────────────────────────────────────────
 
 describe('Sitemap Analysis', () => {

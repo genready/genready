@@ -5,8 +5,7 @@ import { ScoreRangeBar } from '@/components/ui/score-range-bar';
 import { CompactToneAnalysis } from './compact-tone-analysis';
 import { useHelpPanel } from '@/components/ui/help-panel';
 import { metricHelpContent } from '@/lib/metric-help';
-import { contentCategories } from '@/lib/scoring';
-import type { ContentScoreResult } from '@shared/scoring';
+import { contentCategories, type ContentScoreResult } from '@shared/scoring';
 import { HelpCircle } from 'lucide-react';
 
 // ── Helpers ────────────────────────────────────────────────────────────────

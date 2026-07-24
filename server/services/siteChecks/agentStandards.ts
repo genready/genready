@@ -9,12 +9,12 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
   {
     key: 'mcpServerCard',
     label: 'MCP server card',
-    fix: 'Publish /.well-known/mcp.json describing your MCP server so agents can discover programmatic access to your product.',
+    fix: 'Publish /.well-known/mcp/server-card.json describing your MCP server so agents can discover programmatic access to your product.',
   },
   {
     key: 'a2aAgentCard',
     label: 'A2A agent card',
-    fix: 'Publish /.well-known/agent.json (A2A agent card) so other agents can discover and delegate to your services.',
+    fix: 'Publish /.well-known/agent-card.json (A2A agent card) so other agents can discover and delegate to your services.',
   },
   {
     key: 'webmcp',

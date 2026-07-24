@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { ClipboardCopy, Check, CheckCircle2, Square } from 'lucide-react';
-import type { ContentScoreResult } from '@/lib/scoring';
+import type { ContentScoreResult } from '@shared/scoring';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
@@ -183,8 +183,7 @@ export function generateContentItems(
     )!;
     const fluffPct = det?.density_signals?.fluffPercentage;
     const fluffWords = det?.density_signals?.fluffWords as
-      | { word: string; count: number }[]
-      | undefined;
+      { word: string; count: number }[] | undefined;
     const topFluff = Array.isArray(fluffWords) ? fluffWords.slice(0, 3) : [];
     let problem = 'Your content has too many filler words.';
     if (fluffPct != null && topFluff.length > 0) {
@@ -229,8 +228,7 @@ export function generateContentItems(
   if (cohesionScore != null && Math.round(cohesionScore) < 8) {
     const sev = tieredSeverity(cohesionScore, CONTENT_METRIC_TIER['Semantic Cohesion'] ?? 2)!;
     const headingDetails = det?.structural_signals?.heading_details as
-      | { level: number; text: string; issue?: string }[]
-      | undefined;
+      { level: number; text: string; issue?: string }[] | undefined;
     const h1Entry = Array.isArray(headingDetails)
       ? headingDetails.find((h) => h.level === 1)
       : null;
@@ -428,8 +426,7 @@ export function generateContentItems(
 
     // Add top issues not already covered
     const topIssues = contentInsights.topIssues as
-      | { type: string; count?: number; description: string; impact: string }[]
-      | undefined;
+      { type: string; count?: number; description: string; impact: string }[] | undefined;
     if (Array.isArray(topIssues)) {
       for (const issue of topIssues) {
         if (shouldSkip(issue.description)) continue;

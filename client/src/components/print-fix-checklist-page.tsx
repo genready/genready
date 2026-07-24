@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { ContentScoreResult } from '@/lib/scoring';
+import type { ContentScoreResult } from '@shared/scoring';
 import {
   type ChecklistItem,
   type CrawlabilityReport,
