@@ -264,6 +264,50 @@ describe('polar routes', () => {
       expect(res.body.error).toBe('Invalid webhook signature');
     });
 
+    // Polar auto-disables an endpoint after repeated non-2xx replies. A payload
+    // Polar signed correctly but our SDK version can't parse (an event type
+    // newer than the pinned SDK, or a schema change) is an authentic delivery we
+    // simply don't act on - it must be acknowledged, not 500'd, or Polar
+    // eventually disables the endpoint and real subscription events stop
+    // arriving. Signature failures are still rejected; only parsing is lenient.
+    it('acknowledges a correctly signed payload the SDK cannot parse', async () => {
+      mockValidateEvent.mockImplementation(() => {
+        // What validateEvent throws once the signature verified but parseEvent
+        // rejected the body (SDKValidationError, not WebhookVerificationError).
+        const err = new Error('Unknown event type: subscription.future_type');
+        err.name = 'SDKValidationError';
+        throw err;
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.future_type', data: {} }));
+
+      expect(res.status).toBe(202);
+      expect(res.body.received).toBe(true);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    it('still returns 500 when a handler fails, so Polar retries', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.created',
+        data: {
+          customer: { externalId: 'user-1' },
+          product: { id: 'prod_pro_123' },
+          status: 'active',
+        },
+      });
+      mockUpdateUser.mockRejectedValue(new Error('database unavailable'));
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.created' }));
+
+      expect(res.status).toBe(500);
+    });
+
     it('updates user plan on subscription.created with active status', async () => {
       mockValidateEvent.mockReturnValue({
         type: 'subscription.created',
@@ -284,7 +328,12 @@ describe('polar routes', () => {
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
     });
 
-    it('downgrades to free on subscription.canceled', async () => {
+    // In Polar, "canceled" means the cancellation was scheduled - the customer
+    // keeps what they paid for until the period ends - and "revoked" is when
+    // access actually stops. Downgrading on canceled would cut a paying
+    // customer off mid-period, contradicting the pricing FAQ ("you keep access
+    // through the end of your paid period").
+    it('does not downgrade on subscription.canceled (access runs to period end)', async () => {
       mockValidateEvent.mockReturnValue({
         type: 'subscription.canceled',
         data: {
@@ -296,6 +345,23 @@ describe('polar routes', () => {
         .post('/api/polar/webhooks')
         .set('Content-Type', 'application/json')
         .send(JSON.stringify({ type: 'subscription.canceled' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    it('downgrades to free on subscription.revoked', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.revoked',
+        data: {
+          customer: { externalId: 'user-2' },
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.revoked' }));
 
       expect(res.status).toBe(200);
       expect(mockUpdateUser).toHaveBeenCalledWith('user-2', { plan: 'free' });

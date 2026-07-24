@@ -53,16 +53,36 @@ router.post(
   '/webhooks',
   express.raw({ type: 'application/json' }),
   async (req: Request, res: Response) => {
+    const webhookSecret = process.env.POLAR_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      console.error('[Polar] POLAR_WEBHOOK_SECRET not configured');
+      return res.status(500).json({ error: 'Webhook secret not configured' });
+    }
+
+    // Verification and handling are deliberately separate: they fail for
+    // different reasons and Polar must get a different answer for each.
+    let event: ReturnType<typeof validateEvent>;
     try {
-      const webhookSecret = process.env.POLAR_WEBHOOK_SECRET;
-      if (!webhookSecret) {
-        console.error('[Polar] POLAR_WEBHOOK_SECRET not configured');
-        return res.status(500).json({ error: 'Webhook secret not configured' });
-      }
-
       // req.body is a Buffer when express.raw() is used
-      const event = validateEvent(req.body, req.headers as Record<string, string>, webhookSecret);
+      event = validateEvent(req.body, req.headers as Record<string, string>, webhookSecret);
+    } catch (err: any) {
+      if (err instanceof WebhookVerificationError) {
+        console.error('[Polar] Webhook signature verification failed');
+        return res.status(403).json({ error: 'Invalid webhook signature' });
+      }
+      // Anything else out of validateEvent means the signature DID verify -
+      // only parseEvent rejected the body (an event type newer than our pinned
+      // SDK, or a schema change on Polar's side). That's an authentic delivery
+      // we have no handler for, so acknowledge it. Returning 500 here is what
+      // gets an endpoint auto-disabled after enough consecutive failures, which
+      // silently stops real subscription events from ever arriving.
+      console.warn(
+        `[Polar] Unparseable webhook payload (signature valid), acknowledging: ${err.message}`,
+      );
+      return res.status(202).json({ received: true, parsed: false });
+    }
 
+    try {
       const eventType = event.type;
       console.log(`[Polar] Webhook received: ${eventType}`);
 
@@ -102,11 +122,24 @@ router.post(
         }
 
         case 'subscription.canceled': {
-          const subscription = event.data;
-          const externalId = subscription.customer?.externalId;
+          // Polar's "canceled" means the cancellation was SCHEDULED, not that
+          // access ended - the customer keeps the period they already paid for,
+          // which is what the pricing FAQ promises. Downgrading here would cut
+          // them off mid-period. The downgrade belongs on subscription.revoked.
+          const externalId = event.data.customer?.externalId;
+          console.log(
+            `[Polar] Cancellation scheduled for user ${externalId ?? 'unknown'}; access continues until period end`,
+          );
+          break;
+        }
+
+        case 'subscription.revoked': {
+          // Access has actually ended - the paid period elapsed after a
+          // cancellation, or the subscription was revoked outright.
+          const externalId = event.data.customer?.externalId;
           if (externalId) {
             await storage.updateUser(externalId, { plan: 'free' });
-            console.log(`[Polar] Canceled subscription for user ${externalId}, set to free`);
+            console.log(`[Polar] Subscription revoked for user ${externalId}, set to free`);
           }
           break;
         }
@@ -133,10 +166,8 @@ router.post(
 
       return res.status(200).json({ received: true });
     } catch (err: any) {
-      if (err instanceof WebhookVerificationError) {
-        console.error('[Polar] Webhook signature verification failed');
-        return res.status(403).json({ error: 'Invalid webhook signature' });
-      }
+      // A handler failed (DB unavailable, etc). 500 is correct here: the event
+      // was one we care about and did not apply, so we want Polar to retry it.
       console.error('[Polar] Webhook processing error:', err.message);
       return res.status(500).json({ error: 'Webhook processing failed' });
     }
