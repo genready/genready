@@ -13,15 +13,28 @@ interface Article {
   content: string;
   excerpt: string | null;
   category: 'blog' | 'help';
+  subcategoryId: string | null;
   status: 'draft' | 'published';
   featuredImage: string | null;
   publishedAt: string | null;
   createdAt: string;
 }
 
+interface BlogSubcategory {
+  id: string;
+  name: string;
+  slug: string;
+  color: string;
+  sortOrder: number;
+}
+
 interface ArticlesResponse {
   articles: Article[];
   total: number;
+}
+
+interface SubcategoriesResponse {
+  subcategories: BlogSubcategory[];
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
@@ -42,27 +55,21 @@ function formatDate(dateStr: string) {
   });
 }
 
-// Derive a display category from article title/excerpt for client-side filtering
-function deriveCategory(a: Article): string {
-  const text = `${a.title} ${a.excerpt ?? ''}`.toLowerCase();
-  if (/^how to /i.test(a.title)) return 'How to';
-  if (/crawl|crawler|bot|spider|gptbot|claudebot|perplexity/i.test(text)) return 'AI Crawlers';
-  if (/javascript|js|render|ssr|spa|react|vue|angular|next\.?js/i.test(text)) return 'Technical';
-  if (/content|word.?count|quote|statistic|extract/i.test(text)) return 'Content Strategy';
-  if (/author|trust|e-e-a-t|authority|fresh|recen/i.test(text)) return 'Authority';
-  if (/seo|search|rank|index/i.test(text)) return 'SEO';
-  return 'Insights';
-}
-
-const CATEGORY_COLORS: Record<string, string> = {
-  'How to': 'bg-cyan-100 text-cyan-700',
-  'AI Crawlers': 'bg-blue-100 text-blue-700',
-  Technical: 'bg-violet-100 text-violet-700',
-  'Content Strategy': 'bg-amber-100 text-amber-700',
-  Authority: 'bg-emerald-100 text-emerald-700',
-  SEO: 'bg-pink-100 text-pink-700',
-  Insights: 'bg-slate-100 text-slate-600',
+// Map a subcategory color token (stored in admin) to Tailwind chip classes.
+// Literal strings so Tailwind's JIT keeps them in the build.
+const COLOR_CLASSES: Record<string, string> = {
+  violet: 'bg-violet-100 text-violet-700',
+  cyan: 'bg-cyan-100 text-cyan-700',
+  amber: 'bg-amber-100 text-amber-700',
+  emerald: 'bg-emerald-100 text-emerald-700',
+  blue: 'bg-blue-100 text-blue-700',
+  pink: 'bg-pink-100 text-pink-700',
+  slate: 'bg-slate-100 text-slate-600',
 };
+
+function chipClasses(color: string | undefined): string {
+  return COLOR_CLASSES[color ?? 'slate'] ?? COLOR_CLASSES.slate;
+}
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -75,20 +82,26 @@ function ReadTimeBadge({ minutes }: { minutes: number }) {
   );
 }
 
-function CategoryBadge({ category }: { category: string }) {
+function CategoryBadge({ subcategory }: { subcategory: BlogSubcategory | null }) {
+  if (!subcategory) return null;
   return (
     <span
-      className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_COLORS[category] ?? CATEGORY_COLORS['Insights']}`}
+      className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full ${chipClasses(subcategory.color)}`}
     >
-      {category}
+      {subcategory.name}
     </span>
   );
 }
 
 // Full-width hero for the featured/latest post
-function HeroCard({ article }: { article: Article }) {
+function HeroCard({
+  article,
+  subcategory,
+}: {
+  article: Article;
+  subcategory: BlogSubcategory | null;
+}) {
   const mins = readTime(article.content);
-  const category = deriveCategory(article);
   const date = formatDate(article.publishedAt || article.createdAt);
 
   return (
@@ -104,7 +117,7 @@ function HeroCard({ article }: { article: Article }) {
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
             <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8 text-white">
               <div className="flex items-center gap-3 mb-3">
-                <CategoryBadge category={category} />
+                <CategoryBadge subcategory={subcategory} />
                 <span className="text-white/85 text-xs">{date}</span>
                 <ReadTimeBadge minutes={mins} />
               </div>
@@ -124,7 +137,7 @@ function HeroCard({ article }: { article: Article }) {
           /* No featured image - text-only hero */
           <div className="bg-gradient-to-br from-slate-800 to-slate-900 p-8 sm:p-12 text-white">
             <div className="flex items-center gap-3 mb-4">
-              <CategoryBadge category={category} />
+              <CategoryBadge subcategory={subcategory} />
               <span className="text-white/85 text-xs">{date}</span>
               <ReadTimeBadge minutes={mins} />
             </div>
@@ -148,9 +161,14 @@ function HeroCard({ article }: { article: Article }) {
 }
 
 // Grid card for non-hero posts
-function BlogCard({ article }: { article: Article }) {
+function BlogCard({
+  article,
+  subcategory,
+}: {
+  article: Article;
+  subcategory: BlogSubcategory | null;
+}) {
   const mins = readTime(article.content);
-  const category = deriveCategory(article);
   const date = formatDate(article.publishedAt || article.createdAt);
 
   return (
@@ -167,7 +185,7 @@ function BlogCard({ article }: { article: Article }) {
         )}
         <div className="p-5 flex flex-col flex-1">
           <div className="flex items-center gap-2 mb-3">
-            <CategoryBadge category={category} />
+            <CategoryBadge subcategory={subcategory} />
           </div>
           <h3 className="font-bold text-slate-900 text-base leading-snug mb-2 group-hover:text-blue-600 transition-colors line-clamp-2">
             {article.title}
@@ -187,8 +205,11 @@ function BlogCard({ article }: { article: Article }) {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
+const ALL = 'all';
+
 export default function BlogList() {
-  const [activeCategory, setActiveCategory] = useState('All');
+  // Active filter is tracked by subcategory slug ('all' = no filter).
+  const [activeSlug, setActiveSlug] = useState(ALL);
 
   useEffect(() => {
     setPageSEO({
@@ -208,18 +229,41 @@ export default function BlogList() {
     },
   });
 
-  const articles = data?.articles ?? [];
+  const { data: subData } = useQuery<SubcategoriesResponse>({
+    queryKey: ['/api/blog-subcategories'],
+    queryFn: async () => {
+      const res = await fetch('/api/blog-subcategories');
+      if (!res.ok) throw new Error('Failed to fetch');
+      return res.json();
+    },
+  });
 
-  // Derive categories from all articles and build filter tabs
-  const categories = useMemo(() => {
-    const cats = Array.from(new Set(articles.map(deriveCategory)));
-    return ['All', ...cats];
-  }, [articles]);
+  const articles = data?.articles ?? [];
+  const subcategories = useMemo(() => subData?.subcategories ?? [], [subData]);
+
+  // id → subcategory, for resolving each article's topic chip.
+  const subById = useMemo(() => {
+    const map = new Map<string, BlogSubcategory>();
+    for (const s of subcategories) map.set(s.id, s);
+    return map;
+  }, [subcategories]);
+
+  const subFor = (a: Article): BlogSubcategory | null =>
+    a.subcategoryId ? (subById.get(a.subcategoryId) ?? null) : null;
+
+  // Filter tabs: only subcategories that actually have posts, in their sort order.
+  const tabs = useMemo(() => {
+    const used = new Set(articles.map((a) => a.subcategoryId).filter(Boolean) as string[]);
+    return subcategories.filter((s) => used.has(s.id));
+  }, [articles, subcategories]);
 
   const filtered = useMemo(() => {
-    if (activeCategory === 'All') return articles;
-    return articles.filter((a) => deriveCategory(a) === activeCategory);
-  }, [articles, activeCategory]);
+    if (activeSlug === ALL) return articles;
+    return articles.filter((a) => subFor(a)?.slug === activeSlug);
+  }, [articles, activeSlug, subById]);
+
+  const activeName =
+    activeSlug === ALL ? null : (tabs.find((s) => s.slug === activeSlug)?.name ?? activeSlug);
 
   const hero = filtered[0] ?? null;
   const rest = filtered.slice(1);
@@ -247,20 +291,20 @@ export default function BlogList() {
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-10">
         {/* ── Category filter tabs ─────────────────────────────────────────── */}
-        {!isLoading && categories.length > 1 && (
+        {!isLoading && tabs.length > 0 && (
           <div className="flex gap-2 flex-wrap mb-4">
-            {categories.map((cat) => (
+            {[{ slug: ALL, name: 'All' }, ...tabs].map((tab) => (
               <button
-                key={cat}
-                onClick={() => setActiveCategory(cat)}
+                key={tab.slug}
+                onClick={() => setActiveSlug(tab.slug)}
                 className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all border
                   ${
-                    activeCategory === cat
+                    activeSlug === tab.slug
                       ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
                       : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400 hover:text-slate-900'
                   }`}
               >
-                {cat}
+                {tab.name}
               </button>
             ))}
           </div>
@@ -279,13 +323,13 @@ export default function BlogList() {
           <div className="text-center py-20 text-slate-600">
             <BookOpen className="w-10 h-10 mx-auto mb-3 text-slate-400" />
             <p className="font-medium text-slate-700">
-              {activeCategory === 'All'
+              {activeSlug === ALL
                 ? 'No posts published yet.'
-                : `No posts in "${activeCategory}" yet.`}
+                : `No posts in "${activeName}" yet.`}
             </p>
-            {activeCategory !== 'All' && (
+            {activeSlug !== ALL && (
               <button
-                onClick={() => setActiveCategory('All')}
+                onClick={() => setActiveSlug(ALL)}
                 className="mt-2 text-sm text-blue-700 hover:underline"
               >
                 View all posts
@@ -295,13 +339,13 @@ export default function BlogList() {
         )}
 
         {/* ── Hero post ────────────────────────────────────────────────────── */}
-        {hero && <HeroCard article={hero} />}
+        {hero && <HeroCard article={hero} subcategory={subFor(hero)} />}
 
         {/* ── Grid of remaining posts ──────────────────────────────────────── */}
         {rest.length > 0 && (
           <div className="grid sm:grid-cols-2 gap-5">
             {rest.map((article) => (
-              <BlogCard key={article.id} article={article} />
+              <BlogCard key={article.id} article={article} subcategory={subFor(article)} />
             ))}
           </div>
         )}

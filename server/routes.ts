@@ -12,6 +12,7 @@ import reportsRouter from './routes/reports';
 import domainsRouter from './routes/domains';
 import settingsRouter from './routes/settings';
 import articlesRouter from './routes/articles';
+import blogSubcategoriesRouter from './routes/blogSubcategories';
 import profileRouter from './routes/profile';
 import supportRouter from './routes/support';
 import adminUsersRouter from './routes/adminUsers';
@@ -103,6 +104,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(domainsRouter);
   app.use(settingsRouter);
   app.use(articlesRouter);
+  app.use(blogSubcategoriesRouter);
   app.use(profileRouter);
   app.use(supportRouter);
   app.use(adminUsersRouter);

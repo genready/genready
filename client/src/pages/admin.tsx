@@ -51,6 +51,8 @@ import {
   BookOpen,
   HelpCircle,
   Search,
+  Tags,
+  X,
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { Footer } from '@/components/footer';
@@ -77,6 +79,7 @@ interface Article {
   content: string;
   excerpt: string | null;
   category: 'blog' | 'help';
+  subcategoryId: string | null;
   status: 'draft' | 'published';
   authorId: string | null;
   featuredImage: string | null;
@@ -86,6 +89,30 @@ interface Article {
   createdAt: string;
   updatedAt: string;
 }
+
+interface BlogSubcategory {
+  id: string;
+  name: string;
+  slug: string;
+  color: string;
+  description: string | null;
+  sortOrder: number;
+}
+
+interface SubcategoriesResponse {
+  subcategories: BlogSubcategory[];
+}
+
+// URL/query-safe slug: lowercase, alphanumeric, single hyphens.
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// Chip color tokens offered in the subcategory manager (match blog-list COLOR_CLASSES).
+const SUBCATEGORY_COLORS = ['slate', 'violet', 'cyan', 'amber', 'emerald', 'blue', 'pink'] as const;
 
 interface ArticlesResponse {
   articles: Article[];
@@ -141,11 +168,17 @@ function AdminContent() {
     content: '',
     excerpt: '',
     category: 'blog' as 'blog' | 'help',
+    subcategoryId: '' as string, // '' = no topic; mapped to null on submit
     status: 'draft' as 'draft' | 'published',
     featuredImage: '',
     metaTitle: '',
     metaDescription: '',
   });
+
+  // Subcategory (blog topic) management state
+  const [newSubcategory, setNewSubcategory] = useState({ name: '', slug: '', color: 'slate' });
+  const [editingSubcategoryId, setEditingSubcategoryId] = useState<string | null>(null);
+  const [editedSubcategory, setEditedSubcategory] = useState({ name: '', slug: '', color: 'slate' });
 
   const [currentConfig, setCurrentConfig] = useState({
     provider: 'mock' as string,
@@ -196,6 +229,83 @@ function AdminContent() {
         article.title.toLowerCase().includes(articleSearchQuery.toLowerCase()) ||
         article.slug.toLowerCase().includes(articleSearchQuery.toLowerCase()),
     ) || [];
+
+  // Blog subcategories (topics) for the article dropdown + management panel
+  const { data: subcategoriesData } = useQuery<SubcategoriesResponse>({
+    queryKey: ['/api/blog-subcategories'],
+    queryFn: async () => {
+      const response = await fetch('/api/blog-subcategories', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch subcategories');
+      return response.json();
+    },
+  });
+  const subcategories = subcategoriesData?.subcategories ?? [];
+
+  const invalidateSubcategories = () => {
+    queryClient.invalidateQueries({ queryKey: ['/api/blog-subcategories'] });
+  };
+
+  const createSubcategoryMutation = useMutation({
+    mutationFn: (data: typeof newSubcategory) =>
+      apiRequest('/api/cms/blog-subcategories', 'POST', data),
+    onSuccess: () => {
+      invalidateSubcategories();
+      setNewSubcategory({ name: '', slug: '', color: 'slate' });
+      toast({ title: 'Success', description: 'Subcategory created' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to create subcategory',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const updateSubcategoryMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: typeof editedSubcategory }) =>
+      apiRequest(`/api/cms/blog-subcategories/${id}`, 'PATCH', data),
+    onSuccess: () => {
+      invalidateSubcategories();
+      setEditingSubcategoryId(null);
+      toast({ title: 'Success', description: 'Subcategory updated' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to update subcategory',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const deleteSubcategoryMutation = useMutation({
+    mutationFn: (id: string) => apiRequest(`/api/cms/blog-subcategories/${id}`, 'DELETE'),
+    onSuccess: () => {
+      invalidateSubcategories();
+      queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
+      toast({ title: 'Success', description: 'Subcategory deleted' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to delete subcategory',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Auto-slug the new-subcategory name unless the user typed a slug themselves.
+  const handleNewSubcategoryName = (name: string) => {
+    setNewSubcategory((prev) => ({
+      ...prev,
+      name,
+      slug:
+        prev.slug === '' || prev.slug === slugify(prev.name)
+          ? slugify(name)
+          : prev.slug,
+    }));
+  };
 
   // Fetch AI providers
   const { data: aiData, isLoading: aiLoading } = useQuery<AIProvidersResponse>({
@@ -300,7 +410,8 @@ function AdminContent() {
 
   const createArticleMutation = useMutation({
     mutationFn: async (data: typeof articleFormData) => {
-      return apiRequest('/api/cms/articles', 'POST', data);
+      const payload = { ...data, subcategoryId: data.subcategoryId || null };
+      return apiRequest('/api/cms/articles', 'POST', payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
@@ -322,7 +433,9 @@ function AdminContent() {
 
   const updateArticleMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<typeof articleFormData> }) => {
-      return apiRequest(`/api/cms/articles/${id}`, 'PATCH', data);
+      const payload =
+        'subcategoryId' in data ? { ...data, subcategoryId: data.subcategoryId || null } : data;
+      return apiRequest(`/api/cms/articles/${id}`, 'PATCH', payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/cms/articles'] });
@@ -535,6 +648,7 @@ function AdminContent() {
       content: '',
       excerpt: '',
       category: 'blog',
+      subcategoryId: '',
       status: 'draft',
       featuredImage: '',
       metaTitle: '',
@@ -549,6 +663,7 @@ function AdminContent() {
       content: article.content,
       excerpt: article.excerpt || '',
       category: article.category,
+      subcategoryId: article.subcategoryId || '',
       status: article.status,
       featuredImage: article.featuredImage || '',
       metaTitle: article.metaTitle || '',
@@ -1359,6 +1474,7 @@ function AdminContent() {
               <ArticleEditor
                 formData={articleFormData}
                 setFormData={setArticleFormData}
+                subcategories={subcategories}
                 onTitleChange={handleArticleTitleChange}
                 onGenerateSlug={handleGenerateSlug}
                 onSubmit={handleSubmitArticle}
@@ -1389,6 +1505,163 @@ function AdminContent() {
                     New Article
                   </Button>
                 </div>
+
+                {/* ── Blog topics (subcategories) manager ─────────────────────── */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Tags className="w-4 h-4" />
+                      Blog Topics
+                    </CardTitle>
+                    <CardDescription>
+                      Categories used to organize blog posts. Assign one to a post in its editor.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {subcategories.length === 0 && (
+                      <p className="text-sm text-slate-500">No topics yet. Add your first below.</p>
+                    )}
+
+                    {subcategories.map((s) =>
+                      editingSubcategoryId === s.id ? (
+                        <div key={s.id} className="flex flex-wrap items-center gap-2">
+                          <Input
+                            className="w-40"
+                            value={editedSubcategory.name}
+                            onChange={(e) =>
+                              setEditedSubcategory((prev) => ({ ...prev, name: e.target.value }))
+                            }
+                            placeholder="Name"
+                          />
+                          <Input
+                            className="w-40"
+                            value={editedSubcategory.slug}
+                            onChange={(e) =>
+                              setEditedSubcategory((prev) => ({ ...prev, slug: e.target.value }))
+                            }
+                            placeholder="slug"
+                          />
+                          <Select
+                            value={editedSubcategory.color}
+                            onValueChange={(value: string) =>
+                              setEditedSubcategory((prev) => ({ ...prev, color: value }))
+                            }
+                          >
+                            <SelectTrigger className="w-28">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {SUBCATEGORY_COLORS.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              updateSubcategoryMutation.mutate({
+                                id: s.id,
+                                data: editedSubcategory,
+                              })
+                            }
+                            disabled={updateSubcategoryMutation.isPending}
+                          >
+                            <Save className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setEditingSubcategoryId(null)}
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <div key={s.id} className="flex items-center gap-3">
+                          <Badge variant="secondary" className="min-w-[7rem] justify-center">
+                            {s.name}
+                          </Badge>
+                          <span className="text-xs text-slate-500 flex-1">/{s.slug}</span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setEditingSubcategoryId(s.id);
+                              setEditedSubcategory({ name: s.name, slug: s.slug, color: s.color });
+                            }}
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete "${s.name}"? Posts using it will become uncategorized.`,
+                                )
+                              ) {
+                                deleteSubcategoryMutation.mutate(s.id);
+                              }
+                            }}
+                            disabled={deleteSubcategoryMutation.isPending}
+                          >
+                            <Trash2 className="w-4 h-4 text-red-600" />
+                          </Button>
+                        </div>
+                      ),
+                    )}
+
+                    {/* Add new topic */}
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                      <Input
+                        className="w-40"
+                        value={newSubcategory.name}
+                        onChange={(e) => handleNewSubcategoryName(e.target.value)}
+                        placeholder="New topic name"
+                      />
+                      <Input
+                        className="w-40"
+                        value={newSubcategory.slug}
+                        onChange={(e) =>
+                          setNewSubcategory((prev) => ({ ...prev, slug: e.target.value }))
+                        }
+                        placeholder="slug"
+                      />
+                      <Select
+                        value={newSubcategory.color}
+                        onValueChange={(value: string) =>
+                          setNewSubcategory((prev) => ({ ...prev, color: value }))
+                        }
+                      >
+                        <SelectTrigger className="w-28">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SUBCATEGORY_COLORS.map((c) => (
+                            <SelectItem key={c} value={c}>
+                              {c}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        size="sm"
+                        onClick={() => createSubcategoryMutation.mutate(newSubcategory)}
+                        disabled={
+                          createSubcategoryMutation.isPending ||
+                          !newSubcategory.name ||
+                          !newSubcategory.slug
+                        }
+                      >
+                        <Plus className="w-4 h-4 mr-1" />
+                        Add
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
 
                 <div className="flex flex-col sm:flex-row gap-4">
                   <div className="relative flex-1">
@@ -1810,12 +2083,14 @@ interface ArticleEditorProps {
     content: string;
     excerpt: string;
     category: 'blog' | 'help';
+    subcategoryId: string;
     status: 'draft' | 'published';
     featuredImage: string;
     metaTitle: string;
     metaDescription: string;
   };
   setFormData: (data: any) => void;
+  subcategories: BlogSubcategory[];
   onTitleChange: (title: string) => void;
   onGenerateSlug: () => void;
   onSubmit: () => void;
@@ -1828,6 +2103,7 @@ interface ArticleEditorProps {
 function ArticleEditor({
   formData,
   setFormData,
+  subcategories,
   onTitleChange,
   onGenerateSlug,
   onSubmit,
@@ -1972,6 +2248,33 @@ function ArticleEditor({
                       </SelectContent>
                     </Select>
                   </div>
+
+                  {formData.category === 'blog' && (
+                    <div>
+                      <Label htmlFor="subcategory">Topic</Label>
+                      <Select
+                        value={formData.subcategoryId || 'none'}
+                        onValueChange={(value: string) =>
+                          setFormData((prev: any) => ({
+                            ...prev,
+                            subcategoryId: value === 'none' ? '' : value,
+                          }))
+                        }
+                      >
+                        <SelectTrigger className="mt-1">
+                          <SelectValue placeholder="No topic" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No topic</SelectItem>
+                          {subcategories.map((s) => (
+                            <SelectItem key={s.id} value={s.id}>
+                              {s.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
