@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Switch, Route } from 'wouter';
+import { Switch, Route, useLocation } from 'wouter';
 import { DashboardContext } from '@/contexts/dashboard-context';
 import { AnalysisSidebar } from '@/components/analysis-sidebar';
 import { DashboardOverview } from '@/components/dashboard-overview';
+import { useAuth } from '@/hooks/use-auth';
 import Report from '@/pages/report';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
-import { Menu } from 'lucide-react';
+import { Menu, Loader2 } from 'lucide-react';
 
 const MOBILE_BREAKPOINT_PX = 768;
 
@@ -32,10 +33,34 @@ export default function DashboardLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const isMobile = useIsMobile();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const [, navigate] = useLocation();
 
   useEffect(() => {
     if (!isMobile) setMobileOpen(false);
   }, [isMobile]);
+
+  // Guard the dashboard: unauthenticated visitors are sent to the login page.
+  // `~/auth/login` escapes the /dashboard nest base so we land on the top-level
+  // auth route rather than /dashboard/auth/login (which renders nothing here).
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      navigate('~/auth/login', { replace: true });
+    }
+  }, [authLoading, isAuthenticated, navigate]);
+
+  if (authLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-gray-50">
+        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
+  // Redirect is in flight; render nothing rather than flashing the dashboard.
+  if (!isAuthenticated) {
+    return null;
+  }
 
   return (
     <DashboardContext.Provider value={{ insideDashboard: true }}>

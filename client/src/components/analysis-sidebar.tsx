@@ -893,7 +893,10 @@ export function AnalysisSidebar({
 
             {!isAuthenticated && (
               <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
-                <Link href="/auth">
+                {/* `~` escapes the /dashboard nest base (see the profile link
+                    below) so this reaches the top-level /auth route rather than
+                    /dashboard/auth, which has no matching nested route. */}
+                <Link href="~/auth">
                   <div
                     className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
                     data-testid="sidebar-signup-expanded"
@@ -912,7 +915,10 @@ export function AnalysisSidebar({
 
             {isAuthenticated && user && (
               <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
-                <Link href="/profile">
+                {/* `~` escapes the /dashboard nest base so this always targets
+                    the top-level /profile route (the standalone Profile page),
+                    not /dashboard/profile which has no matching nested route. */}
+                <Link href="~/profile">
                   <div
                     className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
                     data-testid="sidebar-user-profile"
