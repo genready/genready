@@ -9,7 +9,37 @@
  *   PLAYWRIGHT_TIMEOUT_MS=30000      page.goto() timeout ms (default: 30000)
  *   PLAYWRIGHT_RENDER_TIMEOUT_MS=45000  overall render timeout ms (default: 45000)
  *   PLAYWRIGHT_ACQUIRE_TIMEOUT_MS=15000 page slot wait timeout ms (default: 15000)
+ *
+ * SSRF note: unlike fetchWithTimeout.ts, Playwright/Chromium does its own DNS
+ * resolution and redirect-following — it never goes through fetchWithTimeout,
+ * so it needs its own guard. We validate the initial URL up front (fail fast,
+ * no browser context spun up for an obviously-unsafe target) AND intercept
+ * every request Chromium makes for this page (navigation, redirects, and
+ * sub-resources) via context.route(), checking each hostname against the
+ * same shared ipSafety.ts logic fetchWithTimeout.ts uses. That closes the
+ * gap where a public URL 302-redirects to an internal host — Chromium
+ * follows redirects internally, so a one-time pre-check on the original URL
+ * alone would not have caught it.
  */
+import { resolveSafeIps } from '../utils/ipSafety';
+
+const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
+
+async function isRequestUrlSafe(url: string): Promise<{ safe: boolean; reason?: string }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { safe: false, reason: `Invalid URL: ${url}` };
+  }
+
+  if (!ALLOWED_PROTOCOLS.has(parsed.protocol)) {
+    return { safe: false, reason: `Protocol '${parsed.protocol}' is not allowed` };
+  }
+
+  const check = await resolveSafeIps(parsed.hostname);
+  return { safe: check.safe, reason: check.reason };
+}
 
 export interface BrowserRenderResult {
   html: string;
@@ -39,8 +69,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Timeout: ${label} exceeded ${ms}ms`)), ms);
     promise.then(
-      (v) => { clearTimeout(timer); resolve(v); },
-      (e) => { clearTimeout(timer); reject(e); },
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
     );
   });
 }
@@ -93,7 +129,9 @@ async function forceBrowserKill(): Promise<void> {
   browserInstance = null;
   pageCount = 0;
   if (old) {
-    try { await withTimeout(old.close(), 5000, 'browser.close'); } catch {}
+    try {
+      await withTimeout(old.close(), 5000, 'browser.close');
+    } catch {}
   }
   // Kill any orphaned Chromium processes spawned by Playwright
   try {
@@ -132,13 +170,24 @@ async function acquirePage(): Promise<() => void> {
 }
 
 function extractWordCount(text: string): number {
-  return text.trim().split(/\s+/).filter(w => w.length > 0).length;
+  return text
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 0).length;
 }
-
 
 export async function renderWithBrowser(url: string): Promise<BrowserRenderResult> {
   if (!isEnabled()) {
     return { html: '', wordCount: 0, timedOut: false, error: 'PLAYWRIGHT_DISABLED' };
+  }
+
+  // Fail fast on an obviously-unsafe target before spending a page slot or
+  // spinning up a browser context. The per-request route guard below is the
+  // real enforcement (it also covers redirects); this is just cheap triage.
+  const initialCheck = await isRequestUrlSafe(url);
+  if (!initialCheck.safe) {
+    console.warn(`[browserRenderer] Refusing to render unsafe URL ${url}: ${initialCheck.reason}`);
+    return { html: '', wordCount: 0, timedOut: false, error: `Unsafe URL: ${initialCheck.reason}` };
   }
 
   let releasePage: (() => void) | null = null;
@@ -158,6 +207,35 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       context = await browser.newContext({
         userAgent: 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)',
         viewport: { width: 1280, height: 800 },
+      });
+
+      // SSRF guard: check every request this page makes (navigation,
+      // redirects, sub-resources) against the same hostname-safety logic
+      // fetchWithTimeout.ts uses. Cached per-hostname for this render so a
+      // page with many same-origin assets doesn't re-resolve DNS per request.
+      const hostSafetyCache = new Map<string, boolean>();
+      await context.route('**/*', async (route: any) => {
+        const reqUrl = route.request().url();
+        let hostname: string;
+        try {
+          hostname = new URL(reqUrl).hostname;
+        } catch {
+          return route.abort('blockedbyclient');
+        }
+
+        const cached = hostSafetyCache.get(hostname);
+        if (cached === true) return route.continue();
+        if (cached === false) return route.abort('blockedbyclient');
+
+        const { safe, reason } = await isRequestUrlSafe(reqUrl);
+        hostSafetyCache.set(hostname, safe);
+        if (!safe) {
+          console.warn(
+            `[browserRenderer] Blocked request to unsafe host during render of ${url}: ${reqUrl} (${reason})`,
+          );
+          return route.abort('blockedbyclient');
+        }
+        return route.continue();
       });
 
       const page = await context.newPage();
@@ -189,7 +267,10 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
 
               // Re-check height — page may have grown (infinite scroll)
               const newHeight = await page.evaluate(() => document.body.scrollHeight);
-              if (newHeight > totalHeight && (Date.now() - scrollStart) < SCROLL_STABILIZE_TIMEOUT - 2000) {
+              if (
+                newHeight > totalHeight &&
+                Date.now() - scrollStart < SCROLL_STABILIZE_TIMEOUT - 2000
+              ) {
                 // Page grew but we still have time budget — keep going
               }
               if (scrolled >= newHeight) break;
@@ -197,7 +278,9 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
               if (Date.now() - scrollStart > SCROLL_STABILIZE_TIMEOUT - 2000) break; // leave 2s for stabilization
             }
 
-            console.log(`[browserRenderer] Scrolled ${step} steps (${scrolled}px) for ${url} in ${Date.now() - scrollStart}ms`);
+            console.log(
+              `[browserRenderer] Scrolled ${step} steps (${scrolled}px) for ${url} in ${Date.now() - scrollStart}ms`,
+            );
 
             // 2. Wait for visible content to stabilize (innerText length stops changing)
             // This is more reliable than MutationObserver for detecting when all
@@ -212,11 +295,17 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
                 const MAX_WAIT = 5000; // hard cap
                 const start = Date.now();
                 const check = () => {
-                  if (Date.now() - start > MAX_WAIT) { resolve(); return; }
+                  if (Date.now() - start > MAX_WAIT) {
+                    resolve();
+                    return;
+                  }
                   const currentLength = document.body.innerText.length;
                   if (currentLength === lastLength) {
                     stableCount++;
-                    if (stableCount >= STABLE_THRESHOLD) { resolve(); return; }
+                    if (stableCount >= STABLE_THRESHOLD) {
+                      resolve();
+                      return;
+                    }
                   } else {
                     stableCount = 0;
                     lastLength = currentLength;
@@ -226,27 +315,38 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
                 setTimeout(check, CHECK_INTERVAL);
               });
             });
-            console.log(`[browserRenderer] Content stabilized in ${Date.now() - stabilizeStart}ms for ${url}`);
+            console.log(
+              `[browserRenderer] Content stabilized in ${Date.now() - stabilizeStart}ms for ${url}`,
+            );
 
             // 3. Scroll back to top
             await page.evaluate(() => window.scrollTo(0, 0));
           })(),
           // Hard cap for the entire scroll+stabilize phase
           new Promise<void>((_, reject) =>
-            setTimeout(() => reject(new Error('scroll-stabilize-timeout')), SCROLL_STABILIZE_TIMEOUT),
+            setTimeout(
+              () => reject(new Error('scroll-stabilize-timeout')),
+              SCROLL_STABILIZE_TIMEOUT,
+            ),
           ),
         ]);
       } catch (e: any) {
         if (e?.message === 'scroll-stabilize-timeout') {
-          console.warn(`[browserRenderer] Scroll+stabilize hit ${SCROLL_STABILIZE_TIMEOUT}ms cap for ${url}`);
+          console.warn(
+            `[browserRenderer] Scroll+stabilize hit ${SCROLL_STABILIZE_TIMEOUT}ms cap for ${url}`,
+          );
           // Scroll back to top even on timeout
-          try { await page.evaluate(() => window.scrollTo(0, 0)); } catch {}
+          try {
+            await page.evaluate(() => window.scrollTo(0, 0));
+          } catch {}
         } else {
           throw e; // re-throw unexpected errors
         }
       }
 
-      console.log(`[browserRenderer] Total scroll+stabilize: ${Date.now() - scrollStart}ms for ${url}`);
+      console.log(
+        `[browserRenderer] Total scroll+stabilize: ${Date.now() - scrollStart}ms for ${url}`,
+      );
       // --- End scroll + DOM stabilization ---
 
       const html = await page.content();
@@ -254,7 +354,9 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       const wordCount = extractWordCount(textContent);
 
       // Close context with a timeout to avoid hanging on dead browsers
-      try { await withTimeout(context.close(), 5000, 'context.close'); } catch {}
+      try {
+        await withTimeout(context.close(), 5000, 'context.close');
+      } catch {}
       context = null;
       pageCount++;
 
@@ -267,13 +369,17 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
     } catch (err: any) {
       const msg = err?.message || '';
       const isTimeout = msg.includes('Timeout') || msg.includes('timeout');
-      const isClosed = msg.includes('Target page, context or browser has been closed') ||
-                       msg.includes('Target closed') || msg.includes('Browser has been closed');
+      const isClosed =
+        msg.includes('Target page, context or browser has been closed') ||
+        msg.includes('Target closed') ||
+        msg.includes('Browser has been closed');
       console.warn(`[browserRenderer] Render failed for ${url}:`, msg.slice(0, 150));
 
       // Clean up context with timeout — never block on a dead browser
       if (context) {
-        try { await withTimeout(context.close(), 3000, 'context.close-cleanup'); } catch {}
+        try {
+          await withTimeout(context.close(), 3000, 'context.close-cleanup');
+        } catch {}
         context = null;
       }
 
@@ -296,9 +402,13 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
     return await withTimeout(renderPromise, RENDER_TIMEOUT_MS, `overall render of ${url}`);
   } catch (err: any) {
     // Overall timeout fired — the browser is likely hung. Force-kill everything.
-    console.error(`[browserRenderer] OVERALL TIMEOUT (${RENDER_TIMEOUT_MS}ms) hit for ${url} — force-killing browser`);
+    console.error(
+      `[browserRenderer] OVERALL TIMEOUT (${RENDER_TIMEOUT_MS}ms) hit for ${url} — force-killing browser`,
+    );
     if (context) {
-      try { await withTimeout(context.close(), 2000, 'context.close-emergency'); } catch {}
+      try {
+        await withTimeout(context.close(), 2000, 'context.close-emergency');
+      } catch {}
     }
     await forceBrowserKill();
     // Drain any stuck page queue waiters
@@ -306,7 +416,12 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       const next = pageQueue.shift()!;
       next();
     }
-    return { html: '', wordCount: 0, timedOut: true, error: `Overall render timeout (${RENDER_TIMEOUT_MS}ms)` };
+    return {
+      html: '',
+      wordCount: 0,
+      timedOut: true,
+      error: `Overall render timeout (${RENDER_TIMEOUT_MS}ms)`,
+    };
   } finally {
     if (releasePage) releasePage();
   }
@@ -324,6 +439,8 @@ export function getBrowserRendererStatus() {
 // Graceful shutdown
 process.on('SIGTERM', async () => {
   if (browserInstance) {
-    try { await browserInstance.close(); } catch {}
+    try {
+      await browserInstance.close();
+    } catch {}
   }
 });

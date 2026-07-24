@@ -172,6 +172,19 @@ const getAllowedOrigins = (): string[] => {
 
 const allowedOrigins = getAllowedOrigins();
 
+// Escape every regex metacharacter EXCEPT the wildcard marker itself, so a
+// misconfigured ALLOWED_ORIGINS entry (e.g. one containing "+" or
+// parentheses) can't be misread as regex syntax instead of a literal origin.
+// The previous version only escaped ".", so e.g. "https://a+b.example.com"
+// would have matched more than intended.
+function originPatternToRegex(allowed: string): RegExp {
+  const escaped = allowed.replace(/[.*+?^${}()|[\]\\]/g, (match) =>
+    match === '*' ? '\\*' : `\\${match}`,
+  );
+  const withWildcard = escaped.replace(/\\\*/g, '.*');
+  return new RegExp(`^${withWildcard}$`);
+}
+
 app.use((req, res, next) => {
   const origin = req.headers.origin;
 
@@ -187,10 +200,7 @@ app.use((req, res, next) => {
         : allowedOrigins.some((allowed) => {
             // Support wildcard subdomains (e.g., *.example.com)
             if (allowed.includes('*')) {
-              const regex = new RegExp(
-                '^' + allowed.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$',
-              );
-              return regex.test(origin);
+              return originPatternToRegex(allowed).test(origin);
             }
             return allowed === origin;
           });
@@ -258,6 +268,15 @@ const csrfProtection = doubleCsrf({
   getSessionIdentifier: (req: any) => {
     // Use the unique session identifier from the cookie
     // This ensures CSRF tokens are bound to specific sessions
+    //
+    // Note: the sessionId middleware registered above (search for
+    // "Session identifier middleware") runs on every request before this
+    // and always sets req.cookies.sessionId — either from an existing
+    // cookie or by synthesizing one in-memory for a brand-new client. So
+    // the branch below should be unreachable in normal operation; it's
+    // defense-in-depth only, kept lenient (rather than throwing) so a
+    // future reordering of middleware fails safe instead of 500ing every
+    // request for real users.
     if (!req.cookies?.sessionId) {
       // In production, be more lenient to avoid blocking legitimate users
       if (process.env.NODE_ENV === 'production') {
@@ -297,15 +316,25 @@ app.get('/api/csrf-token', (req: Request, res: Response) => {
 
 // Export CSRF middleware for use in specific routes
 export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) => {
-  // Skip CSRF for certain paths
+  // Skip CSRF only for routes that authenticate via something other than the
+  // ambient session cookie (API key, HMAC-signed webhook body, MCP bearer
+  // token) — CSRF is a cookie-auth problem, so routes without cookie auth
+  // don't need this protection and often can't provide the token anyway.
+  //
+  // IMPORTANT: '/api/webhooks/' and '/api/keys/' (webhook + API key
+  // management) used to be listed here too, but those routes authenticate
+  // with authenticateToken (the session cookie) for state-changing actions
+  // (create/rotate/delete). Exempting them from CSRF meant a cross-site
+  // page could, e.g., silently register a new webhook pointed at an
+  // attacker's server, or revoke/rotate a victim's API key, just by getting
+  // a logged-in victim's browser to submit a cross-site form/fetch. They
+  // need the same CSRF protection as any other cookie-authenticated route.
   const skipPaths = [
     '/auth/google/',
-    '/api/webhook/', // Webhooks typically can't provide CSRF tokens
-    '/api/webhooks/', // Webhook management via API
+    '/api/webhook/', // Inbound webhook receivers (server-to-server, can't provide CSRF tokens)
     '/api/polar/webhooks', // Polar webhook (server-to-server, signature-verified)
     '/api/v1/', // External API uses API key auth, not CSRF
-    '/api/keys/', // API key management
-    '/mcp/', // MCP endpoints use their own auth
+    '/mcp/', // MCP endpoints use their own bearer-token auth
     '/api/health', // Health checks
     '/api/status', // Status checks
   ];
@@ -317,6 +346,37 @@ export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) 
   // Use the built-in protection
   csrfProtection.doubleCsrfProtection(req, res, next);
 };
+
+// Response bodies get logged (truncated to 80 chars) below for quick request
+// tracing. Redact known-sensitive keys before stringifying so a future
+// change to that truncation limit (or a token landing early in the JSON)
+// can't leak it into logs by accident.
+const SENSITIVE_RESPONSE_KEYS = new Set([
+  'token',
+  'csrftoken',
+  'password',
+  'secret',
+  'apikey',
+  'authtoken',
+  'refreshtoken',
+  'accesstoken',
+  'sessionid',
+  'resettoken',
+]);
+
+function redactSensitive(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSensitive);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = SENSITIVE_RESPONSE_KEYS.has(key.toLowerCase())
+        ? '[redacted]'
+        : redactSensitive(val);
+    }
+    return out;
+  }
+  return value;
+}
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -343,7 +403,7 @@ app.use((req, res, next) => {
 
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        logLine += ` :: ${JSON.stringify(redactSensitive(capturedJsonResponse))}`;
       }
 
       if (logLine.length > 80) {

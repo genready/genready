@@ -14,28 +14,47 @@ export const VALIDATION_LIMITS = {
   MAX_TEXT_MEDIUM: 1000,
   MAX_TEXT_LONG: 5000,
   MAX_HTML_CONTENT: 50000,
-  
+
   // File upload limits
   MAX_FILE_SIZE: 10 * 1024 * 1024, // 10MB
   MAX_IMAGE_SIZE: 5 * 1024 * 1024, // 5MB
   MAX_DOCUMENT_SIZE: 10 * 1024 * 1024, // 10MB
-  
+
   // Request limits
   MAX_JSON_PAYLOAD: 1024 * 1024, // 1MB
   MAX_ARRAY_LENGTH: 1000,
   MAX_OBJECT_DEPTH: 10,
-  
+
   // Rate limits
   MAX_REQUESTS_PER_MINUTE: 60,
   MAX_FAILED_ATTEMPTS: 5,
 };
 
 // Allowed file types
+// Note: SVG is intentionally excluded from images. SVG is XML and can carry
+// <script>, event-handler attributes, or external <use>/<foreignObject>
+// references — a real stored-XSS vector for avatar/logo uploads served
+// same-origin. fileUpload.ts's scanForVirus() only pattern-scans the first
+// 10KB of a file, which isn't a reliable substitute for excluding the type.
 export const ALLOWED_FILE_TYPES = {
-  images: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'],
-  documents: ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain'],
-  spreadsheets: ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'],
-  archives: ['application/zip', 'application/x-rar-compressed', 'application/x-tar', 'application/gzip'],
+  images: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+  documents: [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain',
+  ],
+  spreadsheets: [
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'text/csv',
+  ],
+  archives: [
+    'application/zip',
+    'application/x-rar-compressed',
+    'application/x-tar',
+    'application/gzip',
+  ],
 };
 
 // Common regex patterns for validation
@@ -65,7 +84,8 @@ export const VALIDATION_PATTERNS = {
 // Suspicious patterns that might indicate attacks
 // NOTE: Using functions to create new regex instances to avoid state issues with global flags
 export const SUSPICIOUS_PATTERNS = {
-  SQL_INJECTION: () => /(\b(union|select|insert|update|delete|drop|create|alter|exec|execute|script|javascript|eval)\b)|(-{2})|(\|\|)|(\/\*)|(\*\/)/gi,
+  SQL_INJECTION: () =>
+    /(\b(union|select|insert|update|delete|drop|create|alter|exec|execute|script|javascript|eval)\b)|(-{2})|(\|\|)|(\/\*)|(\*\/)/gi,
   PATH_TRAVERSAL: () => /(\.\.[\/\\])|(%2e%2e)|(\.\.)|(\.\.\/)|(\.\.\%2f)/gi,
   COMMAND_INJECTION: () => /([;&|`])|(\$\()|(\${)|(&&)|(\|\|)/g,
   XXE_INJECTION: () => /<!DOCTYPE[^>]*\[.*\]>/gi,
@@ -75,7 +95,8 @@ export const SUSPICIOUS_PATTERNS = {
 };
 
 // Email validation with additional security checks
-export const emailValidator = z.string()
+export const emailValidator = z
+  .string()
   .email('Invalid email format')
   .max(VALIDATION_LIMITS.MAX_EMAIL, `Email cannot exceed ${VALIDATION_LIMITS.MAX_EMAIL} characters`)
   .toLowerCase()
@@ -95,30 +116,58 @@ export const emailValidator = z.string()
   .refine((email) => {
     // Check for suspicious patterns in email
     const localPart = email.split('@')[0];
-    return !SUSPICIOUS_PATTERNS.SQL_INJECTION().test(localPart) &&
-           !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(localPart);
+    return (
+      !SUSPICIOUS_PATTERNS.SQL_INJECTION().test(localPart) &&
+      !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(localPart)
+    );
   }, 'Email contains invalid characters');
 
 // Enhanced password validation
-export const passwordValidator = z.string()
-  .min(VALIDATION_LIMITS.MIN_PASSWORD, `Password must be at least ${VALIDATION_LIMITS.MIN_PASSWORD} characters`)
-  .max(VALIDATION_LIMITS.MAX_PASSWORD, `Password cannot exceed ${VALIDATION_LIMITS.MAX_PASSWORD} characters`)
+export const passwordValidator = z
+  .string()
+  .min(
+    VALIDATION_LIMITS.MIN_PASSWORD,
+    `Password must be at least ${VALIDATION_LIMITS.MIN_PASSWORD} characters`,
+  )
+  .max(
+    VALIDATION_LIMITS.MAX_PASSWORD,
+    `Password cannot exceed ${VALIDATION_LIMITS.MAX_PASSWORD} characters`,
+  )
   .refine((password) => /[0-9]/.test(password), 'Password must contain at least one number')
-  .refine((password) => /[^A-Za-z0-9]/.test(password), 'Password must contain at least one special character')
+  .refine(
+    (password) => /[^A-Za-z0-9]/.test(password),
+    'Password must contain at least one special character',
+  )
   .refine((password) => {
     // Check against common weak passwords
     const weakPasswords = [
-      'password', '12345678', 'qwerty', 'abc123', 'password123',
-      'admin', 'letmein', 'welcome', 'monkey', '1234567890',
-      'password1', 'password!', 'Password1', 'password1!', 'Welcome123',
-      'Admin123', 'root', 'toor', 'pass', 'passwd'
+      'password',
+      '12345678',
+      'qwerty',
+      'abc123',
+      'password123',
+      'admin',
+      'letmein',
+      'welcome',
+      'monkey',
+      '1234567890',
+      'password1',
+      'password!',
+      'Password1',
+      'password1!',
+      'Welcome123',
+      'Admin123',
+      'root',
+      'toor',
+      'pass',
+      'passwd',
     ];
-    return !weakPasswords.some(weak => password.toLowerCase().includes(weak));
+    return !weakPasswords.some((weak) => password.toLowerCase().includes(weak));
   }, 'Password is too common. Please choose a stronger password')
   .refine((password) => {
     // Check for sequential characters
     const sequential = ['12345', '23456', '34567', 'abcde', 'bcdef', 'qwerty', 'asdfg'];
-    return !sequential.some(seq => password.toLowerCase().includes(seq));
+    return !sequential.some((seq) => password.toLowerCase().includes(seq));
   }, 'Password contains sequential characters')
   .refine((password) => {
     // Check for repeated characters
@@ -127,10 +176,20 @@ export const passwordValidator = z.string()
   }, 'Password contains too many repeated characters');
 
 // Username validation
-export const usernameValidator = z.string()
-  .min(VALIDATION_LIMITS.MIN_USERNAME, `Username must be at least ${VALIDATION_LIMITS.MIN_USERNAME} characters`)
-  .max(VALIDATION_LIMITS.MAX_USERNAME, `Username cannot exceed ${VALIDATION_LIMITS.MAX_USERNAME} characters`)
-  .regex(VALIDATION_PATTERNS.USERNAME, 'Username can only contain letters, numbers, hyphens and underscores')
+export const usernameValidator = z
+  .string()
+  .min(
+    VALIDATION_LIMITS.MIN_USERNAME,
+    `Username must be at least ${VALIDATION_LIMITS.MIN_USERNAME} characters`,
+  )
+  .max(
+    VALIDATION_LIMITS.MAX_USERNAME,
+    `Username cannot exceed ${VALIDATION_LIMITS.MAX_USERNAME} characters`,
+  )
+  .regex(
+    VALIDATION_PATTERNS.USERNAME,
+    'Username can only contain letters, numbers, hyphens and underscores',
+  )
   .transform((username) => username.trim().toLowerCase())
   .refine((username) => {
     // Block reserved usernames
@@ -139,7 +198,8 @@ export const usernameValidator = z.string()
   }, 'This username is reserved');
 
 // URL validation with enhanced security
-export const urlValidator = z.string()
+export const urlValidator = z
+  .string()
   .max(VALIDATION_LIMITS.MAX_URL, `URL cannot exceed ${VALIDATION_LIMITS.MAX_URL} characters`)
   .url('Invalid URL format')
   .refine((url) => {
@@ -153,33 +213,44 @@ export const urlValidator = z.string()
   }, 'Only HTTP and HTTPS protocols are allowed')
   .refine((url) => {
     // Check for suspicious patterns
-    return !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL().test(url) &&
-           !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(url) &&
-           !url.includes('@'); // Prevent username in URL attacks
+    return (
+      !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL().test(url) &&
+      !SUSPICIOUS_PATTERNS.COMMAND_INJECTION().test(url) &&
+      !url.includes('@')
+    ); // Prevent username in URL attacks
   }, 'URL contains suspicious patterns');
 
 // Phone number validators
-export const phoneNumberValidator = z.string()
+export const phoneNumberValidator = z
+  .string()
   .transform((phone) => phone.replace(/[\s()-]/g, ''))
-  .refine((phone) => validator.isMobilePhone(phone, 'any', { strictMode: false }), 'Invalid phone number');
+  .refine(
+    (phone) => validator.isMobilePhone(phone, 'any', { strictMode: false }),
+    'Invalid phone number',
+  );
 
-export const usPhoneNumberValidator = z.string()
+export const usPhoneNumberValidator = z
+  .string()
   .transform((phone) => phone.replace(/[\s()-]/g, ''))
   .refine((phone) => VALIDATION_PATTERNS.PHONE_US.test(phone), 'Invalid US phone number format');
 
 // Date validators
-export const dateValidator = z.string()
+export const dateValidator = z
+  .string()
   .refine((date) => validator.isDate(date), 'Invalid date format');
 
-export const futureDateValidator = z.string()
+export const futureDateValidator = z
+  .string()
   .refine((date) => validator.isDate(date), 'Invalid date format')
   .refine((date) => new Date(date) > new Date(), 'Date must be in the future');
 
-export const pastDateValidator = z.string()
+export const pastDateValidator = z
+  .string()
   .refine((date) => validator.isDate(date), 'Invalid date format')
   .refine((date) => new Date(date) < new Date(), 'Date must be in the past');
 
-export const birthDateValidator = z.string()
+export const birthDateValidator = z
+  .string()
   .refine((date) => validator.isDate(date), 'Invalid date format')
   .refine((date) => {
     const birth = new Date(date);
@@ -189,26 +260,32 @@ export const birthDateValidator = z.string()
   }, 'Invalid birth date');
 
 // Credit card validation
-export const creditCardValidator = z.string()
+export const creditCardValidator = z
+  .string()
   .transform((card) => card.replace(/[\s-]/g, ''))
   .refine((card) => validator.isCreditCard(card), 'Invalid credit card number');
 
 // UUID validation
-export const uuidValidator = z.string()
+export const uuidValidator = z
+  .string()
   .refine((uuid) => validator.isUUID(uuid), 'Invalid UUID format');
 
 // IP address validators
-export const ipAddressValidator = z.string()
+export const ipAddressValidator = z
+  .string()
   .refine((ip) => validator.isIP(ip), 'Invalid IP address');
 
-export const ipv4Validator = z.string()
+export const ipv4Validator = z
+  .string()
   .refine((ip) => validator.isIP(ip, 4), 'Invalid IPv4 address');
 
-export const ipv6Validator = z.string()
+export const ipv6Validator = z
+  .string()
   .refine((ip) => validator.isIP(ip, 6), 'Invalid IPv6 address');
 
 // JSON validation
-export const jsonValidator = z.string()
+export const jsonValidator = z
+  .string()
   .refine((json) => {
     try {
       JSON.parse(json);
@@ -220,70 +297,87 @@ export const jsonValidator = z.string()
   .transform((json) => JSON.parse(json));
 
 // Hex color validation
-export const hexColorValidator = z.string()
+export const hexColorValidator = z
+  .string()
   .refine((color) => validator.isHexColor(color), 'Invalid hex color format');
 
 // Slug validation for SEO-friendly URLs
-export const slugValidator = z.string()
+export const slugValidator = z
+  .string()
   .regex(VALIDATION_PATTERNS.SLUG, 'Invalid slug format')
   .max(100, 'Slug cannot exceed 100 characters');
 
 // Generic text validators with XSS prevention
-export const textValidator = (maxLength: number = VALIDATION_LIMITS.MAX_TEXT_MEDIUM) => 
-  z.string()
+export const textValidator = (maxLength: number = VALIDATION_LIMITS.MAX_TEXT_MEDIUM) =>
+  z
+    .string()
     .max(maxLength, `Text cannot exceed ${maxLength} characters`)
     .transform((text) => text.trim())
     .refine((text) => {
       // Check for XSS patterns
-      return !VALIDATION_PATTERNS.SCRIPT_TAG.test(text) &&
-             !VALIDATION_PATTERNS.ON_EVENT.test(text) &&
-             !VALIDATION_PATTERNS.JAVASCRIPT_URI.test(text);
+      return (
+        !VALIDATION_PATTERNS.SCRIPT_TAG.test(text) &&
+        !VALIDATION_PATTERNS.ON_EVENT.test(text) &&
+        !VALIDATION_PATTERNS.JAVASCRIPT_URI.test(text)
+      );
     }, 'Text contains potentially unsafe content');
 
 // HTML content validator (for rich text editors)
-export const htmlContentValidator = z.string()
-  .max(VALIDATION_LIMITS.MAX_HTML_CONTENT, `Content cannot exceed ${VALIDATION_LIMITS.MAX_HTML_CONTENT} characters`);
+export const htmlContentValidator = z
+  .string()
+  .max(
+    VALIDATION_LIMITS.MAX_HTML_CONTENT,
+    `Content cannot exceed ${VALIDATION_LIMITS.MAX_HTML_CONTENT} characters`,
+  );
 
 // File validation schemas
-export const fileValidator = (allowedTypes: string[], maxSize: number) => 
+export const fileValidator = (allowedTypes: string[], maxSize: number) =>
   z.object({
-    filename: z.string()
+    filename: z
+      .string()
       .max(255, 'Filename too long')
       .refine((name) => {
         // Check for path traversal attempts
-        return !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL().test(name) &&
-               !name.includes('\0'); // Null byte injection
+        return !SUSPICIOUS_PATTERNS.PATH_TRAVERSAL().test(name) && !name.includes('\0'); // Null byte injection
       }, 'Invalid filename'),
-    mimetype: z.string()
-      .refine((type) => allowedTypes.includes(type), `File type not allowed. Allowed types: ${allowedTypes.join(', ')}`),
-    size: z.number()
-      .max(maxSize, `File size cannot exceed ${maxSize / (1024 * 1024)}MB`),
+    mimetype: z
+      .string()
+      .refine(
+        (type) => allowedTypes.includes(type),
+        `File type not allowed. Allowed types: ${allowedTypes.join(', ')}`,
+      ),
+    size: z.number().max(maxSize, `File size cannot exceed ${maxSize / (1024 * 1024)}MB`),
     buffer: z.any().optional(), // File buffer for content scanning
   });
 
 export const imageFileValidator = fileValidator(
   ALLOWED_FILE_TYPES.images,
-  VALIDATION_LIMITS.MAX_IMAGE_SIZE
+  VALIDATION_LIMITS.MAX_IMAGE_SIZE,
 );
 
 export const documentFileValidator = fileValidator(
   ALLOWED_FILE_TYPES.documents,
-  VALIDATION_LIMITS.MAX_DOCUMENT_SIZE
+  VALIDATION_LIMITS.MAX_DOCUMENT_SIZE,
 );
 
 // Array validation with length limits
-export const arrayValidator = <T>(schema: z.ZodSchema<T>, maxLength: number = VALIDATION_LIMITS.MAX_ARRAY_LENGTH) =>
-  z.array(schema).max(maxLength, `Array cannot contain more than ${maxLength} items`);
+export const arrayValidator = <T>(
+  schema: z.ZodSchema<T>,
+  maxLength: number = VALIDATION_LIMITS.MAX_ARRAY_LENGTH,
+) => z.array(schema).max(maxLength, `Array cannot contain more than ${maxLength} items`);
 
 // Object depth validation to prevent DoS
-export const validateObjectDepth = (obj: any, maxDepth: number = VALIDATION_LIMITS.MAX_OBJECT_DEPTH): boolean => {
+export const validateObjectDepth = (
+  obj: any,
+  maxDepth: number = VALIDATION_LIMITS.MAX_OBJECT_DEPTH,
+): boolean => {
   const checkDepth = (o: any, currentDepth: number): boolean => {
     if (currentDepth > maxDepth) return false;
     if (typeof o !== 'object' || o === null) return true;
-    
-    return Object.values(o).every(value => checkDepth(value, currentDepth + 1));
+
+    return Object.values(o).every((value) => checkDepth(value, currentDepth + 1));
   };
-  
+
   return checkDepth(obj, 0);
 };
 
@@ -302,11 +396,11 @@ export const sanitizeSqlInput = (input: string): string => {
 export const normalizeInput = (input: string): string => {
   // Normalize Unicode characters
   const normalized = input.normalize('NFC');
-  
+
   // Remove zero-width characters
   const zeroWidth = /[\u200B\u200C\u200D\uFEFF]/g;
   const cleaned = normalized.replace(zeroWidth, '');
-  
+
   // Remove control characters except newline and tab
   const controlChars = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
   return cleaned.replace(controlChars, '');
@@ -320,21 +414,22 @@ export const alphanumericValidator = (options?: {
   minLength?: number;
   maxLength?: number;
 }) => {
-  const { 
-    allowSpaces = false, 
-    allowDashes = false, 
+  const {
+    allowSpaces = false,
+    allowDashes = false,
     allowUnderscores = false,
     minLength = 1,
-    maxLength = 100
+    maxLength = 100,
   } = options || {};
-  
+
   let pattern = '^[a-zA-Z0-9';
   if (allowSpaces) pattern += '\\s';
   if (allowDashes) pattern += '-';
   if (allowUnderscores) pattern += '_';
   pattern += ']+$';
-  
-  return z.string()
+
+  return z
+    .string()
     .min(minLength, `Must be at least ${minLength} characters`)
     .max(maxLength, `Cannot exceed ${maxLength} characters`)
     .regex(new RegExp(pattern), 'Contains invalid characters');
@@ -360,28 +455,33 @@ export const floatValidator = (min?: number, max?: number, precision?: number) =
   if (min !== undefined) validator = (validator as z.ZodNumber).min(min, `Must be at least ${min}`);
   if (max !== undefined) validator = (validator as z.ZodNumber).max(max, `Cannot exceed ${max}`);
   if (precision !== undefined) {
-    validator = (validator as z.ZodNumber).transform((val) => Math.round(val * Math.pow(10, precision)) / Math.pow(10, precision));
+    validator = (validator as z.ZodNumber).transform(
+      (val) => Math.round(val * Math.pow(10, precision)) / Math.pow(10, precision),
+    );
   }
   return validator;
 };
 
 // Percentage validation (0-100)
-export const percentageValidator = z.number()
+export const percentageValidator = z
+  .number()
   .min(0, 'Percentage must be at least 0')
   .max(100, 'Percentage cannot exceed 100');
 
 // Currency validation
-export const currencyValidator = z.number()
+export const currencyValidator = z
+  .number()
   .min(0, 'Amount must be positive')
   .refine((val) => val >= 0, 'Amount must be positive')
   .transform((val) => Math.round(val * 100) / 100); // Round to 2 decimal places
 
 // Enum validation with case insensitive matching
-export const enumValidator = <T extends string>(values: readonly T[]) => 
-  z.string()
+export const enumValidator = <T extends string>(values: readonly T[]) =>
+  z
+    .string()
     .transform((val) => val.toLowerCase() as T)
-    .refine((val) => values.map(v => v.toLowerCase()).includes(val), {
-      message: `Must be one of: ${values.join(', ')}`
+    .refine((val) => values.map((v) => v.toLowerCase()).includes(val), {
+      message: `Must be one of: ${values.join(', ')}`,
     });
 
 // Composite validators for common use cases
@@ -394,33 +494,45 @@ export const addressValidator = z.object({
 });
 
 export const personNameValidator = z.object({
-  firstName: z.string()
+  firstName: z
+    .string()
     .max(50, 'First name cannot exceed 50 characters')
     .transform((text) => text.trim())
-    .refine((text) => VALIDATION_PATTERNS.LETTERS_ONLY.test(text), 'First name can only contain letters'),
-  lastName: z.string()
+    .refine(
+      (text) => VALIDATION_PATTERNS.LETTERS_ONLY.test(text),
+      'First name can only contain letters',
+    ),
+  lastName: z
+    .string()
     .max(50, 'Last name cannot exceed 50 characters')
     .transform((text) => text.trim())
-    .refine((text) => VALIDATION_PATTERNS.LETTERS_ONLY.test(text), 'Last name can only contain letters'),
-  middleName: z.string()
+    .refine(
+      (text) => VALIDATION_PATTERNS.LETTERS_ONLY.test(text),
+      'Last name can only contain letters',
+    ),
+  middleName: z
+    .string()
     .max(50, 'Middle name cannot exceed 50 characters')
     .transform((text) => text.trim())
-    .refine((text) => VALIDATION_PATTERNS.LETTERS_ONLY.test(text), 'Middle name can only contain letters')
+    .refine(
+      (text) => VALIDATION_PATTERNS.LETTERS_ONLY.test(text),
+      'Middle name can only contain letters',
+    )
     .optional(),
 });
 
 // Export a validation error formatter
 export const formatValidationErrors = (errors: z.ZodError): Record<string, string[]> => {
   const formatted: Record<string, string[]> = {};
-  
-  errors.errors.forEach(error => {
+
+  errors.errors.forEach((error) => {
     const path = error.path.join('.');
     if (!formatted[path]) {
       formatted[path] = [];
     }
     formatted[path].push(error.message);
   });
-  
+
   return formatted;
 };
 
@@ -435,7 +547,7 @@ export const createValidationMiddleware = (schema: z.ZodSchema) => {
       if (error instanceof z.ZodError) {
         return res.status(400).json({
           message: 'Validation failed',
-          errors: formatValidationErrors(error)
+          errors: formatValidationErrors(error),
         });
       }
       next(error);
@@ -452,17 +564,17 @@ export default {
   urlValidator,
   phoneNumberValidator,
   usPhoneNumberValidator,
-  
+
   // Date validators
   dateValidator,
   futureDateValidator,
   pastDateValidator,
   birthDateValidator,
-  
+
   // Financial validators
   creditCardValidator,
   currencyValidator,
-  
+
   // Technical validators
   uuidValidator,
   ipAddressValidator,
@@ -471,36 +583,36 @@ export default {
   jsonValidator,
   hexColorValidator,
   slugValidator,
-  
+
   // Text validators
   textValidator,
   htmlContentValidator,
   alphanumericValidator,
-  
+
   // File validators
   fileValidator,
   imageFileValidator,
   documentFileValidator,
-  
+
   // Number validators
   integerValidator,
   floatValidator,
   percentageValidator,
   booleanValidator,
-  
+
   // Composite validators
   arrayValidator,
   enumValidator,
   addressValidator,
   personNameValidator,
-  
+
   // Utilities
   validateObjectDepth,
   sanitizeSqlInput,
   normalizeInput,
   formatValidationErrors,
   createValidationMiddleware,
-  
+
   // Constants
   VALIDATION_LIMITS,
   ALLOWED_FILE_TYPES,
