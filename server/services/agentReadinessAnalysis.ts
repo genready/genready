@@ -68,6 +68,13 @@ async function probeWellKnownJson(
       PROBE_TIMEOUT_MS,
     );
     if (!response.ok) {
+      // Transient failures (rate-limit / server errors) are inconclusive: cache
+      // as 'error' so the check reads 'unknown' and can be retried, rather than
+      // burning a 'not_detected' for the whole host TTL (A1).
+      if (response.status === 429 || response.status >= 500) {
+        hostCache.set(base.hostname, cacheKey, null, 'error');
+        return { kind: 'error' };
+      }
       hostCache.set(base.hostname, cacheKey, null, 'not_found');
       return { kind: 'invalid' };
     }
@@ -382,7 +389,9 @@ async function detectNlweb(base: URL): Promise<AgentDetectorResult> {
 }
 
 async function detectMarkdownNegotiation(pageUrl: URL): Promise<AgentDetectorResult> {
-  const cacheKey = 'agent:md-negotiation';
+  // Content negotiation can vary per route, so scope the cache to the path (A3)
+  // rather than sharing one host-wide verdict across every page probed.
+  const cacheKey = `agent:md-negotiation:${pageUrl.pathname}`;
   const cached = hostCache.get(pageUrl.hostname, cacheKey);
   if (cached) {
     if (cached.status === 'error') {

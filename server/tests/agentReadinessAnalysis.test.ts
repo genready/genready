@@ -172,6 +172,12 @@ describe('error isolation', () => {
     expect(report.detectedCount).toBe(0);
     expect(report.bonusPoints).toBe(0);
   });
+
+  it('A1: a 503 on a manifest reads as unknown, not not_detected', async () => {
+    routeFetch({ '/.well-known/mcp': res(503, 'Service Unavailable', 'text/plain') });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.mcpServerCard.status).toBe('unknown');
+  });
 });
 
 describe('webMCP detector (HTML-based)', () => {

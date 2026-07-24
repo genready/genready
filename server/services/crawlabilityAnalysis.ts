@@ -5,6 +5,8 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
+import { parseRobots, isAllowed } from './siteChecks/robotsEval';
+import { AI_BOTS } from './siteChecks/aiAccessMap';
 
 // Data structure interfaces as specified
 interface AnalysisResult {
@@ -234,7 +236,7 @@ export async function analyzeCrawlability(
         ...errorResult,
         isPresent: false,
         blocksLLMs: false,
-        llmTxtUrl: `${targetUrl.split('/').slice(0, 3).join('/')}/llm.txt`,
+        llmTxtUrl: `${targetUrl.split('/').slice(0, 3).join('/')}/llms.txt`,
       },
       sitemapAnalysis: {
         ...errorResult,
@@ -305,105 +307,22 @@ function checkHttps(url: URL): AnalysisResult {
   }
 }
 
-// Helper function to check if robots.txt blocks all agents universally
-function isUniversallyBlocked(robotsContent: string): boolean {
-  const lines = robotsContent.split('\n').map((line) => line.trim());
-  let foundUserAgentWildcard = false;
+/**
+ * Evaluate which AI crawlers a robots.txt blocks, using the RFC 9309 evaluator
+ * (`robotsEval`) shared with the site-health AI-access map. A bot is treated as
+ * "blocked" when it cannot fetch the site root `/` — respecting per-agent groups,
+ * `Allow` overrides, longest-prefix matching and `*`/`$` wildcards.
+ */
+const GENERIC_CRAWLER_UA = 'genready-generic-crawler'; // no own group → resolves to the `*` group
 
-  for (const line of lines) {
-    const lowerLine = line.toLowerCase();
-
-    if (lowerLine === 'user-agent: *') {
-      foundUserAgentWildcard = true;
-      continue;
-    }
-
-    if (foundUserAgentWildcard && lowerLine === 'disallow: /') {
-      return true;
-    }
-
-    // Reset if we encounter a different user-agent or empty line
-    if (foundUserAgentWildcard && (lowerLine.startsWith('user-agent:') || lowerLine === '')) {
-      foundUserAgentWildcard = false;
-    }
-  }
-
-  return false;
-}
-
-// Helper function to parse robots.txt for specific generative agents
-function parseRobotsForGenerativeAgents(
-  robotsContent: string,
-  generativeAgents: string[],
-): string[] {
-  const blockedAgents: string[] = [];
-  const lines = robotsContent.split('\n').map((line) => line.trim());
-
-  // Parse all user-agent blocks
-  const userAgentBlocks: { userAgent: string; disallowRules: string[] }[] = [];
-  let currentUserAgent = '';
-  let disallowRules: string[] = [];
-
-  for (const line of lines) {
-    const lowerLine = line.toLowerCase();
-
-    if (lowerLine.startsWith('user-agent:')) {
-      // Save previous block
-      if (currentUserAgent) {
-        userAgentBlocks.push({ userAgent: currentUserAgent, disallowRules });
-      }
-
-      // Start new user-agent block
-      currentUserAgent = line.substring(11).trim();
-      disallowRules = [];
-    } else if (lowerLine.startsWith('disallow:') && currentUserAgent) {
-      const path = line.substring(9).trim();
-      if (path) {
-        disallowRules.push(path);
-      }
-    }
-  }
-
-  // Save final block
-  if (currentUserAgent) {
-    userAgentBlocks.push({ userAgent: currentUserAgent, disallowRules });
-  }
-
-  // Check each generative agent against the blocks
-  for (const agent of generativeAgents) {
-    if (isAgentBlocked(agent, userAgentBlocks)) {
-      blockedAgents.push(agent);
-    }
-  }
-
-  return blockedAgents;
-}
-
-// Helper function to check if a specific agent is blocked
-function isAgentBlocked(
-  agent: string,
-  userAgentBlocks: { userAgent: string; disallowRules: string[] }[],
-): boolean {
-  const lowerAgent = agent.toLowerCase();
-
-  // Check for specific user-agent block first
-  for (const block of userAgentBlocks) {
-    if (block.userAgent.toLowerCase() === lowerAgent) {
-      // Found specific block for this agent
-      return block.disallowRules.some((rule) => rule === '/' || rule === '/*');
-    }
-  }
-
-  // Check for wildcard user-agent block
-  for (const block of userAgentBlocks) {
-    if (block.userAgent === '*') {
-      // Found wildcard block - only blocked if root path is disallowed
-      return block.disallowRules.some((rule) => rule === '/' || rule === '/*');
-    }
-  }
-
-  // If no applicable blocks found, agent is not blocked
-  return false;
+function evaluateBlockedAiBots(robotsContent: string): {
+  blockedAgents: string[];
+  genericBlocked: boolean;
+} {
+  const rules = parseRobots(robotsContent);
+  const blockedAgents = AI_BOTS.filter((bot) => !isAllowed(rules, bot, '/'));
+  const genericBlocked = !isAllowed(rules, GENERIC_CRAWLER_UA, '/');
+  return { blockedAgents, genericBlocked };
 }
 
 // Helper function to create llm.txt analysis result
@@ -415,7 +334,8 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
   if (!llmTxtResult.isPresent) {
     return {
       status: 'Pass',
-      message: 'No llm.txt file found, which is acceptable. LLMs can access content by default.',
+      message:
+        'No llms.txt file found, which is acceptable. Publishing one is an optional way to curate content for LLMs.',
       recommendation: null,
       isPresent: false,
       blocksLLMs: false,
@@ -423,21 +343,11 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
     };
   }
 
-  if (llmTxtResult.blocksLLMs) {
-    return {
-      status: 'Fail',
-      message: 'llm.txt file is present and blocks LLM crawlers.',
-      recommendation:
-        'Review your llm.txt file. If you want LLMs to access your content for training or answering questions, consider removing blocking directives.',
-      isPresent: true,
-      blocksLLMs: true,
-      llmTxtUrl: llmTxtResult.llmTxtUrl,
-    };
-  }
-
+  // llms.txt is a content-curation standard (a curated index of pages for LLMs);
+  // it has no blocking semantics. Presence is a positive signal.
   return {
     status: 'Pass',
-    message: 'llm.txt file is present but does not block LLM crawlers.',
+    message: 'llms.txt file is present — a curated content index for LLMs.',
     recommendation: null,
     isPresent: true,
     blocksLLMs: false,
@@ -451,12 +361,12 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
   blocksLLMs: boolean;
   llmTxtUrl: string;
 }> {
-  const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llm.txt`;
+  const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llms.txt`;
   const hostname = domainUrl.hostname;
 
   try {
     // Check cache first
-    const cached = hostCache.get(hostname, 'llm.txt');
+    const cached = hostCache.get(hostname, 'llms.txt');
     let llmTxtContent: string | null = null;
 
     if (cached) {
@@ -479,7 +389,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
           trimmedCached.includes('</html>')
         ) {
           console.log(`Cached llm.txt for ${hostname} contains HTML, invalidating cache`);
-          hostCache.set(hostname, 'llm.txt', null, 'not_found');
+          hostCache.set(hostname, 'llms.txt', null, 'not_found');
           return {
             isPresent: false,
             blocksLLMs: false,
@@ -492,7 +402,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       const response = await fetchWithTimeout(llmTxtUrl, {}, 3000);
 
       if (!response.ok) {
-        hostCache.set(hostname, 'llm.txt', null, 'not_found');
+        hostCache.set(hostname, 'llms.txt', null, 'not_found');
         return {
           isPresent: false,
           blocksLLMs: false,
@@ -505,7 +415,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       if (contentType.includes('text/html')) {
         // Server returned an HTML page instead of a text file (soft 404)
         console.log(`llm.txt for ${hostname} returned HTML content-type, treating as not found`);
-        hostCache.set(hostname, 'llm.txt', null, 'not_found');
+        hostCache.set(hostname, 'llms.txt', null, 'not_found');
         return {
           isPresent: false,
           blocksLLMs: false,
@@ -525,7 +435,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
         trimmedContent.includes('</html>')
       ) {
         console.log(`llm.txt for ${hostname} contains HTML content, treating as not found`);
-        hostCache.set(hostname, 'llm.txt', null, 'not_found');
+        hostCache.set(hostname, 'llms.txt', null, 'not_found');
         return {
           isPresent: false,
           blocksLLMs: false,
@@ -534,7 +444,7 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       }
 
       llmTxtContent = rawContent.toLowerCase();
-      hostCache.set(hostname, 'llm.txt', llmTxtContent, 'success');
+      hostCache.set(hostname, 'llms.txt', llmTxtContent, 'success');
     }
 
     if (!llmTxtContent) {
@@ -545,36 +455,16 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       };
     }
 
-    const disallowBlocksAll = llmTxtContent
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => /^disallow\s*:/i.test(line))
-      .some((line) => {
-        const value = line.replace(/^disallow\s*:/i, '').trim();
-        return value === '/';
-      });
-
-    const blockingPatterns = [
-      /^block\s*:/im,
-      /^no[- ]?crawl\s*:/im,
-      /^no[- ]?index\s*:/im,
-      /^forbidden\s*:/im,
-      /^opt[- ]?out\s*:/im,
-      /^access[- ]?denied\s*:/im,
-      /^user-agent\s*:.*\bdisallow\b/im,
-    ];
-
-    const blocksLLMs =
-      disallowBlocksAll || blockingPatterns.some((pattern) => pattern.test(llmTxtContent!));
-
+    // llms.txt is a content-curation index, not an access-control file: it has
+    // no blocking directives by spec. Presence alone is the signal.
     return {
       isPresent: true,
-      blocksLLMs,
+      blocksLLMs: false,
       llmTxtUrl,
     };
   } catch (error) {
     console.warn('Error checking llm.txt:', error);
-    hostCache.set(hostname, 'llm.txt', null, 'error');
+    hostCache.set(hostname, 'llms.txt', null, 'error');
     return {
       isPresent: false,
       blocksLLMs: false,
@@ -588,14 +478,6 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
 async function analyzeRobotsTxt(
   domainUrl: URL,
 ): Promise<{ analysis: CrawlabilityReport['robotsAnalysis']; content: string | null }> {
-  const generativeAgents = [
-    'Google-Extended',
-    'PerplexityBot',
-    'anthropic-ai',
-    'ChatGPT-User',
-    'Claude-Web',
-    'OAI-Device',
-  ];
   const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
   const hostname = domainUrl.hostname;
 
@@ -604,6 +486,23 @@ async function analyzeRobotsTxt(
       hostname,
       `${domainUrl.protocol}//${domainUrl.host}`,
     );
+
+    // C5: a transient fetch failure is ambiguous — do NOT award full open-access
+    // credit as if robots.txt were confirmed permissive. Signal uncertainty.
+    if (status === 'error') {
+      return {
+        analysis: {
+          status: 'Warn',
+          message: 'Could not fetch robots.txt to verify AI crawler access.',
+          recommendation:
+            'robots.txt could not be retrieved (timeout or server error). Ensure it is reliably accessible so AI crawlers can read your access rules.',
+          isAccessible: false,
+          blockedGenerativeAgents: [],
+          robotsUrl,
+        },
+        content: null,
+      };
+    }
 
     if (status !== 'success' || !robotsContent) {
       return {
@@ -619,11 +518,13 @@ async function analyzeRobotsTxt(
       };
     }
 
-    // Parse robots.txt content manually for accurate analysis
-    const blockedAgents = parseRobotsForGenerativeAgents(robotsContent, generativeAgents);
+    // RFC 9309 evaluation: per-agent groups, Allow overrides, wildcards.
+    const { blockedAgents, genericBlocked } = evaluateBlockedAiBots(robotsContent);
 
-    // Check for universal block first
-    if (isUniversallyBlocked(robotsContent)) {
+    // Universal block (Fail) only when generic crawlers AND every AI bot are
+    // blocked at the root. A site that blocks `*` but explicitly allows named
+    // AI bots is NOT universally blocked (C2).
+    if (genericBlocked && blockedAgents.length === AI_BOTS.length) {
       return {
         analysis: {
           status: 'Fail',
@@ -631,7 +532,7 @@ async function analyzeRobotsTxt(
           recommendation:
             'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
           isAccessible: true,
-          blockedGenerativeAgents: generativeAgents,
+          blockedGenerativeAgents: [...AI_BOTS],
           robotsUrl,
         },
         content: robotsContent,
