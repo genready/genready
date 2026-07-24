@@ -144,13 +144,13 @@ export default function ProfileBranding() {
                   Remove
                 </Button>
               )}
-              <p className="text-xs text-slate-400">PNG, JPG or SVG. Max 2MB.</p>
+              <p className="text-xs text-slate-400">PNG, JPG or WebP. Max 2MB.</p>
             </div>
           </div>
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/svg+xml,image/webp"
+            accept="image/png,image/jpeg,image/webp"
             onChange={handleFileChange}
             className="hidden"
             data-testid="input-logo-file"
