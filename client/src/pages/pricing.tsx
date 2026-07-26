@@ -16,6 +16,7 @@ import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
+import { useBillingPortal } from '@/hooks/use-billing-portal';
 
 /**
  * Annual checkout isn't wired to Polar yet (no annual product IDs). Flip to
@@ -398,11 +399,26 @@ export default function Pricing() {
   const { user } = useAuth();
   const autoTriggeredRef = useRef(false);
   const { openCheckout, loading: loadingPlan } = useEmbeddedCheckout();
+  const { openPortal, isLoading: portalLoading } = useBillingPortal();
+
+  // Polar has no notion of "upgrade" at checkout: running checkout again for a
+  // customer who already subscribes creates a SECOND parallel subscription and
+  // bills them twice. Plan changes belong in the billing portal, which prorates
+  // and replaces the existing subscription.
+  const currentPlan = user?.plan ?? null;
+  const isSubscriber = currentPlan === 'pro' || currentPlan === 'agency';
 
   const handleSubscribe = async (planName: string) => {
     // If not authenticated, redirect to auth with plan info
     if (!user) {
       window.location.href = `/auth/login?plan=${planName}&returnTo=/pricing`;
+      return;
+    }
+
+    if (planName === currentPlan) return;
+
+    if (isSubscriber) {
+      await openPortal();
       return;
     }
 
@@ -423,6 +439,10 @@ export default function Pricing() {
 
     // Don't auto-trigger if this is a checkout success callback
     if (checkoutSuccess === 'success') return;
+
+    // Never auto-checkout an existing subscriber: a stale /pricing?plan=pro
+    // link would silently buy them a second subscription.
+    if (isSubscriber) return;
 
     if (plan && user && PUBLIC_PLAN_NAMES.includes(plan as any)) {
       autoTriggeredRef.current = true;
@@ -596,10 +616,16 @@ export default function Pricing() {
                             : 'hover:bg-slate-50'
                         }`}
                         variant={plan.popular ? 'default' : 'outline'}
-                        disabled={loadingPlan !== null}
+                        disabled={loadingPlan !== null || portalLoading || plan.key === currentPlan}
                         onClick={() => handleSubscribe(plan.key)}
                       >
-                        {loadingPlan === plan.key ? 'Loading…' : plan.cta}
+                        {plan.key === currentPlan
+                          ? 'Current plan'
+                          : loadingPlan === plan.key
+                            ? 'Loading…'
+                            : isSubscriber
+                              ? 'Change plan'
+                              : plan.cta}
                       </Button>
                     )
                   ) : null}

@@ -13,6 +13,7 @@ import {
   createCustomerPortalSession,
 } from '../services/polarService';
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
+import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
 
 const router = Router();
@@ -29,9 +30,12 @@ router.post(
         return res.status(401).json({ error: 'Not authenticated' });
       }
 
+      // Only the paid plans are purchasable. Free is what you get by not
+      // paying - minting a checkout for the zero-cost product just creates a
+      // confusing empty order and a Polar subscription nobody needs.
       const { planName } = req.body as { planName?: string };
-      if (!planName || !['free', 'pro', 'agency'].includes(planName)) {
-        return res.status(400).json({ error: 'Invalid plan name. Must be free, pro, or agency.' });
+      if (!planName || !['pro', 'agency'].includes(planName)) {
+        return res.status(400).json({ error: 'Invalid plan name. Must be pro or agency.' });
       }
 
       const productId = getProductIdForPlan(planName);
@@ -40,6 +44,11 @@ router.post(
       return res.json({ checkoutUrl });
     } catch (err: any) {
       console.error('[Polar] Checkout error:', err.message);
+      void alertPolarIssue(
+        'checkout_failed',
+        'A signed-in customer could not start checkout.',
+        err?.message,
+      );
       return res.status(500).json({ error: 'Failed to create checkout session' });
     }
   },
@@ -68,6 +77,11 @@ router.post(
     } catch (err: any) {
       if (err instanceof WebhookVerificationError) {
         console.error('[Polar] Webhook signature verification failed');
+        void alertPolarIssue(
+          'webhook_signature_invalid',
+          'A webhook was rejected because its signature did not verify. If Polar is sending these, the configured secret is stale and no subscription events are being applied.',
+          err?.message,
+        );
         return res.status(403).json({ error: 'Invalid webhook signature' });
       }
       // Anything else out of validateEvent means the signature DID verify -
@@ -79,6 +93,14 @@ router.post(
       console.warn(
         `[Polar] Unparseable webhook payload (signature valid), acknowledging: ${err.message}`,
       );
+      // Acknowledging keeps the endpoint enabled, but it also means this event
+      // was silently skipped. If it was a subscription event, someone may have
+      // paid without being upgraded - so this is exactly the case to alert on.
+      void alertPolarIssue(
+        'webhook_unparseable',
+        'A genuine Polar webhook was acknowledged without being applied because its payload did not match the installed SDK schema.',
+        err?.message,
+      );
       return res.status(202).json({ received: true, parsed: false });
     }
 
@@ -88,6 +110,7 @@ router.post(
 
       switch (eventType) {
         case 'subscription.created':
+        case 'subscription.active':
         case 'subscription.updated': {
           const subscription = event.data;
           const externalId = subscription.customer?.externalId;
@@ -109,12 +132,18 @@ router.post(
             return res.status(200).json({ received: true });
           }
 
-          // Only activate if subscription is active
+          // Only activate if subscription is active.
+          //
+          // past_due is deliberately NOT a downgrade: it means a payment failed
+          // and Polar is still retrying. Cutting access off on the first failed
+          // charge punishes customers for an expired card mid-dunning. If the
+          // retries are exhausted the status becomes unpaid (or the
+          // subscription is revoked), and that is when access should stop.
           const status = subscription.status;
           if (status === 'active' || status === 'trialing') {
             await storage.updateUser(externalId, { plan: planName });
             console.log(`[Polar] Updated user ${externalId} to plan: ${planName}`);
-          } else if (status === 'canceled' || status === 'unpaid' || status === 'past_due') {
+          } else if (status === 'canceled' || status === 'unpaid') {
             await storage.updateUser(externalId, { plan: 'free' });
             console.log(`[Polar] Downgraded user ${externalId} to free (status: ${status})`);
           }
@@ -169,6 +198,11 @@ router.post(
       // A handler failed (DB unavailable, etc). 500 is correct here: the event
       // was one we care about and did not apply, so we want Polar to retry it.
       console.error('[Polar] Webhook processing error:', err.message);
+      void alertPolarIssue(
+        'webhook_handler_failed',
+        'A Polar webhook was understood but could not be applied.',
+        err?.message,
+      );
       return res.status(500).json({ error: 'Webhook processing failed' });
     }
   },
@@ -198,12 +232,19 @@ router.get(
       return res.json({ portalUrl });
     } catch (err: any) {
       console.error('[Polar] Portal error:', err.message);
-      // If customer not found in Polar, return a friendly error
+      // If customer not found in Polar, return a friendly error. That is an
+      // expected state for a user who never subscribed, not a fault worth
+      // waking anyone up for, so it is not alerted on.
       if (err.statusCode === 404 || err.status === 404) {
         return res
           .status(404)
           .json({ error: 'No subscription found. Please subscribe to a plan first.' });
       }
+      void alertPolarIssue(
+        'portal_failed',
+        'A subscriber could not open the billing portal.',
+        err?.message,
+      );
       return res.status(500).json({ error: 'Failed to create portal session' });
     }
   },

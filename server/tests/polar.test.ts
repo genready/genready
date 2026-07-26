@@ -21,6 +21,7 @@ const {
   MockWebhookVerificationError,
   mockUpdateUser,
   mockAuthenticateToken,
+  mockAlertPolarIssue,
 } = vi.hoisted(() => {
   const mockAuthFn = vi.fn((_req: any, _res: any, next: any) => next());
   return {
@@ -41,6 +42,7 @@ const {
     },
     mockUpdateUser: vi.fn().mockResolvedValue({}),
     mockAuthenticateToken: mockAuthFn,
+    mockAlertPolarIssue: vi.fn().mockResolvedValue(undefined),
   };
 });
 
@@ -73,6 +75,12 @@ vi.mock('../storage', () => ({
 
 vi.mock('../auth', () => ({
   authenticateToken: mockAuthenticateToken,
+}));
+
+// ── Mock operator alerting ────────────────────────────────────
+
+vi.mock('../services/polarAlerts', () => ({
+  alertPolarIssue: mockAlertPolarIssue,
 }));
 
 // ── Imports (after mocks) ─────────────────────────────────────
@@ -233,6 +241,39 @@ describe('polar routes', () => {
       }
     });
 
+    // Free is what you get by not paying. Minting a checkout for the zero-cost
+    // product creates an empty order and a pointless Polar subscription.
+    it('rejects checkout for the free plan', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'free' });
+
+      expect(res.status).toBe(400);
+      expect(mockCheckoutsCreate).not.toHaveBeenCalled();
+    });
+
+    it('alerts the operator when checkout creation fails', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      mockCheckoutsCreate.mockRejectedValue(new Error('Polar API unavailable'));
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+
+      expect(res.status).toBe(500);
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'checkout_failed',
+        expect.any(String),
+        'Polar API unavailable',
+      );
+    });
+
     it('returns checkoutUrl for valid plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
         req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
@@ -348,6 +389,102 @@ describe('polar routes', () => {
 
       expect(res.status).toBe(200);
       expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    // past_due means a charge failed and Polar is still retrying. Revoking
+    // access on the first failed charge punishes a customer for an expired card
+    // while the dunning window is still open.
+    it('does not downgrade while a subscription is past_due', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.updated',
+        data: {
+          customer: { externalId: 'user-3' },
+          product: { id: 'prod_pro_123' },
+          status: 'past_due',
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.updated' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    it('downgrades once dunning is exhausted (unpaid)', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.updated',
+        data: {
+          customer: { externalId: 'user-3' },
+          product: { id: 'prod_pro_123' },
+          status: 'unpaid',
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.updated' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-3', { plan: 'free' });
+    });
+
+    it('activates the plan on subscription.active', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.active',
+        data: {
+          customer: { externalId: 'user-4' },
+          product: { id: 'prod_agency_123' },
+          status: 'active',
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.active' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-4', { plan: 'agency' });
+    });
+
+    it('alerts the operator when a signature is rejected', async () => {
+      mockValidateEvent.mockImplementation(() => {
+        throw new MockWebhookVerificationError('Invalid signature');
+      });
+
+      await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'test' }));
+
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'webhook_signature_invalid',
+        expect.any(String),
+        expect.any(String),
+      );
+    });
+
+    it('alerts the operator when an event is acknowledged without being applied', async () => {
+      mockValidateEvent.mockImplementation(() => {
+        const err = new Error('Unknown event type: subscription.future_type');
+        err.name = 'SDKValidationError';
+        throw err;
+      });
+
+      await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.future_type' }));
+
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'webhook_unparseable',
+        expect.any(String),
+        expect.any(String),
+      );
     });
 
     it('downgrades to free on subscription.revoked', async () => {
