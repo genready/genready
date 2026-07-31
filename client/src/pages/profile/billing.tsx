@@ -1,19 +1,38 @@
-import { useAuth } from "@/hooks/use-auth";
-import { useBillingPortal } from "@/hooks/use-billing-portal";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { CreditCard, ExternalLink, Loader2 } from "lucide-react";
-import { PLANS, type PlanName } from "@shared/plans";
-import { Link } from "wouter";
+import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/use-auth';
+import { useBillingPortal } from '@/hooks/use-billing-portal';
+import { syncPlanWithPolar } from '@/lib/planSync';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { CreditCard, ExternalLink, Loader2 } from 'lucide-react';
+import { PLANS, type PlanName } from '@shared/plans';
+import { Link } from 'wouter';
 
 export default function ProfileBilling() {
   const { user } = useAuth();
   const { openPortal, isLoading: portalLoading } = useBillingPortal();
+  const queryClient = useQueryClient();
+  const syncedRef = useRef(false);
 
-  const planKey = (user?.plan as PlanName) || "free";
+  // This page is where someone looks when they think their plan is wrong, so
+  // it is the right place to check Polar rather than trusting the local record.
+  // Once per mount: a missed webhook gets corrected the moment they look.
+  useEffect(() => {
+    if (syncedRef.current || !user) return;
+    syncedRef.current = true;
+
+    void syncPlanWithPolar().then((result) => {
+      if (result?.changed) {
+        void queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      }
+    });
+  }, [user, queryClient]);
+
+  const planKey = (user?.plan as PlanName) || 'free';
   const planConfig = PLANS[planKey] || PLANS.free;
-  const isPaid = planKey !== "free";
+  const isPaid = planKey !== 'free';
 
   return (
     <Card>
@@ -30,21 +49,14 @@ export default function ProfileBilling() {
               <p className="text-sm text-slate-500">{planConfig.description}</p>
             </div>
           </div>
-          <Badge variant={isPaid ? "default" : "secondary"}>
-            {isPaid && planConfig.monthlyPrice != null
-              ? `$${planConfig.monthlyPrice}/mo`
-              : "Free"}
+          <Badge variant={isPaid ? 'default' : 'secondary'}>
+            {isPaid && planConfig.monthlyPrice != null ? `$${planConfig.monthlyPrice}/mo` : 'Free'}
           </Badge>
         </div>
 
         <div className="flex gap-3">
           {isPaid ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={openPortal}
-              disabled={portalLoading}
-            >
+            <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
               {portalLoading ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (

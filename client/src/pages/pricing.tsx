@@ -17,6 +17,7 @@ import { trackEvent } from '@/lib/analytics';
 import { PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
+import { detectDisplayCurrency, formatMoney, type DisplayCurrency } from '@/lib/currency';
 
 /**
  * Annual checkout isn't wired to Polar yet (no annual product IDs). Flip to
@@ -323,6 +324,26 @@ const faqs = [
 
 /* ─── JSON-LD ─── */
 
+const PAID_OFFER_TIERS = [
+  {
+    name: 'Free',
+    price: '0',
+    description: 'Unlimited scans with full scores, 1 full report per domain (3/mo)',
+  },
+  {
+    name: 'Pro',
+    price: String(PLANS.pro.monthlyPrice),
+    description:
+      'Full recommendations on every report, 3 monitored domains, weekly scans, downloadable PDF reports',
+  },
+  {
+    name: 'Agency',
+    price: String(PLANS.agency.monthlyPrice),
+    description:
+      '10 monitored domains, 1,000-page site analyses, white-label PDF reports, priority support',
+  },
+] as const;
+
 function PricingJsonLd() {
   const data = {
     '@context': 'https://schema.org',
@@ -332,34 +353,19 @@ function PricingJsonLd() {
       "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for fix recommendations and monitoring across ChatGPT, Perplexity, and Google AI Overviews.",
     url: 'https://genready.ai/pricing',
     brand: { '@type': 'Brand', name: 'GenReady' },
-    offers: [
-      {
+    // Polar sells each plan at the same number in both currencies, so both are
+    // real offers. Advertising only USD misdescribed the price for every
+    // customer Polar bills in euro.
+    offers: PAID_OFFER_TIERS.flatMap((tier) =>
+      (['USD', 'EUR'] as const).map((priceCurrency) => ({
         '@type': 'Offer',
-        name: 'Free',
-        price: '0',
-        priceCurrency: 'USD',
-        description: 'Unlimited scans with full scores, 1 full report per domain (3/mo)',
+        name: tier.name,
+        price: tier.price,
+        priceCurrency,
+        description: tier.description,
         url: 'https://genready.ai/pricing',
-      },
-      {
-        '@type': 'Offer',
-        name: 'Pro',
-        price: '29',
-        priceCurrency: 'USD',
-        description:
-          'Full recommendations on every report, 3 monitored domains, weekly scans, downloadable PDF reports',
-        url: 'https://genready.ai/pricing',
-      },
-      {
-        '@type': 'Offer',
-        name: 'Agency',
-        price: '99',
-        priceCurrency: 'USD',
-        description:
-          '10 monitored domains, 1,000-page site analyses, white-label PDF reports, priority support',
-        url: 'https://genready.ai/pricing',
-      },
-    ],
+      })),
+    ),
   };
   return (
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
@@ -368,15 +374,19 @@ function PricingJsonLd() {
 
 /* ─── Helpers ─── */
 
-function formatPrice(monthlyPrice: number, annualMonthlyPrice: number, annual: boolean): string {
+function formatPrice(
+  monthlyPrice: number,
+  annualMonthlyPrice: number,
+  annual: boolean,
+  currency: DisplayCurrency,
+): string {
   if (monthlyPrice === 0) return 'Free';
   const price = annual ? annualMonthlyPrice : monthlyPrice;
-  return price % 1 === 0 ? `$${price}` : `$${price.toFixed(2)}`;
+  return formatMoney(price, currency);
 }
 
-function formatAnnualTotal(annualMonthlyPrice: number): string {
-  const total = annualMonthlyPrice * 12;
-  return total % 1 === 0 ? `$${total}` : `$${total.toFixed(2)}`;
+function formatAnnualTotal(annualMonthlyPrice: number, currency: DisplayCurrency): string {
+  return formatMoney(annualMonthlyPrice * 12, currency);
 }
 
 function CellDisplay({ value }: { value: CellValue }) {
@@ -400,6 +410,15 @@ export default function Pricing() {
   const autoTriggeredRef = useRef(false);
   const { openCheckout, loading: loadingPlan } = useEmbeddedCheckout();
   const { openPortal, isLoading: portalLoading } = useBillingPortal();
+
+  // Polar charges the same number in EUR or USD depending on where the customer
+  // is, so a hardcoded "$" was the wrong price for every European visitor.
+  // Resolved once on mount - it depends on browser locale, so it must not run
+  // during SSR/prerender where the answer would be baked in for everyone.
+  const [currency, setCurrency] = useState<DisplayCurrency>('USD');
+  useEffect(() => {
+    setCurrency(detectDisplayCurrency());
+  }, []);
 
   // Polar has no notion of "upgrade" at checkout: running checkout again for a
   // customer who already subscribes creates a SECOND parallel subscription and
@@ -558,7 +577,12 @@ export default function Pricing() {
                         plan.popular ? 'text-blue-900' : 'text-slate-900'
                       }`}
                     >
-                      {formatPrice(plan.monthlyPrice, plan.annualMonthlyPrice, showAnnual)}
+                      {formatPrice(
+                        plan.monthlyPrice,
+                        plan.annualMonthlyPrice,
+                        showAnnual,
+                        currency,
+                      )}
                     </span>
                     {plan.monthlyPrice > 0 && (
                       <span className="text-slate-400 text-sm ml-1">per month</span>
@@ -566,7 +590,7 @@ export default function Pricing() {
                   </div>
                   {plan.monthlyPrice > 0 && showAnnual && (
                     <p className="text-xs text-slate-400">
-                      {formatAnnualTotal(plan.annualMonthlyPrice)}/year billed annually
+                      {formatAnnualTotal(plan.annualMonthlyPrice, currency)}/year billed annually
                     </p>
                   )}
                   {plan.monthlyPrice === 0 && (
@@ -637,6 +661,13 @@ export default function Pricing() {
           {/* Risk reversal */}
           <p className="text-center text-sm text-slate-500 mt-6">
             Not sure yet? Start with the free plan. Upgrade only when you see the value.
+          </p>
+          {/* The symbol above is a guess from the browser locale; Polar picks
+              the real currency at checkout. Saying so keeps the page honest
+              even when the guess is wrong. */}
+          <p className="text-center text-xs text-slate-400 mt-2">
+            Billed in euro or US dollars depending on your location. The amount is the same either
+            way - you are never charged a converted price.
           </p>
         </section>
 

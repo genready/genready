@@ -18,7 +18,8 @@ export type PolarAlertKind =
   | 'webhook_unparseable'
   | 'webhook_handler_failed'
   | 'checkout_failed'
-  | 'portal_failed';
+  | 'portal_failed'
+  | 'sync_failed';
 
 /**
  * One email per kind per window. Two reasons this has to exist: the
@@ -46,6 +47,7 @@ const SUBJECTS: Record<PolarAlertKind, string> = {
   webhook_handler_failed: 'Polar webhook handler failed',
   checkout_failed: 'Polar checkout could not be created',
   portal_failed: 'Polar billing portal could not be opened',
+  sync_failed: 'Polar plan reconciliation failed',
 };
 
 const GUIDANCE: Record<PolarAlertKind, string> = {
@@ -59,6 +61,8 @@ const GUIDANCE: Record<PolarAlertKind, string> = {
     'A customer tried to subscribe and could not. Check the Polar product IDs in .env and that POLAR_ACCESS_TOKEN still has checkout permissions.',
   portal_failed:
     'A customer tried to manage their subscription and could not. Check POLAR_ACCESS_TOKEN permissions.',
+  sync_failed:
+    'The safety net that re-syncs a plan from Polar when a webhook is missed could not reach Polar. Plans still update by webhook, but a missed event will no longer self-correct. Check POLAR_ACCESS_TOKEN and Polar API availability.',
 };
 
 function escapeHtml(value: string): string {

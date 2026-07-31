@@ -82,6 +82,15 @@ jobs:
             # ~/.npm-global/bin. Add it explicitly so the reload/start below
             # actually run instead of failing with "pm2: command not found".
             export PATH="$HOME/.npm-global/bin:$PATH"
-            pm2 reload genready || pm2 start ecosystem.config.cjs --env production
+            # `pm2 reload <name>` reuses the environment PM2 cached when the
+            # process was first started - it does NOT re-read
+            # ecosystem.config.cjs, and therefore never re-reads .env. A rotated
+            # secret or a newly added variable would silently fail to reach
+            # production until someone restarted by hand, which has already cost
+            # us a rejected webhook secret and an undelivered alert address.
+            # Going through the ecosystem file with --update-env rebuilds the
+            # env from .env on every deploy. startOrRestart also covers the
+            # cold-start case, so no `||` fallback is needed.
+            pm2 startOrRestart ecosystem.config.cjs --only genready --update-env
             pm2 save
             echo "✅ Deploy complete at $(date)"

@@ -91,6 +91,7 @@ import {
   createCheckoutSession,
   getCustomerByExternalId,
   createCustomerPortalSession,
+  resolvePlanFromSubscriptions,
 } from '../services/polarService';
 import express from 'express';
 import request from 'supertest';
@@ -161,6 +162,46 @@ describe('polarService', () => {
 
     it('returns undefined for unknown product ID', () => {
       expect(getPlanForProductId('prod_unknown_999')).toBeUndefined();
+    });
+  });
+
+  describe('resolvePlanFromSubscriptions', () => {
+    it('returns free when there are no active subscriptions', () => {
+      expect(resolvePlanFromSubscriptions([])).toBe('free');
+    });
+
+    it('resolves the plan from an active subscription', () => {
+      expect(resolvePlanFromSubscriptions([{ productId: 'prod_pro_123', status: 'active' }])).toBe(
+        'pro',
+      );
+    });
+
+    it('counts a trialing subscription as active', () => {
+      expect(
+        resolvePlanFromSubscriptions([{ productId: 'prod_agency_123', status: 'trialing' }]),
+      ).toBe('agency');
+    });
+
+    it('ignores subscriptions that are neither active nor trialing', () => {
+      expect(
+        resolvePlanFromSubscriptions([{ productId: 'prod_pro_123', status: 'canceled' }]),
+      ).toBe('free');
+    });
+
+    // A double-subscribe accident must never cost someone access they pay for.
+    it('picks the most capable plan when several are active', () => {
+      expect(
+        resolvePlanFromSubscriptions([
+          { productId: 'prod_pro_123', status: 'active' },
+          { productId: 'prod_agency_123', status: 'active' },
+        ]),
+      ).toBe('agency');
+    });
+
+    it('ignores products that map to no plan', () => {
+      expect(
+        resolvePlanFromSubscriptions([{ productId: 'prod_unknown_999', status: 'active' }]),
+      ).toBe('free');
     });
   });
 
@@ -487,6 +528,49 @@ describe('polar routes', () => {
       );
     });
 
+    // A full refund means the money went back, so the access it bought stops.
+    it('downgrades when an order is fully refunded', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'order.refunded',
+        data: {
+          customer: { externalId: 'user-5' },
+          product: { id: 'prod_pro_123' },
+          totalAmount: 2900,
+          refundedAmount: 2900,
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'order.refunded' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-5', { plan: 'free' });
+    });
+
+    // Partial refunds are goodwill credits and prorations. Revoking access on
+    // one would punish a customer who is still paying.
+    it('leaves the plan alone on a partial refund', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'order.refunded',
+        data: {
+          customer: { externalId: 'user-5' },
+          product: { id: 'prod_pro_123' },
+          totalAmount: 2900,
+          refundedAmount: 500,
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'order.refunded' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
     it('downgrades to free on subscription.revoked', async () => {
       mockValidateEvent.mockReturnValue({
         type: 'subscription.revoked',
@@ -520,6 +604,97 @@ describe('polar routes', () => {
 
       expect(res.status).toBe(200);
       expect(mockUpdateUser).toHaveBeenCalledWith('user-3', { plan: 'agency' });
+    });
+  });
+
+  // ── POST /sync ────────────────────────────────────────────
+  //
+  // The safety net for a missed webhook: ask Polar what the customer actually
+  // holds and make the local record match.
+
+  describe('POST /api/polar/sync', () => {
+    const authAs = (plan: string) => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan };
+        next();
+      });
+    };
+
+    it('returns 401 if not authenticated', async () => {
+      const res = await request(app).post('/api/polar/sync');
+      expect(res.status).toBe(401);
+    });
+
+    it('upgrades a user whose subscription webhook never arrived', async () => {
+      authAs('free');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ plan: 'pro', changed: true });
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
+    });
+
+    it('writes nothing when the plan already matches', async () => {
+      authAs('pro');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.body).toEqual({ plan: 'pro', changed: false });
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    // A 404 is definitive - Polar holds no customer, so no subscription.
+    it('downgrades when Polar has no customer record', async () => {
+      authAs('pro');
+      mockGetStateExternal.mockRejectedValue(
+        Object.assign(new Error('Not found'), { status: 404 }),
+      );
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.body).toEqual({ plan: 'free', changed: true });
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'free' });
+    });
+
+    // Anything else might be transient, and guessing could revoke access
+    // someone is paying for.
+    it('changes nothing when Polar is unreachable', async () => {
+      authAs('pro');
+      mockGetStateExternal.mockRejectedValue(new Error('Polar API timeout'));
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.status).toBe(500);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'sync_failed',
+        expect.any(String),
+        'Polar API timeout',
+      );
+    });
+
+    // Staff accounts are granted by hand and have no Polar subscription behind
+    // them. Reconciling would strip their access on the first call.
+    it('never touches an internal account', async () => {
+      authAs('internal');
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.body).toEqual({ plan: 'internal', changed: false });
+      expect(mockGetStateExternal).not.toHaveBeenCalled();
+      expect(mockUpdateUser).not.toHaveBeenCalled();
     });
   });
 

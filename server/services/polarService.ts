@@ -73,6 +73,43 @@ export function getPlanForProductId(productId: string): PlanName | undefined {
   return POLAR_PRODUCT_TO_PLAN[productId];
 }
 
+// ── Plan reconciliation ───────────────────────────────────────
+
+/** Plans ordered least to most capable, for picking a winner. */
+const PLAN_RANK: Record<string, number> = { free: 0, pro: 1, agency: 2 };
+
+/** The shape we need from a Polar active subscription. */
+export interface ActiveSubscriptionLike {
+  productId: string;
+  status?: string;
+}
+
+/**
+ * Work out which plan a customer should hold from their active Polar
+ * subscriptions.
+ *
+ * If more than one is active - which is exactly what a double-subscribe
+ * accident produces - the most capable plan wins. A billing mistake should
+ * never cost the customer access they are paying for.
+ */
+export function resolvePlanFromSubscriptions(
+  subscriptions: readonly ActiveSubscriptionLike[],
+): PlanName {
+  let best: PlanName = 'free';
+
+  for (const subscription of subscriptions) {
+    const { status } = subscription;
+    if (status && status !== 'active' && status !== 'trialing') continue;
+
+    const plan = getPlanForProductId(subscription.productId);
+    if (!plan) continue;
+
+    if ((PLAN_RANK[plan] ?? 0) > (PLAN_RANK[best] ?? 0)) best = plan;
+  }
+
+  return best;
+}
+
 // ── Checkout ──────────────────────────────────────────────────
 
 export interface CheckoutResult {

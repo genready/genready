@@ -11,6 +11,8 @@ import {
   getPlanForProductId,
   getCustomerByExternalId,
   createCustomerPortalSession,
+  getCustomerState,
+  resolvePlanFromSubscriptions,
 } from '../services/polarService';
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
@@ -173,6 +175,31 @@ router.post(
           break;
         }
 
+        case 'order.refunded': {
+          // A refund of the full order means the customer got their money
+          // back, so the access it paid for should stop. Partial refunds
+          // (a goodwill credit, a proration) leave the subscription intact
+          // and must not revoke anything - those end via subscription.revoked
+          // if the operator actually cancels in Polar.
+          const order = event.data;
+          const externalId = order.customer?.externalId;
+          const fullyRefunded =
+            typeof order.refundedAmount === 'number' &&
+            typeof order.totalAmount === 'number' &&
+            order.totalAmount > 0 &&
+            order.refundedAmount >= order.totalAmount;
+
+          if (!externalId) {
+            console.warn('[Polar] Refund event missing customer externalId');
+          } else if (fullyRefunded) {
+            await storage.updateUser(externalId, { plan: 'free' });
+            console.log(`[Polar] Order fully refunded for user ${externalId}, set to free`);
+          } else {
+            console.log(`[Polar] Partial refund for user ${externalId}; leaving plan unchanged`);
+          }
+          break;
+        }
+
         case 'order.paid': {
           // Backup: also activate plan on successful order
           const order = event.data;
@@ -207,6 +234,61 @@ router.post(
     }
   },
 );
+
+// ── POST /sync — reconcile the caller's plan with Polar ──────
+//
+// Plan changes normally arrive by webhook. When a webhook is missed - the
+// endpoint was disabled, the secret was stale, the server was down - nothing
+// ever corrected it, and the customer stayed on the wrong plan indefinitely.
+// This is the safety net: it asks Polar what the customer actually holds and
+// makes the local record match.
+
+router.post('/sync', authenticateToken as any, async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user;
+  if (!user) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+
+  // Staff accounts are granted by hand and have no Polar subscription
+  // backing them. Reconciling would strip their access on the first call.
+  if (user.plan === 'internal') {
+    return res.json({ plan: user.plan, changed: false });
+  }
+
+  try {
+    let expectedPlan;
+    try {
+      const state = await getCustomerState(user.id);
+      expectedPlan = resolvePlanFromSubscriptions(state.activeSubscriptions ?? []);
+    } catch (err: any) {
+      if (err?.statusCode === 404 || err?.status === 404) {
+        // Definitive: Polar holds no customer for this user, so they hold no
+        // subscription. Any other error might be transient, and guessing on a
+        // transient error could revoke a paying customer's access - so those
+        // rethrow instead.
+        expectedPlan = 'free' as const;
+      } else {
+        throw err;
+      }
+    }
+
+    if (expectedPlan === user.plan) {
+      return res.json({ plan: user.plan, changed: false });
+    }
+
+    await storage.updateUser(user.id, { plan: expectedPlan });
+    console.log(`[Polar] Reconciled user ${user.id}: ${user.plan} -> ${expectedPlan}`);
+    return res.json({ plan: expectedPlan, changed: true });
+  } catch (err: any) {
+    console.error('[Polar] Sync error:', err.message);
+    void alertPolarIssue(
+      'sync_failed',
+      "Could not reconcile a user's plan against Polar.",
+      err?.message,
+    );
+    return res.status(500).json({ error: 'Failed to sync subscription' });
+  }
+});
 
 // ── GET /portal — create a customer portal session ───────────
 

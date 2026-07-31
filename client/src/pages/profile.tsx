@@ -3,6 +3,7 @@ import { useLocation, Switch, Route } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
+import { syncPlanWithPolar } from '@/lib/planSync';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { ProfileLayout } from '@/components/profile-layout';
@@ -46,13 +47,20 @@ export default function Profile() {
       description: 'Your plan is being activated. This can take a few seconds.',
     });
 
-    void queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+    // Reconcile against Polar rather than just refetching. The upgrade usually
+    // arrives by webhook before this redirect, but if that webhook was missed
+    // the refetch alone would keep showing the old plan forever - the sync asks
+    // Polar directly and fixes it.
+    const refresh = async () => {
+      await syncPlanWithPolar();
+      await queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+    };
 
-    // The upgrade lands via webhook, which usually beats this redirect but not
-    // always. One delayed refetch covers the race without polling forever.
-    const retry = window.setTimeout(() => {
-      void queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
-    }, 5000);
+    void refresh();
+
+    // One delayed retry covers the webhook landing just after the redirect,
+    // without polling forever.
+    const retry = window.setTimeout(() => void refresh(), 5000);
 
     return () => window.clearTimeout(retry);
   }, [authLoading, isAuthenticated, toast, queryClient]);
