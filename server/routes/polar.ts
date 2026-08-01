@@ -100,7 +100,7 @@ router.post(
       // paid without being upgraded - so this is exactly the case to alert on.
       void alertPolarIssue(
         'webhook_unparseable',
-        'A genuine Polar webhook was acknowledged without being applied because its payload did not match the installed SDK schema.',
+        'A correctly signed webhook was acknowledged without being applied because its payload did not match the installed SDK schema.',
         err?.message,
       );
       return res.status(202).json({ received: true, parsed: false });

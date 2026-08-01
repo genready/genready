@@ -54,7 +54,7 @@ const GUIDANCE: Record<PolarAlertKind, string> = {
   webhook_signature_invalid:
     'Usually means POLAR_WEBHOOK_SECRET no longer matches the endpoint secret in Polar - check that the running process has the current value (a plain `pm2 restart` does NOT reload .env; use `pm2 startOrRestart ecosystem.config.cjs --only genready --update-env`). Polar disables endpoints that keep failing.',
   webhook_unparseable:
-    'The signature was valid, so this was a genuine Polar delivery, but the payload did not match the installed SDK schema. It was acknowledged so the endpoint stays enabled - but if it was a subscription event, a customer may not have been upgraded. Check whether @polar-sh/sdk needs updating.',
+    'The request was signed with your webhook secret, which normally means it came from Polar - though the connectivity probe (npm run polar:probe) signs the same way, so check whether someone just ran it. The payload did not match the installed SDK schema. It was acknowledged so the endpoint stays enabled - but if it was a real subscription event, a customer may not have been upgraded. Check whether @polar-sh/sdk needs updating.',
   webhook_handler_failed:
     'The event was understood but applying it failed (database or storage error). Polar will retry, but repeated failures get the endpoint disabled.',
   checkout_failed:
