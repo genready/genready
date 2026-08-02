@@ -176,18 +176,26 @@ router.post(
         }
 
         case 'order.refunded': {
-          // A refund of the full order means the customer got their money
+          // A refund of the whole order means the customer got their money
           // back, so the access it paid for should stop. Partial refunds
           // (a goodwill credit, a proration) leave the subscription intact
           // and must not revoke anything - those end via subscription.revoked
           // if the operator actually cancels in Polar.
+          //
+          // refundableAmount is what could still be given back, net of tax and
+          // already accounting for previous refunds and any applied customer
+          // balance. Zero means the order is exhausted. That is a truer test
+          // than refundedAmount >= totalAmount, which compares a net figure
+          // against a tax-inclusive one and so reads a genuinely complete
+          // refund as partial whenever tax or account credit is involved.
+          //
+          // If the field is ever absent this evaluates false and the plan is
+          // left alone. That is the safe direction to fail: wrongly keeping a
+          // refunded customer on a paid plan costs money already returned,
+          // while wrongly downgrading takes access from someone still paying.
           const order = event.data;
           const externalId = order.customer?.externalId;
-          const fullyRefunded =
-            typeof order.refundedAmount === 'number' &&
-            typeof order.totalAmount === 'number' &&
-            order.totalAmount > 0 &&
-            order.refundedAmount >= order.totalAmount;
+          const fullyRefunded = order.refundableAmount === 0;
 
           if (!externalId) {
             console.warn('[Polar] Refund event missing customer externalId');

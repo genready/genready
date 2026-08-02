@@ -529,6 +529,8 @@ describe('polar routes', () => {
     });
 
     // A full refund means the money went back, so the access it bought stops.
+    // refundableAmount is what could still be given back; zero means the order
+    // is exhausted.
     it('downgrades when an order is fully refunded', async () => {
       mockValidateEvent.mockReturnValue({
         type: 'order.refunded',
@@ -537,6 +539,7 @@ describe('polar routes', () => {
           product: { id: 'prod_pro_123' },
           totalAmount: 2900,
           refundedAmount: 2900,
+          refundableAmount: 0,
         },
       });
 
@@ -559,6 +562,55 @@ describe('polar routes', () => {
           product: { id: 'prod_pro_123' },
           totalAmount: 2900,
           refundedAmount: 500,
+          refundableAmount: 2400,
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'order.refunded' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    // The case the old `refundedAmount >= totalAmount` test got wrong. On a
+    // taxed order the refunded figure is net while the total includes tax, so
+    // a complete refund never reaches the total and read as partial - leaving
+    // a fully refunded customer on a paid plan. refundableAmount is net and
+    // accounts for prior refunds, so zero means exhausted regardless of tax.
+    it('downgrades on a complete refund of a taxed order', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'order.refunded',
+        data: {
+          customer: { externalId: 'user-6' },
+          product: { id: 'prod_pro_123' },
+          totalAmount: 3480, // 2900 net + 580 tax
+          refundedAmount: 2900, // net refunded - never reaches totalAmount
+          refundableAmount: 0, // nothing left to give back
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'order.refunded' }));
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-6', { plan: 'free' });
+    });
+
+    // Failing safe: without the field the plan is left alone, because wrongly
+    // downgrading takes access from someone who may still be paying.
+    it('leaves the plan alone when refundableAmount is absent', async () => {
+      mockValidateEvent.mockReturnValue({
+        type: 'order.refunded',
+        data: {
+          customer: { externalId: 'user-6' },
+          product: { id: 'prod_pro_123' },
+          totalAmount: 2900,
+          refundedAmount: 2900,
         },
       });
 
