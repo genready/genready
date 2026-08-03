@@ -1,6 +1,6 @@
 import { Switch, Route } from 'wouter';
-import { queryClient } from './lib/queryClient';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, HydrationBoundary, type QueryClient } from '@tanstack/react-query';
+import { queryClient as browserQueryClient } from './lib/queryClient';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -52,7 +52,7 @@ function HomeOrDashboard() {
   return <Home />;
 }
 
-function Router() {
+function Routes() {
   return (
     <Switch>
       <Route path="/" component={HomeOrDashboard} />
@@ -130,17 +130,24 @@ function Router() {
   );
 }
 
-function App() {
+interface AppProps {
+  queryClient?: QueryClient;
+  dehydratedState?: unknown;
+}
+
+function App({ queryClient, dehydratedState }: AppProps = {}) {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <div className="flex flex-col min-h-screen">
-          <Toaster />
-          <ErrorBoundary>
-            <Router />
-          </ErrorBoundary>
-        </div>
-      </TooltipProvider>
+    <QueryClientProvider client={queryClient ?? browserQueryClient}>
+      <HydrationBoundary state={dehydratedState}>
+        <TooltipProvider>
+          <div className="flex flex-col min-h-screen">
+            <Toaster />
+            <ErrorBoundary>
+              <Routes />
+            </ErrorBoundary>
+          </div>
+        </TooltipProvider>
+      </HydrationBoundary>
     </QueryClientProvider>
   );
 }
