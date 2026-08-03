@@ -6,10 +6,33 @@ import { marked } from 'marked';
 import { authenticateToken, requireCmsAccess, type AuthenticatedRequest } from '../auth';
 import { z } from 'zod';
 import { prerenderArticle } from '../utils/prerender';
+import { cachePurge } from '../ssr/htmlCache';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
   return UUID_REGEX.test(value);
+}
+
+/**
+ * Drop the SSR HTML cache entries an article write invalidates: the article's
+ * own page and the category listing it appears on. Keys are the canonical
+ * paths server/ssr/routes.ts caches under (see matchRoute's canonicalPath).
+ *
+ * Without this, content routes keep serving a stale render for up to their
+ * 15 minute TTL with `stale-while-revalidate=86400` on top: an unpublished
+ * article stays readable, and a newly published one is missing from `/blog`
+ * while `GET /api/articles` already reports it live - which is this repo's
+ * documented publication check.
+ *
+ * Synchronous, in-process, and deliberately not a general invalidation
+ * framework: the cache is a module-level Map in a single PM2 fork instance,
+ * so a direct delete is the whole mechanism.
+ */
+function purgeArticleHtml(category: string | null | undefined, slug: string | null | undefined) {
+  if (!slug) return;
+  const resolved = category === 'help' ? 'help' : 'blog';
+  cachePurge(`/${resolved}/${slug}`);
+  cachePurge(`/${resolved}`);
 }
 
 const router = Router();
@@ -161,8 +184,10 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
 
     if (article) {
       prerenderArticle(article.category || 'blog', article.slug);
+      purgeArticleHtml(article.category, article.slug);
       if (oldSlug && oldSlug !== article.slug) {
         prerenderArticle(article.category || 'blog', oldSlug);
+        purgeArticleHtml(article.category, oldSlug);
       }
     }
 
@@ -270,6 +295,10 @@ router.post(
       if (article.status === 'published') {
         prerenderArticle(article.category, article.slug);
       }
+      // Purge regardless of status: a draft still changes what `/blog` should
+      // render if the slug was previously live, and purging a key that isn't
+      // cached is a no-op.
+      purgeArticleHtml(article.category, article.slug);
 
       res.json({
         message: 'Article created successfully',
@@ -319,6 +348,14 @@ router.patch(
         prerenderArticle(article.category, article.slug);
       }
 
+      // Every update invalidates the cached HTML, not just a publish: an
+      // unpublish, a retitle, or a body edit all change what is served. Purge
+      // both spellings so a slug or category change clears the old page too.
+      purgeArticleHtml(existingArticle.category, existingArticle.slug);
+      if (article) {
+        purgeArticleHtml(article.category, article.slug);
+      }
+
       res.json({
         message: 'Article updated successfully',
         article,
@@ -355,6 +392,7 @@ router.delete(
       }
 
       await storage.deleteArticle(id);
+      purgeArticleHtml(article.category, article.slug);
 
       res.json({ message: 'Article deleted successfully' });
     } catch (error) {

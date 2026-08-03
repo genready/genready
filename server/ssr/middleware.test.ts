@@ -9,7 +9,8 @@ vi.mock('../storage', () => ({
 }));
 
 import { createSsrMiddleware } from './middleware';
-import { cacheClear } from './htmlCache';
+import { cacheClear, cacheSize } from './htmlCache';
+import { storage } from '../storage';
 
 function fakeRes() {
   const res: any = {
@@ -39,6 +40,9 @@ const get = (url: string) => ({ originalUrl: url, method: 'GET' }) as any;
 beforeEach(() => {
   cacheClear();
   process.env.SSR_ROUTES = '/privacy,/terms';
+  // Restore the module-level default (no such article) after tests that
+  // stub a published one.
+  vi.mocked(storage.getArticleBySlug).mockResolvedValue(undefined);
 });
 
 describe('ssr middleware', () => {
@@ -133,5 +137,58 @@ describe('ssr middleware', () => {
     expect(next).toHaveBeenCalled();
     expect(renderApp).not.toHaveBeenCalled();
     expect(res.body).toBe('');
+  });
+});
+
+// I4 regression coverage. The cache key used to be the raw request path while
+// matchRoute normalized trailing slashes and decoded params, so every spelling
+// of one article got its own entry: a guaranteed miss, a synchronous
+// renderToString plus two DB round trips on the single shared process, and an
+// eviction from the 500-entry LRU. The cache is the design's stated protection
+// against exactly that.
+describe('ssr cache key normalization', () => {
+  const publishedArticle = {
+    slug: 'x',
+    title: 'X',
+    excerpt: 'E',
+    category: 'blog',
+    status: 'published',
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any;
+
+  beforeEach(() => {
+    process.env.SSR_ROUTES = '/blog/:slug';
+    vi.mocked(storage.getArticleBySlug).mockResolvedValue(publishedArticle);
+  });
+
+  it('serves every spelling of one article from a single cache entry', async () => {
+    const renderApp = vi.fn(async () => '<h1>X</h1>');
+    const mw = createSsrMiddleware({ renderApp, assetTags: '' });
+
+    for (const url of ['/blog/x', '/blog/x/', '/blog/%78', '/blog/%78/', '/blog/x?utm=1']) {
+      const res = fakeRes();
+      await mw(get(url), res, vi.fn());
+      expect(res.statusCode, `${url} should render`).toBe(200);
+      expect(res.body, `${url} should return HTML`).toContain('<h1>X</h1>');
+    }
+
+    expect(renderApp).toHaveBeenCalledTimes(1);
+    expect(cacheSize()).toBe(1);
+  });
+
+  it('renders against the canonical path, not the raw one', async () => {
+    const renderApp = vi.fn(async () => '<h1>X</h1>');
+    const mw = createSsrMiddleware({ renderApp, assetTags: '' });
+    await mw(get('/blog/%78/'), fakeRes(), vi.fn());
+    expect(renderApp).toHaveBeenCalledWith('/blog/x', expect.anything());
+  });
+
+  it('still keeps distinct articles in distinct entries', async () => {
+    const renderApp = vi.fn(async () => '<h1>X</h1>');
+    const mw = createSsrMiddleware({ renderApp, assetTags: '' });
+    await mw(get('/blog/one'), fakeRes(), vi.fn());
+    await mw(get('/blog/two'), fakeRes(), vi.fn());
+    expect(renderApp).toHaveBeenCalledTimes(2);
+    expect(cacheSize()).toBe(2);
   });
 });

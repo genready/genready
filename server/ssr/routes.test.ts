@@ -60,6 +60,36 @@ describe('matchRoute', () => {
   });
 });
 
+// I4 regression coverage. The middleware keys the HTML cache on canonicalPath,
+// so every spelling of one page has to collapse to a single string. Keying on
+// the raw path gave `/blog/x`, `/blog/x/`, `/blog/%78` and hex-case variants
+// their own entries: each one misses, pays a synchronous renderToString plus
+// its DB round trips on the single shared process, and evicts a real entry
+// from the 500-entry LRU.
+describe('matchRoute canonicalPath', () => {
+  it('collapses trailing-slash, percent-encoded and hex-case spellings', () => {
+    const spellings = ['/blog/x', '/blog/x/', '/blog/%78', '/blog/%78/', '/blog/x?utm=1'];
+    const keys = new Set(spellings.map((p) => matchRoute(p)!.canonicalPath));
+    expect(keys).toEqual(new Set(['/blog/x']));
+  });
+
+  it('keeps different articles on different keys', () => {
+    expect(matchRoute('/blog/aaa')!.canonicalPath).toBe('/blog/aaa');
+    expect(matchRoute('/blog/bbb')!.canonicalPath).toBe('/blog/bbb');
+  });
+
+  it('does not collide across categories', () => {
+    expect(matchRoute('/blog/same')!.canonicalPath).toBe('/blog/same');
+    expect(matchRoute('/help/same')!.canonicalPath).toBe('/help/same');
+  });
+
+  it('returns the pattern itself for static routes', () => {
+    expect(matchRoute('/pricing?ref=x')!.canonicalPath).toBe('/pricing');
+    expect(matchRoute('/blog/')!.canonicalPath).toBe('/blog');
+    expect(matchRoute('/')!.canonicalPath).toBe('/');
+  });
+});
+
 describe('route loaders', () => {
   it('returns meta with a route-specific canonical for a static route', async () => {
     const m = matchRoute('/terms')!;

@@ -1,7 +1,14 @@
 import { test, expect } from '@playwright/test';
 
+// playwright.config.ts defaults BASE_URL to http://localhost:5000, which on
+// the production host is the live PM2 process. Without this gate a bare
+// `npx playwright test` drives production. Applied at file scope so it also
+// covers the ungrouped tests below.
+test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
+
 // The AI crawler condition: most do not execute JavaScript.
 test.describe('server-rendered content without JavaScript', () => {
+  test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
   test.use({ javaScriptEnabled: false });
 
   for (const path of ['/privacy', '/terms', '/support', '/refund']) {

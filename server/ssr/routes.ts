@@ -99,16 +99,39 @@ export const SSR_ROUTES: SsrRoute[] = [
   articleRoute('help'),
 ];
 
-export function matchRoute(
-  rawPath: string,
-): { route: SsrRoute; params: Record<string, string> } | null {
+export interface RouteMatch {
+  route: SsrRoute;
+  params: Record<string, string>;
+  /**
+   * The single normalized spelling of this request: pattern segments verbatim,
+   * `:param` segments replaced by their decoded value. `/blog/x`, `/blog/x/`,
+   * `/blog/%78` and `/blog/%78/` all collapse to `/blog/x`.
+   *
+   * This is the HTML cache key. Using the raw path instead would give each
+   * spelling its own entry, so every variant misses the cache - paying a
+   * synchronous renderToString plus its DB round trips on the single shared
+   * process - and evicts real entries from the 500-entry LRU.
+   */
+  canonicalPath: string;
+}
+
+/** Rebuild the canonical path from a matched pattern and its decoded params. */
+function canonicalize(pattern: string, params: Record<string, string>): string {
+  if (!pattern.includes(':')) return pattern;
+  return pattern
+    .split('/')
+    .map((segment) => (segment.startsWith(':') ? params[segment.slice(1)] : segment))
+    .join('/');
+}
+
+export function matchRoute(rawPath: string): RouteMatch | null {
   const path = rawPath
     .split('?')[0]
     .split('#')[0]
     .replace(/(.)\/$/, '$1');
   for (const route of SSR_ROUTES) {
     if (!route.pattern.includes(':')) {
-      if (route.pattern === path) return { route, params: {} };
+      if (route.pattern === path) return { route, params: {}, canonicalPath: route.pattern };
       continue;
     }
     const patternParts = route.pattern.split('/');
@@ -128,7 +151,7 @@ export function matchRoute(
         break;
       }
     }
-    if (ok) return { route, params };
+    if (ok) return { route, params, canonicalPath: canonicalize(route.pattern, params) };
   }
   return null;
 }

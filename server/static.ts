@@ -1,10 +1,49 @@
-import express, { type Express } from "express";
-import fs from "fs";
-import path from "path";
+import express, { type Express } from 'express';
+import fs from 'fs';
+import path from 'path';
 
-export function serveStatic(app: Express) {
-  const distPath = path.resolve(import.meta.dirname, "public");
-  const prerenderPath = path.resolve(import.meta.dirname, "prerendered");
+/**
+ * Authenticated app routes that must never be indexed - the "Explicitly not
+ * SSR" list in docs/superpowers/specs/2026-08-02-ssr-public-routes-design.md.
+ *
+ * This is an explicit allowlist of noindex paths, NOT "everything that reaches
+ * the SPA fallback". Public pages with no prerendered file (`/pricing`,
+ * `/docs/api`, `/docs/mcp`) land on the same handler and are indexed in
+ * production today, and an SSR route whose render throws falls through to it
+ * as well. Keying the header on the path alone means a failed render can never
+ * deindex a public page.
+ */
+const NOINDEX_PREFIXES = [
+  '/auth',
+  '/forgot-password',
+  '/reset-password',
+  '/report',
+  '/settings',
+  '/admin',
+  '/profile',
+  '/domains',
+  '/api-keys',
+  '/scheduled-scans',
+  '/dashboard',
+] as const;
+
+/**
+ * True when `pathname` is one of the authenticated app routes above, or a
+ * sub-path of one. Matching is prefix-on-segment-boundary so `/report/:jobId`
+ * matches while the public shareable report `/r/:slug` does not.
+ */
+export function isNoIndexPath(pathname: string): boolean {
+  // Express route matching is case-insensitive by default, so `/Dashboard`
+  // serves the same app route and must get the same header.
+  const normalized = (pathname.split('?')[0].split('#')[0] || '/').toLowerCase();
+  return NOINDEX_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  );
+}
+
+export function serveStatic(app: Express, rootDir: string = import.meta.dirname) {
+  const distPath = path.resolve(rootDir, 'public');
+  const prerenderPath = path.resolve(rootDir, 'prerendered');
 
   if (!fs.existsSync(distPath)) {
     throw new Error(
@@ -19,51 +58,62 @@ export function serveStatic(app: Express) {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
           scan(path.join(dir, entry.name), `${prefix}/${entry.name}`);
-        } else if (entry.name.endsWith(".html")) {
-          const route = `${prefix}/${entry.name.replace(/\.html$/, "")}`;
+        } else if (entry.name.endsWith('.html')) {
+          const route = `${prefix}/${entry.name.replace(/\.html$/, '')}`;
           prerenderIndex.add(route);
         }
       }
-    })(prerenderPath, "");
+    })(prerenderPath, '');
     console.log(`[static] ${prerenderIndex.size} prerendered pages loaded`);
   } else {
     console.log(`[static] No prerendered pages found — serving SPA only`);
   }
 
-  const spaFallback = path.resolve(distPath, "index.html");
+  const spaFallback = path.resolve(distPath, 'index.html');
 
   // Hashed assets (JS, CSS) — immutable, cache forever (filename changes on content change)
-  app.use("/assets", express.static(path.join(distPath, "assets"), {
-    maxAge: "1y",
-    immutable: true,
-    index: false,
-  }));
+  app.use(
+    '/assets',
+    express.static(path.join(distPath, 'assets'), {
+      maxAge: '1y',
+      immutable: true,
+      index: false,
+    }),
+  );
 
   // Other static files (favicon, images) — cache for 1 hour, revalidate
-  app.use(express.static(distPath, {
-    maxAge: "1h",
-    index: false,
-  }));
+  app.use(
+    express.static(distPath, {
+      maxAge: '1h',
+      index: false,
+    }),
+  );
 
   // Serve prerendered HTML when available, SPA shell otherwise
-  app.use("*", (req, res) => {
+  app.use('*', (req, res) => {
+    // Strip query string and hash, normalize trailing slash
+    const rawPath = req.originalUrl.split('?')[0].split('#')[0];
+
     if (prerenderIndex.size > 0) {
-      // Strip query string and hash, normalize trailing slash
-      const rawPath = req.originalUrl.split("?")[0].split("#")[0];
-      const cleanPath = (rawPath === "/" ? "/index" : rawPath).replace(/\/$/, "") || "/index";
+      const cleanPath = (rawPath === '/' ? '/index' : rawPath).replace(/\/$/, '') || '/index';
 
       if (prerenderIndex.has(cleanPath)) {
-        const prerenderFile = path.join(prerenderPath, cleanPath + ".html");
+        const prerenderFile = path.join(prerenderPath, cleanPath + '.html');
         // Prerendered HTML: cache briefly, allow CDN/proxy caching, revalidate
-        res.set("Cache-Control", "public, max-age=300, s-maxage=600, stale-while-revalidate=86400");
+        res.set('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400');
         return res.sendFile(prerenderFile);
       }
     }
 
-    // SPA fallback: no cache (dynamic routes need fresh auth state) and never
-    // indexable - these are authenticated app routes or unknown paths.
-    res.set("Cache-Control", "no-cache");
-    res.set("X-Robots-Tag", "noindex, nofollow");
+    // SPA fallback: no cache, because dynamic routes need fresh auth state.
+    res.set('Cache-Control', 'no-cache');
+    // Only the authenticated app routes get noindex. Public pages that reach
+    // this handler (`/pricing`, `/docs/api`, `/docs/mcp`) are indexed in
+    // production today and must stay that way, and an SSR render that throws
+    // falls through here too - neither may be deindexed as a side effect.
+    if (isNoIndexPath(rawPath)) {
+      res.set('X-Robots-Tag', 'noindex, nofollow');
+    }
     res.sendFile(spaFallback);
   });
 }

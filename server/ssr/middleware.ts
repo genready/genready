@@ -26,7 +26,10 @@ export function createSsrMiddleware(deps: {
     if (!matched) return next();
     if (!enabledRoutes(process.env.SSR_ROUTES).has(matched.route.pattern)) return next();
 
-    const path = req.originalUrl.split('?')[0].split('#')[0];
+    // One normalized spelling per page, for both the cache key and the render.
+    // `/blog/x`, `/blog/x/` and `/blog/%78` are the same page, so they must
+    // share one cache entry and produce byte-identical HTML.
+    const path = matched.canonicalPath;
     const nonce = (res.locals as { cspNonce?: string }).cspNonce ?? '';
 
     const cached = cacheGet(path);

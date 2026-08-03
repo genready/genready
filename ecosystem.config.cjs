@@ -62,10 +62,15 @@ module.exports = {
       NODE_ENV: 'production',
       PORT: 5000,
       // SSR route allowlist (comma separated wouter patterns, or * for all).
-      // Empty/unset disables SSR entirely (SPA fallback for everything).
-      // Also present in .env - kept explicit here so it's visible without
-      // cross-referencing that file. Rollout step 1: static routes only.
-      SSR_ROUTES: '/privacy,/terms,/support,/refund',
+      // Empty disables SSR entirely (SPA fallback for everything), which is
+      // rollout step 1 and the state this file must stay in when merged: the
+      // deploy workflow runs `pm2 startOrRestart ecosystem.config.cjs
+      // --update-env`, so whatever is written here IS what production runs.
+      // Advancing the rollout (step 2: '/privacy,/terms,/support,/refund') is
+      // a deliberate human decision - edit this one line and restart.
+      // Declared explicitly rather than left to .env so the live value is
+      // visible here, and so it wins over any stale value in that file.
+      SSR_ROUTES: '',
     },
     // Restart on crash
     autorestart: true,
