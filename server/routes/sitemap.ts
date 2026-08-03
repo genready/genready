@@ -79,14 +79,69 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
   }
 });
 
-sitemapRouter.get("/robots.txt", (_req, res) => {
-  const robotsTxt = `User-agent: *
-Allow: /
+const AI_CRAWLERS = [
+  'GPTBot',
+  'OAI-SearchBot',
+  'ChatGPT-User',
+  'ClaudeBot',
+  'Claude-User',
+  'PerplexityBot',
+  'Perplexity-User',
+  'Google-Extended',
+  'Applebot-Extended',
+  'CCBot',
+  'Bytespider',
+];
 
-Sitemap: ${BASE_URL}/sitemap.xml
-`;
-  res.set("Content-Type", "text/plain");
-  res.send(robotsTxt);
+const DISALLOWED = [
+  '/dashboard',
+  '/admin',
+  '/settings',
+  '/profile',
+  '/api-keys',
+  '/scheduled-scans',
+  '/domains',
+  '/auth',
+  '/report/',
+];
+
+sitemapRouter.get("/robots.txt", (_req, res) => {
+  // AI crawlers are named explicitly rather than relying on the wildcard, so
+  // the intent is legible and a later wildcard edit cannot silently revoke it.
+  const groups = ['*', ...AI_CRAWLERS]
+    .map((agent) =>
+      [`User-agent: ${agent}`, 'Allow: /', ...DISALLOWED.map((p) => `Disallow: ${p}`)].join('\n'),
+    )
+    .join('\n\n');
+
+  res.set('Content-Type', 'text/plain');
+  res.send(`${groups}\n\nSitemap: ${BASE_URL}/sitemap.xml\n`);
+});
+
+sitemapRouter.get('/llms.txt', (_req, res) => {
+  res.set('Content-Type', 'text/plain');
+  res.send(`# GenReady
+
+> GenReady analyzes websites for readiness to be cited by AI search engines
+> (ChatGPT, Perplexity, Google AI Overviews) and used by AI agents. Scans and
+> scores are free and unlimited. Paid plans add recurring monitoring, trends,
+> alerts, and fix verification.
+
+## Product
+- Home: ${BASE_URL}/
+- Pricing: ${BASE_URL}/pricing
+- Help center: ${BASE_URL}/help
+
+## For developers and agents
+- REST API docs: ${BASE_URL}/docs/api
+- MCP server docs: ${BASE_URL}/docs/mcp
+
+## Research and guides
+- Blog: ${BASE_URL}/blog
+
+## Contact
+- Support: ${BASE_URL}/support
+`);
 });
 
 export default sitemapRouter;

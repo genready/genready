@@ -1,0 +1,53 @@
+import { describe, it, expect, vi } from 'vitest';
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../storage', () => ({ storage: { getArticles: vi.fn(async () => ({ articles: [] })) } }));
+
+import express from 'express';
+import request from 'supertest';
+import sitemapRouter from './sitemap';
+
+const app = express().use(sitemapRouter);
+
+describe('robots.txt', () => {
+  it('names the AI crawlers explicitly and allows them', async () => {
+    const res = await request(app).get('/robots.txt');
+    for (const agent of [
+      'GPTBot',
+      'OAI-SearchBot',
+      'ChatGPT-User',
+      'ClaudeBot',
+      'Claude-User',
+      'PerplexityBot',
+      'Google-Extended',
+    ]) {
+      expect(res.text).toContain(`User-agent: ${agent}`);
+    }
+    expect(res.text).toContain('Allow: /');
+  });
+
+  it('keeps authenticated app routes out of the index', async () => {
+    const res = await request(app).get('/robots.txt');
+    for (const p of ['/dashboard', '/admin', '/settings', '/profile', '/api-keys']) {
+      expect(res.text).toContain(`Disallow: ${p}`);
+    }
+    // Verify Disallow rules are present for multiple crawler groups, not just once
+    const disallowDashboardCount = (res.text.match(/Disallow: \/dashboard/g) || []).length;
+    expect(disallowDashboardCount).toBeGreaterThan(1);
+  });
+
+  it('points at the sitemap', async () => {
+    const res = await request(app).get('/robots.txt');
+    expect(res.text).toContain('Sitemap: https://genready.ai/sitemap.xml');
+  });
+});
+
+describe('llms.txt', () => {
+  it('serves plain text describing the product and its endpoints', async () => {
+    const res = await request(app).get('/llms.txt');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/plain');
+    expect(res.text).toContain('# GenReady');
+    expect(res.text).toContain('https://genready.ai/docs/api');
+    expect(res.text).toContain('https://genready.ai/docs/mcp');
+  });
+});
