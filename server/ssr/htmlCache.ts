@@ -32,10 +32,13 @@ export function cacheGet(key: string): string | null {
 export function cacheSet(key: string, html: string, ttlMs: number | null): void {
   store.delete(key);
   store.set(key, { html, expiresAt: ttlMs === null ? null : Date.now() + ttlMs });
-  while (store.size > MAX_ENTRIES) {
+  // Invariant: cacheSet is net +1 entry (delete of non-existent key is no-op, set adds one),
+  // so store.size can exceed MAX_ENTRIES by at most 1; a single eviction suffices.
+  if (store.size > MAX_ENTRIES) {
     const oldest = store.keys().next().value as string | undefined;
-    if (oldest === undefined) break;
-    store.delete(oldest);
+    if (oldest !== undefined) {
+      store.delete(oldest);
+    }
   }
 }
 
