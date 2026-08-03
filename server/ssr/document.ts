@@ -1,0 +1,52 @@
+import type { PageMeta } from '@shared/pageMeta';
+import { serializeState } from './serializeState';
+import { NONCE_PLACEHOLDER } from './htmlCache';
+
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function buildDocument(opts: {
+  appHtml: string;
+  meta: PageMeta;
+  dehydratedState: unknown;
+  assetTags: string;
+}): string {
+  const { appHtml, meta, dehydratedState, assetTags } = opts;
+  const jsonLd = (meta.jsonLd ?? [])
+    .map((block) => `<script type="application/ld+json">${serializeState(block)}</script>`)
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${escapeAttr(meta.title)}</title>
+    <meta name="description" content="${escapeAttr(meta.description)}">
+    <meta name="robots" content="${escapeAttr(meta.robots)}">
+    <link rel="canonical" href="${escapeAttr(meta.canonical)}">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta property="og:type" content="${escapeAttr(meta.ogType)}">
+    <meta property="og:site_name" content="GenReady">
+    <meta property="og:title" content="${escapeAttr(meta.title)}">
+    <meta property="og:description" content="${escapeAttr(meta.description)}">
+    <meta property="og:url" content="${escapeAttr(meta.ogUrl)}">
+    ${meta.ogImage ? `<meta property="og:image" content="${escapeAttr(meta.ogImage)}">` : ''}
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="${escapeAttr(meta.title)}">
+    <meta name="twitter:description" content="${escapeAttr(meta.description)}">
+    ${jsonLd}
+    <script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf"></script>
+    ${assetTags}
+  </head>
+  <body>
+    <div id="root">${appHtml}</div>
+    <script nonce="${NONCE_PLACEHOLDER}">window.__QUERY_STATE__ = ${serializeState(dehydratedState)}</script>
+  </body>
+</html>`;
+}
