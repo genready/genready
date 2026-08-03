@@ -51,8 +51,20 @@ describe('htmlCache', () => {
     expect(cacheGet('/k1')).toBeNull();
   });
 
-  it('substitutes the per-request nonce into cached html', () => {
-    const cached = `<script nonce="${NONCE_PLACEHOLDER}">x</script>`;
-    expect(applyNonce(cached, 'abc123')).toBe('<script nonce="abc123">x</script>');
+  it('substitutes all occurrences of the nonce into cached html', () => {
+    const cached = `<script nonce="${NONCE_PLACEHOLDER}">x</script><script nonce="${NONCE_PLACEHOLDER}">y</script>`;
+    expect(applyNonce(cached, 'abc123')).toBe('<script nonce="abc123">x</script><script nonce="abc123">y</script>');
+  });
+
+  it('stays within max size even when adding multiple entries that exceed capacity', () => {
+    // Fill to MAX_ENTRIES
+    for (let i = 0; i < MAX_ENTRIES; i++) cacheSet(`/k${i}`, `v${i}`, null);
+    // Add multiple entries beyond capacity
+    for (let i = 0; i < 10; i++) {
+      cacheSet(`/overflow${i}`, `v${i}`, null);
+      // Size should never exceed MAX_ENTRIES at any point
+      expect(cacheSize()).toBeLessThanOrEqual(MAX_ENTRIES);
+    }
+    expect(cacheSize()).toBe(MAX_ENTRIES);
   });
 });
