@@ -44,16 +44,20 @@ import { useDashboardContext } from '@/contexts/dashboard-context';
 
 const SCREENSHOT_HEIGHT = 400;
 
-const printParams = new URLSearchParams(window.location.search);
-const isPrintMode = printParams.get('print') === 'true';
-// White-label export (Agency): the server-side PDF renderer appends
-// wl=1&brand=<name>; entitlement is enforced server-side at the PDF route.
-const whiteLabelBrand =
-  isPrintMode && printParams.get('wl') === '1' ? (printParams.get('brand') ?? '') : null;
-const whiteLabelLogo =
-  isPrintMode && printParams.get('wl') === '1' ? (printParams.get('logo') ?? null) : null;
-
 export default function Report() {
+  // Server render: no query string to read yet, so print mode / white-label
+  // params resolve to their defaults until the browser hydrates.
+  const printParams = new URLSearchParams(
+    typeof window === 'undefined' ? '' : window.location.search,
+  );
+  const isPrintMode = printParams.get('print') === 'true';
+  // White-label export (Agency): the server-side PDF renderer appends
+  // wl=1&brand=<name>; entitlement is enforced server-side at the PDF route.
+  const whiteLabelBrand =
+    isPrintMode && printParams.get('wl') === '1' ? (printParams.get('brand') ?? '') : null;
+  const whiteLabelLogo =
+    isPrintMode && printParams.get('wl') === '1' ? (printParams.get('logo') ?? null) : null;
+
   const { jobId } = useParams();
   const [urlInput, setUrlInput] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);

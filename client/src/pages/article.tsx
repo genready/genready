@@ -8,6 +8,7 @@ import { ArrowLeft, Calendar, HelpCircle, ChevronRight, BookOpen,
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { setCanonical } from "@/lib/seo";
+import { BASE_URL } from "@shared/pageMeta";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -101,7 +102,8 @@ function calcReadTime(html: string): number {
 
 function ShareButtons({ title, compact = false, dark = false }: { title: string; compact?: boolean; dark?: boolean }) {
   const [copied, setCopied] = useState(false);
-  const url = window.location.href;
+  const [location] = useLocation();
+  const url = `${BASE_URL}${location}`;
   const encoded = encodeURIComponent(url);
   const text = encodeURIComponent(title);
 
@@ -185,7 +187,8 @@ function AuthorCard() {
 // ── SEO helpers ───────────────────────────────────────────────────────────────
 
 function ArticleJsonLd({ article }: { article: Article }) {
-  const category = window.location.pathname.startsWith('/help') ? 'help' : 'blog';
+  const [location] = useLocation();
+  const category = location.startsWith('/help') ? 'help' : 'blog';
   const data = {
     '@context': 'https://schema.org',
     '@type': article.category === 'blog' ? 'BlogPosting' : 'Article',
@@ -202,7 +205,8 @@ function ArticleJsonLd({ article }: { article: Article }) {
 }
 
 function BreadcrumbJsonLd({ article }: { article: Article }) {
-  const isHelp = window.location.pathname.startsWith('/help');
+  const [location] = useLocation();
+  const isHelp = location.startsWith('/help');
   const data = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -216,10 +220,11 @@ function BreadcrumbJsonLd({ article }: { article: Article }) {
 }
 
 function ArticleMeta({ article }: { article: Article }) {
+  const [location] = useLocation();
   useEffect(() => {
     const title = article.metaTitle || article.title;
     const desc = article.metaDescription || article.excerpt || '';
-    const category = window.location.pathname.startsWith('/help') ? 'help' : 'blog';
+    const category = location.startsWith('/help') ? 'help' : 'blog';
     document.title = title;
     setCanonical(`/${category}/${article.slug}`);
     const upsert = (attr: string, value: string, key = 'name') => {
@@ -236,7 +241,7 @@ function ArticleMeta({ article }: { article: Article }) {
     upsert('twitter:title', title);
     upsert('twitter:description', desc);
     return () => { document.title = 'GenReady'; };
-  }, [article]);
+  }, [article, location]);
   return null;
 }
 

@@ -7,16 +7,23 @@ function generateSessionId(): string {
 }
 
 export function getSessionId(): string {
+  if (typeof window === 'undefined') {
+    // Server render: no storage to read and nothing to persist. A fresh id
+    // keeps callers working; it never reaches the browser.
+    return generateSessionId();
+  }
+
   let sessionId = localStorage.getItem(SESSION_ID_KEY);
-  
+
   if (!sessionId) {
     sessionId = generateSessionId();
     localStorage.setItem(SESSION_ID_KEY, sessionId);
   }
-  
+
   return sessionId;
 }
 
 export function clearSessionId(): void {
+  if (typeof window === 'undefined') return;
   localStorage.removeItem(SESSION_ID_KEY);
 }

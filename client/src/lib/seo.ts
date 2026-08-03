@@ -1,4 +1,4 @@
-const BASE_URL = 'https://genready.ai';
+import { BASE_URL } from '@shared/pageMeta';
 
 export function setCanonical(path: string) {
   const url = `${BASE_URL}${path}`;
