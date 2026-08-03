@@ -16,6 +16,9 @@ vi.mock('../storage', () => ({
       articles: [{ slug: 'known', title: 'Known' }],
       total: 1,
     })),
+    getBlogSubcategories: vi.fn(async () => [
+      { id: 'sub-1', name: 'GEO', slug: 'geo', sortOrder: 0 },
+    ]),
   },
 }));
 
@@ -25,6 +28,7 @@ import { matchRoute, enabledRoutes, SSR_ROUTES } from './routes';
 beforeEach(() => {
   vi.mocked(storage.getArticles).mockClear();
   vi.mocked(storage.getArticleBySlug).mockClear();
+  vi.mocked(storage.getBlogSubcategories).mockClear();
 });
 
 describe('matchRoute', () => {
@@ -101,6 +105,30 @@ describe('route loaders', () => {
     const m = matchRoute('/blog/known')!;
     await m.route.load(m.params);
     expect(storage.getArticles).toHaveBeenCalledWith({ category: 'blog', status: 'published' });
+  });
+
+  it('prefetches blog subcategories under the exact client query key for /blog', async () => {
+    // client/src/pages/blog-list.tsx:232 reads queryKey ['/api/blog-subcategories']
+    // and expects a SubcategoriesResponse shape ({ subcategories }). Without this,
+    // renderToString's no-Suspense render ships the category chips empty.
+    const m = matchRoute('/blog')!;
+    const loaded = await m.route.load(m.params);
+    const entry = loaded!.entries.find((e) => e.queryKey.join('/') === '/api/blog-subcategories');
+    expect(entry).toBeDefined();
+    expect(entry!.data).toEqual({
+      subcategories: [{ id: 'sub-1', name: 'GEO', slug: 'geo', sortOrder: 0 }],
+    });
+  });
+
+  it('does not prefetch blog subcategories for /help', async () => {
+    // Only blog-list.tsx reads this key - help-list has no subcategory filter,
+    // so /help should never spend a query on it.
+    const m = matchRoute('/help')!;
+    const loaded = await m.route.load(m.params);
+    expect(storage.getBlogSubcategories).not.toHaveBeenCalled();
+    expect(loaded!.entries.some((e) => e.queryKey.join('/') === '/api/blog-subcategories')).toBe(
+      false,
+    );
   });
 });
 

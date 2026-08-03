@@ -41,7 +41,20 @@ function listRoute(category: 'blog' | 'help'): SsrRoute {
       const list = await storage.getArticles({ category, status: PUBLISHED });
       const meta = staticPageMeta(`/${category}`);
       if (!meta) return null;
-      return { entries: [{ queryKey: ['/api/articles', category], data: list }], meta };
+      const entries: PrefetchEntry[] = [{ queryKey: ['/api/articles', category], data: list }];
+      if (category === 'blog') {
+        // client/src/pages/blog-list.tsx:232 queries ['/api/blog-subcategories']
+        // to render the topic filter chips. entry-server.tsx uses plain
+        // synchronous renderToString with no Suspense, so an un-prefetched
+        // query renders empty in the server HTML - non-JS crawlers would never
+        // see the chips. Mirror the exact response shape of
+        // GET /api/blog-subcategories (server/routes/blogSubcategories.ts:18-26:
+        // `res.json({ subcategories })`) so the seeded cache entry matches what
+        // the client's useQuery<SubcategoriesResponse> expects.
+        const subcategories = await storage.getBlogSubcategories();
+        entries.push({ queryKey: ['/api/blog-subcategories'], data: { subcategories } });
+      }
+      return { entries, meta };
     },
   };
 }

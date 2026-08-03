@@ -60,8 +60,10 @@ export function serveStatic(app: Express) {
       }
     }
 
-    // SPA fallback: no cache (dynamic routes need fresh auth state)
+    // SPA fallback: no cache (dynamic routes need fresh auth state) and never
+    // indexable - these are authenticated app routes or unknown paths.
     res.set("Cache-Control", "no-cache");
+    res.set("X-Robots-Tag", "noindex, nofollow");
     res.sendFile(spaFallback);
   });
 }

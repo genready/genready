@@ -628,6 +628,20 @@ process.on('SIGINT', () => {
     res.status(status).json({ message });
   });
 
+  // SSR for allowlisted public routes. Any miss or failure calls next(), so
+  // this can never make a page worse than it is today.
+  try {
+    const { createSsrMiddleware } = await import('./ssr/middleware');
+    const isDev = app.get('env') === 'development';
+    const renderer = isDev
+      ? await (await import('./ssr/devRenderer')).createDevRenderer()
+      : await (await import('./ssr/prodRenderer')).createProdRenderer();
+    app.use(createSsrMiddleware(renderer));
+    console.log(`SSR middleware mounted (SSR_ROUTES=${process.env.SSR_ROUTES || 'off'})`);
+  } catch (error) {
+    console.error('SSR setup failed, continuing with SPA only:', error);
+  }
+
   // Setup Vite or static serving
   try {
     if (app.get('env') === 'development') {
