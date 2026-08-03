@@ -60,7 +60,11 @@ describe('serializeReportForViewer', () => {
   });
 
   it('strips owner identifiers for every entitlement level', () => {
-    for (const entitlements of [new Set<never>(), getEntitlements('pro'), getEntitlements('agency')]) {
+    for (const entitlements of [
+      new Set<never>(),
+      getEntitlements('pro'),
+      getEntitlements('agency'),
+    ]) {
       const out = serializeReportForViewer(ownedReport, entitlements);
       expect(out.sessionId).toBeUndefined();
       expect(out.userId).toBeUndefined();
