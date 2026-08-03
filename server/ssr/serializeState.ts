@@ -8,6 +8,6 @@ export function serializeState(state: unknown): string {
   return JSON.stringify(state)
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')
-    .replace(new RegExp('\u2028', 'g'), '\\u2028')
-    .replace(new RegExp('\u2029', 'g'), '\\u2029');
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }

@@ -8,13 +8,26 @@ describe('serializeState', () => {
     expect(out).toContain('\\u003c');
   });
 
-  it('escapes line and paragraph separators that break JS string literals', () => {
-    // U+2028 = LINE SEPARATOR, U+2029 = PARAGRAPH SEPARATOR
-    const testString = { s: '  ' };
+  it('escapes > independently from < in HTML contexts', () => {
+    const out = serializeState({ data: '<div class="test">content</div>' });
+    expect(out).toContain('\\u003c');
+    expect(out).toContain('\\u003e');
+    expect(out).not.toContain('<div');
+    expect(out).not.toContain('</div>');
+  });
+
+  it('escapes all occurrences of line and paragraph separators', () => {
+    // Multiple occurrences of U+2028 and U+2029 (e.g., paragraph breaks in scraped content)
+    const ls = ' ';
+    const ps = ' ';
+    const testString = { content: ls + ps + ls + ps };
     const out = serializeState(testString);
-    expect(out).toContain('\\u2028');
-    expect(out).toContain('\\u2029');
-    // Verify the literal characters are NOT in the output (they've been escaped)
+    // Count occurrences
+    const u2028Count = (out.match(/\\u2028/g) || []).length;
+    const u2029Count = (out.match(/\\u2029/g) || []).length;
+    expect(u2028Count).toBe(2);
+    expect(u2029Count).toBe(2);
+    // Verify the literal characters are NOT in the output
     const lineSeparatorRegex = new RegExp('[  ]');
     expect(out).not.toMatch(lineSeparatorRegex);
   });
