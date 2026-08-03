@@ -61,13 +61,20 @@ module.exports = {
       ...dotenv,
       NODE_ENV: 'production',
       PORT: 5000,
+      // SSR route allowlist (comma separated wouter patterns, or * for all).
+      // Empty/unset disables SSR entirely (SPA fallback for everything).
+      // Also present in .env - kept explicit here so it's visible without
+      // cross-referencing that file. Rollout step 1: static routes only.
+      SSR_ROUTES: '/privacy,/terms,/support,/refund',
     },
     // Restart on crash
     autorestart: true,
     max_restarts: 10,
     restart_delay: 5000,
-    // Memory limit
-    max_memory_restart: '512M',
+    // Memory limit. Raised from 512M: SSR keeps request-scoped React query
+    // client trees alive during render in this long-lived process, which
+    // adds memory pressure beyond the SPA-only baseline.
+    max_memory_restart: '900M',
     // Logging
     log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
     error_file: '/home/petko/genready-ai/logs/error.log',
