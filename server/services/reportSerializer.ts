@@ -20,6 +20,14 @@ const SECTION_FIELDS: Partial<Record<ReportSectionId, string[]>> = {
   // derived from the blobs above; pdfExport is enforced at its route.
 };
 
+/**
+ * Owner identifiers that must never reach a viewer. Reports are readable by
+ * UUID without authentication, and `sessionId` is the credential anonymous
+ * history is keyed on - anyone holding it can call /api/my-reports with
+ * X-Session-Id and read the owner's entire scan list.
+ */
+const OWNER_FIELDS = ['userId', 'sessionId'] as const;
+
 export interface SerializedReportMeta {
   locked: ReportSectionId[];
   fullReportGrant: boolean;
@@ -32,6 +40,10 @@ export function serializeReportForViewer(
 ): Record<string, any> & { meta: SerializedReportMeta } {
   const locked = getLockedSections(entitlements);
   const out: Record<string, any> = { ...report };
+
+  for (const field of OWNER_FIELDS) {
+    delete out[field];
+  }
 
   for (const section of locked) {
     for (const field of SECTION_FIELDS[section] ?? []) {

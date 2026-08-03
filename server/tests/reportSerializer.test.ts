@@ -20,6 +20,19 @@ const rawReport = {
   llmData: { recommendations: ['do x'] },
 };
 
+/**
+ * Owner identifiers as they arrive from `SELECT *` on analysis_reports.
+ * `sessionId` is the credential anonymous history is keyed on: anyone holding
+ * it can call /api/my-reports with X-Session-Id and read the owner's whole scan
+ * list. Reports are readable by UUID without auth, so neither identifier may
+ * ever reach a viewer.
+ */
+const ownedReport = {
+  ...rawReport,
+  userId: 'user-0000-1111',
+  sessionId: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4',
+};
+
 describe('serializeReportForViewer', () => {
   it('anonymous/free viewer keeps the full one-off report data', () => {
     const out = serializeReportForViewer(rawReport, new Set());
@@ -44,6 +57,26 @@ describe('serializeReportForViewer', () => {
     const before = JSON.stringify(rawReport);
     serializeReportForViewer(rawReport, new Set());
     expect(JSON.stringify(rawReport)).toBe(before);
+  });
+
+  it('strips owner identifiers for every entitlement level', () => {
+    for (const entitlements of [new Set<never>(), getEntitlements('pro'), getEntitlements('agency')]) {
+      const out = serializeReportForViewer(ownedReport, entitlements);
+      expect(out.sessionId).toBeUndefined();
+      expect(out.userId).toBeUndefined();
+    }
+  });
+
+  it('leaks no trace of the owner session id anywhere in the payload', () => {
+    const serialized = JSON.stringify(serializeReportForViewer(ownedReport, new Set()));
+    expect(serialized).not.toContain('a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4');
+    expect(serialized).not.toContain('user-0000-1111');
+  });
+
+  it('does not mutate the owner identifiers on the input report', () => {
+    serializeReportForViewer(ownedReport, new Set());
+    expect(ownedReport.sessionId).toBe('a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4');
+    expect(ownedReport.userId).toBe('user-0000-1111');
   });
 
   it('passes through the fullReportGrant meta flag', () => {
