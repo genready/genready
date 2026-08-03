@@ -1,0 +1,133 @@
+import { storage } from '../storage';
+import { staticPageMeta, articlePageMeta, type PageMeta } from '@shared/pageMeta';
+import { TTL } from './htmlCache';
+
+export interface PrefetchEntry {
+  queryKey: readonly unknown[];
+  data: unknown;
+}
+
+export interface SsrRoute {
+  pattern: string;
+  ttlMs: number | null;
+  load(
+    params: Record<string, string>,
+  ): Promise<{ entries: PrefetchEntry[]; meta: PageMeta } | null>;
+}
+
+// GET /api/articles and GET /api/articles/:category/:slug both restrict
+// results to published articles (server/routes/articles.ts). Prefetch here
+// calls storage directly instead of going through those routes, so it has to
+// repeat that same filter or SSR would render, cache, and index draft content
+// that the public API 404s on.
+const PUBLISHED = 'published';
+
+function staticRoute(pattern: string): SsrRoute {
+  return {
+    pattern,
+    ttlMs: TTL.static,
+    load: async () => {
+      const meta = staticPageMeta(pattern);
+      return meta ? { entries: [], meta } : null;
+    },
+  };
+}
+
+function listRoute(category: 'blog' | 'help'): SsrRoute {
+  return {
+    pattern: `/${category}`,
+    ttlMs: TTL.content,
+    load: async () => {
+      const list = await storage.getArticles({ category, status: PUBLISHED });
+      const meta = staticPageMeta(`/${category}`);
+      if (!meta) return null;
+      return { entries: [{ queryKey: ['/api/articles', category], data: list }], meta };
+    },
+  };
+}
+
+function articleRoute(category: 'blog' | 'help'): SsrRoute {
+  return {
+    pattern: `/${category}/:slug`,
+    ttlMs: TTL.content,
+    load: async (params) => {
+      // storage.getArticleBySlug(category, slug) - server/storage.ts:700.
+      const article = await storage.getArticleBySlug(category, params.slug);
+      if (!article || article.status !== PUBLISHED) return null;
+      const list = await storage.getArticles({ category, status: PUBLISHED });
+      return {
+        entries: [
+          { queryKey: ['/api/articles', category, params.slug], data: article },
+          { queryKey: ['/api/articles', category], data: list },
+        ],
+        meta: articlePageMeta({
+          slug: article.slug,
+          title: article.title,
+          excerpt: article.excerpt,
+          category,
+        }),
+      };
+    },
+  };
+}
+
+export const SSR_ROUTES: SsrRoute[] = [
+  staticRoute('/'),
+  staticRoute('/pricing'),
+  staticRoute('/support'),
+  staticRoute('/privacy'),
+  staticRoute('/terms'),
+  staticRoute('/refund'),
+  staticRoute('/docs/api'),
+  staticRoute('/docs/mcp'),
+  listRoute('blog'),
+  listRoute('help'),
+  articleRoute('blog'),
+  articleRoute('help'),
+];
+
+export function matchRoute(
+  rawPath: string,
+): { route: SsrRoute; params: Record<string, string> } | null {
+  const path = rawPath
+    .split('?')[0]
+    .split('#')[0]
+    .replace(/(.)\/$/, '$1');
+  for (const route of SSR_ROUTES) {
+    if (!route.pattern.includes(':')) {
+      if (route.pattern === path) return { route, params: {} };
+      continue;
+    }
+    const patternParts = route.pattern.split('/');
+    const pathParts = path.split('/');
+    if (patternParts.length !== pathParts.length) continue;
+    const params: Record<string, string> = {};
+    let ok = true;
+    for (let i = 0; i < patternParts.length; i++) {
+      if (patternParts[i].startsWith(':')) {
+        if (!pathParts[i]) {
+          ok = false;
+          break;
+        }
+        params[patternParts[i].slice(1)] = decodeURIComponent(pathParts[i]);
+      } else if (patternParts[i] !== pathParts[i]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return { route, params };
+  }
+  return null;
+}
+
+/** SSR_ROUTES env var: comma separated patterns, or `*` for all. Empty = off. */
+export function enabledRoutes(env: string | undefined): Set<string> {
+  if (!env || !env.trim()) return new Set();
+  if (env.trim() === '*') return new Set(SSR_ROUTES.map((r) => r.pattern));
+  return new Set(
+    env
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
