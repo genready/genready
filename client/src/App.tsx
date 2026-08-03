@@ -19,6 +19,10 @@ import ArticlePage from '@/pages/article';
 import Support from '@/pages/support';
 import Privacy from '@/pages/privacy';
 import Terms from '@/pages/terms';
+import Pricing from '@/pages/pricing';
+import ApiDocs from '@/pages/api-docs';
+import McpDocs from '@/pages/mcp-docs';
+import Refund from '@/pages/refund';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
@@ -26,12 +30,14 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 
-const Pricing = lazy(() => import('@/pages/pricing'));
-const ApiDocs = lazy(() => import('@/pages/api-docs'));
+// Pricing, ApiDocs, McpDocs, and Refund are statically imported above, not
+// lazy - they're SSR'd (entry-server.tsx uses synchronous renderToString,
+// which cannot wait on a React.lazy() dynamic import and silently renders an
+// empty Suspense placeholder instead of the page). ApiKeys, ScheduledScans,
+// and DashboardLayout stay lazy: they're auth-gated, never SSR'd, and their
+// code-splitting is doing real work.
 const ApiKeys = lazy(() => import('@/pages/api-keys'));
 const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
-const McpDocs = lazy(() => import('@/pages/mcp-docs'));
-const Refund = lazy(() => import('@/pages/refund'));
 const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
 
 function HomeOrDashboard() {
@@ -73,20 +79,8 @@ function Routes() {
       <Route path="/support" component={Support} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
-      <Route path="/pricing">
-        {() => (
-          <Suspense fallback={<div />}>
-            <Pricing />
-          </Suspense>
-        )}
-      </Route>
-      <Route path="/docs/api">
-        {() => (
-          <Suspense fallback={<div />}>
-            <ApiDocs />
-          </Suspense>
-        )}
-      </Route>
+      <Route path="/pricing" component={Pricing} />
+      <Route path="/docs/api" component={ApiDocs} />
       <Route path="/api-keys">
         {() => (
           <Suspense fallback={<div />}>
@@ -101,20 +95,8 @@ function Routes() {
           </Suspense>
         )}
       </Route>
-      <Route path="/docs/mcp">
-        {() => (
-          <Suspense fallback={<div />}>
-            <McpDocs />
-          </Suspense>
-        )}
-      </Route>
-      <Route path="/refund">
-        {() => (
-          <Suspense fallback={<div />}>
-            <Refund />
-          </Suspense>
-        )}
-      </Route>
+      <Route path="/docs/mcp" component={McpDocs} />
+      <Route path="/refund" component={Refund} />
       <Route path="/domains" component={DomainsPage} />
       <Route path="/domains/:id/analyze" component={SiteAnalysisProgressPage} />
       <Route path="/domains/:id" component={DomainDashboardPage} />
