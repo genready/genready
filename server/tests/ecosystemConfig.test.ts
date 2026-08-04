@@ -1,6 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
 import path from 'path';
+
+// server/ssr/routes.ts imports the storage layer, which imports ../db and
+// throws without DATABASE_URL. Only the route patterns are needed here.
+vi.mock('../db', () => ({ db: {}, pool: {} }));
 
 // C2 regression coverage.
 //
@@ -19,10 +23,35 @@ const config = require(path.resolve(process.cwd(), 'ecosystem.config.cjs'));
 
 const genready = config.apps.find((a: { name: string }) => a.name === 'genready');
 
+// Rollout steps from docs/superpowers/plans/2026-08-03-ssr-public-routes.md.
+// Advancing means moving to the next entry here and in ecosystem.config.cjs,
+// so what is live stays reviewable in a diff rather than ambient.
+const ROLLOUT_STEPS = [
+  '', // step 1 - SSR off entirely
+  '/privacy,/terms,/support,/refund', // step 2 - static pages, no data
+  '/privacy,/terms,/support,/refund,/pricing,/docs/api,/docs/mcp', // step 3
+  '/privacy,/terms,/support,/refund,/pricing,/docs/api,/docs/mcp,/blog,/help,/blog/:slug,/help/:slug', // step 4
+  '*', // step 5 - everything
+];
+
 describe('ecosystem.config.cjs', () => {
-  it('ships with SSR disabled', () => {
+  it('has SSR set to a deliberate rollout step, not an ad hoc value', () => {
     expect(genready).toBeDefined();
-    expect(genready.env.SSR_ROUTES).toBe('');
+    expect(ROLLOUT_STEPS).toContain(genready.env.SSR_ROUTES);
+  });
+
+  it('only enables routes that actually exist', async () => {
+    const value: string = genready.env.SSR_ROUTES;
+    if (!value || value === '*') return;
+
+    const { SSR_ROUTES } = await import('../ssr/routes');
+    const known = new Set(SSR_ROUTES.map((r) => r.pattern));
+
+    // A typo like `/pivacy` matches nothing and silently renders no pages
+    // rather than failing loudly, so it has to be caught here.
+    for (const pattern of value.split(',').map((s) => s.trim())) {
+      expect(known, `${pattern} is not a real SSR route`).toContain(pattern);
+    }
   });
 
   it('still declares SSR_ROUTES so enabling it is a one-line edit', () => {
