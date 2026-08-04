@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +9,16 @@ type Scope = "full" | "content" | "crawlability";
 const API_BASE = "https://genready.ai/api/v1";
 
 export function ApiPlayground() {
-  const [apiKey, setApiKey] = useState(() => localStorage.getItem("genready_playground_key") || "");
+  // Starts empty and fills in after mount rather than reading storage during
+  // render. The server renders this component and has no localStorage, so a
+  // render-time read throws; and even guarded, a server-rendered empty field
+  // against a browser-rendered stored key is a hydration mismatch.
+  const [apiKey, setApiKey] = useState("");
+
+  useEffect(() => {
+    const stored = localStorage.getItem("genready_playground_key");
+    if (stored) setApiKey(stored);
+  }, []);
   const [url, setUrl] = useState("");
   const [scope, setScope] = useState<Scope>("full");
   const [response, setResponse] = useState<string | null>(null);
