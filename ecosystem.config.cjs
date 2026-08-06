@@ -70,8 +70,7 @@ module.exports = {
       // a deliberate human decision - edit this one line and restart.
       // Declared explicitly rather than left to .env so the live value is
       // visible here, and so it wins over any stale value in that file.
-      SSR_ROUTES:
-        '/privacy,/terms,/support,/refund,/pricing,/docs/api,/docs/mcp,/blog,/help,/blog/:slug,/help/:slug',
+      SSR_ROUTES: '*',
     },
     // Restart on crash
     autorestart: true,
