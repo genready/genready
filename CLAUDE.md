@@ -7,8 +7,9 @@ Analyzes websites for readiness to be cited by AI search engines (Perplexity, Ch
 TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres (Neon serverless driver).
 
 - `server/` — Express API, services, jobs, auth. Tests in `server/tests/` and colocated `*.test.ts`
-- `client/src/` — React SPA (wouter, TanStack Query, Radix/shadcn, Tailwind)
-- `shared/` — types/schemas shared between server and client
+- `server/ssr/` — server-side rendering: route table, prefetch, document shell, HTML cache, middleware
+- `client/src/` — React SPA (wouter, TanStack Query, Radix/shadcn, Tailwind). Two entries: `entry-client.tsx` (hydrates) and `entry-server.tsx` (renders to string)
+- `shared/` — types/schemas shared between server and client. `pageMeta.ts` is the single source of page titles and canonicals
 - `mcp-server/` — MCP server exposing the analyzer to agents
 - `scripts/` — ops and build tooling (prerender, watchdog, seeds)
 - `e2e/` — Playwright specs (not yet in CI)
@@ -19,7 +20,8 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - `npm run check` — typecheck (tsc)
 - `npm run lint` — ESLint full output; `npm run lint:ci` — errors only (CI gate)
 - `npm test` — vitest; `npm run test:coverage` — with coverage thresholds
-- `npm run build` — vite build + server bundle + prerender
+- `npm run build` — vite build + SSR bundle (`dist/server/entry-server.js`) + server bundle + prerender
+- **`npm run build` writes to the same `dist/` the live PM2 process serves from.** A local verification build replaces production's client bundle, and a watchdog restart would then load it. Build to a scratch `--outDir` on this host, or rebuild from `origin/main` afterwards.
 
 ## Quality gates
 
@@ -35,6 +37,37 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - Health check is **`/health`** (real JSON route). `/api/health` and any unknown path return the SPA shell with HTTP 200 — **a 200 is never proof a route/page exists**.
 - A per-minute watchdog cron (petko's crontab, not in repo) curls `/health` and restarts PM2 on failure. `wait_ready: true` in ecosystem guards against silent boot hangs.
 - Article publication check: the slug must appear in `GET /api/articles`. The den blog repo (`~/den`) is a separate content store — publishing there does NOT reach production.
+
+## Server-side rendering
+
+Live since 2026-08-06. Every public route is rendered on the server so crawlers that do not execute JavaScript (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot) receive complete HTML. Design: `docs/superpowers/specs/2026-08-02-ssr-public-routes-design.md`.
+
+- **Controlled by `SSR_ROUTES` in `ecosystem.config.cjs`**, currently `'*'` (all routes). It is declared _after_ the dotenv spread, so the value in that file wins over `.env` and is what production runs. Deploy runs `pm2 startOrRestart ... --update-env`, so editing that line and pushing IS the rollout control. `server/tests/ecosystemConfig.test.ts` rejects any value that is not a documented rollout step or that names a route which does not exist.
+- **Which routes:** the table in `server/ssr/routes.ts`. Authenticated app routes are deliberately excluded and carry `X-Robots-Tag: noindex, nofollow` via `server/static.ts`. Never add an app route to the SSR table.
+- **Failure is always soft.** Any unmatched route, disabled route, non-GET, missing resource, or thrown render calls `next()` and falls through to `serveStatic`. It must never 500. If you change `server/ssr/middleware.ts`, preserve that.
+- **Rendered HTML is cached in-process** (`server/ssr/htmlCache.ts`, bounded LRU). Caddy has no cache module, so this is the only thing between traffic and a synchronous `renderToString` on the single shared process. **SSR output must be identical for every viewer** — never render auth-dependent markup on an SSR route, it gets cached and served to everyone.
+- **Article publish/update purges the cache** (`server/routes/articles.ts`). Without that, an edit takes up to 15 minutes to appear.
+- **Build-time prerendering is still running and still serves as the fallback**, one layer below SSR: SSR throws → `next()` → `serveStatic` finds a prerendered file → only then the empty SPA shell. Its output is otherwise shadowed and goes stale after each build. Retiring it means deleting `scripts/prerender.cjs`, its build step, and the `prerenderIndex` branch in `server/static.ts`.
+- **React.lazy() cannot be used on an SSR'd route.** `entry-server.tsx` uses synchronous `renderToString`, which cannot await a dynamic import and silently emits an empty Suspense placeholder. Auth-gated pages may stay lazy.
+- **Anything rendered on the server must not touch `window`, `document`, or `localStorage` at module scope or during render.** Effects and event handlers are fine. vitest runs `environment: 'node'`, so importing or rendering a module in a test reproduces the SSR condition exactly.
+
+### Is a page SSR or prerendered?
+
+Two mutually exclusive markers, so a single request answers it:
+
+```bash
+curl -s https://genready.ai/pricing | grep -c '__QUERY_STATE__'   # 1 = server-rendered
+curl -s https://genready.ai/pricing | grep -c 'x-prerendered'     # 1 = build-time prerender
+```
+
+`__QUERY_STATE__` is the dehydrated query state, emitted only by `server/ssr/document.ts`. `x-prerendered` is a meta tag injected only by `scripts/prerender.cjs`. Neither present means the empty SPA shell — which for a public page is a bug.
+
+To check what a non-JS crawler actually receives, `curl` the URL and look for real content:
+
+```bash
+curl -s https://genready.ai/pricing | grep -c '<h1'               # 0 = crawler sees nothing
+curl -s https://genready.ai/pricing | grep -o 'rel="canonical" href="[^"]*"'
+```
 
 ## Conventions
 
