@@ -73,7 +73,27 @@ jobs:
           script: |
             set -e
             cd /home/petko/genready-ai
-            git pull origin main
+            # This checkout is also the working copy agent sessions edit, and
+            # `npm run build` below compiles whatever is in it. Two guards:
+            #
+            # 1. Uncommitted tracked changes would ship to production. Refuse
+            #    rather than silently release someone's half-finished work.
+            # 2. `git pull origin main` from a feature branch carrying local
+            #    commits dies on "divergent branches" - which failed a deploy on
+            #    2026-08-18, after CI had already gone green. Move to main
+            #    explicitly and fast-forward, so a diverged local main also
+            #    fails loudly instead of merging something unreviewed.
+            #
+            # Untracked files are ignored: drafts/, docs/, and uploads/ are
+            # always present and do not reach the bundle.
+            if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+              echo "Refusing to deploy: production checkout has uncommitted changes."
+              git status --short --untracked-files=no
+              exit 1
+            fi
+            git fetch origin main
+            git checkout main
+            git merge --ff-only origin/main
             npm ci --production=false
             npm run build
             npx drizzle-kit push
