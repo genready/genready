@@ -147,6 +147,7 @@ export interface IStorage {
   getArticle(id: string): Promise<Article | undefined>;
   getArticleBySlug(category: string, slug: string): Promise<Article | undefined>;
   getArticleByMetricKey(metricKey: string): Promise<Article | undefined>;
+  getArticleByDenId(denId: string): Promise<Article | undefined>;
   createArticle(article: InsertArticle): Promise<Article>;
   updateArticle(id: string, updates: UpdateArticle): Promise<Article>;
   deleteArticle(id: string): Promise<void>;
@@ -710,6 +711,28 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(articles)
       .where(and(eq(articles.metricKey, metricKey), eq(articles.status, 'published')));
+    return article || undefined;
+  }
+
+  /**
+   * Find the article a given Den article was published as.
+   *
+   * The Den → GenReady pipeline stores its own id inside meta_description, a
+   * JSON blob of `{ subcategory, tags, denId }`. That is the only durable link
+   * back to the Den, so it is also the way to recover when the Den's stored
+   * genreadyId has gone stale (article recreated here, fresh uuid).
+   *
+   * Matched on the serialized `"denId":"<id>"` fragment; denIds are epoch
+   * milliseconds, so the pair is unique in practice.
+   */
+  async getArticleByDenId(denId: string): Promise<Article | undefined> {
+    const needle = `%${JSON.stringify({ denId }).slice(1, -1)}%`;
+    const [article] = await db
+      .select()
+      .from(articles)
+      .where(sql`${articles.metaDescription} LIKE ${needle}`)
+      .orderBy(desc(articles.createdAt))
+      .limit(1);
     return article || undefined;
   }
 

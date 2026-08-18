@@ -114,12 +114,23 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
       .replace(/^-+|-+$/g, '');
     const slug = await storage.generateUniqueSlug(baseSlug);
 
+    // The Den sends the blog topic as a slug ('geo', 'how-to'). Production stores
+    // it as articles.subcategory_id, a FK into blog_subcategories - which is what
+    // the blog list and the admin form read. Resolving it here is what stops a
+    // Den publish from landing uncategorized and needing a manual admin fix.
+    // An unknown slug clears the topic rather than failing the publish.
+    const subcategoryProvided = typeof subcategory === 'string' && subcategory.length > 0;
+    const subcategoryId = subcategoryProvided
+      ? ((await storage.getBlogSubcategoryBySlug(subcategory))?.id ?? null)
+      : null;
+
     const articlePayload = {
       title,
       slug,
       content: htmlContent,
       excerpt: excerpt || '',
       category: resolvedCategory,
+      subcategoryId,
       status: 'published' as const,
       featuredImage: coverImage || null,
       metaTitle: title,
@@ -132,7 +143,13 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
     let article;
     let oldSlug: string | null = null;
     if (genreadyId) {
-      const existing = await storage.getArticle(genreadyId);
+      // The Den's stored genreadyId can go stale - an article recreated on this
+      // side keeps its denId but gets a fresh uuid. Falling back to the denId
+      // lookup re-links the pair instead of 404ing (or, worse, publishing a
+      // duplicate). The response returns the real id so the Den can heal itself.
+      const existing =
+        (await storage.getArticle(genreadyId)) ??
+        (denId ? await storage.getArticleByDenId(String(denId)) : undefined);
       if (!existing) {
         return res.status(404).json({ message: 'Article not found' });
       }
@@ -151,6 +168,7 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
         status: 'published',
         publishedAt: new Date(),
         ...(category !== undefined ? { category: resolvedCategory } : {}),
+        ...(subcategoryProvided ? { subcategoryId } : {}),
         ...(metricKey !== undefined ? { metricKey } : {}),
       };
 
@@ -177,7 +195,7 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
         updatePayload.slug = await storage.generateUniqueSlug(newBaseSlug);
       }
 
-      article = await storage.updateArticle(genreadyId, updatePayload);
+      article = await storage.updateArticle(existing.id, updatePayload);
     } else {
       article = await storage.createArticle(articlePayload);
     }
