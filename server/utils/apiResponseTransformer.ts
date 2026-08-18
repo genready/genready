@@ -6,6 +6,7 @@ import {
 import type { AnalysisReport } from '@shared/schemas/reports';
 import { getMetric } from '../config/metricRegistry';
 import { generateFixChecklist } from '../services/fixChecklistService';
+import { scoreLlmsTxt } from '../services/crawlabilityAnalysis';
 
 type Scope = 'full' | 'content' | 'crawlability';
 
@@ -286,11 +287,13 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
     verdict: ca.paywallDetection?.detected ? 'fail' : 'pass',
   };
 
-  // LLM File (llm.txt, 4 pts)
+  // LLM File (llms.txt, 4 pts) — graded on llms.txt v2 spec conformance.
+  // Uses the same helper as the internal score so the two cannot drift.
   details.llm_txt = {
-    score: ca.llmTxtAnalysis?.status === 'Pass' ? 4 : ca.llmTxtAnalysis?.status === 'Warn' ? 2 : 0,
+    score: ca.llmTxtAnalysis ? scoreLlmsTxt(ca.llmTxtAnalysis) : 0,
     isPresent: ca.llmTxtAnalysis?.isPresent ?? false,
     blocksLLMs: ca.llmTxtAnalysis?.blocksLLMs ?? false,
+    conformance: ca.llmTxtAnalysis?.conformance ?? null,
     verdict: crawlabilityVerdict(ca.llmTxtAnalysis?.status),
   };
 

@@ -655,37 +655,110 @@ const crawlabilityArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Bot Access Rules: robots.txt & llms.txt for AI Crawlers',
+    title: 'Bot Access Rules: Which AI Crawlers Your robots.txt Lets In',
     slug: 'bot-access-rules',
     metricKey: 'crawl-bot-access-rules',
-    excerpt: 'How robots.txt and llms.txt control which AI bots can access your content.',
+    excerpt:
+      'How robots.txt decides which AI bots can reach your content, and why llms.txt has nothing to do with it.',
     content: `
 <h2>What it measures</h2>
-<p>This check analyses your <strong>robots.txt</strong> and <strong>llms.txt</strong> files to determine whether AI crawlers are allowed to access your content. It checks for blocks against specific AI user agents like GPTBot, ClaudeBot, and PerplexityBot.</p>
+<p>This check reads your <strong>robots.txt</strong> and works out which AI crawlers can reach your content. It evaluates the file the way a crawler does, following RFC 9309: per-agent groups, Allow overrides, longest-prefix matching, and wildcards. It then reports which named AI bots, such as GPTBot, ClaudeBot and PerplexityBot, are blocked from your site root.</p>
 
 <h2>Why it matters for AI</h2>
-<p>robots.txt is the primary way websites tell crawlers what they can and can't access. If you've blocked AI agents (either specifically or with a blanket "Disallow: /"), they will respect that and skip your content entirely. The newer llms.txt file can provide additional guidance specifically for AI agents.</p>
+<p>robots.txt is how you tell crawlers what they may fetch. Block an AI agent, whether by naming it or with a blanket "Disallow: /" under "User-agent: *", and it skips your content. Nothing you do to the page itself changes that.</p>
 
 <table>
 <thead><tr><th>Status</th><th>Meaning</th><th>Impact</th></tr></thead>
 <tbody>
-<tr><td>All agents allowed</td><td>No blocks in robots.txt or llms.txt</td><td>AI crawlers can access all content</td></tr>
-<tr><td>Some agents blocked</td><td>Specific AI bots are disallowed</td><td>Those bots won't index your content</td></tr>
-<tr><td>All blocked</td><td>Blanket Disallow: / for all agents</td><td>No AI crawler can access your site</td></tr>
+<tr><td>All agents allowed</td><td>No rule in robots.txt blocks a known AI crawler</td><td>AI crawlers can reach your content</td></tr>
+<tr><td>Some agents blocked</td><td>Specific AI bots are disallowed by name</td><td>Those bots skip your site</td></tr>
+<tr><td>All blocked</td><td>A blanket Disallow: / applies to every agent</td><td>No AI crawler reads your site</td></tr>
 </tbody>
 </table>
 
+<h2>robots.txt and llms.txt do different jobs</h2>
+<p>These two get conflated constantly, so to be plain about it: <strong>llms.txt has no blocking semantics</strong>. It cannot allow or deny a crawler, and no version of the spec has suggested it could. It is a curated index of what is worth reading, used once an agent already has access.</p>
+<p>Access is robots.txt. Curation is llms.txt. We grade llms.txt as its own metric.</p>
+
 <h2>How to improve</h2>
 <ol>
-<li><strong>Review your robots.txt</strong> — Ensure it doesn't block GPTBot, ClaudeBot, or PerplexityBot</li>
-<li><strong>Remove blanket Disallow: /</strong> — If you have this under User-agent: *, all crawlers are blocked</li>
-<li><strong>Consider adding llms.txt</strong> — This newer standard lets you provide guidance specifically for AI agents</li>
-<li><strong>Be selective</strong> — Block specific paths you don't want indexed, not entire domains</li>
+<li><strong>Read your robots.txt</strong> - visit yoursite.com/robots.txt and look at every Disallow rule</li>
+<li><strong>Remove a blanket Disallow: /</strong> - under User-agent: * it blocks everything, AI crawlers included</li>
+<li><strong>Decide about named AI bots deliberately</strong> - many sites inherit these rules from a plugin default without ever choosing them</li>
+<li><strong>Block paths, not domains</strong> - disallow the directories you want kept out rather than the whole site</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Check your robots.txt right now — visit yoursite.com/robots.txt and look for "Disallow" rules that might be blocking AI bots.</p>
+<p>Open yoursite.com/robots.txt now and search for "Disallow: /" under "User-agent: *". That single line, if it is there, is why AI assistants never quote you.</p>
+</div>`,
+  },
+
+  {
+    title: 'llms.txt: The Curated Index AI Agents Read First',
+    slug: 'llms-txt-file',
+    metricKey: 'llm_txt',
+    excerpt:
+      'How we grade your llms.txt against the llmstxt.org spec, and how to write one agents can actually use.',
+    content: `
+<h2>What it measures</h2>
+<p>This check grades your <strong>llms.txt</strong> against the specification at llmstxt.org. It is not a presence check. We fetch the file, parse it, and score how well an AI agent could actually use it: whether it has the required heading, whether it summarises your site, whether the links use the parseable list format the spec defines, and whether those links lead to content that is cheap for a model to read.</p>
+
+<h2>What llms.txt is, and what it is not</h2>
+<p>llms.txt is a curated index of your site, written for language models. An agent that needs to answer a question about your product reads it, picks the relevant links, and fetches those.</p>
+<p>It is not an access-control file. It has no blocking directives and never has, in either version of the spec. Controlling which crawlers reach your content is the job of robots.txt. The two answer different questions: robots.txt says what a crawler may fetch, llms.txt says what is worth fetching.</p>
+
+<h2>The structure the spec defines</h2>
+<p>The spec fixes the order, and that is what makes the file parseable:</p>
+<ol>
+<li>An <strong>H1</strong> with your site or project name. This is the only required section.</li>
+<li>A <strong>blockquote</strong> holding a short summary, carrying the context an agent needs to read the rest.</li>
+<li>Optional prose. Any markdown except headings.</li>
+<li>Optional <strong>H2 sections</strong> containing file lists.</li>
+</ol>
+<p>Each file list is a markdown list. Each entry is a link, optionally followed by a colon and a short description:</p>
+<pre><code># Acme Widgets
+
+&gt; Acme sells industrial widgets and publishes a full API reference.
+
+## Docs
+
+- [Quick start](https://acme.com/docs/start.md): Install and make your first call
+- [API reference](https://acme.com/docs/api.md): Every endpoint, with examples
+
+## Optional
+
+- [Changelog](https://acme.com/changelog.md): Release history back to 2019
+</code></pre>
+<p>That "Optional" heading is a convention for secondary links. In v1 it told context-expansion tools what to drop. v2 removed that machinery, so it now reads as a hint and nothing more.</p>
+
+<h2>Point your links at markdown</h2>
+<p>Version 2 of the spec, published in August 2026, made this the central expectation: links in your llms.txt should lead to content a model can read cheaply, not to HTML pages wrapped in navigation and scripts.</p>
+<p>Serve a markdown version of each page at the same URL, either by appending <code>.md</code> (<code>page.html.md</code>) or by replacing the extension (<code>page.md</code>). v1 allowed only the first form; v2 allows both. For URLs with no filename, use <code>index.md</code> or <code>index.html.md</code>.</p>
+
+<h2>Let agents find the file</h2>
+<p>v2 added link relations so an agent does not have to guess. <code>rel="alternate" type="text/markdown"</code> points at a page's markdown version, and <code>rel="describedby"</code> points at the llms.txt covering that page. Either can be an HTML <code>&lt;link&gt;</code> element or an HTTP <code>Link:</code> response header:</p>
+<pre><code>Link: &lt;/docs/page.html.md&gt;; rel="alternate"; type="text/markdown", &lt;/docs/llms.txt&gt;; rel="describedby"</code></pre>
+<p>The header form also covers non-HTML files and can be set at your CDN without touching a single page. It matters because llms.txt does not have to sit at your root: a file at <code>/docs/llms.txt</code> covers everything under <code>/docs/</code>, and where several apply, agents use the most specific one.</p>
+
+<h2>What the grades mean</h2>
+<table>
+<thead><tr><th>Grade</th><th>What it means</th><th>Score</th></tr></thead>
+<tbody>
+<tr><td>No file</td><td>Nothing at /llms.txt, and nothing declared through rel="describedby"</td><td>0 of 4</td></tr>
+<tr><td>Does not follow the spec</td><td>No H1, or no file lists at all, so agents cannot parse it</td><td>1 of 4</td></tr>
+<tr><td>Follows the spec</td><td>The structure is correct and parseable</td><td>3 of 4</td></tr>
+<tr><td>Follows the spec, links to markdown</td><td>Every link described, and most point at markdown versions</td><td>4 of 4</td></tr>
+</tbody>
+</table>
+<p>We check coverage separately: whether your homepage, landing pages and product pages appear in the file, and whether any listed page has stopped resolving. Links to other sites never count against you. The spec names them as a reason llms.txt beats sitemap.xml, which cannot reference anything off-domain.</p>
+
+<h2>A note on llms-full.txt</h2>
+<p>Some sites publish <code>llms-full.txt</code> next to llms.txt, holding full page text rather than links. It is a community convention and has never appeared in the spec. We report it when we find it and treat it as a bonus, never a requirement.</p>
+
+<div class="tip">
+<h3>💡 Quick win</h3>
+<p>Take your ten most important pages and write an llms.txt with an H1, a one-line blockquote summary, and one H2 section listing them. Give every link a description after a colon. That is about twenty minutes of work and moves most sites from 0 to 3 out of 4.</p>
 </div>`,
   },
 
@@ -915,12 +988,29 @@ const crawlabilityArticles: SeedArticle[] = [
 
 const allArticles = [...contentArticles, ...categoryArticles, ...crawlabilityArticles];
 
+/**
+ * Existing articles are left alone by default, so a re-run never clobbers
+ * copy edited in the CMS. Pass --force to push the definitions in this file
+ * over the live rows, which is how a correction here reaches production.
+ * Narrow it with --only=<metricKey>[,<metricKey>] to update just one article.
+ */
 async function seed() {
-  console.log(`Seeding ${allArticles.length} help articles...`);
+  const force = process.argv.includes('--force');
+  const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+  const only = onlyArg ? new Set(onlyArg.slice('--only='.length).split(',')) : null;
+
+  const targets = only ? allArticles.filter((a) => only.has(a.metricKey)) : allArticles;
+  if (only && targets.length === 0) {
+    console.error(`No articles match --only=${Array.from(only).join(',')}`);
+    process.exit(1);
+  }
+
+  console.log(`Seeding ${targets.length} help articles${force ? ' (force: updating existing)' : ''}...`);
   let inserted = 0;
+  let updated = 0;
   let skipped = 0;
 
-  for (const article of allArticles) {
+  for (const article of targets) {
     // Check if article with this metricKey already exists
     const [existing] = await db
       .select({ id: articles.id })
@@ -929,8 +1019,24 @@ async function seed() {
       .limit(1);
 
     if (existing) {
-      console.log(`  ⏭  Skipping "${article.metricKey}" (already exists)`);
-      skipped++;
+      if (!force) {
+        console.log(`  ⏭  Skipping "${article.metricKey}" (already exists, pass --force to update)`);
+        skipped++;
+        continue;
+      }
+
+      await db
+        .update(articles)
+        .set({
+          title: article.title,
+          slug: article.slug,
+          content: article.content.trim(),
+          excerpt: article.excerpt,
+        })
+        .where(eq(articles.id, existing.id));
+
+      console.log(`  ♻️  Updated "${article.title}"`);
+      updated++;
       continue;
     }
 
@@ -949,7 +1055,7 @@ async function seed() {
     inserted++;
   }
 
-  console.log(`\nDone! Inserted: ${inserted}, Skipped: ${skipped}`);
+  console.log(`\nDone! Inserted: ${inserted}, Updated: ${updated}, Skipped: ${skipped}`);
   process.exit(0);
 }
 

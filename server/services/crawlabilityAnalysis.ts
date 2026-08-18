@@ -7,6 +7,11 @@ import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 import { parseRobots, isAllowed } from './siteChecks/robotsEval';
 import { AI_BOTS } from './siteChecks/aiAccessMap';
+import {
+  parseLlmsTxt,
+  evaluateConformance,
+  type LlmsTxtConformanceLevel,
+} from './siteChecks/llmsTxtParser';
 
 // Data structure interfaces as specified
 interface AnalysisResult {
@@ -52,6 +57,10 @@ export interface CrawlabilityReport {
     isPresent: boolean;
     blocksLLMs: boolean;
     llmTxtUrl: string;
+    /** Grade against the llms.txt v2 spec. Undefined when no file is present. */
+    conformance?: LlmsTxtConformanceLevel;
+    /** Human-readable spec findings, for the report and fix plan. */
+    findings?: string[];
   };
   sitemapAnalysis: AnalysisResult & {
     sitemapUrl: string | null;
@@ -326,17 +335,22 @@ function evaluateBlockedAiBots(robotsContent: string): {
 }
 
 // Helper function to create llm.txt analysis result
+//
+// Graded against the llms.txt v2 spec (https://llmstxt.org/): presence alone
+// says little, since a file with no H1 and no file lists gives an agent nothing
+// to work with. The grade drives both the score and the recommendation.
 function createLlmTxtAnalysisResult(llmTxtResult: {
   isPresent: boolean;
   blocksLLMs: boolean;
   llmTxtUrl: string;
+  content: string | null;
 }): CrawlabilityReport['llmTxtAnalysis'] {
-  if (!llmTxtResult.isPresent) {
+  if (!llmTxtResult.isPresent || llmTxtResult.content === null) {
     return {
-      status: 'Pass',
-      message:
-        'No llms.txt file found, which is acceptable. Publishing one is an optional way to curate content for LLMs.',
-      recommendation: null,
+      status: 'Warn',
+      message: 'No llms.txt file found, so AI agents have no curated map of your content.',
+      recommendation:
+        'Publish /llms.txt: an H1 with your site name, a blockquote summary, then H2 sections listing your key pages as [name](url): description. Point the links at markdown versions of those pages where you can.',
       isPresent: false,
       blocksLLMs: false,
       llmTxtUrl: llmTxtResult.llmTxtUrl,
@@ -344,58 +358,101 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
   }
 
   // llms.txt is a content-curation standard (a curated index of pages for LLMs);
-  // it has no blocking semantics. Presence is a positive signal.
-  return {
-    status: 'Pass',
-    message: 'llms.txt file is present — a curated content index for LLMs.',
-    recommendation: null,
+  // it has no blocking semantics, in either spec version.
+  const { level, findings } = evaluateConformance(parseLlmsTxt(llmTxtResult.content));
+  const messages = findings.map((f) => f.message);
+
+  const base = {
     isPresent: true,
     blocksLLMs: false,
     llmTxtUrl: llmTxtResult.llmTxtUrl,
+    conformance: level,
+    findings: messages,
+  };
+
+  if (level === 'malformed') {
+    return {
+      ...base,
+      status: 'Warn',
+      message: 'llms.txt is present but does not follow the spec, so agents may not be able to read it.',
+      recommendation: messages[0] ?? 'Restructure the file to follow the llms.txt spec.',
+    };
+  }
+
+  if (level === 'conformant') {
+    return {
+      ...base,
+      status: 'Pass',
+      message: 'llms.txt is present and follows the spec — a curated content index for LLMs.',
+      recommendation: messages[0] ?? null,
+    };
+  }
+
+  return {
+    ...base,
+    status: 'Pass',
+    message:
+      'llms.txt is present, follows the spec, and points agents at markdown versions of your pages.',
+    recommendation: null,
   };
 }
 
+/** Points out of 4 for llms.txt, by spec conformance. */
+export function scoreLlmsTxt(analysis: CrawlabilityReport['llmTxtAnalysis']): number {
+  if (!analysis.isPresent) return 0;
+  switch (analysis.conformance) {
+    case 'exemplary':
+      return 4;
+    case 'conformant':
+      return 3;
+    case 'malformed':
+      return 1;
+    default:
+      // Report predates conformance grading: fall back to presence.
+      return 3;
+  }
+}
+
 // Helper function to check llm.txt file (with caching)
+//
+// Returns the raw file so the caller can grade it against the spec. The cache
+// stores the content verbatim: a lower-cased copy is fine for sniffing HTML
+// but destroys the titles and URLs the parser needs.
 async function analyzeLlmTxt(domainUrl: URL): Promise<{
   isPresent: boolean;
   blocksLLMs: boolean;
   llmTxtUrl: string;
+  content: string | null;
 }> {
   const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llms.txt`;
   const hostname = domainUrl.hostname;
+  const absent = { isPresent: false, blocksLLMs: false, llmTxtUrl, content: null };
+
+  /** A server that answers /llms.txt with a page is answering a soft 404. */
+  const looksLikeHtml = (content: string): boolean => {
+    const t = content.trim().toLowerCase();
+    return (
+      t.startsWith('<!doctype') ||
+      t.startsWith('<html') ||
+      t.startsWith('<head') ||
+      t.includes('</html>')
+    );
+  };
 
   try {
-    // Check cache first
     const cached = hostCache.get(hostname, 'llms.txt');
     let llmTxtContent: string | null = null;
 
     if (cached) {
       console.log(`Using cached llm.txt for ${hostname}`);
-      if (cached.status === 'not_found' || cached.status === 'error') {
-        return {
-          isPresent: false,
-          blocksLLMs: false,
-          llmTxtUrl,
-        };
-      }
-      // Validate cached content is not HTML (in case of old cached data before validation was added)
-      const cachedContent = cached.content?.toLowerCase() || null;
-      if (cachedContent) {
-        const trimmedCached = cachedContent.trim();
-        if (
-          trimmedCached.startsWith('<!doctype') ||
-          trimmedCached.startsWith('<html') ||
-          trimmedCached.startsWith('<head') ||
-          trimmedCached.includes('</html>')
-        ) {
-          console.log(`Cached llm.txt for ${hostname} contains HTML, invalidating cache`);
-          hostCache.set(hostname, 'llms.txt', null, 'not_found');
-          return {
-            isPresent: false,
-            blocksLLMs: false,
-            llmTxtUrl,
-          };
-        }
+      if (cached.status === 'not_found' || cached.status === 'error') return absent;
+
+      // Guards against entries cached before this validation existed.
+      const cachedContent = cached.content || null;
+      if (cachedContent && looksLikeHtml(cachedContent)) {
+        console.log(`Cached llm.txt for ${hostname} contains HTML, invalidating cache`);
+        hostCache.set(hostname, 'llms.txt', null, 'not_found');
+        return absent;
       }
       llmTxtContent = cachedContent;
     } else {
@@ -403,73 +460,38 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
 
       if (!response.ok) {
         hostCache.set(hostname, 'llms.txt', null, 'not_found');
-        return {
-          isPresent: false,
-          blocksLLMs: false,
-          llmTxtUrl,
-        };
+        return absent;
       }
 
-      // Check content-type to avoid soft-404 HTML pages
       const contentType = response.headers.get('content-type') || '';
       if (contentType.includes('text/html')) {
-        // Server returned an HTML page instead of a text file (soft 404)
         console.log(`llm.txt for ${hostname} returned HTML content-type, treating as not found`);
         hostCache.set(hostname, 'llms.txt', null, 'not_found');
-        return {
-          isPresent: false,
-          blocksLLMs: false,
-          llmTxtUrl,
-        };
+        return absent;
       }
 
       const rawContent = await response.text();
 
-      // Additional check: if the content looks like HTML, treat as not found
-      // This catches cases where content-type header is wrong or missing
-      const trimmedContent = rawContent.trim().toLowerCase();
-      if (
-        trimmedContent.startsWith('<!doctype') ||
-        trimmedContent.startsWith('<html') ||
-        trimmedContent.startsWith('<head') ||
-        trimmedContent.includes('</html>')
-      ) {
+      // Catches a wrong or missing content-type header.
+      if (looksLikeHtml(rawContent)) {
         console.log(`llm.txt for ${hostname} contains HTML content, treating as not found`);
         hostCache.set(hostname, 'llms.txt', null, 'not_found');
-        return {
-          isPresent: false,
-          blocksLLMs: false,
-          llmTxtUrl,
-        };
+        return absent;
       }
 
-      llmTxtContent = rawContent.toLowerCase();
+      llmTxtContent = rawContent;
       hostCache.set(hostname, 'llms.txt', llmTxtContent, 'success');
     }
 
-    if (!llmTxtContent) {
-      return {
-        isPresent: false,
-        blocksLLMs: false,
-        llmTxtUrl,
-      };
-    }
+    if (!llmTxtContent) return absent;
 
     // llms.txt is a content-curation index, not an access-control file: it has
-    // no blocking directives by spec. Presence alone is the signal.
-    return {
-      isPresent: true,
-      blocksLLMs: false,
-      llmTxtUrl,
-    };
+    // no blocking directives in either spec version.
+    return { isPresent: true, blocksLLMs: false, llmTxtUrl, content: llmTxtContent };
   } catch (error) {
     console.warn('Error checking llm.txt:', error);
     hostCache.set(hostname, 'llms.txt', null, 'error');
-    return {
-      isPresent: false,
-      blocksLLMs: false,
-      llmTxtUrl,
-    };
+    return absent;
   }
 }
 
@@ -1398,9 +1420,10 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   // Paywall Detection - 5 pts
   if (report.paywallDetection.status === 'Pass') score += 5;
 
-  // llm.txt - 4 pts
-  if (report.llmTxtAnalysis.status === 'Pass') score += 4;
-  else if (report.llmTxtAnalysis.status === 'Warn') score += 2;
+  // llms.txt - 4 pts, graded on conformance to the llms.txt v2 spec.
+  // Presence alone earns nothing: a file an agent cannot parse is no better
+  // than no file, and only links to markdown versions earn full marks.
+  score += scoreLlmsTxt(report.llmTxtAnalysis);
 
   // Alt Text Coverage - 0-3 pts
   score += report.altTextScore;

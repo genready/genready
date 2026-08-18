@@ -1,5 +1,30 @@
 import { isCheckError, type LlmsTxtCoverageResult, type CheckError } from '@shared/siteChecks';
 
+const GRADE_LABEL: Record<string, string> = {
+  malformed: 'Does not follow the spec',
+  conformant: 'Follows the spec',
+  exemplary: 'Follows the spec, links to markdown',
+};
+
+const GRADE_CLASS: Record<string, string> = {
+  malformed: 'text-red-700',
+  conformant: 'text-emerald-700',
+  exemplary: 'text-emerald-700',
+};
+
+/**
+ * The spec allows an llms.txt at any subpath, so show where it was found
+ * whenever that is somewhere other than the site root.
+ */
+function isSubpathSource(sourceUrl: string | undefined): boolean {
+  if (!sourceUrl) return false;
+  try {
+    return new URL(sourceUrl).pathname !== '/llms.txt';
+  } catch {
+    return false;
+  }
+}
+
 export function LlmsCoverageCard({
   check,
 }: {
@@ -21,10 +46,24 @@ export function LlmsCoverageCard({
       )}
       {check && !isCheckError(check) && check.present && (
         <div className="mt-2 text-sm text-gray-700 space-y-1.5">
+          {check.conformance && (
+            <div className={GRADE_CLASS[check.conformance.level] ?? 'text-gray-700'}>
+              {GRADE_LABEL[check.conformance.level] ?? check.conformance.level}
+            </div>
+          )}
           <div>
             {check.matchedCount} of {check.listedCount} listed URLs match live pages
-            {check.fullVariantPresent ? ' (llms-full.txt also present)' : ''}
+            {typeof check.externalLinkCount === 'number' && check.externalLinkCount > 0
+              ? ` (plus ${check.externalLinkCount} link${
+                  check.externalLinkCount === 1 ? '' : 's'
+                } to other sites)`
+              : ''}
           </div>
+          {isSubpathSource(check.sourceUrl) && (
+            <div className="text-gray-500 text-xs">
+              Found at <span className="font-mono break-all">{check.sourceUrl}</span>
+            </div>
+          )}
           {check.topPagesMissing.length > 0 && (
             <div className="text-amber-700">
               {check.topPagesMissing.length} top pages missing, e.g.{' '}
@@ -32,7 +71,27 @@ export function LlmsCoverageCard({
             </div>
           )}
           {check.staleEntries.length > 0 && (
-            <div className="text-amber-700">{check.staleEntries.length} stale entries listed</div>
+            <div className="text-amber-700">
+              {check.staleEntries.length} listed pages no longer resolve
+            </div>
+          )}
+          {check.conformance && check.conformance.findings.length > 0 && (
+            <ul className="list-disc pl-5 space-y-1 text-gray-600">
+              {check.conformance.findings.slice(0, 3).map((f) => (
+                <li key={f.code}>{f.message}</li>
+              ))}
+            </ul>
+          )}
+          {check.discovery && !check.discovery.describedByLink && (
+            <div className="text-gray-500 text-xs">
+              No rel=&quot;describedby&quot; link, so agents have to guess where your llms.txt
+              lives.
+            </div>
+          )}
+          {check.fullVariantPresent && (
+            <div className="text-gray-500 text-xs">
+              llms-full.txt also present (a community convention, not part of the spec).
+            </div>
           )}
           {check.status === 'pass' && (
             <div className="text-emerald-700">Coverage looks complete.</div>

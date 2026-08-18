@@ -294,20 +294,99 @@ describe('AI-access evaluator (RFC 9309)', () => {
 
 // ─── llms.txt (C3) ───────────────────────────────────────────────────────────
 
+/** Serve a body as llms.txt from the mocked fetch. */
+function llmsTxt(body: string) {
+  return {
+    ok: true,
+    status: 200,
+    text: async () => body,
+    headers: new Headers({ 'content-type': 'text/markdown' }),
+  };
+}
+
+const CONFORMANT_LLMS_TXT = [
+  '# Example',
+  '',
+  '> Example sells widgets.',
+  '',
+  '## Pages',
+  '',
+  '- [Home](https://example.com/index.md): The homepage',
+  '- [About](https://example.com/about.md): Who we are',
+].join('\n');
+
 describe('llms.txt analysis', () => {
   it('C3: probes /llms.txt and never reports blocking', async () => {
-    setupDefaultMocks({
-      llmTxtResponse: {
-        ok: true,
-        status: 200,
-        text: async () => '# Docs\n- [Home](https://example.com/)\n',
-        headers: new Headers({ 'content-type': 'text/markdown' }),
-      },
-    });
+    setupDefaultMocks({ llmTxtResponse: llmsTxt(CONFORMANT_LLMS_TXT) });
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
     expect(report.llmTxtAnalysis.llmTxtUrl).toBe('https://example.com/llms.txt');
     expect(report.llmTxtAnalysis.blocksLLMs).toBe(false);
     expect(report.llmTxtAnalysis.status).toBe('Pass');
+  });
+
+  it('grades a spec-conformant file as exemplary', async () => {
+    setupDefaultMocks({ llmTxtResponse: llmsTxt(CONFORMANT_LLMS_TXT) });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.llmTxtAnalysis.isPresent).toBe(true);
+    expect(report.llmTxtAnalysis.conformance).toBe('exemplary');
+  });
+
+  it('grades a file with no H1 or file lists as malformed and warns', async () => {
+    setupDefaultMocks({ llmTxtResponse: llmsTxt('just some prose, no structure at all') });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.llmTxtAnalysis.isPresent).toBe(true);
+    expect(report.llmTxtAnalysis.conformance).toBe('malformed');
+    expect(report.llmTxtAnalysis.status).toBe('Warn');
+    expect(report.llmTxtAnalysis.recommendation).toBeTruthy();
+  });
+
+  it('grades links that point at HTML rather than markdown as merely conformant', async () => {
+    const body = [
+      '# Example',
+      '',
+      '> Example sells widgets.',
+      '',
+      '## Pages',
+      '',
+      '- [Home](https://example.com/): The homepage',
+      '- [About](https://example.com/about): Who we are',
+    ].join('\n');
+    setupDefaultMocks({ llmTxtResponse: llmsTxt(body) });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.llmTxtAnalysis.conformance).toBe('conformant');
+    expect(report.llmTxtAnalysis.status).toBe('Pass');
+  });
+
+  it('warns rather than passes when there is no llms.txt at all', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.llmTxtAnalysis.isPresent).toBe(false);
+    expect(report.llmTxtAnalysis.status).toBe('Warn');
+    expect(report.llmTxtAnalysis.conformance).toBeUndefined();
+  });
+
+  it('scores a conformant file above a malformed one, and malformed above absent', async () => {
+    setupDefaultMocks({ llmTxtResponse: llmsTxt(CONFORMANT_LLMS_TXT) });
+    const best = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+
+    setupDefaultMocks({ llmTxtResponse: llmsTxt('no structure here') });
+    const middling = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+
+    setupDefaultMocks();
+    const absent = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+
+    expect(best.rawScore).toBeGreaterThan(middling.rawScore);
+    expect(middling.rawScore).toBeGreaterThan(absent.rawScore);
+  });
+
+  it('reports the spec findings so the fix plan can explain them', async () => {
+    setupDefaultMocks({
+      llmTxtResponse: llmsTxt('# Example\n\n## Pages\n\n- [Home](https://example.com/)\n'),
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.llmTxtAnalysis.findings).toEqual(
+      expect.arrayContaining([expect.stringContaining('blockquote summary')]),
+    );
   });
 });
 

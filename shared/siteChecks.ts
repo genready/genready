@@ -6,16 +6,66 @@
 
 export type SiteCheckStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
+/** Conformance tiers from the llms.txt v2 spec evaluator. */
+export type LlmsTxtConformanceLevel = 'malformed' | 'conformant' | 'exemplary';
+
+export interface LlmsTxtFindingSummary {
+  code: string;
+  severity: 'fail' | 'warn';
+  message: string;
+}
+
+export interface LlmsTxtStructureSummary {
+  hasTitle: boolean;
+  hasSummary: boolean;
+  sectionCount: number;
+  linkCount: number;
+  linksWithNotes: number;
+  markdownLinkCount: number;
+}
+
+/**
+ * v2 link relations that let an agent find these files without guessing:
+ * `rel="describedby"` points at the llms.txt covering a page, and
+ * `rel="alternate" type="text/markdown"` at the page's markdown version.
+ */
+export interface LlmsTxtDiscoverySummary {
+  describedByLink: boolean;
+  markdownAlternateLink: boolean;
+}
+
 export interface LlmsTxtCoverageResult {
   status: SiteCheckStatus;
   present: boolean;
+  /**
+   * Community convention, not part of the llms.txt spec in either version.
+   * Reported as a bonus signal only.
+   */
   fullVariantPresent: boolean;
   listedCount: number;
   matchedCount: number;
   /** High-weight pages (homepage/landing/product) absent from llms.txt. Capped at 20. */
   topPagesMissing: string[];
-  /** URLs listed in llms.txt but not among discovered pages. Capped at 20. */
+  /**
+   * Same-site URLs listed in llms.txt with no matching live page. Capped at 20.
+   * Off-site links are never stale: the spec names linking out as a reason
+   * llms.txt beats sitemap.xml.
+   */
   staleEntries: string[];
+
+  // Fields below arrived with site-checks v2 and are absent on rows stored
+  // before it. Consumers must tolerate `undefined`.
+
+  /** Where the file was actually found - the root, or a subpath via `describedby`. */
+  sourceUrl?: string;
+  conformance?: {
+    level: LlmsTxtConformanceLevel;
+    findings: LlmsTxtFindingSummary[];
+  };
+  structure?: LlmsTxtStructureSummary;
+  /** Listed URLs pointing off-site. Legitimate, counted separately from stale. */
+  externalLinkCount?: number;
+  discovery?: LlmsTxtDiscoverySummary;
 }
 
 export interface BotAccess {
@@ -65,7 +115,7 @@ export interface CheckError {
 }
 
 export interface SiteChecks {
-  version: 1;
+  version: 1 | 2;
   computedAt: string;
   llmsTxt: LlmsTxtCoverageResult | CheckError;
   aiAccess: AiAccessMapResult | CheckError;

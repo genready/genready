@@ -218,7 +218,7 @@ const METRICS: MetricDefinition[] = [
     key: 'llm_txt',
     displayName: 'LLM File',
     description:
-      'Checks for an llms.txt file that provides AI-specific instructions about your site. This emerging standard helps LLMs understand how to use your content.',
+      'Checks your llms.txt against the spec at llmstxt.org: an H1 site name, a blockquote summary, and H2 sections listing key pages as annotated markdown links. Graded, not pass/fail - a file agents cannot parse scores near zero, and links pointing at markdown versions of your pages score highest.',
     category: 'crawlability',
     maxPoints: 4,
   },

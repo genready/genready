@@ -1,15 +1,25 @@
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import type { LlmsTxtCoverageResult } from '@shared/siteChecks';
+import { parseLlmsTxt, evaluateConformance } from './llmsTxtParser';
+import { detectLlmsTxtDiscovery } from './llmsTxtDiscovery';
 
 const FETCH_TIMEOUT_MS = 6000;
 const LIST_CAP = 20;
 /** Page types whose absence from llms.txt is worth flagging. */
 const TOP_PAGE_TYPES = new Set(['homepage', 'landing', 'product']);
 
+export interface FetchedResource {
+  text: string;
+  /** Lower-cased header names. */
+  headers: Record<string, string>;
+}
+
 export interface LlmsTxtCoverageInput {
   hostname: string;
   discovered: Array<{ url: string; pageType: string }>;
   fetchText?: (url: string) => Promise<string | null>;
+  /** Fetches the homepage so v2 link relations can be read. */
+  fetchPage?: (url: string) => Promise<FetchedResource | null>;
 }
 
 async function defaultFetchText(url: string): Promise<string | null> {
@@ -20,6 +30,20 @@ async function defaultFetchText(url: string): Promise<string | null> {
     // SPA catch-all defense: an HTML 200 for llms.txt is not an llms.txt.
     if (contentType.includes('text/html')) return null;
     return await resp.text();
+  } catch {
+    return null;
+  }
+}
+
+async function defaultFetchPage(url: string): Promise<FetchedResource | null> {
+  try {
+    const resp = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS);
+    if (!resp.ok) return null;
+    const headers: Record<string, string> = {};
+    resp.headers.forEach((value, key) => {
+      headers[key.toLowerCase()] = value;
+    });
+    return { text: await resp.text(), headers };
   } catch {
     return null;
   }
@@ -38,7 +62,34 @@ function normalizeUrl(raw: string): string | null {
   }
 }
 
-/** Extract absolute http(s) URLs from markdown links and bare URLs. */
+/** `www.` is not a different site. */
+function registrableHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/^www\./, '');
+}
+
+function isSameSite(rawUrl: string, siteHost: string): boolean {
+  try {
+    return registrableHost(new URL(rawUrl).hostname) === registrableHost(siteHost);
+  } catch {
+    return false;
+  }
+}
+
+/** Strip a trailing slash so paths compare consistently. */
+function pathOf(rawUrl: string): string | null {
+  try {
+    const path = new URL(rawUrl).pathname;
+    return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract absolute http(s) URLs from markdown links and bare URLs.
+ * Fallback for files too malformed to parse into sections — coverage is still
+ * worth reporting even when the structure is not conformant.
+ */
 export function extractLlmsTxtUrls(content: string): string[] {
   const out = new Set<string>();
   const mdLinks = Array.from(content.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g));
@@ -48,15 +99,54 @@ export function extractLlmsTxtUrls(content: string): string[] {
   return Array.from(out);
 }
 
+const NO_DISCOVERY = { describedByLink: false, markdownAlternateLink: false };
+
+/**
+ * Read the site's llms.txt and measure it two ways: conformance to the
+ * llms.txt v2 spec (https://llmstxt.org/), and coverage of the pages we
+ * actually found on the site.
+ */
 export async function computeLlmsTxtCoverage(
   input: LlmsTxtCoverageInput,
 ): Promise<LlmsTxtCoverageResult> {
   const fetchText = input.fetchText ?? defaultFetchText;
+  const fetchPage = input.fetchPage ?? defaultFetchPage;
   const base = `https://${input.hostname}`;
-  const [content, fullContent] = await Promise.all([
-    fetchText(`${base}/llms.txt`),
+
+  // v2 discovery: the homepage may declare where its llms.txt lives, which is
+  // the only reliable way to find one published at a subpath.
+  let describedByUrl: string | null = null;
+  let discovery = { ...NO_DISCOVERY };
+  try {
+    const home = await fetchPage(`${base}/`);
+    if (home) {
+      const found = detectLlmsTxtDiscovery({
+        html: home.text || null,
+        linkHeader: home.headers['link'] ?? null,
+        baseUrl: `${base}/`,
+      });
+      describedByUrl = found.describedByUrl;
+      discovery = {
+        describedByLink: found.describedByUrl !== null,
+        markdownAlternateLink: found.markdownAlternateUrl !== null,
+      };
+    }
+  } catch {
+    // Discovery is a bonus signal; a broken homepage must not fail the check.
+  }
+
+  const rootUrl = `${base}/llms.txt`;
+  const [rootContent, fullContent] = await Promise.all([
+    fetchText(rootUrl),
     fetchText(`${base}/llms-full.txt`),
   ]);
+
+  let content = rootContent;
+  let sourceUrl = rootUrl;
+  if (content === null && describedByUrl && describedByUrl !== rootUrl) {
+    content = await fetchText(describedByUrl);
+    if (content !== null) sourceUrl = describedByUrl;
+  }
 
   if (content === null) {
     return {
@@ -67,12 +157,20 @@ export async function computeLlmsTxtCoverage(
       matchedCount: 0,
       topPagesMissing: [],
       staleEntries: [],
+      externalLinkCount: 0,
+      discovery,
     };
   }
 
-  const listedRaw = extractLlmsTxtUrls(content);
+  const doc = parseLlmsTxt(content);
+  const { level, findings, structure } = evaluateConformance(doc);
 
-  // Build a map: normalizedUrl -> first raw form seen, deduping on normalized form
+  // Prefer URLs parsed out of proper file lists. A file too malformed to have
+  // any still deserves a coverage reading, so fall back to raw extraction.
+  const parsedUrls = doc.sections.flatMap((s) => s.links.map((l) => l.url));
+  const listedRaw = parsedUrls.length > 0 ? parsedUrls : extractLlmsTxtUrls(content);
+
+  // Map normalizedUrl -> first raw form seen, deduping on normalized form.
   const listedByNormalized = new Map<string, string>();
   const unparseableRaw: string[] = [];
   for (const raw of listedRaw) {
@@ -84,48 +182,90 @@ export async function computeLlmsTxtCoverage(
     }
   }
 
-  // Unique normalized URLs + unparseable entries
   const listedCount = listedByNormalized.size + unparseableRaw.length;
-  const listedNormalized = new Set(listedByNormalized.keys());
 
-  const discoveredNormalized = new Map<string, { url: string; pageType: string }>();
+  // Index discovered pages by path, so www/apex differences and the markdown
+  // variant of a page still count as covering it.
+  const discoveredByPath = new Map<string, { url: string; pageType: string }>();
   for (const d of input.discovered) {
-    const n = normalizeUrl(d.url);
-    if (n) discoveredNormalized.set(n, d);
+    const path = pathOf(d.url);
+    if (path !== null) discoveredByPath.set(path, d);
   }
 
-  // Count matches and collect stale entries over unique normalized URLs
+  /** The discovered path a listed URL covers, or null if it covers none. */
+  function coveredPath(raw: string): string | null {
+    const path = pathOf(raw);
+    if (path === null) return null;
+    if (discoveredByPath.has(path)) return path;
+    // A link to the markdown version covers the page it mirrors, in either
+    // v2 form: `page.md` (extension replaced) or `page.html.md` (appended).
+    const withoutMd = path.replace(/\.(md|markdown)$/i, '');
+    if (discoveredByPath.has(withoutMd)) return withoutMd;
+    if ((withoutMd === '/index' || withoutMd === '/index.html') && discoveredByPath.has('/')) {
+      return '/';
+    }
+    return null;
+  }
+
   let matchedCount = 0;
+  let externalLinkCount = 0;
   const staleEntries: string[] = [];
-  for (const [normalized, raw] of Array.from(listedByNormalized.entries())) {
-    if (discoveredNormalized.has(normalized)) {
+  const coveredPaths = new Set<string>();
+
+  for (const raw of Array.from(listedByNormalized.values())) {
+    if (!isSameSite(raw, input.hostname)) {
+      // Off-site links are legitimate: the spec names them as a reason
+      // llms.txt is more useful than sitemap.xml. Never stale.
+      externalLinkCount++;
+      continue;
+    }
+
+    const path = coveredPath(raw);
+    if (path !== null) {
       matchedCount++;
+      coveredPaths.add(path);
     } else if (staleEntries.length < LIST_CAP) {
       staleEntries.push(raw);
     }
   }
-  // Also add unparseable URLs as stale
   for (const raw of unparseableRaw) {
-    if (staleEntries.length < LIST_CAP) {
-      staleEntries.push(raw);
-    }
+    if (staleEntries.length < LIST_CAP) staleEntries.push(raw);
   }
 
   const topPagesMissing: string[] = [];
-  for (const [n, d] of Array.from(discoveredNormalized.entries())) {
+  for (const d of input.discovered) {
     if (!TOP_PAGE_TYPES.has(d.pageType)) continue;
-    if (!listedNormalized.has(n) && topPagesMissing.length < LIST_CAP) {
+    const path = pathOf(d.url);
+    if (path !== null && !coveredPaths.has(path) && topPagesMissing.length < LIST_CAP) {
       topPagesMissing.push(d.url);
     }
   }
 
   return {
-    status: topPagesMissing.length > 0 || staleEntries.length > 0 ? 'warn' : 'pass',
+    // A malformed file is no more usable to an agent than a missing one.
+    status:
+      level === 'malformed'
+        ? 'fail'
+        : topPagesMissing.length > 0 || staleEntries.length > 0
+          ? 'warn'
+          : 'pass',
     present: true,
     fullVariantPresent: fullContent !== null,
     listedCount,
     matchedCount,
     topPagesMissing,
     staleEntries,
+    sourceUrl,
+    conformance: {
+      level,
+      findings: findings.map((f) => ({
+        code: f.code,
+        severity: f.severity,
+        message: f.message,
+      })),
+    },
+    structure,
+    externalLinkCount,
+    discovery,
   };
 }

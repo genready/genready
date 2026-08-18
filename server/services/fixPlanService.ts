@@ -114,26 +114,53 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         category: 'discovery',
         affectedPageCount: 0,
         problem: 'No llms.txt found. AI agents have no curated map of your most important content.',
-        fix: 'Publish /llms.txt listing your key pages in markdown so AI agents and crawlers know what matters on your site.',
+        fix: 'Publish /llms.txt: an H1 with your site name, a blockquote summary, then H2 sections listing key pages as [name](url): description. Point links at markdown versions of those pages where you have them.',
         verifyUrls: [],
         weightedImpact: 0,
       });
-    } else if (checks.llmsTxt.status === 'warn') {
-      const missing = checks.llmsTxt.topPagesMissing.length;
-      const stale = checks.llmsTxt.staleEntries.length;
-      actions.push({
-        id: 'check-llms-txt-coverage',
-        source: 'site_check',
-        title: 'Expand llms.txt coverage',
-        severity: 'medium',
-        impactTier: checks.llmsTxt.topPagesMissing.length > 0 ? 'medium' : 'low',
-        category: 'discovery',
-        affectedPageCount: missing,
-        problem: `llms.txt exists but ${missing} top pages are missing and ${stale} listed entries look stale.`,
-        fix: 'Add your key pages to llms.txt and remove entries that no longer resolve to live pages.',
-        verifyUrls: [],
-        weightedImpact: missing,
-      });
+    } else {
+      const conformance = checks.llmsTxt.conformance;
+
+      // A file agents cannot parse is a separate problem from a thin one, and
+      // has to be fixed first, so it gets its own action.
+      if (conformance && conformance.level !== 'exemplary' && conformance.findings.length > 0) {
+        const blocking = conformance.level === 'malformed';
+        actions.push({
+          id: 'check-llms-txt-conformance',
+          source: 'site_check',
+          title: blocking
+            ? 'Fix the structure of your llms.txt'
+            : 'Tighten your llms.txt against the spec',
+          severity: blocking ? 'high' : 'low',
+          impactTier: blocking ? 'high' : 'low',
+          category: 'discovery',
+          affectedPageCount: 0,
+          problem: blocking
+            ? `llms.txt does not follow the llms.txt spec, so agents may not be able to read it. ${conformance.findings[0].message}`
+            : conformance.findings[0].message,
+          fix: conformance.findings.map((f) => f.message).join(' '),
+          verifyUrls: checks.llmsTxt.sourceUrl ? [checks.llmsTxt.sourceUrl] : [],
+          weightedImpact: blocking ? 5 : 1,
+        });
+      }
+
+      if (checks.llmsTxt.status === 'warn') {
+        const missing = checks.llmsTxt.topPagesMissing.length;
+        const stale = checks.llmsTxt.staleEntries.length;
+        actions.push({
+          id: 'check-llms-txt-coverage',
+          source: 'site_check',
+          title: 'Expand llms.txt coverage',
+          severity: 'medium',
+          impactTier: missing > 0 ? 'medium' : 'low',
+          category: 'discovery',
+          affectedPageCount: missing,
+          problem: `llms.txt exists but ${missing} top pages are missing and ${stale} listed entries point to pages that are no longer live.`,
+          fix: 'Add your key pages to llms.txt and remove entries that no longer resolve. Links to other sites are fine and do not need removing.',
+          verifyUrls: [],
+          weightedImpact: missing,
+        });
+      }
     }
   }
 
