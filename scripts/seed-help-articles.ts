@@ -7,9 +7,33 @@
  * Existing articles with the same metricKey are skipped (idempotent).
  */
 
-import { db } from '../server/db';
-import { articles } from '../shared/schemas/articles';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// Load .env manually (no dotenv dependency), matching the other scripts.
+// Without this the script cannot reach the database and dies on import.
+const envPath = resolve(__dirname, '../.env');
+const envContent = readFileSync(envPath, 'utf8');
+for (const line of envContent.split('\n')) {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith('#')) continue;
+  const eqIdx = trimmed.indexOf('=');
+  if (eqIdx === -1) continue;
+  const key = trimmed.slice(0, eqIdx);
+  const val = trimmed.slice(eqIdx + 1);
+  if (!process.env[key]) process.env[key] = val;
+}
+
 import { eq } from 'drizzle-orm';
+
+// `server/db` throws at import time when DATABASE_URL is unset, and ESM hoists
+// static imports above the loader above, so it has to be pulled in dynamically
+// once the environment is populated.
+const { db } = await import('../server/db');
+const { articles } = await import('../shared/schemas/articles');
 
 interface SeedArticle {
   title: string;
@@ -239,7 +263,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'JSON-LD Schema: Speaking AI\'s Language',
+    title: "JSON-LD Schema: Speaking AI's Language",
     slug: 'json-ld-schema',
     metricKey: 'JSON-LD Schema',
     excerpt: 'How structured data markup helps AI understand your content with confidence.',
@@ -312,7 +336,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Metadata Freshness: How AI Judges Your Content\'s Recency',
+    title: "Metadata Freshness: How AI Judges Your Content's Recency",
     slug: 'metadata-freshness',
     metricKey: 'Metadata Freshness',
     excerpt: 'Why publication and modification dates matter for AI citation preference.',
@@ -351,7 +375,8 @@ const contentArticles: SeedArticle[] = [
     title: 'Temporal Word Density: Anchoring Content in Time',
     slug: 'temporal-word-density',
     metricKey: 'Temporal Word Density',
-    excerpt: 'How references to dates, years, and time words help AI assess your content\'s relevance.',
+    excerpt:
+      "How references to dates, years, and time words help AI assess your content's relevance.",
     content: `
 <h2>What it measures</h2>
 <p>This metric counts <strong>temporal references</strong> in your content — mentions of specific years, months, dates, and time-related words like "recently", "this year", or "2024".</p>
@@ -629,7 +654,7 @@ const crawlabilityArticles: SeedArticle[] = [
   },
 
   {
-    title: 'XML Sitemap: Your Site\'s Roadmap for AI Crawlers',
+    title: "XML Sitemap: Your Site's Roadmap for AI Crawlers",
     slug: 'xml-sitemap-crawlability',
     metricKey: 'crawl-xml-sitemap',
     excerpt: 'Why a valid XML sitemap helps AI bots discover all your important content.',
@@ -792,7 +817,8 @@ const crawlabilityArticles: SeedArticle[] = [
     title: 'WAF & Bot Blocking: When Your Firewall Stops AI Crawlers',
     slug: 'waf-bot-blocking',
     metricKey: 'crawl-waf-bot-blocking',
-    excerpt: 'How Web Application Firewalls can accidentally block AI bots from reading your content.',
+    excerpt:
+      'How Web Application Firewalls can accidentally block AI bots from reading your content.',
     content: `
 <h2>What it measures</h2>
 <p>This check detects whether a <strong>Web Application Firewall (WAF)</strong> — Cloudflare, Sucuri, AWS WAF, Akamai — is blocking AI crawlers from accessing your content. WAFs protect against attacks but can accidentally block legitimate AI bots.</p>
@@ -961,7 +987,8 @@ const crawlabilityArticles: SeedArticle[] = [
     title: 'Internal Links: Helping AI Discover Your Content',
     slug: 'internal-links-crawlability',
     metricKey: 'crawl-internal-links',
-    excerpt: 'How internal linking helps AI crawlers understand your site structure and discover more content.',
+    excerpt:
+      'How internal linking helps AI crawlers understand your site structure and discover more content.',
     content: `
 <h2>What it measures</h2>
 <p>This check evaluates whether your page has <strong>internal links</strong> — links pointing to other pages on your own site within the content body.</p>
@@ -1005,7 +1032,9 @@ async function seed() {
     process.exit(1);
   }
 
-  console.log(`Seeding ${targets.length} help articles${force ? ' (force: updating existing)' : ''}...`);
+  console.log(
+    `Seeding ${targets.length} help articles${force ? ' (force: updating existing)' : ''}...`,
+  );
   let inserted = 0;
   let updated = 0;
   let skipped = 0;
@@ -1020,7 +1049,9 @@ async function seed() {
 
     if (existing) {
       if (!force) {
-        console.log(`  ⏭  Skipping "${article.metricKey}" (already exists, pass --force to update)`);
+        console.log(
+          `  ⏭  Skipping "${article.metricKey}" (already exists, pass --force to update)`,
+        );
         skipped++;
         continue;
       }

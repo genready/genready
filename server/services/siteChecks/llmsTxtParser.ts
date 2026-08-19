@@ -286,7 +286,10 @@ export function evaluateConformance(doc: LlmsTxtDocument): LlmsTxtConformance {
     });
   }
 
-  if (structure.linkCount > 0 && markdownLinkCount / structure.linkCount < MARKDOWN_LINK_THRESHOLD) {
+  if (
+    structure.linkCount > 0 &&
+    markdownLinkCount / structure.linkCount < MARKDOWN_LINK_THRESHOLD
+  ) {
     findings.push({
       code: 'links-not-markdown',
       severity: 'warn',

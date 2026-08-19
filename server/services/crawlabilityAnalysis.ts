@@ -374,7 +374,8 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
     return {
       ...base,
       status: 'Warn',
-      message: 'llms.txt is present but does not follow the spec, so agents may not be able to read it.',
+      message:
+        'llms.txt is present but does not follow the spec, so agents may not be able to read it.',
       recommendation: messages[0] ?? 'Restructure the file to follow the llms.txt spec.',
     };
   }
