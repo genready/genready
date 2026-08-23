@@ -51,11 +51,11 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
             </span>
           </div>
           <div className="text-sm text-gray-600">
-            {formatAffectedCount(issue.affectedPageCount, issue.confidence)}
+            {formatAffectedCount(issue)}
           </div>
-          {hasEvidenceLine(issue.bySection) && (
+          {hasEvidenceLine(issue) && (
             <div className="text-xs text-gray-500 mt-0.5">
-              {formatEvidenceLine(issue.bySection, issue.confidence)}
+              {formatEvidenceLine(issue)}
             </div>
           )}
           <div className="text-sm text-gray-500 mt-1 truncate">{issue.commonFix}</div>
@@ -86,13 +86,13 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
                   onRescan(issue.examplePages.map((p) => p.url));
                 }}
               >
-                {rescanPending ? 'Starting…' : formatRescanLabel(issue.examplePages.length)}
+                {rescanPending ? 'Starting…' : formatRescanLabel(issue)}
               </button>
             )}
           </div>
           {issue.examplePages.length > 0 && (
             <div className="px-4 pt-2 text-xs font-medium text-gray-500">
-              {formatExamplesHeading(issue.examplePages.length)}
+              {formatExamplesHeading(issue)}
             </div>
           )}
           <div className="divide-y divide-gray-100">
