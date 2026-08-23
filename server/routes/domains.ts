@@ -11,6 +11,7 @@ import {
 import {
   startDiscovery,
   submitCuration,
+  submitSectionCuration,
   startTargetedAnalysis,
 } from '../services/siteAnalysisService';
 import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
@@ -470,22 +471,47 @@ router.get(
   },
 );
 
-const curateSchema = z.object({
+const legacyCurateSchema = z.object({
   selectedUrls: z.array(z.string().url()).min(1),
+});
+
+const sectionCurateSchema = z.object({
+  sections: z
+    .array(
+      z.object({
+        signature: z.string().min(1).max(512),
+        sampleSize: z.number().int().min(0).max(1000),
+      }),
+    )
+    .min(1),
+  extraUrls: z.array(z.string().url()).max(500).optional(),
 });
 
 router.post(
   '/api/site-analyses/:id/curate',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const parsed = curateSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'invalid input' });
-
     const plan = req.user!.plan ?? 'free';
     const planCap = getSiteAnalysisPageCap(plan);
 
+    const sectionParsed = sectionCurateSchema.safeParse(req.body);
+    const legacyParsed = legacyCurateSchema.safeParse(req.body);
+    if (!sectionParsed.success && !legacyParsed.success) {
+      return res.status(400).json({ error: 'invalid input' });
+    }
+
     try {
-      await submitCuration(req.params.id, req.user!.id, parsed.data.selectedUrls, planCap);
+      if (sectionParsed.success) {
+        await submitSectionCuration(
+          req.params.id,
+          req.user!.id,
+          sectionParsed.data.sections,
+          sectionParsed.data.extraUrls ?? [],
+          planCap,
+        );
+      } else {
+        await submitCuration(req.params.id, req.user!.id, legacyParsed.data!.selectedUrls, planCap);
+      }
       await startSiteAnalysis(req.params.id);
       return res.status(202).json({ status: 'queued' });
     } catch (err) {

@@ -18,7 +18,7 @@ import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
 import { crawlFeeds } from './feedCrawler';
 import { clusterSections } from './sectionClusterer';
-import { autoSampleSize } from './sectionSampler';
+import { allocateBudget, autoSampleSize, pickSample } from './sectionSampler';
 import type { SectionSnapshot } from '@shared/sections';
 
 export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
@@ -501,6 +501,113 @@ export async function submitCuration(
         url: s.url,
         pageType: s.pageType,
         weight: String(PAGE_TYPE_WEIGHTS[s.pageType]),
+        status: 'pending' as const,
+      })),
+    );
+  }
+}
+
+export interface SectionSelection {
+  signature: string;
+  sampleSize: number;
+}
+
+// Section-aware curation. The client proposes which sections to sample and
+// how deep; the server re-derives sections from the persisted discovery
+// snapshot and clamps every proposed size against the section's real extent
+// and the caller's plan cap before anything is scheduled. This is the only
+// path that must be trusted with an untrusted sampleSize, so the clamp
+// happens before allocateBudget ever sees the number, not after.
+export async function submitSectionCuration(
+  siteAnalysisId: string,
+  userId: string,
+  selections: SectionSelection[],
+  extraUrls: string[],
+  planCap: number,
+): Promise<void> {
+  const [row] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, siteAnalysisId));
+  if (!row || row.userId !== userId) throw new Error('site analysis not found');
+  if (row.status !== 'awaiting_curation') {
+    throw new Error(`cannot curate in status ${row.status}`);
+  }
+
+  const [domainRow] = await db.select().from(domains).where(eq(domains.id, row.domainId));
+  const hostname = domainRow?.hostname ?? '';
+
+  const discovered = (row.discoveredUrls as ClassifiedUrl[]) ?? [];
+  const sections = clusterSections(discovered);
+  const bySignature = new Map(sections.map((s) => [s.signature, s]));
+
+  // The client proposes; the server decides. Unknown signatures are dropped
+  // and every size is clamped before the budget is allocated.
+  const requests = selections
+    .filter((sel) => bySignature.has(sel.signature) && sel.sampleSize > 0)
+    .map((sel) => {
+      const section = bySignature.get(sel.signature)!;
+      return {
+        signature: sel.signature,
+        totalPages: section.urls.length,
+        requested: Math.min(Math.max(1, Math.floor(sel.sampleSize)), section.urls.length),
+        typeWeight: PAGE_TYPE_WEIGHTS[section.pageType as PageType] ?? 1.0,
+      };
+    });
+
+  const { allocated } = allocateBudget(requests, planCap);
+
+  const sampled: ClassifiedUrl[] = [];
+  const sectionIdByUrl = new Map<string, string>();
+  for (const [signature, n] of Array.from(allocated.entries())) {
+    const section = bySignature.get(signature);
+    if (!section) continue;
+    for (const picked of pickSample(section, n)) {
+      sampled.push(picked);
+      sectionIdByUrl.set(picked.url, signature);
+    }
+  }
+
+  // Manually added URLs bypass sampling but still count against the cap.
+  const seen = new Set(sampled.map((s) => s.url));
+  for (const url of extraUrls) {
+    if (sampled.length >= planCap) break;
+    if (seen.has(url) || !belongsToHost(url, hostname)) continue;
+    seen.add(url);
+    sampled.push({ url, pageType: classifyByUrlPattern(url, hostname) });
+  }
+
+  const selected = sections.filter((s) => allocated.has(s.signature)).flatMap((s) => s.urls);
+
+  const snapshots = buildSectionSnapshots(discovered).map((snap) => ({
+    ...snap,
+    sampleSize: allocated.get(snap.signature) ?? 0,
+  }));
+
+  await db.delete(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+
+  await db
+    .update(siteAnalyses)
+    .set({
+      status: 'queued',
+      selectedUrls: selected,
+      sampledUrls: sampled,
+      sections: snapshots,
+      totalPages: sampled.length,
+      completedPages: 0,
+      failedPages: 0,
+      aggregateScores: null,
+      startedAt: new Date(),
+      completedAt: null,
+      errorMessage: null,
+    })
+    .where(eq(siteAnalyses.id, siteAnalysisId));
+
+  if (sampled.length > 0) {
+    await db.insert(siteAnalysisPages).values(
+      sampled.map((s) => ({
+        siteAnalysisId,
+        url: s.url,
+        pageType: s.pageType,
+        weight: String(PAGE_TYPE_WEIGHTS[s.pageType as PageType] ?? 1.0),
+        sectionId: sectionIdByUrl.get(s.url) ?? null,
         status: 'pending' as const,
       })),
     );
