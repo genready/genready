@@ -597,6 +597,17 @@ export async function submitSectionCuration(
   if (row.status !== 'awaiting_curation') {
     throw new Error(`cannot curate in status ${row.status}`);
   }
+  // Gate by persisted state, not by the SECTION_ANALYSIS flag: a client
+  // could otherwise post a hand-crafted {sections, extraUrls} body straight
+  // at this endpoint (it dispatches on request shape, not on the flag) and
+  // have real section snapshots written even with the rollout off. An
+  // analysis with no persisted sections has nothing to curate by section,
+  // independent of any flag, and this also does the right thing on a
+  // flag-flip from on to off, where sections legitimately exist already.
+  const persisted = (row.sections as SectionSnapshot[] | null) ?? [];
+  if (persisted.length === 0) {
+    throw new Error('this site analysis has no sections; curate it by URL instead');
+  }
 
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, row.domainId));
   const hostname = domainRow?.hostname ?? '';

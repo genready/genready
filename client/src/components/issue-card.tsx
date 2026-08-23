@@ -86,7 +86,7 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
                   onRescan(issue.examplePages.map((p) => p.url));
                 }}
               >
-                {rescanPending ? 'Starting…' : formatRescanLabel(issue.scannedPageCount)}
+                {rescanPending ? 'Starting…' : formatRescanLabel(issue.examplePages.length)}
               </button>
             )}
           </div>

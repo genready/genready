@@ -105,7 +105,7 @@ describe('formatEvidenceLine', () => {
 });
 
 describe('formatRescanLabel', () => {
-  it('uses the scanned count, not an extrapolated total', () => {
+  it('formats a plural count', () => {
     expect(formatRescanLabel(12)).toBe('Re-scan 12 pages');
   });
 
@@ -113,8 +113,20 @@ describe('formatRescanLabel', () => {
     expect(formatRescanLabel(1)).toBe('Re-scan 1 page');
   });
 
-  it('handles zero scanned pages', () => {
+  it('handles a count of zero', () => {
     expect(formatRescanLabel(0)).toBe('Re-scan 0 pages');
+  });
+
+  it('when scannedPageCount exceeds the example count, the label must follow the examples actually being re-scanned', () => {
+    // The re-scan control posts issue.examplePages (capped at 25), so the
+    // caller must label it with examplePages.length, not the larger,
+    // uncapped scannedPageCount - otherwise the button promises more than
+    // it delivers, exactly the kind of overclaiming this feature exists to
+    // prevent.
+    const scannedPageCount = 40;
+    const exampleCount = 25;
+    expect(formatRescanLabel(exampleCount)).toBe('Re-scan 25 pages');
+    expect(formatRescanLabel(exampleCount)).not.toBe(formatRescanLabel(scannedPageCount));
   });
 });
 

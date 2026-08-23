@@ -56,13 +56,17 @@ export function formatEvidenceLine(
 }
 
 /**
- * Label for the re-scan control. Always keyed to scannedPageCount (the
- * pages actually seen), never affectedPageCount (the extrapolated total) -
- * re-scanning re-checks what was scanned, not the estimate.
+ * Label for the re-scan control. Must be keyed to the number of URLs the
+ * control actually re-scans, not a bigger, more impressive-looking number -
+ * the button posts issue.examplePages (capped at 25), so it is labelled
+ * with examplePages.length, never scannedPageCount (uncapped) or
+ * affectedPageCount (the extrapolated total). Passing a count larger than
+ * what actually gets re-scanned would repeat, in the re-scan control, the
+ * exact kind of overclaiming this whole feature exists to prevent.
  */
-export function formatRescanLabel(scannedPageCount: number): string {
-  const noun = scannedPageCount === 1 ? 'page' : 'pages';
-  return `Re-scan ${scannedPageCount} ${noun}`;
+export function formatRescanLabel(rescanCount: number): string {
+  const noun = rescanCount === 1 ? 'page' : 'pages';
+  return `Re-scan ${rescanCount} ${noun}`;
 }
 
 /**

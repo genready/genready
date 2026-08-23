@@ -88,7 +88,13 @@ describe('submitSectionCuration compare-and-swap + transaction', () => {
     pageType: 'blog_post',
   }));
 
-  function makeDb(opts: { simulateConcurrentWinner?: boolean; throwOnInsert?: boolean } = {}) {
+  function makeDb(
+    opts: {
+      simulateConcurrentWinner?: boolean;
+      throwOnInsert?: boolean;
+      sections?: unknown;
+    } = {},
+  ) {
     let status = 'awaiting_curation';
     let selectCall = 0;
     const deletedCalls: number[] = [];
@@ -144,6 +150,7 @@ describe('submitSectionCuration compare-and-swap + transaction', () => {
             domainId: 'd1',
             status,
             discoveredUrls,
+            sections: opts.sections !== undefined ? opts.sections : [{ signature: 'placeholder' }],
           };
           if (opts.simulateConcurrentWinner) status = 'queued';
           return { from: () => ({ where: () => Promise.resolve([snapshot]) }) };
@@ -240,5 +247,97 @@ describe('submitSectionCuration compare-and-swap + transaction', () => {
     expect(getStatus()).toBe('awaiting_curation');
     expect(deletedCalls.length).toBe(0);
     expect(insertedRows.length).toBe(0);
+  });
+});
+
+// --- Sections guard (fix round 1) -----------------------------------------
+// /api/site-analyses/:id/curate dispatches on request-body shape, not on
+// the SECTION_ANALYSIS flag or on row.sections -- a client that hand-crafts
+// a {sections, extraUrls} body can reach submitSectionCuration for an
+// analysis that was discovered with the rollout off (sections: null). This
+// guard rejects by persisted state rather than by the flag, so it also
+// keeps working correctly across a flag-flip from on to off, where sections
+// legitimately still exist.
+describe('submitSectionCuration sections guard', () => {
+  const discoveredUrls = Array.from({ length: 20 }, (_, i) => ({
+    url: `https://x.com/blog/p-${i}`,
+    pageType: 'blog_post',
+  }));
+
+  function makeDb(sections: unknown) {
+    const deletedCalls: number[] = [];
+    const insertedRows: any[] = [];
+    const db: any = {
+      select: vi.fn(() => ({
+        from: () => ({
+          where: () =>
+            Promise.resolve([
+              {
+                id: 'sa1',
+                userId: 'u1',
+                domainId: 'd1',
+                status: 'awaiting_curation',
+                discoveredUrls,
+                sections,
+              },
+            ]),
+        }),
+      })),
+      transaction: vi.fn(async () => {
+        throw new Error('transaction reached (test probe)');
+      }),
+    };
+    return { db, deletedCalls, insertedRows };
+  }
+
+  it('throws when the analysis has no persisted sections, and never touches page rows', async () => {
+    vi.resetModules();
+    const { db, deletedCalls, insertedRows } = makeDb(null);
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitSectionCuration } = await import('../services/siteAnalysisService');
+    const sections = clusterSections(discoveredUrls as any);
+    const realSignature = sections[0].signature;
+
+    await expect(
+      submitSectionCuration('sa1', 'u1', [{ signature: realSignature, sampleSize: 5 }], [], 10),
+    ).rejects.toThrow('this site analysis has no sections; curate it by URL instead');
+
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(deletedCalls.length).toBe(0);
+    expect(insertedRows.length).toBe(0);
+  });
+
+  it('throws the same way when sections is an empty array', async () => {
+    vi.resetModules();
+    const { db } = makeDb([]);
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitSectionCuration } = await import('../services/siteAnalysisService');
+    const sections = clusterSections(discoveredUrls as any);
+    const realSignature = sections[0].signature;
+
+    await expect(
+      submitSectionCuration('sa1', 'u1', [{ signature: realSignature, sampleSize: 5 }], [], 10),
+    ).rejects.toThrow('this site analysis has no sections; curate it by URL instead');
+  });
+
+  it('proceeds past the guard when sections are persisted', async () => {
+    vi.resetModules();
+    const populated = [{ signature: 'blog_post:/blog/{slug}' }];
+    const { db } = makeDb(populated);
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitSectionCuration } = await import('../services/siteAnalysisService');
+    const sections = clusterSections(discoveredUrls as any);
+    const realSignature = sections[0].signature;
+
+    // The mock's transaction always throws (by design, to prove reachability
+    // without modelling a full write path); getting that specific rejection
+    // instead of the sections-guard error proves the guard let this request
+    // through.
+    await expect(
+      submitSectionCuration('sa1', 'u1', [{ signature: realSignature, sampleSize: 5 }], [], 10),
+    ).rejects.toThrow('transaction reached (test probe)');
   });
 });
