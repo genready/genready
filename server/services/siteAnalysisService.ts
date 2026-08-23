@@ -581,9 +581,13 @@ export async function submitSectionCuration(
     sampleSize: allocated.get(snap.signature) ?? 0,
   }));
 
-  await db.delete(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
-
-  await db
+  // Compare-and-swap: the status transition happens before any page-row write
+  // and is conditional on the row still being in 'awaiting_curation'. Two
+  // concurrent /curate calls can both pass the early read+status check above,
+  // but only one can win this conditional update — the loser's WHERE clause
+  // matches zero rows and it bails out before touching siteAnalysisPages, so
+  // a race can no longer double the page/LLM-call spend for one analysis.
+  const claimed = await db
     .update(siteAnalyses)
     .set({
       status: 'queued',
@@ -598,7 +602,14 @@ export async function submitSectionCuration(
       completedAt: null,
       errorMessage: null,
     })
-    .where(eq(siteAnalyses.id, siteAnalysisId));
+    .where(and(eq(siteAnalyses.id, siteAnalysisId), eq(siteAnalyses.status, 'awaiting_curation')))
+    .returning({ id: siteAnalyses.id });
+
+  if (claimed.length === 0) {
+    throw new Error('site analysis is no longer awaiting curation');
+  }
+
+  await db.delete(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
 
   if (sampled.length > 0) {
     await db.insert(siteAnalysisPages).values(

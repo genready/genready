@@ -483,7 +483,8 @@ const sectionCurateSchema = z.object({
         sampleSize: z.number().int().min(0).max(1000),
       }),
     )
-    .min(1),
+    .min(1)
+    .max(200),
   extraUrls: z.array(z.string().url()).max(500).optional(),
 });
 
