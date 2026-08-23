@@ -1,0 +1,130 @@
+import { describe, it, expect } from 'vitest';
+import {
+  clusterSections,
+  knownVariable,
+  sectionLabel,
+  MAX_SECTIONS,
+} from '../services/sectionClusterer';
+
+const u = (url: string, pageType: string, lastmod?: string) => ({ url, pageType, lastmod });
+const sigs = (urls: any[]) =>
+  clusterSections(urls)
+    .map((s) => s.signature)
+    .sort();
+
+describe('knownVariable', () => {
+  it('recognises years, dates, ints, uuids and long hex', () => {
+    expect(knownVariable('2019')).toBe('{year}');
+    expect(knownVariable('2026-08-23')).toBe('{date}');
+    expect(knownVariable('12345')).toBe('{id}');
+    expect(knownVariable('3f2504e0-4f89-11d3-9a0c-0305e82c3301')).toBe('{uuid}');
+    expect(knownVariable('a1b2c3d4e5f6')).toBe('{id}');
+    expect(knownVariable('my-post')).toBeNull();
+  });
+});
+
+describe('clusterSections', () => {
+  it('collapses a blog with a year hierarchy into one section', () => {
+    const urls = [
+      ...Array.from({ length: 30 }, (_, i) => u(`https://x.com/blog/2019/post-${i}`, 'blog_post')),
+      ...Array.from({ length: 30 }, (_, i) => u(`https://x.com/blog/2024/post-${i}`, 'blog_post')),
+    ];
+    expect(sigs(urls)).toEqual(['blog_post:/blog/{year}/{slug}']);
+  });
+
+  it('collapses 20 shop categories into one product section', () => {
+    const cats = Array.from({ length: 20 }, (_, i) => `cat${i}`);
+    const urls = cats.flatMap((c) =>
+      Array.from({ length: 10 }, (_, i) => u(`https://x.com/shop/${c}/item-${i}`, 'product')),
+    );
+    expect(sigs(urls)).toEqual(['product:/shop/{category}/{slug}']);
+  });
+
+  it('keeps a two-branch docs site as two sections', () => {
+    const urls = [
+      ...Array.from({ length: 54 }, (_, i) =>
+        u(`https://x.com/docs/api/page-${i}`, 'documentation'),
+      ),
+      ...Array.from({ length: 34 }, (_, i) =>
+        u(`https://x.com/docs/guides/page-${i}`, 'documentation'),
+      ),
+    ];
+    expect(sigs(urls)).toEqual([
+      'documentation:/docs/api/{slug}',
+      'documentation:/docs/guides/{slug}',
+    ]);
+  });
+
+  it('collapses top-level marketing slugs into one section', () => {
+    const names = ['about', 'pricing', 'careers', 'team', 'contact-us', 'partners'];
+    const urls = names.map((n) => u(`https://x.com/${n}`, 'informational'));
+    expect(sigs(urls)).toEqual(['informational:/{slug}']);
+  });
+
+  it('strips a leading locale segment so variants cluster together', () => {
+    const urls = [
+      ...Array.from({ length: 10 }, (_, i) => u(`https://x.com/en/blog/p-${i}`, 'blog_post')),
+      ...Array.from({ length: 10 }, (_, i) => u(`https://x.com/fr/blog/p-${i}`, 'blog_post')),
+    ];
+    expect(sigs(urls)).toEqual(['blog_post:/blog/{slug}']);
+  });
+
+  it('handles a flat structureless sitemap without crashing', () => {
+    const urls = Array.from({ length: 500 }, (_, i) =>
+      u(`https://x.com/page-${i}`, 'informational'),
+    );
+    const out = clusterSections(urls);
+    expect(out).toHaveLength(1);
+    expect(out[0].urls).toHaveLength(500);
+  });
+
+  it('handles a single-page site', () => {
+    const out = clusterSections([u('https://x.com/', 'homepage')]);
+    expect(out).toHaveLength(1);
+    expect(out[0].skeleton).toBe('/');
+  });
+
+  it('returns an empty array for no input', () => {
+    expect(clusterSections([])).toEqual([]);
+  });
+
+  it('folds sections below MIN_SECTION_SIZE into an Other bucket', () => {
+    const urls = [
+      ...Array.from({ length: 20 }, (_, i) => u(`https://x.com/blog/p-${i}`, 'blog_post')),
+      u('https://x.com/lonely/one', 'informational'),
+      u('https://x.com/solo/two', 'informational'),
+    ];
+    const out = clusterSections(urls);
+    const other = out.find((s) => s.label.startsWith('Other'));
+    expect(other).toBeDefined();
+    expect(other!.urls).toHaveLength(2);
+  });
+
+  it('never returns more than MAX_SECTIONS', () => {
+    const urls = Array.from({ length: 60 }, (_, i) =>
+      Array.from({ length: 5 }, (_, j) =>
+        u(`https://x.com/s${i}/deep${i}/p-${j}`, 'informational'),
+      ),
+    ).flat();
+    expect(clusterSections(urls).length).toBeLessThanOrEqual(MAX_SECTIONS);
+  });
+
+  it('assigns every input URL to exactly one section', () => {
+    const urls = [
+      ...Array.from({ length: 40 }, (_, i) => u(`https://x.com/blog/p-${i}`, 'blog_post')),
+      ...Array.from({ length: 12 }, (_, i) => u(`https://x.com/docs/api/d-${i}`, 'documentation')),
+      u('https://x.com/', 'homepage'),
+    ];
+    const total = clusterSections(urls).reduce((n, s) => n + s.urls.length, 0);
+    expect(total).toBe(urls.length);
+  });
+});
+
+describe('sectionLabel', () => {
+  it('names sections readably', () => {
+    expect(sectionLabel('blog_post', '/blog/{slug}')).toBe('Blog posts');
+    expect(sectionLabel('documentation', '/docs/api/{slug}')).toBe('Documentation - API');
+    expect(sectionLabel('informational', '/{slug}')).toBe('Top-level pages');
+    expect(sectionLabel('homepage', '/')).toBe('Homepage');
+  });
+});
