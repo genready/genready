@@ -52,3 +52,98 @@ describe('targeted analysis sections', () => {
     }
   });
 });
+
+// --- startTargetedAnalysis: genuine integration coverage (fix round 1) ----
+// The two tests above exercise buildSectionSnapshots directly and would pass
+// even if startTargetedAnalysis never called it. This block drives the real
+// function through a stateful db mock (same shape as the one in
+// siteAnalysisCuration.test.ts) and asserts on what actually gets persisted:
+// the sections field on the inserted siteAnalyses row, and sectionId on each
+// inserted siteAnalysisPages row. Assertion 3 below is the one that would
+// catch a regression to `buildSectionSnapshots(classified, true)` -- it only
+// bites because the input here is deliberately larger than planCap.
+describe('startTargetedAnalysis persistence', () => {
+  function makeDb(domainId: string, userId: string, hostname: string) {
+    const insertedAnalyses: any[] = [];
+    const insertedPages: any[] = [];
+    let analysisIdCounter = 0;
+
+    const db: any = {
+      select: vi.fn(() => ({
+        from: () => ({
+          where: () => Promise.resolve([{ id: domainId, userId, hostname }]),
+        }),
+      })),
+      // Discriminate by payload shape (single row object vs array of rows)
+      // rather than table identity: `vi.resetModules()` below gives the
+      // dynamically re-imported service a fresh copy of
+      // '@shared/schemas/domains', so the statically-imported siteAnalyses /
+      // siteAnalysisPages table objects here would be different instances
+      // from the ones the service actually passes to db.insert.
+      insert: vi.fn(() => ({
+        values: (payload: any) => {
+          if (Array.isArray(payload)) {
+            insertedPages.push(...payload);
+            return Promise.resolve();
+          }
+          return {
+            returning: () => {
+              const id = `sa-${++analysisIdCounter}`;
+              insertedAnalyses.push({ id, ...payload });
+              return Promise.resolve([{ id }]);
+            },
+          };
+        },
+      })),
+    };
+
+    return { db, insertedAnalyses, insertedPages };
+  }
+
+  it('persists partial sections, a sectionId on every page row, and sampled-based totals', async () => {
+    vi.resetModules();
+    const domainId = 'd1';
+    const userId = 'u1';
+    const hostname = 'x.com';
+    const { db, insertedAnalyses, insertedPages } = makeDb(domainId, userId, hostname);
+    vi.doMock('../db', () => ({ db }));
+
+    const { startTargetedAnalysis } = await import('../services/siteAnalysisService');
+
+    // More URLs than planCap, so sampled is strictly smaller than classified --
+    // this is what makes assertion 3 below a real regression guard rather than
+    // a tautology (it would fail if sections were built from classified instead
+    // of sampled).
+    const planCap = 10;
+    const urls = Array.from({ length: 40 }, (_, i) => `https://x.com/blog/p-${i}`);
+
+    const result = await startTargetedAnalysis(userId, domainId, urls, planCap);
+
+    expect(insertedAnalyses.length).toBe(1);
+    const persisted = insertedAnalyses[0];
+
+    // 1. Every persisted section is partial -- the actual extrapolation guard.
+    expect(Array.isArray(persisted.sections)).toBe(true);
+    expect(persisted.sections.length).toBeGreaterThan(0);
+    for (const s of persisted.sections) expect(s.partial).toBe(true);
+
+    // 2. Every inserted page row carries a non-null sectionId.
+    expect(insertedPages.length).toBeGreaterThan(0);
+    for (const p of insertedPages) expect(p.sectionId).not.toBeNull();
+
+    // 3. Sampled is strictly smaller than classified/discovered, and each
+    // snapshot's totalPages reflects that smaller, sampled basis.
+    expect(persisted.sampledUrls.length).toBeLessThan(persisted.discoveredUrls.length);
+    for (const s of persisted.sections) {
+      expect(s.totalPages).toBeLessThanOrEqual(persisted.sampledUrls.length);
+    }
+    const totalPagesSum = persisted.sections.reduce((sum: number, s: any) => sum + s.totalPages, 0);
+    expect(totalPagesSum).toBeLessThan(urls.length);
+
+    // 4. The sum of per-section totalPages equals the number of inserted page
+    // rows (every sampled URL lands in exactly one section).
+    expect(totalPagesSum).toBe(insertedPages.length);
+
+    expect(result.accepted).toBe(insertedPages.length);
+  });
+});
