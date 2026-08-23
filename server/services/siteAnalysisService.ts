@@ -17,6 +17,9 @@ import { isUnchangedSince } from './siteAnalysisUnchanged';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
 import { crawlFeeds } from './feedCrawler';
+import { clusterSections } from './sectionClusterer';
+import { autoSampleSize } from './sectionSampler';
+import type { SectionSnapshot } from '@shared/sections';
 
 export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
   homepage: 3.0,
@@ -52,6 +55,21 @@ export interface AggregateScores {
 
 const MAX_SAMPLE_FETCHES = 20;
 const MAX_DISCOVERED_URLS = 20_000;
+
+const EXAMPLE_URLS_PER_SECTION = 3;
+
+export function buildSectionSnapshots(urls: ClassifiedUrl[], partial = false): SectionSnapshot[] {
+  return clusterSections(urls).map((section) => ({
+    signature: section.signature,
+    skeleton: section.skeleton,
+    label: section.label,
+    pageType: section.pageType,
+    totalPages: section.urls.length,
+    sampleSize: autoSampleSize(section.urls.length),
+    exampleUrls: section.urls.slice(0, EXAMPLE_URLS_PER_SECTION).map((entry) => entry.url),
+    ...(partial ? { partial: true as const } : {}),
+  }));
+}
 
 export function sampleUrls(urls: ClassifiedUrl[], cap: number): ClassifiedUrl[] {
   if (urls.length === 0) return [];
@@ -278,6 +296,7 @@ async function runDiscovery(
       .set({
         status: 'awaiting_curation',
         discoveredUrls: spiderResults,
+        sections: buildSectionSnapshots(spiderResults as ClassifiedUrl[]),
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
         errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
@@ -395,6 +414,7 @@ async function runDiscovery(
     .set({
       status: 'awaiting_curation',
       discoveredUrls: classified,
+      sections: buildSectionSnapshots(classified),
       pageTypeDistribution: distribution,
       totalPages: classified.length,
     })
