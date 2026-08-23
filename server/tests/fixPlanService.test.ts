@@ -41,6 +41,41 @@ const issue = (over: Partial<AggregatedIssue>): AggregatedIssue => ({
   ...over,
 });
 
+// pageType 'informational' carries PAGE_TYPE_WEIGHTS weight 1.0, so
+// weightedImpact equals estimatedCount directly - keeps boundary arithmetic
+// legible across every test below that uses it.
+const sectionImpact = (estimatedCount: number, sectionSize: number = estimatedCount) => [
+  {
+    signature: 'informational:/x',
+    label: 'Site',
+    pageType: 'informational',
+    prevalence: {
+      estimatedCount,
+      lowerCount: estimatedCount,
+      upperCount: estimatedCount,
+      confidence: 'exact' as const,
+      sampled: estimatedCount,
+      flagged: estimatedCount,
+      sectionSize,
+    },
+  },
+];
+
+// A single informational-weight (1.0) section spanning the whole analysed
+// site keeps totalWeightedPages numerically equal to totalPages, so
+// share = estimatedCount / totalPages reads directly off the numbers below.
+const site = (totalPages: number) => [
+  {
+    signature: 'informational:/x',
+    skeleton: '/x',
+    label: 'Site',
+    pageType: 'informational',
+    totalPages,
+    sampleSize: totalPages,
+    exampleUrls: [],
+  },
+];
+
 const checks: SiteChecks = {
   version: 1,
   computedAt: '2026-07-19T00:00:00Z',
@@ -89,7 +124,7 @@ const checks: SiteChecks = {
 
 describe('buildFixPlan', () => {
   it('ranks critical site checks above medium issues and low agent standards last', () => {
-    const plan = buildFixPlan({ issues: [issue({})], checks });
+    const plan = buildFixPlan({ issues: [issue({})], checks, sections: null });
     const severities = plan.actions.map((a) => a.severity);
     expect(severities).toEqual(['critical', 'high', 'medium', 'medium', 'low']);
     expect(plan.actions[0].title).toContain('Unblock AI crawlers');
@@ -97,16 +132,17 @@ describe('buildFixPlan', () => {
     expect(plan.actions[plan.actions.length - 1].source).toBe('site_check');
   });
 
-  it('assigns impact tiers from severity and weighted impact', () => {
-    const plan = buildFixPlan({ issues: [issue({})], checks });
+  it('assigns impact tiers from severity and weighted impact (legacy path, no sections)', () => {
+    const plan = buildFixPlan({ issues: [issue({})], checks, sections: null });
     expect(plan.actions[0].impactTier).toBe('high'); // critical is always high tier
     const fillerAction = plan.actions.find((a) => a.title.includes('Filler'))!;
-    // 2 blog_post pages x weight 1.5 = 3.0 weighted impact -> below 300 -> low tier
+    // No sections passed -> legacy branch. 2 blog_post pages x weight 1.5 =
+    // 3.0 weighted impact -> below the legacy medium threshold (12) -> low tier.
     expect(fillerAction.impactTier).toBe('low');
   });
 
   it('builds a plan from issues alone for legacy runs (checks null)', () => {
-    const plan = buildFixPlan({ issues: [issue({})], checks: null });
+    const plan = buildFixPlan({ issues: [issue({})], checks: null, sections: null });
     expect(plan.actions).toHaveLength(1);
     expect(plan.actions[0].source).toBe('issue');
     expect(plan.actions[0].verifyUrls).toEqual(['https://x.com/blog/a', 'https://x.com/blog/b']);
@@ -125,20 +161,20 @@ describe('buildFixPlan', () => {
         staleEntries: ['https://x.com/old', 'https://x.com/archived'],
       },
     };
-    const plan = buildFixPlan({ issues: [], checks: checksWithStaleOnly });
+    const plan = buildFixPlan({ issues: [], checks: checksWithStaleOnly, sections: null });
     const coverageAction = plan.actions.find((a) => a.id === 'check-llms-txt-coverage')!;
     expect(coverageAction).toBeDefined();
     expect(coverageAction.impactTier).toBe('low');
   });
 
-  it('derives impact tier from the extrapolated section total, not the capped example sample', () => {
+  it('derives weightedImpact from the extrapolated section total, not the capped example sample', () => {
     // Only 2 example pages ship on the issue (the cap that truncates the
     // real, possibly-hundreds-long list), but the section prevalence says
     // 1,240 blog posts actually carry this. If weightedImpact were computed
-    // over examplePages (2 * blog_post weight 1.5 = 3.0), this would land
-    // below the medium threshold (12) and mislabel a high-impact issue as
-    // low. Computed from bySection (1,240 * 1.5 = 1,860), it clears the
-    // threshold correctly.
+    // over examplePages (2 * blog_post weight 1.5 = 3.0), it would land well
+    // under even the legacy medium threshold (12) and mislabel a high-impact
+    // issue as low. Computed from bySection (1,240 * 1.5 = 1,860), it clears
+    // every threshold correctly regardless of which branch judges it.
     const bigIssue = issue({
       affectedPageCount: 1240,
       scannedPageCount: 12,
@@ -164,60 +200,115 @@ describe('buildFixPlan', () => {
         { reportId: 'r2', url: 'https://x.com/blog/b', severity: 'medium', problem: 'p' },
       ],
     });
-    const plan = buildFixPlan({ issues: [bigIssue], checks: null });
+    const plan = buildFixPlan({ issues: [bigIssue], checks: null, sections: null });
     const fillerAction = plan.actions.find((a) => a.title.includes('Filler'))!;
     expect(fillerAction.impactTier).toBe('medium');
   });
 });
 
-describe('impact tier discrimination at extrapolated scale', () => {
-  // pageType 'informational' carries PAGE_TYPE_WEIGHTS weight 1.0, so
-  // weightedImpact equals estimatedCount directly here - keeps the boundary
-  // arithmetic legible.
-  const sectionImpact = (estimatedCount: number) => [
-    {
-      signature: 'informational:/x',
-      label: 'Informational',
-      pageType: 'informational',
-      prevalence: {
-        estimatedCount,
-        lowerCount: estimatedCount,
-        upperCount: estimatedCount,
-        confidence: 'exact' as const,
-        sampled: estimatedCount,
-        flagged: estimatedCount,
-        sectionSize: estimatedCount,
-      },
-    },
-  ];
-
-  it('high severity at large scale (weightedImpact >= 100) -> high', () => {
-    const bigHigh = issue({ maxSeverity: 'high', bySection: sectionImpact(150) });
-    const plan = buildFixPlan({ issues: [bigHigh], checks: null });
+describe('impact tier discrimination at extrapolated scale (share of site)', () => {
+  it('high severity at large share (>= 0.05) -> high', () => {
+    const bigHigh = issue({ maxSeverity: 'high', bySection: sectionImpact(60, 1000) });
+    const plan = buildFixPlan({ issues: [bigHigh], checks: null, sections: site(1000) });
     expect(plan.actions[0].impactTier).toBe('high');
   });
 
-  it('high severity affecting only a handful of pages -> medium', () => {
-    const smallHigh = issue({ maxSeverity: 'high', bySection: sectionImpact(5) });
-    const plan = buildFixPlan({ issues: [smallHigh], checks: null });
+  it('high severity affecting only a handful of pages (< 0.05 share) -> medium', () => {
+    const smallHigh = issue({ maxSeverity: 'high', bySection: sectionImpact(10, 1000) });
+    const plan = buildFixPlan({ issues: [smallHigh], checks: null, sections: site(1000) });
     expect(plan.actions[0].impactTier).toBe('medium');
   });
 
-  it('medium severity at large scale (weightedImpact >= 300) -> medium', () => {
-    const bigMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(350) });
-    const plan = buildFixPlan({ issues: [bigMedium], checks: null });
+  it('medium severity at large share (>= 0.2) -> medium', () => {
+    const bigMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(250, 1000) });
+    const plan = buildFixPlan({ issues: [bigMedium], checks: null, sections: site(1000) });
     expect(plan.actions[0].impactTier).toBe('medium');
   });
 
-  it('medium severity at small scale -> low', () => {
-    const smallMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(5) });
-    const plan = buildFixPlan({ issues: [smallMedium], checks: null });
+  it('medium severity at small share (< 0.2) -> low', () => {
+    const smallMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(10, 1000) });
+    const plan = buildFixPlan({ issues: [smallMedium], checks: null, sections: site(1000) });
     expect(plan.actions[0].impactTier).toBe('low');
   });
 
-  it('critical severity at small scale is still high - severity trumps scale', () => {
-    const smallCritical = issue({ maxSeverity: 'critical', bySection: sectionImpact(1) });
-    const plan = buildFixPlan({ issues: [smallCritical], checks: null });
+  it('critical severity at tiny share is still high - severity trumps scale', () => {
+    const smallCritical = issue({ maxSeverity: 'critical', bySection: sectionImpact(1, 1000) });
+    const plan = buildFixPlan({ issues: [smallCritical], checks: null, sections: site(1000) });
     expect(plan.actions[0].impactTier).toBe('high');
+  });
+});
+
+describe('impact tier at real analysis shapes', () => {
+  it('a 1,240-page section within a 13,919-page site is high impact (share ~= 0.089)', () => {
+    const bigSection = issue({ maxSeverity: 'high', bySection: sectionImpact(1240, 1240) });
+    const plan = buildFixPlan({ issues: [bigSection], checks: null, sections: site(13919) });
+    expect(plan.actions[0].impactTier).toBe('high');
+  });
+
+  it('a 54-page section within the same 13,919-page site is medium impact (share ~= 0.004)', () => {
+    const smallSection = issue({ maxSeverity: 'high', bySection: sectionImpact(54, 54) });
+    const plan = buildFixPlan({ issues: [smallSection], checks: null, sections: site(13919) });
+    expect(plan.actions[0].impactTier).toBe('medium');
+  });
+
+  it('a 20-page section within a 40-page site is high impact (round-2 regression)', () => {
+    // This is the exact shape that broke under round 2's absolute thresholds:
+    // a small site where an issue affects half of it should read as high
+    // impact, not get stuck at 'medium' because 20 pages never clears an
+    // absolute weighted-page bar tuned for domains with thousands of pages.
+    const halfOfSmallSite = issue({ maxSeverity: 'high', bySection: sectionImpact(20, 20) });
+    const plan = buildFixPlan({ issues: [halfOfSmallSite], checks: null, sections: site(40) });
+    expect(plan.actions[0].impactTier).toBe('high');
+  });
+
+  it('legacy fallback (sections: null) uses the original absolute thresholds unchanged', () => {
+    const highLegacy = issue({
+      metric: 'High Legacy',
+      maxSeverity: 'high',
+      bySection: sectionImpact(6, 6), // weight 1.0 x 6 = 6, meets the legacy high bar
+    });
+    const mediumLegacy = issue({
+      metric: 'Medium Legacy',
+      maxSeverity: 'medium',
+      bySection: sectionImpact(3, 3), // weight 1.0 x 3 = 3, well under the legacy medium bar (12)
+    });
+    const plan = buildFixPlan({
+      issues: [highLegacy, mediumLegacy],
+      checks: null,
+      sections: null,
+    });
+    const high = plan.actions.find((a) => a.title.includes('High Legacy'))!;
+    const medium = plan.actions.find((a) => a.title.includes('Medium Legacy'))!;
+    expect(high.impactTier).toBe('high');
+    expect(medium.impactTier).toBe('low');
+  });
+
+  it('critical severity stays high in the legacy branch too', () => {
+    const tinyCritical = issue({ maxSeverity: 'critical', bySection: sectionImpact(1, 1) });
+    const plan = buildFixPlan({ issues: [tinyCritical], checks: null, sections: null });
+    expect(plan.actions[0].impactTier).toBe('high');
+  });
+
+  it('a section list summing to zero weighted pages falls back to legacy thresholds instead of dividing by zero', () => {
+    const zeroSections = [
+      {
+        signature: 'informational:/x',
+        skeleton: '/x',
+        label: 'Empty',
+        pageType: 'informational',
+        totalPages: 0,
+        sampleSize: 0,
+        exampleUrls: [],
+      },
+    ];
+    const tinyMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(1, 1) });
+    expect(() => {
+      const plan = buildFixPlan({ issues: [tinyMedium], checks: null, sections: zeroSections });
+      // weightedImpact=1 is far under the legacy medium threshold (12). If the
+      // zero-weighted-pages denominator were used unguarded, 1/0 = Infinity
+      // would clear the 0.2 share bar and wrongly report 'medium' instead of
+      // falling back to the legacy path.
+      expect(plan.actions[0].impactTier).toBe('low');
+    }).not.toThrow();
   });
 });

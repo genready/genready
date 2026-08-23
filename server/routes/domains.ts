@@ -481,6 +481,7 @@ router.get(
     const fixPlan = buildFixPlan({
       issues,
       checks: (sa.siteChecks as SiteChecks | null) ?? null,
+      sections: (sa.sections as SectionSnapshot[] | null) ?? null,
     });
 
     if (sa.status === 'complete') setCachedFixPlan(sa.id, fixPlan);

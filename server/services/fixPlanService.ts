@@ -7,6 +7,7 @@ import type { AggregatedIssue } from './domainIssuesAggregator';
 import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
 import type { PageType } from './pageTypeDetector';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import type { SectionSnapshot } from '@shared/sections';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export type ImpactTier = 'high' | 'medium' | 'low';
@@ -32,6 +33,7 @@ export interface FixPlan {
 export interface BuildFixPlanInput {
   issues: AggregatedIssue[];
   checks: SiteChecks | null;
+  sections: SectionSnapshot[] | null;
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -41,20 +43,52 @@ function weightOf(pageType: string | undefined): number {
   return PAGE_TYPE_WEIGHTS[(pageType ?? 'informational') as PageType] ?? 1.0;
 }
 
-// Thresholds are in weighted-page units: page counts extrapolated to the whole
-// site, each multiplied by its PAGE_TYPE_WEIGHT (0.5 utility to 3.0 homepage,
-// clustering at 1.0-1.5). So ~100 weighted is roughly 70-100 real pages and
-// ~300 is roughly 200-300. Before section extrapolation these were 6 and 12,
-// tuned against a capped 25-page sample; feeding domain-wide counts through
-// the old bars promoted essentially everything to the top tier.
-const HIGH_IMPACT_WEIGHTED_PAGES = 100;
-const MEDIUM_IMPACT_WEIGHTED_PAGES = 300;
+// Impact is judged as a share of the site, not an absolute count. Absolute
+// thresholds cannot serve both a 40-page marketing site and a 14,000-page one:
+// any bar low enough to discriminate on the former promotes everything on the
+// latter. Numerator and denominator are both in weighted-page units so the
+// ratio is unit-consistent.
+const HIGH_IMPACT_SITE_SHARE = 0.05;
+const MEDIUM_IMPACT_SITE_SHARE = 0.2;
 
-function impactTier(severity: Severity, weightedImpact: number): ImpactTier {
+// Legacy fallback: when there is no usable site-wide denominator (no sections,
+// or a section list summing to zero weighted pages), estimatedCount reports
+// exact scanned counts rather than extrapolated ones (see
+// domainIssuesAggregator's partial-section short-circuit) - precisely the
+// regime the original, pre-extrapolation thresholds were tuned against.
+const LEGACY_HIGH_IMPACT_WEIGHTED_PAGES = 6;
+const LEGACY_MEDIUM_IMPACT_WEIGHTED_PAGES = 12;
+
+// Sum of every section's totalPages x its page-type weight, across the whole
+// analysed site - not just the sections a given issue's bySection touches.
+// A section with no findings still counts toward the site's size: an issue
+// affecting 1,240 of 13,919 pages is a smaller share than one affecting 1,240
+// of 1,300, and the denominator has to reflect that.
+function siteWeightedPages(sections: SectionSnapshot[] | null): number {
+  if (!sections || sections.length === 0) return 0;
+  return sections.reduce((sum, s) => sum + s.totalPages * weightOf(s.pageType), 0);
+}
+
+function impactTier(
+  severity: Severity,
+  weightedImpact: number,
+  totalWeightedPages: number,
+): ImpactTier {
   if (severity === 'critical') return 'high';
-  if (severity === 'high') return weightedImpact >= HIGH_IMPACT_WEIGHTED_PAGES ? 'high' : 'medium';
-  if (severity === 'medium')
-    return weightedImpact >= MEDIUM_IMPACT_WEIGHTED_PAGES ? 'medium' : 'low';
+
+  if (totalWeightedPages > 0) {
+    const share = weightedImpact / totalWeightedPages;
+    if (severity === 'high') return share >= HIGH_IMPACT_SITE_SHARE ? 'high' : 'medium';
+    if (severity === 'medium') return share >= MEDIUM_IMPACT_SITE_SHARE ? 'medium' : 'low';
+    return 'low';
+  }
+
+  if (severity === 'high') {
+    return weightedImpact >= LEGACY_HIGH_IMPACT_WEIGHTED_PAGES ? 'high' : 'medium';
+  }
+  if (severity === 'medium') {
+    return weightedImpact >= LEGACY_MEDIUM_IMPACT_WEIGHTED_PAGES ? 'medium' : 'low';
+  }
   return 'low';
 }
 
@@ -67,7 +101,7 @@ function slugify(text: string): string {
 
 type RankedAction = FixPlanAction & { weightedImpact: number };
 
-function issueActions(issues: AggregatedIssue[]): RankedAction[] {
+function issueActions(issues: AggregatedIssue[], totalWeightedPages: number): RankedAction[] {
   return issues.map((issue): RankedAction => {
     // Derived from the extrapolated per-section totals, not the capped
     // examplePages sample: a metric flagged on more pages than the example
@@ -82,7 +116,7 @@ function issueActions(issues: AggregatedIssue[]): RankedAction[] {
       source: 'issue',
       title: `Fix ${issue.metric} (${issue.affectedPageCount} pages)`,
       severity: issue.maxSeverity,
-      impactTier: impactTier(issue.maxSeverity, weightedImpact),
+      impactTier: impactTier(issue.maxSeverity, weightedImpact, totalWeightedPages),
       category: issue.category,
       affectedPageCount: issue.affectedPageCount,
       problem: issue.commonProblem,
@@ -181,7 +215,10 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         source: 'site_check',
         title: `Add ${gap.expectedType} schema to ${gap.pageType} pages (${gap.missingCount} pages)`,
         severity: 'medium',
-        impactTier: impactTier('medium', gap.missingCount * 1.5),
+        // gap.missingCount is a raw scanned-page count from a separate,
+        // unextrapolated check - never expressed in site-relative-share
+        // terms - so this stays on the legacy absolute scale unconditionally.
+        impactTier: impactTier('medium', gap.missingCount * 1.5, 0),
         category: 'content',
         affectedPageCount: gap.missingCount,
         problem: `${gap.withCount} ${gap.pageType} pages declare ${gap.expectedType} schema but ${gap.missingCount} do not - likely a template gap.`,
@@ -215,7 +252,11 @@ function checkActions(checks: SiteChecks): RankedAction[] {
 }
 
 export function buildFixPlan(input: BuildFixPlanInput): FixPlan {
-  const all = [...issueActions(input.issues), ...(input.checks ? checkActions(input.checks) : [])];
+  const totalWeightedPages = siteWeightedPages(input.sections);
+  const all = [
+    ...issueActions(input.issues, totalWeightedPages),
+    ...(input.checks ? checkActions(input.checks) : []),
+  ];
 
   all.sort(
     (a, b) =>
