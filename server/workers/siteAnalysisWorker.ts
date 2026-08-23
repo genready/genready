@@ -16,6 +16,7 @@ import { computeSiteChecks } from '../services/siteChecks';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import type { ClassifiedUrl } from '../services/siteAnalysisService';
 import type { SiteChecks } from '@shared/siteChecks';
+import type { SectionSnapshot } from '@shared/sections';
 
 const CONCURRENT_PER_DOMAIN = 3;
 
@@ -155,11 +156,12 @@ async function run(siteAnalysisId: string): Promise<void> {
         overall: Number(fs.overall ?? 0),
         content: Number(fs.content_score ?? 0),
         crawlability: Number(fs.crawlability_score ?? 0),
+        sectionId: page.sectionId,
       },
     ];
   });
 
-  const agg = aggregateScores(scores);
+  const agg = aggregateScores(scores, (sa.sections as SectionSnapshot[] | null) ?? null);
 
   // Site checks: never allowed to fail the run. Errors inside individual
   // checks are captured per-check; a total failure stores null.

@@ -85,3 +85,83 @@ describe('aggregateScores', () => {
     expect(Object.keys(agg.byType).length).toBe(0);
   });
 });
+
+describe('aggregateScores with sections', () => {
+  const sections = [
+    {
+      signature: 'blog_post:/blog/{slug}',
+      skeleton: '/blog/{slug}',
+      label: 'Blog posts',
+      pageType: 'blog_post',
+      totalPages: 1240,
+      sampleSize: 2,
+      exampleUrls: [],
+    },
+    {
+      signature: 'informational:/{slug}',
+      skeleton: '/{slug}',
+      label: 'Top-level pages',
+      pageType: 'informational',
+      totalPages: 11,
+      sampleSize: 2,
+      exampleUrls: [],
+    },
+  ];
+
+  const reports = [
+    {
+      pageType: 'blog_post' as const,
+      overall: 50,
+      content: 50,
+      crawlability: 50,
+      sectionId: 'blog_post:/blog/{slug}',
+    },
+    {
+      pageType: 'blog_post' as const,
+      overall: 50,
+      content: 50,
+      crawlability: 50,
+      sectionId: 'blog_post:/blog/{slug}',
+    },
+    {
+      pageType: 'informational' as const,
+      overall: 90,
+      content: 90,
+      crawlability: 90,
+      sectionId: 'informational:/{slug}',
+    },
+    {
+      pageType: 'informational' as const,
+      overall: 90,
+      content: 90,
+      crawlability: 90,
+      sectionId: 'informational:/{slug}',
+    },
+  ];
+
+  it('weights the domain score by real section size, not scan count', () => {
+    const out = aggregateScores(reports, sections);
+    // 1,240 blog posts at 50 must dominate 11 marketing pages at 90.
+    expect(out.overall).toBeLessThan(60);
+  });
+
+  it('reports a per-section breakdown', () => {
+    const out = aggregateScores(reports, sections);
+    expect(out.bySection!['blog_post:/blog/{slug}'].overall).toBe(50);
+    expect(out.bySection!['blog_post:/blog/{slug}'].totalPages).toBe(1240);
+    expect(out.bySection!['informational:/{slug}'].label).toBe('Top-level pages');
+  });
+
+  it('still emits byType', () => {
+    const out = aggregateScores(reports, sections);
+    expect(out.byType.blog_post.count).toBe(2);
+    expect(out.byType.informational.overall).toBe(90);
+  });
+
+  it('falls back to the legacy path when sections are absent', () => {
+    const legacy = aggregateScores(reports);
+    const nullSections = aggregateScores(reports, null);
+    expect(legacy.overall).toBe(nullSections.overall);
+    expect(legacy.bySection).toBeUndefined();
+  });
+});

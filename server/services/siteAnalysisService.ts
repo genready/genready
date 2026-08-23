@@ -44,6 +44,7 @@ export interface PageReportScores {
   overall: number;
   content: number;
   crawlability: number;
+  sectionId?: string | null;
 }
 
 export interface AggregateScores {
@@ -51,6 +52,17 @@ export interface AggregateScores {
   content: number;
   crawlability: number;
   byType: Record<string, { overall: number; content: number; crawlability: number; count: number }>;
+  bySection?: Record<
+    string,
+    {
+      label: string;
+      overall: number;
+      content: number;
+      crawlability: number;
+      count: number;
+      totalPages: number;
+    }
+  >;
 }
 
 const MAX_SAMPLE_FETCHES = 20;
@@ -135,30 +147,17 @@ export function sampleUrls(urls: ClassifiedUrl[], cap: number): ClassifiedUrl[] 
   return out;
 }
 
-export function aggregateScores(reports: PageReportScores[]): AggregateScores {
+export function aggregateScores(
+  reports: PageReportScores[],
+  sections?: SectionSnapshot[] | null,
+): AggregateScores {
   if (reports.length === 0) {
     return { overall: 0, content: 0, crawlability: 0, byType: {} };
   }
 
-  let totalW = 0;
-  let overallSum = 0;
-  let contentSum = 0;
-  let crawlSum = 0;
   const byType: AggregateScores['byType'] = {};
-
   for (const r of reports) {
-    const w = PAGE_TYPE_WEIGHTS[r.pageType];
-    totalW += w;
-    overallSum += r.overall * w;
-    contentSum += r.content * w;
-    crawlSum += r.crawlability * w;
-
-    const existing = byType[r.pageType] ?? {
-      overall: 0,
-      content: 0,
-      crawlability: 0,
-      count: 0,
-    };
+    const existing = byType[r.pageType] ?? { overall: 0, content: 0, crawlability: 0, count: 0 };
     const n = existing.count + 1;
     byType[r.pageType] = {
       overall: (existing.overall * existing.count + r.overall) / n,
@@ -168,11 +167,71 @@ export function aggregateScores(reports: PageReportScores[]): AggregateScores {
     };
   }
 
+  const usable = (sections ?? []).filter((s) => s.totalPages > 0);
+  if (usable.length === 0) {
+    // Legacy path: weight by page type across scanned reports.
+    let totalW = 0;
+    let overallSum = 0;
+    let contentSum = 0;
+    let crawlSum = 0;
+    for (const r of reports) {
+      const w = PAGE_TYPE_WEIGHTS[r.pageType];
+      totalW += w;
+      overallSum += r.overall * w;
+      contentSum += r.content * w;
+      crawlSum += r.crawlability * w;
+    }
+    return {
+      overall: overallSum / totalW,
+      content: contentSum / totalW,
+      crawlability: crawlSum / totalW,
+      byType,
+    };
+  }
+
+  // A section is homogeneous by construction, so the plain mean of its sampled
+  // pages is the right estimator for the section as a whole.
+  const bySection: NonNullable<AggregateScores['bySection']> = {};
+  for (const section of usable) {
+    const members = reports.filter((r) => r.sectionId === section.signature);
+    if (members.length === 0) continue;
+    const mean = (pick: (r: PageReportScores) => number) =>
+      members.reduce((sum, r) => sum + pick(r), 0) / members.length;
+    bySection[section.signature] = {
+      label: section.label,
+      overall: mean((r) => r.overall),
+      content: mean((r) => r.content),
+      crawlability: mean((r) => r.crawlability),
+      count: members.length,
+      totalPages: section.totalPages,
+    };
+  }
+
+  let totalW = 0;
+  let overallSum = 0;
+  let contentSum = 0;
+  let crawlSum = 0;
+  for (const section of usable) {
+    const scored = bySection[section.signature];
+    if (!scored) continue;
+    const typeWeight = PAGE_TYPE_WEIGHTS[section.pageType as PageType] ?? 1.0;
+    const w = typeWeight * section.totalPages;
+    totalW += w;
+    overallSum += scored.overall * w;
+    contentSum += scored.content * w;
+    crawlSum += scored.crawlability * w;
+  }
+
+  if (totalW === 0) {
+    return { overall: 0, content: 0, crawlability: 0, byType, bySection };
+  }
+
   return {
     overall: overallSum / totalW,
     content: contentSum / totalW,
     crawlability: crawlSum / totalW,
     byType,
+    bySection,
   };
 }
 
