@@ -164,4 +164,27 @@ describe('aggregateScores with sections', () => {
     expect(legacy.overall).toBe(nullSections.overall);
     expect(legacy.bySection).toBeUndefined();
   });
+
+  it('skips a section with zero scanned pages entirely, contributing no weight or score', () => {
+    const unscannedSection = {
+      signature: 'product:/shop/{slug}',
+      skeleton: '/shop/{slug}',
+      label: 'Product pages',
+      pageType: 'product',
+      totalPages: 5000,
+      sampleSize: 0,
+      exampleUrls: [],
+    };
+    const sectionsWithUnscanned = [...sections, unscannedSection];
+
+    const outWithUnscanned = aggregateScores(reports, sectionsWithUnscanned);
+    const outWithoutUnscanned = aggregateScores(reports, sections);
+
+    // Omitted entirely, not present with zeros.
+    expect(outWithUnscanned.bySection!['product:/shop/{slug}']).toBeUndefined();
+
+    // A 5,000-page, high-weight section with no scanned pages must not move
+    // the domain score at all -- not toward zero, not by any amount.
+    expect(outWithUnscanned.overall).toBe(outWithoutUnscanned.overall);
+  });
 });
