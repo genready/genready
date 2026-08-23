@@ -50,13 +50,9 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
               {issue.maxSeverity}
             </span>
           </div>
-          <div className="text-sm text-gray-600">
-            {formatAffectedCount(issue)}
-          </div>
+          <div className="text-sm text-gray-600">{formatAffectedCount(issue)}</div>
           {hasEvidenceLine(issue) && (
-            <div className="text-xs text-gray-500 mt-0.5">
-              {formatEvidenceLine(issue)}
-            </div>
+            <div className="text-xs text-gray-500 mt-0.5">{formatEvidenceLine(issue)}</div>
           )}
           <div className="text-sm text-gray-500 mt-1 truncate">{issue.commonFix}</div>
         </div>
