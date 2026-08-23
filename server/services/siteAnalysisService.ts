@@ -661,6 +661,13 @@ export async function startTargetedAnalysis(
   }
 
   const sampled = sampleUrls(classified, planCap);
+  const snapshots = buildSectionSnapshots(sampled, true);
+
+  // Map each sampled URL to its section so page rows carry section_id.
+  const sectionIdByUrl = new Map<string, string>();
+  for (const section of clusterSections(sampled)) {
+    for (const entry of section.urls) sectionIdByUrl.set(entry.url, section.signature);
+  }
 
   const [row] = await db
     .insert(siteAnalyses)
@@ -671,6 +678,7 @@ export async function startTargetedAnalysis(
       discoveredUrls: classified,
       selectedUrls: classified,
       sampledUrls: sampled,
+      sections: snapshots,
       totalPages: sampled.length,
       pageTypeDistribution: sampled.reduce<Record<string, number>>((acc, c) => {
         acc[c.pageType] = (acc[c.pageType] ?? 0) + 1;
@@ -686,6 +694,7 @@ export async function startTargetedAnalysis(
       url: s.url,
       pageType: s.pageType,
       weight: String(PAGE_TYPE_WEIGHTS[s.pageType]),
+      sectionId: sectionIdByUrl.get(s.url) ?? null,
       status: 'pending' as const,
     })),
   );

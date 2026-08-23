@@ -40,3 +40,15 @@ describe('buildSectionSnapshots', () => {
     expect(buildSectionSnapshots([])).toEqual([]);
   });
 });
+
+describe('targeted analysis sections', () => {
+  it('marks every section partial so extrapolation is disabled', () => {
+    const urls = Array.from({ length: 20 }, (_, i) => u(`https://x.com/blog/p-${i}`, 'blog_post'));
+    const snapshots = buildSectionSnapshots(urls, true);
+    expect(snapshots.length).toBeGreaterThan(0);
+    for (const s of snapshots) {
+      expect(s.partial).toBe(true);
+      expect(s.totalPages).toBeLessThanOrEqual(20);
+    }
+  });
+});
