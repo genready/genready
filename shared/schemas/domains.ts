@@ -98,7 +98,7 @@ export const siteAnalysisPages = pgTable(
     url: text('url').notNull(),
     pageType: varchar('page_type', { length: 24 }).notNull(),
     weight: numeric('weight', { precision: 4, scale: 2 }).notNull().default('1.0'),
-    sectionId: varchar('section_id', { length: 64 }),
+    sectionId: text('section_id'),
     status: varchar('status', { length: 16 }).notNull().default('pending'),
   },
   (table) => [
