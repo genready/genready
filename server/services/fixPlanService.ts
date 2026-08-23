@@ -59,14 +59,42 @@ const MEDIUM_IMPACT_SITE_SHARE = 0.2;
 const LEGACY_HIGH_IMPACT_WEIGHTED_PAGES = 6;
 const LEGACY_MEDIUM_IMPACT_WEIGHTED_PAGES = 12;
 
+// Scanned pages that never got a section (manually-added URLs pasted in
+// during curation) bucket under the '__none__' signature in
+// domainIssuesAggregator.ts. That bucket has no matching SectionSnapshot, so
+// it never appears in `sections` - but it still produces a bySection entry on
+// every issue it contributes to, and that entry's prevalence.sectionSize is
+// always the total count of unsectioned pages scanned for the whole domain
+// (estimatePrevalence forces `partial: true` for '__none__', which pins
+// estimatedCount and sectionSize to the exact scanned count, not an
+// extrapolation). That number is identical on every issue that carries such
+// an entry, so take it from the first one found - summing across issues would
+// multiply a single domain-wide count by however many issues happen to touch
+// unsectioned pages.
+function unsectionedScannedPages(issues: AggregatedIssue[]): number {
+  for (const issue of issues) {
+    const none = issue.bySection.find((section) => section.signature === '__none__');
+    if (none) return none.prevalence.sectionSize;
+  }
+  return 0;
+}
+
 // Sum of every section's totalPages x its page-type weight, across the whole
 // analysed site - not just the sections a given issue's bySection touches.
 // A section with no findings still counts toward the site's size: an issue
 // affecting 1,240 of 13,919 pages is a smaller share than one affecting 1,240
 // of 1,300, and the denominator has to reflect that.
-function siteWeightedPages(sections: SectionSnapshot[] | null): number {
-  if (!sections || sections.length === 0) return 0;
-  return sections.reduce((sum, s) => sum + s.totalPages * weightOf(s.pageType), 0);
+//
+// Unsectioned scanned pages are folded in too, weighted at 1.0 (weightOf's
+// informational fallback for an unknown page type). Without this, those
+// pages still land in weightedImpact's numerator via a '__none__' bySection
+// entry but never in the denominator, so numerator and denominator describe
+// different populations and the share is inflated. On a small site (the free
+// plan's page cap is 10) a handful of manually-added URLs can be half the
+// entire scan, enough to shift the share past a tier boundary.
+function siteWeightedPages(sections: SectionSnapshot[] | null, unsectionedPages: number): number {
+  const sectioned = (sections ?? []).reduce((sum, s) => sum + s.totalPages * weightOf(s.pageType), 0);
+  return sectioned + unsectionedPages * weightOf(undefined);
 }
 
 function impactTier(
@@ -252,7 +280,10 @@ function checkActions(checks: SiteChecks): RankedAction[] {
 }
 
 export function buildFixPlan(input: BuildFixPlanInput): FixPlan {
-  const totalWeightedPages = siteWeightedPages(input.sections);
+  const totalWeightedPages = siteWeightedPages(
+    input.sections,
+    unsectionedScannedPages(input.issues),
+  );
   const all = [
     ...issueActions(input.issues, totalWeightedPages),
     ...(input.checks ? checkActions(input.checks) : []),

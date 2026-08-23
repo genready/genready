@@ -312,3 +312,88 @@ describe('impact tier at real analysis shapes', () => {
     }).not.toThrow();
   });
 });
+
+describe('impact tier: unsectioned scanned pages in the denominator', () => {
+  it('folds unsectioned scanned pages into totalWeightedPages so the share is not inflated', () => {
+    // A free-plan-sized site: a 5-page section plus 5 pages the customer
+    // pasted in manually during curation (no sectionId -> the '__none__'
+    // bucket in domainIssuesAggregator.ts). Both populations were actually
+    // scanned. Before this fix, only the 5 sectioned pages counted toward
+    // totalWeightedPages, even though the '__none__' bySection entry's
+    // findings still counted toward weightedImpact.
+    const smallSiteIssue = issue({
+      maxSeverity: 'medium',
+      bySection: [
+        {
+          signature: 'informational:/x',
+          label: 'Site',
+          pageType: 'informational',
+          prevalence: {
+            estimatedCount: 1,
+            lowerCount: 1,
+            upperCount: 1,
+            confidence: 'exact',
+            sampled: 5,
+            flagged: 1,
+            sectionSize: 5,
+          },
+        },
+        {
+          signature: '__none__',
+          label: 'Unsectioned pages',
+          pageType: 'informational',
+          prevalence: {
+            estimatedCount: 0,
+            lowerCount: 0,
+            upperCount: 0,
+            confidence: 'exact',
+            sampled: 5,
+            flagged: 0,
+            // The number of unsectioned pages actually scanned for this
+            // domain - the value this fix must add to the denominator.
+            sectionSize: 5,
+          },
+        },
+      ],
+    });
+    const plan = buildFixPlan({
+      issues: [smallSiteIssue],
+      checks: null,
+      sections: site(5), // 5 sectioned pages, weighted 5 at informational weight 1.0
+    });
+    // weightedImpact = 1 (only the sectioned entry contributes; the
+    // '__none__' entry contributes 0 here, matching the general case where
+    // unsectioned pages still exist in the scan whether or not this
+    // particular issue happens to be flagged on any of them).
+    //
+    // Corrected denominator: 5 (sections) + 5 (unsectioned) = 10 ->
+    // share = 1/10 = 0.1, below the 0.2 medium threshold -> 'low'.
+    // The buggy sections-only denominator (5) would give share 0.2, which
+    // meets the threshold and wrongly promotes this to 'medium'.
+    expect(plan.actions[0].impactTier).toBe('low');
+  });
+
+  it('regression guard: denominator and tiers are unchanged when no unsectioned pages exist', () => {
+    // Same shape as the round-2 regression test above (20-page section on a
+    // 40-page site, no '__none__' bySection entry anywhere) - pins that this
+    // fix is inert when there is nothing to add to the denominator.
+    const halfOfSmallSite = issue({ maxSeverity: 'high', bySection: sectionImpact(20, 20) });
+    const plan = buildFixPlan({ issues: [halfOfSmallSite], checks: null, sections: site(40) });
+    // unsectionedScannedPages finds no '__none__' entry -> 0 -> denominator
+    // is exactly the sections-only total (40), unchanged from round 3.
+    // Share = 20/40 = 0.5 -> 'high'.
+    expect(plan.actions[0].impactTier).toBe('high');
+  });
+
+  it('zero-denominator guard still holds when sections are null and there are no unsectioned pages', () => {
+    const tinyMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(1, 1) });
+    expect(() => {
+      const plan = buildFixPlan({ issues: [tinyMedium], checks: null, sections: null });
+      // sections: null and no '__none__' bySection entry anywhere ->
+      // unsectionedScannedPages is 0 too, so totalWeightedPages is exactly 0
+      // and buildFixPlan must take the legacy branch instead of computing
+      // 1/0 (which would be Infinity and wrongly clear the share threshold).
+      expect(plan.actions[0].impactTier).toBe('low');
+    }).not.toThrow();
+  });
+});
