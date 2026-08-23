@@ -32,7 +32,6 @@ export interface FixPlan {
 export interface BuildFixPlanInput {
   issues: AggregatedIssue[];
   checks: SiteChecks | null;
-  pageTypeByUrl: Map<string, string>;
 }
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -58,13 +57,14 @@ function slugify(text: string): string {
 
 type RankedAction = FixPlanAction & { weightedImpact: number };
 
-function issueActions(
-  issues: AggregatedIssue[],
-  pageTypeByUrl: Map<string, string>,
-): RankedAction[] {
+function issueActions(issues: AggregatedIssue[]): RankedAction[] {
   return issues.map((issue): RankedAction => {
-    const weightedImpact = issue.examplePages.reduce(
-      (sum, p) => sum + weightOf(pageTypeByUrl.get(p.url)),
+    // Derived from the extrapolated per-section totals, not the capped
+    // examplePages sample: a metric flagged on more pages than the example
+    // cap must still rank by how many pages are actually affected, not by
+    // how many happened to be scanned.
+    const weightedImpact = issue.bySection.reduce(
+      (sum, section) => sum + weightOf(section.pageType) * section.prevalence.estimatedCount,
       0,
     );
     return {
@@ -206,7 +206,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
 
 export function buildFixPlan(input: BuildFixPlanInput): FixPlan {
   const all = [
-    ...issueActions(input.issues, input.pageTypeByUrl),
+    ...issueActions(input.issues),
     ...(input.checks ? checkActions(input.checks) : []),
   ];
 

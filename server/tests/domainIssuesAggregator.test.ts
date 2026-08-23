@@ -77,7 +77,7 @@ describe('sortIssues', () => {
       metric: string,
       category: 'content' | 'crawlability',
       maxSeverity: AggregatedIssue['maxSeverity'],
-      count: number
+      count: number,
     ): AggregatedIssue => ({
       metric,
       category,

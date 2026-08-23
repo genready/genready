@@ -27,6 +27,7 @@ export interface ExamplePage {
 export interface SectionImpact {
   signature: string;
   label: string;
+  pageType: string;
   prevalence: Prevalence;
 }
 
@@ -146,6 +147,9 @@ export function computeDomainIssues(
     const impact: SectionImpact = {
       signature: bucket.sectionKey,
       label: section?.label ?? 'Unsectioned pages',
+      // 'informational' matches the default page-type weight (1.0) used
+      // elsewhere when a page's type is unknown.
+      pageType: section?.pageType ?? 'informational',
       prevalence,
     };
     const examples: ExamplePage[] = bucket.entries.map((e) => ({

@@ -127,6 +127,7 @@ export interface ExamplePage {
 export interface SectionImpact {
   signature: string;
   label: string;
+  pageType: string;
   prevalence: Prevalence;
 }
 

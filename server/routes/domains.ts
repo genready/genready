@@ -478,11 +478,9 @@ router.get(
       enriched as any,
       (sa.sections as SectionSnapshot[] | null) ?? null,
     );
-    const pageTypeByUrl = new Map(pages.map((p) => [p.url, p.pageType]));
     const fixPlan = buildFixPlan({
       issues,
       checks: (sa.siteChecks as SiteChecks | null) ?? null,
-      pageTypeByUrl,
     });
 
     if (sa.status === 'complete') setCachedFixPlan(sa.id, fixPlan);

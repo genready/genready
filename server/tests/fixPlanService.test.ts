@@ -16,7 +16,22 @@ const issue = (over: Partial<AggregatedIssue>): AggregatedIssue => ({
   affectedPageCount: 2,
   scannedPageCount: 2,
   confidence: 'exact',
-  bySection: [],
+  bySection: [
+    {
+      signature: 'blog_post:/blog/{slug}',
+      label: 'Blog posts',
+      pageType: 'blog_post',
+      prevalence: {
+        estimatedCount: 2,
+        lowerCount: 2,
+        upperCount: 2,
+        confidence: 'exact',
+        sampled: 2,
+        flagged: 2,
+        sectionSize: 2,
+      },
+    },
+  ],
   examplePages: [
     { reportId: 'r1', url: 'https://x.com/blog/a', severity: 'medium', problem: 'p' },
     { reportId: 'r2', url: 'https://x.com/blog/b', severity: 'medium', problem: 'p' },
@@ -73,13 +88,8 @@ const checks: SiteChecks = {
 };
 
 describe('buildFixPlan', () => {
-  const pageTypeByUrl = new Map([
-    ['https://x.com/blog/a', 'blog_post'],
-    ['https://x.com/blog/b', 'blog_post'],
-  ]);
-
   it('ranks critical site checks above medium issues and low agent standards last', () => {
-    const plan = buildFixPlan({ issues: [issue({})], checks, pageTypeByUrl });
+    const plan = buildFixPlan({ issues: [issue({})], checks });
     const severities = plan.actions.map((a) => a.severity);
     expect(severities).toEqual(['critical', 'high', 'medium', 'medium', 'low']);
     expect(plan.actions[0].title).toContain('Unblock AI crawlers');
@@ -88,7 +98,7 @@ describe('buildFixPlan', () => {
   });
 
   it('assigns impact tiers from severity and weighted impact', () => {
-    const plan = buildFixPlan({ issues: [issue({})], checks, pageTypeByUrl });
+    const plan = buildFixPlan({ issues: [issue({})], checks });
     expect(plan.actions[0].impactTier).toBe('high'); // critical is always high tier
     const fillerAction = plan.actions.find((a) => a.title.includes('Filler'))!;
     // 2 blog_post pages x weight 1.5 = 3.0 weighted impact -> below 12 -> low tier
@@ -96,7 +106,7 @@ describe('buildFixPlan', () => {
   });
 
   it('builds a plan from issues alone for legacy runs (checks null)', () => {
-    const plan = buildFixPlan({ issues: [issue({})], checks: null, pageTypeByUrl });
+    const plan = buildFixPlan({ issues: [issue({})], checks: null });
     expect(plan.actions).toHaveLength(1);
     expect(plan.actions[0].source).toBe('issue');
     expect(plan.actions[0].verifyUrls).toEqual(['https://x.com/blog/a', 'https://x.com/blog/b']);
@@ -115,9 +125,47 @@ describe('buildFixPlan', () => {
         staleEntries: ['https://x.com/old', 'https://x.com/archived'],
       },
     };
-    const plan = buildFixPlan({ issues: [], checks: checksWithStaleOnly, pageTypeByUrl });
+    const plan = buildFixPlan({ issues: [], checks: checksWithStaleOnly });
     const coverageAction = plan.actions.find((a) => a.id === 'check-llms-txt-coverage')!;
     expect(coverageAction).toBeDefined();
     expect(coverageAction.impactTier).toBe('low');
+  });
+
+  it('derives impact tier from the extrapolated section total, not the capped example sample', () => {
+    // Only 2 example pages ship on the issue (the cap that truncates the
+    // real, possibly-hundreds-long list), but the section prevalence says
+    // 1,240 blog posts actually carry this. If weightedImpact were computed
+    // over examplePages (2 * blog_post weight 1.5 = 3.0), this would land
+    // below the medium threshold (12) and mislabel a high-impact issue as
+    // low. Computed from bySection (1,240 * 1.5 = 1,860), it clears the
+    // threshold correctly.
+    const bigIssue = issue({
+      affectedPageCount: 1240,
+      scannedPageCount: 12,
+      confidence: 'high',
+      bySection: [
+        {
+          signature: 'blog_post:/blog/{slug}',
+          label: 'Blog posts',
+          pageType: 'blog_post',
+          prevalence: {
+            estimatedCount: 1240,
+            lowerCount: 950,
+            upperCount: 1240,
+            confidence: 'high',
+            sampled: 12,
+            flagged: 12,
+            sectionSize: 1240,
+          },
+        },
+      ],
+      examplePages: [
+        { reportId: 'r1', url: 'https://x.com/blog/a', severity: 'medium', problem: 'p' },
+        { reportId: 'r2', url: 'https://x.com/blog/b', severity: 'medium', problem: 'p' },
+      ],
+    });
+    const plan = buildFixPlan({ issues: [bigIssue], checks: null });
+    const fillerAction = plan.actions.find((a) => a.title.includes('Filler'))!;
+    expect(fillerAction.impactTier).toBe('medium');
   });
 });
