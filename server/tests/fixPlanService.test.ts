@@ -385,6 +385,77 @@ describe('impact tier: unsectioned scanned pages in the denominator', () => {
     expect(plan.actions[0].impactTier).toBe('high');
   });
 
+  it('reads the unsectioned count once across issues, not summed per issue', () => {
+    // Two issues each carry a '__none__' bySection entry reporting the same
+    // sectionSize (8) - exactly what computeDomainIssues actually produces,
+    // since every '__none__' entry for a single call reads from one shared
+    // scannedPerSection map, not a per-issue count. Summing across issues
+    // would multiply a single domain-wide count of 8 unsectioned pages into
+    // 16, which is the opposite failure from round 4's bug: instead of
+    // dropping unsectioned pages from the denominator, it would over-count
+    // them and crush every share toward zero.
+    const noneEntry = (estimatedCount: number) => ({
+      signature: '__none__',
+      label: 'Unsectioned pages',
+      pageType: 'informational',
+      prevalence: {
+        estimatedCount,
+        lowerCount: estimatedCount,
+        upperCount: estimatedCount,
+        confidence: 'exact' as const,
+        sampled: 8,
+        flagged: estimatedCount,
+        // The number of unsectioned pages actually scanned for this domain -
+        // identical on both issues below, as it would be in a real analysis.
+        sectionSize: 8,
+      },
+    });
+
+    const targetIssue = issue({
+      metric: 'Target Issue',
+      maxSeverity: 'medium',
+      bySection: [
+        {
+          signature: 'informational:/x',
+          label: 'Site',
+          pageType: 'informational',
+          prevalence: {
+            estimatedCount: 2,
+            lowerCount: 2,
+            upperCount: 2,
+            confidence: 'exact',
+            sampled: 2,
+            flagged: 2,
+            sectionSize: 2,
+          },
+        },
+        noneEntry(0),
+      ],
+    });
+    const otherIssue = issue({
+      metric: 'Other Issue',
+      maxSeverity: 'low',
+      bySection: [noneEntry(3)],
+    });
+
+    const plan = buildFixPlan({
+      issues: [targetIssue, otherIssue],
+      checks: null,
+      sections: site(2), // 2 sectioned pages, weighted 2 at informational weight 1.0
+    });
+
+    const target = plan.actions.find((a) => a.title.includes('Target Issue'))!;
+    // Correct denominator: 2 (sections) + 8 (unsectioned, counted once) = 10.
+    // targetIssue's weightedImpact = 2 (only its sectioned entry contributes;
+    // the '__none__' entry contributes 0 here). share = 2/10 = 0.2, which
+    // meets the medium threshold -> 'medium'.
+    //
+    // If unsectionedScannedPages summed across both issues instead of taking
+    // the first match, the denominator would be 2 + 8 + 8 = 18 -> share =
+    // 2/18 = 0.111, below threshold -> wrongly 'low'.
+    expect(target.impactTier).toBe('medium');
+  });
+
   it('zero-denominator guard still holds when sections are null and there are no unsectioned pages', () => {
     const tinyMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(1, 1) });
     expect(() => {

@@ -93,7 +93,10 @@ function unsectionedScannedPages(issues: AggregatedIssue[]): number {
 // plan's page cap is 10) a handful of manually-added URLs can be half the
 // entire scan, enough to shift the share past a tier boundary.
 function siteWeightedPages(sections: SectionSnapshot[] | null, unsectionedPages: number): number {
-  const sectioned = (sections ?? []).reduce((sum, s) => sum + s.totalPages * weightOf(s.pageType), 0);
+  const sectioned = (sections ?? []).reduce(
+    (sum, s) => sum + s.totalPages * weightOf(s.pageType),
+    0,
+  );
   return sectioned + unsectionedPages * weightOf(undefined);
 }
 
