@@ -65,6 +65,7 @@ export const siteAnalyses = pgTable(
     selectedUrls: jsonb('selected_urls'),
     sampledUrls: jsonb('sampled_urls'),
     pageTypeDistribution: jsonb('page_type_distribution'),
+    sections: jsonb('sections'),
     aggregateScores: jsonb('aggregate_scores'),
     siteChecks: jsonb('site_checks'),
     totalPages: integer('total_pages').notNull().default(0),
@@ -97,6 +98,7 @@ export const siteAnalysisPages = pgTable(
     url: text('url').notNull(),
     pageType: varchar('page_type', { length: 24 }).notNull(),
     weight: numeric('weight', { precision: 4, scale: 2 }).notNull().default('1.0'),
+    sectionId: varchar('section_id', { length: 64 }),
     status: varchar('status', { length: 16 }).notNull().default('pending'),
   },
   (table) => [
