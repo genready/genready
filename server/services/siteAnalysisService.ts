@@ -68,6 +68,12 @@ export interface AggregateScores {
 const MAX_SAMPLE_FETCHES = 20;
 const MAX_DISCOVERED_URLS = 20_000;
 
+// Section-scoped analysis rollout (ecosystem.config.cjs, 'off' by default).
+// Gates the discovery-time writes of `sections` so a disabled rollout keeps
+// producing sections = null and every analysis renders through the legacy
+// byType path.
+const SECTION_ANALYSIS_ENABLED = process.env.SECTION_ANALYSIS === 'on';
+
 const EXAMPLE_URLS_PER_SECTION = 3;
 
 export function buildSectionSnapshots(urls: ClassifiedUrl[], partial = false): SectionSnapshot[] {
@@ -355,7 +361,9 @@ async function runDiscovery(
       .set({
         status: 'awaiting_curation',
         discoveredUrls: spiderResults,
-        sections: buildSectionSnapshots(spiderResults as ClassifiedUrl[]),
+        sections: SECTION_ANALYSIS_ENABLED
+          ? buildSectionSnapshots(spiderResults as ClassifiedUrl[])
+          : null,
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
         errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
@@ -473,7 +481,7 @@ async function runDiscovery(
     .set({
       status: 'awaiting_curation',
       discoveredUrls: classified,
-      sections: buildSectionSnapshots(classified),
+      sections: SECTION_ANALYSIS_ENABLED ? buildSectionSnapshots(classified) : null,
       pageTypeDistribution: distribution,
       totalPages: classified.length,
     })

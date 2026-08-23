@@ -26,9 +26,7 @@ function pageTypeAccent(pageType: string): string {
 }
 
 export function SectionCurationTable({ sections, planCap, submitting, onSubmit }: Props) {
-  const [selected, setSelected] = useState<Set<string>>(() =>
-    defaultSelectedSignatures(sections),
-  );
+  const [selected, setSelected] = useState<Set<string>>(() => defaultSelectedSignatures(sections));
   const [sizes, setSizes] = useState<Record<string, number>>(() => defaultSampleSizes(sections));
   const [extraUrlsText, setExtraUrlsText] = useState('');
 

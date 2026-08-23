@@ -27,8 +27,7 @@ interface Props {
 export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, planCap }: Props) {
   const { data, isLoading } = useSiteAnalysis(siteAnalysisId);
   const { mutate: curate, isPending } = useCurateSiteAnalysis(siteAnalysisId);
-  const { mutate: curateSections, isPending: curatingSections } =
-    useCurateSections(siteAnalysisId);
+  const { mutate: curateSections, isPending: curatingSections } = useCurateSections(siteAnalysisId);
   const { mutate: pauseRun, isPending: pausing } = usePauseSiteAnalysis(siteAnalysisId);
   const { mutate: resumeRun, isPending: resuming } = useResumeSiteAnalysis(siteAnalysisId);
 
@@ -118,9 +117,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     return (
       <div>
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-xl font-semibold">
-            {isPaused ? 'Paused' : 'Analyzing…'}
-          </h2>
+          <h2 className="text-xl font-semibold">{isPaused ? 'Paused' : 'Analyzing…'}</h2>
           {isPaused ? (
             <button
               type="button"

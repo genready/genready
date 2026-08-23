@@ -1,0 +1,76 @@
+// Pure formatting helpers behind the issue card's impact display. Exposed
+// as a module so they can be unit-tested without React, mirroring
+// url-filter-utils.ts and section-curation-utils.ts.
+//
+// The point of this module: an extrapolated count must never look like a
+// fact. `affectedPageCount` on an AggregatedIssue can be extrapolated from a
+// handful of sampled pages in a section, so anything short of an exact,
+// fully-scanned count needs both a visual hedge (the tilde) and the
+// evidence backing it (what was actually sampled, and how confident the
+// estimate is).
+
+import type { AggregatedIssue, SectionImpact } from './api-domains';
+
+/**
+ * Format the headline affected-page count. An exact count states a fact
+ * ("3 pages affected"); anything extrapolated from a sample carries a
+ * leading tilde so it never reads with more certainty than it has
+ * ("~1,240 pages affected").
+ */
+export function formatAffectedCount(
+  affectedPageCount: number,
+  confidence: AggregatedIssue['confidence'],
+): string {
+  const noun = affectedPageCount === 1 ? 'page' : 'pages';
+  const count = affectedPageCount.toLocaleString();
+  return confidence === 'exact' ? `${count} ${noun} affected` : `~${count} ${noun} affected`;
+}
+
+/**
+ * Whether an evidence line should render at all. No sections sampled, no
+ * line - there is nothing to show evidence for.
+ */
+export function hasEvidenceLine(bySection: SectionImpact[]): boolean {
+  return bySection.length > 0;
+}
+
+/**
+ * Build the line backing an extrapolated count: the sampled-vs-flagged
+ * ratio for every section the metric spans, plus the confidence tier when
+ * the count is not exact. A metric spanning several sections joins each
+ * section's ratio rather than summing them, so the reader can see which
+ * section carried how much evidence.
+ *
+ * Returns '' when there is nothing to show; pair with hasEvidenceLine
+ * before rendering.
+ */
+export function formatEvidenceLine(
+  bySection: SectionImpact[],
+  confidence: AggregatedIssue['confidence'],
+): string {
+  if (bySection.length === 0) return '';
+  const perSection = bySection
+    .map((s) => `${s.label} - ${s.prevalence.flagged} of ${s.prevalence.sampled} sampled`)
+    .join('; ');
+  return confidence === 'exact' ? perSection : `${perSection} (${confidence} confidence)`;
+}
+
+/**
+ * Label for the re-scan control. Always keyed to scannedPageCount (the
+ * pages actually seen), never affectedPageCount (the extrapolated total) -
+ * re-scanning re-checks what was scanned, not the estimate.
+ */
+export function formatRescanLabel(scannedPageCount: number): string {
+  const noun = scannedPageCount === 1 ? 'page' : 'pages';
+  return `Re-scan ${scannedPageCount} ${noun}`;
+}
+
+/**
+ * Heading for the example-pages list. Deliberately does not claim
+ * completeness - an issue can report 1,240 affected pages while listing 25
+ * URLs, so the heading says how many examples are shown, never "all" or
+ * "every".
+ */
+export function formatExamplesHeading(exampleCount: number): string {
+  return exampleCount === 1 ? 'Example page' : `Example pages (${exampleCount} shown)`;
+}

@@ -71,6 +71,12 @@ module.exports = {
       // Declared explicitly rather than left to .env so the live value is
       // visible here, and so it wins over any stale value in that file.
       SSR_ROUTES: '*',
+      // Section-scoped analysis rollout. 'off' keeps discovery writing
+      // sections = null, so every analysis renders through the legacy
+      // byType path. Set to 'on' to enable. Declared explicitly (same
+      // reasoning as SSR_ROUTES above) so the live value is visible here
+      // and wins over any stale value in .env.
+      SECTION_ANALYSIS: 'off',
     },
     // Restart on crash
     autorestart: true,
