@@ -7,6 +7,8 @@ import {
   useSiteAnalysis,
   useSiteAnalysisDelta,
 } from '../hooks/use-domains';
+import { useAuth } from '@/hooks/use-auth';
+import { getSiteAnalysisPageCap } from '@shared/plans';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
 import { DomainIssuesTrend } from '../components/domain-issues-trend';
@@ -29,6 +31,8 @@ export default function DomainDashboardPage() {
   const { data: domainData, isLoading } = useDomain(id);
   const { mutate: startAnalysis, isPending: starting } = useStartSiteAnalysis(id ?? '');
   const [verifyOpen, setVerifyOpen] = useState(false);
+  const { user } = useAuth();
+  const planCap = getSiteAnalysisPageCap(user?.plan);
 
   const cachedLatest = domainData?.latestSiteAnalysis ?? null;
   const { data: latestDetail } = useSiteAnalysis(cachedLatest?.id);
@@ -141,7 +145,7 @@ export default function DomainDashboardPage() {
           analyzing) - the runner panel handles all intermediate states
           inline so the user never bounces to a different page. */}
       {latestIsRunning && latest?.id && (
-        <SiteAnalysisRunnerPanel siteAnalysisId={latest.id} hideWhenComplete />
+        <SiteAnalysisRunnerPanel siteAnalysisId={latest.id} hideWhenComplete planCap={planCap} />
       )}
 
       {/* Latest run is terminal and complete - render the Site Health Report:

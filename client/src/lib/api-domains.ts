@@ -1,6 +1,6 @@
 import { apiRequest } from './queryClient';
 import type { SiteChecks } from '@shared/siteChecks';
-import type { Confidence, Prevalence } from '@shared/sections';
+import type { Confidence, Prevalence, SectionSnapshot } from '@shared/sections';
 
 export interface Domain {
   id: string;
@@ -111,6 +111,7 @@ export interface SiteAnalysisDetail {
   siteAnalysis: SiteAnalysisSummary & {
     domainId: string;
     discoveredUrls: ClassifiedUrl[] | null;
+    sections: SectionSnapshot[] | null;
     pageTypeDistribution: Record<string, number> | null;
     errorMessage: string | null;
   };
@@ -204,6 +205,17 @@ export const siteAnalysesApi = {
   },
   curate: async (id: string, selectedUrls: string[]) => {
     const res = await apiRequest(`/api/site-analyses/${id}/curate`, 'POST', { selectedUrls });
+    return (await res.json()) as { status: string };
+  },
+  curateSections: async (
+    id: string,
+    sections: Array<{ signature: string; sampleSize: number }>,
+    extraUrls: string[],
+  ) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/curate`, 'POST', {
+      sections,
+      extraUrls,
+    });
     return (await res.json()) as { status: string };
   },
   getIssues: async (id: string) => {
