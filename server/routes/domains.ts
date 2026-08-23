@@ -23,6 +23,7 @@ import { analysisReports } from '@shared/schemas/reports';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { subscribe } from '../events/siteAnalysisEvents';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
+import type { SectionSnapshot } from '@shared/sections';
 import { getCachedIssueCounts, setCachedIssueCounts } from '../services/issueCountsCache';
 import {
   computeSiteAnalysisDelta,
@@ -269,7 +270,11 @@ router.get(
     }> = [];
 
     for (const run of ordered) {
-      const counts = await issueCountsForRun(run.id, run.status);
+      const counts = await issueCountsForRun(
+        run.id,
+        run.status,
+        (run.sections as SectionSnapshot[] | null) ?? null,
+      );
       series.push({
         siteAnalysisId: run.id,
         completedAt: run.completedAt ? run.completedAt.toISOString() : null,
@@ -287,6 +292,7 @@ router.get(
 async function issueCountsForRun(
   runId: string,
   runStatus: string,
+  sections: SectionSnapshot[] | null,
 ): Promise<{ totalIssues: number; byMetric: Record<string, number> }> {
   const cached = getCachedIssueCounts(runId);
   if (cached) return cached;
@@ -306,10 +312,11 @@ async function issueCountsForRun(
     url: p.url,
     pageType: p.pageType,
     status: p.status,
+    sectionId: p.sectionId,
     report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
   }));
 
-  const issues = computeDomainIssues(enriched as any);
+  const issues = computeDomainIssues(enriched as any, sections);
   const byMetric: Record<string, number> = {};
   let total = 0;
   for (const issue of issues) {
@@ -367,8 +374,12 @@ router.get(
     const [currentPages, previousPages, currentIssues, previousIssues] = await Promise.all([
       pageScoresForRun(sa.id),
       pageScoresForRun(previousRun.id),
-      issueCountsForRun(sa.id, sa.status),
-      issueCountsForRun(previousRun.id, previousRun.status),
+      issueCountsForRun(sa.id, sa.status, (sa.sections as SectionSnapshot[] | null) ?? null),
+      issueCountsForRun(
+        previousRun.id,
+        previousRun.status,
+        (previousRun.sections as SectionSnapshot[] | null) ?? null,
+      ),
     ]);
 
     const currentScores = (sa.aggregateScores ?? {}) as ScoreBundle;
@@ -418,10 +429,14 @@ router.get(
       url: p.url,
       pageType: p.pageType,
       status: p.status,
+      sectionId: p.sectionId,
       report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
     }));
 
-    const issues = computeDomainIssues(enriched as any);
+    const issues = computeDomainIssues(
+      enriched as any,
+      (sa.sections as SectionSnapshot[] | null) ?? null,
+    );
     return res.json({ issues });
   },
 );
@@ -455,10 +470,14 @@ router.get(
       url: p.url,
       pageType: p.pageType,
       status: p.status,
+      sectionId: p.sectionId,
       report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
     }));
 
-    const issues = computeDomainIssues(enriched as any);
+    const issues = computeDomainIssues(
+      enriched as any,
+      (sa.sections as SectionSnapshot[] | null) ?? null,
+    );
     const pageTypeByUrl = new Map(pages.map((p) => [p.url, p.pageType]));
     const fixPlan = buildFixPlan({
       issues,

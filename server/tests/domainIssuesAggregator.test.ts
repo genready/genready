@@ -64,7 +64,7 @@ describe('computeDomainIssues', () => {
     const issues = computeDomainIssues(pages);
     for (const issue of issues) {
       expect(issue.affectedPageCount).toBeGreaterThan(0);
-      expect(issue.affectedPages.length).toBe(issue.affectedPageCount);
+      expect(issue.examplePages.length).toBe(issue.affectedPageCount);
       expect(['content', 'crawlability']).toContain(issue.category);
       expect(['critical', 'high', 'medium', 'low']).toContain(issue.maxSeverity);
     }
@@ -83,7 +83,10 @@ describe('sortIssues', () => {
       category,
       maxSeverity,
       affectedPageCount: count,
-      affectedPages: [],
+      scannedPageCount: count,
+      confidence: 'exact',
+      bySection: [],
+      examplePages: [],
       commonFix: '',
       commonProblem: '',
     });
@@ -95,5 +98,94 @@ describe('sortIssues', () => {
       makeIssue('D', 'crawlability', 'high', 20),
     ]);
     expect(out.map((i) => i.metric)).toEqual(['C', 'A', 'D', 'B']);
+  });
+});
+
+describe('section-scoped extrapolation', () => {
+  const sections = [
+    {
+      signature: 'blog_post:/blog/{slug}',
+      skeleton: '/blog/{slug}',
+      label: 'Blog posts',
+      pageType: 'blog_post',
+      totalPages: 1240,
+      sampleSize: 12,
+      exampleUrls: [],
+    },
+  ];
+
+  function pagesWithIssue(count: number, sampled: number) {
+    return Array.from({ length: sampled }, (_, i) => ({
+      id: `p${i}`,
+      url: `https://x.com/blog/p-${i}`,
+      pageType: 'blog_post',
+      status: 'complete',
+      sectionId: 'blog_post:/blog/{slug}',
+      report: i < count ? fakeReport(10) : fakeReport(100),
+    }));
+  }
+
+  it('extrapolates a unanimous finding to the whole section', () => {
+    const worst = computeDomainIssues(pagesWithIssue(12, 12) as any, sections as any)[0];
+    expect(worst.affectedPageCount).toBe(1240);
+    expect(worst.scannedPageCount).toBe(12);
+    expect(worst.confidence).toBe('high');
+  });
+
+  it('exposes example pages rather than a complete list', () => {
+    const worst = computeDomainIssues(pagesWithIssue(12, 12) as any, sections as any)[0];
+    expect(worst.examplePages.length).toBeLessThanOrEqual(12);
+    expect(worst.examplePages[0].url).toContain('/blog/');
+  });
+
+  it('never extrapolates a partial section', () => {
+    const partial = [{ ...sections[0], totalPages: 12, partial: true as const }];
+    const worst = computeDomainIssues(pagesWithIssue(12, 12) as any, partial as any)[0];
+    expect(worst.affectedPageCount).toBe(12);
+    expect(worst.confidence).toBe('exact');
+  });
+
+  it('falls back to scanned counts when sections are absent', () => {
+    const worst = computeDomainIssues(pagesWithIssue(12, 12) as any)[0];
+    expect(worst.affectedPageCount).toBe(12);
+    expect(worst.confidence).toBe('exact');
+  });
+
+  it('keeps each section independent', () => {
+    const two = [
+      ...sections,
+      {
+        signature: 'product:/shop/{slug}',
+        skeleton: '/shop/{slug}',
+        label: 'Products',
+        pageType: 'product',
+        totalPages: 3400,
+        sampleSize: 1,
+        exampleUrls: [],
+      },
+    ];
+    // Only blog pages carry the issue; the single product page is clean.
+    const pages = [
+      ...pagesWithIssue(12, 12),
+      {
+        id: 'sp0',
+        url: 'https://x.com/shop/a',
+        pageType: 'product',
+        status: 'complete',
+        sectionId: 'product:/shop/{slug}',
+        report: fakeReport(100),
+      },
+    ];
+    // Assert per section, not on the rolled-up total: a metric that genuinely
+    // appears in two sections SHOULD sum across both. What must never happen is
+    // one section's finding borrowing another section's size.
+    for (const issue of computeDomainIssues(pages as any, two as any)) {
+      for (const impact of issue.bySection) {
+        expect(impact.prevalence.estimatedCount).toBeLessThanOrEqual(impact.prevalence.sectionSize);
+        if (impact.signature === 'blog_post:/blog/{slug}') {
+          expect(impact.prevalence.sectionSize).toBe(1240);
+        }
+      }
+    }
   });
 });

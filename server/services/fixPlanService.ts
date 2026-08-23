@@ -63,7 +63,7 @@ function issueActions(
   pageTypeByUrl: Map<string, string>,
 ): RankedAction[] {
   return issues.map((issue): RankedAction => {
-    const weightedImpact = issue.affectedPages.reduce(
+    const weightedImpact = issue.examplePages.reduce(
       (sum, p) => sum + weightOf(pageTypeByUrl.get(p.url)),
       0,
     );
@@ -77,7 +77,7 @@ function issueActions(
       affectedPageCount: issue.affectedPageCount,
       problem: issue.commonProblem,
       fix: issue.commonFix,
-      verifyUrls: issue.affectedPages.slice(0, VERIFY_URL_CAP).map((p) => p.url),
+      verifyUrls: issue.examplePages.slice(0, VERIFY_URL_CAP).map((p) => p.url),
       weightedImpact,
     };
   });

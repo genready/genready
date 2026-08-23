@@ -14,7 +14,10 @@ const issue = (over: Partial<AggregatedIssue>): AggregatedIssue => ({
   category: 'content',
   maxSeverity: 'medium',
   affectedPageCount: 2,
-  affectedPages: [
+  scannedPageCount: 2,
+  confidence: 'exact',
+  bySection: [],
+  examplePages: [
     { reportId: 'r1', url: 'https://x.com/blog/a', severity: 'medium', problem: 'p' },
     { reportId: 'r2', url: 'https://x.com/blog/b', severity: 'medium', problem: 'p' },
   ],

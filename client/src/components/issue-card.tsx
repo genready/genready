@@ -71,7 +71,7 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
                 disabled={rescanPending}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onRescan(issue.affectedPages.map((p) => p.url));
+                  onRescan(issue.examplePages.map((p) => p.url));
                 }}
               >
                 {rescanPending
@@ -81,7 +81,7 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
             )}
           </div>
           <div className="divide-y divide-gray-100">
-            {issue.affectedPages.map((p) => {
+            {issue.examplePages.map((p) => {
               let pathname: string;
               try {
                 pathname = new URL(p.url).pathname;

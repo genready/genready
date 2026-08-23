@@ -1,5 +1,6 @@
 import { apiRequest } from './queryClient';
 import type { SiteChecks } from '@shared/siteChecks';
+import type { Confidence, Prevalence } from '@shared/sections';
 
 export interface Domain {
   id: string;
@@ -116,11 +117,17 @@ export interface SiteAnalysisDetail {
   pages: SiteAnalysisPageRow[];
 }
 
-export interface AffectedPage {
+export interface ExamplePage {
   reportId: string;
   url: string;
   severity: 'critical' | 'high' | 'medium' | 'low';
   problem: string;
+}
+
+export interface SectionImpact {
+  signature: string;
+  label: string;
+  prevalence: Prevalence;
 }
 
 export interface AggregatedIssue {
@@ -128,7 +135,10 @@ export interface AggregatedIssue {
   category: 'content' | 'crawlability';
   maxSeverity: 'critical' | 'high' | 'medium' | 'low';
   affectedPageCount: number;
-  affectedPages: AffectedPage[];
+  scannedPageCount: number;
+  confidence: Confidence;
+  bySection: SectionImpact[];
+  examplePages: ExamplePage[];
   commonFix: string;
   commonProblem: string;
 }
