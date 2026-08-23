@@ -53,38 +53,84 @@ describe('section curation budgeting', () => {
 });
 
 
-// --- Compare-and-swap contract (fix round 1) -------------------------------
+// --- Compare-and-swap + transaction contract (fix rounds 1 and 2) ---------
 // The early ownership/status read in submitSectionCuration is a fast-path
 // check for a clear error message, not the authorization for the write. The
 // real authorization is the conditional
 // `UPDATE ... WHERE id = ? AND status = 'awaiting_curation'` performed
-// immediately before any siteAnalysisPages write. A concurrent second
-// /curate call can pass the early read (both callers observe
-// 'awaiting_curation') but only one can win the conditional update; the
-// loser must throw and must never reach the delete/insert of page rows.
+// immediately before any siteAnalysisPages write, and (round 2) that update,
+// the delete, and the insert now all run inside a single db.transaction so a
+// failure partway through rolls back the status change together with the
+// writes instead of leaving the row stuck 'queued' with stale page rows and
+// no way to re-curate.
 //
-// This can't be exercised through a real Postgres row lock without a live
-// database, which this suite deliberately avoids (see task brief: never
-// connect to the DB in tests). Instead this drives a small stateful mock of
-// `db` that tracks a single mutable `status` field exactly the way a real
-// row would, and lets a test flip that field between the early read and the
-// conditional update to simulate the concurrent winner. The assertion is on
-// the resulting behavior contract: the loser throws, and `delete`/`insert`
-// are never called. It is a genuine behavioral test of the ordering and the
-// CAS guard, not a database integration test.
-describe('submitSectionCuration compare-and-swap', () => {
+// This can't be exercised through real Postgres row locking or a real
+// ROLLBACK without a live database, which this suite deliberately avoids
+// (see task brief: never connect to the DB in tests). Instead this drives a
+// small stateful mock of `db` whose `transaction(cb)` method models a
+// staged commit: writes issued through the `tx` handle passed to `cb` are
+// buffered and only applied to the outwardly observable `status` /
+// `deletedCalls` / `insertedRows` if `cb` resolves; if `cb` throws, the
+// staged writes are discarded and the rejection propagates out of
+// `db.transaction`, exactly mirroring what a real ROLLBACK does for this
+// code's specific sequence (one conditional UPDATE, one DELETE, one
+// INSERT). It does not model MVCC, isolation levels, or concurrent
+// transactions actually blocking on locks -- only the two properties this
+// fix depends on: (a) a throw inside the callback discards everything
+// staged in that callback, and (b) nothing is observable outside until the
+// callback resolves. Within that scope the assertions below are genuine,
+// not decorative: they fail if the transaction wrapping is removed, if `tx`
+// calls are swapped back for `db` calls, or if the delete/insert move ahead
+// of the claim again.
+describe('submitSectionCuration compare-and-swap + transaction', () => {
   const discoveredUrls = Array.from({ length: 20 }, (_, i) => ({
     url: `https://x.com/blog/p-${i}`,
     pageType: 'blog_post',
   }));
 
-  function makeDb(opts: { simulateConcurrentWinner: boolean }) {
+  function makeDb(opts: { simulateConcurrentWinner?: boolean; throwOnInsert?: boolean } = {}) {
     let status = 'awaiting_curation';
     let selectCall = 0;
     const deletedCalls: number[] = [];
     const insertedRows: any[] = [];
 
-    const db = {
+    // Builds the update/delete/insert trio bound to a given "current status"
+    // reader and a given set of sinks. Used both for the (unused in
+    // practice, since production code always goes through tx) top-level db
+    // object and for each transaction's staged tx handle.
+    function makeWriteOps(
+      getCurrentStatus: () => string,
+      setStatus: (s: string) => void,
+      deletedSink: number[],
+      insertedSink: any[],
+    ) {
+      return {
+        update: vi.fn(() => ({
+          set: (payload: any) => ({
+            where: () => ({
+              returning: () => {
+                if (getCurrentStatus() !== 'awaiting_curation') return Promise.resolve([]);
+                setStatus(payload.status);
+                return Promise.resolve([{ id: 'sa1' }]);
+              },
+            }),
+          }),
+        })),
+        delete: vi.fn(() => {
+          deletedSink.push(1);
+          return { where: () => Promise.resolve() };
+        }),
+        insert: vi.fn(() => ({
+          values: (rows: any[]) => {
+            if (opts.throwOnInsert) return Promise.reject(new Error('simulated insert failure'));
+            insertedSink.push(...rows);
+            return Promise.resolve();
+          },
+        })),
+      };
+    }
+
+    const db: any = {
       select: vi.fn(() => {
         selectCall++;
         if (selectCall === 1) {
@@ -104,35 +150,39 @@ describe('submitSectionCuration compare-and-swap', () => {
         }
         return { from: () => ({ where: () => Promise.resolve([{ id: 'd1', hostname: 'x.com' }]) }) };
       }),
-      update: vi.fn(() => ({
-        set: (payload: any) => ({
-          where: () => ({
-            returning: () => {
-              if (status !== 'awaiting_curation') return Promise.resolve([]);
-              status = payload.status;
-              return Promise.resolve([{ id: 'sa1' }]);
-            },
-          }),
-        }),
-      })),
-      delete: vi.fn(() => {
-        deletedCalls.push(1);
-        return { where: () => Promise.resolve() };
+      transaction: vi.fn(async (callback: (tx: any) => Promise<void>) => {
+        let stagedStatus: string | null = null;
+        const stagedDeleted: number[] = [];
+        const stagedInserted: any[] = [];
+        // The CAS check inside the callback reads the OUTER (already
+        // committed) status, matching how a real transaction only sees
+        // committed state from before it began plus its own writes.
+        const tx = makeWriteOps(
+          () => status,
+          (s) => {
+            stagedStatus = s;
+          },
+          stagedDeleted,
+          stagedInserted,
+        );
+        // A throw here (e.g. from a rejected insert) propagates out of this
+        // async function without running the commit step below -- nothing
+        // staged becomes observable, and db.transaction's own promise
+        // rejects, exactly like a real ROLLBACK surfacing the original
+        // error to the caller.
+        await callback(tx);
+        if (stagedStatus !== null) status = stagedStatus;
+        deletedCalls.push(...stagedDeleted);
+        insertedRows.push(...stagedInserted);
       }),
-      insert: vi.fn(() => ({
-        values: (rows: any[]) => {
-          insertedRows.push(...rows);
-          return Promise.resolve();
-        },
-      })),
     };
 
-    return { db, deletedCalls, insertedRows };
+    return { db, deletedCalls, insertedRows, getStatus: () => status };
   }
 
-  it('writes page rows when it wins the conditional update', async () => {
+  it('writes page rows and commits status when it wins the conditional update', async () => {
     vi.resetModules();
-    const { db, deletedCalls, insertedRows } = makeDb({ simulateConcurrentWinner: false });
+    const { db, deletedCalls, insertedRows, getStatus } = makeDb();
     vi.doMock('../db', () => ({ db }));
 
     const { submitSectionCuration } = await import('../services/siteAnalysisService');
@@ -143,11 +193,13 @@ describe('submitSectionCuration compare-and-swap', () => {
 
     expect(deletedCalls.length).toBe(1);
     expect(insertedRows.length).toBeGreaterThan(0);
+    expect(getStatus()).toBe('queued');
+    expect(db.transaction).toHaveBeenCalledTimes(1);
   });
 
   it('throws and never touches siteAnalysisPages when a concurrent call wins the race', async () => {
     vi.resetModules();
-    const { db, deletedCalls, insertedRows } = makeDb({ simulateConcurrentWinner: true });
+    const { db, deletedCalls, insertedRows, getStatus } = makeDb({ simulateConcurrentWinner: true });
     vi.doMock('../db', () => ({ db }));
 
     const { submitSectionCuration } = await import('../services/siteAnalysisService');
@@ -160,6 +212,32 @@ describe('submitSectionCuration compare-and-swap', () => {
 
     // The loser must never delete or insert page rows -- the whole point of
     // moving the CAS ahead of the page-row writes.
+    expect(deletedCalls.length).toBe(0);
+    expect(insertedRows.length).toBe(0);
+    // The concurrent winner's status change (simulated directly, not via
+    // this call) is left alone: the loser must not have clobbered it.
+    expect(getStatus()).toBe('queued');
+  });
+
+  it('rolls back the claim and never records page writes when a write inside the transaction throws', async () => {
+    vi.resetModules();
+    const { db, deletedCalls, insertedRows, getStatus } = makeDb({ throwOnInsert: true });
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitSectionCuration } = await import('../services/siteAnalysisService');
+    const sections = clusterSections(discoveredUrls as any);
+    const realSignature = sections[0].signature;
+
+    await expect(
+      submitSectionCuration('sa1', 'u1', [{ signature: realSignature, sampleSize: 5 }], [], 10),
+    ).rejects.toThrow('simulated insert failure');
+
+    // The staged status flip and the delete must never become observable --
+    // this is the round-2 regression fix. Before the transaction wrap, the
+    // status commit and the delete were separate statements and would have
+    // survived a later insert failure, leaving the row stuck 'queued' with
+    // stale pages. With the transaction, both stay staged and are discarded.
+    expect(getStatus()).toBe('awaiting_curation');
     expect(deletedCalls.length).toBe(0);
     expect(insertedRows.length).toBe(0);
   });

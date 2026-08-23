@@ -581,48 +581,55 @@ export async function submitSectionCuration(
     sampleSize: allocated.get(snap.signature) ?? 0,
   }));
 
-  // Compare-and-swap: the status transition happens before any page-row write
-  // and is conditional on the row still being in 'awaiting_curation'. Two
-  // concurrent /curate calls can both pass the early read+status check above,
-  // but only one can win this conditional update — the loser's WHERE clause
-  // matches zero rows and it bails out before touching siteAnalysisPages, so
-  // a race can no longer double the page/LLM-call spend for one analysis.
-  const claimed = await db
-    .update(siteAnalyses)
-    .set({
-      status: 'queued',
-      selectedUrls: selected,
-      sampledUrls: sampled,
-      sections: snapshots,
-      totalPages: sampled.length,
-      completedPages: 0,
-      failedPages: 0,
-      aggregateScores: null,
-      startedAt: new Date(),
-      completedAt: null,
-      errorMessage: null,
-    })
-    .where(and(eq(siteAnalyses.id, siteAnalysisId), eq(siteAnalyses.status, 'awaiting_curation')))
-    .returning({ id: siteAnalyses.id });
+  // Compare-and-swap inside a transaction: the status transition happens
+  // before any page-row write and is conditional on the row still being in
+  // 'awaiting_curation'. Two concurrent /curate calls can both pass the
+  // early read+status check above, but only one can win this conditional
+  // update — the loser's WHERE clause matches zero rows and throws before
+  // touching siteAnalysisPages. Wrapping the claim, delete, and insert in a
+  // single transaction closes the companion failure mode: if the delete or
+  // insert throws after the claim already flipped status to 'queued', the
+  // whole transaction rolls back, so the row lands back on
+  // 'awaiting_curation' with its previous page rows intact instead of being
+  // stuck 'queued' with stale pages and no way to re-curate.
+  await db.transaction(async (tx) => {
+    const claimed = await tx
+      .update(siteAnalyses)
+      .set({
+        status: 'queued',
+        selectedUrls: selected,
+        sampledUrls: sampled,
+        sections: snapshots,
+        totalPages: sampled.length,
+        completedPages: 0,
+        failedPages: 0,
+        aggregateScores: null,
+        startedAt: new Date(),
+        completedAt: null,
+        errorMessage: null,
+      })
+      .where(and(eq(siteAnalyses.id, siteAnalysisId), eq(siteAnalyses.status, 'awaiting_curation')))
+      .returning({ id: siteAnalyses.id });
 
-  if (claimed.length === 0) {
-    throw new Error('site analysis is no longer awaiting curation');
-  }
+    if (claimed.length === 0) {
+      throw new Error('site analysis is no longer awaiting curation');
+    }
 
-  await db.delete(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+    await tx.delete(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
 
-  if (sampled.length > 0) {
-    await db.insert(siteAnalysisPages).values(
-      sampled.map((s) => ({
-        siteAnalysisId,
-        url: s.url,
-        pageType: s.pageType,
-        weight: String(PAGE_TYPE_WEIGHTS[s.pageType as PageType] ?? 1.0),
-        sectionId: sectionIdByUrl.get(s.url) ?? null,
-        status: 'pending' as const,
-      })),
-    );
-  }
+    if (sampled.length > 0) {
+      await tx.insert(siteAnalysisPages).values(
+        sampled.map((s) => ({
+          siteAnalysisId,
+          url: s.url,
+          pageType: s.pageType,
+          weight: String(PAGE_TYPE_WEIGHTS[s.pageType as PageType] ?? 1.0),
+          sectionId: sectionIdByUrl.get(s.url) ?? null,
+          status: 'pending' as const,
+        })),
+      );
+    }
+  });
 }
 
 // Skip discovery/curation: run a site analysis against a known list of URLs.
