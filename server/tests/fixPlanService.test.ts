@@ -101,7 +101,7 @@ describe('buildFixPlan', () => {
     const plan = buildFixPlan({ issues: [issue({})], checks });
     expect(plan.actions[0].impactTier).toBe('high'); // critical is always high tier
     const fillerAction = plan.actions.find((a) => a.title.includes('Filler'))!;
-    // 2 blog_post pages x weight 1.5 = 3.0 weighted impact -> below 12 -> low tier
+    // 2 blog_post pages x weight 1.5 = 3.0 weighted impact -> below 300 -> low tier
     expect(fillerAction.impactTier).toBe('low');
   });
 
@@ -167,5 +167,57 @@ describe('buildFixPlan', () => {
     const plan = buildFixPlan({ issues: [bigIssue], checks: null });
     const fillerAction = plan.actions.find((a) => a.title.includes('Filler'))!;
     expect(fillerAction.impactTier).toBe('medium');
+  });
+});
+
+describe('impact tier discrimination at extrapolated scale', () => {
+  // pageType 'informational' carries PAGE_TYPE_WEIGHTS weight 1.0, so
+  // weightedImpact equals estimatedCount directly here - keeps the boundary
+  // arithmetic legible.
+  const sectionImpact = (estimatedCount: number) => [
+    {
+      signature: 'informational:/x',
+      label: 'Informational',
+      pageType: 'informational',
+      prevalence: {
+        estimatedCount,
+        lowerCount: estimatedCount,
+        upperCount: estimatedCount,
+        confidence: 'exact' as const,
+        sampled: estimatedCount,
+        flagged: estimatedCount,
+        sectionSize: estimatedCount,
+      },
+    },
+  ];
+
+  it('high severity at large scale (weightedImpact >= 100) -> high', () => {
+    const bigHigh = issue({ maxSeverity: 'high', bySection: sectionImpact(150) });
+    const plan = buildFixPlan({ issues: [bigHigh], checks: null });
+    expect(plan.actions[0].impactTier).toBe('high');
+  });
+
+  it('high severity affecting only a handful of pages -> medium', () => {
+    const smallHigh = issue({ maxSeverity: 'high', bySection: sectionImpact(5) });
+    const plan = buildFixPlan({ issues: [smallHigh], checks: null });
+    expect(plan.actions[0].impactTier).toBe('medium');
+  });
+
+  it('medium severity at large scale (weightedImpact >= 300) -> medium', () => {
+    const bigMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(350) });
+    const plan = buildFixPlan({ issues: [bigMedium], checks: null });
+    expect(plan.actions[0].impactTier).toBe('medium');
+  });
+
+  it('medium severity at small scale -> low', () => {
+    const smallMedium = issue({ maxSeverity: 'medium', bySection: sectionImpact(5) });
+    const plan = buildFixPlan({ issues: [smallMedium], checks: null });
+    expect(plan.actions[0].impactTier).toBe('low');
+  });
+
+  it('critical severity at small scale is still high - severity trumps scale', () => {
+    const smallCritical = issue({ maxSeverity: 'critical', bySection: sectionImpact(1) });
+    const plan = buildFixPlan({ issues: [smallCritical], checks: null });
+    expect(plan.actions[0].impactTier).toBe('high');
   });
 });

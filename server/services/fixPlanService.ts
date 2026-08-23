@@ -41,10 +41,20 @@ function weightOf(pageType: string | undefined): number {
   return PAGE_TYPE_WEIGHTS[(pageType ?? 'informational') as PageType] ?? 1.0;
 }
 
+// Thresholds are in weighted-page units: page counts extrapolated to the whole
+// site, each multiplied by its PAGE_TYPE_WEIGHT (0.5 utility to 3.0 homepage,
+// clustering at 1.0-1.5). So ~100 weighted is roughly 70-100 real pages and
+// ~300 is roughly 200-300. Before section extrapolation these were 6 and 12,
+// tuned against a capped 25-page sample; feeding domain-wide counts through
+// the old bars promoted essentially everything to the top tier.
+const HIGH_IMPACT_WEIGHTED_PAGES = 100;
+const MEDIUM_IMPACT_WEIGHTED_PAGES = 300;
+
 function impactTier(severity: Severity, weightedImpact: number): ImpactTier {
   if (severity === 'critical') return 'high';
-  if (severity === 'high') return weightedImpact >= 6 ? 'high' : 'medium';
-  if (severity === 'medium') return weightedImpact >= 12 ? 'medium' : 'low';
+  if (severity === 'high') return weightedImpact >= HIGH_IMPACT_WEIGHTED_PAGES ? 'high' : 'medium';
+  if (severity === 'medium')
+    return weightedImpact >= MEDIUM_IMPACT_WEIGHTED_PAGES ? 'medium' : 'low';
   return 'low';
 }
 
@@ -205,10 +215,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
 }
 
 export function buildFixPlan(input: BuildFixPlanInput): FixPlan {
-  const all = [
-    ...issueActions(input.issues),
-    ...(input.checks ? checkActions(input.checks) : []),
-  ];
+  const all = [...issueActions(input.issues), ...(input.checks ? checkActions(input.checks) : [])];
 
   all.sort(
     (a, b) =>
