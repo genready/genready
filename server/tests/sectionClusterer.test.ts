@@ -118,6 +118,46 @@ describe('clusterSections', () => {
     const total = clusterSections(urls).reduce((n, s) => n + s.urls.length, 0);
     expect(total).toBe(urls.length);
   });
+
+  it('C1: gives colliding same-page-type sections distinct labels', () => {
+    // The spec's own motivating collision: two page templates that fail
+    // differently (/blog/{slug} and /news/{slug}) both carry pageType
+    // blog_post, so sectionLabel alone renders both as "Blog posts".
+    const urls = [
+      ...Array.from({ length: 30 }, (_, i) => u(`https://x.com/blog/p-${i}`, 'blog_post')),
+      ...Array.from({ length: 10 }, (_, i) => u(`https://x.com/news/p-${i}`, 'blog_post')),
+    ];
+    const out = clusterSections(urls);
+    const labels = out.map((s) => s.label);
+    // No duplicate labels - the curation table keys checkbox aria-labels off
+    // this, and a Playwright getByRole('checkbox', { name }) needs it unique.
+    expect(new Set(labels).size).toBe(labels.length);
+
+    const blog = out.find((s) => s.skeleton === '/blog/{slug}')!;
+    const news = out.find((s) => s.skeleton === '/news/{slug}')!;
+    expect(blog).toBeDefined();
+    expect(news).toBeDefined();
+    expect(blog.label).not.toBe(news.label);
+    // The larger section (blog, 30 pages) keeps the plain label; the smaller
+    // colliding one (news, 10 pages) is the one that gets disambiguated.
+    expect(blog.label).toBe('Blog posts');
+    expect(news.label).toBe('Blog posts - News');
+  });
+
+  it('C2: keeps the homepage as its own section instead of folding it into Other', () => {
+    const urls = [
+      u('https://x.com/', 'homepage'),
+      ...Array.from({ length: 20 }, (_, i) => u(`https://x.com/blog/p-${i}`, 'blog_post')),
+    ];
+    const out = clusterSections(urls);
+    const homepage = out.find((s) => s.pageType === 'homepage');
+    expect(homepage).toBeDefined();
+    // Below MIN_SECTION_SIZE (a single page) but never folded into "Other
+    // homepage" - it keeps its own row and its readable label/skeleton.
+    expect(homepage!.label).toBe('Homepage');
+    expect(homepage!.skeleton).toBe('/');
+    expect(homepage!.urls).toHaveLength(1);
+  });
 });
 
 describe('sectionLabel', () => {

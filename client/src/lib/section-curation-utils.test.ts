@@ -8,6 +8,7 @@ import {
   exceedsPlanCap,
   buildSectionSelectionPayload,
   parseManualUrls,
+  displaySkeleton,
 } from './section-curation-utils';
 
 const blog: SectionSnapshot = {
@@ -169,5 +170,16 @@ describe('parseManualUrls', () => {
 
   it('returns an empty array for blank input', () => {
     expect(parseManualUrls('   \n  \n')).toEqual([]);
+  });
+});
+
+describe('displaySkeleton (C2)', () => {
+  it('renders the internal __other__ sentinel as readable text', () => {
+    expect(displaySkeleton('__other__')).not.toBe('__other__');
+    expect(displaySkeleton('__other__')).toBe('Various pages');
+  });
+
+  it('passes through a normal skeleton unchanged', () => {
+    expect(displaySkeleton('/blog/{slug}')).toBe('/blog/{slug}');
   });
 });

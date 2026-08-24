@@ -201,7 +201,53 @@ export function clusterSections(urls: ClassifiedUrl[]): Section[] {
     });
   });
 
-  return clampSections(Array.from(byKey.values()));
+  const sections = clampSections(Array.from(byKey.values()));
+  disambiguateCollidingLabels(sections);
+  return sections;
+}
+
+/**
+ * `sectionLabel` derives a label purely from (pageType, skeleton), so two
+ * different single-literal skeletons under the same page type - e.g.
+ * /blog/{slug} and /news/{slug}, both "blog_post" - render the identical
+ * label "Blog posts". That is the spec's own motivating section collision
+ * (two page templates that fail differently, shown as one row), reintroduced
+ * one layer up at labelling, and it also produces duplicate aria-labels on
+ * the curation table's checkboxes.
+ *
+ * Detecting the collision requires seeing every section at once, which
+ * `sectionLabel` alone cannot: this runs as a pass over the finished cluster
+ * and mutates labels in place. Within a colliding group, the largest section
+ * keeps the plain label (ties broken by skeleton for determinism) and every
+ * other member gets its own last literal appended, so the set of labels
+ * becomes unique. A section with no literal segment at all (fully dynamic,
+ * e.g. a lone `/{id}`) cannot be distinguished this way and is left as-is.
+ */
+function disambiguateCollidingLabels(sections: Section[]): void {
+  const groups = new Map<string, Section[]>();
+  for (const s of sections) {
+    const group = groups.get(s.label) ?? [];
+    group.push(s);
+    groups.set(s.label, group);
+  }
+
+  for (const group of Array.from(groups.values())) {
+    if (group.length <= 1) continue;
+
+    const disambiguable = group.filter((s) =>
+      segsOf(s.skeleton).some((seg) => !seg.startsWith('{')),
+    );
+    if (disambiguable.length <= 1) continue;
+
+    const sorted = [...disambiguable].sort(
+      (a, b) => b.urls.length - a.urls.length || a.skeleton.localeCompare(b.skeleton),
+    );
+    for (const s of sorted.slice(1)) {
+      const base = PAGE_TYPE_LABELS[s.pageType] ?? 'Pages';
+      const literals = segsOf(s.skeleton).filter((seg) => !seg.startsWith('{'));
+      s.label = `${base} - ${titleCase(literals[literals.length - 1])}`;
+    }
+  }
 }
 
 /**
@@ -213,7 +259,13 @@ function clampSections(sections: Section[]): Section[] {
   const keep: Section[] = [];
   const overflow: Section[] = [];
   for (const s of sections) {
-    (s.urls.length < MIN_SECTION_SIZE ? overflow : keep).push(s);
+    // The homepage is a single page by construction and would always fall
+    // below MIN_SECTION_SIZE, but it carries the highest PAGE_TYPE_WEIGHTS
+    // (3.0) and is the page every customer cares about most. Folding
+    // it into "Other homepage" buries it under the __other__ skeleton and
+    // makes it easy to untick without realizing what was deselected.
+    const belowMin = s.urls.length < MIN_SECTION_SIZE && s.pageType !== 'homepage';
+    (belowMin ? overflow : keep).push(s);
   }
 
   // If every section is below MIN_SECTION_SIZE, there is no larger section to

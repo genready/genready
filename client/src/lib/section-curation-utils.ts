@@ -86,3 +86,14 @@ export function parseManualUrls(text: string): string[] {
   }
   return out;
 }
+
+/**
+ * Human-readable text for a section's skeleton row. `__other__` is an
+ * internal sentinel the clusterer uses for the catch-all bucket it folds
+ * small/overflow sections into (see sectionClusterer.ts's clampSections) -
+ * it was never meant to reach the screen. Every other skeleton is already
+ * a readable path pattern (e.g. `/blog/{slug}`) and passes through as-is.
+ */
+export function displaySkeleton(skeleton: string): string {
+  return skeleton === '__other__' ? 'Various pages' : skeleton;
+}

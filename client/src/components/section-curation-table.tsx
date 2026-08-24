@@ -9,6 +9,7 @@ import {
   exceedsPlanCap,
   buildSectionSelectionPayload,
   parseManualUrls,
+  displaySkeleton,
   type SectionSelectionPayloadEntry,
 } from '../lib/section-curation-utils';
 
@@ -104,7 +105,7 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
                     className="font-mono text-[11px] uppercase tracking-wide text-gray-400 truncate"
                     title={s.skeleton}
                   >
-                    {s.skeleton}
+                    {displaySkeleton(s.skeleton)}
                   </div>
                 </div>
                 <div className="text-sm tabular-nums text-gray-600 w-16 text-right shrink-0">
