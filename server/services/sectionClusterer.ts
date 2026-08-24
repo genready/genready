@@ -215,15 +215,39 @@ export function clusterSections(urls: ClassifiedUrl[]): Section[] {
  * one layer up at labelling, and it also produces duplicate aria-labels on
  * the curation table's checkboxes.
  *
- * Detecting the collision requires seeing every section at once, which
- * `sectionLabel` alone cannot: this runs as a pass over the finished cluster
- * and mutates labels in place. Within a colliding group, the largest section
- * keeps the plain label (ties broken by skeleton for determinism) and every
- * other member gets its own last literal appended, so the set of labels
- * becomes unique. A section with no literal segment at all (fully dynamic,
- * e.g. a lone `/{id}`) cannot be distinguished this way and is left as-is.
+ * This runs in two passes and mutates labels in place.
+ *
+ * Pass 1 (`renameWithinInitialGroups`) groups sections by their *initial*
+ * `sectionLabel` output and, within a colliding group, appends the last
+ * literal path segment to every member but the largest (ties broken by
+ * skeleton for determinism). This produces a meaningful, human-readable
+ * distinction - "Blog posts" / "Blog posts - News" - wherever the skeleton
+ * carries enough context to support it.
+ *
+ * Pass 1 alone does not guarantee uniqueness across the *whole* section set,
+ * for two reasons this codebase has actually hit: (a) a section with no
+ * literal segment at all (fully dynamic, e.g. a lone `/{id}`) cannot be
+ * distinguished this way, and (b) the label pass 1 *produces* for a renamed
+ * section can coincidentally match another, untouched section's original
+ * label - e.g. renaming `/api/{slug}` to "Documentation - API" collides with
+ * `/ref/api/{slug}`, which independently computed that exact label and was
+ * never itself part of a colliding initial-label group, so pass 1 never
+ * looks at it. Detecting that requires seeing every *final* label at once,
+ * which pass 1's single grouping-by-initial-label pass cannot do.
+ *
+ * Pass 2 (`enforceGlobalUniqueness`) is the actual guarantee: it walks every
+ * section in a deterministic order (largest first, ties broken by
+ * signature) and appends a stable numeric suffix - " (2)", " (3)", ... -
+ * to any label that has already been claimed, checking the suffixed
+ * candidate itself for collisions too. The result is a label set that is
+ * unique by construction, independent of what pass 1 did or didn't catch.
  */
 function disambiguateCollidingLabels(sections: Section[]): void {
+  renameWithinInitialGroups(sections);
+  enforceGlobalUniqueness(sections);
+}
+
+function renameWithinInitialGroups(sections: Section[]): void {
   const groups = new Map<string, Section[]>();
   for (const s of sections) {
     const group = groups.get(s.label) ?? [];
@@ -247,6 +271,42 @@ function disambiguateCollidingLabels(sections: Section[]): void {
       const literals = segsOf(s.skeleton).filter((seg) => !seg.startsWith('{'));
       s.label = `${base} - ${titleCase(literals[literals.length - 1])}`;
     }
+  }
+}
+
+/**
+ * Final backstop guaranteeing every label in the returned section set is
+ * unique, regardless of what `renameWithinInitialGroups` produced. Processes
+ * sections in a deterministic order (largest first, ties broken by the
+ * unique `signature` so ordering never depends on Map/array iteration
+ * order) and appends a stable counter suffix to any label already claimed
+ * by an earlier (bigger, or lexicographically-earlier-signature) section.
+ * The candidate suffix is itself checked against claimed labels so a
+ * generated "(2)" can never collide with an unrelated section that already
+ * happens to end in "(2)".
+ */
+function enforceGlobalUniqueness(sections: Section[]): void {
+  const claimed = new Map<string, number>(); // base label -> highest suffix used so far
+  const ordered = [...sections].sort(
+    (a, b) => b.urls.length - a.urls.length || a.signature.localeCompare(b.signature),
+  );
+
+  for (const s of ordered) {
+    const base = s.label;
+    if (!claimed.has(base)) {
+      claimed.set(base, 1);
+      continue;
+    }
+
+    let suffix = claimed.get(base)! + 1;
+    let candidate = `${base} (${suffix})`;
+    while (claimed.has(candidate)) {
+      suffix++;
+      candidate = `${base} (${suffix})`;
+    }
+    s.label = candidate;
+    claimed.set(base, suffix);
+    claimed.set(candidate, 1);
   }
 }
 
