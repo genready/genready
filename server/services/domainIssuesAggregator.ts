@@ -60,9 +60,14 @@ export function computeDomainIssues(
 ): AggregatedIssue[] {
   const sectionBySig = new Map((sections ?? []).map((s) => [s.signature, s]));
 
-  // Pages scanned per section, so prevalence has a denominator.
+  // Pages scanned per section, so prevalence has a denominator. Only pages
+  // that actually produced a report count - a `failed` row (routine; set by
+  // the scan worker) never got examined for the issue, and letting it
+  // inflate the denominator understates prevalence and can wrongly claim
+  // `exact` confidence when part of the section was never scanned.
   const scannedPerSection = new Map<string, number>();
   for (const page of pages) {
+    if (!page.report) continue;
     const key = page.sectionId ?? '__none__';
     scannedPerSection.set(key, (scannedPerSection.get(key) ?? 0) + 1);
   }
@@ -120,6 +125,12 @@ export function computeDomainIssues(
     }
   }
 
+  // Examples per (metric, section), kept separate and undistributed until
+  // the end - the cap is spread fairly across contributing sections there,
+  // rather than filling first-come from whichever section's bucket happens
+  // to be processed first.
+  const exampleGroupsByMetric = new Map<string, ExamplePage[][]>();
+
   // Roll each metric up across its sections.
   const byMetric = new Map<string, AggregatedIssue>();
   for (const bucket of Array.from(buckets.values())) {
@@ -144,6 +155,12 @@ export function computeDomainIssues(
       }
     }
 
+    // A bucket with no real section (page.sectionId was null - legacy scans
+    // and any run with SECTION_ANALYSIS off) contributes to the aggregate
+    // counts but must not render an "Unsectioned pages" evidence line: that
+    // internal bucket key is not user-facing copy, and every issue card on
+    // the untouched legacy path would otherwise grow a new line.
+    const isUnsectioned = bucket.sectionKey === '__none__';
     const impact: SectionImpact = {
       signature: bucket.sectionKey,
       label: section?.label ?? 'Unsectioned pages',
@@ -158,6 +175,12 @@ export function computeDomainIssues(
       severity: e.item.severity,
       problem: e.item.problem,
     }));
+    const groups = exampleGroupsByMetric.get(bucket.metric);
+    if (groups) {
+      groups.push(examples);
+    } else {
+      exampleGroupsByMetric.set(bucket.metric, [examples]);
+    }
 
     const existing = byMetric.get(bucket.metric);
     if (!existing) {
@@ -168,8 +191,8 @@ export function computeDomainIssues(
         affectedPageCount: prevalence.estimatedCount,
         scannedPageCount: flagged,
         confidence: prevalence.confidence,
-        bySection: [impact],
-        examplePages: examples.slice(0, EXAMPLE_PAGE_CAP),
+        bySection: isUnsectioned ? [] : [impact],
+        examplePages: [], // filled below once every section's group is known
         commonFix: worstEntry.item.fix,
         commonProblem: worstEntry.item.problem,
       });
@@ -178,8 +201,7 @@ export function computeDomainIssues(
 
     existing.affectedPageCount += prevalence.estimatedCount;
     existing.scannedPageCount += flagged;
-    existing.bySection.push(impact);
-    existing.examplePages = existing.examplePages.concat(examples).slice(0, EXAMPLE_PAGE_CAP);
+    if (!isUnsectioned) existing.bySection.push(impact);
     if (SEVERITY_RANK[worst] < SEVERITY_RANK[existing.maxSeverity]) {
       existing.maxSeverity = worst;
       existing.commonFix = worstEntry.item.fix;
@@ -191,7 +213,41 @@ export function computeDomainIssues(
     }
   }
 
+  for (const issue of Array.from(byMetric.values())) {
+    issue.examplePages = distributeExamples(
+      exampleGroupsByMetric.get(issue.metric) ?? [],
+      EXAMPLE_PAGE_CAP,
+    );
+  }
+
   return sortIssues(Array.from(byMetric.values()));
+}
+
+/**
+ * Spreads the example-page cap round-robin across each contributing
+ * section's example group, so a cross-section issue always shows at least
+ * one example per section (while a single wide section still fills the
+ * cap on its own). Filling first-come from whichever section's bucket
+ * happens to be processed first would silently steer the re-scan button
+ * (which posts `examplePages`) toward verifying only one section while the
+ * card claims a site-wide fix.
+ */
+function distributeExamples(groups: ExamplePage[][], cap: number): ExamplePage[] {
+  const result: ExamplePage[] = [];
+  const cursors = new Array(groups.length).fill(0);
+  let progressed = true;
+  while (result.length < cap && progressed) {
+    progressed = false;
+    for (let i = 0; i < groups.length && result.length < cap; i++) {
+      const cursor = cursors[i];
+      if (cursor < groups[i].length) {
+        result.push(groups[i][cursor]);
+        cursors[i] = cursor + 1;
+        progressed = true;
+      }
+    }
+  }
+  return result;
 }
 
 export function sortIssues(issues: AggregatedIssue[]): AggregatedIssue[] {

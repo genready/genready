@@ -188,4 +188,129 @@ describe('section-scoped extrapolation', () => {
       }
     }
   });
+
+  function failedPages(count: number) {
+    return Array.from({ length: count }, (_, i) => ({
+      id: `fail${i}`,
+      url: `https://x.com/blog/failed-${i}`,
+      pageType: 'blog_post',
+      status: 'failed',
+      sectionId: 'blog_post:/blog/{slug}',
+      report: null,
+    }));
+  }
+
+  it('B1: does not let failed rows inflate the sampled denominator', () => {
+    // 6 pages actually scanned (and all flagged) + 6 failed rows that never
+    // produced a report. The denominator must be 6, not 12 - matches the
+    // finding's own numbers: 6/6 against a 1240-page section extrapolates to
+    // ~1240 at medium confidence. If failed rows counted toward the
+    // denominator (6 flagged / 12 sampled) it would read ~620 instead.
+    const pages = [...pagesWithIssue(6, 6), ...failedPages(6)];
+    const worst = computeDomainIssues(pages as any, sections as any)[0];
+    expect(worst.affectedPageCount).toBe(1240);
+    expect(worst.confidence).toBe('medium');
+  });
+
+  it('B1: failed rows filling out a fully-queued section do not falsely yield exact confidence', () => {
+    const smallSection = [{ ...sections[0], totalPages: 6, sampleSize: 6 }];
+    // 6 rows queued total (matches sectionSize), but only 3 actually completed.
+    const pages = [...pagesWithIssue(3, 3), ...failedPages(3)];
+    const worst = computeDomainIssues(pages as any, smallSection as any)[0];
+    expect(worst.scannedPageCount).toBe(3);
+    expect(worst.confidence).not.toBe('exact');
+  });
+});
+
+describe('unsectioned buckets (A2)', () => {
+  it('does not emit a bySection entry for pages with no real section', () => {
+    const pages = [
+      {
+        id: 'p1',
+        url: 'https://a.com/post1',
+        pageType: 'blog_post',
+        status: 'complete',
+        sectionId: null,
+        report: fakeReport(10),
+      },
+      {
+        id: 'p2',
+        url: 'https://a.com/post2',
+        pageType: 'blog_post',
+        status: 'complete',
+        sectionId: null,
+        report: fakeReport(15),
+      },
+    ];
+    const issues = computeDomainIssues(pages as any);
+    expect(issues.length).toBeGreaterThan(0);
+    for (const issue of issues) {
+      expect(issue.bySection).toEqual([]);
+      // Counts still aggregate even though no evidence line is rendered.
+      expect(issue.affectedPageCount).toBeGreaterThan(0);
+      expect(issue.scannedPageCount).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('example page distribution (B4)', () => {
+  const sections = [
+    {
+      signature: 'blog_post:/blog/{slug}',
+      skeleton: '/blog/{slug}',
+      label: 'Blog posts',
+      pageType: 'blog_post',
+      totalPages: 100,
+      sampleSize: 20,
+      exampleUrls: [],
+    },
+    {
+      signature: 'product:/shop/{slug}',
+      skeleton: '/shop/{slug}',
+      label: 'Products',
+      pageType: 'product',
+      totalPages: 100,
+      sampleSize: 20,
+      exampleUrls: [],
+    },
+    {
+      signature: 'docs:/docs/{slug}',
+      skeleton: '/docs/{slug}',
+      label: 'Docs',
+      pageType: 'docs',
+      totalPages: 100,
+      sampleSize: 20,
+      exampleUrls: [],
+    },
+  ];
+
+  function badPages(section: string, prefix: string, count: number) {
+    return Array.from({ length: count }, (_, i) => ({
+      id: `${prefix}${i}`,
+      url: `https://x.com/${prefix}-${i}`,
+      pageType: section,
+      status: 'complete',
+      sectionId: sections.find((s) => s.pageType === section)!.signature,
+      report: fakeReport(10),
+    }));
+  }
+
+  it('gives every contributing section at least one example instead of filling first-come', () => {
+    // First section alone has enough flagged pages to consume the whole cap.
+    const pages = [
+      ...badPages('blog_post', 'blog', 20),
+      ...badPages('product', 'shop', 5),
+      ...badPages('docs', 'docs', 5),
+    ];
+    const worst = computeDomainIssues(pages as any, sections as any)[0];
+    const urlsBySection = {
+      blog: worst.examplePages.filter((e) => e.url.includes('/blog-')).length,
+      shop: worst.examplePages.filter((e) => e.url.includes('/shop-')).length,
+      docs: worst.examplePages.filter((e) => e.url.includes('/docs-')).length,
+    };
+    expect(urlsBySection.blog).toBeGreaterThan(0);
+    expect(urlsBySection.shop).toBeGreaterThan(0);
+    expect(urlsBySection.docs).toBeGreaterThan(0);
+    expect(worst.examplePages.length).toBeLessThanOrEqual(25);
+  });
 });
