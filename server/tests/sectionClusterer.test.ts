@@ -214,6 +214,43 @@ describe('clusterSections', () => {
     expect(refApi.label).toBe('Documentation - API');
     expect(api.label).toBe('Documentation - API (2)');
   });
+
+  it('R3: the homepage exemption does not disarm the keep.length === 0 fallback for the other sections', () => {
+    // Reproduction from the residual review. Every non-homepage section here
+    // is below MIN_SECTION_SIZE (2 pages each), so without a homepage the
+    // "everything is small, keep the real structure" fallback would fire and
+    // preserve all four real sections. The homepage exemption guarantees
+    // `keep` is never literally empty once a homepage exists (the homepage
+    // itself always survives the fold), which - if the fallback condition is
+    // a bare `keep.length === 0` - disarms it: the homepage's mere presence
+    // then causes every other small section to fold into "Other X" buckets,
+    // working against the very finding the homepage exemption was added to
+    // fix. The fallback must fire whenever `keep` contains nothing but the
+    // homepage, not only when it is empty.
+    const withHomepage = [
+      u('https://x.com/', 'homepage'),
+      u('https://x.com/blog/a', 'blog_post'),
+      u('https://x.com/blog/b', 'blog_post'),
+      u('https://x.com/docs/a', 'documentation'),
+      u('https://x.com/docs/b', 'documentation'),
+    ];
+    const out = clusterSections(withHomepage);
+
+    const other = out.filter((s) => s.label.startsWith('Other'));
+    expect(other).toHaveLength(0);
+
+    const homepage = out.find((s) => s.pageType === 'homepage');
+    expect(homepage).toBeDefined();
+    expect(homepage!.label).toBe('Homepage');
+
+    // Every real section is preserved as its own row, matching what happens
+    // when the homepage is absent from the input entirely.
+    const nonHomepage = out.filter((s) => s.pageType !== 'homepage');
+    expect(nonHomepage.length).toBeGreaterThanOrEqual(2);
+    expect(nonHomepage.every((s) => s.urls.length > 0)).toBe(true);
+    const totalUrls = out.reduce((n, s) => n + s.urls.length, 0);
+    expect(totalUrls).toBe(withHomepage.length);
+  });
 });
 
 describe('sectionLabel', () => {

@@ -328,11 +328,16 @@ function clampSections(sections: Section[]): Section[] {
     (belowMin ? overflow : keep).push(s);
   }
 
-  // If every section is below MIN_SECTION_SIZE, there is no larger section to
-  // declutter against - folding everything into "Other" would just relabel
-  // the site's only structure without saving the reader anything. Keep the
-  // real sections in that case; MAX_SECTIONS below still applies.
-  if (keep.length === 0) {
+  // If every non-homepage section is below MIN_SECTION_SIZE, there is no
+  // larger section to declutter against - folding everything into "Other"
+  // would just relabel the site's only structure without saving the reader
+  // anything. Keep the real sections in that case; MAX_SECTIONS below still
+  // applies. The homepage exemption above guarantees `keep` is never
+  // literally empty once a homepage exists, so this checks "nothing but the
+  // homepage" rather than `keep.length === 0` - otherwise the exemption
+  // silently disarms this fallback and every other small section on a small
+  // site gets folded into Other just because a homepage happened to survive.
+  if (keep.every((s) => s.pageType === 'homepage')) {
     keep.push(...overflow);
     overflow.length = 0;
   }
