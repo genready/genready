@@ -7,7 +7,7 @@ import type { AggregatedIssue } from './domainIssuesAggregator';
 import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
 import type { PageType } from './pageTypeDetector';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
-import type { SectionSnapshot } from '@shared/sections';
+import type { Confidence, SectionSnapshot } from '@shared/sections';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export type ImpactTier = 'high' | 'medium' | 'low';
@@ -20,6 +20,10 @@ export interface FixPlanAction {
   impactTier: ImpactTier;
   category: string;
   affectedPageCount: number;
+  // Whether affectedPageCount is a measured fact or an extrapolation.
+  // Mirrors AggregatedIssue.confidence; site-check actions carry exact,
+  // unextrapolated scanned counts and are always 'exact'.
+  confidence: Confidence;
   problem: string;
   fix: string;
   verifyUrls: string[];
@@ -142,14 +146,22 @@ function issueActions(issues: AggregatedIssue[], totalWeightedPages: number): Ra
       (sum, section) => sum + weightOf(section.pageType) * section.prevalence.estimatedCount,
       0,
     );
+    // Mirrors formatAffectedCount's convention on the client: an exact count
+    // states a fact, anything extrapolated from a sample carries a leading
+    // tilde so the title never reads with more certainty than it has. This
+    // line renders unchanged from before section-scoped analysis existed -
+    // exactly why it kept stating affectedPageCount as fact after the branch
+    // changed that field's meaning to (sometimes) extrapolated.
+    const countPrefix = issue.confidence === 'exact' ? '' : '~';
     return {
       id: `issue-${slugify(issue.metric)}`,
       source: 'issue',
-      title: `Fix ${issue.metric} (${issue.affectedPageCount} pages)`,
+      title: `Fix ${issue.metric} (${countPrefix}${issue.affectedPageCount} pages)`,
       severity: issue.maxSeverity,
       impactTier: impactTier(issue.maxSeverity, weightedImpact, totalWeightedPages),
       category: issue.category,
       affectedPageCount: issue.affectedPageCount,
+      confidence: issue.confidence,
       problem: issue.commonProblem,
       fix: issue.commonFix,
       verifyUrls: issue.examplePages.slice(0, VERIFY_URL_CAP).map((p) => p.url),
@@ -171,6 +183,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
       impactTier: 'high',
       category: 'crawlability',
       affectedPageCount: checks.aiAccess.totalBlockedPages,
+      confidence: 'exact',
       problem: `robots.txt blocks ${bots} from parts of the site, making those pages invisible to AI search.`,
       fix: 'Remove or narrow the Disallow rules for AI crawlers in robots.txt so AI search engines can read and cite these pages.',
       verifyUrls: [],
@@ -188,6 +201,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         impactTier: 'high',
         category: 'discovery',
         affectedPageCount: 0,
+        confidence: 'exact',
         problem: 'No llms.txt found. AI agents have no curated map of your most important content.',
         fix: 'Publish /llms.txt: an H1 with your site name, a blockquote summary, then H2 sections listing key pages as [name](url): description. Point links at markdown versions of those pages where you have them.',
         verifyUrls: [],
@@ -210,6 +224,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
           impactTier: blocking ? 'high' : 'low',
           category: 'discovery',
           affectedPageCount: 0,
+          confidence: 'exact',
           problem: blocking
             ? `llms.txt does not follow the llms.txt spec, so agents may not be able to read it. ${conformance.findings[0].message}`
             : conformance.findings[0].message,
@@ -230,6 +245,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
           impactTier: missing > 0 ? 'medium' : 'low',
           category: 'discovery',
           affectedPageCount: missing,
+          confidence: 'exact',
           problem: `llms.txt exists but ${missing} top pages are missing and ${stale} listed entries point to pages that are no longer live.`,
           fix: 'Add your key pages to llms.txt and remove entries that no longer resolve. Links to other sites are fine and do not need removing.',
           verifyUrls: [],
@@ -252,6 +268,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         impactTier: impactTier('medium', gap.missingCount * 1.5, 0),
         category: 'content',
         affectedPageCount: gap.missingCount,
+        confidence: 'exact',
         problem: `${gap.withCount} ${gap.pageType} pages declare ${gap.expectedType} schema but ${gap.missingCount} do not - likely a template gap.`,
         fix: `Add ${gap.expectedType} JSON-LD to the ${gap.pageType} template so every page of this type carries it.`,
         verifyUrls: gap.missingUrls.slice(0, VERIFY_URL_CAP),
@@ -271,6 +288,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         impactTier: 'low',
         category: 'agent_readiness',
         affectedPageCount: 0,
+        confidence: 'exact',
         problem: `${standard.label} not detected on this site.`,
         fix: standard.fix,
         verifyUrls: [],

@@ -206,6 +206,41 @@ describe('buildFixPlan', () => {
   });
 });
 
+describe('B2: fix-plan title honesty', () => {
+  it('states an exact affected count as fact, with no tilde', () => {
+    const exactIssue = issue({ confidence: 'exact', affectedPageCount: 12 });
+    const plan = buildFixPlan({ issues: [exactIssue], checks: null, sections: null });
+    const action = plan.actions.find((a) => a.source === 'issue')!;
+    expect(action.title).toContain('(12 pages)');
+    expect(action.title).not.toContain('~');
+    expect(action.confidence).toBe('exact');
+  });
+
+  it('hedges an extrapolated affected count with a leading tilde, matching formatAffectedCount', () => {
+    // Same shape the finding calls out: an extrapolated section total
+    // rendered as if it were a measured fact ("Fix meta_description (1240
+    // pages)") with no tilde, no confidence, no evidence.
+    const extrapolatedIssue = issue({
+      metric: 'meta_description',
+      confidence: 'high',
+      affectedPageCount: 1240,
+    });
+    const plan = buildFixPlan({ issues: [extrapolatedIssue], checks: null, sections: null });
+    const action = plan.actions.find((a) => a.source === 'issue')!;
+    expect(action.title).toBe('Fix meta_description (~1240 pages)');
+    expect(action.confidence).toBe('high');
+  });
+
+  it('carries exact confidence unhedged on every site-check action', () => {
+    const plan = buildFixPlan({ issues: [], checks, sections: null });
+    for (const action of plan.actions) {
+      expect(action.source).toBe('site_check');
+      expect(action.confidence).toBe('exact');
+      expect(action.title).not.toContain('~');
+    }
+  });
+});
+
 describe('impact tier discrimination at extrapolated scale (share of site)', () => {
   it('high severity at large share (>= 0.05) -> high', () => {
     const bigHigh = issue({ maxSeverity: 'high', bySection: sectionImpact(60, 1000) });
