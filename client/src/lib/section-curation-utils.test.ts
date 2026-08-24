@@ -14,6 +14,7 @@ import {
   initialCurationState,
   describeFitCoverage,
   describeFitDrops,
+  describeZeroSectionBudget,
 } from './section-curation-utils';
 
 const blog: SectionSnapshot = {
@@ -289,6 +290,95 @@ describe('fitToPlan', () => {
 
     expect(dropped).toEqual([]);
     expect(fitted[huge.signature]).toBe(5);
+  });
+
+  it('reports budgetExhausted and drops every selected section when the section budget is zero - manual URLs exactly equal to planCap', () => {
+    const a = makeSection('blog_post:/blog/{slug}', 'Blog posts', 'blog_post', 100, 5);
+    const b = makeSection('documentation:/docs/{slug}', 'Docs', 'documentation', 40, 3);
+    const sections = [a, b];
+    const selected = new Set(sections.map((s) => s.signature));
+    const sizes = defaultSampleSizes(sections);
+
+    // planCap: 10, extraUrls: 10 -> sectionCap = 10 - 10 = 0.
+    const sectionCap = Math.max(0, 10 - 10);
+    const { sizes: fitted, dropped, budgetExhausted } = fitToPlan(
+      sections,
+      selected,
+      sizes,
+      sectionCap,
+    );
+
+    expect(budgetExhausted).toBe(true);
+    expect(dropped).toEqual([a.signature, b.signature]);
+    expect(fitted[a.signature]).toBe(0);
+    expect(fitted[b.signature]).toBe(0);
+  });
+
+  it('reports budgetExhausted when manual URLs exceed planCap, without going negative or silently no-opping', () => {
+    const a = makeSection('blog_post:/blog/{slug}', 'Blog posts', 'blog_post', 100, 5);
+    const sections = [a];
+    const selected = new Set([a.signature]);
+    const sizes = defaultSampleSizes(sections);
+
+    // planCap: 10, extraUrls: 15 -> sectionCap clamps to 0, not -5.
+    const sectionCap = Math.max(0, 10 - 15);
+    expect(sectionCap).toBe(0);
+
+    const { dropped, budgetExhausted } = fitToPlan(sections, selected, sizes, sectionCap);
+    expect(budgetExhausted).toBe(true);
+    expect(dropped).toEqual([a.signature]);
+  });
+
+  it('still fits normally, with the per-section floor of 1, when manual URLs land just below planCap', () => {
+    const a = makeSection('blog_post:/blog/{slug}', 'Blog posts', 'blog_post', 100, 5);
+    const sections = [a];
+    const selected = new Set([a.signature]);
+    const sizes = defaultSampleSizes(sections);
+
+    // planCap: 10, extraUrls: 9 -> sectionCap = 1: still fundable.
+    const sectionCap = Math.max(0, 10 - 9);
+    const { sizes: fitted, dropped, budgetExhausted } = fitToPlan(
+      sections,
+      selected,
+      sizes,
+      sectionCap,
+    );
+
+    expect(budgetExhausted).toBe(false);
+    expect(dropped).toEqual([]);
+    expect(fitted[a.signature]).toBe(1);
+  });
+
+  it('is not budgetExhausted for an empty selection even at planCap 0', () => {
+    const sections = [blog, utility];
+    const sizes = defaultSampleSizes(sections);
+
+    const { dropped, budgetExhausted } = fitToPlan(sections, new Set(), sizes, 0);
+
+    expect(budgetExhausted).toBe(false);
+    expect(dropped).toEqual([]);
+  });
+});
+
+describe('describeZeroSectionBudget', () => {
+  it('says "use up all of" when manual URLs exactly equal the cap', () => {
+    const message = describeZeroSectionBudget(10, 10);
+    expect(message).toContain('Your 10 manually-added URLs');
+    expect(message).toContain('already use up all of');
+    expect(message).toContain("plan's 10-page limit");
+    expect(message).toContain('Remove some manually-added URLs, or upgrade your plan');
+  });
+
+  it('says "exceed" when manual URLs are over the cap', () => {
+    const message = describeZeroSectionBudget(15, 10);
+    expect(message).toContain('already exceed');
+    expect(message).toContain("plan's 10-page limit");
+  });
+
+  it('uses singular grammar for exactly one manually-added URL', () => {
+    const message = describeZeroSectionBudget(1, 0);
+    expect(message).toContain('Your 1 manually-added URL ');
+    expect(message).toContain('already exceeds');
   });
 });
 

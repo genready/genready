@@ -98,10 +98,19 @@ export interface FitToPlanResult {
   sizes: Record<string, number>;
   /**
    * Signatures dropped because there were more selected sections than
-   * `planCap` allows - reported so the UI can name them rather than let
-   * them silently vanish.
+   * `planCap` allows, or because `planCap` itself was zero or negative -
+   * reported so the UI can name them rather than let them silently vanish.
    */
   dropped: string[];
+  /**
+   * True when there was at least one selected section to fit but `planCap`
+   * was zero or negative, so nothing could be funded - every selected
+   * section landed in `dropped` with a size of 0. Lets the caller tell
+   * "nothing affordable" apart from a normal fit (which may still drop some
+   * sections while funding others) and from "nothing selected" (which
+   * leaves `dropped` empty and this false).
+   */
+  budgetExhausted: boolean;
 }
 
 /**
@@ -137,7 +146,9 @@ export function fitToPlan(
     }
   }
 
-  return { sizes: nextSizes, dropped };
+  const budgetExhausted = planCap <= 0 && selectedSections.length > 0;
+
+  return { sizes: nextSizes, dropped, budgetExhausted };
 }
 
 /** Selection with every `dropped` signature removed. Used after a fit to
@@ -225,6 +236,22 @@ export function describeFitDrops(
   return `${labels.length} section${
     labels.length === 1 ? '' : 's'
   } ${verb} dropped because your plan doesn't have room for all of them: ${labels.join(', ')}.`;
+}
+
+/**
+ * Explains why "Fit to my plan" cannot do anything: the manually-added URLs
+ * alone already use up the whole plan cap, so there is no section budget
+ * left to fit into. Names the actual numbers and the two real ways out -
+ * remove some manual URLs, or upgrade for a larger cap - rather than
+ * rendering a button that would silently no-op.
+ */
+export function describeZeroSectionBudget(extraUrlCount: number, planCap: number): string {
+  const isPlural = extraUrlCount !== 1;
+  const urlWord = isPlural ? 'URLs' : 'URL';
+  const exceedVerb = isPlural ? 'exceed' : 'exceeds';
+  const useUpVerb = isPlural ? 'use up' : 'uses up';
+  const verb = extraUrlCount > planCap ? `already ${exceedVerb}` : `already ${useUpVerb} all of`;
+  return `Your ${extraUrlCount} manually-added ${urlWord} ${verb} your plan's ${planCap.toLocaleString()}-page limit, leaving no room for sections. Remove some manually-added URLs, or upgrade your plan for a larger page limit.`;
 }
 
 /**

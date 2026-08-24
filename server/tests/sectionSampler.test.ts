@@ -127,6 +127,19 @@ describe('allocateBudget', () => {
   });
 
   it('returns empty for no sections', () => {
-    expect(allocateBudget([], 10).allocated.size).toBe(0);
+    const { allocated, dropped } = allocateBudget([], 10);
+    expect(allocated.size).toBe(0);
+    expect(dropped).toEqual([]);
+  });
+
+  it('reports every requested signature as dropped when the cap is zero or negative, rather than silently returning nothing', () => {
+    const requests = [req('a', 100, 5), req('b', 40, 3)];
+    const zero = allocateBudget(requests, 0);
+    expect(zero.allocated.size).toBe(0);
+    expect(zero.dropped).toEqual(['a', 'b']);
+
+    const negative = allocateBudget(requests, -3);
+    expect(negative.allocated.size).toBe(0);
+    expect(negative.dropped).toEqual(['a', 'b']);
   });
 });

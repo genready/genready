@@ -15,9 +15,15 @@ export function allocateBudget(
   planCap: number,
 ): { allocated: Map<string, number>; dropped: string[] } {
   const allocated = new Map<string, number>();
-  const dropped: string[] = [];
-  if (requests.length === 0 || planCap <= 0) return { allocated, dropped };
+  // Nothing was asked for: genuinely nothing to do, not a funding failure.
+  if (requests.length === 0) return { allocated, dropped: [] };
+  // Something was asked for but the budget is zero (or negative): every
+  // request is unfundable. Report them as dropped rather than silently
+  // returning an empty list - consistent with the over-cap branch below,
+  // which also names what it drops instead of letting it vanish.
+  if (planCap <= 0) return { allocated, dropped: requests.map((r) => r.signature) };
 
+  const dropped: string[] = [];
   let kept = requests;
   if (requests.length > planCap) {
     const ranked = [...requests].sort(

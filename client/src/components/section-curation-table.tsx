@@ -13,6 +13,7 @@ import {
   initialCurationState,
   describeFitCoverage,
   describeFitDrops,
+  describeZeroSectionBudget,
   type SectionSelectionPayloadEntry,
 } from '../lib/section-curation-utils';
 
@@ -54,6 +55,13 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
 
   const overCap = exceedsPlanCap(total, planCap);
 
+  // Manually-added URLs share the same plan cap, so the section budget is
+  // whatever the cap has left after them. When they alone consume the
+  // entire cap this drops to 0 or below, and "Fit to my plan" has nothing
+  // left to allocate - see the zero-budget banner below.
+  const sectionCap = Math.max(0, planCap - extraUrls.length);
+  const sectionBudgetExhausted = sectionCap <= 0;
+
   function toggle(signature: string) {
     setFitDropped(null);
     setSelected((prev) => {
@@ -71,9 +79,7 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
   }
 
   function handleFitToPlan() {
-    // Manually-added URLs share the same plan cap, so the section budget is
-    // whatever the cap has left after them.
-    const sectionCap = Math.max(0, planCap - extraUrls.length);
+    if (sectionBudgetExhausted) return;
     const fit = fitToPlan(sections, selected, sizes, sectionCap);
     setSizes(fit.sizes);
     setSelected((prev) => removeDroppedSignatures(prev, fit.dropped));
@@ -190,16 +196,21 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
           <div className="flex-1 space-y-2">
             <div>
               {total.toLocaleString()} pages exceeds your plan limit of {planCap.toLocaleString()}.
-              Reduce a sample size, deselect a section, or fit everything to your plan
-              automatically.
+              {sectionBudgetExhausted
+                ? ''
+                : ' Reduce a sample size, deselect a section, or fit everything to your plan automatically.'}
             </div>
-            <button
-              type="button"
-              onClick={handleFitToPlan}
-              className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1"
-            >
-              Fit to my plan
-            </button>
+            {sectionBudgetExhausted ? (
+              <div>{describeZeroSectionBudget(extraUrls.length, planCap)}</div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleFitToPlan}
+                className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1"
+              >
+                Fit to my plan
+              </button>
+            )}
           </div>
         </div>
       )}
