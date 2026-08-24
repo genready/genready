@@ -31,10 +31,7 @@ describe('isExtrapolatedRun (B3)', () => {
 
   it('is true when a mix of partial and non-partial sections is present', () => {
     expect(
-      isExtrapolatedRun([
-        section({ signature: 'a', partial: true }),
-        section({ signature: 'b' }),
-      ]),
+      isExtrapolatedRun([section({ signature: 'a', partial: true }), section({ signature: 'b' })]),
     ).toBe(true);
   });
 });

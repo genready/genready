@@ -69,10 +69,17 @@ const MAX_SAMPLE_FETCHES = 20;
 const MAX_DISCOVERED_URLS = 20_000;
 
 // Section-scoped analysis rollout (ecosystem.config.cjs, 'off' by default).
-// Gates the discovery-time writes of `sections` so a disabled rollout keeps
-// producing sections = null and every analysis renders through the legacy
-// byType path.
-const SECTION_ANALYSIS_ENABLED = process.env.SECTION_ANALYSIS === 'on';
+// Gates every write of `sections`/`sectionId` -- discovery and targeted
+// re-scans alike -- so a disabled rollout keeps producing sections = null
+// and every analysis renders through the legacy byType path.
+//
+// Read at call time rather than cached in a module-scope constant: a test
+// (server/tests/siteAnalysisSections.test.ts) needs to flip this per-test
+// via process.env, and a module-scope const captured once at import would
+// not observe that.
+function isSectionAnalysisEnabled(): boolean {
+  return process.env.SECTION_ANALYSIS === 'on';
+}
 
 const EXAMPLE_URLS_PER_SECTION = 3;
 
@@ -361,7 +368,7 @@ async function runDiscovery(
       .set({
         status: 'awaiting_curation',
         discoveredUrls: spiderResults,
-        sections: SECTION_ANALYSIS_ENABLED ? buildSectionSnapshots(spiderResults) : null,
+        sections: isSectionAnalysisEnabled() ? buildSectionSnapshots(spiderResults) : null,
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
         errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
@@ -479,7 +486,7 @@ async function runDiscovery(
     .set({
       status: 'awaiting_curation',
       discoveredUrls: classified,
-      sections: SECTION_ANALYSIS_ENABLED ? buildSectionSnapshots(classified) : null,
+      sections: isSectionAnalysisEnabled() ? buildSectionSnapshots(classified) : null,
       pageTypeDistribution: distribution,
       totalPages: classified.length,
     })
@@ -749,12 +756,25 @@ export async function startTargetedAnalysis(
   }
 
   const sampled = sampleUrls(classified, planCap);
-  const snapshots = buildSectionSnapshots(sampled, true);
 
-  // Map each sampled URL to its section so page rows carry section_id.
+  // Gated identically to the discovery paths: with the rollout flag off, a
+  // targeted re-scan (smart re-scan, issue fix verification) must behave
+  // exactly like a legacy run -- sections = null, sectionId = null on every
+  // page row -- rather than always carrying real (partial) sections
+  // regardless of the flag. Without this, a user who never opted into
+  // section-scoped analysis still gets per-section evidence lines on a
+  // "verify fix" run.
+  const sectionAnalysisEnabled = isSectionAnalysisEnabled();
+  const snapshots = sectionAnalysisEnabled ? buildSectionSnapshots(sampled, true) : null;
+
+  // Map each sampled URL to its section so page rows carry section_id --
+  // only computed when the flag is on; otherwise every page row's sectionId
+  // stays null via the `?? null` below.
   const sectionIdByUrl = new Map<string, string>();
-  for (const section of clusterSections(sampled)) {
-    for (const entry of section.urls) sectionIdByUrl.set(entry.url, section.signature);
+  if (sectionAnalysisEnabled) {
+    for (const section of clusterSections(sampled)) {
+      for (const entry of section.urls) sectionIdByUrl.set(entry.url, section.signature);
+    }
   }
 
   const [row] = await db

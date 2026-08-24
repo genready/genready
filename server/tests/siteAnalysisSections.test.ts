@@ -100,7 +100,7 @@ describe('startTargetedAnalysis persistence', () => {
     return { db, insertedAnalyses, insertedPages };
   }
 
-  it('persists partial sections, a sectionId on every page row, and sampled-based totals', async () => {
+  it('persists partial sections, a sectionId on every page row, and sampled-based totals (SECTION_ANALYSIS=on)', async () => {
     vi.resetModules();
     const domainId = 'd1';
     const userId = 'u1';
@@ -108,42 +108,92 @@ describe('startTargetedAnalysis persistence', () => {
     const { db, insertedAnalyses, insertedPages } = makeDb(domainId, userId, hostname);
     vi.doMock('../db', () => ({ db }));
 
-    const { startTargetedAnalysis } = await import('../services/siteAnalysisService');
+    // The targeted path (R4) reads SECTION_ANALYSIS at call time, same as
+    // the discovery paths, rather than a module-scope constant, precisely so
+    // this test can flip it. Without this, the gate would make the targeted
+    // path behave like the flag-off assertions in the test right below.
+    const prevEnv = process.env.SECTION_ANALYSIS;
+    process.env.SECTION_ANALYSIS = 'on';
+    try {
+      const { startTargetedAnalysis } = await import('../services/siteAnalysisService');
 
-    // More URLs than planCap, so sampled is strictly smaller than classified --
-    // this is what makes assertion 3 below a real regression guard rather than
-    // a tautology (it would fail if sections were built from classified instead
-    // of sampled).
-    const planCap = 10;
-    const urls = Array.from({ length: 40 }, (_, i) => `https://x.com/blog/p-${i}`);
+      // More URLs than planCap, so sampled is strictly smaller than classified --
+      // this is what makes assertion 3 below a real regression guard rather than
+      // a tautology (it would fail if sections were built from classified instead
+      // of sampled).
+      const planCap = 10;
+      const urls = Array.from({ length: 40 }, (_, i) => `https://x.com/blog/p-${i}`);
 
-    const result = await startTargetedAnalysis(userId, domainId, urls, planCap);
+      const result = await startTargetedAnalysis(userId, domainId, urls, planCap);
 
-    expect(insertedAnalyses.length).toBe(1);
-    const persisted = insertedAnalyses[0];
+      expect(insertedAnalyses.length).toBe(1);
+      const persisted = insertedAnalyses[0];
 
-    // 1. Every persisted section is partial -- the actual extrapolation guard.
-    expect(Array.isArray(persisted.sections)).toBe(true);
-    expect(persisted.sections.length).toBeGreaterThan(0);
-    for (const s of persisted.sections) expect(s.partial).toBe(true);
+      // 1. Every persisted section is partial -- the actual extrapolation guard.
+      expect(Array.isArray(persisted.sections)).toBe(true);
+      expect(persisted.sections.length).toBeGreaterThan(0);
+      for (const s of persisted.sections) expect(s.partial).toBe(true);
 
-    // 2. Every inserted page row carries a non-null sectionId.
-    expect(insertedPages.length).toBeGreaterThan(0);
-    for (const p of insertedPages) expect(p.sectionId).not.toBeNull();
+      // 2. Every inserted page row carries a non-null sectionId.
+      expect(insertedPages.length).toBeGreaterThan(0);
+      for (const p of insertedPages) expect(p.sectionId).not.toBeNull();
 
-    // 3. Sampled is strictly smaller than classified/discovered, and each
-    // snapshot's totalPages reflects that smaller, sampled basis.
-    expect(persisted.sampledUrls.length).toBeLessThan(persisted.discoveredUrls.length);
-    for (const s of persisted.sections) {
-      expect(s.totalPages).toBeLessThanOrEqual(persisted.sampledUrls.length);
+      // 3. Sampled is strictly smaller than classified/discovered, and each
+      // snapshot's totalPages reflects that smaller, sampled basis.
+      expect(persisted.sampledUrls.length).toBeLessThan(persisted.discoveredUrls.length);
+      for (const s of persisted.sections) {
+        expect(s.totalPages).toBeLessThanOrEqual(persisted.sampledUrls.length);
+      }
+      const totalPagesSum = persisted.sections.reduce(
+        (sum: number, s: any) => sum + s.totalPages,
+        0,
+      );
+      expect(totalPagesSum).toBeLessThan(urls.length);
+
+      // 4. The sum of per-section totalPages equals the number of inserted page
+      // rows (every sampled URL lands in exactly one section).
+      expect(totalPagesSum).toBe(insertedPages.length);
+
+      expect(result.accepted).toBe(insertedPages.length);
+    } finally {
+      process.env.SECTION_ANALYSIS = prevEnv;
     }
-    const totalPagesSum = persisted.sections.reduce((sum: number, s: any) => sum + s.totalPages, 0);
-    expect(totalPagesSum).toBeLessThan(urls.length);
+  });
 
-    // 4. The sum of per-section totalPages equals the number of inserted page
-    // rows (every sampled URL lands in exactly one section).
-    expect(totalPagesSum).toBe(insertedPages.length);
+  // R4 -- residual review: this path used to call buildSectionSnapshots and
+  // set sectionId unconditionally, regardless of SECTION_ANALYSIS. A user
+  // who never opted into section-scoped analysis would still get real
+  // (partial) sections on a "verify fix" / smart re-scan run, which the
+  // branch's own gating premise says must not happen with the flag off.
+  it('writes sections: null and sectionId: null on every page row when SECTION_ANALYSIS is off', async () => {
+    vi.resetModules();
+    const domainId = 'd2';
+    const userId = 'u2';
+    const hostname = 'y.com';
+    const { db, insertedAnalyses, insertedPages } = makeDb(domainId, userId, hostname);
+    vi.doMock('../db', () => ({ db }));
 
-    expect(result.accepted).toBe(insertedPages.length);
+    const prevEnv = process.env.SECTION_ANALYSIS;
+    delete process.env.SECTION_ANALYSIS;
+    try {
+      const { startTargetedAnalysis } = await import('../services/siteAnalysisService');
+
+      const planCap = 10;
+      const urls = Array.from({ length: 40 }, (_, i) => `https://y.com/blog/p-${i}`);
+
+      const result = await startTargetedAnalysis(userId, domainId, urls, planCap);
+
+      expect(insertedAnalyses.length).toBe(1);
+      const persisted = insertedAnalyses[0];
+
+      expect(persisted.sections).toBeNull();
+
+      expect(insertedPages.length).toBeGreaterThan(0);
+      for (const p of insertedPages) expect(p.sectionId).toBeNull();
+
+      expect(result.accepted).toBe(insertedPages.length);
+    } finally {
+      process.env.SECTION_ANALYSIS = prevEnv;
+    }
   });
 });

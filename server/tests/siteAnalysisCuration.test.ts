@@ -52,7 +52,6 @@ describe('section curation budgeting', () => {
   });
 });
 
-
 // --- Compare-and-swap + transaction contract (fix rounds 1 and 2) ---------
 // The early ownership/status read in submitSectionCuration is a fast-path
 // check for a clear error message, not the authorization for the write. The
@@ -155,7 +154,9 @@ describe('submitSectionCuration compare-and-swap + transaction', () => {
           if (opts.simulateConcurrentWinner) status = 'queued';
           return { from: () => ({ where: () => Promise.resolve([snapshot]) }) };
         }
-        return { from: () => ({ where: () => Promise.resolve([{ id: 'd1', hostname: 'x.com' }]) }) };
+        return {
+          from: () => ({ where: () => Promise.resolve([{ id: 'd1', hostname: 'x.com' }]) }),
+        };
       }),
       transaction: vi.fn(async (callback: (tx: any) => Promise<void>) => {
         let stagedStatus: string | null = null;
@@ -206,7 +207,9 @@ describe('submitSectionCuration compare-and-swap + transaction', () => {
 
   it('throws and never touches siteAnalysisPages when a concurrent call wins the race', async () => {
     vi.resetModules();
-    const { db, deletedCalls, insertedRows, getStatus } = makeDb({ simulateConcurrentWinner: true });
+    const { db, deletedCalls, insertedRows, getStatus } = makeDb({
+      simulateConcurrentWinner: true,
+    });
     vi.doMock('../db', () => ({ db }));
 
     const { submitSectionCuration } = await import('../services/siteAnalysisService');
@@ -397,9 +400,9 @@ describe('submitCuration sections guard (D1)', () => {
 
     const { submitCuration } = await import('../services/siteAnalysisService');
 
-    await expect(
-      submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10),
-    ).rejects.toThrow('this site analysis has sections; curate it by section instead');
+    await expect(submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10)).rejects.toThrow(
+      'this site analysis has sections; curate it by section instead',
+    );
 
     expect(db.delete).not.toHaveBeenCalled();
     expect(db.update).not.toHaveBeenCalled();
@@ -413,9 +416,9 @@ describe('submitCuration sections guard (D1)', () => {
 
     const { submitCuration } = await import('../services/siteAnalysisService');
 
-    await expect(
-      submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10),
-    ).rejects.toThrow('this site analysis has sections; curate it by section instead');
+    await expect(submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10)).rejects.toThrow(
+      'this site analysis has sections; curate it by section instead',
+    );
   });
 
   it('proceeds past the guard when there are no persisted sections (legacy path unaffected)', async () => {
