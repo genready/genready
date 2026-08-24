@@ -158,6 +158,62 @@ describe('clusterSections', () => {
     expect(homepage!.skeleton).toBe('/');
     expect(homepage!.urls).toHaveLength(1);
   });
+
+  it('R2: guarantees unique labels when a within-group rename would produce a duplicate skeleton depth (blog/news/archive-news)', () => {
+    // Reproduction from the residual review: /blog/{slug} and /news/{slug}
+    // collide on the initial label "Blog posts" and the smaller one (news)
+    // gets renamed to "Blog posts - News" by the within-group pass - which
+    // then collides with /archive/news/{slug}, an entirely separate section
+    // whose own last-literal label was independently "Blog posts - News"
+    // all along. A within-group-only pass cannot see this collision because
+    // /archive/news/{slug} was never part of the "Blog posts" group.
+    const urls = [
+      ...Array.from({ length: 30 }, (_, i) => u(`https://x.com/blog/p-${i}`, 'blog_post')),
+      ...Array.from({ length: 10 }, (_, i) => u(`https://x.com/news/p-${i}`, 'blog_post')),
+      ...Array.from({ length: 5 }, (_, i) => u(`https://x.com/archive/news/p-${i}`, 'blog_post')),
+    ];
+    const out = clusterSections(urls);
+    const labels = out.map((s) => s.label);
+    expect(new Set(labels).size).toBe(labels.length);
+
+    const blog = out.find((s) => s.skeleton === '/blog/{slug}')!;
+    const news = out.find((s) => s.skeleton === '/news/{slug}')!;
+    const archiveNews = out.find((s) => s.skeleton === '/archive/news/{slug}')!;
+    expect(blog).toBeDefined();
+    expect(news).toBeDefined();
+    expect(archiveNews).toBeDefined();
+    expect(blog.label).toBe('Blog posts');
+    expect(news.label).toBe('Blog posts - News');
+    expect(archiveNews.label).toBe('Blog posts - News (2)');
+  });
+
+  it('R2: guarantees unique labels when a renamed label collides with an untouched section (docs/api/ref-api)', () => {
+    // The nastier reproduction: a *renamed* label collides with an untouched
+    // section whose original label already had that exact form. /docs/{slug}
+    // and /api/{slug} collide on the initial label "Documentation"; the
+    // smaller one (api) gets renamed to "Documentation - API". That exact
+    // string is already the independently-computed label of
+    // /ref/api/{slug}, which was never part of any colliding initial group,
+    // so a within-group pass has no way to detect the clash.
+    const urls = [
+      ...Array.from({ length: 30 }, (_, i) => u(`https://x.com/docs/p-${i}`, 'documentation')),
+      ...Array.from({ length: 10 }, (_, i) => u(`https://x.com/api/p-${i}`, 'documentation')),
+      ...Array.from({ length: 20 }, (_, i) => u(`https://x.com/ref/api/p-${i}`, 'documentation')),
+    ];
+    const out = clusterSections(urls);
+    const labels = out.map((s) => s.label);
+    expect(new Set(labels).size).toBe(labels.length);
+
+    const docs = out.find((s) => s.skeleton === '/docs/{slug}')!;
+    const api = out.find((s) => s.skeleton === '/api/{slug}')!;
+    const refApi = out.find((s) => s.skeleton === '/ref/api/{slug}')!;
+    expect(docs).toBeDefined();
+    expect(api).toBeDefined();
+    expect(refApi).toBeDefined();
+    expect(docs.label).toBe('Documentation');
+    expect(refApi.label).toBe('Documentation - API');
+    expect(api.label).toBe('Documentation - API (2)');
+  });
 });
 
 describe('sectionLabel', () => {
