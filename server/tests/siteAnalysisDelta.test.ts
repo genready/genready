@@ -91,6 +91,53 @@ describe('computeSiteAnalysisDelta', () => {
     expect(result.issues.worsened).toEqual([{ metric: 'Loading Speed', delta: 4 }]);
   });
 
+  it('B3: is comparable and reports resolved/newlyRaised when both runs share a regime', () => {
+    const result = computeSiteAnalysisDelta(
+      {},
+      {},
+      [],
+      [],
+      { totalIssues: 30, byMetric: { 'Schema Markup': 12 }, extrapolated: true },
+      { totalIssues: 0, byMetric: {}, extrapolated: true },
+    );
+    expect(result.issues.comparable).toBe(true);
+    expect(result.issues.resolved).toEqual([{ metric: 'Schema Markup', delta: -12 }]);
+  });
+
+  it('B3: refuses to difference an extrapolated run against a measured one', () => {
+    // Mirrors the finding's own example: a targeted fix-verification re-scan
+    // (measured, 6 pages) differenced against the full section-scoped run
+    // before it (extrapolated, 1240) must not report the metric "resolved" -
+    // 1234 pages were never re-checked.
+    const result = computeSiteAnalysisDelta(
+      {},
+      {},
+      [],
+      [],
+      { totalIssues: 1240, byMetric: { meta_description: 1240 }, extrapolated: true },
+      { totalIssues: 0, byMetric: { meta_description: 0 }, extrapolated: false },
+    );
+    expect(result.issues.comparable).toBe(false);
+    // The suppression must be visible, not a silent "nothing changed."
+    expect(result.issues.resolved).toEqual([]);
+    expect(result.issues.newlyRaised).toEqual([]);
+    expect(result.issues.worsened).toEqual([]);
+    expect(result.issues.improved).toEqual([]);
+  });
+
+  it('B3: treats omitted `extrapolated` as measured on both sides (legacy call sites stay comparable)', () => {
+    const result = computeSiteAnalysisDelta(
+      {},
+      {},
+      [],
+      [],
+      { totalIssues: 30, byMetric: { 'Schema Markup': 12 } },
+      { totalIssues: 0, byMetric: {} },
+    );
+    expect(result.issues.comparable).toBe(true);
+    expect(result.issues.resolved).toEqual([{ metric: 'Schema Markup', delta: -12 }]);
+  });
+
   it('handles nulls gracefully', () => {
     const result = computeSiteAnalysisDelta(
       { overall: undefined },

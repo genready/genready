@@ -6,6 +6,7 @@
 export interface IssueCounts {
   totalIssues: number;
   byMetric: Record<string, number>;
+  extrapolated: boolean;
 }
 
 const MAX_ENTRIES = 500;

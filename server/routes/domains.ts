@@ -32,6 +32,7 @@ import {
   type ScoreBundle,
 } from '../services/siteAnalysisDelta';
 import { buildFixPlan, getCachedFixPlan, setCachedFixPlan } from '../services/fixPlanService';
+import { isExtrapolatedRun } from '../services/runRegime';
 import type { SiteChecks } from '@shared/siteChecks';
 
 const router = Router();
@@ -267,6 +268,7 @@ router.get(
       completedAt: string | null;
       totalIssues: number;
       byMetric: Record<string, number>;
+      extrapolated: boolean;
     }> = [];
 
     for (const run of ordered) {
@@ -280,6 +282,7 @@ router.get(
         completedAt: run.completedAt ? run.completedAt.toISOString() : null,
         totalIssues: counts.totalIssues,
         byMetric: counts.byMetric,
+        extrapolated: counts.extrapolated,
       });
     }
 
@@ -293,7 +296,7 @@ async function issueCountsForRun(
   runId: string,
   runStatus: string,
   sections: SectionSnapshot[] | null,
-): Promise<{ totalIssues: number; byMetric: Record<string, number> }> {
+): Promise<{ totalIssues: number; byMetric: Record<string, number>; extrapolated: boolean }> {
   const cached = getCachedIssueCounts(runId);
   if (cached) return cached;
 
@@ -323,7 +326,7 @@ async function issueCountsForRun(
     byMetric[issue.metric] = issue.affectedPageCount;
     total += issue.affectedPageCount;
   }
-  const counts = { totalIssues: total, byMetric };
+  const counts = { totalIssues: total, byMetric, extrapolated: isExtrapolatedRun(sections) };
   if (runStatus === 'complete') setCachedIssueCounts(runId, counts);
   return counts;
 }

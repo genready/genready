@@ -16,6 +16,10 @@ export interface PageScore {
 export interface IssueCounts {
   totalIssues: number;
   byMetric: Record<string, number>;
+  // Whether affectedPageCount in byMetric was extrapolated (section-scoped
+  // run) or measured (legacy/targeted run). Defaults to false (measured)
+  // when omitted, matching every run before section-scoped analysis existed.
+  extrapolated?: boolean;
 }
 
 export interface ScoreDelta {
@@ -46,6 +50,14 @@ export interface SiteAnalysisDelta {
     removed: string[];
   };
   issues: {
+    // False when the two runs come from different count regimes (one
+    // extrapolated, one measured) - differencing an extrapolated total
+    // against a measured one (e.g. a targeted fix-verification re-scan
+    // against the full section-scoped run before it) can report a metric
+    // "resolved" when the extrapolated pages behind it were never
+    // re-checked. When false, the arrays below are empty - that emptiness
+    // means "not compared," not "zero issues changed."
+    comparable: boolean;
     resolved: Array<{ metric: string; delta: number }>;
     newlyRaised: Array<{ metric: string; delta: number }>;
     worsened: Array<{ metric: string; delta: number }>;
@@ -120,35 +132,43 @@ export function computeSiteAnalysisDelta(
     if (!currentUrls.has(prev.url)) removed.push(prev.url);
   }
 
-  const allMetrics = new Set<string>([
-    ...Object.keys(previousIssues.byMetric),
-    ...Object.keys(currentIssues.byMetric),
-  ]);
+  // A metric count is only meaningfully comparable when both runs used the
+  // same regime. Differencing an extrapolated count against a measured one
+  // (or vice versa) is comparing different kinds of numbers, not a real
+  // change - see the `comparable` doc comment on SiteAnalysisDelta.
+  const comparable = Boolean(previousIssues.extrapolated) === Boolean(currentIssues.extrapolated);
 
   const resolved: Array<{ metric: string; delta: number }> = [];
   const newlyRaised: Array<{ metric: string; delta: number }> = [];
   const worsened: Array<{ metric: string; delta: number }> = [];
   const issuesImproved: Array<{ metric: string; delta: number }> = [];
 
-  for (const metric of Array.from(allMetrics)) {
-    const prev = previousIssues.byMetric[metric] ?? 0;
-    const curr = currentIssues.byMetric[metric] ?? 0;
-    const delta = curr - prev;
-    if (prev > 0 && curr === 0) {
-      resolved.push({ metric, delta });
-    } else if (prev === 0 && curr > 0) {
-      newlyRaised.push({ metric, delta });
-    } else if (delta > 0) {
-      worsened.push({ metric, delta });
-    } else if (delta < 0) {
-      issuesImproved.push({ metric, delta });
-    }
-  }
+  if (comparable) {
+    const allMetrics = new Set<string>([
+      ...Object.keys(previousIssues.byMetric),
+      ...Object.keys(currentIssues.byMetric),
+    ]);
 
-  resolved.sort((a, b) => a.metric.localeCompare(b.metric));
-  newlyRaised.sort((a, b) => b.delta - a.delta);
-  worsened.sort((a, b) => b.delta - a.delta);
-  issuesImproved.sort((a, b) => a.delta - b.delta);
+    for (const metric of Array.from(allMetrics)) {
+      const prev = previousIssues.byMetric[metric] ?? 0;
+      const curr = currentIssues.byMetric[metric] ?? 0;
+      const delta = curr - prev;
+      if (prev > 0 && curr === 0) {
+        resolved.push({ metric, delta });
+      } else if (prev === 0 && curr > 0) {
+        newlyRaised.push({ metric, delta });
+      } else if (delta > 0) {
+        worsened.push({ metric, delta });
+      } else if (delta < 0) {
+        issuesImproved.push({ metric, delta });
+      }
+    }
+
+    resolved.sort((a, b) => a.metric.localeCompare(b.metric));
+    newlyRaised.sort((a, b) => b.delta - a.delta);
+    worsened.sort((a, b) => b.delta - a.delta);
+    issuesImproved.sort((a, b) => a.delta - b.delta);
+  }
 
   return {
     aggregate,
@@ -160,6 +180,7 @@ export function computeSiteAnalysisDelta(
       removed,
     },
     issues: {
+      comparable,
       resolved,
       newlyRaised,
       worsened,
