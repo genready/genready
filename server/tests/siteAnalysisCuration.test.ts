@@ -341,3 +341,106 @@ describe('submitSectionCuration sections guard', () => {
     ).rejects.toThrow('transaction reached (test probe)');
   });
 });
+
+// --- Symmetric guard on the URL-based path (D1, final review) -------------
+// submitSectionCuration rejects a {sections} payload against an analysis
+// with no persisted sections (guard above). The mirror was missing:
+// submitCuration accepted a {selectedUrls} payload against an analysis that
+// HAS sections, leaving `sections` populated on the row while every inserted
+// page got no sectionId. aggregateScores then finds sections with zero
+// members, hits totalW === 0, and reports an overall score of 0 next to a
+// populated byType breakdown - not reachable through the current UI, but the
+// endpoint dispatches on body shape, so a stale tab or API client reaches it.
+describe('submitCuration sections guard (D1)', () => {
+  const discoveredUrls = Array.from({ length: 5 }, (_, i) => ({
+    url: `https://x.com/page-${i}`,
+    pageType: 'informational',
+  }));
+
+  function makeDb(sections: unknown) {
+    const db: any = {
+      select: vi.fn(() => ({
+        from: () => ({
+          where: () =>
+            Promise.resolve([
+              {
+                id: 'sa1',
+                userId: 'u1',
+                domainId: 'd1',
+                status: 'awaiting_curation',
+                discoveredUrls,
+                sections,
+              },
+            ]),
+        }),
+      })),
+      // These always throw if reached, by design: proves the guard blocks
+      // (or does not block) the write path without modelling a full write.
+      delete: vi.fn(() => {
+        throw new Error('delete reached (test probe)');
+      }),
+      update: vi.fn(() => {
+        throw new Error('update reached (test probe)');
+      }),
+      insert: vi.fn(() => {
+        throw new Error('insert reached (test probe)');
+      }),
+    };
+    return { db };
+  }
+
+  it('throws when the analysis has persisted sections, and never touches page rows', async () => {
+    vi.resetModules();
+    const populated = [{ signature: 'blog_post:/blog/{slug}' }];
+    const { db } = makeDb(populated);
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitCuration } = await import('../services/siteAnalysisService');
+
+    await expect(
+      submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10),
+    ).rejects.toThrow('this site analysis has sections; curate it by section instead');
+
+    expect(db.delete).not.toHaveBeenCalled();
+    expect(db.update).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  it('throws the same way when sections is a non-empty array from a flag-flip', async () => {
+    vi.resetModules();
+    const { db } = makeDb([{ signature: 'informational:/{slug}' }]);
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitCuration } = await import('../services/siteAnalysisService');
+
+    await expect(
+      submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10),
+    ).rejects.toThrow('this site analysis has sections; curate it by section instead');
+  });
+
+  it('proceeds past the guard when there are no persisted sections (legacy path unaffected)', async () => {
+    vi.resetModules();
+    const { db } = makeDb(null);
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitCuration } = await import('../services/siteAnalysisService');
+
+    // Getting the write-path probe error instead of the sections-guard
+    // error proves the guard let this request through.
+    await expect(submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10)).rejects.toThrow(
+      'delete reached (test probe)',
+    );
+  });
+
+  it('proceeds past the guard when sections is an empty array', async () => {
+    vi.resetModules();
+    const { db } = makeDb([]);
+    vi.doMock('../db', () => ({ db }));
+
+    const { submitCuration } = await import('../services/siteAnalysisService');
+
+    await expect(submitCuration('sa1', 'u1', [discoveredUrls[0].url], 10)).rejects.toThrow(
+      'delete reached (test probe)',
+    );
+  });
+});

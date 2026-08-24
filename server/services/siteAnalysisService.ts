@@ -361,9 +361,7 @@ async function runDiscovery(
       .set({
         status: 'awaiting_curation',
         discoveredUrls: spiderResults,
-        sections: SECTION_ANALYSIS_ENABLED
-          ? buildSectionSnapshots(spiderResults as ClassifiedUrl[])
-          : null,
+        sections: SECTION_ANALYSIS_ENABLED ? buildSectionSnapshots(spiderResults) : null,
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
         errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
@@ -521,6 +519,18 @@ export async function submitCuration(
   if (!row || row.userId !== userId) throw new Error('site analysis not found');
   if (row.status !== 'awaiting_curation') {
     throw new Error(`cannot curate in status ${row.status}`);
+  }
+  // Symmetric to submitSectionCuration's own guard: this endpoint dispatches
+  // on request body shape, not on the SECTION_ANALYSIS flag, so a stale tab
+  // or a direct API client can still post a flat {selectedUrls} body against
+  // an analysis that has real persisted sections. Without this check,
+  // `sections` stays populated but every inserted page row gets no
+  // sectionId, so aggregateScores finds sections with zero members, hits
+  // totalW === 0, and reports an overall score of 0 next to a populated
+  // byType breakdown.
+  const persistedSections = (row.sections as SectionSnapshot[] | null) ?? [];
+  if (persistedSections.length > 0) {
+    throw new Error('this site analysis has sections; curate it by section instead');
   }
 
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, row.domainId));

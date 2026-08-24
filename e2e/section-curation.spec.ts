@@ -25,7 +25,12 @@ test.describe('Section curation', () => {
     await expect(firstDomain).toBeVisible({ timeout: 5000 });
     await firstDomain.click();
 
-    await page.click('text=Run site analysis');
+    // domain-dashboard.tsx renders two "Run site analysis" CTAs when a
+    // domain has no prior run: the header button (gated on `!isComplete`,
+    // which is also true when there's no run yet) and the empty-state
+    // button. Both call the same handler, so either works - `.first()`
+    // avoids the strict-mode violation from `page.click` matching both.
+    await page.locator('text=Run site analysis').first().click();
 
     // Discovery runs, then the section table renders with a per-section
     // page count (see site-analysis-runner-panel.tsx's "Found N sections

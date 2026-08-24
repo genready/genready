@@ -104,6 +104,7 @@ export const siteAnalysisPages = pgTable(
   (table) => [
     index('idx_site_analysis_pages_site_id').on(table.siteAnalysisId),
     index('idx_site_analysis_pages_report_id').on(table.analysisReportId),
+    index('idx_site_analysis_pages_section_id').on(table.siteAnalysisId, table.sectionId),
   ],
 );
 
