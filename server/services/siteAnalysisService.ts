@@ -20,16 +20,15 @@ import { crawlFeeds } from './feedCrawler';
 import { clusterSections } from './sectionClusterer';
 import { allocateBudget, autoSampleSize, pickSample } from './sectionSampler';
 import type { SectionSnapshot } from '@shared/sections';
+import { PAGE_TYPE_WEIGHTS as SHARED_PAGE_TYPE_WEIGHTS } from '@shared/sections';
 
-export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
-  homepage: 3.0,
-  landing: 2.0,
-  product: 1.5,
-  blog_post: 1.5,
-  documentation: 1.2,
-  informational: 1.0,
-  utility: 0.5,
-};
+// Moved to shared/sections.ts so the client can use it too (it needs the
+// weight to rank sections against a plan cap). Re-exported here with the
+// narrower server-side PageType so existing server callers are unaffected.
+export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = SHARED_PAGE_TYPE_WEIGHTS as Record<
+  PageType,
+  number
+>;
 
 export interface ClassifiedUrl {
   url: string;
