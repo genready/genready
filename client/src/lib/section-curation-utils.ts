@@ -1,7 +1,8 @@
 // Pure helpers behind the section curation table. Exposed as a module so
 // they can be unit-tested without React, mirroring url-filter-utils.ts.
 
-import type { SectionSnapshot } from '@shared/sections';
+import { PAGE_TYPE_WEIGHTS, type SectionSnapshot } from '@shared/sections';
+import { allocateBudget, type BudgetRequest } from '@shared/sectionBudget';
 
 /**
  * Clamp a user-entered sample size to `[0, section.totalPages]`.
@@ -85,6 +86,145 @@ export function parseManualUrls(text: string): string[] {
     out.push(trimmed);
   }
   return out;
+}
+
+export interface FitToPlanResult {
+  /**
+   * Sample size per signature after fitting the selection to `planCap`.
+   * Covers every section passed in - a section that was not selected, or
+   * was selected but untouched by the allocation, keeps its existing size;
+   * a section dropped for exceeding the cap is zeroed out.
+   */
+  sizes: Record<string, number>;
+  /**
+   * Signatures dropped because there were more selected sections than
+   * `planCap` allows - reported so the UI can name them rather than let
+   * them silently vanish.
+   */
+  dropped: string[];
+}
+
+/**
+ * Compute the sample sizes the server's `allocateBudget` would assign for
+ * the current selection under `planCap`. Shares the exact allocator the
+ * server runs, so this is what the server would do, not a client-side guess
+ * at it - the same floor-of-1-per-section, proportional-remainder, and
+ * rank-and-drop behavior described in sectionSampler.ts.
+ */
+export function fitToPlan(
+  sections: SectionSnapshot[],
+  selected: ReadonlySet<string>,
+  sizes: Record<string, number>,
+  planCap: number,
+): FitToPlanResult {
+  const selectedSections = sections.filter((s) => selected.has(s.signature));
+  const requests: BudgetRequest[] = selectedSections.map((s) => ({
+    signature: s.signature,
+    totalPages: s.totalPages,
+    requested: sizes[s.signature] ?? 0,
+    typeWeight: PAGE_TYPE_WEIGHTS[s.pageType] ?? 1.0,
+  }));
+
+  const { allocated, dropped } = allocateBudget(requests, planCap);
+  const droppedSet = new Set(dropped);
+
+  const nextSizes: Record<string, number> = { ...sizes };
+  for (const s of selectedSections) {
+    if (allocated.has(s.signature)) {
+      nextSizes[s.signature] = allocated.get(s.signature)!;
+    } else if (droppedSet.has(s.signature)) {
+      nextSizes[s.signature] = 0;
+    }
+  }
+
+  return { sizes: nextSizes, dropped };
+}
+
+/** Selection with every `dropped` signature removed. Used after a fit to
+ *  deselect the sections that could not fit the plan, rather than leaving
+ *  them checked with a zeroed-out size. */
+export function removeDroppedSignatures(
+  selected: ReadonlySet<string>,
+  dropped: readonly string[],
+): Set<string> {
+  if (dropped.length === 0) return new Set(selected);
+  const next = new Set(selected);
+  for (const sig of dropped) next.delete(sig);
+  return next;
+}
+
+export interface InitialCurationState {
+  selected: Set<string>;
+  sizes: Record<string, number>;
+  /** True when the auto-suggested defaults already exceeded `planCap` and
+   *  had to be fitted before the user touched anything. */
+  autoFitted: boolean;
+  dropped: string[];
+}
+
+/**
+ * The section table's starting selection and sample sizes. If the
+ * auto-suggested defaults already exceed `planCap`, applies `fitToPlan` so a
+ * free user opens curation on a workable plan instead of a red over-cap
+ * banner and ten inputs to hand-edit. A no-op whenever there is headroom.
+ */
+export function initialCurationState(
+  sections: SectionSnapshot[],
+  planCap: number,
+): InitialCurationState {
+  const selected = defaultSelectedSignatures(sections);
+  const sizes = defaultSampleSizes(sections);
+  const total = computeSelectionTotal(sections, selected, sizes, 0);
+  if (!exceedsPlanCap(total, planCap)) {
+    return { selected, sizes, autoFitted: false, dropped: [] };
+  }
+  const fit = fitToPlan(sections, selected, sizes, planCap);
+  return {
+    selected: removeDroppedSignatures(selected, fit.dropped),
+    sizes: fit.sizes,
+    autoFitted: true,
+    dropped: fit.dropped,
+  };
+}
+
+/**
+ * Human-readable summary of what a fitted plan covers - how many sections
+ * and at what depth, in the spirit of the spec's "all 8 sections covered at
+ * 1 page each" example. Factual, not salesy.
+ */
+export function describeFitCoverage(
+  sections: SectionSnapshot[],
+  selected: ReadonlySet<string>,
+  sizes: Record<string, number>,
+): string {
+  const covered = sections.filter((s) => selected.has(s.signature));
+  if (covered.length === 0) return 'No sections selected.';
+  const depths = covered.map((s) => sizes[s.signature] ?? 0);
+  const min = Math.min(...depths);
+  const max = Math.max(...depths);
+  const total = depths.reduce((a, b) => a + b, 0);
+  const depthText =
+    min === max ? `${min} page${min === 1 ? '' : 's'} each` : `${min}-${max} pages each`;
+  return `All ${covered.length} section${covered.length === 1 ? '' : 's'} covered, ${depthText} (${total} page${
+    total === 1 ? '' : 's'
+  } total).`;
+}
+
+/**
+ * Names the sections a fit had to drop because there were more selected
+ * sections than the plan cap allows, and why - a silently truncated list is
+ * the failure mode the spec calls out, so drops are always named.
+ */
+export function describeFitDrops(
+  sections: SectionSnapshot[],
+  dropped: readonly string[],
+): string | null {
+  if (dropped.length === 0) return null;
+  const labels = dropped.map((sig) => sections.find((s) => s.signature === sig)?.label ?? sig);
+  const verb = labels.length === 1 ? 'was' : 'were';
+  return `${labels.length} section${
+    labels.length === 1 ? '' : 's'
+  } ${verb} dropped because your plan doesn't have room for all of them: ${labels.join(', ')}.`;
 }
 
 /**

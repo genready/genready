@@ -9,6 +9,11 @@ import {
   buildSectionSelectionPayload,
   parseManualUrls,
   displaySkeleton,
+  fitToPlan,
+  removeDroppedSignatures,
+  initialCurationState,
+  describeFitCoverage,
+  describeFitDrops,
 } from './section-curation-utils';
 
 const blog: SectionSnapshot = {
@@ -181,5 +186,205 @@ describe('displaySkeleton (C2)', () => {
 
   it('passes through a normal skeleton unchanged', () => {
     expect(displaySkeleton('/blog/{slug}')).toBe('/blog/{slug}');
+  });
+});
+
+describe('fitToPlan', () => {
+  function makeSection(
+    signature: string,
+    label: string,
+    pageType: string,
+    totalPages: number,
+    sampleSize: number,
+  ): SectionSnapshot {
+    return {
+      signature,
+      skeleton: signature,
+      label,
+      pageType,
+      totalPages,
+      sampleSize,
+      exampleUrls: [],
+    };
+  }
+
+  it('spec scenario: 14,000-page site, 8 sections, planCap 10 - every section gets at least 1 page and the total stays at or under the cap', () => {
+    const sections: SectionSnapshot[] = [
+      makeSection('blog_post:/blog/{slug}', 'Blog posts', 'blog_post', 1240, 12),
+      makeSection('news:/news/{slug}', 'News', 'blog_post', 40, 5),
+      makeSection('product:/shop/{category}/{slug}', 'Products', 'product', 3400, 15),
+      makeSection('product:/shop/*/reviews/{id}', 'Product reviews', 'product', 9100, 15),
+      makeSection('documentation:/docs/api/{slug}', 'Docs - API', 'documentation', 54, 6),
+      makeSection('documentation:/docs/guides/{slug}', 'Docs - Guides', 'documentation', 34, 6),
+      makeSection('informational:/{slug}', 'Top-level pages', 'informational', 11, 11),
+      makeSection('utility:/utility/{slug}', 'Utility', 'utility', 6, 4),
+    ];
+    const selected = new Set(sections.map((s) => s.signature));
+    const sizes = defaultSampleSizes(sections);
+
+    const { sizes: fitted, dropped } = fitToPlan(sections, selected, sizes, 10);
+
+    expect(dropped).toEqual([]);
+    for (const s of sections) {
+      expect(fitted[s.signature]).toBeGreaterThanOrEqual(1);
+    }
+    const total = sections.reduce((sum, s) => sum + fitted[s.signature], 0);
+    expect(total).toBeLessThanOrEqual(10);
+  });
+
+  it('reports dropped sections by signature when more sections are selected than the cap allows, rather than silently vanishing them', () => {
+    const big = makeSection('blog_post:/blog/{slug}', 'Blog posts', 'blog_post', 3000, 15);
+    const mid = makeSection('blog_post:/news/{slug}', 'News', 'blog_post', 500, 9);
+    const tiny = makeSection('utility:/legal/{slug}', 'Legal', 'utility', 4, 4);
+    const sections = [big, mid, tiny];
+    const selected = new Set(sections.map((s) => s.signature));
+    const sizes = defaultSampleSizes(sections);
+
+    const { sizes: fitted, dropped } = fitToPlan(sections, selected, sizes, 2);
+
+    expect(dropped).toEqual([tiny.signature]);
+    expect(fitted[big.signature]).toBeGreaterThanOrEqual(1);
+    expect(fitted[mid.signature]).toBeGreaterThanOrEqual(1);
+    expect(fitted[tiny.signature]).toBe(0);
+  });
+
+  it('with plan headroom, never inflates a section past what it asked for', () => {
+    const blogSection = makeSection('blog_post:/blog/{slug}', 'Blog posts', 'blog_post', 1240, 12);
+    const shopSection = makeSection(
+      'product:/shop/{category}/{slug}',
+      'Products',
+      'product',
+      3400,
+      15,
+    );
+    const docsSection = makeSection('documentation:/docs/{slug}', 'Docs', 'documentation', 54, 6);
+    const sections = [blogSection, shopSection, docsSection];
+    const selected = new Set(sections.map((s) => s.signature));
+    const sizes = defaultSampleSizes(sections);
+
+    const { sizes: fitted } = fitToPlan(sections, selected, sizes, 200);
+
+    expect(fitted[blogSection.signature]).toBe(12);
+    expect(fitted[shopSection.signature]).toBe(15);
+    expect(fitted[docsSection.signature]).toBe(6);
+  });
+
+  it('returns the sizes unchanged and no drops for an empty selection', () => {
+    const sections = [blog, utility];
+    const sizes = defaultSampleSizes(sections);
+
+    const { sizes: fitted, dropped } = fitToPlan(sections, new Set(), sizes, 10);
+
+    expect(fitted).toEqual(sizes);
+    expect(dropped).toEqual([]);
+  });
+
+  it('caps a single section larger than the plan at the plan cap', () => {
+    const huge = makeSection('blog_post:/blog/{slug}', 'Blog posts', 'blog_post', 50000, 18);
+    const sections = [huge];
+    const selected = new Set([huge.signature]);
+    const sizes = defaultSampleSizes(sections);
+
+    const { sizes: fitted, dropped } = fitToPlan(sections, selected, sizes, 5);
+
+    expect(dropped).toEqual([]);
+    expect(fitted[huge.signature]).toBe(5);
+  });
+});
+
+describe('removeDroppedSignatures', () => {
+  it('removes only the dropped signatures from the selection', () => {
+    const selected = new Set(['a', 'b', 'c']);
+    expect(removeDroppedSignatures(selected, ['b'])).toEqual(new Set(['a', 'c']));
+  });
+
+  it('returns an equivalent copy when nothing was dropped', () => {
+    const selected = new Set(['a', 'b']);
+    const next = removeDroppedSignatures(selected, []);
+    expect(next).toEqual(selected);
+    expect(next).not.toBe(selected);
+  });
+});
+
+describe('initialCurationState', () => {
+  const roomy = [
+    {
+      signature: 'blog_post:/blog/{slug}',
+      skeleton: '/blog/{slug}',
+      label: 'Blog posts',
+      pageType: 'blog_post',
+      totalPages: 1240,
+      sampleSize: 12,
+      exampleUrls: [],
+    },
+  ];
+
+  it('is a no-op when the defaults are already within the plan cap', () => {
+    const state = initialCurationState(roomy, 200);
+    expect(state.autoFitted).toBe(false);
+    expect(state.dropped).toEqual([]);
+    expect(state.sizes).toEqual(defaultSampleSizes(roomy));
+    expect(state.selected).toEqual(defaultSelectedSignatures(roomy));
+  });
+
+  it('fits the defaults to the plan cap when they exceed it, and deselects any drops', () => {
+    const eight: typeof roomy = Array.from({ length: 8 }, (_, i) => ({
+      signature: `blog_post:/s${i}/{slug}`,
+      skeleton: `/s${i}/{slug}`,
+      label: `Section ${i}`,
+      pageType: 'blog_post',
+      totalPages: 1000,
+      sampleSize: 12,
+      exampleUrls: [],
+    }));
+
+    const state = initialCurationState(eight, 10);
+
+    expect(state.autoFitted).toBe(true);
+    const total = eight.reduce((sum, s) => sum + (state.sizes[s.signature] ?? 0), 0);
+    expect(total).toBeLessThanOrEqual(10);
+    for (const sig of state.dropped) {
+      expect(state.selected.has(sig)).toBe(false);
+    }
+  });
+});
+
+describe('describeFitCoverage', () => {
+  it('reports a single depth when every selected section got the same size', () => {
+    const a = { ...blog, signature: 'a', label: 'A' };
+    const b = { ...blog, signature: 'b', label: 'B' };
+    const sections = [a, b];
+    const selected = new Set(['a', 'b']);
+    const sizes = { a: 1, b: 1 };
+    expect(describeFitCoverage(sections, selected, sizes)).toBe(
+      'All 2 sections covered, 1 page each (2 pages total).',
+    );
+  });
+
+  it('reports a range when sizes differ', () => {
+    const a = { ...blog, signature: 'a', label: 'A' };
+    const b = { ...blog, signature: 'b', label: 'B' };
+    const sections = [a, b];
+    const selected = new Set(['a', 'b']);
+    const sizes = { a: 1, b: 5 };
+    expect(describeFitCoverage(sections, selected, sizes)).toBe(
+      'All 2 sections covered, 1-5 pages each (6 pages total).',
+    );
+  });
+
+  it('handles an empty selection', () => {
+    expect(describeFitCoverage([blog], new Set(), {})).toBe('No sections selected.');
+  });
+});
+
+describe('describeFitDrops', () => {
+  it('returns null when nothing was dropped', () => {
+    expect(describeFitDrops([blog, utility], [])).toBeNull();
+  });
+
+  it('names dropped sections by label', () => {
+    const message = describeFitDrops([blog, utility], [utility.signature]);
+    expect(message).toContain('Utility pages');
+    expect(message).toContain('1 section');
   });
 });

@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { SectionSnapshot } from '@shared/sections';
 import {
   clampSampleSize,
-  defaultSelectedSignatures,
-  defaultSampleSizes,
   computeSelectionTotal,
   exceedsPlanCap,
   buildSectionSelectionPayload,
   parseManualUrls,
   displaySkeleton,
+  fitToPlan,
+  removeDroppedSignatures,
+  initialCurationState,
+  describeFitCoverage,
+  describeFitDrops,
   type SectionSelectionPayloadEntry,
 } from '../lib/section-curation-utils';
 
@@ -27,9 +30,20 @@ function pageTypeAccent(pageType: string): string {
 }
 
 export function SectionCurationTable({ sections, planCap, submitting, onSubmit }: Props) {
-  const [selected, setSelected] = useState<Set<string>>(() => defaultSelectedSignatures(sections));
-  const [sizes, setSizes] = useState<Record<string, number>>(() => defaultSampleSizes(sections));
+  // Computed once, at mount: if the auto-suggested defaults already exceed
+  // planCap, this fits them to the plan so a free user opens curation on a
+  // workable plan rather than a red banner and ten inputs to hand-edit down.
+  // A no-op for anyone with headroom.
+  const [initial] = useState(() => initialCurationState(sections, planCap));
+
+  const [selected, setSelected] = useState<Set<string>>(initial.selected);
+  const [sizes, setSizes] = useState<Record<string, number>>(initial.sizes);
   const [extraUrlsText, setExtraUrlsText] = useState('');
+  // Non-null whenever the current selection/sizes were produced by a fit
+  // (auto-on-mount or the "Fit to my plan" button) and not yet touched since.
+  const [fitDropped, setFitDropped] = useState<string[] | null>(
+    initial.autoFitted ? initial.dropped : null,
+  );
 
   const extraUrls = useMemo(() => parseManualUrls(extraUrlsText), [extraUrlsText]);
 
@@ -41,6 +55,7 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
   const overCap = exceedsPlanCap(total, planCap);
 
   function toggle(signature: string) {
+    setFitDropped(null);
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(signature)) next.delete(signature);
@@ -50,8 +65,19 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
   }
 
   function setSize(section: SectionSnapshot, raw: string) {
+    setFitDropped(null);
     const clamped = clampSampleSize(raw, section.totalPages);
     setSizes((prev) => ({ ...prev, [section.signature]: clamped }));
+  }
+
+  function handleFitToPlan() {
+    // Manually-added URLs share the same plan cap, so the section budget is
+    // whatever the cap has left after them.
+    const sectionCap = Math.max(0, planCap - extraUrls.length);
+    const fit = fitToPlan(sections, selected, sizes, sectionCap);
+    setSizes(fit.sizes);
+    setSelected((prev) => removeDroppedSignatures(prev, fit.dropped));
+    setFitDropped(fit.dropped);
   }
 
   function handleSubmit() {
@@ -60,6 +86,10 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
     if (selections.length === 0 && extraUrls.length === 0) return;
     onSubmit(selections, extraUrls);
   }
+
+  const coverageMessage =
+    fitDropped !== null ? describeFitCoverage(sections, selected, sizes) : null;
+  const dropMessage = fitDropped !== null ? describeFitDrops(sections, fitDropped) : null;
 
   return (
     <div className="space-y-5">
@@ -131,7 +161,10 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
         <div className="text-sm font-semibold text-gray-900 mb-1">Add more URLs manually</div>
         <textarea
           value={extraUrlsText}
-          onChange={(e) => setExtraUrlsText(e.target.value)}
+          onChange={(e) => {
+            setFitDropped(null);
+            setExtraUrlsText(e.target.value);
+          }}
           placeholder={'https://example.com/pricing'}
           rows={3}
           className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-mono transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -141,13 +174,33 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
         )}
       </div>
 
+      {coverageMessage && !overCap && (
+        <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+          <div className="space-y-1">
+            <div>{coverageMessage}</div>
+            {dropMessage && <div className="text-emerald-700/90">{dropMessage}</div>}
+          </div>
+        </div>
+      )}
+
       {overCap && (
         <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
-          <span>
-            {total.toLocaleString()} pages exceeds your plan limit of {planCap.toLocaleString()}.
-            Reduce a sample size or deselect a section.
-          </span>
+          <div className="flex-1 space-y-2">
+            <div>
+              {total.toLocaleString()} pages exceeds your plan limit of {planCap.toLocaleString()}.
+              Reduce a sample size, deselect a section, or fit everything to your plan
+              automatically.
+            </div>
+            <button
+              type="button"
+              onClick={handleFitToPlan}
+              className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1"
+            >
+              Fit to my plan
+            </button>
+          </div>
         </div>
       )}
 
