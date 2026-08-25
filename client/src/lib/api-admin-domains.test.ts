@@ -37,7 +37,11 @@ describe('formatResetConfirmationCopy', () => {
   });
 
   it('never contains an em dash (repo convention: hyphens only)', () => {
-    expect(formatResetConfirmationCopy(domain)).not.toContain('-');
+    // Unicode escape, not a literal em dash: the repo's pre-commit hook
+    // rewrites literal em dashes to hyphens on staged files, which would
+    // silently turn a literal-character assertion into "not.toContain('-')"
+    // and always fail against this copy (it legitimately contains hyphens).
+    expect(formatResetConfirmationCopy(domain)).not.toContain('\u2014');
   });
 });
 
