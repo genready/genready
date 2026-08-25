@@ -179,7 +179,11 @@ function AdminContent() {
   // Subcategory (blog topic) management state
   const [newSubcategory, setNewSubcategory] = useState({ name: '', slug: '', color: 'slate' });
   const [editingSubcategoryId, setEditingSubcategoryId] = useState<string | null>(null);
-  const [editedSubcategory, setEditedSubcategory] = useState({ name: '', slug: '', color: 'slate' });
+  const [editedSubcategory, setEditedSubcategory] = useState({
+    name: '',
+    slug: '',
+    color: 'slate',
+  });
 
   const [currentConfig, setCurrentConfig] = useState({
     provider: 'mock' as string,
@@ -301,10 +305,7 @@ function AdminContent() {
     setNewSubcategory((prev) => ({
       ...prev,
       name,
-      slug:
-        prev.slug === '' || prev.slug === slugify(prev.name)
-          ? slugify(name)
-          : prev.slug,
+      slug: prev.slug === '' || prev.slug === slugify(prev.name) ? slugify(name) : prev.slug,
     }));
   };
 
@@ -1148,8 +1149,8 @@ function AdminContent() {
               <CardHeader>
                 <CardTitle>Upgrade Nudge</CardTitle>
                 <CardDescription>
-                  Show the upgrade prompt (header pill and profile badge) to free-plan users.
-                  Turn off to run free-only until paid plans are ready. This persists across restarts.
+                  Show the upgrade prompt (header pill and profile badge) to free-plan users. Turn
+                  off to run free-only until paid plans are ready. This persists across restarts.
                 </CardDescription>
               </CardHeader>
               <CardContent>

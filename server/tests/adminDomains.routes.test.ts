@@ -172,9 +172,7 @@ describe('POST /api/admin/domains/:id/reset-analyses', () => {
       .mockReturnValueOnce(chain([{ count: 2015 }])); // page count
     mockDelete.mockReturnValueOnce(chain(undefined));
 
-    const res = await request(makeApp()).post(
-      `/api/admin/domains/${DOMAIN_ID}/reset-analyses`,
-    );
+    const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/reset-analyses`);
 
     expect(res.status).toBe(200);
     expect(res.body.analysesDeleted).toBe(3);
@@ -191,9 +189,7 @@ describe('POST /api/admin/domains/:id/reset-analyses', () => {
         .mockReturnValueOnce(chain([{ id: DOMAIN_ID, hostname: 'hdrobots.com' }]))
         .mockReturnValueOnce(chain([{ id: 'run-1', status }]));
 
-      const res = await request(makeApp()).post(
-        `/api/admin/domains/${DOMAIN_ID}/reset-analyses`,
-      );
+      const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/reset-analyses`);
 
       expect(res.status).toBe(409);
       expect(res.body.reason).toBe('analysis_in_progress');
@@ -206,9 +202,7 @@ describe('POST /api/admin/domains/:id/reset-analyses', () => {
       .mockReturnValueOnce(chain([{ id: DOMAIN_ID, hostname: 'hdrobots.com' }]))
       .mockReturnValueOnce(chain([]));
 
-    const res = await request(makeApp()).post(
-      `/api/admin/domains/${DOMAIN_ID}/reset-analyses`,
-    );
+    const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/reset-analyses`);
 
     expect(res.status).toBe(200);
     expect(res.body.analysesDeleted).toBe(0);
@@ -219,9 +213,7 @@ describe('POST /api/admin/domains/:id/reset-analyses', () => {
   it('returns 404 for an unknown domain', async () => {
     mockSelect.mockReturnValueOnce(chain([]));
 
-    const res = await request(makeApp()).post(
-      `/api/admin/domains/${DOMAIN_ID}/reset-analyses`,
-    );
+    const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/reset-analyses`);
 
     expect(res.status).toBe(404);
   });

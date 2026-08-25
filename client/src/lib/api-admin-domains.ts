@@ -53,8 +53,7 @@ export function formatResetResultCopy(result: ResetAnalysesResult): string {
   }
   const analysesPhrase =
     result.analysesDeleted === 1 ? '1 analysis run' : `${result.analysesDeleted} analysis runs`;
-  const pagesPhrase =
-    result.pagesDeleted === 1 ? '1 page row' : `${result.pagesDeleted} page rows`;
+  const pagesPhrase = result.pagesDeleted === 1 ? '1 page row' : `${result.pagesDeleted} page rows`;
   return `Removed ${analysesPhrase} and ${pagesPhrase}. The domain is ready for a fresh analysis.`;
 }
 
@@ -75,8 +74,7 @@ export interface ResetFailure {
  */
 export function classifyResetFailure(error: unknown): ResetFailure {
   const body = error instanceof ApiError ? error.body : undefined;
-  const message =
-    (error as Error | null)?.message ?? 'Failed to reset analyses. Please try again.';
+  const message = (error as Error | null)?.message ?? 'Failed to reset analyses. Please try again.';
 
   if (body?.reason === 'analysis_in_progress') {
     return {

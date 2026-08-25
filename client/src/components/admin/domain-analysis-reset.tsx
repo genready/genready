@@ -23,15 +23,14 @@ import {
   type AdminDomainSummary,
 } from '@/lib/api-admin-domains';
 
-const STATUS_BADGE_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> =
-  {
-    complete: 'default',
-    failed: 'destructive',
-    discovering: 'secondary',
-    analyzing: 'secondary',
-    paused: 'outline',
-    awaiting_curation: 'outline',
-    queued: 'outline',
+const STATUS_BADGE_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
+  complete: 'default',
+  failed: 'destructive',
+  discovering: 'secondary',
+  analyzing: 'secondary',
+  paused: 'outline',
+  awaiting_curation: 'outline',
+  queued: 'outline',
 };
 
 function statusBadge(status: string | null) {
@@ -122,7 +121,9 @@ export function DomainAnalysisReset() {
                       <td className="p-3 font-medium">{d.hostname}</td>
                       <td className="p-3 text-slate-600">{d.ownerEmail}</td>
                       <td className="p-3">
-                        <Badge variant={d.verificationStatus === 'verified' ? 'default' : 'outline'}>
+                        <Badge
+                          variant={d.verificationStatus === 'verified' ? 'default' : 'outline'}
+                        >
                           {d.verificationStatus}
                         </Badge>
                       </td>
@@ -161,10 +162,15 @@ export function DomainAnalysisReset() {
         )}
       </CardContent>
 
-      <AlertDialog open={confirmDomain !== null} onOpenChange={(open) => !open && setConfirmDomain(null)}>
+      <AlertDialog
+        open={confirmDomain !== null}
+        onOpenChange={(open) => !open && setConfirmDomain(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Reset analysis history for {confirmDomain?.hostname}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Reset analysis history for {confirmDomain?.hostname}?
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmDomain && formatResetConfirmationCopy(confirmDomain)}
             </AlertDialogDescription>
