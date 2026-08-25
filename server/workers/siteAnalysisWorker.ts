@@ -50,7 +50,10 @@ async function isPaused(siteAnalysisId: string): Promise<boolean> {
   return row?.status === 'paused';
 }
 
-async function run(siteAnalysisId: string): Promise<void> {
+// Exported (in addition to being used internally by startSiteAnalysis) so
+// tests can await a single run to completion/rejection directly, rather
+// than reaching into the fire-and-forget wrapper below.
+export async function run(siteAnalysisId: string): Promise<void> {
   const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, siteAnalysisId));
   if (!sa) throw new Error('site analysis not found');
 
@@ -87,27 +90,61 @@ async function run(siteAnalysisId: string): Promise<void> {
   let pausedAfterThisRun = false;
 
   async function nextWorker(): Promise<void> {
-    while (idx < pendingPages.length) {
+    while (true) {
+      // Cheap, non-atomic peek: lets a worker skip the isPaused round-trip
+      // once the queue is already drained. Purely an optimization -- the
+      // authoritative bounds check is the one right after the claim below.
+      if (idx >= pendingPages.length) return;
+
+      // Pause is checked BEFORE claiming a page, not after. If we claimed a
+      // page (advanced idx) and only then discovered we were paused, we'd
+      // have to choose between processing a page we said we wouldn't
+      // (undermining "pause takes effect between pages") or abandoning a
+      // claimed page without running it -- but its DB row is still
+      // 'pending' (only runOnePage flips it to 'running'), so on resume the
+      // fresh query would pick it up again anyway. Still, checking first
+      // means no page is ever claimed-and-abandoned in the same run: a
+      // worker either fully processes the page it claims, or it never
+      // claims one. That preserves "any in-flight page finishes" cleanly
+      // and keeps pausedAfterThisRun meaningful.
       if (await isPaused(siteAnalysisId)) {
         pausedAfterThisRun = true;
         return;
       }
-      const page = pendingPages[idx++];
+
+      // Claim the index synchronously -- no `await` between reading `idx`
+      // and incrementing it, and none between the bounds check and the
+      // array read. That closes the tail race: with N workers racing to
+      // grab the last item, only one of them can observe a given `myIdx`
+      // value, so `page` is never undefined here.
+      const myIdx = idx++;
+      if (myIdx >= pendingPages.length) return;
+      const page = pendingPages[myIdx];
+
       try {
         await runOnePage(sa.userId, sa.domainId, siteAnalysisId, page);
       } catch (err) {
-        console.error(`page ${page.url} failed`, err);
-        await db
-          .update(siteAnalysisPages)
-          .set({ status: 'failed' })
-          .where(eq(siteAnalysisPages.id, page.id));
+        // Defensive: even though `page` can no longer be undefined given
+        // the atomic claim above, this catch must never itself throw --
+        // doing so would escape nextWorker, reject the Promise.all below,
+        // and fail the whole analysis over a single page's error. Guard
+        // every field access so a malformed `page` degrades to a logged,
+        // per-page failure instead of a run-wide one.
+        const url = page?.url ?? 'unknown';
+        console.error(`page ${url} failed`, err);
+        if (page?.id) {
+          await db
+            .update(siteAnalysisPages)
+            .set({ status: 'failed' })
+            .where(eq(siteAnalysisPages.id, page.id));
+        }
         await db.execute(
           sql`UPDATE site_analyses SET failed_pages = failed_pages + 1 WHERE id = ${siteAnalysisId}`,
         );
         emitUpdate({
           siteAnalysisId,
           type: 'page_failed',
-          payload: { url: page.url },
+          payload: { url },
         });
       }
     }
