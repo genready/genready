@@ -301,12 +301,11 @@ describe('fitToPlan', () => {
 
     // planCap: 10, extraUrls: 10 -> sectionCap = 10 - 10 = 0.
     const sectionCap = Math.max(0, 10 - 10);
-    const { sizes: fitted, dropped, budgetExhausted } = fitToPlan(
-      sections,
-      selected,
-      sizes,
-      sectionCap,
-    );
+    const {
+      sizes: fitted,
+      dropped,
+      budgetExhausted,
+    } = fitToPlan(sections, selected, sizes, sectionCap);
 
     expect(budgetExhausted).toBe(true);
     expect(dropped).toEqual([a.signature, b.signature]);
@@ -337,12 +336,11 @@ describe('fitToPlan', () => {
 
     // planCap: 10, extraUrls: 9 -> sectionCap = 1: still fundable.
     const sectionCap = Math.max(0, 10 - 9);
-    const { sizes: fitted, dropped, budgetExhausted } = fitToPlan(
-      sections,
-      selected,
-      sizes,
-      sectionCap,
-    );
+    const {
+      sizes: fitted,
+      dropped,
+      budgetExhausted,
+    } = fitToPlan(sections, selected, sizes, sectionCap);
 
     expect(budgetExhausted).toBe(false);
     expect(dropped).toEqual([]);
