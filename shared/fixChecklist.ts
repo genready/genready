@@ -122,8 +122,7 @@ export function generateContentItems(
     const sev = tieredSeverity(fluffScore, CONTENT_METRIC_TIER['Filler Words'] ?? 2)!;
     const fluffPct = det?.density_signals?.fluffPercentage;
     const fluffWords = det?.density_signals?.fluffWords as
-      | { word: string; count: number }[]
-      | undefined;
+      { word: string; count: number }[] | undefined;
     const topFluff = Array.isArray(fluffWords) ? fluffWords.slice(0, 5) : [];
     const parts = [];
     if (fluffPct != null) {
@@ -179,8 +178,7 @@ export function generateContentItems(
   if (cohesionScore != null && Math.round(cohesionScore) < 8) {
     const sev = tieredSeverity(cohesionScore, CONTENT_METRIC_TIER['Semantic Cohesion'] ?? 2)!;
     const headingDetails = det?.structural_signals?.heading_details as
-      | { level: number; text: string; issue?: string }[]
-      | undefined;
+      { level: number; text: string; issue?: string }[] | undefined;
     const h1Entry = Array.isArray(headingDetails)
       ? headingDetails.find((h) => h.level === 1)
       : null;
@@ -217,8 +215,7 @@ export function generateContentItems(
     const h2 = det?.structural_analysis?.heading_structure?.h2_count;
     const properHierarchy = det?.structural_analysis?.heading_structure?.proper_hierarchy;
     const headingDetails = det?.structural_signals?.heading_details as
-      | { level: number; text: string; issue?: string }[]
-      | undefined;
+      { level: number; text: string; issue?: string }[] | undefined;
     const duplicateHeadings = det?.structural_signals?.duplicate_headings as string[] | undefined;
     const parts = [];
     if (h1 != null && h1 !== 1)
@@ -287,8 +284,7 @@ export function generateContentItems(
     const detectedSchemas = enhancedSchema?.detectedSchemas as { type: string }[] | undefined;
     const likelyType = enhancedSchema?.likelyPageType as string | undefined;
     const missingForEligibility = enhancedSchema?.richResultEligibility?.missingForEligibility as
-      | string[]
-      | undefined;
+      string[] | undefined;
     const schemas = det?.schema_analysis?.detected_types ?? detectedSchemas ?? [];
     const schemaNames = Array.isArray(schemas)
       ? schemas.map((s: any) => s?.type || s).filter(Boolean)
@@ -447,8 +443,7 @@ export function generateContentItems(
 
     // Add top issues not already covered
     const topIssues = contentInsights.topIssues as
-      | { type: string; count?: number; description: string; impact: string }[]
-      | undefined;
+      { type: string; count?: number; description: string; impact: string }[] | undefined;
     if (Array.isArray(topIssues)) {
       for (const issue of topIssues) {
         if (shouldSkip(issue.description)) continue;

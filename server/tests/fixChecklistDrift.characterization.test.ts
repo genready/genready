@@ -117,7 +117,11 @@ const healthyReport: any = {
       heading_structure: { h1_count: 1, h2_count: 5, proper_hierarchy: true },
       multimedia_analysis: { alt_text_coverage: 100, image_count: 8 },
     },
-    structural_signals: { heading_details: [], duplicate_headings: [], heading_hierarchy_violations: 0 },
+    structural_signals: {
+      heading_details: [],
+      duplicate_headings: [],
+      heading_hierarchy_violations: 0,
+    },
     enhanced_schema_analysis: {
       likelyPageType: 'Article',
       detectedSchemas: [{ type: 'Article' }],
@@ -217,10 +221,7 @@ const contentFailingReport: any = {
     },
     content_insights: {
       pageSummary: {
-        quickWins: [
-          'Add a comparison table for pricing tiers.',
-          'Shorten the intro paragraph.',
-        ],
+        quickWins: ['Add a comparison table for pricing tiers.', 'Shorten the intro paragraph.'],
         topIssues: [
           {
             type: 'Missing FAQ Schema',
@@ -279,7 +280,11 @@ const crawlabilityFailingReport: any = {
       heading_structure: { h1_count: 1, h2_count: 4, proper_hierarchy: true },
       multimedia_analysis: { alt_text_coverage: 75, image_count: 12 },
     },
-    structural_signals: { heading_details: [], duplicate_headings: [], heading_hierarchy_violations: 0 },
+    structural_signals: {
+      heading_details: [],
+      duplicate_headings: [],
+      heading_hierarchy_violations: 0,
+    },
     enhanced_schema_analysis: {
       likelyPageType: 'Article',
       detectedSchemas: [{ type: 'Article' }],
