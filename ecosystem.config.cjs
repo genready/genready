@@ -76,7 +76,7 @@ module.exports = {
       // byType path. Set to 'on' to enable. Declared explicitly (same
       // reasoning as SSR_ROUTES above) so the live value is visible here
       // and wins over any stale value in .env.
-      SECTION_ANALYSIS: 'off',
+      SECTION_ANALYSIS: 'on',
     },
     // Restart on crash
     autorestart: true,

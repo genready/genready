@@ -65,14 +65,13 @@ describe('ecosystem.config.cjs', () => {
 
   // Section-scoped analysis rollout. Same reasoning as SSR_ROUTES above:
   // this file is what --update-env applies in production, so the committed
-  // value has to stay 'off' until a human deliberately flips it.
+  // value must always be one the code understands. The feature was enabled
+  // deliberately on 2026-08-25; the earlier assertion pinning it to 'off'
+  // was removed then, having served its purpose, exactly as SSR_ROUTES has
+  // no pinned-value test now that it runs enabled.
   it('only allows documented SECTION_ANALYSIS values', () => {
     const value = genready.env.SECTION_ANALYSIS;
     expect(['on', 'off']).toContain(value);
-  });
-
-  it('keeps section-scoped analysis off by default', () => {
-    expect(genready.env.SECTION_ANALYSIS).toBe('off');
   });
 
   it('still declares SECTION_ANALYSIS so enabling it is a one-line edit', () => {
