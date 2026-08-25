@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { siteAnalyses } from '@shared/schemas/domains';
 
 // ── Hoisted mock functions ─────────────────────────────────────────────────
 
-const { mockSelect, mockUpdate, mockResumeSiteAnalysis } = vi.hoisted(() => ({
+const { mockSelect, mockUpdate, mockResumeSiteAnalysis, mockInArray } = vi.hoisted(() => ({
   mockSelect: vi.fn(),
   mockUpdate: vi.fn(),
   mockResumeSiteAnalysis: vi.fn(),
+  mockInArray: vi.fn(),
 }));
 
 vi.mock('../db', () => ({
@@ -18,6 +20,26 @@ vi.mock('../db', () => ({
 vi.mock('../workers/siteAnalysisWorker', () => ({
   resumeSiteAnalysis: mockResumeSiteAnalysis,
 }));
+
+// The makeDb() helper below implements `.where()` by re-filtering rows in
+// plain JS (`r.status === 'analyzing' || r.status === 'discovering'`) rather
+// than evaluating the real predicate the source passes in. That makes every
+// test in this file blind to the actual query: broadening the source's
+// `inArray(siteAnalyses.status, [...])` to include e.g. 'paused' does not
+// change the mocked rows returned, so nothing downstream would notice.
+//
+// To close that gap without reimplementing SQL predicate evaluation, wrap
+// (not replace) the real `inArray` so we can assert on the exact arguments
+// the source calls it with, while every other drizzle-orm export -- and
+// inArray's own behavior -- stays real.
+vi.mock('drizzle-orm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('drizzle-orm')>();
+  mockInArray.mockImplementation(actual.inArray);
+  return {
+    ...actual,
+    inArray: mockInArray,
+  };
+});
 
 import {
   resumeInterruptedAnalyses,
@@ -76,6 +98,20 @@ beforeEach(() => {
 });
 
 describe('resumeInterruptedAnalyses', () => {
+  it('queries the DB for exactly analyzing/discovering statuses -- paused must never be included', async () => {
+    makeDb([]);
+
+    await resumeInterruptedAnalyses();
+
+    // This is the fetch's inArray call (the source's very first inArray
+    // call on every run). If the status list is ever widened -- e.g. to
+    // auto-resume 'paused' runs a user deliberately paused -- this fails.
+    expect(mockInArray).toHaveBeenNthCalledWith(1, siteAnalyses.status, [
+      'analyzing',
+      'discovering',
+    ]);
+  });
+
   it('resumes an analyzing run started recently', async () => {
     const rows = [row('recent-1', 'analyzing', 5 * 60 * 1000)]; // 5 minutes ago
     makeDb(rows);
