@@ -72,13 +72,10 @@ vi.mock('../utils/crawlFetchers', () => ({
 // internal SQL chunk representation.
 vi.mock('drizzle-orm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('drizzle-orm')>();
-  const sqlSpy = Object.assign(
-    (strings: TemplateStringsArray, ...values: unknown[]) => {
-      sqlCalls.push(strings.join('?'));
-      return actual.sql(strings, ...values);
-    },
-    actual.sql,
-  );
+  const sqlSpy = Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => {
+    sqlCalls.push(strings.join('?'));
+    return actual.sql(strings, ...values);
+  }, actual.sql);
   return { ...actual, sql: sqlSpy };
 });
 
@@ -131,7 +128,10 @@ interface UpdateCall {
  * site-analysis fetch by the fact that it's the only caller that passes a
  * column-projection object to `.select()`.
  */
-function setupDb(opts: { pages: (PageRow | undefined)[]; isPausedAt?: (callIndex: number) => boolean }) {
+function setupDb(opts: {
+  pages: (PageRow | undefined)[];
+  isPausedAt?: (callIndex: number) => boolean;
+}) {
   const { pages, isPausedAt = () => false } = opts;
 
   const updateCalls: UpdateCall[] = [];
@@ -187,9 +187,7 @@ function setupDb(opts: { pages: (PageRow | undefined)[]; isPausedAt?: (callIndex
     values: vi.fn((vals: Record<string, unknown>) => {
       insertedUrls.push(vals.url);
       return {
-        returning: vi.fn(() =>
-          Promise.resolve([{ id: `report-${insertedUrls.length}` }]),
-        ),
+        returning: vi.fn(() => Promise.resolve([{ id: `report-${insertedUrls.length}` }])),
       };
     }),
   }));
@@ -239,9 +237,9 @@ describe('siteAnalysisWorker concurrency (tail race)', () => {
     expect(
       updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'complete'),
     ).toBe(true);
-    expect(
-      updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed'),
-    ).toBe(false);
+    expect(updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed')).toBe(
+      false,
+    );
     expect(finalSiteAnalysisUpdate).toBeDefined();
   });
 
@@ -281,9 +279,9 @@ describe('siteAnalysisWorker cooperative pause', () => {
     expect(insertedUrls).toHaveLength(3);
 
     // The run must not be marked complete (or failed) -- it's paused.
-    expect(updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'complete')).toBe(
-      false,
-    );
+    expect(
+      updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'complete'),
+    ).toBe(false);
     expect(updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed')).toBe(
       false,
     );
@@ -346,9 +344,9 @@ describe('siteAnalysisWorker per-page failure isolation', () => {
     expect(
       updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'complete'),
     ).toBe(true);
-    expect(
-      updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed'),
-    ).toBe(false);
+    expect(updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed')).toBe(
+      false,
+    );
   });
 
   it('the catch handler never itself throws, even if a page entry is corrupt/undefined', async () => {
@@ -386,8 +384,8 @@ describe('siteAnalysisWorker per-page failure isolation', () => {
     expect(
       updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'complete'),
     ).toBe(true);
-    expect(
-      updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed'),
-    ).toBe(false);
+    expect(updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed')).toBe(
+      false,
+    );
   });
 });
