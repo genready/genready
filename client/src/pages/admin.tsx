@@ -56,6 +56,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { Footer } from '@/components/footer';
+import { DomainAnalysisReset } from '@/components/admin/domain-analysis-reset';
 import { RichTextEditor } from '@/components/rich-text-editor';
 import {
   ResponsiveContainer,
@@ -856,7 +857,7 @@ function AdminContent() {
       {/* Main Content */}
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
         <Tabs defaultValue={isAdmin ? 'ai-settings' : 'content-management'} className="space-y-6">
-          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-5' : 'grid-cols-1'}`}>
+          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-6' : 'grid-cols-1'}`}>
             {isAdmin && (
               <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
                 <Bot className="w-4 h-4" />
@@ -883,6 +884,12 @@ function AdminContent() {
               <TabsTrigger value="analytics" className="flex items-center space-x-2">
                 <Globe className="w-4 h-4" />
                 <span>Analytics</span>
+              </TabsTrigger>
+            )}
+            {isAdmin && (
+              <TabsTrigger value="domain-reset" className="flex items-center space-x-2">
+                <RefreshCw className="w-4 h-4" />
+                <span>Domain Reset</span>
               </TabsTrigger>
             )}
           </TabsList>
@@ -1851,6 +1858,12 @@ function AdminContent() {
           {isAdmin && (
             <TabsContent value="analytics" className="space-y-6">
               <AnalyticsTab />
+            </TabsContent>
+          )}
+
+          {isAdmin && (
+            <TabsContent value="domain-reset" className="space-y-6">
+              <DomainAnalysisReset />
             </TabsContent>
           )}
         </Tabs>

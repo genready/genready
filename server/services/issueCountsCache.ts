@@ -27,3 +27,9 @@ export function setCachedIssueCounts(siteAnalysisId: string, counts: IssueCounts
 export function clearIssueCountsCache(): void {
   cache.clear();
 }
+
+// Drop a single run's cached entry. Used when a site_analyses row is deleted
+// (e.g. an admin reset) so a reused id can never serve a stale count.
+export function deleteCachedIssueCounts(siteAnalysisId: string): void {
+  cache.delete(siteAnalysisId);
+}
