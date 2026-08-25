@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import type { SectionSnapshot } from '@shared/sections';
 import {
   clampSampleSize,
   computeSelectionTotal,
   exceedsPlanCap,
   buildSectionSelectionPayload,
+  buildSamplingExplanation,
   parseManualUrls,
   displaySkeleton,
   fitToPlan,
@@ -96,6 +97,10 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
   const coverageMessage =
     fitDropped !== null ? describeFitCoverage(sections, selected, sizes) : null;
   const dropMessage = fitDropped !== null ? describeFitDrops(sections, fitDropped) : null;
+  const samplingExplanation = useMemo(
+    () => buildSamplingExplanation(sections, selected, sizes),
+    [sections, selected, sizes],
+  );
 
   return (
     <div className="space-y-5">
@@ -107,6 +112,19 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
         </p>
 
         <div className="rounded-xl border border-gray-200 bg-white shadow-sm divide-y divide-gray-100 overflow-hidden">
+          <div className="flex items-center gap-3 px-3.5 py-2 bg-gray-50 border-b border-gray-200">
+            <span aria-hidden className="h-1.5 w-1.5 shrink-0" />
+            <span aria-hidden className="h-4 w-4 shrink-0" />
+            <div className="flex-1 min-w-0 text-[10px] font-semibold uppercase text-gray-400">
+              Section
+            </div>
+            <div className="text-[10px] font-semibold uppercase leading-tight text-gray-400 w-16 text-right shrink-0">
+              Pages found
+            </div>
+            <div className="text-[10px] font-semibold uppercase leading-tight text-gray-400 w-16 text-center shrink-0">
+              Pages to scan
+            </div>
+          </div>
           {sections.map((s) => {
             const isOn = selected.has(s.signature);
             return (
@@ -161,6 +179,7 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
             );
           })}
         </div>
+        <p className="text-xs text-gray-500 mt-2">{samplingExplanation}</p>
       </div>
 
       <div>
@@ -222,11 +241,12 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
         </div>
         <button
           type="button"
-          className="px-5 py-2 rounded-lg bg-blue-600 text-white font-medium transition-colors hover:bg-blue-700 active:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:hover:bg-blue-600"
+          className="inline-flex items-center justify-center px-5 py-2 rounded-lg bg-blue-600 text-white font-medium transition-colors hover:bg-blue-700 active:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:hover:bg-blue-600"
           disabled={submitting || total === 0 || overCap}
           onClick={handleSubmit}
         >
-          {submitting ? 'Starting...' : 'Start analysis'}
+          {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+          {submitting ? 'Starting analysis...' : 'Start analysis'}
         </button>
       </div>
     </div>

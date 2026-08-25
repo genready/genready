@@ -260,7 +260,49 @@ export function describeZeroSectionBudget(extraUrlCount: number, planCap: number
  * small/overflow sections into (see sectionClusterer.ts's clampSections) -
  * it was never meant to reach the screen. Every other skeleton is already
  * a readable path pattern (e.g. `/blog/{slug}`) and passes through as-is.
+ *
+ * The bucket is not only "small" sections: clampSections also folds in
+ * whichever sections are smallest once there are more than MAX_SECTIONS
+ * distinct groups, purely to keep the table from growing without bound.
+ * Either way the sections landing here are the smallest ones the clusterer
+ * found, so "smaller groups" describes both paths truthfully without
+ * claiming a specific page-count threshold that only holds for one of them.
  */
 export function displaySkeleton(skeleton: string): string {
-  return skeleton === '__other__' ? 'Various pages' : skeleton;
+  return skeleton === '__other__' ? 'Smaller groups combined to keep this list short' : skeleton;
+}
+
+/**
+ * One-line, hedged explanation of why sampling a few pages per section is
+ * enough - shown once under the whole table rather than repeated per row.
+ * Picks the currently-selected section with the most pages that still has
+ * headroom between its sample size and its total (so the example is a real
+ * "a few pages stand in for many", not a fully-covered section where that
+ * would not be true), and quotes its live numbers. Falls back to a generic,
+ * still-hedged sentence when no section qualifies (nothing selected yet, or
+ * every selected section is already fully sampled).
+ */
+export function buildSamplingExplanation(
+  sections: SectionSnapshot[],
+  selected: ReadonlySet<string>,
+  sizes: Record<string, number>,
+): string {
+  const generic =
+    'We only scan a sample from each group. Pages sharing a template usually share the same ' +
+    'issues, so a handful of pages from a group can tell us what the rest look like.';
+
+  const candidates = sections
+    .filter((s) => selected.has(s.signature))
+    .filter((s) => s.totalPages > (sizes[s.signature] ?? 0) && (sizes[s.signature] ?? 0) > 0)
+    .sort((a, b) => b.totalPages - a.totalPages);
+
+  const example = candidates[0];
+  if (!example) return generic;
+
+  const sample = sizes[example.signature] ?? 0;
+  return (
+    'We only scan a sample from each group. Pages sharing a template usually share the same ' +
+    `issues, so ${sample.toLocaleString()} of your ${example.totalPages.toLocaleString()} ` +
+    `${example.label.toLowerCase()} can tell us what the rest look like.`
+  );
 }
