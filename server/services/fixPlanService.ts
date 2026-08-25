@@ -338,3 +338,9 @@ export function setCachedFixPlan(runId: string, plan: FixPlan): void {
   }
   planCache.set(runId, plan);
 }
+
+// Drop a single run's cached plan. Used when a site_analyses row is deleted
+// (e.g. an admin reset) so a reused id can never serve a stale plan.
+export function deleteCachedFixPlan(runId: string): void {
+  planCache.delete(runId);
+}
