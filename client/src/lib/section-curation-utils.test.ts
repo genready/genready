@@ -9,6 +9,7 @@ import {
   buildSectionSelectionPayload,
   parseManualUrls,
   displaySkeleton,
+  buildSamplingExplanation,
   fitToPlan,
   removeDroppedSignatures,
   initialCurationState,
@@ -182,11 +183,51 @@ describe('parseManualUrls', () => {
 describe('displaySkeleton (C2)', () => {
   it('renders the internal __other__ sentinel as readable text', () => {
     expect(displaySkeleton('__other__')).not.toBe('__other__');
-    expect(displaySkeleton('__other__')).toBe('Various pages');
+    expect(displaySkeleton('__other__')).toBe('Smaller groups combined to keep this list short');
   });
 
   it('passes through a normal skeleton unchanged', () => {
     expect(displaySkeleton('/blog/{slug}')).toBe('/blog/{slug}');
+  });
+});
+
+describe('buildSamplingExplanation', () => {
+  it('quotes the largest qualifying selected section by real numbers', () => {
+    const selected = new Set([blog.signature, utility.signature]);
+    const sizes = { [blog.signature]: 12, [utility.signature]: 4 };
+    const message = buildSamplingExplanation([blog, utility], selected, sizes);
+    expect(message).toContain('12 of your 1,240 blog posts');
+    expect(message).toContain('usually share the same');
+  });
+
+  it('falls back to a generic message when nothing is selected', () => {
+    const message = buildSamplingExplanation([blog, utility], new Set(), {});
+    expect(message).not.toContain('1,240');
+    expect(message).toContain('We only scan a sample from each group.');
+  });
+
+  it('falls back to a generic message when every selected section is fully sampled', () => {
+    const selected = new Set([blog.signature]);
+    const sizes = { [blog.signature]: blog.totalPages };
+    const message = buildSamplingExplanation([blog], selected, sizes);
+    expect(message).not.toContain('1,240');
+  });
+
+  it('skips a selected section with a zero sample size', () => {
+    const selected = new Set([blog.signature]);
+    const sizes = { [blog.signature]: 0 };
+    const message = buildSamplingExplanation([blog], selected, sizes);
+    expect(message).toContain('We only scan a sample from each group.');
+    expect(message).not.toContain('1,240');
+  });
+
+  it('prefers the section with the most total pages among qualifying candidates', () => {
+    const big = { ...blog, signature: 'big', label: 'Big pages', totalPages: 5000 };
+    const small = { ...blog, signature: 'small', label: 'Small pages', totalPages: 50 };
+    const selected = new Set(['big', 'small']);
+    const sizes = { big: 10, small: 5 };
+    const message = buildSamplingExplanation([small, big], selected, sizes);
+    expect(message).toContain('10 of your 5,000 big pages');
   });
 });
 
