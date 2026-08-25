@@ -595,6 +595,15 @@ process.on('SIGINT', () => {
   const { startScheduledScansJob } = await import('./jobs/scheduledScans');
   startScheduledScansJob();
 
+  // Resume site analyses orphaned by a previous process restart (PM2 fork
+  // mode, single instance, so this runs exactly once per boot).
+  try {
+    const { startResumeInterruptedAnalyses } = await import('./jobs/resumeInterruptedAnalyses');
+    startResumeInterruptedAnalyses();
+  } catch (err) {
+    console.warn('[startup] Resume interrupted analyses failed to start (non-fatal):', err);
+  }
+
   // Start the webhook retry processor (uses FOR UPDATE SKIP LOCKED —
   // safe to run on every pm2 cluster instance)
   const { startRetryProcessor } = await import('./services/webhookService');
