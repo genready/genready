@@ -16,6 +16,31 @@
  * consolidation report explaining what changed and why. Snapshots that
  * change without explanation are exactly the silent-drift risk this file
  * exists to catch.
+ *
+ * POST-CONSOLIDATION UPDATE (see checklist-consolidation-report.md for the
+ * full divergence inventory and decisions): both implementations now call
+ * into shared/fixChecklist.ts, so "server output" and "client output" are
+ * expected to be identical from here on for every fixture. Three snapshots
+ * changed when the consolidation landed, all deliberate:
+ *   1. content-failing > server output: gained a "Quick Win" and a dynamic
+ *      "Missing FAQ Schema" item. The server was silently discarding
+ *      deterministicData.content_insights.pageSummary, a real signal the
+ *      client-only implementation already surfaced. Decision: adopt the
+ *      client's behavior (feature the server was missing, not client
+ *      cruft).
+ *   2. content-failing > client output: wording changed on nearly every
+ *      item (Facts & Details, Filler Words, Links to Sources, AI Text,
+ *      Topic Focus, Tables and Lists, Schema Markup, Freshness, Heading
+ *      Structure, Content Repetition, Author Info) to the server's more
+ *      specific, evidence-backed copy. Decision: server wins (it has the
+ *      downstream consumers - domain aggregator + public API).
+ *   3. crawlability-failing > client output: the "Image Descriptions" item
+ *      (previously shown for altTextScore=2, i.e. 75% alt-text coverage)
+ *      no longer appears, and "Paywall" wording lost its client-only
+ *      hyphen in favor of the server's period. Decision: bug fix -
+ *      altTextScore is a 0-3 scale, so the client's `< 7`/`< 8` gate
+ *      (written as if the scale were 0-10) was firing far more often than
+ *      the server's correct `< 2` gate intended.
  */
 import { describe, it, expect } from 'vitest';
 import { generateFixChecklist } from '../services/fixChecklistService';
