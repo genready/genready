@@ -1,12 +1,16 @@
 import {
   useSiteAnalysis,
   useCurateSiteAnalysis,
+  useCurateSections,
   usePauseSiteAnalysis,
   useResumeSiteAnalysis,
 } from '../hooks/use-domains';
 import { PageTypeCurationTable } from './page-type-curation-table';
+import { SectionCurationTable } from './section-curation-table';
 import { RankedPagesTable } from './ranked-pages-table';
 import { Pause, Play } from 'lucide-react';
+import type { SectionSelectionPayloadEntry } from '../lib/section-curation-utils';
+import { getSiteAnalysisPageCap } from '@shared/plans';
 
 interface Props {
   siteAnalysisId: string;
@@ -14,19 +18,31 @@ interface Props {
   // to render the richer dashboard layout (score card, issues, delta, etc.)
   // and the panel exits cleanly at that point.
   hideWhenComplete?: boolean;
+  // Hard per-run page cap for the signed-in user's plan, from
+  // getSiteAnalysisPageCap(@shared/plans). Defaults to the free-tier cap so
+  // the panel still renders something sane if a caller forgets to pass it.
+  planCap?: number;
 }
 
-export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Props) {
+export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, planCap }: Props) {
   const { data, isLoading } = useSiteAnalysis(siteAnalysisId);
   const { mutate: curate, isPending } = useCurateSiteAnalysis(siteAnalysisId);
+  const { mutate: curateSections, isPending: curatingSections } = useCurateSections(siteAnalysisId);
   const { mutate: pauseRun, isPending: pausing } = usePauseSiteAnalysis(siteAnalysisId);
   const { mutate: resumeRun, isPending: resuming } = useResumeSiteAnalysis(siteAnalysisId);
+
+  function handleCurateSections(selections: SectionSelectionPayloadEntry[], extraUrls: string[]) {
+    curateSections({ sections: selections, extraUrls });
+  }
 
   if (isLoading || !data) {
     return <div className="py-8 text-sm text-gray-500">Loading site analysis...</div>;
   }
 
   const { siteAnalysis, pages } = data;
+  // Falls back to the free-tier cap if a caller forgets to pass planCap, so
+  // the panel never renders an unbounded-looking submit control.
+  const effectivePlanCap = planCap ?? getSiteAnalysisPageCap(undefined);
 
   if (siteAnalysis.status === 'discovering') {
     return (
@@ -46,23 +62,46 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Pr
     );
   }
 
-  if (siteAnalysis.status === 'awaiting_curation' && siteAnalysis.discoveredUrls) {
-    return (
-      <div>
-        <h2 className="text-xl font-semibold mb-1">
-          Found {siteAnalysis.discoveredUrls.length} pages
-        </h2>
-        <p className="text-gray-600 mb-5 text-sm">
-          Choose which pages to analyze. Utility pages (contact, privacy, etc.) are excluded by
-          default.
-        </p>
-        <PageTypeCurationTable
-          discovered={siteAnalysis.discoveredUrls}
-          onSubmit={(urls) => curate(urls)}
-          submitting={isPending}
-        />
-      </div>
-    );
+  if (siteAnalysis.status === 'awaiting_curation') {
+    if (siteAnalysis.sections && siteAnalysis.sections.length > 0) {
+      return (
+        <div>
+          <h2 className="text-xl font-semibold mb-1">
+            Found {siteAnalysis.sections.length} sections across{' '}
+            {siteAnalysis.totalPages.toLocaleString()} pages
+          </h2>
+          <p className="text-gray-600 mb-5 text-sm">
+            Choose which sections to analyze and how many pages to sample from each. Utility
+            sections are excluded by default.
+          </p>
+          <SectionCurationTable
+            sections={siteAnalysis.sections}
+            planCap={effectivePlanCap}
+            submitting={curatingSections}
+            onSubmit={handleCurateSections}
+          />
+        </div>
+      );
+    }
+    if (siteAnalysis.discoveredUrls) {
+      // Legacy path for analyses predating sections. Maintained, not shimmed.
+      return (
+        <div>
+          <h2 className="text-xl font-semibold mb-1">
+            Found {siteAnalysis.discoveredUrls.length} pages
+          </h2>
+          <p className="text-gray-600 mb-5 text-sm">
+            Choose which pages to analyze. Utility pages (contact, privacy, etc.) are excluded by
+            default.
+          </p>
+          <PageTypeCurationTable
+            discovered={siteAnalysis.discoveredUrls}
+            onSubmit={(urls) => curate(urls)}
+            submitting={isPending}
+          />
+        </div>
+      );
+    }
   }
 
   if (
@@ -78,9 +117,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete }: Pr
     return (
       <div>
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-xl font-semibold">
-            {isPaused ? 'Paused' : 'Analyzing…'}
-          </h2>
+          <h2 className="text-xl font-semibold">{isPaused ? 'Paused' : 'Analyzing…'}</h2>
           {isPaused ? (
             <button
               type="button"

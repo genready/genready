@@ -62,4 +62,20 @@ describe('ecosystem.config.cjs', () => {
     expect(genready.instances).toBe(1);
     expect(genready.exec_mode).toBe('fork');
   });
+
+  // Section-scoped analysis rollout. Same reasoning as SSR_ROUTES above:
+  // this file is what --update-env applies in production, so the committed
+  // value has to stay 'off' until a human deliberately flips it.
+  it('only allows documented SECTION_ANALYSIS values', () => {
+    const value = genready.env.SECTION_ANALYSIS;
+    expect(['on', 'off']).toContain(value);
+  });
+
+  it('keeps section-scoped analysis off by default', () => {
+    expect(genready.env.SECTION_ANALYSIS).toBe('off');
+  });
+
+  it('still declares SECTION_ANALYSIS so enabling it is a one-line edit', () => {
+    expect(Object.keys(genready.env)).toContain('SECTION_ANALYSIS');
+  });
 });

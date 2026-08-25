@@ -11,6 +11,7 @@ import {
 import {
   startDiscovery,
   submitCuration,
+  submitSectionCuration,
   startTargetedAnalysis,
 } from '../services/siteAnalysisService';
 import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
@@ -22,6 +23,7 @@ import { analysisReports } from '@shared/schemas/reports';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { subscribe } from '../events/siteAnalysisEvents';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
+import type { SectionSnapshot } from '@shared/sections';
 import { getCachedIssueCounts, setCachedIssueCounts } from '../services/issueCountsCache';
 import {
   computeSiteAnalysisDelta,
@@ -30,6 +32,7 @@ import {
   type ScoreBundle,
 } from '../services/siteAnalysisDelta';
 import { buildFixPlan, getCachedFixPlan, setCachedFixPlan } from '../services/fixPlanService';
+import { isExtrapolatedRun } from '../services/runRegime';
 import type { SiteChecks } from '@shared/siteChecks';
 
 const router = Router();
@@ -265,15 +268,21 @@ router.get(
       completedAt: string | null;
       totalIssues: number;
       byMetric: Record<string, number>;
+      extrapolated: boolean;
     }> = [];
 
     for (const run of ordered) {
-      const counts = await issueCountsForRun(run.id, run.status);
+      const counts = await issueCountsForRun(
+        run.id,
+        run.status,
+        (run.sections as SectionSnapshot[] | null) ?? null,
+      );
       series.push({
         siteAnalysisId: run.id,
         completedAt: run.completedAt ? run.completedAt.toISOString() : null,
         totalIssues: counts.totalIssues,
         byMetric: counts.byMetric,
+        extrapolated: counts.extrapolated,
       });
     }
 
@@ -286,7 +295,8 @@ router.get(
 async function issueCountsForRun(
   runId: string,
   runStatus: string,
-): Promise<{ totalIssues: number; byMetric: Record<string, number> }> {
+  sections: SectionSnapshot[] | null,
+): Promise<{ totalIssues: number; byMetric: Record<string, number>; extrapolated: boolean }> {
   const cached = getCachedIssueCounts(runId);
   if (cached) return cached;
 
@@ -305,17 +315,18 @@ async function issueCountsForRun(
     url: p.url,
     pageType: p.pageType,
     status: p.status,
+    sectionId: p.sectionId,
     report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
   }));
 
-  const issues = computeDomainIssues(enriched as any);
+  const issues = computeDomainIssues(enriched as any, sections);
   const byMetric: Record<string, number> = {};
   let total = 0;
   for (const issue of issues) {
     byMetric[issue.metric] = issue.affectedPageCount;
     total += issue.affectedPageCount;
   }
-  const counts = { totalIssues: total, byMetric };
+  const counts = { totalIssues: total, byMetric, extrapolated: isExtrapolatedRun(sections) };
   if (runStatus === 'complete') setCachedIssueCounts(runId, counts);
   return counts;
 }
@@ -366,8 +377,12 @@ router.get(
     const [currentPages, previousPages, currentIssues, previousIssues] = await Promise.all([
       pageScoresForRun(sa.id),
       pageScoresForRun(previousRun.id),
-      issueCountsForRun(sa.id, sa.status),
-      issueCountsForRun(previousRun.id, previousRun.status),
+      issueCountsForRun(sa.id, sa.status, (sa.sections as SectionSnapshot[] | null) ?? null),
+      issueCountsForRun(
+        previousRun.id,
+        previousRun.status,
+        (previousRun.sections as SectionSnapshot[] | null) ?? null,
+      ),
     ]);
 
     const currentScores = (sa.aggregateScores ?? {}) as ScoreBundle;
@@ -417,10 +432,14 @@ router.get(
       url: p.url,
       pageType: p.pageType,
       status: p.status,
+      sectionId: p.sectionId,
       report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
     }));
 
-    const issues = computeDomainIssues(enriched as any);
+    const issues = computeDomainIssues(
+      enriched as any,
+      (sa.sections as SectionSnapshot[] | null) ?? null,
+    );
     return res.json({ issues });
   },
 );
@@ -454,15 +473,18 @@ router.get(
       url: p.url,
       pageType: p.pageType,
       status: p.status,
+      sectionId: p.sectionId,
       report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
     }));
 
-    const issues = computeDomainIssues(enriched as any);
-    const pageTypeByUrl = new Map(pages.map((p) => [p.url, p.pageType]));
+    const issues = computeDomainIssues(
+      enriched as any,
+      (sa.sections as SectionSnapshot[] | null) ?? null,
+    );
     const fixPlan = buildFixPlan({
       issues,
       checks: (sa.siteChecks as SiteChecks | null) ?? null,
-      pageTypeByUrl,
+      sections: (sa.sections as SectionSnapshot[] | null) ?? null,
     });
 
     if (sa.status === 'complete') setCachedFixPlan(sa.id, fixPlan);
@@ -470,22 +492,48 @@ router.get(
   },
 );
 
-const curateSchema = z.object({
+const legacyCurateSchema = z.object({
   selectedUrls: z.array(z.string().url()).min(1),
+});
+
+const sectionCurateSchema = z.object({
+  sections: z
+    .array(
+      z.object({
+        signature: z.string().min(1).max(512),
+        sampleSize: z.number().int().min(0).max(1000),
+      }),
+    )
+    .min(1)
+    .max(200),
+  extraUrls: z.array(z.string().url()).max(500).optional(),
 });
 
 router.post(
   '/api/site-analyses/:id/curate',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const parsed = curateSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'invalid input' });
-
     const plan = req.user!.plan ?? 'free';
     const planCap = getSiteAnalysisPageCap(plan);
 
+    const sectionParsed = sectionCurateSchema.safeParse(req.body);
+    const legacyParsed = legacyCurateSchema.safeParse(req.body);
+    if (!sectionParsed.success && !legacyParsed.success) {
+      return res.status(400).json({ error: 'invalid input' });
+    }
+
     try {
-      await submitCuration(req.params.id, req.user!.id, parsed.data.selectedUrls, planCap);
+      if (sectionParsed.success) {
+        await submitSectionCuration(
+          req.params.id,
+          req.user!.id,
+          sectionParsed.data.sections,
+          sectionParsed.data.extraUrls ?? [],
+          planCap,
+        );
+      } else {
+        await submitCuration(req.params.id, req.user!.id, legacyParsed.data!.selectedUrls, planCap);
+      }
       await startSiteAnalysis(req.params.id);
       return res.status(202).json({ status: 'queued' });
     } catch (err) {

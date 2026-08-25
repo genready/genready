@@ -94,11 +94,12 @@ export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
   if (pages.regressed.length > 0) summaryBits.push(`${pages.regressed.length} regressed`);
   if (pages.added.length > 0) summaryBits.push(`${pages.added.length} added`);
   if (pages.removed.length > 0) summaryBits.push(`${pages.removed.length} removed`);
-  if (issues.resolved.length > 0)
+  if (issues.comparable && issues.resolved.length > 0)
     summaryBits.push(
       `${issues.resolved.length} issue${issues.resolved.length === 1 ? '' : 's'} resolved`,
     );
-  if (issues.newlyRaised.length > 0) summaryBits.push(`${issues.newlyRaised.length} new`);
+  if (issues.comparable && issues.newlyRaised.length > 0)
+    summaryBits.push(`${issues.newlyRaised.length} new`);
 
   return (
     <div className="border border-gray-200 rounded-xl overflow-hidden">
@@ -115,7 +116,14 @@ export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
         <ScoreCell label="Crawlability" value={aggregate.crawlability} />
       </div>
 
-      {(issues.resolved.length > 0 || issues.newlyRaised.length > 0) && (
+      {!issues.comparable && (
+        <div className="px-4 py-3 border-b border-gray-100 text-sm text-gray-500">
+          Issue counts not compared: this run and the previous one used different scan modes
+          (sampled vs. targeted), so an increase or decrease here would not be a real change.
+        </div>
+      )}
+
+      {issues.comparable && (issues.resolved.length > 0 || issues.newlyRaised.length > 0) && (
         <div className="px-4 py-3 border-b border-gray-100 text-sm space-y-1">
           {issues.resolved.map((i) => (
             <div key={`res-${i.metric}`} className="text-emerald-700">

@@ -17,16 +17,18 @@ import { isUnchangedSince } from './siteAnalysisUnchanged';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
 import { crawlFeeds } from './feedCrawler';
+import { clusterSections } from './sectionClusterer';
+import { allocateBudget, autoSampleSize, pickSample } from './sectionSampler';
+import type { SectionSnapshot } from '@shared/sections';
+import { PAGE_TYPE_WEIGHTS as SHARED_PAGE_TYPE_WEIGHTS } from '@shared/sections';
 
-export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = {
-  homepage: 3.0,
-  landing: 2.0,
-  product: 1.5,
-  blog_post: 1.5,
-  documentation: 1.2,
-  informational: 1.0,
-  utility: 0.5,
-};
+// Moved to shared/sections.ts so the client can use it too (it needs the
+// weight to rank sections against a plan cap). Re-exported here with the
+// narrower server-side PageType so existing server callers are unaffected.
+export const PAGE_TYPE_WEIGHTS: Record<PageType, number> = SHARED_PAGE_TYPE_WEIGHTS as Record<
+  PageType,
+  number
+>;
 
 export interface ClassifiedUrl {
   url: string;
@@ -41,6 +43,7 @@ export interface PageReportScores {
   overall: number;
   content: number;
   crawlability: number;
+  sectionId?: string | null;
 }
 
 export interface AggregateScores {
@@ -48,10 +51,49 @@ export interface AggregateScores {
   content: number;
   crawlability: number;
   byType: Record<string, { overall: number; content: number; crawlability: number; count: number }>;
+  bySection?: Record<
+    string,
+    {
+      label: string;
+      overall: number;
+      content: number;
+      crawlability: number;
+      count: number;
+      totalPages: number;
+    }
+  >;
 }
 
 const MAX_SAMPLE_FETCHES = 20;
 const MAX_DISCOVERED_URLS = 20_000;
+
+// Section-scoped analysis rollout (ecosystem.config.cjs, 'off' by default).
+// Gates every write of `sections`/`sectionId` -- discovery and targeted
+// re-scans alike -- so a disabled rollout keeps producing sections = null
+// and every analysis renders through the legacy byType path.
+//
+// Read at call time rather than cached in a module-scope constant: a test
+// (server/tests/siteAnalysisSections.test.ts) needs to flip this per-test
+// via process.env, and a module-scope const captured once at import would
+// not observe that.
+function isSectionAnalysisEnabled(): boolean {
+  return process.env.SECTION_ANALYSIS === 'on';
+}
+
+const EXAMPLE_URLS_PER_SECTION = 3;
+
+export function buildSectionSnapshots(urls: ClassifiedUrl[], partial = false): SectionSnapshot[] {
+  return clusterSections(urls).map((section) => ({
+    signature: section.signature,
+    skeleton: section.skeleton,
+    label: section.label,
+    pageType: section.pageType,
+    totalPages: section.urls.length,
+    sampleSize: autoSampleSize(section.urls.length),
+    exampleUrls: section.urls.slice(0, EXAMPLE_URLS_PER_SECTION).map((entry) => entry.url),
+    ...(partial ? { partial: true as const } : {}),
+  }));
+}
 
 export function sampleUrls(urls: ClassifiedUrl[], cap: number): ClassifiedUrl[] {
   if (urls.length === 0) return [];
@@ -117,30 +159,17 @@ export function sampleUrls(urls: ClassifiedUrl[], cap: number): ClassifiedUrl[] 
   return out;
 }
 
-export function aggregateScores(reports: PageReportScores[]): AggregateScores {
+export function aggregateScores(
+  reports: PageReportScores[],
+  sections?: SectionSnapshot[] | null,
+): AggregateScores {
   if (reports.length === 0) {
     return { overall: 0, content: 0, crawlability: 0, byType: {} };
   }
 
-  let totalW = 0;
-  let overallSum = 0;
-  let contentSum = 0;
-  let crawlSum = 0;
   const byType: AggregateScores['byType'] = {};
-
   for (const r of reports) {
-    const w = PAGE_TYPE_WEIGHTS[r.pageType];
-    totalW += w;
-    overallSum += r.overall * w;
-    contentSum += r.content * w;
-    crawlSum += r.crawlability * w;
-
-    const existing = byType[r.pageType] ?? {
-      overall: 0,
-      content: 0,
-      crawlability: 0,
-      count: 0,
-    };
+    const existing = byType[r.pageType] ?? { overall: 0, content: 0, crawlability: 0, count: 0 };
     const n = existing.count + 1;
     byType[r.pageType] = {
       overall: (existing.overall * existing.count + r.overall) / n,
@@ -150,11 +179,71 @@ export function aggregateScores(reports: PageReportScores[]): AggregateScores {
     };
   }
 
+  const usable = (sections ?? []).filter((s) => s.totalPages > 0);
+  if (usable.length === 0) {
+    // Legacy path: weight by page type across scanned reports.
+    let totalW = 0;
+    let overallSum = 0;
+    let contentSum = 0;
+    let crawlSum = 0;
+    for (const r of reports) {
+      const w = PAGE_TYPE_WEIGHTS[r.pageType];
+      totalW += w;
+      overallSum += r.overall * w;
+      contentSum += r.content * w;
+      crawlSum += r.crawlability * w;
+    }
+    return {
+      overall: overallSum / totalW,
+      content: contentSum / totalW,
+      crawlability: crawlSum / totalW,
+      byType,
+    };
+  }
+
+  // A section is homogeneous by construction, so the plain mean of its sampled
+  // pages is the right estimator for the section as a whole.
+  const bySection: NonNullable<AggregateScores['bySection']> = {};
+  for (const section of usable) {
+    const members = reports.filter((r) => r.sectionId === section.signature);
+    if (members.length === 0) continue;
+    const mean = (pick: (r: PageReportScores) => number) =>
+      members.reduce((sum, r) => sum + pick(r), 0) / members.length;
+    bySection[section.signature] = {
+      label: section.label,
+      overall: mean((r) => r.overall),
+      content: mean((r) => r.content),
+      crawlability: mean((r) => r.crawlability),
+      count: members.length,
+      totalPages: section.totalPages,
+    };
+  }
+
+  let totalW = 0;
+  let overallSum = 0;
+  let contentSum = 0;
+  let crawlSum = 0;
+  for (const section of usable) {
+    const scored = bySection[section.signature];
+    if (!scored) continue;
+    const typeWeight = PAGE_TYPE_WEIGHTS[section.pageType as PageType] ?? 1.0;
+    const w = typeWeight * section.totalPages;
+    totalW += w;
+    overallSum += scored.overall * w;
+    contentSum += scored.content * w;
+    crawlSum += scored.crawlability * w;
+  }
+
+  if (totalW === 0) {
+    return { overall: 0, content: 0, crawlability: 0, byType, bySection };
+  }
+
   return {
     overall: overallSum / totalW,
     content: contentSum / totalW,
     crawlability: crawlSum / totalW,
     byType,
+    bySection,
   };
 }
 
@@ -278,6 +367,7 @@ async function runDiscovery(
       .set({
         status: 'awaiting_curation',
         discoveredUrls: spiderResults,
+        sections: isSectionAnalysisEnabled() ? buildSectionSnapshots(spiderResults) : null,
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
         errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
@@ -395,6 +485,7 @@ async function runDiscovery(
     .set({
       status: 'awaiting_curation',
       discoveredUrls: classified,
+      sections: isSectionAnalysisEnabled() ? buildSectionSnapshots(classified) : null,
       pageTypeDistribution: distribution,
       totalPages: classified.length,
     })
@@ -434,6 +525,18 @@ export async function submitCuration(
   if (!row || row.userId !== userId) throw new Error('site analysis not found');
   if (row.status !== 'awaiting_curation') {
     throw new Error(`cannot curate in status ${row.status}`);
+  }
+  // Symmetric to submitSectionCuration's own guard: this endpoint dispatches
+  // on request body shape, not on the SECTION_ANALYSIS flag, so a stale tab
+  // or a direct API client can still post a flat {selectedUrls} body against
+  // an analysis that has real persisted sections. Without this check,
+  // `sections` stays populated but every inserted page row gets no
+  // sectionId, so aggregateScores finds sections with zero members, hits
+  // totalW === 0, and reports an overall score of 0 next to a populated
+  // byType breakdown.
+  const persistedSections = (row.sections as SectionSnapshot[] | null) ?? [];
+  if (persistedSections.length > 0) {
+    throw new Error('this site analysis has sections; curate it by section instead');
   }
 
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, row.domainId));
@@ -487,6 +590,142 @@ export async function submitCuration(
   }
 }
 
+export interface SectionSelection {
+  signature: string;
+  sampleSize: number;
+}
+
+// Section-aware curation. The client proposes which sections to sample and
+// how deep; the server re-derives sections from the persisted discovery
+// snapshot and clamps every proposed size against the section's real extent
+// and the caller's plan cap before anything is scheduled. This is the only
+// path that must be trusted with an untrusted sampleSize, so the clamp
+// happens before allocateBudget ever sees the number, not after.
+export async function submitSectionCuration(
+  siteAnalysisId: string,
+  userId: string,
+  selections: SectionSelection[],
+  extraUrls: string[],
+  planCap: number,
+): Promise<void> {
+  const [row] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, siteAnalysisId));
+  if (!row || row.userId !== userId) throw new Error('site analysis not found');
+  if (row.status !== 'awaiting_curation') {
+    throw new Error(`cannot curate in status ${row.status}`);
+  }
+  // Gate by persisted state, not by the SECTION_ANALYSIS flag: a client
+  // could otherwise post a hand-crafted {sections, extraUrls} body straight
+  // at this endpoint (it dispatches on request shape, not on the flag) and
+  // have real section snapshots written even with the rollout off. An
+  // analysis with no persisted sections has nothing to curate by section,
+  // independent of any flag, and this also does the right thing on a
+  // flag-flip from on to off, where sections legitimately exist already.
+  const persisted = (row.sections as SectionSnapshot[] | null) ?? [];
+  if (persisted.length === 0) {
+    throw new Error('this site analysis has no sections; curate it by URL instead');
+  }
+
+  const [domainRow] = await db.select().from(domains).where(eq(domains.id, row.domainId));
+  const hostname = domainRow?.hostname ?? '';
+
+  const discovered = (row.discoveredUrls as ClassifiedUrl[]) ?? [];
+  const sections = clusterSections(discovered);
+  const bySignature = new Map(sections.map((s) => [s.signature, s]));
+
+  // The client proposes; the server decides. Unknown signatures are dropped
+  // and every size is clamped before the budget is allocated.
+  const requests = selections
+    .filter((sel) => bySignature.has(sel.signature) && sel.sampleSize > 0)
+    .map((sel) => {
+      const section = bySignature.get(sel.signature)!;
+      return {
+        signature: sel.signature,
+        totalPages: section.urls.length,
+        requested: Math.min(Math.max(1, Math.floor(sel.sampleSize)), section.urls.length),
+        typeWeight: PAGE_TYPE_WEIGHTS[section.pageType as PageType] ?? 1.0,
+      };
+    });
+
+  const { allocated } = allocateBudget(requests, planCap);
+
+  const sampled: ClassifiedUrl[] = [];
+  const sectionIdByUrl = new Map<string, string>();
+  for (const [signature, n] of Array.from(allocated.entries())) {
+    const section = bySignature.get(signature);
+    if (!section) continue;
+    for (const picked of pickSample(section, n)) {
+      sampled.push(picked);
+      sectionIdByUrl.set(picked.url, signature);
+    }
+  }
+
+  // Manually added URLs bypass sampling but still count against the cap.
+  const seen = new Set(sampled.map((s) => s.url));
+  for (const url of extraUrls) {
+    if (sampled.length >= planCap) break;
+    if (seen.has(url) || !belongsToHost(url, hostname)) continue;
+    seen.add(url);
+    sampled.push({ url, pageType: classifyByUrlPattern(url, hostname) });
+  }
+
+  const selected = sections.filter((s) => allocated.has(s.signature)).flatMap((s) => s.urls);
+
+  const snapshots = buildSectionSnapshots(discovered).map((snap) => ({
+    ...snap,
+    sampleSize: allocated.get(snap.signature) ?? 0,
+  }));
+
+  // Compare-and-swap inside a transaction: the status transition happens
+  // before any page-row write and is conditional on the row still being in
+  // 'awaiting_curation'. Two concurrent /curate calls can both pass the
+  // early read+status check above, but only one can win this conditional
+  // update — the loser's WHERE clause matches zero rows and throws before
+  // touching siteAnalysisPages. Wrapping the claim, delete, and insert in a
+  // single transaction closes the companion failure mode: if the delete or
+  // insert throws after the claim already flipped status to 'queued', the
+  // whole transaction rolls back, so the row lands back on
+  // 'awaiting_curation' with its previous page rows intact instead of being
+  // stuck 'queued' with stale pages and no way to re-curate.
+  await db.transaction(async (tx) => {
+    const claimed = await tx
+      .update(siteAnalyses)
+      .set({
+        status: 'queued',
+        selectedUrls: selected,
+        sampledUrls: sampled,
+        sections: snapshots,
+        totalPages: sampled.length,
+        completedPages: 0,
+        failedPages: 0,
+        aggregateScores: null,
+        startedAt: new Date(),
+        completedAt: null,
+        errorMessage: null,
+      })
+      .where(and(eq(siteAnalyses.id, siteAnalysisId), eq(siteAnalyses.status, 'awaiting_curation')))
+      .returning({ id: siteAnalyses.id });
+
+    if (claimed.length === 0) {
+      throw new Error('site analysis is no longer awaiting curation');
+    }
+
+    await tx.delete(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+
+    if (sampled.length > 0) {
+      await tx.insert(siteAnalysisPages).values(
+        sampled.map((s) => ({
+          siteAnalysisId,
+          url: s.url,
+          pageType: s.pageType,
+          weight: String(PAGE_TYPE_WEIGHTS[s.pageType as PageType] ?? 1.0),
+          sectionId: sectionIdByUrl.get(s.url) ?? null,
+          status: 'pending' as const,
+        })),
+      );
+    }
+  });
+}
+
 // Skip discovery/curation: run a site analysis against a known list of URLs.
 // Used for "smart re-scan" and "issue fix bundling" — the caller already knows
 // exactly which pages to re-evaluate.
@@ -517,6 +756,26 @@ export async function startTargetedAnalysis(
 
   const sampled = sampleUrls(classified, planCap);
 
+  // Gated identically to the discovery paths: with the rollout flag off, a
+  // targeted re-scan (smart re-scan, issue fix verification) must behave
+  // exactly like a legacy run -- sections = null, sectionId = null on every
+  // page row -- rather than always carrying real (partial) sections
+  // regardless of the flag. Without this, a user who never opted into
+  // section-scoped analysis still gets per-section evidence lines on a
+  // "verify fix" run.
+  const sectionAnalysisEnabled = isSectionAnalysisEnabled();
+  const snapshots = sectionAnalysisEnabled ? buildSectionSnapshots(sampled, true) : null;
+
+  // Map each sampled URL to its section so page rows carry section_id --
+  // only computed when the flag is on; otherwise every page row's sectionId
+  // stays null via the `?? null` below.
+  const sectionIdByUrl = new Map<string, string>();
+  if (sectionAnalysisEnabled) {
+    for (const section of clusterSections(sampled)) {
+      for (const entry of section.urls) sectionIdByUrl.set(entry.url, section.signature);
+    }
+  }
+
   const [row] = await db
     .insert(siteAnalyses)
     .values({
@@ -526,6 +785,7 @@ export async function startTargetedAnalysis(
       discoveredUrls: classified,
       selectedUrls: classified,
       sampledUrls: sampled,
+      sections: snapshots,
       totalPages: sampled.length,
       pageTypeDistribution: sampled.reduce<Record<string, number>>((acc, c) => {
         acc[c.pageType] = (acc[c.pageType] ?? 0) + 1;
@@ -541,6 +801,7 @@ export async function startTargetedAnalysis(
       url: s.url,
       pageType: s.pageType,
       weight: String(PAGE_TYPE_WEIGHTS[s.pageType]),
+      sectionId: sectionIdByUrl.get(s.url) ?? null,
       status: 'pending' as const,
     })),
   );

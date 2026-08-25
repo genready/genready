@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useIssuesTrend } from '../hooks/use-domains';
+import { describeTrendDelta } from '../lib/trend-delta';
 
 interface Props {
   domainId: string;
@@ -10,18 +11,6 @@ function formatDate(iso: string | null): string {
   if (!iso) return '-';
   const d = new Date(iso);
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-function deltaLabel(prev: number | undefined, current: number): string {
-  if (prev === undefined) return '';
-  const diff = current - prev;
-  if (diff === 0) return '';
-  return diff > 0 ? `+${diff}` : `${diff}`;
-}
-
-function deltaColor(prev: number | undefined, current: number): string {
-  if (prev === undefined || current === prev) return 'text-gray-400';
-  return current < prev ? 'text-emerald-600' : 'text-red-600';
 }
 
 export function DomainIssuesTrend({ domainId, watermark }: Props) {
@@ -73,13 +62,21 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
             <tr className="border-t border-gray-100 font-medium">
               <td className="px-4 py-2 text-gray-800">Total issues</td>
               {series.map((point, i) => {
-                const prev = i > 0 ? series[i - 1].totalIssues : undefined;
+                const prev =
+                  i > 0
+                    ? { value: series[i - 1].totalIssues, extrapolated: series[i - 1].extrapolated }
+                    : undefined;
+                const current = { value: point.totalIssues, extrapolated: point.extrapolated };
+                const delta = describeTrendDelta(prev, current);
                 return (
                   <td key={point.siteAnalysisId} className="px-3 py-2 text-right">
                     <span className="text-gray-800">{point.totalIssues}</span>
                     {i > 0 && (
-                      <span className={`ml-1 text-xs ${deltaColor(prev, point.totalIssues)}`}>
-                        {deltaLabel(prev, point.totalIssues)}
+                      <span
+                        className={`ml-1 text-xs ${delta.color}`}
+                        title={delta.suppressed ? 'Different scan modes - not compared' : undefined}
+                      >
+                        {delta.label}
                       </span>
                     )}
                   </td>
@@ -91,13 +88,26 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
                 <td className="px-4 py-2 text-gray-700">{metric}</td>
                 {series.map((point, i) => {
                   const value = point.byMetric[metric] ?? 0;
-                  const prev = i > 0 ? (series[i - 1].byMetric[metric] ?? 0) : undefined;
+                  const prev =
+                    i > 0
+                      ? {
+                          value: series[i - 1].byMetric[metric] ?? 0,
+                          extrapolated: series[i - 1].extrapolated,
+                        }
+                      : undefined;
+                  const current = { value, extrapolated: point.extrapolated };
+                  const delta = describeTrendDelta(prev, current);
                   return (
                     <td key={point.siteAnalysisId} className="px-3 py-2 text-right">
                       <span className="text-gray-700">{value}</span>
                       {i > 0 && (
-                        <span className={`ml-1 text-xs ${deltaColor(prev, value)}`}>
-                          {deltaLabel(prev, value)}
+                        <span
+                          className={`ml-1 text-xs ${delta.color}`}
+                          title={
+                            delta.suppressed ? 'Different scan modes - not compared' : undefined
+                          }
+                        >
+                          {delta.label}
                         </span>
                       )}
                     </td>

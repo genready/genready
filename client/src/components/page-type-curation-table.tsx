@@ -286,7 +286,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
           <span>
             Sample one page per type
             <span className="text-xs text-gray-500 block">
-              Analyze only one representative page per page type (blog post, product, docs…) to
+              Analyze only one representative page per page type (blog post, product, docs...) to
               get a quick read on each template. Recommended for large sites.
             </span>
           </span>

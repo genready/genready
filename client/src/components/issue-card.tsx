@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import type { AggregatedIssue } from '../lib/api-domains';
+import {
+  formatAffectedCount,
+  hasEvidenceLine,
+  formatEvidenceLine,
+  formatRescanLabel,
+  formatExamplesHeading,
+} from '../lib/issue-impact-format';
 
 interface Props {
   issue: AggregatedIssue;
@@ -43,9 +50,10 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
               {issue.maxSeverity}
             </span>
           </div>
-          <div className="text-sm text-gray-600">
-            Affects {issue.affectedPageCount} page{issue.affectedPageCount === 1 ? '' : 's'}
-          </div>
+          <div className="text-sm text-gray-600">{formatAffectedCount(issue)}</div>
+          {hasEvidenceLine(issue) && (
+            <div className="text-xs text-gray-500 mt-0.5">{formatEvidenceLine(issue)}</div>
+          )}
           <div className="text-sm text-gray-500 mt-1 truncate">{issue.commonFix}</div>
         </div>
         <svg
@@ -71,17 +79,20 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
                 disabled={rescanPending}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onRescan(issue.affectedPages.map((p) => p.url));
+                  onRescan(issue.examplePages.map((p) => p.url));
                 }}
               >
-                {rescanPending
-                  ? 'Starting…'
-                  : `Re-scan ${issue.affectedPageCount} page${issue.affectedPageCount === 1 ? '' : 's'}`}
+                {rescanPending ? 'Starting…' : formatRescanLabel(issue)}
               </button>
             )}
           </div>
+          {issue.examplePages.length > 0 && (
+            <div className="px-4 pt-2 text-xs font-medium text-gray-500">
+              {formatExamplesHeading(issue)}
+            </div>
+          )}
           <div className="divide-y divide-gray-100">
-            {issue.affectedPages.map((p) => {
+            {issue.examplePages.map((p) => {
               let pathname: string;
               try {
                 pathname = new URL(p.url).pathname;

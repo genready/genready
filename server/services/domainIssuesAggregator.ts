@@ -1,11 +1,14 @@
 import { generateFixChecklist, type ChecklistItem } from './fixChecklistService';
 import { calculateDetailedContentScore } from '@shared/scoring';
+import { estimatePrevalence } from './prevalence';
+import type { Confidence, Prevalence, SectionSnapshot } from '@shared/sections';
 
 export interface PageWithReport {
   id: string;
   url: string;
   pageType: string;
   status: string;
+  sectionId?: string | null;
   report: {
     id: string;
     deterministicData?: unknown;
@@ -14,19 +17,29 @@ export interface PageWithReport {
   } | null;
 }
 
-export interface AffectedPage {
+export interface ExamplePage {
   reportId: string;
   url: string;
   severity: ChecklistItem['severity'];
   problem: string;
 }
 
+export interface SectionImpact {
+  signature: string;
+  label: string;
+  pageType: string;
+  prevalence: Prevalence;
+}
+
 export interface AggregatedIssue {
   metric: string;
   category: ChecklistItem['category'];
   maxSeverity: ChecklistItem['severity'];
-  affectedPageCount: number;
-  affectedPages: AffectedPage[];
+  affectedPageCount: number; // now the extrapolated total
+  scannedPageCount: number; // pages actually seen carrying the issue
+  confidence: Confidence; // weakest tier across contributing sections
+  bySection: SectionImpact[];
+  examplePages: ExamplePage[]; // renamed from affectedPages
   commonFix: string;
   commonProblem: string;
 }
@@ -38,11 +51,33 @@ const SEVERITY_RANK: Record<ChecklistItem['severity'], number> = {
   low: 3,
 };
 
-export function computeDomainIssues(pages: PageWithReport[]): AggregatedIssue[] {
+const EXAMPLE_PAGE_CAP = 25;
+const CONFIDENCE_RANK: Record<Confidence, number> = { low: 0, medium: 1, high: 2, exact: 3 };
+
+export function computeDomainIssues(
+  pages: PageWithReport[],
+  sections?: SectionSnapshot[] | null,
+): AggregatedIssue[] {
+  const sectionBySig = new Map((sections ?? []).map((s) => [s.signature, s]));
+
+  // Pages scanned per section, so prevalence has a denominator. Only pages
+  // that actually produced a report count - a `failed` row (routine; set by
+  // the scan worker) never got examined for the issue, and letting it
+  // inflate the denominator understates prevalence and can wrongly claim
+  // `exact` confidence when part of the section was never scanned.
+  const scannedPerSection = new Map<string, number>();
+  for (const page of pages) {
+    if (!page.report) continue;
+    const key = page.sectionId ?? '__none__';
+    scannedPerSection.set(key, (scannedPerSection.get(key) ?? 0) + 1);
+  }
+
+  // Bucket by (metric, section). Extrapolation must never cross a section.
   const buckets = new Map<
     string,
     {
       metric: string;
+      sectionKey: string;
       category: ChecklistItem['category'];
       entries: Array<{ page: PageWithReport; item: ChecklistItem }>;
     }
@@ -67,55 +102,152 @@ export function computeDomainIssues(pages: PageWithReport[]): AggregatedIssue[] 
         page.report as any,
         contentScore,
         crawlabilityReport,
-        'full'
+        'full',
       );
     } catch {
       continue;
     }
 
+    const sectionKey = page.sectionId ?? '__none__';
     for (const item of checklist) {
-      const existing = buckets.get(item.metric);
+      const key = `${item.metric} ${sectionKey}`;
+      const existing = buckets.get(key);
       if (existing) {
         existing.entries.push({ page, item });
-      } else {
-        buckets.set(item.metric, {
-          metric: item.metric,
-          category: item.category,
-          entries: [{ page, item }],
-        });
+        continue;
       }
+      buckets.set(key, {
+        metric: item.metric,
+        sectionKey,
+        category: item.category,
+        entries: [{ page, item }],
+      });
     }
   }
 
-  const issues: AggregatedIssue[] = [];
-  Array.from(buckets.values()).forEach((bucket) => {
+  // Examples per (metric, section), kept separate and undistributed until
+  // the end - the cap is spread fairly across contributing sections there,
+  // rather than filling first-come from whichever section's bucket happens
+  // to be processed first.
+  const exampleGroupsByMetric = new Map<string, ExamplePage[][]>();
+
+  // Roll each metric up across its sections.
+  const byMetric = new Map<string, AggregatedIssue>();
+  for (const bucket of Array.from(buckets.values())) {
+    const section = sectionBySig.get(bucket.sectionKey);
+    const sampled = scannedPerSection.get(bucket.sectionKey) ?? bucket.entries.length;
+    const flagged = bucket.entries.length;
+    const sectionSize = section?.totalPages ?? sampled;
+    const prevalence: Prevalence = estimatePrevalence(
+      flagged,
+      sampled,
+      sectionSize,
+      section?.partial ?? !section,
+    );
+
     let worst: ChecklistItem['severity'] = 'low';
     let worstEntry = bucket.entries[0];
     for (const entry of bucket.entries) {
-      const entrySev = entry.item.severity as ChecklistItem['severity'];
-      if (SEVERITY_RANK[entrySev] < SEVERITY_RANK[worst]) {
-        worst = entrySev;
+      const sev = entry.item.severity as ChecklistItem['severity'];
+      if (SEVERITY_RANK[sev] < SEVERITY_RANK[worst]) {
+        worst = sev;
         worstEntry = entry;
       }
     }
 
-    issues.push({
-      metric: bucket.metric,
-      category: bucket.category,
-      maxSeverity: worst,
-      affectedPageCount: bucket.entries.length,
-      affectedPages: bucket.entries.map((e: { page: PageWithReport; item: ChecklistItem }) => ({
-        reportId: e.page.report!.id,
-        url: e.page.url,
-        severity: e.item.severity,
-        problem: e.item.problem,
-      })),
-      commonFix: worstEntry.item.fix,
-      commonProblem: worstEntry.item.problem,
-    });
-  });
+    // A bucket with no real section (page.sectionId was null - legacy scans
+    // and any run with SECTION_ANALYSIS off) contributes to the aggregate
+    // counts but must not render an "Unsectioned pages" evidence line: that
+    // internal bucket key is not user-facing copy, and every issue card on
+    // the untouched legacy path would otherwise grow a new line.
+    const isUnsectioned = bucket.sectionKey === '__none__';
+    const impact: SectionImpact = {
+      signature: bucket.sectionKey,
+      label: section?.label ?? 'Unsectioned pages',
+      // 'informational' matches the default page-type weight (1.0) used
+      // elsewhere when a page's type is unknown.
+      pageType: section?.pageType ?? 'informational',
+      prevalence,
+    };
+    const examples: ExamplePage[] = bucket.entries.map((e) => ({
+      reportId: e.page.report!.id,
+      url: e.page.url,
+      severity: e.item.severity,
+      problem: e.item.problem,
+    }));
+    const groups = exampleGroupsByMetric.get(bucket.metric);
+    if (groups) {
+      groups.push(examples);
+    } else {
+      exampleGroupsByMetric.set(bucket.metric, [examples]);
+    }
 
-  return sortIssues(issues);
+    const existing = byMetric.get(bucket.metric);
+    if (!existing) {
+      byMetric.set(bucket.metric, {
+        metric: bucket.metric,
+        category: bucket.category,
+        maxSeverity: worst,
+        affectedPageCount: prevalence.estimatedCount,
+        scannedPageCount: flagged,
+        confidence: prevalence.confidence,
+        bySection: isUnsectioned ? [] : [impact],
+        examplePages: [], // filled below once every section's group is known
+        commonFix: worstEntry.item.fix,
+        commonProblem: worstEntry.item.problem,
+      });
+      continue;
+    }
+
+    existing.affectedPageCount += prevalence.estimatedCount;
+    existing.scannedPageCount += flagged;
+    if (!isUnsectioned) existing.bySection.push(impact);
+    if (SEVERITY_RANK[worst] < SEVERITY_RANK[existing.maxSeverity]) {
+      existing.maxSeverity = worst;
+      existing.commonFix = worstEntry.item.fix;
+      existing.commonProblem = worstEntry.item.problem;
+    }
+    // The headline confidence is the weakest contributing section's.
+    if (CONFIDENCE_RANK[prevalence.confidence] < CONFIDENCE_RANK[existing.confidence]) {
+      existing.confidence = prevalence.confidence;
+    }
+  }
+
+  for (const issue of Array.from(byMetric.values())) {
+    issue.examplePages = distributeExamples(
+      exampleGroupsByMetric.get(issue.metric) ?? [],
+      EXAMPLE_PAGE_CAP,
+    );
+  }
+
+  return sortIssues(Array.from(byMetric.values()));
+}
+
+/**
+ * Spreads the example-page cap round-robin across each contributing
+ * section's example group, so a cross-section issue always shows at least
+ * one example per section (while a single wide section still fills the
+ * cap on its own). Filling first-come from whichever section's bucket
+ * happens to be processed first would silently steer the re-scan button
+ * (which posts `examplePages`) toward verifying only one section while the
+ * card claims a site-wide fix.
+ */
+function distributeExamples(groups: ExamplePage[][], cap: number): ExamplePage[] {
+  const result: ExamplePage[] = [];
+  const cursors = new Array(groups.length).fill(0);
+  let progressed = true;
+  while (result.length < cap && progressed) {
+    progressed = false;
+    for (let i = 0; i < groups.length && result.length < cap; i++) {
+      const cursor = cursors[i];
+      if (cursor < groups[i].length) {
+        result.push(groups[i][cursor]);
+        cursors[i] = cursor + 1;
+        progressed = true;
+      }
+    }
+  }
+  return result;
 }
 
 export function sortIssues(issues: AggregatedIssue[]): AggregatedIssue[] {

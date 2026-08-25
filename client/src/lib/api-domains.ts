@@ -1,5 +1,6 @@
 import { apiRequest } from './queryClient';
 import type { SiteChecks } from '@shared/siteChecks';
+import type { Confidence, Prevalence, SectionSnapshot } from '@shared/sections';
 
 export interface Domain {
   id: string;
@@ -28,6 +29,17 @@ export interface SiteAnalysisSummary {
       string,
       { overall: number; content: number; crawlability: number; count: number }
     >;
+    bySection?: Record<
+      string,
+      {
+        label: string;
+        overall: number;
+        content: number;
+        crawlability: number;
+        count: number;
+        totalPages: number;
+      }
+    >;
   } | null;
   startedAt: string | null;
   completedAt: string | null;
@@ -48,6 +60,11 @@ export interface IssueTrendPoint {
   completedAt: string | null;
   totalIssues: number;
   byMetric: Record<string, number>;
+  // Whether totalIssues/byMetric are extrapolated (section-scoped run) or
+  // measured (legacy/targeted run). Adjacent points can carry different
+  // regimes - see SiteAnalysisDelta.issues.comparable for the same concern
+  // on the two-point delta.
+  extrapolated: boolean;
 }
 
 export interface ScoreDelta {
@@ -78,6 +95,10 @@ export interface SiteAnalysisDelta {
     removed: string[];
   };
   issues: {
+    // False when the two runs come from different count regimes (one
+    // extrapolated, one measured). When false, the arrays below are empty -
+    // that emptiness means "not compared," not "zero issues changed."
+    comparable: boolean;
     resolved: Array<{ metric: string; delta: number }>;
     newlyRaised: Array<{ metric: string; delta: number }>;
     worsened: Array<{ metric: string; delta: number }>;
@@ -98,6 +119,7 @@ export interface SiteAnalysisPageRow {
   pageType: string;
   weight: string;
   status: string;
+  sectionId: string | null;
   analysisReportId: string | null;
   report: {
     id: string;
@@ -110,17 +132,25 @@ export interface SiteAnalysisDetail {
   siteAnalysis: SiteAnalysisSummary & {
     domainId: string;
     discoveredUrls: ClassifiedUrl[] | null;
+    sections: SectionSnapshot[] | null;
     pageTypeDistribution: Record<string, number> | null;
     errorMessage: string | null;
   };
   pages: SiteAnalysisPageRow[];
 }
 
-export interface AffectedPage {
+export interface ExamplePage {
   reportId: string;
   url: string;
   severity: 'critical' | 'high' | 'medium' | 'low';
   problem: string;
+}
+
+export interface SectionImpact {
+  signature: string;
+  label: string;
+  pageType: string;
+  prevalence: Prevalence;
 }
 
 export interface AggregatedIssue {
@@ -128,7 +158,10 @@ export interface AggregatedIssue {
   category: 'content' | 'crawlability';
   maxSeverity: 'critical' | 'high' | 'medium' | 'low';
   affectedPageCount: number;
-  affectedPages: AffectedPage[];
+  scannedPageCount: number;
+  confidence: Confidence;
+  bySection: SectionImpact[];
+  examplePages: ExamplePage[];
   commonFix: string;
   commonProblem: string;
 }
@@ -141,6 +174,7 @@ export interface FixPlanAction {
   impactTier: 'high' | 'medium' | 'low';
   category: string;
   affectedPageCount: number;
+  confidence: Confidence;
   problem: string;
   fix: string;
   verifyUrls: string[];
@@ -193,6 +227,17 @@ export const siteAnalysesApi = {
   },
   curate: async (id: string, selectedUrls: string[]) => {
     const res = await apiRequest(`/api/site-analyses/${id}/curate`, 'POST', { selectedUrls });
+    return (await res.json()) as { status: string };
+  },
+  curateSections: async (
+    id: string,
+    sections: Array<{ signature: string; sampleSize: number }>,
+    extraUrls: string[],
+  ) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/curate`, 'POST', {
+      sections,
+      extraUrls,
+    });
     return (await res.json()) as { status: string };
   },
   getIssues: async (id: string) => {

@@ -38,3 +38,15 @@ describe('domains schema', () => {
     expect(r.success).toBe(true);
   });
 });
+
+describe('section columns', () => {
+  it('exposes sections on site_analyses', () => {
+    expect(siteAnalyses.sections).toBeDefined();
+    expect(siteAnalyses.sections.name).toBe('sections');
+  });
+
+  it('exposes section_id on site_analysis_pages', () => {
+    expect(siteAnalysisPages.sectionId).toBeDefined();
+    expect(siteAnalysisPages.sectionId.name).toBe('section_id');
+  });
+});

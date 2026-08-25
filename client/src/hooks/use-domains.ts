@@ -100,6 +100,20 @@ export function useCurateSiteAnalysis(id: string) {
   });
 }
 
+export function useCurateSections(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sections,
+      extraUrls,
+    }: {
+      sections: Array<{ signature: string; sampleSize: number }>;
+      extraUrls: string[];
+    }) => siteAnalysesApi.curateSections(id, sections, extraUrls),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['site-analysis', id] }),
+  });
+}
+
 export function useSiteAnalysisIssues(id: string | undefined, watermark?: string | null) {
   return useQuery({
     queryKey: ['site-analysis-issues', id, watermark ?? ''],
