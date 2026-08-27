@@ -1,7 +1,15 @@
 export interface MetricHelp {
   title: string;
   description: string;
-  details: string;
+  /**
+   * The three canonical sections every help drawer renders, in this order.
+   * Plain text or HTML - the panel renders both through the same prose styles.
+   */
+  whatItMeasures: string;
+  whyItMattersForAI: string;
+  howToImprove: string;
+  /** Anything that follows the three sections: comparison tables, tip callouts. */
+  extra?: string;
   helpSlug?: string;
 }
 
@@ -10,103 +18,172 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   Density: {
     title: 'Information Density',
     description: 'How much useful information your content packs per word',
-    details:
-      'Information Density measures the ratio of meaningful content (named entities, facts, numbers, specific claims) to total word count. AI systems prefer content that is packed with concrete, citable information rather than vague generalities. Pages with higher density are more likely to be quoted in AI-generated answers because they provide specific data points AI can reference. To improve density, replace filler phrases with concrete facts, add statistics, name specific people/companies/products, and include dates and numbers wherever relevant.',
+    whatItMeasures:
+      'Information Density measures the ratio of meaningful content (named entities, facts, numbers, specific claims) to total word count.',
+    whyItMattersForAI:
+      'AI systems prefer content that is packed with concrete, citable information rather than vague generalities. Pages with higher density are more likely to be quoted in AI-generated answers because they provide specific data points AI can reference.',
+    howToImprove:
+      'Replace filler phrases with concrete facts, add statistics, name specific people/companies/products, and include dates and numbers wherever relevant.',
   },
   Factuality: {
     title: 'Factuality',
     description: 'Evidence and citations that prove your claims are trustworthy',
-    details:
-      'Factuality measures how well your content backs up its claims with verifiable evidence. AI search engines strongly prefer content that cites sources, includes statistics, and links to authoritative references. Pages with outbound citations to credible sources signal to AI that your content is well-researched and trustworthy. To improve factuality, add links to your sources, include specific statistics with attribution, use blockquotes for expert quotes, and reference published studies or reports.',
+    whatItMeasures:
+      'Factuality measures how well your content backs up its claims with verifiable evidence.',
+    whyItMattersForAI:
+      'AI search engines strongly prefer content that cites sources, includes statistics, and links to authoritative references. Pages with outbound citations to credible sources signal to AI that your content is well-researched and trustworthy.',
+    howToImprove:
+      'Add links to your sources, include specific statistics with attribution, use blockquotes for expert quotes, and reference published studies or reports.',
   },
   Structure: {
     title: 'Content Structure',
     description: 'How well-organized your content is for AI to parse and navigate',
-    details:
-      "Structure measures how well your page is organized using HTML semantic elements - headings, lists, tables, and structured data markup. AI crawlers rely on proper heading hierarchy (H1→H2→H3) to understand your content's outline, and they extract tables and lists as structured data. Good structure makes your content easier for AI to parse, index, and cite specific sections. To improve, ensure a clean heading hierarchy without skips, add structured data (JSON-LD), use tables for comparative data, and include lists for step-by-step content.",
+    whatItMeasures:
+      'Structure measures how well your page is organized using HTML semantic elements - headings, lists, tables, and structured data markup.',
+    whyItMattersForAI:
+      "AI crawlers rely on proper heading hierarchy (H1→H2→H3) to understand your content's outline, and they extract tables and lists as structured data. Good structure makes your content easier for AI to parse, index, and cite specific sections.",
+    howToImprove:
+      'Ensure a clean heading hierarchy without skips, add structured data (JSON-LD), use tables for comparative data, and include lists for step-by-step content.',
   },
   Freshness: {
     title: 'Content Freshness',
     description:
       'How recently your content was published or updated, including temporal references',
-    details:
-      'Freshness measures how recently your content was published or last updated, with a minor bonus for temporal references (dates, years, "recently") in the text. AI systems increasingly prefer fresh content, especially for topics that change over time. Pages with clear publication dates and recent updates get prioritized in AI-generated answers. To improve freshness, add visible publication and modification dates using proper HTML time tags, reference current years and recent events, and regularly review and update older articles.',
+    whatItMeasures:
+      'Freshness measures how recently your content was published or last updated, with a minor bonus for temporal references (dates, years, "recently") in the text.',
+    whyItMattersForAI:
+      'AI systems increasingly prefer fresh content, especially for topics that change over time. Pages with clear publication dates and recent updates get prioritized in AI-generated answers.',
+    howToImprove:
+      'Add visible publication and modification dates using proper HTML time tags, reference current years and recent events, and regularly review and update older articles.',
     helpSlug: 'content-freshness-and-ai-readiness',
   },
   'Content Repetition': {
     title: 'Content Repetition',
     description:
       'How much your content repeats itself - sentence similarity and vocabulary diversity',
-    details:
-      'Content Repetition combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to compare all sentence pairs across your page, detecting repeated ideas even when they appear far apart. Vocabulary diversity measures your type-token ratio - the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary. AI systems use these signals to distinguish high-quality content from thin, repetitive, or AI-generated filler.',
+    whatItMeasures:
+      'Content Repetition combines two signals: sentence redundancy (primary, 70%) and vocabulary diversity (secondary, 30%). Sentence redundancy uses AI embeddings to compare all sentence pairs across your page, detecting repeated ideas even when they appear far apart. Vocabulary diversity measures your type-token ratio - the proportion of unique words to total words. Together, they assess whether your content offers genuinely new information in each sentence, or repeats itself with limited vocabulary.',
+    whyItMattersForAI:
+      'AI systems use these signals to distinguish high-quality content from thin, repetitive, or AI-generated filler.',
+    howToImprove:
+      'Rewrite or remove repeated ideas, and use a broader vocabulary instead of returning to the same words and phrases throughout your content.',
   },
   Originality: {
     title: 'Originality',
     description: 'How original and authentically human your content is',
-    details:
-      'Originality measures two dimensions: whether your content repeats itself (Content Repetition) and whether it shows signs of being AI-generated (AI Text). AI search engines like Google and Perplexity strongly prefer original, human-written content with authentic voice and expertise. Content that appears AI-generated gets heavily deprioritized regardless of how well-structured or factual it is. To improve originality, write in your own voice, add personal experience and unique insights, vary your sentence structure naturally, and avoid AI-typical phrases and vocabulary.',
+    whatItMeasures:
+      'Originality measures two dimensions: whether your content repeats itself (Content Repetition) and whether it shows signs of being AI-generated (AI Text).',
+    whyItMattersForAI:
+      'AI search engines like Google and Perplexity strongly prefer original, human-written content with authentic voice and expertise. Content that appears AI-generated gets heavily deprioritized regardless of how well-structured or factual it is.',
+    howToImprove:
+      'Write in your own voice, add personal experience and unique insights, vary your sentence structure naturally, and avoid AI-typical phrases and vocabulary.',
   },
 
   // === Sub-metric help ===
   'AI Text': {
     title: 'AI Text Detection',
     description: 'Whether your content appears human-written or AI-generated',
-    details:
-      'This metric analyzes your text for patterns commonly found in AI-generated content: overuse of em dashes, AI-typical phrases like "delve into" or "stands as a testament," vocabulary overused by AI models like "comprehensive," "leverage," and "streamline," uniform paragraph and sentence structure, and statistical patterns in word distribution. AI search engines heavily penalize content that appears AI-generated, preferring authentic human perspectives with original insights. To improve, rewrite with your own voice, add personal experiences and anecdotes, vary your sentence structure naturally, and replace AI-typical phrases with your own wording.',
+    whatItMeasures:
+      'This metric analyzes your text for patterns commonly found in AI-generated content: overuse of em dashes, AI-typical phrases like "delve into" or "stands as a testament," vocabulary overused by AI models like "comprehensive," "leverage," and "streamline," uniform paragraph and sentence structure, and statistical patterns in word distribution.',
+    whyItMattersForAI:
+      'AI search engines heavily penalize content that appears AI-generated, preferring authentic human perspectives with original insights.',
+    howToImprove:
+      'Rewrite with your own voice, add personal experiences and anecdotes, vary your sentence structure naturally, and replace AI-typical phrases with your own wording.',
   },
   'Facts & Details': {
     title: 'Facts & Details',
     description: 'Ratio of named entities and per-sentence information density',
-    details:
-      'This metric counts how many named entities (people, places, brands, organizations, numbers, dates) appear relative to your total word count. A higher ratio means your content is rich in specific, citable information rather than vague statements. AI systems extract entities to build knowledge graphs and prefer content dense with identifiable facts. To improve, mention specific people, companies, locations, statistics, and dates throughout your content instead of using generic terms like "experts say" or "studies show."',
+    whatItMeasures:
+      'This metric counts how many named entities (people, places, brands, organizations, numbers, dates) appear relative to your total word count. A higher ratio means your content is rich in specific, citable information rather than vague statements.',
+    whyItMattersForAI:
+      'AI systems extract entities to build knowledge graphs and prefer content dense with identifiable facts.',
+    howToImprove:
+      'Mention specific people, companies, locations, statistics, and dates throughout your content instead of using generic terms like "experts say" or "studies show."',
   },
   'Filler Words': {
     title: 'Filler Words',
     description: 'Percentage of filler words (stopwords, adjectives, adverbs) - lower is better',
-    details:
-      'This metric measures the percentage of your content made up of filler words - excessive stopwords, vague adjectives, and unnecessary adverbs that dilute your key messages. A lower percentage means leaner, more focused content that AI can extract meaningful information from more efficiently. High bloat makes it harder for AI to identify your key claims. To improve, cut unnecessary qualifiers ("very," "really," "extremely"), replace vague descriptions with specific data, and trim sentences to their essential meaning.',
+    whatItMeasures:
+      'This metric measures the percentage of your content made up of filler words - excessive stopwords, vague adjectives, and unnecessary adverbs that dilute your key messages.',
+    whyItMattersForAI:
+      'A lower percentage means leaner, more focused content that AI can extract meaningful information from more efficiently. High bloat makes it harder for AI to identify your key claims.',
+    howToImprove:
+      'Cut unnecessary qualifiers ("very," "really," "extremely"), replace vague descriptions with specific data, and trim sentences to their essential meaning.',
   },
   'Links to Sources': {
     title: 'Links to Sources',
     description: 'External links in your content body that cite sources',
-    details:
-      'This metric counts the number of external links within your main content body that cite sources, research, or authoritative references. Outbound citations signal to AI that your content is well-researched and connected to the broader knowledge ecosystem. Pages that cite their sources are seen as more trustworthy and authoritative. To improve, link to the original sources of any statistics you mention, reference studies and reports, and link to authoritative sources when making claims about industry trends or best practices.',
+    whatItMeasures:
+      'This metric counts the number of external links within your main content body that cite sources, research, or authoritative references.',
+    whyItMattersForAI:
+      'Outbound citations signal to AI that your content is well-researched and connected to the broader knowledge ecosystem. Pages that cite their sources are seen as more trustworthy and authoritative.',
+    howToImprove:
+      'Link to the original sources of any statistics you mention, reference studies and reports, and link to authoritative sources when making claims about industry trends or best practices.',
   },
   'Topic Focus': {
     title: 'Topic Focus',
     description: 'How well your body content matches what the title promises',
-    details:
-      'Semantic Cohesion measures the alignment between your page title/headings and the actual body content. If your title promises "10 Tips for Better SEO" but the content wanders into unrelated topics, cohesion drops. AI uses this to assess whether your page truly delivers on what it claims to cover. High cohesion means AI can confidently cite your page for the topic it addresses. To improve, ensure every section relates back to your main topic, remove tangential content, and make sure your title accurately reflects what the article covers.',
+    whatItMeasures:
+      'Semantic Cohesion measures the alignment between your page title/headings and the actual body content. If your title promises "10 Tips for Better SEO" but the content wanders into unrelated topics, cohesion drops.',
+    whyItMattersForAI:
+      'AI uses this to assess whether your page truly delivers on what it claims to cover. High cohesion means AI can confidently cite your page for the topic it addresses.',
+    howToImprove:
+      'Ensure every section relates back to your main topic, remove tangential content, and make sure your title accurately reflects what the article covers.',
   },
 
   'Heading Structure': {
     title: 'Heading Structure',
     description: 'Proper H1→H2→H3 hierarchy without skips or duplicates',
-    details:
-      "This metric checks whether your HTML heading structure follows a clean hierarchy - a single H1, followed by H2 sections, with H3 subsections nested properly. AI crawlers use heading hierarchy to understand your content's outline and determine what each section covers. Skipping levels (H1→H3) or having duplicate headings confuses AI parsers. To improve, ensure exactly one H1 tag (your page title), use H2 for main sections, H3 for subsections, and never skip heading levels.",
+    whatItMeasures:
+      'This metric checks whether your HTML heading structure follows a clean hierarchy - a single H1, followed by H2 sections, with H3 subsections nested properly.',
+    whyItMattersForAI:
+      "AI crawlers use heading hierarchy to understand your content's outline and determine what each section covers. Skipping levels (H1→H3) or having duplicate headings confuses AI parsers.",
+    howToImprove:
+      'Ensure exactly one H1 tag (your page title), use H2 for main sections, H3 for subsections, and never skip heading levels.',
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
   'Tables and Lists': {
     title: 'Tables and Lists',
     description: 'Percentage of content inside tables, lists, and structured elements',
-    details:
-      "This metric measures what percentage of your content is organized inside HTML tables, ordered/unordered lists, and definition lists. AI systems love structured content because it's easy to parse and extract into direct answers. Content in tables and lists is more likely to be featured in AI-generated responses. To improve, convert comparative information into tables, use ordered lists for step-by-step processes, use unordered lists for feature lists or key points, and add summary tables for data-heavy sections.",
+    whatItMeasures:
+      'This metric measures what percentage of your content is organized inside HTML tables, ordered/unordered lists, and definition lists.',
+    whyItMattersForAI:
+      "AI systems love structured content because it's easy to parse and extract into direct answers. Content in tables and lists is more likely to be featured in AI-generated responses.",
+    howToImprove:
+      'Convert comparative information into tables, use ordered lists for step-by-step processes, use unordered lists for feature lists or key points, and add summary tables for data-heavy sections.',
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
   'Schema Markup': {
     title: 'Schema Markup',
     description: 'Whether valid structured data markup exists on the page',
-    details:
-      "This metric checks whether your page includes JSON-LD structured data - machine-readable markup that explicitly tells AI what your content is about, who wrote it, when it was published, and what type of content it is (Article, Product, FAQ, etc.). Structured data gives AI systems high-confidence metadata they can use without guessing. To improve, add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google's Structured Data Testing Tool to validate your markup.",
+    whatItMeasures:
+      'This metric checks whether your page includes JSON-LD structured data - machine-readable markup that explicitly tells AI what your content is about, who wrote it, when it was published, and what type of content it is (Article, Product, FAQ, etc.).',
+    whyItMattersForAI:
+      'Structured data gives AI systems high-confidence metadata they can use without guessing.',
+    howToImprove:
+      "Add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google's Structured Data Testing Tool to validate your markup.",
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
 
   'Fast vs Deep Crawlers': {
     title: 'Fast Crawlers vs Deep Crawlers',
     description: 'Understand why some AI bots see your full page and others see almost nothing',
-    details: `Not all AI bots visit your website the same way. This difference can mean your content is invisible to certain AI search engines.
+    whatItMeasures: `<p>Not all AI bots visit your website the same way. This difference can mean your content is invisible to certain AI search engines.</p>
 
-<table>
+<p>If your website uses JavaScript to load content (common with React, Angular, Vue, or single-page apps), <strong>Fast Crawlers may see a nearly empty page</strong> - even though human visitors see everything just fine.</p>
+
+<p>Deep Crawlers open your page like a real browser and wait for everything to load, so they usually see your full content.</p>`,
+    whyItMattersForAI: `<ul>
+<li>If Fast Crawlers see <strong>much less content</strong> than Deep Crawlers, ChatGPT, Claude, and Perplexity are missing most of your page</li>
+<li>AI search engines can't cite content they can't see</li>
+<li>The bigger the gap between the two word counts, the more urgent it is to fix</li>
+</ul>`,
+    howToImprove: `<ul>
+<li><strong>Server-side rendering (SSR)</strong> - render your pages on the server so the HTML already contains all content</li>
+<li><strong>Static site generation (SSG)</strong> - pre-build pages as complete HTML files</li>
+<li><strong>Hybrid approach</strong> - use SSR for important content and client-side rendering for interactive elements only</li>
+</ul>`,
+    extra: `<table>
 <thead><tr><th></th><th>Fast Crawlers</th><th>Deep Crawlers</th></tr></thead>
 <tbody>
 <tr><td><strong>Who</strong></td><td>GPTBot (ChatGPT), ClaudeBot, PerplexityBot</td><td>Googlebot</td></tr>
@@ -115,28 +192,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <tr><td><strong>Speed</strong></td><td>Very fast</td><td>Slower, but sees everything</td></tr>
 </tbody>
 </table>
-
-<h3>What this means for your site</h3>
-
-<p>If your website uses JavaScript to load content (common with React, Angular, Vue, or single-page apps), <strong>Fast Crawlers may see a nearly empty page</strong> - even though human visitors see everything just fine.</p>
-
-<p>Deep Crawlers open your page like a real browser and wait for everything to load, so they usually see your full content.</p>
-
-<h3>Why this matters</h3>
-
-<ul>
-<li>If Fast Crawlers see <strong>much less content</strong> than Deep Crawlers, ChatGPT, Claude, and Perplexity are missing most of your page</li>
-<li>AI search engines can't cite content they can't see</li>
-<li>The bigger the gap between the two word counts, the more urgent it is to fix</li>
-</ul>
-
-<h3>How to fix it</h3>
-
-<ul>
-<li><strong>Server-side rendering (SSR)</strong> - render your pages on the server so the HTML already contains all content</li>
-<li><strong>Static site generation (SSG)</strong> - pre-build pages as complete HTML files</li>
-<li><strong>Hybrid approach</strong> - use SSR for important content and client-side rendering for interactive elements only</li>
-</ul>
 
 <div class="tip">
 <h3>💡 Tip</h3>
@@ -147,9 +202,19 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Content Visibility': {
     title: 'Content Visibility: AI-Visible vs Filtered Words',
     description: 'Understand how much of your page content AI search engines actually index',
-    details: `When AI search engines like ChatGPT, Perplexity, or Google AI crawl your page, they don't index everything they see. They use content extraction algorithms to separate your main content from the surrounding "page chrome" - navigation menus, headers, footers, sidebars, cookie banners, and other boilerplate elements.
-
-<h3>What the three numbers mean</h3>
+    whatItMeasures: `<p>When AI search engines like ChatGPT, Perplexity, or Google AI crawl your page, they don't index everything they see. They use content extraction algorithms to separate your main content from the surrounding "page chrome" - navigation menus, headers, footers, sidebars, cookie banners, and other boilerplate elements.</p>`,
+    whyItMattersForAI: `<ul>
+<li><strong>Low AI-visible ratio</strong> means most of your page is boilerplate - AI has very little content to work with and cite</li>
+<li><strong>High AI-visible ratio</strong> means your page is content-rich - AI has plenty of material to index and reference</li>
+<li>A typical blog post has 60-80% AI-visible content. Landing pages and homepages are often 20-40%</li>
+</ul>`,
+    howToImprove: `<ul>
+<li>Add more substantive content to your main body area</li>
+<li>Keep navigation and footer lean - don't stuff them with keywords</li>
+<li>Use proper HTML semantic elements (<code>&lt;main&gt;</code>, <code>&lt;article&gt;</code>, <code>&lt;nav&gt;</code>, <code>&lt;footer&gt;</code>) so extractors can clearly identify your main content</li>
+<li>Avoid repeating the same links or text across multiple page sections</li>
+</ul>`,
+    extra: `<h3>What the three numbers mean</h3>
 
 <table>
 <thead><tr><th>Metric</th><th>What it measures</th><th>Example</th></tr></thead>
@@ -159,23 +224,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <tr><td><strong>Filtered out</strong></td><td>Navigation, footer, sidebar, and other boilerplate text that gets stripped away during extraction</td><td>816 words</td></tr>
 </tbody>
 </table>
-
-<h3>Why this matters</h3>
-
-<ul>
-<li><strong>Low AI-visible ratio</strong> means most of your page is boilerplate - AI has very little content to work with and cite</li>
-<li><strong>High AI-visible ratio</strong> means your page is content-rich - AI has plenty of material to index and reference</li>
-<li>A typical blog post has 60-80% AI-visible content. Landing pages and homepages are often 20-40%</li>
-</ul>
-
-<h3>How to improve</h3>
-
-<ul>
-<li>Add more substantive content to your main body area</li>
-<li>Keep navigation and footer lean - don't stuff them with keywords</li>
-<li>Use proper HTML semantic elements (<code>&lt;main&gt;</code>, <code>&lt;article&gt;</code>, <code>&lt;nav&gt;</code>, <code>&lt;footer&gt;</code>) so extractors can clearly identify your main content</li>
-<li>Avoid repeating the same links or text across multiple page sections</li>
-</ul>
 
 <div class="tip">
 <h3>💡 Tip</h3>
@@ -187,13 +235,17 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Agent Readiness': {
     title: 'Agent Readiness',
     description: 'Whether AI agents can act on your site - not just read it',
-    details: `<h2>What it measures</h2>
-<p>GenReady probes your site for eight emerging standards that let AI agents discover, query, and transact with it directly, instead of just reading your pages. Each probe checks the standard's actual well-known file or behavior - correct content type and required fields, not just a 200 response - so a standard only counts as detected when it's genuinely implemented.</p>
+    whatItMeasures: `<p>GenReady probes your site for eight emerging standards that let AI agents discover, query, and transact with it directly, instead of just reading your pages. Each probe checks the standard's actual well-known file or behavior - correct content type and required fields, not just a 200 response - so a standard only counts as detected when it's genuinely implemented.</p>`,
+    whyItMattersForAI: `<p>Search engines read your content. Agents act on it: booking, buying, querying, paying. The standards below are how agents find out what your site can do and how to talk to it.</p>
 
-<h2>Why it matters for AI</h2>
-<p>Search engines read your content. Agents act on it: booking, buying, querying, paying. The standards below are how agents find out what your site can do and how to talk to it.</p>
-
-<table>
+<p>Almost no sites implement any of these yet, so this category is bonus-only: each detected standard adds +1 to your total score, up to +4. Missing them never costs you anything, and the check runs free on every scan.</p>`,
+    howToImprove: `<ol>
+<li><strong>Pick the standard that fits your site</strong> - an MCP or A2A card if you already expose an API or agent, Markdown negotiation if you don't</li>
+<li><strong>Start with the cheapest win</strong> - Markdown content negotiation and Agent Skills indices are usually a few hours of work, not a new service</li>
+<li><strong>Publish one well-known file at a time</strong> - each standard lives at its own path, so you can ship them independently</li>
+<li><strong>Re-scan after each addition</strong> - GenReady rechecks agent readiness on every scan, cached or fresh</li>
+</ol>`,
+    extra: `<table>
 <thead><tr><th>Standard</th><th>What it enables</th></tr></thead>
 <tbody>
 <tr><td><strong>MCP Server Card</strong></td><td>AI clients auto-connect to your MCP server</td></tr>
@@ -207,16 +259,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 </tbody>
 </table>
 
-<p>Almost no sites implement any of these yet, so this category is bonus-only: each detected standard adds +1 to your total score, up to +4. Missing them never costs you anything, and the check runs free on every scan.</p>
-
-<h2>How to improve</h2>
-<ol>
-<li><strong>Pick the standard that fits your site</strong> - an MCP or A2A card if you already expose an API or agent, Markdown negotiation if you don't</li>
-<li><strong>Start with the cheapest win</strong> - Markdown content negotiation and Agent Skills indices are usually a few hours of work, not a new service</li>
-<li><strong>Publish one well-known file at a time</strong> - each standard lives at its own path, so you can ship them independently</li>
-<li><strong>Re-scan after each addition</strong> - GenReady rechecks agent readiness on every scan, cached or fresh</li>
-</ol>
-
 <div class="tip">
 <h3>💡 Quick win</h3>
 <p>Add Markdown content negotiation first - honoring an <code>Accept: text/markdown</code> header on your existing pages is the smallest lift of the eight and still worth a point.</p>
@@ -226,21 +268,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'MCP Server Card': {
     title: 'MCP Server Card',
     description: 'A discovery file that lets AI clients auto-connect to your MCP server',
-    details: `<h2>What it measures</h2>
-<p>GenReady fetches <code>/.well-known/mcp/server-card.json</code>, falling back to <code>/.well-known/mcp.json</code> and then <code>/.well-known/mcp</code>. It only counts as detected if the response is valid JSON with the fields an MCP client needs - name and transport/endpoint - not just a 200 status.</p>
-
-<h2>Why it matters for AI</h2>
-<p>MCP (Model Context Protocol) is how AI clients like Claude connect to external tools and data. If your product runs an MCP server, the server card is the auto-discovery file that lets clients find and connect to it without a human copying a config into a settings file. No card means every user has to be walked through manual setup. Detected cards add +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady fetches <code>/.well-known/mcp/server-card.json</code>, falling back to <code>/.well-known/mcp.json</code> and then <code>/.well-known/mcp</code>. It only counts as detected if the response is valid JSON with the fields an MCP client needs - name and transport/endpoint - not just a 200 status.</p>`,
+    whyItMattersForAI: `<p>MCP (Model Context Protocol) is how AI clients like Claude connect to external tools and data. If your product runs an MCP server, the server card is the auto-discovery file that lets clients find and connect to it without a human copying a config into a settings file. No card means every user has to be walked through manual setup. Detected cards add +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Publish the card</strong> - a JSON file at <code>/.well-known/mcp/server-card.json</code> with your server's name, endpoint, and transport type</li>
 <li><strong>Add auth details</strong> - describe how clients authenticate, if your server requires it</li>
 <li><strong>Link OAuth discovery</strong> - if you support RFC 8414 OAuth discovery, GenReady records it as an enrichment detail on your card</li>
 <li><strong>Keep the fallback paths in sync</strong> - if you already serve <code>/.well-known/mcp.json</code>, mirror it at the primary path so newer clients find it first</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>If you already have an MCP server running, publishing the card is a five-minute JSON file - no new infrastructure.</p>
 </div>`,
@@ -249,21 +285,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'A2A Agent Card': {
     title: 'A2A Agent Card',
     description: 'A machine-readable card describing your agent to other agents',
-    details: `<h2>What it measures</h2>
-<p>GenReady fetches <code>/.well-known/agent-card.json</code>, the current A2A (Agent2Agent) spec path, falling back to the legacy <code>/.well-known/agent.json</code>. It only counts as detected when the response is valid JSON with the fields an agent needs to act on - name, url, and capabilities/skills.</p>
-
-<h2>Why it matters for AI</h2>
-<p>A2A lets autonomous agents find and work with each other without a human wiring the integration by hand. Your agent card declares your agent's name, endpoint, skills, and how to authenticate, so other agents can decide whether and how to collaborate with yours. Detected cards add +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady fetches <code>/.well-known/agent-card.json</code>, the current A2A (Agent2Agent) spec path, falling back to the legacy <code>/.well-known/agent.json</code>. It only counts as detected when the response is valid JSON with the fields an agent needs to act on - name, url, and capabilities/skills.</p>`,
+    whyItMattersForAI: `<p>A2A lets autonomous agents find and work with each other without a human wiring the integration by hand. Your agent card declares your agent's name, endpoint, skills, and how to authenticate, so other agents can decide whether and how to collaborate with yours. Detected cards add +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Expose an agent card</strong> - publish <code>/.well-known/agent-card.json</code> with name, url, and a skills or capabilities list</li>
 <li><strong>Move off the legacy path</strong> - if you're still serving <code>/.well-known/agent.json</code>, add the current path alongside it</li>
 <li><strong>Document your skills accurately</strong> - agents use this list to decide whether your agent can help before they ever call it</li>
 <li><strong>Flag extension support</strong> - if your card supports A2UI or other capability extensions, list them so agents relying on those extensions can find you</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>If you don't run an agent yet, this one doesn't apply - build the agent first, then add the card as its last step.</p>
 </div>`,
@@ -272,21 +302,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   webMCP: {
     title: 'webMCP',
     description: 'In-page tool declarations that browser-based AI agents can call',
-    details: `<h2>What it measures</h2>
-<p>GenReady scans your page's actual HTML for webMCP tool declarations - <code>&lt;script&gt;</code> registrations or <code>navigator.modelContext</code> calls in your code. It only matches real implementations, never articles or text that simply mention "webMCP," so this can't be gamed by writing about the standard.</p>
-
-<h2>Why it matters for AI</h2>
-<p>Browser-based AI agents normally interact with your site the way a person would: clicking buttons, filling forms, guessing at what things do. webMCP gives them defined functions to call instead, so an agent can complete a task on your site without misclicking through a checkout flow. Detected integrations add +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady scans your page's actual HTML for webMCP tool declarations - <code>&lt;script&gt;</code> registrations or <code>navigator.modelContext</code> calls in your code. It only matches real implementations, never articles or text that simply mention "webMCP," so this can't be gamed by writing about the standard.</p>`,
+    whyItMattersForAI: `<p>Browser-based AI agents normally interact with your site the way a person would: clicking buttons, filling forms, guessing at what things do. webMCP gives them defined functions to call instead, so an agent can complete a task on your site without misclicking through a checkout flow. Detected integrations add +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Identify your key user actions</strong> - search, add to cart, submit a form: the things you'd want an agent to do reliably</li>
 <li><strong>Register them as tools</strong> - declare each action via <code>navigator.modelContext</code> or the equivalent script-based registration</li>
 <li><strong>Keep tool definitions in sync with your UI</strong> - a tool that no longer matches the page will fail silently for agents relying on it</li>
 <li><strong>Test with a browser-driving agent</strong> - confirm it can complete the task end-to-end before shipping</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>Start with your single most-used action - search or add-to-cart - rather than trying to cover the whole site at once.</p>
 </div>`,
@@ -295,21 +319,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   NLWeb: {
     title: 'NLWeb',
     description: 'A natural-language /ask endpoint backed by your schema.org data',
-    details: `<h2>What it measures</h2>
-<p>GenReady sends a minimal POST request - <code>{"query": "..."}</code> - to your site's <code>/ask</code> endpoint. It only counts as detected if the response is JSON shaped like schema.org data (with <code>@type</code> entries), so a generic 404 page or catch-all route that happens to return 200 doesn't pass.</p>
-
-<h2>Why it matters for AI</h2>
-<p>NLWeb turns your site into something agents can ask questions of directly, instead of scraping your pages and guessing at the answer. Every NLWeb instance also runs as an MCP server at <code>/mcp</code>, so setting it up plugs you into both the conversational and tool-calling sides of the agent ecosystem at once. Detected endpoints add +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady sends a minimal POST request - <code>{"query": "..."}</code> - to your site's <code>/ask</code> endpoint. It only counts as detected if the response is JSON shaped like schema.org data (with <code>@type</code> entries), so a generic 404 page or catch-all route that happens to return 200 doesn't pass.</p>`,
+    whyItMattersForAI: `<p>NLWeb turns your site into something agents can ask questions of directly, instead of scraping your pages and guessing at the answer. Every NLWeb instance also runs as an MCP server at <code>/mcp</code>, so setting it up plugs you into both the conversational and tool-calling sides of the agent ecosystem at once. Detected endpoints add +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Add an <code>/ask</code> endpoint</strong> - accept a POST with a natural-language query</li>
 <li><strong>Back it with your schema.org data</strong> - return structured results drawn from the markup you likely already have on your pages</li>
 <li><strong>Use an existing NLWeb implementation</strong> - the open-source project handles the MCP and response-shape details for you</li>
 <li><strong>Test with a trivial query</strong> - confirm the response is valid JSON with real <code>@type</code> entries, not just a 200 status</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>If your pages already carry good schema.org markup, NLWeb mostly wraps data you've already published - the setup cost is lower than it looks.</p>
 </div>`,
@@ -318,21 +336,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Markdown for Agents': {
     title: 'Markdown for Agents',
     description: 'Serving clean Markdown when a client asks for text/markdown',
-    details: `<h2>What it measures</h2>
-<p>GenReady re-requests your page with an <code>Accept: text/markdown</code> header and checks whether the response's <code>Content-Type</code> comes back as <code>text/markdown</code>. Anything else - including a 200 response that ignores the header and returns HTML anyway - counts as not detected.</p>
-
-<h2>Why it matters for AI</h2>
-<p>Agents pay per token they read. Serving Markdown instead of HTML when a client asks for it strips out the markup noise, so agents spend less to process your content and are less likely to misquote something buried in a nav bar or a script tag. Detected support adds +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady re-requests your page with an <code>Accept: text/markdown</code> header and checks whether the response's <code>Content-Type</code> comes back as <code>text/markdown</code>. Anything else - including a 200 response that ignores the header and returns HTML anyway - counts as not detected.</p>`,
+    whyItMattersForAI: `<p>Agents pay per token they read. Serving Markdown instead of HTML when a client asks for it strips out the markup noise, so agents spend less to process your content and are less likely to misquote something buried in a nav bar or a script tag. Detected support adds +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Check your CDN or framework</strong> - several already support Markdown content negotiation with a config flag rather than custom code</li>
 <li><strong>Honor the Accept header</strong> - return your content as Markdown when a client explicitly requests <code>text/markdown</code></li>
 <li><strong>Set the content type correctly</strong> - the response must declare <code>Content-Type: text/markdown</code>, not just contain Markdown-formatted text</li>
 <li><strong>Leave default requests untouched</strong> - human browsers without that header should keep getting normal HTML</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>Check whether your CDN can already handle this content negotiation before writing any custom server code - several support it out of the box.</p>
 </div>`,
@@ -341,21 +353,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Agent Skills': {
     title: 'Agent Skills',
     description: 'Packaged instructions AI agents can load to work with your product',
-    details: `<h2>What it measures</h2>
-<p>GenReady fetches <code>/.well-known/skills/index.json</code> and checks for a valid JSON <code>skills</code> array with name and description entries for each skill. A missing file or an index that doesn't match this shape counts as not detected.</p>
-
-<h2>Why it matters for AI</h2>
-<p>Agent Skills package step-by-step instructions - SKILL.md files - that teach an agent how to do a specific task with your site or product. Publishing an index lets agents discover and load the right skill on demand instead of improvising from your documentation. The format started at Anthropic and has since been adopted as an open standard by dozens of agent products. Detected indices add +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady fetches <code>/.well-known/skills/index.json</code> and checks for a valid JSON <code>skills</code> array with name and description entries for each skill. A missing file or an index that doesn't match this shape counts as not detected.</p>`,
+    whyItMattersForAI: `<p>Agent Skills package step-by-step instructions - SKILL.md files - that teach an agent how to do a specific task with your site or product. Publishing an index lets agents discover and load the right skill on demand instead of improvising from your documentation. The format started at Anthropic and has since been adopted as an open standard by dozens of agent products. Detected indices add +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Write a SKILL.md per task</strong> - one file per distinct thing an agent needs to do with your product</li>
 <li><strong>Publish the index</strong> - list each skill's name and description in <code>/.well-known/skills/index.json</code></li>
 <li><strong>Keep skills scoped and specific</strong> - narrow, single-purpose skills load and execute more reliably than one giant catch-all file</li>
 <li><strong>Update the index when skills change</strong> - agents rely on this list being current, not cached from months ago</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>Turn your best "how to integrate with us" doc page into a single SKILL.md and index it - that's often the entire first version.</p>
 </div>`,
@@ -364,21 +370,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'UCP Commerce': {
     title: 'UCP (Universal Commerce Protocol)',
     description: 'A manifest that lets AI shopping agents transact with your store',
-    details: `<h2>What it measures</h2>
-<p>GenReady fetches <code>/.well-known/ucp</code> and checks for a valid JSON manifest - a dated <code>version</code> field plus <code>services</code>, <code>capabilities</code>, or <code>payment</code> objects. A 200 response without this manifest shape counts as not detected.</p>
-
-<h2>Why it matters for AI</h2>
-<p>UCP (Universal Commerce Protocol) is Google's open standard for agentic commerce. The manifest declares what your store sells, which capabilities you support, and how agents pay, so AI shopping assistants in Google AI Mode, ChatGPT, and Perplexity can find your products and complete a purchase without a human in the loop. Without it, agents skip your store entirely and buy from a competitor who has one. Detected manifests add +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady fetches <code>/.well-known/ucp</code> and checks for a valid JSON manifest - a dated <code>version</code> field plus <code>services</code>, <code>capabilities</code>, or <code>payment</code> objects. A 200 response without this manifest shape counts as not detected.</p>`,
+    whyItMattersForAI: `<p>UCP (Universal Commerce Protocol) is Google's open standard for agentic commerce. The manifest declares what your store sells, which capabilities you support, and how agents pay, so AI shopping assistants in Google AI Mode, ChatGPT, and Perplexity can find your products and complete a purchase without a human in the loop. Without it, agents skip your store entirely and buy from a competitor who has one. Detected manifests add +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Publish the manifest</strong> - a JSON file at <code>/.well-known/ucp</code> with a dated version and your services/capabilities</li>
 <li><strong>List what you actually sell</strong> - use reverse-domain notation for services so agents can match them to a shopping query</li>
 <li><strong>Declare your payment options</strong> - specify how agents can complete a purchase against your store</li>
 <li><strong>Keep it current with your catalog</strong> - a stale manifest surfaces products you no longer carry</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>If you run a commerce platform, check whether it already ships a UCP manifest generator before building one from scratch.</p>
 </div>`,
@@ -387,21 +387,15 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'x402 Payments': {
     title: 'x402 Payments',
     description: 'HTTP micropayments that let agents pay for your content or API',
-    details: `<h2>What it measures</h2>
-<p>GenReady fetches <code>/.well-known/x402.json</code> and checks for a valid JSON manifest advertising paid resources and payment schemes. It also opportunistically records a detail flag if any probe on your site returns an HTTP 402 response with x402 payment headers, though the manifest is the primary signal.</p>
-
-<h2>Why it matters for AI</h2>
-<p>x402 revives the old HTTP 402 "Payment Required" status code for machine-to-machine payments: an agent hits your paid resource, gets payment instructions back, pays programmatically, and receives the content - no account, no API key, no human signing up first. Directories like Coinbase's Agent.market index sites that support it. If you sell data, API access, or gated content, x402 opens it up to paying agents who'd otherwise bounce off a login wall. Detected manifests add +1 to your total score.</p>
-
-<h2>How to improve</h2>
-<ol>
+    whatItMeasures: `<p>GenReady fetches <code>/.well-known/x402.json</code> and checks for a valid JSON manifest advertising paid resources and payment schemes. It also opportunistically records a detail flag if any probe on your site returns an HTTP 402 response with x402 payment headers, though the manifest is the primary signal.</p>`,
+    whyItMattersForAI: `<p>x402 revives the old HTTP 402 "Payment Required" status code for machine-to-machine payments: an agent hits your paid resource, gets payment instructions back, pays programmatically, and receives the content - no account, no API key, no human signing up first. Directories like Coinbase's Agent.market index sites that support it. If you sell data, API access, or gated content, x402 opens it up to paying agents who'd otherwise bounce off a login wall. Detected manifests add +1 to your total score.</p>`,
+    howToImprove: `<ol>
 <li><strong>Publish the manifest</strong> - a JSON file at <code>/.well-known/x402.json</code> listing what you offer and at what price</li>
 <li><strong>Return proper 402 responses</strong> - paid endpoints should respond with HTTP 402 and x402 payment instructions, not a generic paywall page</li>
 <li><strong>List in a directory</strong> - submitting to Agent.market or similar makes your priced resources discoverable to shopping and paying agents</li>
 <li><strong>Start with one resource</strong> - pick a single API endpoint or content set to price before rolling it out further</li>
-</ol>
-
-<div class="tip">
+</ol>`,
+    extra: `<div class="tip">
 <h3>💡 Quick win</h3>
 <p>If you already gate content behind an API key, x402 is often a thin payment layer in front of the same endpoint, not a rebuild.</p>
 </div>`,

@@ -15,6 +15,8 @@ import { createContext, useContext, useState, useCallback, ReactNode } from 'rea
 import { useQuery } from '@tanstack/react-query';
 import { X, BookOpen, ExternalLink, Loader2 } from 'lucide-react';
 import { metricHelpContent, type MetricHelp } from '@/lib/metric-help';
+import { splitHelpSections } from '@/lib/help-sections';
+import { HelpSectionsView } from '@/components/ui/help-sections-view';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -191,18 +193,7 @@ function HelpPanel({
               )}
 
               {/* CMS HTML content */}
-              <div
-                className="prose prose-sm prose-slate max-w-none
-                  prose-headings:text-slate-900 prose-h2:text-base prose-h2:font-semibold prose-h2:mt-6 prose-h2:mb-2
-                  prose-h3:text-sm prose-h3:font-semibold prose-h3:mt-4 prose-h3:mb-1
-                  prose-p:text-slate-700 prose-p:leading-relaxed
-                  prose-table:text-xs prose-th:px-3 prose-th:py-2 prose-td:px-3 prose-td:py-2
-                  prose-table:border prose-table:border-slate-200 prose-th:bg-slate-50 prose-th:font-semibold prose-th:text-slate-600
-                  prose-li:text-slate-700
-                  [&_.tip]:bg-blue-50 [&_.tip]:border [&_.tip]:border-blue-200 [&_.tip]:rounded-lg [&_.tip]:p-4 [&_.tip]:mt-4
-                  [&_.tip_h3]:text-blue-900 [&_.tip_h3]:mt-0 [&_.tip_p]:text-blue-800"
-                dangerouslySetInnerHTML={{ __html: cmsArticle.content }}
-              />
+              <HelpSectionsView sections={splitHelpSections(cmsArticle.content)} />
             </div>
           ) : hasFallback ? (
             <div className="px-5 py-5">
@@ -224,25 +215,16 @@ function HelpPanel({
               )}
 
               <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
-                <section>
-                  <p className="font-medium text-slate-600 mb-3">{metricHelp!.description}</p>
-                  {metricHelp!.details.includes('<') ? (
-                    <div
-                      className="prose prose-sm prose-slate max-w-none
-                        prose-headings:text-slate-900 prose-h2:text-base prose-h2:font-semibold prose-h2:mt-6 prose-h2:mb-2
-                        prose-h3:text-sm prose-h3:font-semibold prose-h3:mt-4 prose-h3:mb-1
-                        prose-p:text-slate-700 prose-p:leading-relaxed
-                        prose-table:text-xs prose-th:px-3 prose-th:py-2 prose-td:px-3 prose-td:py-2
-                        prose-table:border prose-table:border-slate-200 prose-th:bg-slate-50 prose-th:font-semibold prose-th:text-slate-600
-                        prose-li:text-slate-700
-                        [&_.tip]:bg-blue-50 [&_.tip]:border [&_.tip]:border-blue-200 [&_.tip]:rounded-lg [&_.tip]:p-4 [&_.tip]:mt-4
-                        [&_.tip_h3]:text-blue-900 [&_.tip_h3]:mt-0 [&_.tip_p]:text-blue-800"
-                      dangerouslySetInnerHTML={{ __html: metricHelp!.details }}
-                    />
-                  ) : (
-                    <p className="leading-relaxed">{metricHelp!.details}</p>
-                  )}
-                </section>
+                <p className="font-medium text-slate-600">{metricHelp!.description}</p>
+                <HelpSectionsView
+                  sections={{
+                    lead: '',
+                    whatItMeasures: metricHelp!.whatItMeasures,
+                    whyItMattersForAI: metricHelp!.whyItMattersForAI,
+                    howToImprove: metricHelp!.howToImprove,
+                    extra: metricHelp!.extra ?? '',
+                  }}
+                />
               </div>
             </div>
           ) : (
