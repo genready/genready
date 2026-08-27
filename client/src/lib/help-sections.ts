@@ -45,6 +45,19 @@ const HEADING_ALIASES: Record<string, Slot> = {
   'what to do': 'howToImprove',
 };
 
+/**
+ * Known limitation: the lazy body match assumes well-formed, balanced heading
+ * tags. Given an unclosed heading (e.g. a stray `<h2>` with no matching
+ * `</h2>` before the next one), the lazy `[\s\S]*?` runs past it and closes
+ * on the next same-level end tag instead, folding two headings' text into one
+ * unmatched string. That heading is then left unsectioned: its slot stays
+ * null and its content falls through to `lead` untouched (nothing is
+ * dropped, nothing crashes, later headings still resolve normally). This is
+ * accepted rather than patched - "renders verbatim, unsectioned" is exactly
+ * the intended degradation contract for content this function cannot parse,
+ * and `scripts/help-content-audit.ts` reports such articles so they become
+ * an editorial fix rather than a silent defect.
+ */
 const HEADING_RE = /<h([23])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
 
 /** Strip markup and punctuation so heading matching is wording-based, not format-based. */

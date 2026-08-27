@@ -92,4 +92,15 @@ describe('splitHelpSections', () => {
     const html = '<h2>What it measures</h2><p class="x" data-y="1">A &amp; B</p>';
     expect(splitHelpSections(html).whatItMeasures).toBe('<p class="x" data-y="1">A &amp; B</p>');
   });
+
+  it('leaves a malformed unclosed heading unsectioned rather than dropping its content', () => {
+    const html =
+      '<h2>Some Notes<h2>What it measures</h2><p>A.</p><h2>Why it matters for AI</h2><p>B.</p>';
+
+    const out = splitHelpSections(html);
+
+    expect(out.whatItMeasures).toBeNull();
+    expect(out.whyItMattersForAI).toBe('<p>B.</p>');
+    expect(out.lead).toBe('<h2>Some Notes<h2>What it measures</h2><p>A.</p>');
+  });
 });
