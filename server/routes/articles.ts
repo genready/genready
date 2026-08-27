@@ -496,6 +496,22 @@ router.post('/api/articles/:category/:slug/view', async (req, res) => {
   }
 });
 
+// Every metric key with a published help article.
+//
+// MUST stay above /api/help/:metricKey. Express matches routes in
+// registration order, so if the param route is registered first it captures
+// 'keys' as a metricKey and this handler is unreachable.
+router.get('/api/help/keys', async (_req, res) => {
+  try {
+    const keys = await storage.listHelpMetricKeys();
+    res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+    res.json({ keys });
+  } catch (error) {
+    console.error('Error listing help metric keys:', error);
+    res.status(500).json({ message: 'Failed to list help metric keys' });
+  }
+});
+
 // Get a published help article by its metric key
 router.get('/api/help/:metricKey', async (req, res) => {
   try {

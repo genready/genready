@@ -37,7 +37,7 @@ import { securityLogs } from '@shared/schemas/security';
 import { db, pool } from './db';
 import { appSettingsStore } from './services/appSettingsStore';
 import type { PoolClient } from '@neondatabase/serverless';
-import { eq, sql, desc, or, and, isNull, lt, gte } from 'drizzle-orm';
+import { eq, sql, desc, or, and, isNull, isNotNull, lt, gte } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 
 // Helper function to convert snake_case keys to camelCase
@@ -147,6 +147,7 @@ export interface IStorage {
   getArticle(id: string): Promise<Article | undefined>;
   getArticleBySlug(category: string, slug: string): Promise<Article | undefined>;
   getArticleByMetricKey(metricKey: string): Promise<Article | undefined>;
+  listHelpMetricKeys(): Promise<string[]>;
   getArticleByDenId(denId: string): Promise<Article | undefined>;
   createArticle(article: InsertArticle): Promise<Article>;
   updateArticle(id: string, updates: UpdateArticle): Promise<Article>;
@@ -715,6 +716,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   /**
+   * Every metric key that has a published help article behind it.
+   *
+   * Drives the client's "only show Learn more where an article exists" rule,
+   * so it must reflect exactly what GET /api/help/:metricKey would resolve:
+   * published only, non-null key. Distinct and sorted so the response body is
+   * stable and cacheable.
+   */
+  async listHelpMetricKeys(): Promise<string[]> {
+    const rows = await db
+      .select({ metricKey: articles.metricKey })
+      .from(articles)
+      .where(and(eq(articles.status, 'published'), isNotNull(articles.metricKey)));
+    const keys = rows.map((row) => row.metricKey).filter((key): key is string => !!key);
+    return Array.from(new Set(keys)).sort();
+  }
+
+  /**
    * Find the article a given Den article was published as.
    *
    * The Den → GenReady pipeline stores its own id inside meta_description, a
@@ -763,18 +781,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getBlogSubcategory(id: string): Promise<BlogSubcategory | undefined> {
-    const [row] = await db
-      .select()
-      .from(blogSubcategories)
-      .where(eq(blogSubcategories.id, id));
+    const [row] = await db.select().from(blogSubcategories).where(eq(blogSubcategories.id, id));
     return row || undefined;
   }
 
   async getBlogSubcategoryBySlug(slug: string): Promise<BlogSubcategory | undefined> {
-    const [row] = await db
-      .select()
-      .from(blogSubcategories)
-      .where(eq(blogSubcategories.slug, slug));
+    const [row] = await db.select().from(blogSubcategories).where(eq(blogSubcategories.slug, slug));
     return row || undefined;
   }
 
