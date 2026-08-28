@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   sanitizeInput,
   detectXSS,
@@ -6,6 +6,7 @@ import {
   escapeHtml,
   unescapeHtml,
   SANITIZATION_CONFIG,
+  securityHeadersMiddleware,
 } from '../utils/sanitization';
 
 describe('sanitizeInput', () => {
@@ -62,7 +63,10 @@ describe('sanitizeInput', () => {
 
   describe('rich text mode', () => {
     it('should allow basic formatting tags', () => {
-      const result = sanitizeInput('<p>Hello <strong>bold</strong> and <em>italic</em></p>', 'rich');
+      const result = sanitizeInput(
+        '<p>Hello <strong>bold</strong> and <em>italic</em></p>',
+        'rich',
+      );
       expect(result).toContain('<strong>');
       expect(result).toContain('<em>');
     });
@@ -76,7 +80,10 @@ describe('sanitizeInput', () => {
 
   describe('strict mode', () => {
     it('should only allow minimal tags', () => {
-      const result = sanitizeInput('<p>Hello <strong>bold</strong> <a href="x">link</a></p>', 'strict');
+      const result = sanitizeInput(
+        '<p>Hello <strong>bold</strong> <a href="x">link</a></p>',
+        'strict',
+      );
       expect(result).toContain('<strong>');
       expect(result).not.toContain('<a');
     });
@@ -146,7 +153,7 @@ describe('sanitizeObject', () => {
 describe('escapeHtml / unescapeHtml', () => {
   it('should escape special HTML characters', () => {
     expect(escapeHtml('<script>"alert"</script>')).toBe(
-      '&lt;script&gt;&quot;alert&quot;&lt;&#x2F;script&gt;'
+      '&lt;script&gt;&quot;alert&quot;&lt;&#x2F;script&gt;',
     );
   });
 
@@ -157,5 +164,113 @@ describe('escapeHtml / unescapeHtml', () => {
   it('should roundtrip escape/unescape', () => {
     const original = 'Hello <world> & "friends"';
     expect(unescapeHtml(escapeHtml(original))).toBe(original);
+  });
+});
+
+describe('securityHeadersMiddleware', () => {
+  const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
+
+  afterEach(() => {
+    process.env.NODE_ENV = ORIGINAL_NODE_ENV;
+  });
+
+  // Backed by a real Map so getHeader reflects whatever setHeader has
+  // recorded, matching Express's actual header-store behaviour closely
+  // enough to test the "don't overwrite an existing header" branch.
+  function createMockRes() {
+    const headers = new Map<string, string>();
+    const res: any = {
+      setHeader: vi.fn((name: string, value: string) => {
+        headers.set(name, value);
+      }),
+      getHeader: vi.fn((name: string) => headers.get(name)),
+    };
+    return res;
+  }
+
+  // Byte-identical to the policy string in securityHeadersMiddleware.
+  // This fixture pins the exact policy value; it is not meant to change
+  // as part of the dev-gate fix.
+  const EXPECTED_FALLBACK_CSP =
+    "default-src 'self'; " +
+    "script-src 'self' https://analytics.hdrobots.com; " +
+    "style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: https:; " +
+    "font-src 'self' data:; " +
+    "connect-src 'self' https://analytics.hdrobots.com https://api.polar.sh; " +
+    'frame-src https://polar.sh https://challenges.cloudflare.com; ' +
+    "frame-ancestors 'none';";
+
+  it('sets the fallback CSP in production when Helmet has not set one', () => {
+    process.env.NODE_ENV = 'production';
+    const req: any = {};
+    const res = createMockRes();
+    const next = vi.fn();
+
+    securityHeadersMiddleware(req, res, next);
+
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Security-Policy', EXPECTED_FALLBACK_CSP);
+    expect(res.getHeader('Content-Security-Policy')).toBe(EXPECTED_FALLBACK_CSP);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('does NOT set a fallback CSP in development (regression guard)', () => {
+    process.env.NODE_ENV = 'development';
+    const req: any = {};
+    const res = createMockRes();
+    const next = vi.fn();
+
+    securityHeadersMiddleware(req, res, next);
+
+    expect(res.getHeader('Content-Security-Policy')).toBeUndefined();
+    expect(res.setHeader).not.toHaveBeenCalledWith('Content-Security-Policy', expect.anything());
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('does NOT set a fallback CSP when NODE_ENV is unset', () => {
+    delete process.env.NODE_ENV;
+    const req: any = {};
+    const res = createMockRes();
+    const next = vi.fn();
+
+    securityHeadersMiddleware(req, res, next);
+
+    expect(res.getHeader('Content-Security-Policy')).toBeUndefined();
+  });
+
+  it('does not overwrite an existing CSP header (e.g. one Helmet already set) in production', () => {
+    process.env.NODE_ENV = 'production';
+    const req: any = {};
+    const res = createMockRes();
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    res.setHeader.mockClear();
+    const next = vi.fn();
+
+    securityHeadersMiddleware(req, res, next);
+
+    expect(res.getHeader('Content-Security-Policy')).toBe("default-src 'none'");
+    expect(res.setHeader).not.toHaveBeenCalledWith('Content-Security-Policy', expect.anything());
+  });
+
+  it('sets the other security headers regardless of environment', () => {
+    process.env.NODE_ENV = 'development';
+    const req: any = {};
+    const res = createMockRes();
+    const next = vi.fn();
+
+    securityHeadersMiddleware(req, res, next);
+
+    expect(res.setHeader).toHaveBeenCalledWith('X-XSS-Protection', '1; mode=block');
+    expect(res.setHeader).toHaveBeenCalledWith('X-Content-Type-Options', 'nosniff');
+    expect(res.setHeader).toHaveBeenCalledWith('X-Frame-Options', 'DENY');
+    expect(res.setHeader).toHaveBeenCalledWith(
+      'Referrer-Policy',
+      'strict-origin-when-cross-origin',
+    );
+    expect(res.setHeader).toHaveBeenCalledWith(
+      'Permissions-Policy',
+      'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+    );
+    expect(next).toHaveBeenCalled();
   });
 });

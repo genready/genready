@@ -6,26 +6,53 @@ import { normalizeInput, SUSPICIOUS_PATTERNS, VALIDATION_PATTERNS } from './vali
 export const SANITIZATION_CONFIG = {
   // Allowed HTML tags for rich text
   richTextTags: [
-    'p', 'br', 'strong', 'b', 'em', 'i', 'u', 'strike', 'del',
-    'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-    'ul', 'ol', 'li', 'blockquote', 'pre', 'code',
-    'a', 'img', 'hr', 'table', 'thead', 'tbody', 'tr', 'td', 'th',
-    'div', 'span'
+    'p',
+    'br',
+    'strong',
+    'b',
+    'em',
+    'i',
+    'u',
+    'strike',
+    'del',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'ul',
+    'ol',
+    'li',
+    'blockquote',
+    'pre',
+    'code',
+    'a',
+    'img',
+    'hr',
+    'table',
+    'thead',
+    'tbody',
+    'tr',
+    'td',
+    'th',
+    'div',
+    'span',
   ],
-  
+
   // Allowed attributes for HTML elements
   richTextAttributes: {
-    'a': ['href', 'title', 'target', 'rel'],
-    'img': ['src', 'alt', 'width', 'height', 'title'],
-    'blockquote': ['cite'],
-    'code': ['class'],
-    'pre': ['class'],
-    '*': ['class', 'id', 'style'] // Carefully sanitize style
+    a: ['href', 'title', 'target', 'rel'],
+    img: ['src', 'alt', 'width', 'height', 'title'],
+    blockquote: ['cite'],
+    code: ['class'],
+    pre: ['class'],
+    '*': ['class', 'id', 'style'], // Carefully sanitize style
   },
-  
+
   // Allowed URL schemes
   allowedSchemes: ['http', 'https', 'mailto', 'tel'],
-  
+
   // Forbidden URL patterns
   forbiddenUrlPatterns: [
     /javascript:/gi,
@@ -33,7 +60,7 @@ export const SANITIZATION_CONFIG = {
     /data:text\/html/gi,
     /data:application\/javascript/gi,
   ],
-  
+
   // Maximum length for different content types
   maxLengths: {
     plainText: 5000,
@@ -42,7 +69,7 @@ export const SANITIZATION_CONFIG = {
     comment: 1000,
     title: 255,
     description: 500,
-  }
+  },
 };
 
 // XSS detection patterns
@@ -71,14 +98,17 @@ const createDOMPurifyConfig = (contentType: 'plain' | 'rich' | 'markdown' | 'str
         RETURN_DOM: false,
         RETURN_DOM_FRAGMENT: false,
       };
-      
+
     case 'rich':
       return {
         ALLOWED_TAGS: SANITIZATION_CONFIG.richTextTags,
         ALLOWED_ATTR: Object.keys(SANITIZATION_CONFIG.richTextAttributes).reduce((acc, tag) => {
-          const attrs = SANITIZATION_CONFIG.richTextAttributes[tag as keyof typeof SANITIZATION_CONFIG.richTextAttributes];
+          const attrs =
+            SANITIZATION_CONFIG.richTextAttributes[
+              tag as keyof typeof SANITIZATION_CONFIG.richTextAttributes
+            ];
           if (attrs) {
-            attrs.forEach(attr => {
+            attrs.forEach((attr) => {
               acc.push(tag === '*' ? attr : `${tag}:${attr}`);
             });
           }
@@ -91,21 +121,40 @@ const createDOMPurifyConfig = (contentType: 'plain' | 'rich' | 'markdown' | 'str
         FORBID_TAGS: ['style', 'script', 'iframe', 'object', 'embed', 'form'],
         FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover'],
       };
-      
+
     case 'markdown':
       return {
-        ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a', 'img', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+        ALLOWED_TAGS: [
+          'p',
+          'br',
+          'strong',
+          'em',
+          'code',
+          'pre',
+          'blockquote',
+          'ul',
+          'ol',
+          'li',
+          'a',
+          'img',
+          'h1',
+          'h2',
+          'h3',
+          'h4',
+          'h5',
+          'h6',
+        ],
         ALLOWED_ATTR: ['href', 'src', 'alt', 'title'],
         KEEP_CONTENT: true,
       };
-      
+
     case 'strict':
       return {
         ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'u'],
         ALLOWED_ATTR: [],
         KEEP_CONTENT: true,
       };
-      
+
     default:
       return {};
   }
@@ -115,44 +164,50 @@ const createDOMPurifyConfig = (contentType: 'plain' | 'rich' | 'markdown' | 'str
 export const sanitizeInput = (
   input: string,
   contentType: 'plain' | 'rich' | 'markdown' | 'strict' = 'plain',
-  maxLength?: number
+  maxLength?: number,
 ): string => {
   // First, normalize the input
   let sanitized = normalizeInput(input);
-  
+
   // Check length
-  const lengthLimit = maxLength || SANITIZATION_CONFIG.maxLengths[
-    contentType === 'plain' ? 'plainText' : 
-    contentType === 'rich' ? 'richText' : 
-    contentType === 'markdown' ? 'markdown' : 'plainText'
-  ];
-  
+  const lengthLimit =
+    maxLength ||
+    SANITIZATION_CONFIG.maxLengths[
+      contentType === 'plain'
+        ? 'plainText'
+        : contentType === 'rich'
+          ? 'richText'
+          : contentType === 'markdown'
+            ? 'markdown'
+            : 'plainText'
+    ];
+
   if (sanitized.length > lengthLimit) {
     sanitized = sanitized.substring(0, lengthLimit);
   }
-  
+
   // Apply DOMPurify sanitization
   const config = createDOMPurifyConfig(contentType);
   sanitized = DOMPurify.sanitize(sanitized, config);
-  
+
   // Additional sanitization for URLs in content
   if (contentType === 'rich' || contentType === 'markdown') {
     sanitized = sanitizeUrls(sanitized);
   }
-  
+
   // Remove any remaining suspicious patterns
   sanitized = removeSuspiciousPatterns(sanitized);
-  
+
   return sanitized.trim();
 };
 
 // Sanitize URLs in content
 const sanitizeUrls = (content: string): string => {
   // Replace dangerous URL schemes
-  SANITIZATION_CONFIG.forbiddenUrlPatterns.forEach(pattern => {
+  SANITIZATION_CONFIG.forbiddenUrlPatterns.forEach((pattern) => {
     content = content.replace(pattern, '');
   });
-  
+
   // Ensure all links have safe rel attributes
   content = content.replace(/<a\s+([^>]*href=["'][^"']+["'][^>]*)>/gi, (match, attrs) => {
     if (!attrs.includes('rel=')) {
@@ -160,30 +215,30 @@ const sanitizeUrls = (content: string): string => {
     }
     return match;
   });
-  
+
   return content;
 };
 
 // Remove suspicious patterns that might have escaped sanitization
 const removeSuspiciousPatterns = (content: string): string => {
   // Remove any remaining script-like patterns
-  Object.values(XSS_PATTERNS).forEach(pattern => {
+  Object.values(XSS_PATTERNS).forEach((pattern) => {
     content = content.replace(pattern, '');
   });
-  
+
   // Remove SQL injection patterns
   if (SUSPICIOUS_PATTERNS.SQL_INJECTION().test(content)) {
     // Log potential SQL injection attempt
     console.warn('Potential SQL injection pattern detected and removed');
   }
-  
+
   return content;
 };
 
 // Detect XSS attempts
 export const detectXSS = (input: string): { isClean: boolean; threats: string[] } => {
   const threats: string[] = [];
-  
+
   // Check for various XSS patterns
   if (XSS_PATTERNS.scriptTags.test(input)) threats.push('Script tags detected');
   if (XSS_PATTERNS.eventHandlers.test(input)) threats.push('Event handlers detected');
@@ -195,23 +250,26 @@ export const detectXSS = (input: string): { isClean: boolean; threats: string[] 
   if (XSS_PATTERNS.metaTags.test(input)) threats.push('Meta tags detected');
   if (XSS_PATTERNS.linkTags.test(input)) threats.push('Link tags detected');
   if (XSS_PATTERNS.styleWithExpression.test(input)) threats.push('CSS expression detected');
-  
+
   return {
     isClean: threats.length === 0,
-    threats
+    threats,
   };
 };
 
 // Sanitize object recursively
-export const sanitizeObject = (obj: any, contentType: 'plain' | 'rich' | 'markdown' | 'strict' = 'plain'): any => {
+export const sanitizeObject = (
+  obj: any,
+  contentType: 'plain' | 'rich' | 'markdown' | 'strict' = 'plain',
+): any => {
   if (typeof obj === 'string') {
     return sanitizeInput(obj, contentType);
   }
-  
+
   if (Array.isArray(obj)) {
-    return obj.map(item => sanitizeObject(item, contentType));
+    return obj.map((item) => sanitizeObject(item, contentType));
   }
-  
+
   if (obj !== null && typeof obj === 'object') {
     const sanitized: any = {};
     for (const [key, value] of Object.entries(obj)) {
@@ -221,16 +279,17 @@ export const sanitizeObject = (obj: any, contentType: 'plain' | 'rich' | 'markdo
     }
     return sanitized;
   }
-  
+
   return obj;
 };
 
 // Zod validators with built-in sanitization
 export const createSanitizedStringValidator = (
   contentType: 'plain' | 'rich' | 'markdown' | 'strict' = 'plain',
-  maxLength?: number
+  maxLength?: number,
 ) => {
-  return z.string()
+  return z
+    .string()
     .transform((val) => sanitizeInput(val, contentType, maxLength))
     .refine((val) => {
       const xssCheck = detectXSS(val);
@@ -239,7 +298,8 @@ export const createSanitizedStringValidator = (
 };
 
 // Specific sanitized validators
-export const sanitizedEmailValidator = z.string()
+export const sanitizedEmailValidator = z
+  .string()
   .email('Invalid email format')
   .transform((email) => sanitizeInput(email.toLowerCase().trim(), 'plain', 255))
   .refine((email) => {
@@ -248,7 +308,8 @@ export const sanitizedEmailValidator = z.string()
     return emailRegex.test(email);
   }, 'Invalid email format');
 
-export const sanitizedUsernameValidator = z.string()
+export const sanitizedUsernameValidator = z
+  .string()
   .min(3, 'Username must be at least 3 characters')
   .max(30, 'Username cannot exceed 30 characters')
   .transform((username) => sanitizeInput(username.toLowerCase().trim(), 'plain', 30))
@@ -256,7 +317,8 @@ export const sanitizedUsernameValidator = z.string()
     return /^[a-zA-Z0-9_-]+$/.test(username);
   }, 'Username can only contain letters, numbers, hyphens and underscores');
 
-export const sanitizedUrlValidator = z.string()
+export const sanitizedUrlValidator = z
+  .string()
   .url('Invalid URL format')
   .transform((url) => sanitizeInput(url.trim(), 'plain', 2048))
   .refine((url) => {
@@ -287,7 +349,7 @@ export const escapeHtml = (text: string): string => {
     "'": '&#x27;',
     '/': '&#x2F;',
   };
-  
+
   return text.replace(/[&<>"'/]/g, (char) => map[char]);
 };
 
@@ -301,7 +363,7 @@ export const unescapeHtml = (text: string): string => {
     '&#x27;': "'",
     '&#x2F;': '/',
   };
-  
+
   return text.replace(/&amp;|&lt;|&gt;|&quot;|&#x27;|&#x2F;/g, (entity) => map[entity] || entity);
 };
 
@@ -321,40 +383,38 @@ export const createSanitizationMiddleware = (
     contentType?: 'plain' | 'rich' | 'markdown' | 'strict';
     fields?: string[]; // Specific fields to sanitize
     recursive?: boolean;
-  } = {}
+  } = {},
 ) => {
   const { contentType = 'plain', fields, recursive = true } = options;
-  
+
   return (req: any, res: any, next: any) => {
     try {
       if (req.body) {
         if (fields && fields.length > 0) {
           // Sanitize specific fields only
-          fields.forEach(field => {
+          fields.forEach((field) => {
             if (req.body[field] !== undefined) {
-              req.body[field] = recursive 
+              req.body[field] = recursive
                 ? sanitizeObject(req.body[field], contentType)
                 : sanitizeInput(req.body[field], contentType);
             }
           });
         } else {
           // Sanitize entire body
-          req.body = recursive 
-            ? sanitizeObject(req.body, contentType)
-            : req.body;
+          req.body = recursive ? sanitizeObject(req.body, contentType) : req.body;
         }
       }
-      
+
       // Sanitize query parameters
       if (req.query) {
         req.query = sanitizeObject(req.query, 'plain');
       }
-      
+
       // Sanitize URL parameters
       if (req.params) {
         req.params = sanitizeObject(req.params, 'plain');
       }
-      
+
       next();
     } catch (error) {
       console.error('Sanitization error:', error);
@@ -367,35 +427,44 @@ export const createSanitizationMiddleware = (
 export const securityHeadersMiddleware = (req: any, res: any, next: any) => {
   // X-XSS-Protection
   res.setHeader('X-XSS-Protection', '1; mode=block');
-  
+
   // X-Content-Type-Options
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  
+
   // X-Frame-Options
   res.setHeader('X-Frame-Options', 'DENY');
-  
-  // Content-Security-Policy (fallback — only applied if Helmet didn't set one)
-  if (!res.getHeader('Content-Security-Policy')) {
-    res.setHeader('Content-Security-Policy',
+
+  // Content-Security-Policy (production-only fallback safety net)
+  // Helmet (server/index.ts) owns the production CSP and deliberately sets
+  // NO CSP in development, because Vite's dev server needs inline scripts
+  // and eval for its hydration preamble and HMR. This fallback must only
+  // ever fire in production — it exists in case Helmet's CSP is somehow
+  // absent there. Without the NODE_ENV gate below, this block reintroduces
+  // a CSP in development and blocks Vite's dev preamble, which is exactly
+  // the bug this gate prevents.
+  if (process.env.NODE_ENV === 'production' && !res.getHeader('Content-Security-Policy')) {
+    res.setHeader(
+      'Content-Security-Policy',
       "default-src 'self'; " +
-      "script-src 'self' https://analytics.hdrobots.com; " +
-      "style-src 'self' 'unsafe-inline'; " +
-      "img-src 'self' data: https:; " +
-      "font-src 'self' data:; " +
-      "connect-src 'self' https://analytics.hdrobots.com https://api.polar.sh; " +
-      "frame-src https://polar.sh https://challenges.cloudflare.com; " +
-      "frame-ancestors 'none';"
+        "script-src 'self' https://analytics.hdrobots.com; " +
+        "style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data: https:; " +
+        "font-src 'self' data:; " +
+        "connect-src 'self' https://analytics.hdrobots.com https://api.polar.sh; " +
+        'frame-src https://polar.sh https://challenges.cloudflare.com; ' +
+        "frame-ancestors 'none';",
     );
   }
-  
+
   // Referrer-Policy
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  
+
   // Permissions-Policy
-  res.setHeader('Permissions-Policy', 
-    'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()'
+  res.setHeader(
+    'Permissions-Policy',
+    'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
   );
-  
+
   next();
 };
 
