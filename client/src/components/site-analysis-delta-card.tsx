@@ -102,7 +102,7 @@ export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
     summaryBits.push(`${issues.newlyRaised.length} new`);
 
   return (
-    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white">
       <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
         <h3 className="font-semibold text-slate-800">Change vs. previous run</h3>
         {summaryBits.length > 0 && (

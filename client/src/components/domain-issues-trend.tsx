@@ -38,7 +38,7 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
   }
 
   return (
-    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white">
       <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
         <h3 className="font-semibold text-slate-800">Issue trends</h3>
         <span className="text-xs text-slate-500">Last {series.length} runs</span>
