@@ -39,10 +39,11 @@ export interface ScoreRingClusterProps {
   showLegend?: boolean;
 }
 
-/** Same thresholds CircularProgress uses internally for its stroke colour. */
+/** Mirrors the score-to-colour thresholds the report hero has always used. */
 export function scoreColor(value: number): ScoreColor {
-  if (value >= 85) return 'emerald';
-  if (value >= 50) return 'amber';
+  const rounded = Math.round(value);
+  if (rounded >= 85) return 'emerald';
+  if (rounded >= 50) return 'amber';
   return 'red';
 }
 
