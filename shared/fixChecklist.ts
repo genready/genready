@@ -560,7 +560,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
     });
   }
 
-  // AI Content Visibility (JS gap)
+  // JavaScript Rendering Gap (JS gap)
   const jsGap = det?.jsVisibilityGap;
   if (jsGap && jsGap.missingPercent != null && jsGap.missingPercent >= 10) {
     const sev =
@@ -573,7 +573,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
     items.push({
       severity: sev,
       category: 'crawlability',
-      metric: 'AI Content Visibility',
+      metric: 'JavaScript Rendering Gap',
       problem: `${Math.round(jsGap.missingPercent)}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ''}.`,
       fix: 'Implement server-side rendering (SSR) or static generation so content is available without JavaScript.',
     });

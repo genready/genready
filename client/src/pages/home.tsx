@@ -90,7 +90,7 @@ function HomeJsonLd() {
           name: 'How are the results analyzed?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Our analysis combines automated technical checks with AI content evaluation. We score 12 content metrics (Facts & Details, Filler Words, Heading Structure, Topic Focus, and more) and run crawlability checks (AI Content Visibility, AI Access Rules, Site Map, HTTPS Security, and more). An AI model also reads your full report and writes a plain-language explanation of your biggest opportunities.',
+            text: 'Our analysis combines automated technical checks with AI content evaluation. We score 12 content metrics (Facts & Details, Filler Words, Heading Structure, Topic Focus, and more) and run crawlability checks (JavaScript Rendering Gap, AI Access Rules, Site Map, HTTPS Security, and more). An AI model also reads your full report and writes a plain-language explanation of your biggest opportunities.',
           },
         },
         {
@@ -692,7 +692,7 @@ export default function Home() {
                         and Tables and Lists.
                       </li>
                       <li>
-                        <strong>Crawlability checks</strong> - We test AI Content Visibility, AI
+                        <strong>Crawlability checks</strong> - We test JavaScript Rendering Gap, AI
                         Access Rules, Site Map, HTTPS Security, Firewall detection, Loading Speed,
                         Page Size, Meta Tags Restrictions, Paywall Block, and Internal Links.
                       </li>

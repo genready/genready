@@ -211,7 +211,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
   {
     "category": "crawlability",
     "fix": "Implement server-side rendering (SSR) or static generation so content is available without JavaScript.",
-    "metric": "AI Content Visibility",
+    "metric": "JavaScript Rendering Gap",
     "problem": "65% of content is invisible to AI crawlers due to JavaScript rendering (detected: React).",
     "severity": "critical",
   },
@@ -286,7 +286,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
   {
     "category": "crawlability",
     "fix": "Implement server-side rendering (SSR) or static generation so content is available without JavaScript.",
-    "metric": "AI Content Visibility",
+    "metric": "JavaScript Rendering Gap",
     "problem": "65% of content is invisible to AI crawlers due to JavaScript rendering (detected: React).",
     "severity": "critical",
   },

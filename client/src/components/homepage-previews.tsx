@@ -259,7 +259,7 @@ export function ContentAnalysisPreview() {
 
 export function CrawlabilityPreview() {
   const crawlMetrics = [
-    { status: 'pass' as const, name: 'AI Content Visibility', rawValue: '96%' },
+    { status: 'pass' as const, name: 'JavaScript Rendering Gap', rawValue: '96%' },
     { status: 'pass' as const, name: 'AI Access Rules', rawValue: 'All allowed' },
     { status: 'pass' as const, name: 'Loading Speed', rawValue: '320ms' },
     { status: 'pass' as const, name: 'HTTPS Security', rawValue: 'Enabled' },
@@ -302,8 +302,8 @@ export function CrawlabilityPreview() {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">AI Content Visibility</strong> - JavaScript
-                rendering gap: content that bots can't see without a browser
+                <strong className="text-slate-800">JavaScript Rendering Gap</strong> - content that
+                bots can't see without a browser
               </span>
             </li>
             <li className="flex items-start gap-3">

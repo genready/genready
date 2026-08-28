@@ -148,7 +148,7 @@ export function CrawlabilityAnalysis({
 
   // ── Derive statuses for each metric ─────────────────────────────────────
 
-  // 1. AI Content Visibility
+  // 1. JavaScript Rendering Gap
   const isJsRendered = !!jsVisibilityGap;
   const missingPercent = jsVisibilityGap?.missingPercent ?? null;
   const isCritical = missingPercent != null && missingPercent >= 30;
@@ -296,10 +296,10 @@ export function CrawlabilityAnalysis({
 
         {/* Metrics */}
         <div>
-          {/* 1. AI Content Visibility */}
+          {/* 1. JavaScript Rendering Gap */}
           <CollapsibleMetric
             status={visibilityStatus}
-            name="AI Content Visibility"
+            name="JavaScript Rendering Gap"
             rawValue={isJsRendered && missingPercent != null ? `${visiblePercent}%` : undefined}
           >
             <SectionLabel>What we found</SectionLabel>

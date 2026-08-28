@@ -617,13 +617,13 @@ const categoryArticles: SeedArticle[] = [
 
 const crawlabilityArticles: SeedArticle[] = [
   {
-    title: 'AI Content Visibility: Can AI Crawlers See Your Content?',
+    title: 'JavaScript Rendering Gap: Can AI Crawlers See Your Content?',
     slug: 'ai-content-visibility',
     metricKey: 'crawl-ai-content-visibility',
     excerpt: 'How JavaScript rendering affects what AI bots can see on your page.',
     content: `
 <h2>What it measures</h2>
-<p>AI Content Visibility checks whether your content is available in the <strong>raw HTML</strong> that AI crawlers download, or whether it requires JavaScript to render. Most AI bots (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read what the server sends.</p>
+<p>JavaScript Rendering Gap checks whether your content is available in the <strong>raw HTML</strong> that AI crawlers download, or whether it requires JavaScript to render. Most AI bots (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read what the server sends.</p>
 
 <h2>Why it matters for AI</h2>
 <p>About 80% of AI crawl traffic comes from bots that <strong>don't execute JavaScript</strong>. If your site is built with React, Vue, Angular, or another JS framework without server-side rendering, your content may be completely invisible to these crawlers. Only deep crawlers like Googlebot run a headless browser.</p>

@@ -24,7 +24,7 @@ const BASE_URL = process.env.BASE_URL ?? 'http://localhost:5000';
  */
 const FIXED_ISSUE_METRICS = [
   'AI Access Rules',
-  'AI Content Visibility',
+  'JavaScript Rendering Gap',
   'AI Text',
   'Author Info',
   'Content Repetition',
