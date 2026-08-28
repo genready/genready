@@ -1,5 +1,6 @@
-import { letterGrade, verdictLine } from '@shared/siteGrades';
+import { verdictLine } from '@shared/siteGrades';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import { ScoreRingCluster } from '@/components/score-ring-cluster';
 
 interface ReportHeaderProps {
   hostname: string;
@@ -19,15 +20,6 @@ function agentDetected(siteChecks: SiteChecks | null): { count: number; total: n
     count: siteChecks.agentStandards.detectedCount,
     total: siteChecks.agentStandards.totalCount,
   };
-}
-
-function ScoreChip({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline gap-1.5 rounded-lg bg-white/60 border border-gray-200 px-3 py-1.5">
-      <span className="text-xs uppercase tracking-wide text-gray-500">{label}</span>
-      <span className="text-sm font-semibold text-gray-900">{value}</span>
-    </div>
-  );
 }
 
 export function ReportHeader(props: ReportHeaderProps) {
@@ -54,11 +46,6 @@ export function ReportHeader(props: ReportHeaderProps) {
           </h1>
           <p className="mt-2 text-gray-700">{verdict}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <ScoreChip label="Content" value={content.toFixed(0)} />
-            <ScoreChip label="Agent access" value={crawlability.toFixed(0)} />
-            {agents && (
-              <ScoreChip label="Agent standards" value={`${agents.count} of ${agents.total}`} />
-            )}
             {props.deltaOverall !== null && (
               <div
                 className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium ${
@@ -78,13 +65,15 @@ export function ReportHeader(props: ReportHeaderProps) {
             </div>
           )}
         </div>
-        <div className="flex sm:flex-col items-center gap-4 shrink-0">
-          <div className="text-center">
-            <div className="text-6xl sm:text-7xl font-bold leading-none tracking-tight">
-              {letterGrade(overall)}
-            </div>
-            <div className="mt-1 text-sm text-gray-500">{overall.toFixed(1)} / 100</div>
-          </div>
+        <div className="flex flex-col items-center gap-4 shrink-0 w-full sm:w-auto sm:min-w-[20rem]">
+          <ScoreRingCluster
+            overall={overall}
+            items={[
+              { key: 'content', label: 'Content', value: content },
+              { key: 'agent-access', label: 'Agent access', value: crawlability },
+            ]}
+            badge={agents ? { label: 'Agents', count: agents.count, total: agents.total } : null}
+          />
           <button
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm whitespace-nowrap"
             disabled={props.rerunDisabled}
