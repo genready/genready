@@ -165,6 +165,17 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
 
+  'Author Info': {
+    title: 'Author Info',
+    description: 'Whether a named author is attached to your page, in the text and in your markup',
+    whatItMeasures:
+      'This check looks for author information on the page: a byline naming who wrote it, and author details in your structured data. It flags pages where it finds neither. It runs as a contributing factor rather than a standalone failure, so it appears when your overall content score is already low, next to the other things pulling that score down.',
+    whyItMattersForAI:
+      'Who made a claim is part of how AI systems judge the claim. A page with no author has no provenance: nothing connects the writing to a person, or to any reason for trusting that person on the subject. Given two pages saying much the same thing, the one with a named author who plausibly knows the topic is the easier one to quote. This is the thinking behind E-E-A-T, though nobody outside the search engines can tell you how it is weighted in practice. Treat authorship as removing a reason to doubt you rather than as a ranking lever.',
+    howToImprove:
+      'Put a real person\'s name on the page. "Admin" or your company name gives a reader nothing to check. Add a short bio saying why this person knows the subject: what they do, and how long they have done it. Then add the same person to your Article schema through the author property, with a sameAs link to their profile elsewhere if you have one. The visible byline and the structured-data author are two different things, and having one without the other is common. A byline in the design with nothing in the markup leaves machines guessing. An author in your JSON-LD with no visible byline means readers never see it. Pages written by several people can list several authors in the schema. Pages with no individual author, like a pricing page or a policy, are fine left as they are.',
+  },
+
   'Fast vs Deep Crawlers': {
     title: 'Fast Crawlers vs Deep Crawlers',
     description: 'Understand why some AI bots see your full page and others see almost nothing',
@@ -265,6 +276,26 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <div class="tip">
 <h3>💡 Tip</h3>
 <p>Check it yourself in about a minute. Turn off JavaScript in your browser settings and reload the page. Whatever disappears is what GPTBot, ClaudeBot and PerplexityBot get. Viewing source works too: search the raw HTML for a sentence from the middle of your article, and if it is not there, it was rendered client-side.</p>
+</div>`,
+  },
+
+  'Image Descriptions': {
+    title: 'Image Descriptions',
+    description: 'Whether your images carry alt text that describes what they show',
+    whatItMeasures: `<p>This check reads the alt text on the images on your page and flags the ones with no description of what the image shows.</p>`,
+    whyItMattersForAI: `<p>Alt text is usually the only description of an image a crawler ever receives. AI systems build their model of a page from its text, and an undescribed image adds nothing to that model. Whatever the picture explains is simply absent.</p>
+
+<p>This costs you most where the image is doing real work: a chart with the numbers in it, or a screenshot showing where a setting lives. If the surrounding text does not repeat that information, the crawler leaves without it. Screen readers hit the same wall for the same reason, so accessibility and AI readability take one fix here rather than two.</p>`,
+    howToImprove: `<ul>
+<li>Describe what the image conveys in this context, not what the file contains. The same photo can warrant different alt text on two different pages.</li>
+<li>Drop "image of" and "photo of" openings. The tag already says it is an image.</li>
+<li>Give decorative images an empty alt attribute (<code>alt=""</code>) rather than invented text. A divider or a background texture has nothing to describe, and empty alt tells assistive tech to skip it.</li>
+<li>Write down the data in charts and diagrams. Put the numbers in the alt text, or in a caption or paragraph beside the image. The crawler cannot see your chart.</li>
+<li>One clear sentence is usually enough. If a description runs to a paragraph, that information probably belongs in the body text where every reader gets it.</li>
+</ul>`,
+    extra: `<div class="tip">
+<h3>💡 Tip</h3>
+<p>Read your alt text on its own, without looking at the image. If it does not tell you what you would be missing, rewrite it.</p>
 </div>`,
   },
 
