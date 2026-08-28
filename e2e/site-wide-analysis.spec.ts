@@ -80,16 +80,33 @@ test.describe('Site health report', () => {
     // Expand the first issue, then open its help if the metric has an article.
     await page.locator('#issues-heading').locator('..').locator('button').first().click();
     const learnMore = page.locator('[data-testid^="learn-more-"]').first();
-    test.skip((await learnMore.count()) === 0, 'No issue on this domain has a help article yet');
+    // Availability degrades to the local fallback map until GET /api/help/keys
+    // resolves (help-availability.ts), so a CMS-only metric's button can mount
+    // a beat after the card expands - poll instead of a single count() snapshot.
+    const helpAvailable = await learnMore
+      .waitFor({ state: 'attached', timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    test.skip(!helpAvailable, 'No issue on this domain has a help article yet');
 
     await learnMore.click();
 
     const drawer = page.getByRole('dialog');
     await expect(drawer).toBeVisible();
-    await expect(drawer.locator('text=What it measures')).toBeVisible();
-    await expect(drawer.locator('text=Why it matters for AI')).toBeVisible();
-    await expect(drawer.locator('text=How to improve')).toBeVisible();
+
+    // Wiring-level assertions only. splitHelpSections deliberately leaves a
+    // section null when an article's headings don't match the alias table -
+    // documented graceful degradation that scripts/help-content-audit.ts
+    // exists to catch as an editorial backlog item, not a code regression.
+    // Hard-requiring all three sections here would couple this test to
+    // whichever article the first expanded card on the first-loaded domain
+    // happens to have, which is exactly the false-failure mode to avoid.
+    await expect(drawer.getByRole('heading', { level: 2 }).first()).toBeVisible();
     await expect(drawer.locator('text=Your Result')).toBeVisible();
+    const sectionLabels = drawer
+      .locator('h3')
+      .filter({ hasText: /What it measures|Why it matters for AI|How to improve/ });
+    await expect(sectionLabels.first()).toBeVisible();
 
     // Opening help must not collapse the card it was opened from.
     await expect(learnMore).toBeVisible();
@@ -110,13 +127,21 @@ test.describe('Site health report', () => {
     await expect(hero).toBeVisible({ timeout: 10000 });
     const before = await hero.boundingBox();
 
-    // Wait for the availability query to settle, then re-measure. Any Learn
-    // more that mounts late must do so inside rows that already have height.
-    await page
-      .waitForResponse((res) => res.url().includes('/api/help/keys'), { timeout: 10000 })
+    // useHelpAvailability's only caller is LearnMore (learn-more-button.tsx),
+    // and on the domain report LearnMore only mounts once an issue card is
+    // expanded (issue-card.tsx's `{expanded && (...)}` block). Nothing
+    // requests GET /api/help/keys until then, so the request has to be
+    // provoked, not merely awaited - otherwise this assertion compares a
+    // hero that nothing could have shifted.
+    await expect(page.locator('#issues-heading')).toBeVisible({ timeout: 10000 });
+    const keysResponse = page
+      .waitForResponse((res) => res.url().includes('/api/help/keys'), { timeout: 3000 })
       .catch(() => {
-        // Already cached from an earlier navigation - nothing to wait for.
+        // Already cached from an earlier navigation in this run - nothing to
+        // wait for.
       });
+    await page.locator('#issues-heading').locator('..').locator('button').first().click();
+    await keysResponse;
     await page.waitForTimeout(500);
     const after = await hero.boundingBox();
 
