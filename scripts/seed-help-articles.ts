@@ -35,7 +35,7 @@ import { eq } from 'drizzle-orm';
 const { db } = await import('../server/db');
 const { articles } = await import('../shared/schemas/articles');
 
-interface SeedArticle {
+export interface SeedArticle {
   title: string;
   slug: string;
   metricKey: string;
@@ -51,6 +51,8 @@ function slugify(text: string): string {
 }
 
 // ── Content Metric Articles ────────────────────────────────────────────────
+
+import { cmsAuthoredArticles } from './seed-data/cms-authored-articles';
 
 const contentArticles: SeedArticle[] = [
   {
@@ -1013,7 +1015,12 @@ const crawlabilityArticles: SeedArticle[] = [
 
 // ── Seed runner ────────────────────────────────────────────────────────────
 
-const allArticles = [...contentArticles, ...categoryArticles, ...crawlabilityArticles];
+const allArticles = [
+  ...contentArticles,
+  ...categoryArticles,
+  ...crawlabilityArticles,
+  ...cmsAuthoredArticles,
+];
 
 /**
  * Existing articles are left alone by default, so a re-run never clobbers
