@@ -15,7 +15,7 @@ import { AiBotAccess } from '@/components/js-visibility-gap';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { CircularProgress } from '@/components/ui/circular-progress';
+import { ScoreRingCluster } from '@/components/score-ring-cluster';
 import { Download, Gift, X } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
@@ -423,13 +423,6 @@ export default function Report() {
     );
   };
 
-  const getScoreColor = (value: number) => {
-    const rounded = Math.round(value);
-    if (rounded >= 85) return 'emerald';
-    if (rounded >= 50) return 'amber';
-    return 'red';
-  };
-
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
   const reportMeta = (report as any)?.meta as
@@ -790,115 +783,60 @@ export default function Report() {
                           : 'grid grid-cols-1 lg:grid-cols-2 gap-10'
                       }
                     >
-                      <div className="flex flex-col">
-                        <h3 className="text-xl font-semibold text-slate-900 mb-6">
-                          AI Readiness Score:{' '}
-                          <span className={scores.readinessDescription.color}>
-                            {scores.readinessDescription.text}
-                          </span>
-                        </h3>
-                        <div className="text-center">
-                          <div className="flex justify-center mb-6">
-                            <CircularProgress
-                              value={scores.totalAIReadinessScore}
-                              label={scores.totalAIReadinessScore.toString()}
-                              color={getScoreColor(scores.totalAIReadinessScore)}
-                              size="xl"
-                              showLabel={false}
-                            />
-                          </div>
-                          <div className="flex justify-center mt-6 mb-6">
-                            <div className="flex items-center gap-6 text-xs">
-                              <div className="flex items-center gap-2">
-                                <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                                <span className="text-slate-500">0-49</span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-                                <span className="text-slate-500">50-84</span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-                                <span className="text-slate-500">85-100</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-8 pt-8 border-t border-slate-100">
-                          <div className="flex justify-between items-center gap-6">
-                            <div
-                              className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
-                              onClick={() =>
-                                document
-                                  .getElementById('content-section')
-                                  ?.scrollIntoView({ behavior: 'smooth' })
-                              }
-                              data-testid="button-scroll-content"
-                            >
-                              <CircularProgress
-                                value={Math.round(scores.contentScore.overall * 10)}
-                                label=""
-                                color={getScoreColor(Math.round(scores.contentScore.overall * 10))}
-                                size="sm"
-                                showLabel={false}
-                              />
-                              <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
-                                Content
-                              </p>
-                            </div>
-
-                            <div
-                              className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
-                              onClick={() =>
-                                document
-                                  .getElementById('crawlability')
-                                  ?.scrollIntoView({ behavior: 'smooth' })
-                              }
-                              data-testid="button-scroll-crawlability"
-                            >
-                              <CircularProgress
-                                value={scores.crawlabilityScore}
-                                label=""
-                                color={getScoreColor(scores.crawlabilityScore)}
-                                size="sm"
-                                showLabel={false}
-                              />
-                              <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
-                                Crawlability
-                              </p>
-                            </div>
-
-                            {(report.deterministicData as any)?.agent_readiness_analysis && (
-                              <div
-                                className="flex-1 text-center p-4 rounded-xl bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer group"
-                                onClick={() =>
+                      <ScoreRingCluster
+                        overall={scores.totalAIReadinessScore}
+                        overallHeading={
+                          <>
+                            AI Readiness Score:{' '}
+                            <span className={scores.readinessDescription.color}>
+                              {scores.readinessDescription.text}
+                            </span>
+                          </>
+                        }
+                        compact={isPrintMode}
+                        items={[
+                          {
+                            key: 'content',
+                            label: 'Content',
+                            value: Math.round(scores.contentScore.overall * 10),
+                            testId: 'button-scroll-content',
+                            onClick: () =>
+                              document
+                                .getElementById('content-section')
+                                ?.scrollIntoView({ behavior: 'smooth' }),
+                          },
+                          {
+                            key: 'crawlability',
+                            label: 'Crawlability',
+                            value: scores.crawlabilityScore,
+                            testId: 'button-scroll-crawlability',
+                            onClick: () =>
+                              document
+                                .getElementById('crawlability')
+                                ?.scrollIntoView({ behavior: 'smooth' }),
+                          },
+                        ]}
+                        badge={
+                          (report.deterministicData as any)?.agent_readiness_analysis
+                            ? {
+                                label: 'Agents',
+                                count: (report.deterministicData as any).agent_readiness_analysis
+                                  .detectedCount,
+                                total: 8,
+                                suffix:
+                                  (report.deterministicData as any).agent_readiness_analysis
+                                    .bonusPoints > 0
+                                    ? ` +${(report.deterministicData as any).agent_readiness_analysis.bonusPoints}`
+                                    : undefined,
+                                testId: 'button-scroll-agent-readiness',
+                                onClick: () =>
                                   document
                                     .getElementById('agent-readiness')
-                                    ?.scrollIntoView({ behavior: 'smooth' })
-                                }
-                                data-testid="button-scroll-agent-readiness"
-                              >
-                                <div className="w-12 h-12 mx-auto rounded-full bg-violet-100 flex items-center justify-center">
-                                  <span className="text-sm font-bold text-violet-700">
-                                    {
-                                      (report.deterministicData as any).agent_readiness_analysis
-                                        .detectedCount
-                                    }
-                                    /8
-                                  </span>
-                                </div>
-                                <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
-                                  Agents
-                                  {(report.deterministicData as any).agent_readiness_analysis
-                                    .bonusPoints > 0 &&
-                                    ` +${(report.deterministicData as any).agent_readiness_analysis.bonusPoints}`}
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+                                    ?.scrollIntoView({ behavior: 'smooth' }),
+                              }
+                            : null
+                        }
+                      />
 
                       <div className="flex flex-col">
                         <div className="flex items-center justify-between mb-6">
