@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import type { AggregatedIssue } from '../lib/api-domains';
+import { LearnMore } from '@/components/ui/learn-more-button';
 import {
   formatAffectedCount,
   hasEvidenceLine,
@@ -72,6 +73,7 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
             <div className="text-sm text-gray-700 flex-1 min-w-0">
               <div className="font-medium text-gray-800 mb-1">How to fix</div>
               <div className="text-gray-600">{issue.commonFix}</div>
+              <LearnMore metricKey={issue.metric} />
             </div>
             {onRescan && (
               <button
