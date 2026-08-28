@@ -37,8 +37,6 @@ export interface ScoreRingClusterProps {
   items: RingItem[];
   badge?: CountBadgeItem | null;
   showLegend?: boolean;
-  /** Tightens spacing for print and narrow layouts. */
-  compact?: boolean;
 }
 
 /** Same thresholds CircularProgress uses internally for its stroke colour. */
@@ -83,7 +81,6 @@ export function ScoreRingCluster({
   items,
   badge,
   showLegend = true,
-  compact = false,
 }: ScoreRingClusterProps) {
   return (
     <div className="flex flex-col">
@@ -120,11 +117,7 @@ export function ScoreRingCluster({
         )}
       </div>
 
-      <div
-        className={
-          compact ? 'mt-4 pt-4 border-t border-slate-100' : 'mt-8 pt-8 border-t border-slate-100'
-        }
-      >
+      <div className="mt-8 pt-8 border-t border-slate-100">
         <div className="flex justify-between items-center gap-6">
           {items.map((item) => (
             <SubItem key={item.key} onClick={item.onClick} testId={item.testId}>

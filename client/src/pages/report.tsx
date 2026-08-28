@@ -793,7 +793,6 @@ export default function Report() {
                             </span>
                           </>
                         }
-                        compact={isPrintMode}
                         items={[
                           {
                             key: 'content',
