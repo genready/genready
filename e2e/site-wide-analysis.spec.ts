@@ -50,10 +50,11 @@ test.describe('Site health report', () => {
     await firstDomain.click();
 
     await expect(page.locator('text=Site Health Report')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('#top-actions-heading')).toBeVisible();
-    await expect(page.locator('text=Agent readiness & discovery')).toBeVisible();
+    await expect(page.locator('#issues-heading')).toBeVisible();
+    await expect(page.getByTestId('button-scroll-content')).toHaveCount(0);
+    await expect(page.locator('text=Agent access')).toBeVisible();
 
-    for (const width of [320, 768, 1440]) {
+    for (const width of [375, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.screenshot({
         path: `e2e/screenshots/site-health-report-${width}.png`,
@@ -69,5 +70,57 @@ test.describe('Site health report', () => {
     await expect(page.locator('text=Run a new analysis to get this check').first()).toBeVisible({
       timeout: 10000,
     });
+  });
+
+  test('issue cards open contextual help', async ({ page }) => {
+    await page.goto(`${BASE_URL}/domains`);
+    await page.locator('a[href^="/domains/"]').first().click();
+    await expect(page.locator('#issues-heading')).toBeVisible({ timeout: 10000 });
+
+    // Expand the first issue, then open its help if the metric has an article.
+    await page.locator('#issues-heading').locator('..').locator('button').first().click();
+    const learnMore = page.locator('[data-testid^="learn-more-"]').first();
+    test.skip((await learnMore.count()) === 0, 'No issue on this domain has a help article yet');
+
+    await learnMore.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator('text=What it measures')).toBeVisible();
+    await expect(drawer.locator('text=Why it matters for AI')).toBeVisible();
+    await expect(drawer.locator('text=How to improve')).toBeVisible();
+    await expect(drawer.locator('text=Your Result')).toBeVisible();
+
+    // Opening help must not collapse the card it was opened from.
+    await expect(learnMore).toBeVisible();
+
+    await drawer.getByLabel('Close help panel').click();
+    // The drawer is a permanently-mounted, transform-toggled panel
+    // (help-panel.tsx never sets display:none or unmounts it), so its
+    // bounding box stays non-empty off-screen and Playwright's toBeVisible()
+    // would still report true. Assert the actual close mechanism instead.
+    await expect(drawer).toHaveClass(/translate-x-full/);
+  });
+
+  test('help keys resolving does not shift the report hero', async ({ page }) => {
+    await page.goto(`${BASE_URL}/domains`);
+    await page.locator('a[href^="/domains/"]').first().click();
+
+    const hero = page.locator('section[aria-labelledby="report-heading"]');
+    await expect(hero).toBeVisible({ timeout: 10000 });
+    const before = await hero.boundingBox();
+
+    // Wait for the availability query to settle, then re-measure. Any Learn
+    // more that mounts late must do so inside rows that already have height.
+    await page
+      .waitForResponse((res) => res.url().includes('/api/help/keys'), { timeout: 10000 })
+      .catch(() => {
+        // Already cached from an earlier navigation - nothing to wait for.
+      });
+    await page.waitForTimeout(500);
+    const after = await hero.boundingBox();
+
+    expect(after?.y).toBe(before?.y);
+    expect(after?.height).toBe(before?.height);
   });
 });
