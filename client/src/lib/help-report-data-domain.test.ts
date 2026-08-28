@@ -53,6 +53,20 @@ describe('buildDomainHelpReportData', () => {
     expect(buildDomainHelpReportData([])).toEqual({});
   });
 
+  it('does not resolve a "constructor" metric through Object.prototype', () => {
+    // Metric names are model-generated (shared/fixChecklist.ts), not a
+    // closed enum. Without Object.hasOwn, `data[issue.metric]` for a
+    // "constructor"-named metric resolves through the prototype chain to
+    // Object.prototype.constructor (truthy), so the "already seen" guard
+    // would skip the issue and it would never get an entry at all.
+    const data = buildDomainHelpReportData([makeIssue({ metric: 'constructor' })]);
+
+    expect(data.constructor).toEqual({
+      value: '18 pages affected',
+      summary: 'Several pages skip a heading level.',
+    });
+  });
+
   it('keeps the first entry when a metric appears twice', () => {
     const data = buildDomainHelpReportData([
       makeIssue({ affectedPageCount: 18 }),

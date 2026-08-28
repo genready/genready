@@ -93,6 +93,23 @@ describe('splitHelpSections', () => {
     expect(splitHelpSections(html).whatItMeasures).toBe('<p class="x" data-y="1">A &amp; B</p>');
   });
 
+  it('does not resolve a "constructor" heading through Object.prototype', () => {
+    const html = '<h2>Constructor</h2><p>Z.</p><h2>How to improve</h2><p>C.</p>';
+
+    const out = splitHelpSections(html);
+
+    // Without Object.hasOwn, HEADING_ALIASES['constructor'] resolves through
+    // the prototype chain to Object.prototype.constructor (truthy, not
+    // null), so `heading.slot !== null` treats "Constructor" as if it were
+    // itself a canonical heading. That would make it (not "How to improve")
+    // the first canonical heading: lead would come out empty and the
+    // Constructor heading would be pushed into extra instead of staying in
+    // lead untouched.
+    expect(out.lead).toBe('<h2>Constructor</h2><p>Z.</p>');
+    expect(out.howToImprove).toBe('<p>C.</p>');
+    expect(out.extra).toBe('');
+  });
+
   it('leaves a malformed unclosed heading unsectioned rather than dropping its content', () => {
     const html =
       '<h2>Some Notes<h2>What it measures</h2><p>A.</p><h2>Why it matters for AI</h2><p>B.</p>';

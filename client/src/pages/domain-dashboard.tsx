@@ -166,8 +166,10 @@ export default function DomainDashboardPage() {
         )}
 
         {/* Latest run is terminal and complete - render the Site Health Report:
-          header grade + top actions + discovery/schema check cards + section
-          grades, then the existing delta/issues/trend/worst-pages sections. */}
+          ReportHeader (score ring cluster + delta badge + rerun action),
+          then agent readiness/discovery cards, the schema consistency card,
+          per-page section grades, the run-over-run delta card, the issues
+          section and trend, and the worst-scoring pages table. */}
         {isComplete && latest && (
           <HelpPanelProvider reportData={helpReportData}>
             <ReportHeader

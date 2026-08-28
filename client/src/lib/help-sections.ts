@@ -83,10 +83,15 @@ export function splitHelpSections(html: string): HelpSections {
   HEADING_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = HEADING_RE.exec(html)) !== null) {
+    const normalised = normaliseHeading(match[2]);
     headings.push({
       start: match.index,
       end: match.index + match[0].length,
-      slot: HEADING_ALIASES[normaliseHeading(match[2])] ?? null,
+      // Object.hasOwn, not a bare index: HEADING_ALIASES is keyed by
+      // arbitrary CMS heading text, not a closed enum, and a heading like
+      // "constructor" would otherwise resolve through Object.prototype to a
+      // truthy non-Slot value.
+      slot: Object.hasOwn(HEADING_ALIASES, normalised) ? HEADING_ALIASES[normalised] : null,
     });
   }
 

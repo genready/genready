@@ -17,6 +17,7 @@ import { X, BookOpen, ExternalLink, Loader2 } from 'lucide-react';
 import { metricHelpContent, type MetricHelp } from '@/lib/metric-help';
 import { splitHelpSections } from '@/lib/help-sections';
 import { HelpSectionsView } from '@/components/ui/help-sections-view';
+import { useHelpAvailability } from '@/hooks/use-help-availability';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -61,6 +62,11 @@ interface HelpPanelProviderProps {
 }
 
 export function HelpPanelProvider({ children, reportData }: HelpPanelProviderProps) {
+  // Warm the help-key cache at provider mount rather than at first button
+  // render. Without this the query only fires when a LearnMore mounts, which
+  // on the domain report means after a user expands an issue card - and any
+  // CMS-only metric's button then pops in late.
+  useHelpAvailability();
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const openHelp = useCallback((id: HelpArticleId) => setActiveId(id), []);

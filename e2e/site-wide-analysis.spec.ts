@@ -119,33 +119,54 @@ test.describe('Site health report', () => {
     await expect(drawer).toHaveClass(/translate-x-full/);
   });
 
-  test('help keys resolving does not shift the report hero', async ({ page }) => {
-    await page.goto(`${BASE_URL}/domains`);
-    await page.locator('a[href^="/domains/"]').first().click();
-
-    const hero = page.locator('section[aria-labelledby="report-heading"]');
-    await expect(hero).toBeVisible({ timeout: 10000 });
-    const before = await hero.boundingBox();
-
-    // useHelpAvailability's only caller is LearnMore (learn-more-button.tsx),
-    // and on the domain report LearnMore only mounts once an issue card is
-    // expanded (issue-card.tsx's `{expanded && (...)}` block). Nothing
-    // requests GET /api/help/keys until then, so the request has to be
-    // provoked, not merely awaited - otherwise this assertion compares a
-    // hero that nothing could have shifted.
-    await expect(page.locator('#issues-heading')).toBeVisible({ timeout: 10000 });
-    const keysResponse = page
-      .waitForResponse((res) => res.url().includes('/api/help/keys'), { timeout: 3000 })
-      .catch(() => {
-        // Already cached from an earlier navigation in this run - nothing to
-        // wait for.
-      });
-    await page.locator('#issues-heading').locator('..').locator('button').first().click();
-    await keysResponse;
-    await page.waitForTimeout(500);
-    const after = await hero.boundingBox();
-
-    expect(after?.y).toBe(before?.y);
-    expect(after?.height).toBe(before?.height);
-  });
+  // This test previously measured section[aria-labelledby="report-heading"]
+  // on the domain report - an element that sits above the issues list and
+  // therefore can never move regardless of what mounts below it, so the
+  // assertion held unconditionally. Moving it to the single-URL report's
+  // crawlability section (see below) fixes the "wrong element" half of that
+  // bug: all ten crawl-* buttons are absent until GET /api/help/keys
+  // resolves (grep -c "crawl-" client/src/lib/metric-help.ts is 0, so none
+  // of them exist in the local fallback map that's used while the CMS
+  // request is in flight - client/src/lib/help-availability.ts).
+  //
+  // It cannot be finished into a real, non-flaky assertion, though, because
+  // of how those buttons are mounted:
+  //
+  // 1. Every crawl-* LearnMore sits inside a CollapsibleMetric
+  //    (client/src/components/crawlability-analysis.tsx:429-738) and none of
+  //    those ten call sites pass `defaultOpen` - they all start closed
+  //    (client/src/components/ui/collapsible-metric.tsx:36). A closed panel
+  //    renders its children into a wrapper clipped to `max-height: 0` with
+  //    `overflow: hidden` (collapsible-metric.tsx:90-93), so a button
+  //    changing from absent to present while the panel is closed produces no
+  //    visible height change at all - there is nothing for a bounding-box
+  //    diff to catch. A shift only exists if a panel is opened *while* the
+  //    keys request is still in flight, so the button pops in after the
+  //    panel's `useEffect` on `[isOpen, children]` has already measured and
+  //    locked in the shorter height (collapsible-metric.tsx:43-47).
+  // 2. With the Fix 1 wiring in place, HelpPanelProvider fires
+  //    GET /api/help/keys as soon as `report` data exists
+  //    (client/src/pages/report.tsx:402,442) - page load, well before the
+  //    crawlability card can even render, since that card is gated behind
+  //    `isComplete` (report.tsx:405,655) and a real scan reaching `complete`
+  //    takes far longer than a same-origin JSON fetch. Under real,
+  //    unintercepted timing there is no reachable window in which a panel
+  //    can be opened before the keys resolve, so a faithful run of this test
+  //    would find before === after every time - vacuously true again, just
+  //    for a timing reason instead of a wrong-element reason.
+  // 3. Forcing that window with page.route() to hold the response open
+  //    doesn't fix that: CollapsibleMetric's re-measure-on-children-change
+  //    behavior fires the same way regardless of *why* the button arrived
+  //    late, so an intercepted version of this test would show the same
+  //    height delta whether Fix 1's wiring is correct or reverted. It would
+  //    not be testing the thing Fix 1 changed - it would just always fail
+  //    (or need the assertion weakened to expect a shift), which is the
+  //    outcome this rewrite was told explicitly not to ship.
+  //
+  // A meaningful check here would need to assert on request timing (e.g.
+  // "the keys request has already resolved by the time #crawlability is
+  // visible") rather than on y/height, which is a different kind of test
+  // than the one this spec asks for. Left as fixme rather than shipping a
+  // third vacuous bounding-box assertion.
+  test.fixme('help keys resolving does not shift content near the crawlability section', async () => {});
 });
