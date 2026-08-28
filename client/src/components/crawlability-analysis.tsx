@@ -255,7 +255,6 @@ export function CrawlabilityAnalysis({
             label={`${report.overallScore}`}
             size="sm"
             showLabel={false}
-            color="blue"
           />
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Crawlability Analysis</h2>

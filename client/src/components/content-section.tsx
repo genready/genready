@@ -1194,7 +1194,6 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             label={`${overallPct}`}
             size="sm"
             showLabel={false}
-            color={overallPct >= 85 ? 'emerald' : overallPct >= 50 ? 'amber' : 'red'}
           />
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Content Analysis</h2>

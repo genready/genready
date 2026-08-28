@@ -42,12 +42,6 @@ const DEMO_VALUES = {
 };
 
 export function AIReadinessPreview() {
-  const getScoreColor = (value: number) => {
-    if (value >= 85) return 'emerald';
-    if (value >= 50) return 'amber';
-    return 'red';
-  };
-
   return (
     <motion.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
@@ -99,7 +93,6 @@ export function AIReadinessPreview() {
                 <CircularProgress
                   value={DEMO_VALUES.aiReadiness.overall}
                   label=""
-                  color={getScoreColor(DEMO_VALUES.aiReadiness.overall)}
                   size="lg"
                   showLabel={false}
                 />
@@ -127,7 +120,6 @@ export function AIReadinessPreview() {
                   <CircularProgress
                     value={DEMO_VALUES.aiReadiness.content * 10}
                     label=""
-                    color={getScoreColor(DEMO_VALUES.aiReadiness.content * 10)}
                     size="xs"
                     showLabel={false}
                   />
@@ -137,7 +129,6 @@ export function AIReadinessPreview() {
                   <CircularProgress
                     value={DEMO_VALUES.aiReadiness.crawlability}
                     label=""
-                    color={getScoreColor(DEMO_VALUES.aiReadiness.crawlability)}
                     size="xs"
                     showLabel={false}
                   />
@@ -178,7 +169,7 @@ export function ContentAnalysisPreview() {
         <div className="bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 order-2 md:order-1">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
-              <CircularProgress value={78} label="" color="amber" size="xs" showLabel={false} />
+              <CircularProgress value={78} label="" size="xs" showLabel={false} />
               <h4 className="text-sm font-semibold text-slate-900">Content Analysis</h4>
             </div>
 
@@ -318,7 +309,7 @@ export function CrawlabilityPreview() {
         <div className="bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
-              <CircularProgress value={85} label="" color="emerald" size="xs" showLabel={false} />
+              <CircularProgress value={85} label="" size="xs" showLabel={false} />
               <h4 className="text-sm font-semibold text-slate-900">Crawlability Analysis</h4>
             </div>
 

@@ -10,8 +10,6 @@
  */
 import { CircularProgress } from '@/components/ui/circular-progress';
 
-type ScoreColor = 'emerald' | 'amber' | 'red';
-
 export interface RingItem {
   key: string;
   label: string;
@@ -37,14 +35,6 @@ export interface ScoreRingClusterProps {
   items: RingItem[];
   badge?: CountBadgeItem | null;
   showLegend?: boolean;
-}
-
-/** Mirrors the score-to-colour thresholds the report hero has always used. */
-export function scoreColor(value: number): ScoreColor {
-  const rounded = Math.round(value);
-  if (rounded >= 85) return 'emerald';
-  if (rounded >= 50) return 'amber';
-  return 'red';
 }
 
 function SubItem({
@@ -93,7 +83,6 @@ export function ScoreRingCluster({
           <CircularProgress
             value={overall}
             label={String(Math.round(overall))}
-            color={scoreColor(overall)}
             size="xl"
             showLabel={false}
           />
@@ -122,13 +111,7 @@ export function ScoreRingCluster({
         <div className="flex justify-between items-center gap-6">
           {items.map((item) => (
             <SubItem key={item.key} onClick={item.onClick} testId={item.testId}>
-              <CircularProgress
-                value={item.value}
-                label=""
-                color={scoreColor(item.value)}
-                size="sm"
-                showLabel={false}
-              />
+              <CircularProgress value={item.value} label="" size="sm" showLabel={false} />
               <p className="mt-3 text-sm font-medium text-slate-700 group-hover:text-primary transition-colors">
                 {item.label}
               </p>
