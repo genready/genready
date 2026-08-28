@@ -122,6 +122,16 @@ export function useSiteAnalysisIssues(id: string | undefined, watermark?: string
   });
 }
 
+/**
+ * The fix plan for a site analysis.
+ *
+ * Intentionally has no call sites since top-actions.tsx was removed: that UI
+ * duplicated the Issues list, but GET /api/site-analyses/:id/fix-plan is the
+ * severity-tagged action list agents consume, and this hook is the client half
+ * of the agent-access follow-up. Do not delete it as dead code - nothing in the
+ * repo flags it either way, since eslint's no-unused-vars does not cover unused
+ * exports and there is no knip/ts-prune here.
+ */
 export function useFixPlan(id: string | undefined, watermark?: string | null) {
   return useQuery({
     queryKey: ['fix-plan', id, watermark ?? null],
