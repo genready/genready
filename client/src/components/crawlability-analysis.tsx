@@ -1,8 +1,8 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { CollapsibleMetric } from '@/components/ui/collapsible-metric';
-import { AlertTriangle, Code, Monitor, EyeOff, HelpCircle, FileText } from 'lucide-react';
-import { useHelpPanel } from '@/components/ui/help-panel';
+import { AlertTriangle, Code, Monitor, EyeOff, FileText } from 'lucide-react';
+import { LearnMore } from '@/components/ui/learn-more-button';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
@@ -145,7 +145,6 @@ export function CrawlabilityAnalysis({
   extractedWordCount,
 }: CrawlabilityAnalysisProps) {
   const report = data;
-  const { openHelp } = useHelpPanel();
 
   // ── Derive statuses for each metric ─────────────────────────────────────
 
@@ -240,20 +239,6 @@ export function CrawlabilityAnalysis({
   // 10. Internal Links
   const linkScore = report.internalLinkScore ?? 3;
   const linkStatus: 'pass' | 'average' | 'fail' = linkScore >= 2 ? 'pass' : 'average';
-
-  // ── Help link helper ─────────────────────────────────────────────────────
-
-  function LearnMore({ metricKey }: { metricKey: string }) {
-    return (
-      <button
-        onClick={() => openHelp(metricKey)}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-3 py-1.5 mt-3 transition-colors"
-      >
-        <HelpCircle className="w-3.5 h-3.5" />
-        Learn more
-      </button>
-    );
-  }
 
   // ── Render ──────────────────────────────────────────────────────────────
 
