@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -1015,7 +1015,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 // ── Seed runner ────────────────────────────────────────────────────────────
 
-const allArticles = [
+export const allArticles = [
   ...contentArticles,
   ...categoryArticles,
   ...crawlabilityArticles,
@@ -1097,7 +1097,15 @@ async function seed() {
   process.exit(0);
 }
 
-seed().catch((err) => {
-  console.error('Seed failed:', err);
-  process.exit(1);
-});
+// Only seed when this file is executed directly. Importing it - which the
+// drift check does, to read the article definitions - must never touch the
+// database. Without this guard, `import ... from './seed-help-articles'`
+// silently runs a production seed as a module side effect.
+const isDirectRun = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  seed().catch((err) => {
+    console.error('Seed failed:', err);
+    process.exit(1);
+  });
+}
