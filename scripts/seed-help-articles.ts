@@ -342,8 +342,7 @@ const contentArticles: SeedArticle[] = [
     slug: 'metadata-freshness',
     metricKey: 'Metadata Freshness',
     excerpt: 'Why publication and modification dates matter for AI citation preference.',
-    content: `
-<h2>What it measures</h2>
+    content: `<h2>What it measures</h2>
 <p>This metric evaluates the <strong>publication or last-modified date</strong> found in your page's metadata — including meta tags, JSON-LD structured data, and Open Graph article timestamps.</p>
 
 <h2>Why it matters for AI</h2>
@@ -352,10 +351,10 @@ const contentArticles: SeedArticle[] = [
 <table>
 <thead><tr><th>Last updated</th><th>Score</th><th>AI treatment</th></tr></thead>
 <tbody>
-<tr><td>Within 90 days</td><td>High</td><td>Actively preferred for current topics</td></tr>
-<tr><td>90–365 days</td><td>Medium</td><td>Acceptable for most topics</td></tr>
-<tr><td>&gt; 365 days</td><td>Low</td><td>May be deprioritised for fast-moving fields</td></tr>
-<tr><td>No date found</td><td>Very low</td><td>AI cannot assess freshness at all</td></tr>
+<tr><td>Within 90 days</td><td>7.5–10/10</td><td>Actively preferred for current topics</td></tr>
+<tr><td>90–365 days</td><td>0–7.5/10</td><td>Score declines linearly over the year</td></tr>
+<tr><td>&gt; 365 days</td><td>0/10</td><td>Score bottoms out for content over a year old</td></tr>
+<tr><td>No date found</td><td>5/10 (neutral)</td><td>AI cannot assess freshness — score defaults to midpoint</td></tr>
 </tbody>
 </table>
 
@@ -529,9 +528,8 @@ const categoryArticles: SeedArticle[] = [
     slug: 'content-structure-category',
     metricKey: 'Structure',
     excerpt: 'How headings, lists, tables, and structured data help AI navigate your content.',
-    content: `
-<h2>What it measures</h2>
-<p>Structure measures how well your page is organized using <strong>HTML semantic elements</strong> — headings, lists, tables, and structured data markup. It combines DOM Heading Cleanliness, Table/List Density, JSON-LD Schema, and Metadata Quality.</p>
+    content: `<h2>What it measures</h2>
+<p>Structure measures how well your page is organized using <strong>HTML semantic elements</strong> — headings, lists, tables, and structured data markup. It combines DOM Heading Cleanliness (40%), Table/List Density (35%), and JSON-LD Schema (25%).</p>
 
 <h2>Why it matters for AI</h2>
 <p>AI crawlers rely on proper heading hierarchy (H1→H2→H3) to understand your content's outline, and they extract tables and lists as structured data. Good structure makes your content easier for AI to parse, index, and cite specific sections.</p>
@@ -555,22 +553,23 @@ const categoryArticles: SeedArticle[] = [
     slug: 'freshness-category-help',
     metricKey: 'Freshness',
     excerpt: 'How content recency affects whether AI trusts and cites your page.',
-    content: `
-<h2>What it measures</h2>
-<p>Freshness measures how recently your content was <strong>published or last updated</strong>, plus how many temporal references appear in the text. It combines Metadata Freshness and Temporal Word Density.</p>
+    content: `<h2>What it measures</h2>
+<p>Freshness measures how recently your content was <strong>published or last updated</strong>, plus how many temporal references appear in the text. The score is based on the most recent date found in your metadata, with a small bonus (up to +1 point) for temporal references in the text such as specific years and dates.</p>
 
 <h2>Why it matters for AI</h2>
 <p>AI systems increasingly prefer fresh content, especially for topics that change over time. A page about "best AI tools" from 2021 will be skipped in favour of a 2024 update. Clear publication dates and recent updates signal to AI that your information is current and reliable.</p>
 
+<p><strong>Note:</strong> The Freshness category is excluded from scoring for page types where recency is not meaningful — including homepages, landing pages, product pages, category pages, FAQ pages, contact pages, checkout pages, and several others. When excluded, its weight is redistributed to the remaining categories.</p>
+
 <table>
 <thead><tr><th>Last updated</th><th>Score</th><th>AI treatment</th></tr></thead>
 <tbody>
-<tr><td>Within 30 days</td><td>10/10</td><td>Actively preferred for current topics</td></tr>
-<tr><td>1–3 months</td><td>8.5/10</td><td>Still current for most topics</td></tr>
-<tr><td>3–6 months</td><td>7/10</td><td>Acceptable for evergreen topics</td></tr>
-<tr><td>6–12 months</td><td>5/10</td><td>May be deprioritised</td></tr>
-<tr><td>1–2 years</td><td>3/10</td><td>Likely outdated — AI may skip</td></tr>
-<tr><td>&gt; 2 years</td><td>1/10</td><td>High risk of being ignored</td></tr>
+<tr><td>Within 30 days</td><td>~9/10</td><td>Actively preferred for current topics</td></tr>
+<tr><td>1–3 months</td><td>7.5–9/10</td><td>Still current for most topics</td></tr>
+<tr><td>3–6 months</td><td>5–7.5/10</td><td>Acceptable for evergreen topics</td></tr>
+<tr><td>6–12 months</td><td>0–5/10</td><td>May be deprioritised</td></tr>
+<tr><td>&gt; 1 year</td><td>0/10</td><td>Score bottoms out — only temporal word bonus applies</td></tr>
+<tr><td>No date found</td><td>5/10</td><td>Neutral — AI cannot assess freshness at all</td></tr>
 </tbody>
 </table>
 
