@@ -112,7 +112,7 @@ function CoverageBar({
           metricKey="Content Visibility"
           variant="inline"
           tone="blue"
-          className="ml-2 shrink-0"
+          className="text-xs ml-2 shrink-0"
         />
       </div>
     </div>

@@ -46,11 +46,7 @@ export function LearnMore({
   const classes =
     variant === 'pill'
       ? cn(PILL_CLASSES, className)
-      : cn(
-          'inline-flex items-center gap-1 text-xs transition-colors',
-          INLINE_TONES[tone],
-          className,
-        );
+      : cn('inline-flex items-center gap-1 transition-colors', INLINE_TONES[tone], className);
 
   return (
     <button
