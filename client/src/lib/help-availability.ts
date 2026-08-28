@@ -1,3 +1,5 @@
+import { resolveHelpKey } from '@/lib/help-aliases';
+
 /**
  * Which metric keys have help content behind them.
  *
@@ -24,5 +26,5 @@ export function buildHelpKeySet(cmsKeys: string[] | undefined, localKeys: string
  * the audit script, not silently resolve to the wrong one.
  */
 export function hasHelpFor(keys: Set<string>, metricKey: string): boolean {
-  return keys.has(metricKey);
+  return keys.has(metricKey) || keys.has(resolveHelpKey(metricKey));
 }

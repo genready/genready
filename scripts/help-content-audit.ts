@@ -11,6 +11,7 @@
  */
 import { metricHelpContent } from '../client/src/lib/metric-help';
 import { splitHelpSections } from '../client/src/lib/help-sections';
+import { resolveHelpKey } from '../client/src/lib/help-aliases';
 
 const BASE_URL = process.env.BASE_URL ?? 'http://localhost:5000';
 
@@ -62,8 +63,13 @@ async function main() {
   const { keys: cmsKeys } = (await res.json()) as { keys: string[] };
   const available = new Set([...cmsKeys, ...Object.keys(metricHelpContent)]);
 
+  // A metric is covered if its own key has an article, or if an alias points
+  // it at one - which is what the app itself does when rendering Learn more.
+  const isCovered = (metric: string) =>
+    available.has(metric) || available.has(resolveHelpKey(metric));
+
   const missing = FIXED_ISSUE_METRICS.filter(
-    (metric) => !SYNTHETIC.has(metric) && !available.has(metric),
+    (metric) => !SYNTHETIC.has(metric) && !isCovered(metric),
   );
 
   console.log(`\nHelp coverage - ${FIXED_ISSUE_METRICS.length} fixed issue metrics`);

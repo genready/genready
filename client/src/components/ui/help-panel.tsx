@@ -15,6 +15,7 @@ import { createContext, useContext, useState, useCallback, ReactNode } from 'rea
 import { useQuery } from '@tanstack/react-query';
 import { X, BookOpen, ExternalLink, Loader2 } from 'lucide-react';
 import { metricHelpContent, type MetricHelp } from '@/lib/metric-help';
+import { resolveHelpKey } from '@/lib/help-aliases';
 import { splitHelpSections } from '@/lib/help-sections';
 import { HelpSectionsView } from '@/components/ui/help-sections-view';
 import { useHelpAvailability } from '@/hooks/use-help-availability';
@@ -108,7 +109,11 @@ function HelpPanel({
   onClose: () => void;
   reportData?: HelpReportData;
 }) {
-  const { data: cmsArticle, isLoading, isError } = useCmsHelp(activeId);
+  const {
+    data: cmsArticle,
+    isLoading,
+    isError,
+  } = useCmsHelp(activeId ? resolveHelpKey(activeId) : null);
 
   // Fallback to metric-help for metrics without CMS content
   const metricHelp: MetricHelp | null = activeId ? (metricHelpContent[activeId] ?? null) : null;
