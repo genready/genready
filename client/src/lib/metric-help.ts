@@ -231,6 +231,43 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 </div>`,
   },
 
+  'JavaScript Rendering Gap': {
+    title: 'JavaScript Rendering Gap',
+    description: 'How much of your content only appears after JavaScript runs',
+    whatItMeasures: `<p>This metric compares the raw HTML your server returns with the page a browser shows once JavaScript has finished running. Anything that exists only in the second version is content most AI crawlers never receive.</p>
+
+<p>The report shows the result as the percentage of your content invisible to AI crawlers. A reading of 62% means roughly six words in ten appear only after JavaScript executes. Where GenReady can identify the framework behind the page, it names it, so the issue text may mention React, Next.js, Vue or similar.</p>
+
+<p>This is a separate question from Content Visibility, which measures how much of an already-loaded page survives boilerplate filtering. This check asks something earlier: is your content in the file the server sent at all?</p>`,
+    whyItMattersForAI: `<p>Most AI crawlers read the raw HTML and stop there. GPTBot (ChatGPT), ClaudeBot and PerplexityBot do not run a browser engine, so your JavaScript never executes for them. Googlebot, which feeds Google AI and Gemini, and Bingbot, which feeds Copilot, do render pages with a headless browser.</p>
+
+<p>Bots that skip JavaScript account for roughly 80% of AI crawl traffic, so a rendering gap costs you most of it. Those crawlers are not ranking your page down. They just never receive that portion of it.</p>
+
+<p>Sites built on React, Vue or Angular without server-side rendering are the common case. The page looks fine to readers and to Googlebot, which can keep the gap hidden for a long time.</p>`,
+    howToImprove: `<ul>
+<li><strong>Server-side rendering</strong> - render pages on the server so the HTML arrives complete. Next.js, Nuxt and SvelteKit support this without rewriting your components.</li>
+<li><strong>Static site generation</strong> - pre-build pages as finished HTML files. Suits content that changes rarely, like articles and documentation.</li>
+<li><strong>Pre-rendering service</strong> - serve a cached static snapshot to crawlers while browsers keep the client-rendered app. More setup, but it leaves your build alone.</li>
+</ul>
+
+<p>Start with the pages carrying content you want cited. A logged-in dashboard has nothing to cite, so leaving it client-rendered costs you nothing.</p>`,
+    extra: `<table>
+<thead><tr><th>Crawler</th><th>Feeds</th><th>Runs JavaScript</th></tr></thead>
+<tbody>
+<tr><td><strong>GPTBot</strong></td><td>ChatGPT</td><td>No</td></tr>
+<tr><td><strong>ClaudeBot</strong></td><td>Claude</td><td>No</td></tr>
+<tr><td><strong>PerplexityBot</strong></td><td>Perplexity</td><td>No</td></tr>
+<tr><td><strong>Googlebot</strong></td><td>Google AI, Gemini</td><td>Yes</td></tr>
+<tr><td><strong>Bingbot</strong></td><td>Copilot</td><td>Yes</td></tr>
+</tbody>
+</table>
+
+<div class="tip">
+<h3>💡 Tip</h3>
+<p>Check it yourself in about a minute. Turn off JavaScript in your browser settings and reload the page. Whatever disappears is what GPTBot, ClaudeBot and PerplexityBot get. Viewing source works too: search the raw HTML for a sentence from the middle of your article, and if it is not there, it was rendered client-side.</p>
+</div>`,
+  },
+
   // === Agent Readiness (bonus-only category) ===
   'Agent Readiness': {
     title: 'Agent Readiness',
