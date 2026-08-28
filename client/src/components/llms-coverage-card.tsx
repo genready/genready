@@ -31,13 +31,13 @@ export function LlmsCoverageCard({
   check: LlmsTxtCoverageResult | CheckError | undefined;
 }) {
   return (
-    <div className="border border-gray-200 rounded-2xl bg-white p-5">
-      <h3 className="font-semibold text-gray-900">llms.txt coverage</h3>
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+      <h3 className="font-semibold text-slate-900">llms.txt coverage</h3>
       {!check && (
-        <p className="text-sm text-gray-500 mt-2">Run a new analysis to get this check.</p>
+        <p className="text-sm text-slate-500 mt-2">Run a new analysis to get this check.</p>
       )}
       {check && isCheckError(check) && (
-        <p className="text-sm text-gray-500 mt-2">Check could not be completed on this run.</p>
+        <p className="text-sm text-slate-500 mt-2">Check could not be completed on this run.</p>
       )}
       {check && !isCheckError(check) && !check.present && (
         <p className="text-sm text-red-700 mt-2">
@@ -45,9 +45,9 @@ export function LlmsCoverageCard({
         </p>
       )}
       {check && !isCheckError(check) && check.present && (
-        <div className="mt-2 text-sm text-gray-700 space-y-1.5">
+        <div className="mt-2 text-sm text-slate-700 space-y-1.5">
           {check.conformance && (
-            <div className={GRADE_CLASS[check.conformance.level] ?? 'text-gray-700'}>
+            <div className={GRADE_CLASS[check.conformance.level] ?? 'text-slate-700'}>
               {GRADE_LABEL[check.conformance.level] ?? check.conformance.level}
             </div>
           )}
@@ -60,7 +60,7 @@ export function LlmsCoverageCard({
               : ''}
           </div>
           {isSubpathSource(check.sourceUrl) && (
-            <div className="text-gray-500 text-xs">
+            <div className="text-slate-500 text-xs">
               Found at <span className="font-mono break-all">{check.sourceUrl}</span>
             </div>
           )}
@@ -76,20 +76,20 @@ export function LlmsCoverageCard({
             </div>
           )}
           {check.conformance && check.conformance.findings.length > 0 && (
-            <ul className="list-disc pl-5 space-y-1 text-gray-600">
+            <ul className="list-disc pl-5 space-y-1 text-slate-600">
               {check.conformance.findings.slice(0, 3).map((f) => (
                 <li key={f.code}>{f.message}</li>
               ))}
             </ul>
           )}
           {check.discovery && !check.discovery.describedByLink && (
-            <div className="text-gray-500 text-xs">
+            <div className="text-slate-500 text-xs">
               No rel=&quot;describedby&quot; link, so agents have to guess where your llms.txt
               lives.
             </div>
           )}
           {check.fullVariantPresent && (
-            <div className="text-gray-500 text-xs">
+            <div className="text-slate-500 text-xs">
               llms-full.txt also present (a community convention, not part of the spec).
             </div>
           )}

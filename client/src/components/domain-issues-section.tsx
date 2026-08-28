@@ -1,26 +1,26 @@
 import { useLocation } from 'wouter';
-import { useSiteAnalysisIssues, useStartTargetedAnalysis } from '../hooks/use-domains';
+import { useStartTargetedAnalysis } from '../hooks/use-domains';
+import type { AggregatedIssue } from '../lib/api-domains';
 import { IssueCard } from './issue-card';
 
 interface Props {
-  siteAnalysisId: string | undefined;
+  /** Fetched by the page so the help provider can key its "Your Result" cards off the same list. */
+  issues: AggregatedIssue[] | undefined;
+  isLoading: boolean;
   domainId: string;
-  watermark?: string | null;
 }
 
-export function DomainIssuesSection({ siteAnalysisId, domainId, watermark }: Props) {
-  const { data, isLoading } = useSiteAnalysisIssues(siteAnalysisId, watermark);
+export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
   const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
   const [, navigate] = useLocation();
 
-  if (!siteAnalysisId) return null;
   if (isLoading) {
-    return <div className="text-sm text-gray-500 py-4">Computing issues...</div>;
+    return <div className="text-sm text-slate-500 py-4">Computing issues...</div>;
   }
 
-  const issues = data?.issues ?? [];
+  const list = issues ?? [];
 
-  if (issues.length === 0) {
+  if (list.length === 0) {
     return (
       <div className="border border-green-200 bg-green-50 rounded-xl p-4 flex items-center gap-3">
         <svg
@@ -49,9 +49,11 @@ export function DomainIssuesSection({ siteAnalysisId, domainId, watermark }: Pro
 
   return (
     <div>
-      <h2 className="text-lg font-semibold mb-3">Issues &mdash; {issues.length} found</h2>
+      <h2 id="issues-heading" className="text-lg font-semibold mb-3">
+        Issues &mdash; {list.length} found
+      </h2>
       <div className="space-y-2">
-        {issues.map((issue) => (
+        {list.map((issue) => (
           <IssueCard
             key={`${issue.category}-${issue.metric}`}
             issue={issue}

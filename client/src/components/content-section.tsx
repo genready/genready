@@ -3,10 +3,8 @@ import { CircularProgress } from '@/components/ui/circular-progress';
 import { CollapsibleMetric, getMetricStatus } from '@/components/ui/collapsible-metric';
 import { ScoreRangeBar } from '@/components/ui/score-range-bar';
 import { CompactToneAnalysis } from './compact-tone-analysis';
-import { useHelpPanel } from '@/components/ui/help-panel';
-import { metricHelpContent } from '@/lib/metric-help';
+import { LearnMore } from '@/components/ui/learn-more-button';
 import { contentCategories, type ContentScoreResult } from '@shared/scoring';
-import { HelpCircle } from 'lucide-react';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -59,7 +57,6 @@ interface ContentSectionProps {
 // ── Component ──────────────────────────────────────────────────────────────
 
 export function ContentSection({ report, contentScoreData, contentVerdict }: ContentSectionProps) {
-  const { openHelp } = useHelpPanel();
   const det = report.deterministicData as any;
   const ai = report.aiPromptResults as any;
   // Locked viewers (contentDetail feature) and pre-pivot reports fetched
@@ -249,21 +246,6 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
 
   // 13. Tone Analysis (score not from categories - use modifier or a fixed display)
   // Tone doesn't have a numeric metric score in contentCategories, treat as informational
-
-  // ── Help link helper ─────────────────────────────────────────────────────
-
-  function LearnMore({ metricName }: { metricName: string }) {
-    if (!metricHelpContent[metricName]) return null;
-    return (
-      <button
-        onClick={() => openHelp(metricName)}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-3 py-1.5 mt-3 transition-colors"
-      >
-        <HelpCircle className="w-3.5 h-3.5" />
-        Learn more
-      </button>
-    );
-  }
 
   // ── Metric definitions for rendering ────────────────────────────────────
 
@@ -1262,7 +1244,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               rawValue={metric.rawValue}
             >
               {metric.children}
-              <LearnMore metricName={metric.name} />
+              <LearnMore metricKey={metric.name} />
             </CollapsibleMetric>
           ))}
         </div>

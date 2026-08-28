@@ -22,10 +22,13 @@ export function SectionGrades({ pages }: SectionGradesProps) {
       </h2>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {sections.map((s) => (
-          <div key={s.section} className="border border-gray-200 rounded-2xl bg-white p-4">
-            <div className="text-sm font-mono text-gray-600 truncate">{s.section}</div>
+          <div
+            key={s.section}
+            className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6"
+          >
+            <div className="text-sm font-mono text-slate-600 truncate">{s.section}</div>
             <div className={`text-3xl font-bold mt-1 ${gradeColor(s.grade)}`}>{s.grade}</div>
-            <div className="text-xs text-gray-400 mt-1">
+            <div className="text-xs text-slate-400 mt-1">
               {s.pageCount} pages, avg {s.avgOverall}
             </div>
           </div>

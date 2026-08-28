@@ -7,17 +7,17 @@ export function AgentStandardsCard({
   check: AgentStandardsResult | CheckError | undefined;
 }) {
   return (
-    <div className="border border-gray-200 rounded-2xl bg-white p-5">
-      <h3 className="font-semibold text-gray-900">Agent standards</h3>
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+      <h3 className="font-semibold text-slate-900">Agent standards</h3>
       {!check && (
-        <p className="text-sm text-gray-500 mt-2">Run a new analysis to get this check.</p>
+        <p className="text-sm text-slate-500 mt-2">Run a new analysis to get this check.</p>
       )}
       {check && isCheckError(check) && (
-        <p className="text-sm text-gray-500 mt-2">Check could not be completed on this run.</p>
+        <p className="text-sm text-slate-500 mt-2">Check could not be completed on this run.</p>
       )}
       {check && !isCheckError(check) && (
         <div className="mt-2">
-          <div className="text-sm text-gray-700 mb-2">
+          <div className="text-sm text-slate-700 mb-2">
             <span className="font-semibold">{check.detectedCount}</span> of {check.totalCount}{' '}
             emerging standards detected
           </div>
@@ -27,9 +27,9 @@ export function AgentStandardsCard({
                 {s.detected ? (
                   <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                 ) : (
-                  <Circle className="h-4 w-4 text-gray-300 shrink-0" />
+                  <Circle className="h-4 w-4 text-slate-300 shrink-0" />
                 )}
-                <span className={s.detected ? 'text-gray-900' : 'text-gray-500'}>{s.label}</span>
+                <span className={s.detected ? 'text-slate-900' : 'text-slate-500'}>{s.label}</span>
               </li>
             ))}
           </ul>

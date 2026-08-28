@@ -1,8 +1,8 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { CollapsibleMetric } from '@/components/ui/collapsible-metric';
-import { useHelpPanel } from '@/components/ui/help-panel';
-import { Bot, CheckCircle, Circle, HelpCircle, MinusCircle } from 'lucide-react';
+import { LearnMore } from '@/components/ui/learn-more-button';
+import { Bot, CheckCircle, Circle, MinusCircle } from 'lucide-react';
 
 // Mirrors server/services/agentReadinessAnalysis.ts (client copy, like crawlability-analysis.tsx does)
 interface AgentDetectorResult {
@@ -164,20 +164,6 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
 };
 
 export function AgentReadiness({ data }: AgentReadinessProps) {
-  const { openHelp } = useHelpPanel();
-
-  function LearnMore({ metricKey }: { metricKey: string }) {
-    return (
-      <button
-        onClick={() => openHelp(metricKey)}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-3 py-1.5 mt-3 transition-colors"
-      >
-        <HelpCircle className="w-3.5 h-3.5" />
-        Learn more
-      </button>
-    );
-  }
-
   return (
     <Card
       id="agent-readiness"

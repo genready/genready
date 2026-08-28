@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -6,6 +6,7 @@ import {
   useStartSiteAnalysis,
   useSiteAnalysis,
   useSiteAnalysisDelta,
+  useSiteAnalysisIssues,
 } from '../hooks/use-domains';
 import { useAuth } from '@/hooks/use-auth';
 import { getSiteAnalysisPageCap } from '@shared/plans';
@@ -16,12 +17,13 @@ import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-panel';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { ReportHeader } from '../components/report-header';
-import { TopActions } from '../components/top-actions';
 import { AiAccessMap } from '../components/ai-access-map';
 import { LlmsCoverageCard } from '../components/llms-coverage-card';
 import { AgentStandardsCard } from '../components/agent-standards-card';
 import { SchemaConsistencyCard } from '../components/schema-consistency-card';
 import { SectionGrades } from '../components/section-grades';
+import { HelpPanelProvider } from '@/components/ui/help-panel';
+import { buildDomainHelpReportData } from '@/lib/help-report-data-domain';
 import type { SiteChecks } from '@shared/siteChecks';
 import { ShieldCheck } from 'lucide-react';
 
@@ -56,8 +58,17 @@ export default function DomainDashboardPage() {
   );
   const deltaOverall = deltaData?.delta?.aggregate?.overall?.delta ?? null;
 
+  // Same query key and watermark DomainIssuesSection used when it owned this
+  // query, so TanStack Query dedupes rather than firing a second request.
+  const { data: issuesData, isLoading: issuesLoading } = useSiteAnalysisIssues(
+    latest?.status === 'complete' ? latest.id : undefined,
+    latest?.completedAt ?? latest?.id ?? null,
+  );
+  const issues = issuesData?.issues;
+  const helpReportData = useMemo(() => buildDomainHelpReportData(issues ?? []), [issues]);
+
   if (isLoading || !domainData) {
-    return <div className="max-w-5xl mx-auto p-6 text-gray-500">Loading...</div>;
+    return <div className="max-w-5xl mx-auto p-6 text-slate-500">Loading...</div>;
   }
 
   const { domain } = domainData;
@@ -74,188 +85,185 @@ export default function DomainDashboardPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto p-6">
-      <div className="mb-4">
-        <Link href="/domains" className="text-sm text-gray-500 hover:text-gray-700">
-          &larr; Domains
-        </Link>
-      </div>
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-2xl font-semibold">{domain.hostname}</h1>
-          <div className="text-sm text-gray-500 mt-1">
-            {domain.verificationStatus === 'verified' ? 'Verified' : 'Not verified'}
-          </div>
+    <div className="min-h-screen bg-slate-50">
+      <div className="max-w-5xl mx-auto p-6">
+        <div className="mb-4">
+          <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
+            &larr; Domains
+          </Link>
         </div>
-        {!isComplete && (
-          <button
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            disabled={starting || !!latestIsRunning}
-            onClick={handleStartAnalysis}
-          >
-            {starting
-              ? 'Starting…'
-              : latest?.status === 'paused'
-                ? 'Paused'
-                : latestIsRunning
-                  ? 'Running…'
-                  : 'Run site analysis'}
-          </button>
-        )}
-      </div>
-
-      {isUnverified && (
-        <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex items-start gap-4">
-          <ShieldCheck className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-semibold text-amber-900">Unverified domain</div>
-            <div className="text-sm text-amber-800 mt-0.5">
-              Site analyses are capped while this domain is unverified. Verify ownership via DNS,
-              meta tag, or a file upload to unlock unlimited single-page scans and higher frequency.
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            {isComplete ? (
+              <div className="text-lg font-semibold text-slate-900">{domain.hostname}</div>
+            ) : (
+              <h1 className="text-2xl font-semibold text-slate-900">{domain.hostname}</h1>
+            )}
+            <div className="text-sm text-slate-500 mt-1">
+              {domain.verificationStatus === 'verified' ? 'Verified' : 'Not verified'}
             </div>
           </div>
-          <button
-            className="text-sm font-medium text-amber-900 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg px-3 py-1.5 whitespace-nowrap"
-            onClick={() => setVerifyOpen(true)}
-          >
-            Verify now
-          </button>
+          {!isComplete && (
+            <button
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              disabled={starting || !!latestIsRunning}
+              onClick={handleStartAnalysis}
+            >
+              {starting
+                ? 'Starting…'
+                : latest?.status === 'paused'
+                  ? 'Paused'
+                  : latestIsRunning
+                    ? 'Running…'
+                    : 'Run site analysis'}
+            </button>
+          )}
         </div>
-      )}
 
-      {/* No analysis yet - show a single prominent CTA. */}
-      {!latest && (
-        <div className="border border-dashed border-gray-300 rounded-2xl p-8 text-center bg-white">
-          <div className="text-gray-700 font-medium mb-1">Start your first site analysis</div>
-          <div className="text-sm text-gray-500 mb-4">
-            We'll crawl your sitemap (or fall back to a link crawler), then let you choose which
-            sections to score.
+        {isUnverified && (
+          <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex items-start gap-4">
+            <ShieldCheck className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-amber-900">Unverified domain</div>
+              <div className="text-sm text-amber-800 mt-0.5">
+                Site analyses are capped while this domain is unverified. Verify ownership via DNS,
+                meta tag, or a file upload to unlock unlimited single-page scans and higher
+                frequency.
+              </div>
+            </div>
+            <button
+              className="text-sm font-medium text-amber-900 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg px-3 py-1.5 whitespace-nowrap"
+              onClick={() => setVerifyOpen(true)}
+            >
+              Verify now
+            </button>
           </div>
-          <button
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            disabled={starting}
-            onClick={handleStartAnalysis}
-          >
-            {starting ? 'Starting…' : 'Run site analysis'}
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* Latest run is mid-flight (discovering, awaiting_curation, queued,
+        {/* No analysis yet - show a single prominent CTA. */}
+        {!latest && (
+          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+            <div className="text-slate-700 font-medium mb-1">Start your first site analysis</div>
+            <div className="text-sm text-slate-500 mb-4">
+              We'll crawl your sitemap (or fall back to a link crawler), then let you choose which
+              sections to score.
+            </div>
+            <button
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              disabled={starting}
+              onClick={handleStartAnalysis}
+            >
+              {starting ? 'Starting…' : 'Run site analysis'}
+            </button>
+          </div>
+        )}
+
+        {/* Latest run is mid-flight (discovering, awaiting_curation, queued,
           analyzing) - the runner panel handles all intermediate states
           inline so the user never bounces to a different page. */}
-      {latestIsRunning && latest?.id && (
-        <SiteAnalysisRunnerPanel siteAnalysisId={latest.id} hideWhenComplete planCap={planCap} />
-      )}
+        {latestIsRunning && latest?.id && (
+          <SiteAnalysisRunnerPanel siteAnalysisId={latest.id} hideWhenComplete planCap={planCap} />
+        )}
 
-      {/* Latest run is terminal and complete - render the Site Health Report:
-          header grade + top actions + discovery/schema check cards + section
-          grades, then the existing delta/issues/trend/worst-pages sections. */}
-      {isComplete && latest && (
-        <>
-          <ReportHeader
-            hostname={domain.hostname}
-            scores={latest.aggregateScores ?? {}}
-            siteChecks={siteChecks}
-            completedAt={latest.completedAt ?? null}
-            deltaOverall={deltaOverall}
-            onRerun={handleStartAnalysis}
-            rerunLabel={starting ? 'Starting…' : 'Re-run analysis'}
-            rerunDisabled={starting || !!latestIsRunning}
-          />
-
-          <div className="mt-8">
-            <TopActions
-              siteAnalysisId={latest.id}
-              domainId={id ?? ''}
-              watermark={latest.completedAt ?? latest.id}
+        {/* Latest run is terminal and complete - render the Site Health Report:
+          ReportHeader (score ring cluster + delta badge + rerun action),
+          then agent readiness/discovery cards, the schema consistency card,
+          per-page section grades, the run-over-run delta card, the issues
+          section and trend, and the worst-scoring pages table. */}
+        {isComplete && latest && (
+          <HelpPanelProvider reportData={helpReportData}>
+            <ReportHeader
+              hostname={domain.hostname}
+              scores={latest.aggregateScores ?? {}}
+              siteChecks={siteChecks}
+              completedAt={latest.completedAt ?? null}
+              deltaOverall={deltaOverall}
+              onRerun={handleStartAnalysis}
+              rerunLabel={starting ? 'Starting…' : 'Re-run analysis'}
+              rerunDisabled={starting || !!latestIsRunning}
             />
-          </div>
 
-          <div className="mt-8">
-            <h2 className="text-lg font-semibold mb-3">Agent readiness &amp; discovery</h2>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <AiAccessMap check={siteChecks?.aiAccess} />
-              <LlmsCoverageCard check={siteChecks?.llmsTxt} />
-              <AgentStandardsCard check={siteChecks?.agentStandards} />
-            </div>
-          </div>
-
-          <div className="mt-8">
-            <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
-          </div>
-
-          {latestDetail?.pages && latestDetail.pages.length > 0 && (
             <div className="mt-8">
-              <SectionGrades
-                pages={latestDetail.pages.map((p) => {
-                  const scores = (p.report?.finalScores ?? null) as { overall?: number } | null;
-                  return {
-                    url: p.url,
-                    overall: typeof scores?.overall === 'number' ? scores.overall : null,
-                    pageType: p.pageType,
-                  };
-                })}
-              />
+              <h2 className="text-lg font-semibold mb-3">Agent readiness &amp; discovery</h2>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <AiAccessMap check={siteChecks?.aiAccess} />
+                <LlmsCoverageCard check={siteChecks?.llmsTxt} />
+                <AgentStandardsCard check={siteChecks?.agentStandards} />
+              </div>
             </div>
-          )}
 
-          <div className="mt-8">
-            <SiteAnalysisDeltaCard
-              siteAnalysisId={latest.id}
-              watermark={latest.completedAt ?? latest.id}
-            />
-          </div>
-
-          {id && (
             <div className="mt-8">
-              <DomainIssuesSection
+              <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
+            </div>
+
+            {latestDetail?.pages && latestDetail.pages.length > 0 && (
+              <div className="mt-8">
+                <SectionGrades
+                  pages={latestDetail.pages.map((p) => {
+                    const scores = (p.report?.finalScores ?? null) as { overall?: number } | null;
+                    return {
+                      url: p.url,
+                      overall: typeof scores?.overall === 'number' ? scores.overall : null,
+                      pageType: p.pageType,
+                    };
+                  })}
+                />
+              </div>
+            )}
+
+            <div className="mt-8">
+              <SiteAnalysisDeltaCard
                 siteAnalysisId={latest.id}
-                domainId={id}
                 watermark={latest.completedAt ?? latest.id}
               />
             </div>
-          )}
 
-          {id && (
-            <div className="mt-8">
-              <DomainIssuesTrend
-                domainId={id}
-                watermark={latest?.completedAt ?? latest?.id ?? null}
-              />
-            </div>
-          )}
+            {id && (
+              <div className="mt-8">
+                <DomainIssuesSection issues={issues} isLoading={issuesLoading} domainId={id} />
+              </div>
+            )}
 
-          {latestDetail?.pages && latestDetail.pages.length > 0 && (
-            <div className="mt-8">
-              <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
-              <RankedPagesTable pages={latestDetail.pages} />
-            </div>
-          )}
-        </>
-      )}
+            {id && (
+              <div className="mt-8">
+                <DomainIssuesTrend
+                  domainId={id}
+                  watermark={latest?.completedAt ?? latest?.id ?? null}
+                />
+              </div>
+            )}
 
-      {latestIsTerminal && latest?.status === 'failed' && (
-        <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-2xl">
-          <div className="text-red-700 font-medium">Last analysis failed</div>
-          <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
-          <button
-            className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
-            onClick={handleStartAnalysis}
-            disabled={starting}
-          >
-            {starting ? 'Retrying…' : 'Retry'}
-          </button>
-        </div>
-      )}
+            {latestDetail?.pages && latestDetail.pages.length > 0 && (
+              <div className="mt-8">
+                <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
+                <RankedPagesTable pages={latestDetail.pages} />
+              </div>
+            )}
+          </HelpPanelProvider>
+        )}
 
-      {verifyOpen && (
-        <DomainVerificationModal
-          domain={domain}
-          open={verifyOpen}
-          onClose={() => setVerifyOpen(false)}
-        />
-      )}
+        {latestIsTerminal && latest?.status === 'failed' && (
+          <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-2xl">
+            <div className="text-red-700 font-medium">Last analysis failed</div>
+            <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
+            <button
+              className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
+              onClick={handleStartAnalysis}
+              disabled={starting}
+            >
+              {starting ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        )}
+
+        {verifyOpen && (
+          <DomainVerificationModal
+            domain={domain}
+            open={verifyOpen}
+            onClose={() => setVerifyOpen(false)}
+          />
+        )}
+      </div>
     </div>
   );
 }

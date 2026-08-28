@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import DOMPurify from 'dompurify';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Zap, Search, HelpCircle } from 'lucide-react';
-import { useHelpPanel } from '@/components/ui/help-panel';
+import { Zap, Search } from 'lucide-react';
+import { LearnMore } from '@/components/ui/learn-more-button';
 
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
@@ -86,7 +86,6 @@ function CoverageBar({
   rawStaticWordCount: number;
   extractedWordCount: number;
 }) {
-  const { openHelp } = useHelpPanel();
   const pct = Math.min(100, Math.round((extractedWordCount / rawStaticWordCount) * 100));
   return (
     <div className="mt-4">
@@ -109,14 +108,12 @@ function CoverageBar({
           Total: {rawStaticWordCount.toLocaleString()} words{' '}
           <span className="text-slate-600">(includes headers, navigation, footer, everything)</span>
         </p>
-        <button
-          onClick={() => openHelp('Content Visibility')}
-          className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 transition-colors ml-2 shrink-0"
-          title="Learn more about content visibility"
-        >
-          <HelpCircle className="w-3.5 h-3.5" />
-          <span>Learn more</span>
-        </button>
+        <LearnMore
+          metricKey="Content Visibility"
+          variant="inline"
+          tone="blue"
+          className="text-xs ml-2 shrink-0"
+        />
       </div>
     </div>
   );
@@ -196,8 +193,6 @@ export function ContentViewTabs({
   rawStaticWordCount,
   extractedWordCount,
 }: ContentViewTabsProps) {
-  const { openHelp } = useHelpPanel();
-
   // Determine if we have two distinct views
   const hasStaticMarkdown =
     !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
@@ -252,13 +247,7 @@ export function ContentViewTabs({
         <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
           This is what Fast Crawlers see - they fetch raw HTML without executing JavaScript.{' '}
           <strong>{staticWc.toLocaleString()} words</strong> of main content visible.{' '}
-          <button
-            onClick={() => openHelp('Fast vs Deep Crawlers')}
-            className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 transition-colors"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>Learn more</span>
-          </button>
+          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="blue" />
         </div>
         <MarkdownPane
           markdown={readabilityStaticMarkdown!}
@@ -273,13 +262,7 @@ export function ContentViewTabs({
         <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
           This is what Deep Crawlers see - they render JavaScript with a headless browser.{' '}
           <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.{' '}
-          <button
-            onClick={() => openHelp('Fast vs Deep Crawlers')}
-            className="inline-flex items-center gap-1 text-purple-600 hover:text-purple-800 transition-colors"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>Learn more</span>
-          </button>
+          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="purple" />
         </div>
         <MarkdownPane
           markdown={readabilityMarkdown}
