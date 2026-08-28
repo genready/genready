@@ -68,7 +68,7 @@ export default function DomainDashboardPage() {
   const helpReportData = useMemo(() => buildDomainHelpReportData(issues ?? []), [issues]);
 
   if (isLoading || !domainData) {
-    return <div className="max-w-5xl mx-auto p-6 text-gray-500">Loading...</div>;
+    return <div className="max-w-5xl mx-auto p-6 text-slate-500">Loading...</div>;
   }
 
   const { domain } = domainData;
@@ -88,7 +88,7 @@ export default function DomainDashboardPage() {
     <div className="min-h-screen bg-slate-50">
       <div className="max-w-5xl mx-auto p-6">
         <div className="mb-4">
-          <Link href="/domains" className="text-sm text-gray-500 hover:text-gray-700">
+          <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
             &larr; Domains
           </Link>
         </div>
@@ -142,9 +142,9 @@ export default function DomainDashboardPage() {
 
         {/* No analysis yet - show a single prominent CTA. */}
         {!latest && (
-          <div className="border border-dashed border-gray-300 rounded-2xl p-8 text-center bg-white">
-            <div className="text-gray-700 font-medium mb-1">Start your first site analysis</div>
-            <div className="text-sm text-gray-500 mb-4">
+          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+            <div className="text-slate-700 font-medium mb-1">Start your first site analysis</div>
+            <div className="text-sm text-slate-500 mb-4">
               We'll crawl your sitemap (or fall back to a link crawler), then let you choose which
               sections to score.
             </div>

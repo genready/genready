@@ -6,13 +6,13 @@ export function SchemaConsistencyCard({
   check: SchemaConsistencyResult | CheckError | undefined;
 }) {
   return (
-    <div className="border border-gray-200 rounded-2xl bg-white p-5">
-      <h3 className="font-semibold text-gray-900">Schema consistency</h3>
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+      <h3 className="font-semibold text-slate-900">Schema consistency</h3>
       {!check && (
-        <p className="text-sm text-gray-500 mt-2">Run a new analysis to get this check.</p>
+        <p className="text-sm text-slate-500 mt-2">Run a new analysis to get this check.</p>
       )}
       {check && isCheckError(check) && (
-        <p className="text-sm text-gray-500 mt-2">Check could not be completed on this run.</p>
+        <p className="text-sm text-slate-500 mt-2">Check could not be completed on this run.</p>
       )}
       {check && !isCheckError(check) && check.gaps.length === 0 && (
         <p className="text-sm text-emerald-700 mt-2">
@@ -23,10 +23,10 @@ export function SchemaConsistencyCard({
         <ul className="mt-2 space-y-2">
           {check.gaps.map((gap) => (
             <li key={`${gap.pageType}-${gap.expectedType}`} className="text-sm">
-              <span className="font-medium text-gray-900">
+              <span className="font-medium text-slate-900">
                 {gap.missingCount} of {gap.withCount + gap.missingCount}
               </span>{' '}
-              <span className="text-gray-700">
+              <span className="text-slate-700">
                 {gap.pageType.replace('_', ' ')} pages are missing{' '}
                 <span className="font-mono text-xs">{gap.expectedType}</span> schema - likely a
                 template gap.

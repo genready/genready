@@ -36,15 +36,15 @@ export function ReportHeader(props: ReportHeaderProps) {
   return (
     <section
       aria-labelledby="report-heading"
-      className="rounded-2xl border border-gray-200 bg-gradient-to-br from-slate-50 to-white p-6 sm:p-8"
+      className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-6 sm:p-8"
     >
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6">
         <div className="min-w-0">
-          <div className="text-sm text-gray-500">Site Health Report</div>
+          <div className="text-sm text-slate-500">Site Health Report</div>
           <h1 id="report-heading" className="text-2xl font-semibold truncate">
             {props.hostname}
           </h1>
-          <p className="mt-2 text-gray-700">{verdict}</p>
+          <p className="mt-2 text-slate-700">{verdict}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             {props.deltaOverall !== null && (
               <div
@@ -60,7 +60,7 @@ export function ReportHeader(props: ReportHeaderProps) {
             )}
           </div>
           {props.completedAt && (
-            <div className="mt-3 text-xs text-gray-400">
+            <div className="mt-3 text-xs text-slate-400">
               Completed {new Date(props.completedAt).toLocaleString()}
             </div>
           )}
