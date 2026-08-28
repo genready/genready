@@ -82,8 +82,27 @@ async function main() {
       'topIssues. Those cannot be enumerated here, so this is a floor, not a total.',
   );
 
+  // Only articles the help DRAWER can actually open need the three canonical
+  // sections - that structure exists for HelpSectionsView. Many published
+  // articles carry a metricKey equal to their own slug, which puts them in
+  // /api/help/keys, but nothing opens them in the drawer: they are the
+  // standalone long-form pages at /help/:slug that the drawer's "Read full
+  // article" footer links to, plus general FAQ pages. Imposing a rigid
+  // three-section template on those would make them worse to read, and
+  // reporting them here is a false alarm.
+  const drawerKeys = new Set<string>([
+    ...FIXED_ISSUE_METRICS.map(resolveHelpKey),
+    ...FIXED_ISSUE_METRICS,
+    ...Object.keys(metricHelpContent),
+  ]);
+  const skipped: string[] = [];
+
   const unsectioned: string[] = [];
   for (const key of cmsKeys) {
+    if (!drawerKeys.has(key)) {
+      skipped.push(key);
+      continue;
+    }
     const articleRes = await fetch(`${BASE_URL}/api/help/${encodeURIComponent(key)}`);
     if (!articleRes.ok) continue;
     const article = (await articleRes.json()) as { content: string };
@@ -93,7 +112,12 @@ async function main() {
     }
   }
 
-  console.log(`\nCMS articles without a canonical section (${unsectioned.length}):`);
+  console.log(
+    `\n${skipped.length} published articles are not drawer-reachable and were not checked ` +
+      `for sections (standalone /help/ pages and FAQs - the three-section format does not apply).`,
+  );
+
+  console.log(`\nDrawer articles without a canonical section (${unsectioned.length}):`);
   for (const key of unsectioned) console.log(`  - ${key}`);
   console.log('  These render verbatim in the drawer. Add the three headings to section them.\n');
 }
