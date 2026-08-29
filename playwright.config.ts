@@ -19,6 +19,19 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: [['list']],
+  // Visual regression: baselines are committed next to the spec that owns
+  // them (e2e/<spec>.spec.ts-snapshots/) and are platform-specific, so
+  // regenerate with `--update-snapshots` on the same OS/browser that will
+  // verify them. A small ratio absorbs font antialiasing without hiding a
+  // real layout shift.
+  expect: {
+    toHaveScreenshot: {
+      maxDiffPixelRatio: 0.01,
+      animations: 'disabled',
+      caret: 'hide',
+      scale: 'css',
+    },
+  },
   use: {
     baseURL: BASE_URL,
     trace: 'on-first-retry',

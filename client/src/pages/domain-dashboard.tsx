@@ -16,7 +16,9 @@ import { DomainIssuesTrend } from '../components/domain-issues-trend';
 import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-panel';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
+import { DomainIdentityBar } from '../components/domain-identity-bar';
 import { ReportHeader } from '../components/report-header';
+import { DomainScoreHistoryChart } from '../components/domain-score-history-chart';
 import { AiAccessMap } from '../components/ai-access-map';
 import { LlmsCoverageCard } from '../components/llms-coverage-card';
 import { AgentStandardsCard } from '../components/agent-standards-card';
@@ -24,6 +26,9 @@ import { SchemaConsistencyCard } from '../components/schema-consistency-card';
 import { SectionGrades } from '../components/section-grades';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildDomainHelpReportData } from '@/lib/help-report-data-domain';
+import { Header } from '@/components/header';
+import { Footer } from '@/components/footer';
+import { useDashboardContext } from '@/contexts/dashboard-context';
 import type { SiteChecks } from '@shared/siteChecks';
 import { ShieldCheck } from 'lucide-react';
 
@@ -67,6 +72,29 @@ export default function DomainDashboardPage() {
   const issues = issuesData?.issues;
   const helpReportData = useMemo(() => buildDomainHelpReportData(issues ?? []), [issues]);
 
+  // The hero screenshot is the crawled homepage's. Bulk site-analysis runs
+  // skip screenshot capture, so the hero triggers the lazy capture endpoint
+  // for this report id; a curated run that excluded the homepage leaves this
+  // null and the panel says so instead of shimmering forever.
+  const homepageReportId = useMemo(() => {
+    const pages = latestDetail?.pages ?? [];
+    const homepage =
+      pages.find((p) => p.pageType === 'homepage' && p.report?.status === 'complete') ??
+      pages.find((p) => {
+        if (p.report?.status !== 'complete') return false;
+        try {
+          return new URL(p.url).pathname === '/';
+        } catch {
+          return false;
+        }
+      });
+    return homepage?.report?.id ?? homepage?.analysisReportId ?? null;
+  }, [latestDetail?.pages]);
+
+  // Rendered standalone at /domains/:id and nested under /dashboard, which
+  // brings its own chrome - same split the single-URL report makes.
+  const { insideDashboard } = useDashboardContext();
+
   if (isLoading || !domainData) {
     return <div className="max-w-5xl mx-auto p-6 text-slate-500">Loading...</div>;
   }
@@ -84,41 +112,35 @@ export default function DomainDashboardPage() {
     });
   }
 
+  const runLabel = starting
+    ? 'Starting…'
+    : latest?.status === 'paused'
+      ? 'Paused'
+      : latestIsRunning
+        ? 'Running…'
+        : isComplete
+          ? 'Re-run analysis'
+          : 'Run site analysis';
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="max-w-5xl mx-auto p-6">
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {!insideDashboard && <Header />}
+      <main className="flex-1 w-full max-w-5xl mx-auto p-6">
         <div className="mb-4">
           <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
             &larr; Domains
           </Link>
         </div>
-        <div className="flex justify-between items-center mb-6">
-          <div>
-            {isComplete ? (
-              <div className="text-lg font-semibold text-slate-900">{domain.hostname}</div>
-            ) : (
-              <h1 className="text-2xl font-semibold text-slate-900">{domain.hostname}</h1>
-            )}
-            <div className="text-sm text-slate-500 mt-1">
-              {domain.verificationStatus === 'verified' ? 'Verified' : 'Not verified'}
-            </div>
-          </div>
-          {!isComplete && (
-            <button
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-              disabled={starting || !!latestIsRunning}
-              onClick={handleStartAnalysis}
-            >
-              {starting
-                ? 'Starting…'
-                : latest?.status === 'paused'
-                  ? 'Paused'
-                  : latestIsRunning
-                    ? 'Running…'
-                    : 'Run site analysis'}
-            </button>
-          )}
-        </div>
+
+        <DomainIdentityBar
+          hostname={domain.hostname}
+          verificationStatus={domain.verificationStatus}
+          completedAt={latest?.status === 'complete' ? (latest.completedAt ?? null) : null}
+          onVerify={() => setVerifyOpen(true)}
+          onRerun={handleStartAnalysis}
+          rerunLabel={runLabel}
+          rerunDisabled={starting || !!latestIsRunning}
+        />
 
         {isUnverified && (
           <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex items-start gap-4">
@@ -176,11 +198,8 @@ export default function DomainDashboardPage() {
               hostname={domain.hostname}
               scores={latest.aggregateScores ?? {}}
               siteChecks={siteChecks}
-              completedAt={latest.completedAt ?? null}
               deltaOverall={deltaOverall}
-              onRerun={handleStartAnalysis}
-              rerunLabel={starting ? 'Starting…' : 'Re-run analysis'}
-              rerunDisabled={starting || !!latestIsRunning}
+              homepageReportId={homepageReportId}
             />
 
             <div className="mt-8">
@@ -217,6 +236,16 @@ export default function DomainDashboardPage() {
                 watermark={latest.completedAt ?? latest.id}
               />
             </div>
+
+            {id && (
+              <div className="mt-8">
+                <DomainScoreHistoryChart
+                  domainId={id}
+                  hostname={domain.hostname}
+                  watermark={latest.completedAt ?? latest.id}
+                />
+              </div>
+            )}
 
             {id && (
               <div className="mt-8">
@@ -263,7 +292,8 @@ export default function DomainDashboardPage() {
             onClose={() => setVerifyOpen(false)}
           />
         )}
-      </div>
+      </main>
+      {!insideDashboard && <Footer />}
     </div>
   );
 }

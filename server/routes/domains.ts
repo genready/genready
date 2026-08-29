@@ -245,6 +245,47 @@ router.get(
   },
 );
 
+// Overall/content/crawlability scores across this domain's recent completed
+// runs. Mirrors the single-URL report's score history chart, which reads the
+// same three series off past reports for one URL.
+router.get(
+  '/api/domains/:id/score-history',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const domain = await getDomain(req.params.id);
+    if (!domain || domain.userId !== req.user!.id) {
+      return res.status(404).json({ error: 'not found' });
+    }
+
+    const runs = await db
+      .select()
+      .from(siteAnalyses)
+      .where(and(eq(siteAnalyses.domainId, domain.id), eq(siteAnalyses.status, 'complete')))
+      .orderBy(desc(siteAnalyses.completedAt))
+      .limit(10);
+
+    const series = runs
+      .slice()
+      .reverse() // oldest -> newest for charting
+      .map((run) => {
+        const scores = (run.aggregateScores ?? null) as {
+          overall?: number;
+          content?: number;
+          crawlability?: number;
+        } | null;
+        return {
+          siteAnalysisId: run.id,
+          completedAt: run.completedAt ? run.completedAt.toISOString() : null,
+          overall: typeof scores?.overall === 'number' ? scores.overall : null,
+          content: typeof scores?.content === 'number' ? scores.content : null,
+          crawlability: typeof scores?.crawlability === 'number' ? scores.crawlability : null,
+        };
+      });
+
+    return res.json({ series });
+  },
+);
+
 router.get(
   '/api/domains/:id/issues-trend',
   authenticateToken as any,

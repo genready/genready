@@ -52,7 +52,7 @@ test.describe('Site health report', () => {
     await expect(page.locator('text=Site Health Report')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#issues-heading')).toBeVisible();
     await expect(page.getByTestId('button-scroll-content')).toHaveCount(0);
-    await expect(page.locator('text=Agent access')).toBeVisible();
+    await expect(page.locator('text=Crawlability').first()).toBeVisible();
 
     for (const width of [375, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });

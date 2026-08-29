@@ -63,6 +63,14 @@ export function useIssuesTrend(domainId: string | undefined, watermark?: string 
   });
 }
 
+export function useDomainScoreHistory(domainId: string | undefined, watermark?: string | null) {
+  return useQuery({
+    queryKey: ['domain-score-history', domainId, watermark ?? ''],
+    queryFn: () => domainsApi.getScoreHistory(domainId!),
+    enabled: !!domainId,
+  });
+}
+
 export function useSiteAnalysis(id: string | undefined) {
   return useQuery({
     queryKey: ['site-analysis', id],

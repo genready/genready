@@ -1,17 +1,25 @@
 import { verdictLine } from '@shared/siteGrades';
+import { getReadinessDescription } from '@shared/scoring';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
+import { ReportScreenshotPanel } from '@/components/report-screenshot-panel';
+import { ShareLinkButton } from '@/components/share-link-button';
+import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
 
 interface ReportHeaderProps {
   hostname: string;
   scores: { overall?: number; content?: number; crawlability?: number };
   siteChecks: SiteChecks | null;
-  completedAt: string | null;
   /** Overall score delta vs previous run, null when no previous run. */
   deltaOverall: number | null;
-  onRerun: () => void;
-  rerunLabel: string;
-  rerunDisabled: boolean;
+  /**
+   * Analysis report id for the crawled homepage, when the run scored one.
+   * Null when the curated set excluded the homepage - the screenshot panel
+   * then explains why it has nothing to show rather than shimmering forever.
+   */
+  homepageReportId: string | null;
+  /** Screenshot already stored on that report, if the run captured one. */
+  homepageScreenshotUrl?: string | null;
 }
 
 function agentDetected(siteChecks: SiteChecks | null): { count: number; total: number } | null {
@@ -32,55 +40,60 @@ export function ReportHeader(props: ReportHeaderProps) {
     crawlability,
     agentDetectedCount: agents ? agents.count : null,
   });
+  const readiness = getReadinessDescription(overall);
+
+  const screenshotUrl = useLazyScreenshot({
+    reportId: props.homepageReportId,
+    existingUrl: props.homepageScreenshotUrl ?? null,
+    enabled: !!props.homepageReportId,
+  });
 
   return (
     <section
       aria-labelledby="report-heading"
-      className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-6 sm:p-8"
+      className="mb-10 rounded-2xl border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden"
+      data-testid="site-health-hero"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6">
-        <div className="min-w-0">
-          <div className="text-sm text-slate-500">Site Health Report</div>
-          <h1 id="report-heading" className="text-2xl font-semibold truncate">
-            {props.hostname}
-          </h1>
-          <p className="mt-2 text-slate-700">{verdict}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {props.deltaOverall !== null && (
-              <div
-                className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium ${
-                  props.deltaOverall >= 0
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-red-50 text-red-700 border border-red-200'
-                }`}
-              >
-                {props.deltaOverall >= 0 ? '▲' : '▼'} {Math.abs(props.deltaOverall).toFixed(1)}{' '}
-                since last run
-              </div>
-            )}
-          </div>
-          {props.completedAt && (
-            <div className="mt-3 text-xs text-slate-400">
-              Completed {new Date(props.completedAt).toLocaleString()}
+      <div className="p-8 md:p-10">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+          <div className="flex flex-col" data-testid="hero-scores">
+            <ScoreRingCluster
+              overall={overall}
+              overallHeading={
+                <span id="report-heading">
+                  Site Health Score: <span className={readiness.color}>{readiness.text}</span>
+                </span>
+              }
+              items={[
+                { key: 'content', label: 'Content', value: content },
+                { key: 'crawlability', label: 'Crawlability', value: crawlability },
+              ]}
+              badge={agents ? { label: 'Agents', count: agents.count, total: agents.total } : null}
+            />
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <p className="text-slate-700">{verdict}</p>
+              {props.deltaOverall !== null && (
+                <span
+                  className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium ${
+                    props.deltaOverall >= 0
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-red-50 text-red-700 border border-red-200'
+                  }`}
+                >
+                  {props.deltaOverall >= 0 ? '▲' : '▼'} {Math.abs(props.deltaOverall).toFixed(1)}{' '}
+                  since last run
+                </span>
+              )}
             </div>
-          )}
-        </div>
-        <div className="flex flex-col items-center gap-4 shrink-0 w-full sm:w-auto sm:min-w-[20rem]">
-          <ScoreRingCluster
-            overall={overall}
-            items={[
-              { key: 'content', label: 'Content', value: content },
-              { key: 'agent-access', label: 'Agent access', value: crawlability },
-            ]}
-            badge={agents ? { label: 'Agents', count: agents.count, total: agents.total } : null}
+          </div>
+
+          <ReportScreenshotPanel
+            screenshotUrl={screenshotUrl}
+            url={props.hostname}
+            heading="Homepage Screenshot"
+            actions={<ShareLinkButton title="Share site health report" />}
+            emptyHint={props.homepageReportId ? undefined : 'This run did not include the homepage'}
           />
-          <button
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm whitespace-nowrap"
-            disabled={props.rerunDisabled}
-            onClick={props.onRerun}
-          >
-            {props.rerunLabel}
-          </button>
         </div>
       </div>
     </section>

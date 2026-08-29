@@ -67,6 +67,15 @@ export interface IssueTrendPoint {
   extrapolated: boolean;
 }
 
+export interface ScoreHistoryPoint {
+  siteAnalysisId: string;
+  completedAt: string | null;
+  /** Null when a run stored no aggregate score for that dimension. */
+  overall: number | null;
+  content: number | null;
+  crawlability: number | null;
+}
+
 export interface ScoreDelta {
   previous: number | null;
   current: number | null;
@@ -217,6 +226,10 @@ export const domainsApi = {
   getIssuesTrend: async (id: string) => {
     const res = await apiRequest(`/api/domains/${id}/issues-trend`, 'GET');
     return (await res.json()) as { series: IssueTrendPoint[] };
+  },
+  getScoreHistory: async (id: string) => {
+    const res = await apiRequest(`/api/domains/${id}/score-history`, 'GET');
+    return (await res.json()) as { series: ScoreHistoryPoint[] };
   },
 };
 

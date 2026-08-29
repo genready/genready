@@ -16,6 +16,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
+import { ReportScreenshotPanel, SCREENSHOT_HEIGHT } from '@/components/report-screenshot-panel';
+import { ShareLinkButton } from '@/components/share-link-button';
+import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { Download, Gift, X } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
@@ -42,8 +45,6 @@ import { buildHelpReportData } from '@/lib/help-report-data';
 import { trackEvent } from '@/lib/analytics';
 import { useDashboardContext } from '@/contexts/dashboard-context';
 
-const SCREENSHOT_HEIGHT = 400;
-
 export default function Report() {
   // Server render: no query string to read yet, so print mode / white-label
   // params resolve to their defaults until the browser hydrates.
@@ -64,7 +65,6 @@ export default function Report() {
   const [aiPromptPositions, setAiPromptPositions] = useState<Record<string, string>>({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [aiViewCopied, setAiViewCopied] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
@@ -110,85 +110,13 @@ export default function Report() {
   // Full report - only fetched once status is terminal (complete/failed)
   const isTerminal = statusData?.status === 'complete' || statusData?.status === 'failed';
 
-  // Screenshot SSE - when report is complete but screenshot hasn't arrived yet
-  const [sseScreenshotUrl, setSseScreenshotUrl] = useState<string | null>(null);
-  const [lazyCaptureRequested, setLazyCaptureRequested] = useState(false);
-
-  // Reset SSE screenshot when jobId changes (prevents stale screenshot from previous report)
-  useEffect(() => {
-    setSseScreenshotUrl(null);
-    setLazyCaptureRequested(false);
-  }, [jobId]);
-
-  // Lazy screenshot trigger: site-analysis bulk runs skip screenshots to save
-  // credits. When a completed report loads without a screenshot, POST to the
-  // lazy capture endpoint - the server captures once and emits a screenshot
-  // event over SSE that the existing listener picks up.
-  useEffect(() => {
-    if (
-      !jobId ||
-      lazyCaptureRequested ||
-      !isTerminal ||
-      statusData?.status !== 'complete' ||
-      statusData?.screenshotUrl ||
-      sseScreenshotUrl
-    ) {
-      return;
-    }
-    setLazyCaptureRequested(true);
-    (async () => {
-      try {
-        const res = await apiRequest(`/api/report/${jobId}/screenshot`, 'POST', {});
-        const data = (await res.json()) as { screenshotUrl: string | null };
-        if (data.screenshotUrl) setSseScreenshotUrl(data.screenshotUrl);
-      } catch {
-        // Non-critical - the SSE event can still deliver the URL, and
-        // subsequent visits will re-trigger if it's still missing.
-      }
-    })();
-  }, [
-    jobId,
-    lazyCaptureRequested,
-    isTerminal,
-    statusData?.status,
-    statusData?.screenshotUrl,
-    sseScreenshotUrl,
-  ]);
-
-  useEffect(() => {
-    // Only connect if report is complete and screenshot is missing
-    if (
-      !isTerminal ||
-      statusData?.status !== 'complete' ||
-      statusData?.screenshotUrl ||
-      sseScreenshotUrl
-    ) {
-      return;
-    }
-
-    const eventSource = new EventSource(`/api/report/${jobId}/events`);
-
-    eventSource.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === 'screenshot' && data.screenshotUrl) {
-          setSseScreenshotUrl(data.screenshotUrl);
-          eventSource.close();
-        }
-      } catch {}
-    };
-
-    eventSource.onerror = () => {
-      eventSource.close();
-    };
-
-    return () => {
-      eventSource.close();
-    };
-  }, [isTerminal, statusData?.status, statusData?.screenshotUrl, sseScreenshotUrl, jobId]);
-
-  // Resolved screenshot URL: from SSE, status data, or full report
-  const resolvedScreenshotUrl = sseScreenshotUrl || statusData?.screenshotUrl || null;
+  // Screenshot: shared with the domain Site Health Report hero - the hook
+  // owns the lazy capture POST and the SSE listener.
+  const resolvedScreenshotUrl = useLazyScreenshot({
+    reportId: jobId,
+    existingUrl: statusData?.screenshotUrl ?? null,
+    enabled: isTerminal && statusData?.status === 'complete',
+  });
   const {
     data: report,
     isLoading,
@@ -837,100 +765,30 @@ export default function Report() {
                         }
                       />
 
-                      <div className="flex flex-col">
-                        <div className="flex items-center justify-between mb-6">
-                          <h3 className="text-xl font-semibold text-slate-900">
-                            Website Screenshot
-                          </h3>
-                          {!isPrintMode && (
-                            <div className="flex items-center gap-1">
-                              <div className="relative flex flex-col items-center">
-                                <button
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(window.location.href);
-                                    setLinkCopied(true);
-                                    setTimeout(() => setLinkCopied(false), 2000);
-                                  }}
-                                  className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                                  title="Share report"
-                                >
-                                  <svg
-                                    className="w-[22px] h-[22px]"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth={2}
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"
-                                    />
-                                  </svg>
-                                </button>
-                                {linkCopied && (
-                                  <span className="absolute top-full mt-1 text-sm font-medium text-emerald-600 whitespace-nowrap animate-fade-in">
-                                    Link copied
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                onClick={handleDownloadPdf}
-                                disabled={isDownloadingPdf}
-                                className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-50"
-                                title="Download PDF report"
-                                data-testid="button-download-pdf"
-                              >
-                                {isDownloadingPdf ? (
-                                  <div className="animate-spin rounded-full h-[22px] w-[22px] border-b-2 border-slate-500" />
-                                ) : (
-                                  <Download className="w-[22px] h-[22px]" strokeWidth={2} />
-                                )}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        <div
-                          className="border border-slate-100 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
-                          style={{ height: `${SCREENSHOT_HEIGHT}px` }}
-                        >
-                          {report.screenshotUrl || resolvedScreenshotUrl ? (
-                            <div className="h-full flex items-center justify-center p-5">
-                              <img
-                                src={report.screenshotUrl || resolvedScreenshotUrl || ''}
-                                alt={`Screenshot of ${report.url}`}
-                                className="max-w-full max-h-full object-contain rounded-xl border border-slate-200 shadow-lg"
-                                data-testid="img-screenshot"
-                              />
-                            </div>
-                          ) : (
-                            <div className="h-full flex items-center justify-center p-5">
-                              <div className="w-full max-w-[600px] h-full max-h-[350px] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden relative">
-                                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-shimmer" />
-                                <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400">
-                                  <svg
-                                    className="w-12 h-12 mb-3 opacity-50"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      strokeWidth={1.5}
-                                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                                    />
-                                  </svg>
-                                  <p className="text-sm font-medium">Loading screenshot...</p>
-                                  <p className="text-xs text-slate-300 mt-1">
-                                    Capturing website preview
-                                  </p>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                      <ReportScreenshotPanel
+                        screenshotUrl={report.screenshotUrl || resolvedScreenshotUrl}
+                        url={report.url}
+                        printMode={isPrintMode}
+                        height={SCREENSHOT_HEIGHT}
+                        actions={
+                          <>
+                            <ShareLinkButton />
+                            <button
+                              onClick={handleDownloadPdf}
+                              disabled={isDownloadingPdf}
+                              className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-50"
+                              title="Download PDF report"
+                              data-testid="button-download-pdf"
+                            >
+                              {isDownloadingPdf ? (
+                                <div className="animate-spin rounded-full h-[22px] w-[22px] border-b-2 border-slate-500" />
+                              ) : (
+                                <Download className="w-[22px] h-[22px]" strokeWidth={2} />
+                              )}
+                            </button>
+                          </>
+                        }
+                      />
                     </div>
                   </CardContent>
                 </Card>
