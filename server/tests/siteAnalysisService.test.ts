@@ -7,6 +7,7 @@ import {
   PAGE_TYPE_WEIGHTS,
   sampleUrls,
   aggregateScores,
+  ensureHomepageSampled,
   type ClassifiedUrl,
   type PageReportScores,
 } from '../services/siteAnalysisService';
@@ -186,5 +187,58 @@ describe('aggregateScores with sections', () => {
     // A 5,000-page, high-weight section with no scanned pages must not move
     // the domain score at all -- not toward zero, not by any amount.
     expect(outWithUnscanned.overall).toBe(outWithoutUnscanned.overall);
+  });
+});
+
+// The homepage carries weight 3.0 and is the page the report screenshots, so
+// curation is not allowed to drop it.
+describe('ensureHomepageSampled', () => {
+  const discovered: ClassifiedUrl[] = [
+    { url: 'https://x.com/', pageType: 'homepage' },
+    { url: 'https://x.com/blog/a', pageType: 'blog_post' },
+  ];
+
+  it('adds the homepage when curation left it out', () => {
+    const sampled: ClassifiedUrl[] = [{ url: 'https://x.com/blog/a', pageType: 'blog_post' }];
+    const added = ensureHomepageSampled(sampled, 'x.com', discovered, 10);
+    expect(added?.url).toBe('https://x.com/');
+    expect(sampled.map((s) => s.url)).toContain('https://x.com/');
+    expect(sampled).toHaveLength(2);
+  });
+
+  it('is a no-op when the homepage is already sampled', () => {
+    const sampled: ClassifiedUrl[] = [{ url: 'https://x.com/', pageType: 'homepage' }];
+    expect(ensureHomepageSampled(sampled, 'x.com', discovered, 10)).toBeNull();
+    expect(sampled).toHaveLength(1);
+  });
+
+  it('synthesizes the homepage when discovery never found it', () => {
+    const sampled: ClassifiedUrl[] = [{ url: 'https://x.com/blog/a', pageType: 'blog_post' }];
+    const added = ensureHomepageSampled(sampled, 'x.com', [], 10);
+    expect(added).toEqual({ url: 'https://x.com/', pageType: 'homepage' });
+  });
+
+  it('evicts the lowest-weighted page rather than exceeding the plan cap', () => {
+    const sampled: ClassifiedUrl[] = [
+      { url: 'https://x.com/landing', pageType: 'landing' },
+      { url: 'https://x.com/legal', pageType: 'utility' },
+    ];
+    ensureHomepageSampled(sampled, 'x.com', discovered, 2);
+    expect(sampled).toHaveLength(2);
+    const urls = sampled.map((s) => s.url);
+    expect(urls).toContain('https://x.com/');
+    expect(urls).toContain('https://x.com/landing');
+    expect(urls).not.toContain('https://x.com/legal'); // utility, weight 0.5
+  });
+
+  it('treats a bare origin with no trailing path as the homepage', () => {
+    const sampled: ClassifiedUrl[] = [{ url: 'https://x.com', pageType: 'homepage' }];
+    expect(ensureHomepageSampled(sampled, 'x.com', discovered, 10)).toBeNull();
+  });
+
+  it('does nothing without a hostname', () => {
+    const sampled: ClassifiedUrl[] = [];
+    expect(ensureHomepageSampled(sampled, '', discovered, 10)).toBeNull();
+    expect(sampled).toHaveLength(0);
   });
 });

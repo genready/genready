@@ -515,6 +515,61 @@ function pickSampleIndices(total: number, sampleSize: number): number[] {
   return Array.from(out);
 }
 
+/**
+ * The homepage is always analyzed, whatever the user curated.
+ *
+ * It carries the heaviest page-type weight (3.0) and it is the page the
+ * report shows a screenshot of, so a run that skipped it produced both a
+ * skewed domain score and an empty hero. Curation decides everything else;
+ * this one page is not optional.
+ *
+ * Returns the homepage entry that was added, or null when it was already in
+ * the sample. Mutates `sampled` in place: when the plan cap is already full
+ * the lowest-weighted page is dropped to make room, since any evicted page
+ * is worth less to the score than the homepage is.
+ */
+export function ensureHomepageSampled(
+  sampled: ClassifiedUrl[],
+  hostname: string,
+  discovered: ClassifiedUrl[],
+  planCap: number,
+): ClassifiedUrl | null {
+  if (!hostname) return null;
+
+  const isHome = (u: string) => {
+    try {
+      const parsed = new URL(u);
+      return parsed.pathname === '/' || parsed.pathname === '';
+    } catch {
+      return false;
+    }
+  };
+
+  if (sampled.some((s) => isHome(s.url))) return null;
+
+  const discoveredHome = discovered.find((d) => d.pageType === 'homepage' || isHome(d.url));
+  const entry: ClassifiedUrl = discoveredHome ?? {
+    url: `https://${hostname}/`,
+    pageType: 'homepage',
+  };
+
+  if (sampled.length >= planCap && planCap > 0) {
+    let weakestIndex = 0;
+    let weakestWeight = Infinity;
+    sampled.forEach((page, i) => {
+      const w = PAGE_TYPE_WEIGHTS[page.pageType as PageType] ?? 1.0;
+      if (w < weakestWeight) {
+        weakestWeight = w;
+        weakestIndex = i;
+      }
+    });
+    sampled.splice(weakestIndex, 1);
+  }
+
+  sampled.unshift(entry);
+  return entry;
+}
+
 export async function submitCuration(
   siteAnalysisId: string,
   userId: string,
@@ -555,6 +610,10 @@ export async function submitCuration(
   }
 
   const sampled = sampleUrls(chosen, planCap);
+  const forcedHome = ensureHomepageSampled(sampled, hostname, discovered, planCap);
+  if (forcedHome && !chosen.some((c) => c.url === forcedHome.url)) {
+    chosen.push(forcedHome);
+  }
 
   // Clear any stale page rows from a previous attempt. Paranoia: the status
   // gate above should already prevent double-curation in normal flows, but
@@ -668,12 +727,31 @@ export async function submitSectionCuration(
     sampled.push({ url, pageType: classifyByUrlPattern(url, hostname) });
   }
 
-  const selected = sections.filter((s) => allocated.has(s.signature)).flatMap((s) => s.urls);
+  // The homepage is never left out, even when its section was deselected or
+  // the budget did not reach it. It is attached to the homepage section when
+  // one exists so section aggregation still has a member to average, and its
+  // sampleSize is bumped to match the extra page.
+  const forcedHome = ensureHomepageSampled(sampled, hostname, discovered, planCap);
+  let homeSignature: string | null = null;
+  if (forcedHome) {
+    const homeSection =
+      sections.find((sec) => sec.urls.some((u) => u.url === forcedHome.url)) ??
+      sections.find((sec) => sec.pageType === 'homepage');
+    if (homeSection) {
+      homeSignature = homeSection.signature;
+      sectionIdByUrl.set(forcedHome.url, homeSection.signature);
+    }
+  }
 
-  const snapshots = buildSectionSnapshots(discovered).map((snap) => ({
-    ...snap,
-    sampleSize: allocated.get(snap.signature) ?? 0,
-  }));
+  const selected = sections
+    .filter((s) => allocated.has(s.signature) || (homeSignature && s.signature === homeSignature))
+    .flatMap((s) => s.urls);
+
+  const snapshots = buildSectionSnapshots(discovered).map((snap) => {
+    const base = allocated.get(snap.signature) ?? 0;
+    const bump = homeSignature && snap.signature === homeSignature ? 1 : 0;
+    return { ...snap, sampleSize: base + bump };
+  });
 
   // Compare-and-swap inside a transaction: the status transition happens
   // before any page-row write and is conditional on the row still being in

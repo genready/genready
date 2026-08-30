@@ -14,7 +14,13 @@ export const AI_BOTS = [
 
 export interface AiAccessMapInput {
   robotsTxt: string | null;
-  pages: Array<{ url: string }>;
+  /**
+   * `wafBlocked` comes from each page's crawlability analysis
+   * (`wafAnalysis.status === 'Fail'`, the signal that caps that page's
+   * crawlability score at 10). Absent on pages whose report predates the
+   * field, which reads as "not blocked".
+   */
+  pages: Array<{ url: string; wafBlocked?: boolean }>;
 }
 
 function pathOf(url: string): string {
@@ -31,8 +37,19 @@ function sectionOf(path: string): string {
 }
 
 export function computeAiAccessMap(input: AiAccessMapInput): AiAccessMapResult {
+  // A firewall block outranks anything robots.txt says: it stops the crawler
+  // at the edge, before robots.txt is read. Counting it here keeps this check
+  // aligned with the crawlability score, which caps such a page at 10.
+  const firewallBlockedPages = input.pages.filter((p) => p.wafBlocked).length;
+
   if (!input.robotsTxt) {
-    return { status: 'pass', robotsFound: false, bots: [], totalBlockedPages: 0 };
+    return {
+      status: firewallBlockedPages > 0 ? 'fail' : 'pass',
+      robotsFound: false,
+      bots: [],
+      totalBlockedPages: 0,
+      firewallBlockedPages,
+    };
   }
 
   const rules = parseRobots(input.robotsTxt);
@@ -58,9 +75,10 @@ export function computeAiAccessMap(input: AiAccessMapInput): AiAccessMapResult {
   }
 
   return {
-    status: blockedAnywhere.size > 0 ? 'fail' : 'pass',
+    status: blockedAnywhere.size > 0 || firewallBlockedPages > 0 ? 'fail' : 'pass',
     robotsFound: true,
     bots,
     totalBlockedPages: blockedAnywhere.size,
+    firewallBlockedPages,
   };
 }

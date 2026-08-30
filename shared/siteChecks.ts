@@ -78,8 +78,19 @@ export interface AiAccessMapResult {
   status: SiteCheckStatus;
   robotsFound: boolean;
   bots: BotAccess[];
-  /** Unique analyzed pages blocked for at least one AI bot. */
+  /** Unique analyzed pages blocked for at least one AI bot by robots.txt. */
   totalBlockedPages: number;
+  /**
+   * Pages where a web application firewall turned an AI bot away.
+   *
+   * robots.txt is a request; a firewall is enforcement, and it happens before
+   * robots.txt is ever consulted. A site can therefore permit every AI bot in
+   * robots.txt while its firewall blocks them at the edge - which is exactly
+   * the case that made this card read "all crawlers can reach every page"
+   * next to a crawlability score of 10. Undefined on runs computed before
+   * this field existed.
+   */
+  firewallBlockedPages?: number;
 }
 
 export interface SchemaGap {

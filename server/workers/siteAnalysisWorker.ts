@@ -216,12 +216,17 @@ export async function run(siteAnalysisId: string): Promise<void> {
         const det = (report?.deterministicData ?? {}) as {
           schema_analysis?: { schema_types_found?: string[] };
           agent_readiness_analysis?: Record<string, unknown>;
+          crawlability_analysis?: { wafAnalysis?: { status?: string } };
         };
         return {
           url: p.url,
           pageType: p.pageType,
           schemaTypesFound: det.schema_analysis?.schema_types_found ?? [],
           agentReadiness: det.agent_readiness_analysis,
+          // Same signal that caps this page's crawlability score at 10, so
+          // the AI access card cannot report a clean pass while the score
+          // says the page is unreachable.
+          wafBlocked: det.crawlability_analysis?.wafAnalysis?.status === 'Fail',
         };
       });
       siteChecksResult = await computeSiteChecks({

@@ -1,17 +1,15 @@
-import { verdictLine } from '@shared/siteGrades';
 import { getReadinessDescription } from '@shared/scoring';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
 import { ReportScreenshotPanel } from '@/components/report-screenshot-panel';
 import { ShareLinkButton } from '@/components/share-link-button';
 import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
+import { LearnMore } from '@/components/ui/learn-more-button';
 
 interface ReportHeaderProps {
   hostname: string;
   scores: { overall?: number; content?: number; crawlability?: number };
   siteChecks: SiteChecks | null;
-  /** Overall score delta vs previous run, null when no previous run. */
-  deltaOverall: number | null;
   /**
    * Analysis report id for the crawled homepage, when the run scored one.
    * Null when the curated set excluded the homepage - the screenshot panel
@@ -35,11 +33,6 @@ export function ReportHeader(props: ReportHeaderProps) {
   const content = props.scores.content ?? 0;
   const crawlability = props.scores.crawlability ?? 0;
   const agents = agentDetected(props.siteChecks);
-  const verdict = verdictLine({
-    content,
-    crawlability,
-    agentDetectedCount: agents ? agents.count : null,
-  });
   const readiness = getReadinessDescription(overall);
 
   const screenshotUrl = useLazyScreenshot({
@@ -60,8 +53,15 @@ export function ReportHeader(props: ReportHeaderProps) {
             <ScoreRingCluster
               overall={overall}
               overallHeading={
-                <span id="report-heading">
-                  Site Health Score: <span className={readiness.color}>{readiness.text}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span id="report-heading">
+                    Site Health Score: <span className={readiness.color}>{readiness.text}</span>
+                  </span>
+                  <LearnMore
+                    metricKey="Site Health Score"
+                    variant="icon"
+                    label="How the Site Health Score is calculated"
+                  />
                 </span>
               }
               items={[
@@ -70,21 +70,6 @@ export function ReportHeader(props: ReportHeaderProps) {
               ]}
               badge={agents ? { label: 'Agents', count: agents.count, total: agents.total } : null}
             />
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <p className="text-slate-700">{verdict}</p>
-              {props.deltaOverall !== null && (
-                <span
-                  className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium ${
-                    props.deltaOverall >= 0
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-red-50 text-red-700 border border-red-200'
-                  }`}
-                >
-                  {props.deltaOverall >= 0 ? '▲' : '▼'} {Math.abs(props.deltaOverall).toFixed(1)}{' '}
-                  since last run
-                </span>
-              )}
-            </div>
           </div>
 
           <ReportScreenshotPanel

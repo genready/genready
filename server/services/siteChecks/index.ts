@@ -9,6 +9,8 @@ export interface SiteCheckPageInput {
   pageType: string;
   schemaTypesFound: string[];
   agentReadiness?: Record<string, unknown>;
+  /** Firewall turned an AI bot away on this page (crawlability WAF check). */
+  wafBlocked?: boolean;
 }
 
 export interface ComputeSiteChecksInput {

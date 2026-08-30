@@ -5,7 +5,6 @@ import {
   useDomain,
   useStartSiteAnalysis,
   useSiteAnalysis,
-  useSiteAnalysisDelta,
   useSiteAnalysisIssues,
 } from '../hooks/use-domains';
 import { useAuth } from '@/hooks/use-auth';
@@ -53,15 +52,6 @@ export default function DomainDashboardPage() {
   const isComplete = !!(latestIsTerminal && latest?.status === 'complete');
 
   const siteChecks = latest?.siteChecks ?? null;
-
-  // Must stay above the early return below so this hook is called
-  // unconditionally on every render (rules-of-hooks); it handles an
-  // `undefined` id internally via its `enabled` option.
-  const { data: deltaData } = useSiteAnalysisDelta(
-    latest?.status === 'complete' ? latest.id : undefined,
-    latest?.completedAt ?? null,
-  );
-  const deltaOverall = deltaData?.delta?.aggregate?.overall?.delta ?? null;
 
   // Same query key and watermark DomainIssuesSection used when it owned this
   // query, so TanStack Query dedupes rather than firing a second request.
@@ -198,7 +188,6 @@ export default function DomainDashboardPage() {
               hostname={domain.hostname}
               scores={latest.aggregateScores ?? {}}
               siteChecks={siteChecks}
-              deltaOverall={deltaOverall}
               homepageReportId={homepageReportId}
             />
 
@@ -214,6 +203,19 @@ export default function DomainDashboardPage() {
             <div className="mt-8">
               <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
             </div>
+
+            {id && (
+              <div className="mt-8">
+                <DomainIssuesSection issues={issues} isLoading={issuesLoading} domainId={id} />
+              </div>
+            )}
+
+            {latestDetail?.pages && latestDetail.pages.length > 0 && (
+              <div className="mt-8">
+                <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
+                <RankedPagesTable pages={latestDetail.pages} />
+              </div>
+            )}
 
             {latestDetail?.pages && latestDetail.pages.length > 0 && (
               <div className="mt-8">
@@ -249,23 +251,10 @@ export default function DomainDashboardPage() {
 
             {id && (
               <div className="mt-8">
-                <DomainIssuesSection issues={issues} isLoading={issuesLoading} domainId={id} />
-              </div>
-            )}
-
-            {id && (
-              <div className="mt-8">
                 <DomainIssuesTrend
                   domainId={id}
                   watermark={latest?.completedAt ?? latest?.id ?? null}
                 />
-              </div>
-            )}
-
-            {latestDetail?.pages && latestDetail.pages.length > 0 && (
-              <div className="mt-8">
-                <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
-                <RankedPagesTable pages={latestDetail.pages} />
               </div>
             )}
           </HelpPanelProvider>

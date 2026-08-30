@@ -78,5 +78,40 @@ describe('computeAiAccessMap', () => {
     expect(result.status).toBe('pass');
     expect(result.robotsFound).toBe(false);
     expect(result.totalBlockedPages).toBe(0);
+    expect(result.firewallBlockedPages).toBe(0);
+  });
+
+  // A firewall stops the crawler before robots.txt is consulted, and it caps
+  // the page's crawlability score at 10. Reporting a clean pass here while the
+  // score says 10 is the contradiction this counting exists to prevent.
+  it('fails when a firewall blocks bots even though robots.txt permits everything', () => {
+    const permissive = 'User-agent: *\nAllow: /';
+    const result = computeAiAccessMap({
+      robotsTxt: permissive,
+      pages: [
+        { url: 'https://x.com/', wafBlocked: true },
+        { url: 'https://x.com/docs/a', wafBlocked: true },
+        { url: 'https://x.com/blog/a' },
+      ],
+    });
+    expect(result.status).toBe('fail');
+    expect(result.totalBlockedPages).toBe(0); // robots.txt blocks nothing
+    expect(result.firewallBlockedPages).toBe(2);
+  });
+
+  it('fails on a firewall block even with no robots.txt at all', () => {
+    const result = computeAiAccessMap({
+      robotsTxt: null,
+      pages: [{ url: 'https://x.com/', wafBlocked: true }],
+    });
+    expect(result.status).toBe('fail');
+    expect(result.robotsFound).toBe(false);
+    expect(result.firewallBlockedPages).toBe(1);
+  });
+
+  it('treats a page with no waf signal as not firewall-blocked', () => {
+    const result = computeAiAccessMap({ robotsTxt: null, pages });
+    expect(result.status).toBe('pass');
+    expect(result.firewallBlockedPages).toBe(0);
   });
 });
