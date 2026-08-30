@@ -191,6 +191,12 @@ export default function DomainDashboardPage() {
               homepageReportId={homepageReportId}
             />
 
+            {id && (
+              <div className="mt-8">
+                <DomainIssuesSection issues={issues} isLoading={issuesLoading} domainId={id} />
+              </div>
+            )}
+
             <div className="mt-8">
               <h2 className="text-lg font-semibold mb-3">Agent readiness &amp; discovery</h2>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -203,12 +209,6 @@ export default function DomainDashboardPage() {
             <div className="mt-8">
               <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
             </div>
-
-            {id && (
-              <div className="mt-8">
-                <DomainIssuesSection issues={issues} isLoading={issuesLoading} domainId={id} />
-              </div>
-            )}
 
             {latestDetail?.pages && latestDetail.pages.length > 0 && (
               <div className="mt-8">

@@ -47,19 +47,50 @@ export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
     });
   }
 
+  // Crawlability leads. An access problem gates the score outright (a
+  // firewall or a robots.txt block caps a page at 10), so fixing one moves
+  // the number further than any amount of content work, and content fixes on
+  // a page nothing can reach do not count at all.
+  const groups = [
+    { key: 'crawlability' as const, label: 'Crawlability' },
+    { key: 'content' as const, label: 'Content' },
+  ]
+    .map((group) => ({
+      ...group,
+      issues: list.filter((issue) => issue.category === group.key),
+    }))
+    .filter((group) => group.issues.length > 0);
+
   return (
     <div>
-      <h2 id="issues-heading" className="text-lg font-semibold mb-3">
+      <h2 id="issues-heading" className="text-lg font-semibold mb-4">
         Issues found - {list.length}
       </h2>
-      <div className="space-y-2">
-        {list.map((issue) => (
-          <IssueCard
-            key={`${issue.category}-${issue.metric}`}
-            issue={issue}
-            onRescan={handleRescan}
-            rescanPending={rescanPending}
-          />
+      <div className="space-y-6">
+        {groups.map((group) => (
+          <section key={group.key} aria-labelledby={`issues-${group.key}-heading`}>
+            <div className="flex items-baseline gap-2 mb-2">
+              <h3
+                id={`issues-${group.key}-heading`}
+                className="text-sm font-semibold uppercase tracking-wide text-slate-700"
+              >
+                {group.label}
+              </h3>
+              <span className="text-sm text-slate-600">
+                {group.issues.length} {group.issues.length === 1 ? 'issue' : 'issues'}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {group.issues.map((issue) => (
+                <IssueCard
+                  key={`${issue.category}-${issue.metric}`}
+                  issue={issue}
+                  onRescan={handleRescan}
+                  rescanPending={rescanPending}
+                />
+              ))}
+            </div>
+          </section>
         ))}
       </div>
     </div>

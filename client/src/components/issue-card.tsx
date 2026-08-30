@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { ChevronDown } from 'lucide-react';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { LearnMore } from '@/components/ui/learn-more-button';
+import { SeverityBadge } from '@/components/ui/severity-badge';
 import {
   formatAffectedCount,
   hasEvidenceLine,
@@ -16,18 +17,6 @@ interface Props {
   onRescan?: (urls: string[]) => void;
   rescanPending?: boolean;
 }
-
-const SEVERITY_STYLES: Record<AggregatedIssue['maxSeverity'], string> = {
-  critical: 'bg-red-100 text-red-700 border-red-200',
-  high: 'bg-orange-100 text-orange-700 border-orange-200',
-  medium: 'bg-amber-100 text-amber-700 border-amber-200',
-  low: 'bg-slate-100 text-slate-700 border-slate-200',
-};
-
-const CATEGORY_STYLES: Record<AggregatedIssue['category'], string> = {
-  content: 'bg-blue-50 text-blue-700 border-blue-200',
-  crawlability: 'bg-purple-50 text-purple-700 border-purple-200',
-};
 
 /**
  * Collapsed, a card carries only what you need to triage it: what broke, how
@@ -50,15 +39,11 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
         aria-expanded={expanded}
       >
         <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
+          {/* The category chip is gone: the list is now grouped under
+              Crawlability and Content headings, so repeating it per row said
+              nothing the heading had not already said. */}
+          <SeverityBadge severity={issue.maxSeverity} />
           <span className="font-semibold text-slate-800">{issue.metric}</span>
-          <span
-            className={`text-xs px-2 py-0.5 rounded border ${SEVERITY_STYLES[issue.maxSeverity]}`}
-          >
-            {issue.maxSeverity}
-          </span>
-          <span className={`text-xs px-2 py-0.5 rounded border ${CATEGORY_STYLES[issue.category]}`}>
-            {issue.category}
-          </span>
           <span className="text-sm text-slate-600">{formatAffectedCount(issue)}</span>
         </div>
         <ChevronDown
@@ -133,11 +118,7 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
                     >
                       <div className="flex items-center justify-between gap-3">
                         <span className="truncate text-blue-700">{pathname}</span>
-                        <span
-                          className={`text-xs px-1.5 py-0.5 rounded border flex-shrink-0 ${SEVERITY_STYLES[p.severity]}`}
-                        >
-                          {p.severity}
-                        </span>
+                        <SeverityBadge severity={p.severity} className="flex-shrink-0" />
                       </div>
                     </Link>
                   );

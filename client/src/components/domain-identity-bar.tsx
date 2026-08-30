@@ -31,53 +31,62 @@ function runStamp(completedAt: string | null): string {
 export function DomainIdentityBar(props: DomainIdentityBarProps) {
   const verified = props.verificationStatus === 'verified';
 
+  // One row instead of three stacked blocks. The eyebrow, the hostname, the
+  // verification state and the run stamp all fit on a single line at desktop
+  // width, which is what this bar is for - identifying the report, not
+  // occupying the top third of the screen above it.
   return (
     <div
-      className="bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10"
+      className="bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 px-5 py-3.5 mb-6"
       data-testid="domain-identity-bar"
     >
-      <h3 className="text-sm font-medium text-slate-500 mb-5" data-testid="domain-run-stamp">
-        Site Health Report &middot; {runStamp(props.completedAt)}
-      </h3>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100">
+          <Globe className="h-4 w-4 text-slate-500" aria-hidden />
+        </span>
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100">
-            <Globe className="h-5 w-5 text-slate-500" aria-hidden />
+        <div className="min-w-0 flex items-baseline gap-2">
+          <h1 className="text-xl font-semibold text-slate-900 truncate" title={props.hostname}>
+            {props.hostname}
+          </h1>
+          <span className="text-xs text-slate-600 whitespace-nowrap hidden sm:inline">
+            Site Health Report
           </span>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold text-slate-900 truncate" title={props.hostname}>
-              {props.hostname}
-            </h1>
-            <div className="mt-1">
-              {verified ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-                  Verified
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={props.onVerify}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors"
-                >
-                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
-                  Not verified &middot; Verify now
-                </button>
-              )}
-            </div>
-          </div>
         </div>
 
-        <button
-          type="button"
-          className="shrink-0 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium whitespace-nowrap"
-          disabled={props.rerunDisabled}
-          onClick={props.onRerun}
-          data-testid="button-rerun-site-analysis"
-        >
-          {props.rerunLabel}
-        </button>
+        {verified ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 shrink-0">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+            Verified
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={props.onVerify}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors shrink-0"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
+            Not verified
+          </button>
+        )}
+
+        <div className="ml-auto flex items-center gap-3">
+          <span
+            className="text-xs text-slate-600 whitespace-nowrap hidden md:inline"
+            data-testid="domain-run-stamp"
+          >
+            {runStamp(props.completedAt)}
+          </span>
+          <button
+            type="button"
+            className="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium whitespace-nowrap"
+            disabled={props.rerunDisabled}
+            onClick={props.onRerun}
+            data-testid="button-rerun-site-analysis"
+          >
+            {props.rerunLabel}
+          </button>
+        </div>
       </div>
     </div>
   );
