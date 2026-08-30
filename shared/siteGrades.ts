@@ -114,6 +114,46 @@ function buildSections(
   return { sections: named, namedCount };
 }
 
+/** Which key the grouping actually used, so callers can label it honestly. */
+export type SectionGroupingMode = 'path' | 'pageType';
+
+export interface GroupedSectionGrades {
+  mode: SectionGroupingMode;
+  sections: SectionGrade[];
+}
+
+/**
+ * Same grouping as `sectionGrades`, but it also reports which key won.
+ *
+ * The heading over these cards used to read "By section" whichever way the
+ * grouping fell, which is vague when it grouped by URL path and wrong when it
+ * fell back to page type. Callers use `mode` to name what is actually on
+ * screen.
+ */
+export function groupedSectionGrades(
+  pages: SectionPageInput[],
+  minPages = 3,
+): GroupedSectionGrades {
+  const scored = pages.filter(
+    (p): p is SectionPageInput & { overall: number } => p.overall !== null,
+  );
+  const byPath = buildSections(
+    scored.map((p) => ({ key: firstSegment(p.url), score: p.overall })),
+    minPages,
+  );
+  if (byPath.namedCount > 0) return { mode: 'path', sections: byPath.sections };
+
+  const withType = scored.filter((p) => p.pageType);
+  if (withType.length > 0) {
+    const byType = buildSections(
+      withType.map((p) => ({ key: p.pageType!, score: p.overall })),
+      minPages,
+    );
+    if (byType.namedCount > 0) return { mode: 'pageType', sections: byType.sections };
+  }
+  return { mode: 'path', sections: byPath.sections };
+}
+
 export function sectionGrades(pages: SectionPageInput[], minPages = 3): SectionGrade[] {
   const scored = pages.filter(
     (p): p is SectionPageInput & { overall: number } => p.overall !== null,

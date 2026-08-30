@@ -73,7 +73,7 @@ function MoverRow({ mover, tone }: { mover: Mover; tone: 'good' | 'bad' }) {
         }`}
       >
         {good ? `${Math.abs(mover.diff)} fixed` : `${mover.diff} new`}
-        <span className="text-slate-400 font-normal">
+        <span className="text-slate-600 font-normal">
           {' '}
           ({mover.from} to {mover.to})
         </span>
@@ -227,7 +227,7 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-slate-400 py-1.5">Nothing fixed yet.</p>
+                  <p className="text-sm text-slate-600 py-1.5">Nothing fixed yet.</p>
                 )}
               </div>
               <div>
@@ -241,7 +241,7 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-slate-400 py-1.5">Nothing new broke.</p>
+                  <p className="text-sm text-slate-600 py-1.5">Nothing new broke.</p>
                 )}
               </div>
             </div>

@@ -1,35 +1,61 @@
-import { sectionGrades } from '@shared/siteGrades';
+import { groupedSectionGrades, type SectionGroupingMode } from '@shared/siteGrades';
+import { CircularProgress } from '@/components/ui/circular-progress';
 
 interface SectionGradesProps {
   pages: Array<{ url: string; overall: number | null; pageType?: string }>;
 }
 
-const gradeColor = (grade: string): string => {
-  if (grade.startsWith('A')) return 'text-emerald-700';
-  if (grade.startsWith('B')) return 'text-lime-700';
-  if (grade.startsWith('C')) return 'text-amber-700';
-  return 'text-red-700';
+/**
+ * The grouping is not always by page type. It buckets by the first URL path
+ * segment when those buckets are big enough, and only falls back to page type
+ * when they are not, so the heading follows whichever key actually won rather
+ * than asserting one of them.
+ */
+const HEADINGS: Record<SectionGroupingMode, { title: string; hint: string }> = {
+  pageType: { title: 'By page type', hint: 'Average score for each kind of page' },
+  path: { title: 'By site section', hint: 'Average score for each part of your site' },
 };
 
+/** Page-type keys arrive as stored snake_case; show them as words. */
+function prettyLabel(section: string, mode: SectionGroupingMode): string {
+  if (mode !== 'pageType') return section;
+  if (section === 'other') return 'Other';
+  return section.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
 export function SectionGrades({ pages }: SectionGradesProps) {
-  const sections = sectionGrades(pages);
+  const { mode, sections } = groupedSectionGrades(pages);
   if (sections.length === 0) return null;
+
+  const heading = HEADINGS[mode];
 
   return (
     <section aria-labelledby="section-grades-heading">
-      <h2 id="section-grades-heading" className="text-lg font-semibold mb-3">
-        By section
+      <h2 id="section-grades-heading" className="text-lg font-semibold">
+        {heading.title}
       </h2>
+      {/* slate-600 on white is 7.6:1 - the slate-400 this replaced was 2.8:1
+          and failed WCAG AA for normal text. */}
+      <p className="text-sm text-slate-600 mb-3">{heading.hint}</p>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {sections.map((s) => (
           <div
             key={s.section}
-            className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6"
+            className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6 flex flex-col items-center text-center"
           >
-            <div className="text-sm font-mono text-slate-600 truncate">{s.section}</div>
-            <div className={`text-3xl font-bold mt-1 ${gradeColor(s.grade)}`}>{s.grade}</div>
-            <div className="text-xs text-slate-400 mt-1">
-              {s.pageCount} pages, avg {s.avgOverall}
+            <div
+              className={`text-sm text-slate-700 truncate w-full ${
+                mode === 'path' ? 'font-mono' : 'font-medium'
+              }`}
+              title={s.section}
+            >
+              {prettyLabel(s.section, mode)}
+            </div>
+            <div className="mt-3">
+              <CircularProgress value={s.avgOverall} label="" size="sm" showLabel={false} />
+            </div>
+            <div className="text-xs text-slate-600 mt-3">
+              {s.pageCount} {s.pageCount === 1 ? 'page' : 'pages'}, avg {s.avgOverall}
             </div>
           </div>
         ))}

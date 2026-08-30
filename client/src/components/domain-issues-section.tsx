@@ -50,7 +50,7 @@ export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
   return (
     <div>
       <h2 id="issues-heading" className="text-lg font-semibold mb-3">
-        Issues &mdash; {list.length} found
+        Issues found - {list.length}
       </h2>
       <div className="space-y-2">
         {list.map((issue) => (

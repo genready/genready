@@ -62,7 +62,7 @@ export function ReportScreenshotPanel({
               {!printMode && (
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-shimmer" />
               )}
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-600">
                 <svg
                   className="w-12 h-12 mb-3 opacity-50"
                   fill="none"
@@ -79,7 +79,7 @@ export function ReportScreenshotPanel({
                 <p className="text-sm font-medium">
                   {emptyHint ? 'No screenshot' : 'Loading screenshot...'}
                 </p>
-                <p className="text-xs text-slate-300 mt-1">
+                <p className="text-xs text-slate-600 mt-1">
                   {emptyHint ?? 'Capturing website preview'}
                 </p>
               </div>

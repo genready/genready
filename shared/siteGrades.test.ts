@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { letterGrade, verdictLine, sectionGrades } from './siteGrades';
+import { letterGrade, verdictLine, sectionGrades, groupedSectionGrades } from './siteGrades';
 
 describe('letterGrade', () => {
   it('maps boundaries correctly', () => {
@@ -75,5 +75,40 @@ describe('sectionGrades', () => {
   });
   it('returns [] for empty input', () => {
     expect(sectionGrades([])).toEqual([]);
+  });
+});
+
+describe('groupedSectionGrades', () => {
+  it('reports path grouping when URL sections are big enough to name', () => {
+    const pages = [
+      { url: 'https://x.com/blog/a', overall: 40, pageType: 'blog_post' },
+      { url: 'https://x.com/blog/b', overall: 50, pageType: 'blog_post' },
+      { url: 'https://x.com/blog/c', overall: 60, pageType: 'blog_post' },
+    ];
+    const result = groupedSectionGrades(pages);
+    expect(result.mode).toBe('path');
+    expect(result.sections[0].section).toBe('/blog');
+  });
+
+  it('reports pageType grouping when it falls back to it', () => {
+    // Every path segment is unique, so no path bucket reaches minPages and
+    // the page-type fallback is what actually produced these cards.
+    const pages = [
+      { url: 'https://x.com/a', overall: 40, pageType: 'blog_post' },
+      { url: 'https://x.com/b', overall: 50, pageType: 'blog_post' },
+      { url: 'https://x.com/c', overall: 60, pageType: 'blog_post' },
+    ];
+    const result = groupedSectionGrades(pages);
+    expect(result.mode).toBe('pageType');
+    expect(result.sections[0].section).toBe('blog_post');
+  });
+
+  it('agrees with sectionGrades on the sections themselves', () => {
+    const pages = [
+      { url: 'https://x.com/docs/a', overall: 70, pageType: 'documentation' },
+      { url: 'https://x.com/docs/b', overall: 80, pageType: 'documentation' },
+      { url: 'https://x.com/docs/c', overall: 90, pageType: 'documentation' },
+    ];
+    expect(groupedSectionGrades(pages).sections).toEqual(sectionGrades(pages));
   });
 });

@@ -28,57 +28,71 @@ export function useLazyScreenshot({
   existingUrl,
   enabled,
 }: UseLazyScreenshotOptions): string | null {
-  const [sseScreenshotUrl, setSseScreenshotUrl] = useState<string | null>(null);
-  const [lazyCaptureRequested, setLazyCaptureRequested] = useState(false);
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
 
   // Reset when the report changes, so a previous report's shot never leaks
   // into the next one.
   useEffect(() => {
-    setSseScreenshotUrl(null);
-    setLazyCaptureRequested(false);
+    setResolvedUrl(null);
   }, [reportId]);
 
-  const missing = !existingUrl && !sseScreenshotUrl;
+  const missing = !existingUrl && !resolvedUrl;
   const shouldResolve = !!reportId && enabled && missing;
 
   useEffect(() => {
-    if (!shouldResolve || lazyCaptureRequested) return;
-    setLazyCaptureRequested(true);
-    (async () => {
-      try {
-        const res = await apiRequest(`/api/report/${reportId}/screenshot`, 'POST', {});
-        const data = (await res.json()) as { screenshotUrl: string | null };
-        if (data.screenshotUrl) setSseScreenshotUrl(data.screenshotUrl);
-      } catch {
-        // Non-critical - the SSE listener below can still deliver the URL, and
-        // a later visit re-triggers if it's still missing.
-      }
-    })();
-  }, [shouldResolve, lazyCaptureRequested, reportId]);
-
-  useEffect(() => {
     if (!shouldResolve) return;
+    let cancelled = false;
 
+    // The capture endpoint is idempotent: it returns the stored URL when one
+    // exists and captures otherwise. So asking again is cheap, and asking
+    // again is what makes this self-healing.
+    //
+    // One request is not enough. A capture can outlive the request that
+    // started it (headless Chromium against a slow or bot-challenging site),
+    // and it can be started by another tab or by the worker. In all of those
+    // the shot lands in the database while this page holds a null response,
+    // and the old single-shot version then sat on the placeholder until the
+    // user reloaded - which is exactly what they had to do.
+    const poll = async () => {
+      for (let attempt = 0; attempt < 6 && !cancelled; attempt++) {
+        try {
+          const res = await apiRequest(`/api/report/${reportId}/screenshot`, 'POST', {});
+          const data = (await res.json()) as { screenshotUrl: string | null };
+          if (cancelled) return;
+          if (data.screenshotUrl) {
+            setResolvedUrl(data.screenshotUrl);
+            return;
+          }
+        } catch {
+          // Network hiccup or a capture already running server-side. Fall
+          // through to the wait and ask again.
+        }
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    };
+    void poll();
+
+    // The event stream delivers a capture finished elsewhere without waiting
+    // for the next poll tick.
     const eventSource = new EventSource(`/api/report/${reportId}/events`);
-
     eventSource.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
         if (data.type === 'screenshot' && data.screenshotUrl) {
-          setSseScreenshotUrl(data.screenshotUrl);
+          if (!cancelled) setResolvedUrl(data.screenshotUrl);
           eventSource.close();
         }
       } catch {}
     };
-
     eventSource.onerror = () => {
       eventSource.close();
     };
 
     return () => {
+      cancelled = true;
       eventSource.close();
     };
   }, [shouldResolve, reportId]);
 
-  return existingUrl || sseScreenshotUrl || null;
+  return existingUrl || resolvedUrl || null;
 }

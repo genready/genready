@@ -31,7 +31,7 @@ function ScoreCell({ label, value }: { label: string; value: ScoreDelta }) {
           {formatDelta(value.delta)}
         </span>
       </div>
-      <div className="text-xs text-slate-400">
+      <div className="text-xs text-slate-600">
         prev {value.previous !== null ? Math.round(value.previous) : '-'}
       </div>
     </div>
