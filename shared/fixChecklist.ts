@@ -10,7 +10,7 @@
  * Server wording won on every item that only differed in copy, because it
  * has the downstream consumers (domain aggregation + public API). Two
  * exceptions, decided item-by-item and documented in
- * .superpowers/sdd/2026-08-23-section-scoped-domain-analysis/checklist-consolidation-report.md:
+ * docs/superpowers/reports/checklist-consolidation-report.md:
  *   - The Quick Wins / Top Issues block came from the client only. It reads
  *     real production data (deterministicData.content_insights.pageSummary)
  *     that the server side was computing but never surfacing - a genuine
