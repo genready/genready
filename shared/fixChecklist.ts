@@ -42,16 +42,25 @@ export type FixChecklistScope = 'full' | 'content' | 'crawlability';
 type ImportanceTier = 1 | 2 | 3;
 
 const CONTENT_METRIC_TIER: Record<string, ImportanceTier> = {
+  // Tier 1: the core citability signals. Whether an engine can extract facts
+  // from the page, whether the page is about one thing, and whether it reads
+  // as machine-written.
   'Entity-to-Token Ratio': 1,
-  'Filler Words': 1,
   'Semantic Cohesion': 1,
-  'Outbound Citation Density': 1,
+  'AI Text': 1,
+  // Tier 2: real signals, but a page missing them is still quotable.
+  // Outbound Citation Density sat in tier 1 and so reported "critical" on any
+  // page with almost no citations. Evidence matters, but a thinly-cited page
+  // is not in the same class as one an engine cannot reach at all.
+  'Outbound Citation Density': 2,
+  // Filler Words was tier 1 for the same reason and is the weaker case still:
+  // a wordy page is diluted, not unusable.
+  'Filler Words': 2,
   'DOM Heading Cleanliness': 2,
   'JSON-LD Schema': 2,
   'Metadata Freshness': 2,
   'Table/List Density': 2,
   'Content Repetition': 3,
-  'AI Text': 1,
   'Tone Analysis': 3,
   author_bonus: 3,
 };
@@ -66,11 +75,23 @@ function tieredSeverity(
 
   const scoreRange: 'bad' | 'weak' | 'okay' = score <= 3 ? 'bad' : score <= 6 ? 'weak' : 'okay';
 
+  // No content metric returns 'critical', by design.
+  //
+  // Every caller of this function is a content metric; crawlability severities
+  // are hardcoded at their own call sites. There, 'critical' means one
+  // specific thing - a condition that gates the score no matter what else is
+  // true (Firewall caps the page at 10, HTTPS and Paywall at 30). A robots.txt
+  // rule that caps at 50 is only 'high'.
+  //
+  // No content metric gates anything, so a content issue wearing the same
+  // badge as an unreachable site made the word mean two different things in
+  // one report, side by side once the issues list was grouped by category.
+  // Tier 1 now tops out at 'high'; the tiers still rank importance below that.
   const matrix: Record<
     ImportanceTier,
     Record<'bad' | 'weak' | 'okay', 'critical' | 'high' | 'medium' | 'low' | null>
   > = {
-    1: { bad: 'critical', weak: 'high', okay: 'medium' },
+    1: { bad: 'high', weak: 'high', okay: 'medium' },
     2: { bad: 'high', weak: 'medium', okay: 'low' },
     3: { bad: 'medium', weak: 'low', okay: null },
   };
