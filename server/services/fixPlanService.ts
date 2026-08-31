@@ -8,17 +8,30 @@ import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
 import type { PageType } from './pageTypeDetector';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
 import type { Confidence, SectionSnapshot } from '@shared/sections';
+import type { FixPlanCategory, Severity } from '@shared/fixChecklist';
 
-export type Severity = 'critical' | 'high' | 'medium' | 'low';
+export type { Severity };
 export type ImpactTier = 'high' | 'medium' | 'low';
 
 export interface FixPlanAction {
   id: string;
   source: 'issue' | 'site_check';
   title: string;
+  /**
+   * Subject of the action, using the same vocabulary as the page-scoped
+   * checklist's ChecklistItem.metric ('AI Access Rules', 'Links to Sources').
+   *
+   * `title` is a sentence built for humans and `id` is a slug, so neither can
+   * be joined against reliably. Consumers correlating a site-scoped action
+   * with the page-scoped finding for the same check, or resolving a help
+   * article, key off this. Several actions can share one metric when a single
+   * subject needs more than one fix (llms.txt is missing vs malformed vs
+   * thin); `id` remains the unique key.
+   */
+  metric: string;
   severity: Severity;
   impactTier: ImpactTier;
-  category: string;
+  category: FixPlanCategory;
   affectedPageCount: number;
   // Whether affectedPageCount is a measured fact or an extrapolation.
   // Mirrors AggregatedIssue.confidence; site-check actions carry exact,
@@ -157,6 +170,7 @@ function issueActions(issues: AggregatedIssue[], totalWeightedPages: number): Ra
       id: `issue-${slugify(issue.metric)}`,
       source: 'issue',
       title: `Fix ${issue.metric} (${countPrefix}${issue.affectedPageCount} pages)`,
+      metric: issue.metric,
       severity: issue.maxSeverity,
       impactTier: impactTier(issue.maxSeverity, weightedImpact, totalWeightedPages),
       category: issue.category,
@@ -179,6 +193,8 @@ function checkActions(checks: SiteChecks): RankedAction[] {
       id: 'check-ai-access',
       source: 'site_check',
       title: `Unblock AI crawlers in robots.txt (${checks.aiAccess.totalBlockedPages} pages)`,
+      // Same metric string the page-scoped checklist uses for this check.
+      metric: 'AI Access Rules',
       severity: 'critical',
       impactTier: 'high',
       category: 'crawlability',
@@ -196,6 +212,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
       actions.push({
         id: 'check-llms-txt-missing',
         source: 'site_check',
+        metric: 'LLMs.txt',
         title: 'Add an llms.txt file',
         severity: 'high',
         impactTier: 'high',
@@ -217,6 +234,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         actions.push({
           id: 'check-llms-txt-conformance',
           source: 'site_check',
+          metric: 'LLMs.txt',
           title: blocking
             ? 'Fix the structure of your llms.txt'
             : 'Tighten your llms.txt against the spec',
@@ -240,6 +258,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         actions.push({
           id: 'check-llms-txt-coverage',
           source: 'site_check',
+          metric: 'LLMs.txt',
           title: 'Expand llms.txt coverage',
           severity: 'medium',
           impactTier: missing > 0 ? 'medium' : 'low',
@@ -261,6 +280,8 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         id: `check-schema-${slugify(gap.pageType)}-${slugify(gap.expectedType)}`,
         source: 'site_check',
         title: `Add ${gap.expectedType} schema to ${gap.pageType} pages (${gap.missingCount} pages)`,
+        // Same metric string the page-scoped checklist uses for JSON-LD.
+        metric: 'Schema Markup',
         severity: 'medium',
         // gap.missingCount is a raw scanned-page count from a separate,
         // unextrapolated check - never expressed in site-relative-share
@@ -282,6 +303,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
       if (standard.detected) continue;
       actions.push({
         id: `check-agent-${slugify(standard.key)}`,
+        metric: standard.label,
         source: 'site_check',
         title: `Adopt ${standard.label}`,
         severity: 'low',

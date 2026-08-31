@@ -1,6 +1,7 @@
 import { apiRequest } from './queryClient';
 import type { SiteChecks } from '@shared/siteChecks';
 import type { Confidence, Prevalence, SectionSnapshot } from '@shared/sections';
+import type { ChecklistCategory, FixPlanCategory, Severity } from '@shared/fixChecklist';
 
 export interface Domain {
   id: string;
@@ -164,8 +165,8 @@ export interface SectionImpact {
 
 export interface AggregatedIssue {
   metric: string;
-  category: 'content' | 'crawlability';
-  maxSeverity: 'critical' | 'high' | 'medium' | 'low';
+  category: ChecklistCategory;
+  maxSeverity: Severity;
   affectedPageCount: number;
   scannedPageCount: number;
   confidence: Confidence;
@@ -179,9 +180,11 @@ export interface FixPlanAction {
   id: string;
   source: 'issue' | 'site_check';
   title: string;
-  severity: 'critical' | 'high' | 'medium' | 'low';
+  /** Same vocabulary as the page-scoped checklist's ChecklistItem.metric. */
+  metric: string;
+  severity: Severity;
   impactTier: 'high' | 'medium' | 'low';
-  category: string;
+  category: FixPlanCategory;
   affectedPageCount: number;
   confidence: Confidence;
   problem: string;

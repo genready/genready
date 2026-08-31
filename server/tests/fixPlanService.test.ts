@@ -503,3 +503,71 @@ describe('impact tier: unsectioned scanned pages in the denominator', () => {
     }).not.toThrow();
   });
 });
+
+// The point of `metric`: a consumer can join a site-scoped action back to the
+// page-scoped finding for the same check. `title` is a human sentence and
+// `id` is a slug, so neither is joinable.
+describe('fix plan metric vocabulary', () => {
+  it('carries the aggregated issue metric verbatim, not a slug or a sentence', () => {
+    const plan = buildFixPlan({
+      issues: [issue({ metric: 'Links to Sources', category: 'content' })],
+      checks: null,
+      sections: null,
+    });
+    const action = plan.actions.find((a) => a.source === 'issue')!;
+    expect(action.metric).toBe('Links to Sources');
+    expect(action.id).toBe('issue-links-to-sources');
+    expect(action.title).toContain('Links to Sources');
+  });
+
+  it('gives every action a metric, whatever its source', () => {
+    const checks = {
+      version: 1,
+      computedAt: new Date(0).toISOString(),
+      aiAccess: {
+        status: 'fail',
+        robotsFound: true,
+        bots: [{ bot: 'GPTBot', fullyBlocked: true, blockedSections: [] }],
+        totalBlockedPages: 3,
+        firewallBlockedPages: 0,
+      },
+      llmsTxt: { status: 'fail', present: false, topPagesMissing: [], staleEntries: [] },
+      schemaConsistency: { status: 'pass', gaps: [] },
+      agentStandards: { status: 'pass', detectedCount: 8, totalCount: 8, standards: [] },
+    } as unknown as SiteChecks;
+
+    const plan = buildFixPlan({
+      issues: [issue({ metric: 'Filler Words' })],
+      checks,
+      sections: null,
+    });
+
+    expect(plan.actions.length).toBeGreaterThan(1);
+    for (const action of plan.actions) {
+      expect(action.metric, `action ${action.id} has no metric`).toBeTruthy();
+    }
+  });
+
+  it('reuses the page-scoped metric string for a robots.txt block', () => {
+    const checks = {
+      version: 1,
+      computedAt: new Date(0).toISOString(),
+      aiAccess: {
+        status: 'fail',
+        robotsFound: true,
+        bots: [{ bot: 'GPTBot', fullyBlocked: true, blockedSections: [] }],
+        totalBlockedPages: 3,
+        firewallBlockedPages: 0,
+      },
+      llmsTxt: { status: 'pass', present: true, topPagesMissing: [], staleEntries: [] },
+      schemaConsistency: { status: 'pass', gaps: [] },
+      agentStandards: { status: 'pass', detectedCount: 8, totalCount: 8, standards: [] },
+    } as unknown as SiteChecks;
+
+    const plan = buildFixPlan({ issues: [], checks, sections: null });
+    const access = plan.actions.find((a) => a.id === 'check-ai-access')!;
+    // 'AI Access Rules' is the exact string shared/fixChecklist.ts emits for
+    // the same check on a single page.
+    expect(access.metric).toBe('AI Access Rules');
+  });
+});

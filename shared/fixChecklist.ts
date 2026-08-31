@@ -27,9 +27,34 @@ import type { ContentScoreResult } from './scoring';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
+/**
+ * Severity and category are shared vocabulary, not per-surface strings.
+ *
+ * The page-scoped checklist and the site-scoped fix plan describe the same
+ * kind of thing at different scopes, so the five fields they have in common -
+ * severity, category, metric, problem, fix - carry identical names and
+ * identical types on both. A consumer reading one can read the other.
+ */
+export type Severity = 'critical' | 'high' | 'medium' | 'low';
+
+/** Categories a single page can produce. */
+export type ChecklistCategory = 'content' | 'crawlability';
+
+/**
+ * Categories the site-scoped fix plan can produce. A superset: discovery and
+ * agent_readiness come from site-wide checks (llms.txt, agent standards)
+ * that have no per-page equivalent, so they cannot appear in a page checklist.
+ */
+export type FixPlanCategory = ChecklistCategory | 'discovery' | 'agent_readiness';
+
 export interface ChecklistItem {
-  severity: 'critical' | 'high' | 'medium' | 'low';
-  category: 'content' | 'crawlability';
+  severity: Severity;
+  category: ChecklistCategory;
+  /**
+   * Stable subject of the finding, e.g. 'Links to Sources'. The same string
+   * identifies the same check in the site-scoped fix plan and keys the help
+   * article lookup.
+   */
   metric: string;
   problem: string;
   fix: string;
