@@ -1,3 +1,4 @@
+import { isApiScope } from '../apiScopes';
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
@@ -57,7 +58,9 @@ export const insertApiKeySchema = createInsertSchema(apiKeys).pick({
 
 export const createApiKeyRequestSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name cannot exceed 100 characters'),
-  scopes: z.array(z.string()).optional(),
+  // Validated against the shared list: an unknown scope would be stored,
+  // authenticate normally, and then 403 on every call it was meant to allow.
+  scopes: z.array(z.string().refine(isApiScope, 'Unknown scope')).optional(),
 });
 
 export type InsertApiKey = z.infer<typeof insertApiKeySchema>;

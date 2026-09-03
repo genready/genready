@@ -940,7 +940,8 @@ export default function ApiDocs() {
                         <tr className="border-t border-slate-100">
                           <td className="px-3 py-2 text-slate-700">Site</td>
                           <td className="px-3 py-2 text-slate-700">
-                            Fix plan, dashboard only today
+                            <InlineCode>actions</InlineCode> on{' '}
+                            <InlineCode>GET /domains/:id/fix-plan</InlineCode>
                           </td>
                           <td className="px-3 py-2 text-slate-700">
                             Severity, then share of the site affected
@@ -990,18 +991,120 @@ export default function ApiDocs() {
                     </p>
                   </div>
 
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-sm text-amber-900 font-medium">
-                      Site-scoped plans are not on the API yet
+                  <div>
+                    <p className="text-sm text-slate-600 font-medium mb-1">Ordering</p>
+                    <p className="text-sm text-slate-500">
+                      <InlineCode>actions</InlineCode> arrives sorted by severity, then by share of
+                      the site affected. Work it top down; do not re-sort it to find the first thing
+                      worth doing.
                     </p>
-                    <p className="text-sm text-amber-800 mt-1">
-                      The fix plan is available in the dashboard. There is no{' '}
-                      <InlineCode>/api/v1</InlineCode> endpoint for it today, and API keys cannot
-                      reach the dashboard route. Page-scoped <InlineCode>fixChecklist</InlineCode>{' '}
-                      is the API surface for now.
+                  </div>
+
+                  <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+                    <p className="text-sm text-blue-900 font-medium">
+                      Site endpoints need the <InlineCode>domain:read</InlineCode> scope
+                    </p>
+                    <p className="text-sm text-blue-800 mt-1">
+                      Keys do not carry it by default, because a site plan covers every page of a
+                      site rather than one report. Check "Read site data" when you create the key.
+                      An older key cannot be upgraded - create a new one. Calling without the scope
+                      returns <InlineCode>403 FORBIDDEN</InlineCode>.
                     </p>
                   </div>
                 </div>
+
+                <Endpoint
+                  method="GET"
+                  path="/api/v1/domains"
+                  description="List the domains this account monitors."
+                >
+                  <CodeBlock
+                    language="bash"
+                    code={`curl https://genready.ai/api/v1/domains \\
+  -H "Authorization: Bearer $GENREADY_API_KEY"`}
+                  />
+                  <CodeBlock
+                    language="json"
+                    code={`{
+  "data": {
+    "domains": [
+      {
+        "id": "11111111-...",
+        "hostname": "example.com",
+        "displayName": "Example",
+        "verificationStatus": "verified",
+        "createdAt": "2026-08-14T10:22:03.000Z",
+        "fixPlanUrl": "/api/v1/domains/11111111-.../fix-plan"
+      }
+    ]
+  },
+  "meta": { "requestId": "req_...", "timestamp": "2026-09-03T09:00:00.000Z" }
+}`}
+                  />
+                </Endpoint>
+
+                <Endpoint
+                  method="GET"
+                  path="/api/v1/domains/:id/fix-plan"
+                  description="The fix plan from the domain's most recent completed analysis."
+                >
+                  <CodeBlock
+                    language="bash"
+                    code={`curl https://genready.ai/api/v1/domains/11111111-.../fix-plan \\
+  -H "Authorization: Bearer $GENREADY_API_KEY"`}
+                  />
+                  <CodeBlock
+                    language="json"
+                    code={`{
+  "data": {
+    "domainId": "11111111-...",
+    "siteAnalysisId": "22222222-...",
+    "generatedAt": "2026-09-03T09:00:00.000Z",
+    "actions": [
+      {
+        "id": "issue-links-to-sources",
+        "source": "issue",
+        "metric": "Links to Sources",
+        "title": "Fix Links to Sources (~12 pages)",
+        "severity": "high",
+        "impactTier": "medium",
+        "category": "content",
+        "affectedPageCount": 12,
+        "confidence": "estimated",
+        "problem": "...",
+        "fix": "...",
+        "verifyUrls": ["https://example.com/blog/a"]
+      }
+    ]
+  },
+  "meta": { "requestId": "req_...", "timestamp": "2026-09-03T09:00:00.000Z" }
+}`}
+                  />
+                  <p className="text-sm text-slate-500">
+                    A domain with no completed analysis returns{' '}
+                    <InlineCode>404 NOT_FOUND</InlineCode>, as does a domain owned by another
+                    account. Start a site analysis from the dashboard first; the API cannot start
+                    one yet, because discovery has a curation step that needs a person.
+                  </p>
+                </Endpoint>
+
+                <Endpoint
+                  method="GET"
+                  path="/api/v1/site-analyses/:id/fix-plan"
+                  description="The plan for one specific run, by run id."
+                >
+                  <p className="text-sm text-slate-500">
+                    Same response shape. Use it when you recorded a{' '}
+                    <InlineCode>siteAnalysisId</InlineCode> and want that run back. Plans are
+                    recomputed on every request and none are stored, so this is the only way to ask
+                    about a particular run.
+                  </p>
+                  <CodeBlock
+                    language="bash"
+                    code={`curl https://genready.ai/api/v1/site-analyses/22222222-.../fix-plan \\
+  -H "Authorization: Bearer $GENREADY_API_KEY"`}
+                  />
+                </Endpoint>
               </div>
             </Section>
 

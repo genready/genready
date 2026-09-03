@@ -1,0 +1,84 @@
+/**
+ * Loading a run's fix plan: the shared step under every fix-plan surface.
+ *
+ * The dashboard route and the versioned API must answer with the same plan
+ * for the same run, so the pages/reports join, the aggregation and the cache
+ * policy live here once rather than being restated per route. Routes are left
+ * with auth, ownership and shaping.
+ */
+import { db } from '../db';
+import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
+import { analysisReports } from '@shared/schemas/reports';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import { computeDomainIssues } from './domainIssuesAggregator';
+import { buildFixPlan, getCachedFixPlan, setCachedFixPlan, type FixPlan } from './fixPlanService';
+import type { SectionSnapshot } from '@shared/sections';
+import type { SiteChecks } from '@shared/siteChecks';
+
+type SiteAnalysisRow = typeof siteAnalyses.$inferSelect;
+
+/**
+ * The newest run of a domain that actually finished, or null.
+ *
+ * "The domain's fix plan" has to mean a plan built from a full set of pages.
+ * A run still discovering or analyzing would produce one that shrinks and
+ * reorders under the caller between polls.
+ */
+export async function findLatestCompleteRun(domainId: string): Promise<SiteAnalysisRow | null> {
+  const rows = await db
+    .select()
+    .from(siteAnalyses)
+    .where(and(eq(siteAnalyses.domainId, domainId), eq(siteAnalyses.status, 'complete')))
+    .orderBy(desc(siteAnalyses.createdAt))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Pages of a run, each joined to its analysis report where one exists. */
+async function loadEnrichedPages(siteAnalysisId: string) {
+  const pages = await db
+    .select()
+    .from(siteAnalysisPages)
+    .where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+
+  const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
+  const reports =
+    reportIds.length > 0
+      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+      : [];
+  const reportsById = new Map(reports.map((r) => [r.id, r]));
+
+  return pages.map((p) => ({
+    id: p.id,
+    url: p.url,
+    pageType: p.pageType,
+    status: p.status,
+    sectionId: p.sectionId,
+    report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
+  }));
+}
+
+/**
+ * Build (or return the cached) fix plan for one run.
+ *
+ * Only a complete run is cached: its inputs are immutable, so the plan is
+ * too. Caching a mid-flight run would pin an answer that is still wrong.
+ */
+export async function loadFixPlanForRun(sa: SiteAnalysisRow): Promise<FixPlan> {
+  const cached = getCachedFixPlan(sa.id);
+  if (cached) return cached;
+
+  const enriched = await loadEnrichedPages(sa.id);
+  const issues = computeDomainIssues(
+    enriched as any,
+    (sa.sections as SectionSnapshot[] | null) ?? null,
+  );
+  const fixPlan = buildFixPlan({
+    issues,
+    checks: (sa.siteChecks as SiteChecks | null) ?? null,
+    sections: (sa.sections as SectionSnapshot[] | null) ?? null,
+  });
+
+  if (sa.status === 'complete') setCachedFixPlan(sa.id, fixPlan);
+  return fixPlan;
+}

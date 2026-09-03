@@ -53,6 +53,8 @@ import {
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { Switch } from '@/components/ui/switch';
+import { ApiKeyScopes } from '@/components/api-key-scopes';
+import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 
 interface ApiKeyItem {
   id: string;
@@ -159,6 +161,10 @@ function ApiKeysContent() {
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
+  // Scopes beyond the defaults. Kept separate so a key created without
+  // touching this control sends no `scopes` at all and takes the server's
+  // defaults, exactly as before.
+  const [extraScopes, setExtraScopes] = useState<string[]>([]);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -167,13 +173,16 @@ function ApiKeysContent() {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (name: string) => {
-      const res = await apiRequest('/api/keys', 'POST', { name });
+    mutationFn: async ({ name, scopes }: { name: string; scopes: string[] }) => {
+      const body =
+        scopes.length > 0 ? { name, scopes: [...DEFAULT_SCOPE_IDS, ...scopes] } : { name };
+      const res = await apiRequest('/api/keys', 'POST', body);
       return (await res.json()) as CreateKeyResponse;
     },
     onSuccess: (data) => {
       setCreatedKey(data.key);
       setNewKeyName('');
+      setExtraScopes([]);
       queryClient.invalidateQueries({ queryKey: ['/api/keys'] });
       toast({ title: 'API key created', description: "Copy it now - it won't be shown again." });
     },
@@ -197,7 +206,7 @@ function ApiKeysContent() {
 
   const handleCreate = () => {
     if (!newKeyName.trim()) return;
-    createMutation.mutate(newKeyName.trim());
+    createMutation.mutate({ name: newKeyName.trim(), scopes: extraScopes });
   };
 
   const handleCopy = async () => {
@@ -361,6 +370,14 @@ function ApiKeysContent() {
                             }}
                           />
                         </div>
+                        <ApiKeyScopes
+                          selected={extraScopes}
+                          onToggle={(id, next) =>
+                            setExtraScopes((prev) =>
+                              next ? [...prev, id] : prev.filter((s) => s !== id),
+                            )
+                          }
+                        />
                       </div>
                       <DialogFooter>
                         <Button variant="outline" onClick={() => handleDialogClose(false)}>

@@ -44,6 +44,8 @@ import {
   getWebhookById,
 } from '../services/webhookService';
 
+import apiV1DomainsRouter from './apiV1Domains';
+
 const router = Router();
 
 // ── Request ID + Usage Logging Middleware ──────────────────────────────────
@@ -145,6 +147,10 @@ router.get('/ping', pingRateLimiter, (_req, res) => {
 
 router.use(apiKeyAuth);
 router.use(apiRateLimiter);
+
+// Site-scoped routes (domains, site-analysis fix plans). Mounted here so they
+// inherit the credential check, the rate limiter and usage logging above.
+router.use(apiV1DomainsRouter);
 
 // ── UUID validation helper ────────────────────────────────────────────────
 

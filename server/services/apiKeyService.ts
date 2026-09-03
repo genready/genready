@@ -2,10 +2,13 @@ import { randomBytes, createHash, timingSafeEqual } from 'crypto';
 import { db } from '../db';
 import { apiKeys, apiUsageLog } from '@shared/schemas/api';
 import { eq, and, isNull, sql } from 'drizzle-orm';
+import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 
 const KEY_PREFIX = 'gr_live_';
 const MAX_ACTIVE_KEYS = 5;
-const DEFAULT_SCOPES = ['analyze', 'report:read', 'report:list', 'usage:read'];
+// Deliberately narrower than the full scope list: 'domain:read' exposes
+// site-wide data and must be an explicit opt-in at key creation.
+const DEFAULT_SCOPES = DEFAULT_SCOPE_IDS;
 
 // ---------------------------------------------------------------------------
 // In-process API key validation cache (avoids a DB hit on every request)
