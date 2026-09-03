@@ -34,3 +34,6 @@ logs/
 
 # Playwright E2E screenshots (regenerated locally / in CI, not source)
 e2e/screenshots/
+
+# Playwright session state captured for e2e (a live session, never commit)
+.auth/
