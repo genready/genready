@@ -14,7 +14,12 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # Install, typecheck, lint and the full suite with coverage. This ran in
+    # about 8 minutes for a long time and then crossed the line: on
+    # 2026-09-04 every step passed and the job was cancelled anyway at 8m28s,
+    # which skipped the deploy. The suite only grows, so leave real headroom
+    # rather than trimming the cap to the current runtime.
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
