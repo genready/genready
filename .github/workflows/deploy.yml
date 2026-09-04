@@ -43,7 +43,13 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # This job installs and builds twice: once here, then again over SSH on the
+    # server. Ten minutes was not enough for both - the 2026-09-03 deploy was
+    # killed mid-`npm run build` on the server, leaving dist/ with a new client
+    # bundle, the previous server bundle, and no entry-server.js at all. The
+    # site stayed up only because the running process still held the SSR module
+    # in memory. Give the whole job room; the real work is 8-12 minutes.
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -70,6 +76,11 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT || 22 }}
+          # ssh-action defaults to a 10m command timeout, which would just
+          # become the new cap once the job timeout was raised. The remote
+          # install-build-migrate-restart runs 4-6 minutes when the box is
+          # idle and longer when it is not.
+          command_timeout: 20m
           script: |
             set -e
             cd /home/petko/genready-ai
