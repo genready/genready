@@ -1,9 +1,14 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, Children, isValidElement } from 'react';
 import { ChevronDown, Check, AlertTriangle, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+export type MetricStatus = 'pass' | 'average' | 'fail';
+
+/** Worst first. A report is read to find out what is broken, not to confirm what is not. */
+const STATUS_RANK: Record<MetricStatus, number> = { fail: 0, average: 1, pass: 2 };
+
 interface CollapsibleMetricProps {
-  status: 'pass' | 'average' | 'fail';
+  status: MetricStatus;
   name: string;
   rawValue?: string;
   children: React.ReactNode;
@@ -22,13 +27,40 @@ interface CollapsibleMetricProps {
  */
 type StatusIndicator = { label: string; className: string; icon: typeof Check };
 
-const statusConfig: Record<'pass' | 'average' | 'fail', StatusIndicator> = {
+const statusConfig: Record<MetricStatus, StatusIndicator> = {
   pass: { className: 'text-emerald-600', label: 'Pass', icon: Check },
   average: { className: 'text-amber-500', label: 'Warn', icon: AlertTriangle },
   fail: { className: 'text-red-600', label: 'Fail', icon: X },
 };
 
-export function getMetricStatus(score: number): 'pass' | 'average' | 'fail' {
+/** Stable comparator over anything carrying a metric status: fail, then warn, then pass. */
+export function byWorstFirst(a: { status: MetricStatus }, b: { status: MetricStatus }): number {
+  return STATUS_RANK[a.status] - STATUS_RANK[b.status];
+}
+
+/**
+ * Reorders CollapsibleMetric children worst-first, reading the status off each
+ * child's props.
+ *
+ * Sections that build their rows from an array should sort the array instead -
+ * it is plainer to follow. This exists for crawlability, whose ten rows are
+ * written out one after another in JSX precisely because each one's expanded
+ * body is bespoke; hoisting them into an array to sort them would have meant
+ * ten closures' worth of churn for an ordering change. Array.prototype.sort is
+ * stable, so rows keep their authored order within a status group, and
+ * Children.toArray assigns keys so React reconciles the move rather than
+ * remounting (an open row stays open when a rescan changes the order).
+ */
+export function SortedMetrics({ children }: { children: React.ReactNode }) {
+  const items = Children.toArray(children).filter(isValidElement);
+  const withStatus = items.map((child) => ({
+    child,
+    status: (child.props as { status?: MetricStatus }).status ?? 'pass',
+  }));
+  return <>{withStatus.sort(byWorstFirst).map((item) => item.child)}</>;
+}
+
+export function getMetricStatus(score: number): MetricStatus {
   if (score >= 8) return 'pass';
   if (score >= 4) return 'average';
   return 'fail';

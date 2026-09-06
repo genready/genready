@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import { ChevronDown } from 'lucide-react';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { LearnMore } from '@/components/ui/learn-more-button';
-import { SeverityBadge } from '@/components/ui/severity-badge';
+import { SeverityBadge, bySeverity } from '@/components/ui/severity-badge';
 import {
   formatAffectedCount,
   hasEvidenceLine,
@@ -102,8 +102,13 @@ export function IssueCard({ issue, onRescan, rescanPending }: Props) {
               <div className="px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-500 border-t border-slate-100">
                 {formatExamplesHeading(issue)}
               </div>
+              {/* Worst first, like the issues list above it. The server picks
+                  which pages land here by round-robining across sections so the
+                  rescan button stays representative; that decides membership,
+                  not reading order, and the button posts all of them either
+                  way. */}
               <div className="divide-y divide-slate-100">
-                {issue.examplePages.map((p) => {
+                {[...issue.examplePages].sort(bySeverity).map((p) => {
                   let pathname: string;
                   try {
                     pathname = new URL(p.url).pathname;

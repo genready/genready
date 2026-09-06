@@ -1,8 +1,8 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { CollapsibleMetric } from '@/components/ui/collapsible-metric';
+import { CollapsibleMetric, type MetricStatus } from '@/components/ui/collapsible-metric';
 import { LearnMore } from '@/components/ui/learn-more-button';
-import { Bot, CheckCircle, Circle, MinusCircle } from 'lucide-react';
+import { Bot, CheckCircle, XCircle, MinusCircle } from 'lucide-react';
 
 // Mirrors server/services/agentReadinessAnalysis.ts (client copy, like crawlability-analysis.tsx does)
 interface AgentDetectorResult {
@@ -41,10 +41,17 @@ const Tip = ({ children }: { children: React.ReactNode }) => (
   <li className="text-xs text-slate-600">{children}</li>
 );
 
-/** Maps our detected/not_detected/unknown vocabulary onto CollapsibleMetric's internal status semantics. */
-function toCollapsibleStatus(status: AgentDetectorResult['status']): 'pass' | 'average' | 'fail' {
+/**
+ * Maps our detected/not_detected/unknown vocabulary onto CollapsibleMetric's
+ * internal status semantics. A missing standard is a fail, not a shrug: these
+ * rows used to sit at neutral because supporting none of them was normal, but
+ * a row that never reads as failing never reads as worth fixing either.
+ * `unknown` stays at warn - we could not check, which is not the same as absent.
+ */
+function toCollapsibleStatus(status: AgentDetectorResult['status']): MetricStatus {
   if (status === 'detected') return 'pass';
-  return 'average';
+  if (status === 'unknown') return 'average';
+  return 'fail';
 }
 
 // Icon-only, like every other status in the report: `className` now tints the
@@ -59,8 +66,8 @@ const badgeByStatus = {
   },
   not_detected: {
     label: 'Not detected',
-    className: 'text-slate-400',
-    icon: Circle,
+    className: 'text-red-600',
+    icon: XCircle,
   },
   unknown: {
     label: "Couldn't check",

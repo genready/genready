@@ -22,6 +22,18 @@ import { cn } from '@/lib/utils';
 
 export type IssueSeverity = 'critical' | 'high' | 'medium' | 'low';
 
+const SEVERITY_RANK: Record<IssueSeverity, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
+/** Worst first, matching how the issues list itself is ordered server-side. */
+export function bySeverity(a: { severity: IssueSeverity }, b: { severity: IssueSeverity }): number {
+  return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
+}
+
 const SEVERITY_CONFIG: Record<IssueSeverity, { className: string; label: string; icon: typeof X }> =
   {
     critical: { className: 'text-red-600', label: 'Critical', icon: X },

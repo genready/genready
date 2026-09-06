@@ -1,6 +1,10 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
-import { CollapsibleMetric, getMetricStatus } from '@/components/ui/collapsible-metric';
+import {
+  CollapsibleMetric,
+  getMetricStatus,
+  byWorstFirst,
+} from '@/components/ui/collapsible-metric';
 import { ScoreRangeBar } from '@/components/ui/score-range-bar';
 import { CompactToneAnalysis } from './compact-tone-analysis';
 import { LearnMore } from '@/components/ui/learn-more-button';
@@ -1228,14 +1232,16 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <div className="flex items-center gap-2 px-5 sm:px-6 mb-1">
           <div className="flex-1 h-px bg-slate-200" />
           <span className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">
-            Ordered by importance
+            Issues first
           </span>
           <div className="flex-1 h-px bg-slate-200" />
         </div>
 
-        {/* Metrics */}
+        {/* Metrics. `allMetrics` is built in importance order; sorting it
+            worst-first puts the failures where the eye lands, and the sort is
+            stable, so importance still decides ties within a status. */}
         <div>
-          {allMetrics.map((metric) => (
+          {[...allMetrics].sort(byWorstFirst).map((metric) => (
             <CollapsibleMetric
               key={metric.name}
               status={metric.status}
