@@ -1231,10 +1231,6 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         {/* Divider */}
         <div className="flex items-center gap-2 px-5 sm:px-6 mb-1">
           <div className="flex-1 h-px bg-slate-200" />
-          <span className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">
-            Issues first
-          </span>
-          <div className="flex-1 h-px bg-slate-200" />
         </div>
 
         {/* Metrics. `allMetrics` is built in importance order; sorting it

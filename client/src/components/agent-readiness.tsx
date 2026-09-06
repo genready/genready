@@ -2,7 +2,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { CollapsibleMetric, type MetricStatus } from '@/components/ui/collapsible-metric';
 import { LearnMore } from '@/components/ui/learn-more-button';
-import { Bot, CheckCircle, XCircle, MinusCircle } from 'lucide-react';
+import { Bot, Check, X, AlertTriangle } from 'lucide-react';
 
 // Mirrors server/services/agentReadinessAnalysis.ts (client copy, like crawlability-analysis.tsx does)
 interface AgentDetectorResult {
@@ -54,25 +54,27 @@ function toCollapsibleStatus(status: AgentDetectorResult['status']): MetricStatu
   return 'fail';
 }
 
-// Icon-only, like every other status in the report: `className` now tints the
-// icon rather than filling a pill behind it. The label rides along for screen
-// readers and the hover tooltip, and each row already spells the outcome out
-// in `rawValueByStandard` anyway.
+// The report's own three icons, not a circled variant of them: these rows sit
+// in the same column as every crawlability and content row, so a standard that
+// is missing should look exactly as missing as a check that failed. `className`
+// tints the icon rather than filling a pill behind it. The label rides along
+// for screen readers and the hover tooltip, and each row already spells the
+// outcome out in `rawValueByStandard` anyway.
 const badgeByStatus = {
   detected: {
     label: 'Detected',
     className: 'text-emerald-600',
-    icon: CheckCircle,
+    icon: Check,
   },
   not_detected: {
     label: 'Not detected',
     className: 'text-red-600',
-    icon: XCircle,
+    icon: X,
   },
   unknown: {
     label: "Couldn't check",
     className: 'text-amber-500',
-    icon: MinusCircle,
+    icon: AlertTriangle,
   },
 } as const;
 

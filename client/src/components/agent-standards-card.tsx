@@ -1,5 +1,5 @@
 import { isCheckError, type AgentStandardsResult, type CheckError } from '@shared/siteChecks';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 
 export function AgentStandardsCard({
   check,
@@ -24,10 +24,16 @@ export function AgentStandardsCard({
           <ul className="grid grid-cols-1 gap-1">
             {check.standards.map((s) => (
               <li key={s.key} className="flex items-center gap-2 text-sm">
+                {/* Same two icons the report uses, so a standard reads the
+                    same on either page. */}
                 {s.detected ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" aria-hidden />
+                  <Check
+                    className="h-4 w-4 text-emerald-600 shrink-0"
+                    strokeWidth={2.5}
+                    aria-hidden
+                  />
                 ) : (
-                  <XCircle className="h-4 w-4 text-red-600 shrink-0" aria-hidden />
+                  <X className="h-4 w-4 text-red-600 shrink-0" strokeWidth={2.5} aria-hidden />
                 )}
                 <span className="text-slate-900">{s.label}</span>
                 <span className="sr-only">{s.detected ? 'Detected' : 'Not detected'}</span>
