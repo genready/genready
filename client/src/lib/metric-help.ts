@@ -100,6 +100,16 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     howToImprove:
       'Mention specific people, companies, locations, statistics, and dates throughout your content instead of using generic terms like "experts say" or "studies show."',
   },
+  'Thin Content': {
+    title: 'Thin Content',
+    description: 'Whether the page carries enough extractable text to be worth citing',
+    whatItMeasures:
+      'This counts the words an AI system can actually extract from the page, then compares that against what pages of this type usually need. The bar moves with the page: an article is held to 500 words, documentation and general pages to 300, a product page to 200, a homepage to 150. A homepage is not thin for being short, and an article is not substantial for being long enough to be a homepage.',
+    whyItMattersForAI:
+      'AI search answers by quoting passages, so a page needs enough text for a quotable passage to exist in it. Below a few hundred words there is usually not enough context to answer a question from your page rather than from a competitor covering the same ground at length. Thin pages also lose on comparison: when an engine picks between two sources it takes the one that answers the whole question, not the one that starts to.',
+    howToImprove:
+      'Add material that answers what a reader actually arrives wanting to know, a section per question, rather than padding the existing paragraphs. Specifics carry more weight than volume here - numbers, dates, named examples and real cases give an engine something to cite, where more adjectives give it nothing new. If the page looks thin but reads long to you, check the Crawlability section first: text rendered by JavaScript can be entirely absent from what a crawler receives, and no amount of writing fixes that.',
+  },
   'Filler Words': {
     title: 'Filler Words',
     description: 'Percentage of filler words (stopwords, adjectives, adverbs) - lower is better',

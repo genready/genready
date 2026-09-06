@@ -9,6 +9,7 @@ import { ScoreRangeBar } from '@/components/ui/score-range-bar';
 import { CompactToneAnalysis } from './compact-tone-analysis';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { contentCategories, type ContentScoreResult } from '@shared/scoring';
+import { getThinContentThreshold, thinContentImpact } from '@shared/thinContent';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -1144,7 +1145,90 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
     });
   }
 
-  // 13. Tone Analysis
+  // 13. Thin Content
+  /**
+   * The domain analysis has always listed this as an issue; the report it
+   * links to did not, so a page called out as thin showed nothing about it
+   * when you opened it. It is not part of the content score - no category
+   * owns it - so this is a display-only row, and the threshold comes from
+   * shared/ so the two pages cannot disagree about what counts as thin.
+   *
+   * Skipped for locked viewers: word count lives only in the raw blob they
+   * do not receive, and a default of 0 would render a confident "0 words -
+   * fail" on a page that may be perfectly substantial.
+   */
+  const extractedWords: number | null = hasDeterministicData
+    ? (det?.extractedWordCount ?? det?.helpful_content_signals?.word_count ?? null)
+    : null;
+
+  if (extractedWords != null) {
+    const thinPageType = det?.enhanced_schema_analysis?.likelyPageType ?? 'Unknown';
+    const thinThreshold = getThinContentThreshold(thinPageType);
+    const thinGap = thinThreshold - extractedWords;
+    const isThin = thinGap > 0;
+    // Only a big shortfall is a fail. Missing the bar by 50 words is real but
+    // it is not the same page as one missing it by 300.
+    const thinStatus: 'pass' | 'average' | 'fail' = !isThin
+      ? 'pass'
+      : thinContentImpact(thinGap) === 'high'
+        ? 'fail'
+        : 'average';
+
+    allMetrics.push({
+      name: 'Thin Content',
+      rawValue: rawOr(`${extractedWords.toLocaleString()} words`),
+      score: isThin ? (thinContentImpact(thinGap) === 'high' ? 2 : 5) : 9,
+      status: thinStatus,
+      children: (
+        <>
+          <SectionLabel>Why it matters</SectionLabel>
+          <p className="text-xs text-slate-600">
+            AI systems quote passages, so a page has to contain enough extractable text to have
+            something quotable in it. Below a few hundred words there is rarely enough context for
+            an engine to answer a question from your page rather than someone else's.
+          </p>
+          <SectionLabel>Your score</SectionLabel>
+          <ScoreRangeBar
+            currentValue={Math.min(extractedWords, thinThreshold * 2)}
+            markerLabel={`${extractedWords.toLocaleString()}`}
+            min={0}
+            max={thinThreshold * 2}
+            segments={[
+              { size: 0.25, color: 'red', label: `<${Math.round(thinThreshold / 2)}` },
+              { size: 0.25, color: 'amber', label: `to ${thinThreshold}` },
+              { size: 0.5, color: 'green', label: `≥${thinThreshold}` },
+            ]}
+          />
+          <YourResult>
+            {!isThin
+              ? `Enough substance to work with - ${extractedWords.toLocaleString()} words clears the ${thinThreshold}-word bar for this page type.`
+              : `Only ${extractedWords.toLocaleString()} words of extractable content. A ${String(
+                  thinPageType,
+                ).toLowerCase()} page typically needs at least ${thinThreshold} for reliable citation context, so this one is about ${thinGap} short.`}
+          </YourResult>
+          <SectionLabel>Details</SectionLabel>
+          <div className="space-y-0.5">
+            <Detail label="Extractable words" value={extractedWords.toLocaleString()} />
+            <Detail label="Page type" value={String(thinPageType)} />
+            <Detail label="Expected for this type" value={`${thinThreshold}+ words`} />
+            {isThin && <Detail label="Shortfall" value={`${thinGap} words`} />}
+          </div>
+
+          <SectionLabel>How to improve</SectionLabel>
+          <ul className="list-disc list-inside space-y-1">
+            <Tip>Answer the questions a reader arrives with, one section each</Tip>
+            <Tip>Add specifics - numbers, dates, named examples - rather than more adjectives</Tip>
+            <Tip>
+              If the page is thin because the text is rendered by JavaScript, check the Crawlability
+              section: the words may exist but never reach a crawler
+            </Tip>
+          </ul>
+        </>
+      ),
+    });
+  }
+
+  // 14. Tone Analysis
   if (toneInfo) {
     allMetrics.push({
       name: 'Writing Style Match',
