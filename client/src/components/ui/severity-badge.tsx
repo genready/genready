@@ -1,28 +1,33 @@
 /**
- * Severity pill for domain issues, built to read as the same system as the
- * single-URL report's Pass / Warn / Fail pills.
+ * Severity indicator for domain issues, built to read as the same system as
+ * the single-URL report's Pass / Warn / Fail statuses.
  *
- * Same construction on purpose: the shared Badge, an icon at w-3 h-3 with
- * strokeWidth 2.5, the label beside it, one flat tint per state. Only the
- * vocabulary differs, and it has to. Those pills describe a check outcome, so
- * one of them can say Pass; every row in the issues list is already a
- * failure, so the scale here runs from Critical down to Low rather than
- * passing anything. Collapsing the four tiers into three would have made a
- * critical issue indistinguishable from a high one in a list sorted by
- * exactly that.
+ * Same construction on purpose: the same three lucide icons at w-4 h-4 with
+ * strokeWidth 2.5, tinted rather than pilled, label carried by the tooltip
+ * and the screen-reader text instead of set beside the icon. The pill went
+ * because a tinted block spelling out "Critical" outweighed the metric name
+ * it was qualifying, and a list of ten of them read as a wall of colour
+ * rather than a ranked list.
+ *
+ * Four tiers still map onto three icons: critical and high both fail, medium
+ * warns, low passes. That is the tradeoff of borrowing the report's icon set,
+ * and it costs something real - the list is sorted by severity, and a
+ * critical row no longer looks different from a high one. The `severity`
+ * data-testid still carries the exact tier, and the tooltip and
+ * screen-reader label still name it, so the distinction is available on
+ * inspection rather than at a glance.
  */
-import { Badge } from '@/components/ui/badge';
-import { AlertTriangle, AlertOctagon, Info, X } from 'lucide-react';
+import { Check, AlertTriangle, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type IssueSeverity = 'critical' | 'high' | 'medium' | 'low';
 
 const SEVERITY_CONFIG: Record<IssueSeverity, { className: string; label: string; icon: typeof X }> =
   {
-    critical: { className: 'bg-red-100 text-red-700', label: 'Critical', icon: X },
-    high: { className: 'bg-orange-100 text-orange-700', label: 'High', icon: AlertOctagon },
-    medium: { className: 'bg-amber-100 text-amber-700', label: 'Medium', icon: AlertTriangle },
-    low: { className: 'bg-slate-100 text-slate-700', label: 'Low', icon: Info },
+    critical: { className: 'text-red-600', label: 'Critical', icon: X },
+    high: { className: 'text-red-600', label: 'High', icon: X },
+    medium: { className: 'text-amber-500', label: 'Medium', icon: AlertTriangle },
+    low: { className: 'text-emerald-600', label: 'Low', icon: Check },
   };
 
 export function SeverityBadge({
@@ -34,17 +39,13 @@ export function SeverityBadge({
 }) {
   const config = SEVERITY_CONFIG[severity];
   return (
-    <Badge
-      variant="secondary"
-      className={cn(
-        'text-xs font-medium inline-flex items-center gap-1',
-        config.className,
-        className,
-      )}
+    <span
+      className={cn('inline-flex items-center', className)}
+      title={`${config.label} severity`}
       data-testid={`severity-${severity}`}
     >
-      <config.icon className="w-3 h-3" strokeWidth={2.5} />
-      {config.label}
-    </Badge>
+      <config.icon className={cn('w-4 h-4', config.className)} strokeWidth={2.5} aria-hidden />
+      <span className="sr-only">{config.label} severity</span>
+    </span>
   );
 }

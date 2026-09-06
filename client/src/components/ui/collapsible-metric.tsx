@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { ChevronDown, Check, AlertTriangle, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -9,17 +8,24 @@ interface CollapsibleMetricProps {
   rawValue?: string;
   children: React.ReactNode;
   defaultOpen?: boolean;
-  /** Override the rendered badge (label/className/icon) while keeping `status` for internal semantics. */
-  badgeOverride?: { label: string; className: string; icon: typeof Check };
+  /** Override the rendered status indicator (label/colour/icon) while keeping `status` for internal semantics. */
+  badgeOverride?: StatusIndicator;
 }
 
-const statusConfig: Record<
-  'pass' | 'average' | 'fail',
-  { className: string; label: string; icon: typeof Check }
-> = {
-  pass: { className: 'bg-emerald-100 text-emerald-700', label: 'Pass', icon: Check },
-  average: { className: 'bg-amber-100 text-amber-700', label: 'Warn', icon: AlertTriangle },
-  fail: { className: 'bg-red-100 text-red-700', label: 'Fail', icon: X },
+/**
+ * The status used to render as a tinted pill with its label spelled out. A
+ * filled block of colour carrying a word is heavier than the metric name
+ * beside it, so a column of them read as the primary content and the metric
+ * names as the annotation - backwards. Icon plus colour says the same three
+ * things at a fraction of the weight; the label stays on for screen readers
+ * and as the hover tooltip.
+ */
+type StatusIndicator = { label: string; className: string; icon: typeof Check };
+
+const statusConfig: Record<'pass' | 'average' | 'fail', StatusIndicator> = {
+  pass: { className: 'text-emerald-600', label: 'Pass', icon: Check },
+  average: { className: 'text-amber-500', label: 'Warn', icon: AlertTriangle },
+  fail: { className: 'text-red-600', label: 'Fail', icon: X },
 };
 
 export function getMetricStatus(score: number): 'pass' | 'average' | 'fail' {
@@ -54,15 +60,14 @@ export function CollapsibleMetric({
         onClick={() => setIsOpen(!isOpen)}
         className="w-full flex items-center gap-2 py-3 px-5 sm:px-6 hover:bg-slate-50/50 transition-colors cursor-pointer group"
       >
-        {/* Status badge */}
-        <div className="flex-shrink-0 flex justify-start" style={{ minWidth: '70px' }}>
-          <Badge
-            variant="secondary"
-            className={cn('text-xs font-medium inline-flex items-center gap-1', config.className)}
-          >
-            <config.icon className="w-3 h-3" strokeWidth={2.5} />
-            {config.label}
-          </Badge>
+        {/* Status indicator */}
+        <div
+          className="flex-shrink-0 flex justify-start items-center"
+          style={{ minWidth: '20px' }}
+          title={config.label}
+        >
+          <config.icon className={cn('w-4 h-4', config.className)} strokeWidth={2.5} aria-hidden />
+          <span className="sr-only">{config.label}</span>
         </div>
 
         {/* Metric name + raw value together */}
@@ -90,7 +95,7 @@ export function CollapsibleMetric({
         className="overflow-hidden transition-[max-height] duration-300 ease-in-out"
         style={{ maxHeight: isOpen ? `${contentHeight + 16}px` : '0px' }}
       >
-        <div ref={contentRef} className="pl-[94px] pr-5 sm:pr-6 pb-4">
+        <div ref={contentRef} className="pl-[48px] pr-5 sm:pr-6 pb-4">
           {children}
         </div>
       </div>

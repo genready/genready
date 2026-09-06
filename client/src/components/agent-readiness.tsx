@@ -47,20 +47,24 @@ function toCollapsibleStatus(status: AgentDetectorResult['status']): 'pass' | 'a
   return 'average';
 }
 
+// Icon-only, like every other status in the report: `className` now tints the
+// icon rather than filling a pill behind it. The label rides along for screen
+// readers and the hover tooltip, and each row already spells the outcome out
+// in `rawValueByStandard` anyway.
 const badgeByStatus = {
   detected: {
     label: 'Detected',
-    className: 'bg-emerald-100 text-emerald-700',
+    className: 'text-emerald-600',
     icon: CheckCircle,
   },
   not_detected: {
     label: 'Not detected',
-    className: 'bg-slate-100 text-slate-500',
+    className: 'text-slate-400',
     icon: Circle,
   },
   unknown: {
     label: "Couldn't check",
-    className: 'bg-amber-100 text-amber-700',
+    className: 'text-amber-500',
     icon: MinusCircle,
   },
 } as const;
