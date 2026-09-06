@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useStartTargetedAnalysis } from '../hooks/use-domains';
 import type { AggregatedIssue } from '../lib/api-domains';
@@ -13,6 +14,11 @@ interface Props {
 export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
   const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
   const [, navigate] = useLocation();
+  // One open card at a time. Even at its compact size an expanded card is
+  // several hundred pixels, so three of them open at once put the bottom of
+  // the list a full screen out of reach - and nobody is reading three fixes
+  // simultaneously. Opening a card closes whichever one was open.
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
   if (isLoading) {
     return <div className="text-sm text-slate-500 py-4">Computing issues...</div>;
@@ -81,14 +87,19 @@ export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
               </span>
             </div>
             <div className="space-y-2">
-              {group.issues.map((issue) => (
-                <IssueCard
-                  key={`${issue.category}-${issue.metric}`}
-                  issue={issue}
-                  onRescan={handleRescan}
-                  rescanPending={rescanPending}
-                />
-              ))}
+              {group.issues.map((issue) => {
+                const key = `${issue.category}-${issue.metric}`;
+                return (
+                  <IssueCard
+                    key={key}
+                    issue={issue}
+                    expanded={openKey === key}
+                    onToggle={() => setOpenKey((current) => (current === key ? null : key))}
+                    onRescan={handleRescan}
+                    rescanPending={rescanPending}
+                  />
+                );
+              })}
             </div>
           </section>
         ))}

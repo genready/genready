@@ -34,13 +34,25 @@ export function bySeverity(a: { severity: IssueSeverity }, b: { severity: IssueS
   return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
 }
 
-const SEVERITY_CONFIG: Record<IssueSeverity, { className: string; label: string; icon: typeof X }> =
-  {
-    critical: { className: 'text-red-600', label: 'Critical', icon: X },
-    high: { className: 'text-red-600', label: 'High', icon: X },
-    medium: { className: 'text-amber-500', label: 'Medium', icon: AlertTriangle },
-    low: { className: 'text-emerald-600', label: 'Low', icon: Check },
-  };
+const SEVERITY_CONFIG: Record<
+  IssueSeverity,
+  { className: string; dotClassName: string; label: string; icon: typeof X }
+> = {
+  critical: { className: 'text-red-600', dotClassName: 'bg-red-600', label: 'Critical', icon: X },
+  high: { className: 'text-red-600', dotClassName: 'bg-red-400', label: 'High', icon: X },
+  medium: {
+    className: 'text-amber-500',
+    dotClassName: 'bg-amber-500',
+    label: 'Medium',
+    icon: AlertTriangle,
+  },
+  low: {
+    className: 'text-emerald-600',
+    dotClassName: 'bg-emerald-500',
+    label: 'Low',
+    icon: Check,
+  },
+};
 
 export function SeverityBadge({
   severity,
@@ -57,6 +69,40 @@ export function SeverityBadge({
       data-testid={`severity-${severity}`}
     >
       <config.icon className={cn('w-4 h-4', config.className)} strokeWidth={2.5} aria-hidden />
+      <span className="sr-only">{config.label} severity</span>
+    </span>
+  );
+}
+
+/**
+ * The badge's little sibling, for dense lists.
+ *
+ * A 16px icon beside a path in a 300px chip competes with the path for the
+ * eye and costs a third of the chip's height in vertical padding; at 25 chips
+ * that is the difference between a grid you scan and a grid you read. The dot
+ * carries only rank, which is all a chip needs - the exact tier stays
+ * available through the tooltip, the screen-reader label and the testid,
+ * exactly as on the badge.
+ *
+ * It does resolve critical and high to different shades rather than
+ * collapsing them the way the icon set does, because with no shape to carry
+ * the distinction, colour is the only thing left.
+ */
+export function SeverityDot({
+  severity,
+  className,
+}: {
+  severity: IssueSeverity;
+  className?: string;
+}) {
+  const config = SEVERITY_CONFIG[severity];
+  return (
+    <span
+      className={cn('inline-flex items-center', className)}
+      title={`${config.label} severity`}
+      data-testid={`severity-${severity}`}
+    >
+      <span className={cn('h-2 w-2 rounded-full shrink-0', config.dotClassName)} aria-hidden />
       <span className="sr-only">{config.label} severity</span>
     </span>
   );
