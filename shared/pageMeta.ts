@@ -13,6 +13,22 @@ export interface PageMeta {
 
 const INDEXABLE = 'index, follow';
 
+/** Branded fallback card for pages without their own artwork. */
+export const DEFAULT_OG_IMAGE = '/og-default.png';
+
+/**
+ * Social crawlers (X, LinkedIn, Facebook, Slack) do not rasterize SVG, so an
+ * .svg hero is swapped for the .png twin that scripts/generate-og-images.ts
+ * writes next to it. og:image also requires an absolute URL.
+ */
+export function ogImageUrl(featuredImage?: string | null): string {
+  const raw = featuredImage?.trim();
+  if (!raw) return `${BASE_URL}${DEFAULT_OG_IMAGE}`;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const png = raw.replace(/\.svg$/i, '.png');
+  return `${BASE_URL}${png.startsWith('/') ? png : `/${png}`}`;
+}
+
 const STATIC_META: Record<string, { title: string; description: string }> = {
   '/': {
     title: "GenReady - AI Readiness Analyzer | Check Your Website's AI Visibility",
@@ -71,6 +87,7 @@ export function staticPageMeta(path: string): PageMeta | null {
     robots: INDEXABLE,
     ogType: 'website',
     ogUrl: url,
+    ogImage: ogImageUrl(),
   };
 }
 
@@ -79,6 +96,7 @@ export function articlePageMeta(a: {
   title: string;
   excerpt?: string | null;
   category: string;
+  featuredImage?: string | null;
 }): PageMeta {
   const url = `${BASE_URL}/${a.category}/${a.slug}`;
   return {
@@ -90,5 +108,6 @@ export function articlePageMeta(a: {
     robots: INDEXABLE,
     ogType: 'article',
     ogUrl: url,
+    ogImage: ogImageUrl(a.featuredImage),
   };
 }

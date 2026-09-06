@@ -78,6 +78,7 @@ function articleRoute(category: 'blog' | 'help'): SsrRoute {
           title: article.title,
           excerpt: article.excerpt,
           category,
+          featuredImage: article.featuredImage,
         }),
       };
     },

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { staticPageMeta, articlePageMeta, BASE_URL } from './pageMeta';
+import { staticPageMeta, articlePageMeta, BASE_URL, DEFAULT_OG_IMAGE } from './pageMeta';
 
 describe('staticPageMeta', () => {
   it('gives every static public route its own canonical', () => {
@@ -56,5 +56,53 @@ describe('articlePageMeta', () => {
     const meta = articlePageMeta({ slug: 'x', title: 'Title X', excerpt: null, category: 'help' });
     expect(meta.description.length).toBeGreaterThan(0);
     expect(meta.canonical).toBe(`${BASE_URL}/help/x`);
+  });
+});
+
+describe('og:image', () => {
+  it('gives every static page an absolute default image', () => {
+    for (const path of ['/', '/pricing', '/blog', '/help']) {
+      const meta = staticPageMeta(path)!;
+      expect(meta.ogImage, `no ogImage for ${path}`).toBe(`${BASE_URL}${DEFAULT_OG_IMAGE}`);
+    }
+  });
+
+  it('points an article at the PNG twin of its featured SVG', () => {
+    const meta = articlePageMeta({
+      slug: 'nlweb',
+      title: 'NLWeb',
+      excerpt: 'x',
+      category: 'blog',
+      featuredImage: '/uploads/articles/nlweb-endpoints.svg',
+    });
+    // Social crawlers do not rasterize SVG, so the card must use the PNG.
+    expect(meta.ogImage).toBe(`${BASE_URL}/uploads/articles/nlweb-endpoints.png`);
+  });
+
+  it('keeps a raster featured image as-is, made absolute', () => {
+    const meta = articlePageMeta({
+      slug: 'a',
+      title: 'A',
+      excerpt: 'x',
+      category: 'blog',
+      featuredImage: '/uploads/articles/photo.jpg',
+    });
+    expect(meta.ogImage).toBe(`${BASE_URL}/uploads/articles/photo.jpg`);
+  });
+
+  it('leaves an already-absolute featured image untouched', () => {
+    const meta = articlePageMeta({
+      slug: 'a',
+      title: 'A',
+      excerpt: 'x',
+      category: 'blog',
+      featuredImage: 'https://cdn.example.com/hero.png',
+    });
+    expect(meta.ogImage).toBe('https://cdn.example.com/hero.png');
+  });
+
+  it('falls back to the default image when an article has none', () => {
+    const meta = articlePageMeta({ slug: 'a', title: 'A', excerpt: null, category: 'blog' });
+    expect(meta.ogImage).toBe(`${BASE_URL}${DEFAULT_OG_IMAGE}`);
   });
 });

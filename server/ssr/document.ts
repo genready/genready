@@ -37,7 +37,7 @@ export function buildDocument(opts: {
     <meta property="og:description" content="${escapeAttr(meta.description)}">
     <meta property="og:url" content="${escapeAttr(meta.ogUrl)}">
     ${meta.ogImage ? `<meta property="og:image" content="${escapeAttr(meta.ogImage)}">` : ''}
-    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:card" content="${meta.ogImage ? 'summary_large_image' : 'summary'}">
     <meta name="twitter:title" content="${escapeAttr(meta.title)}">
     <meta name="twitter:description" content="${escapeAttr(meta.description)}">
     ${jsonLd}
