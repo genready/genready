@@ -3,6 +3,7 @@
  * Maps metric keys to their current values + human-readable summary.
  */
 import type { HelpReportData } from '@/components/ui/help-panel';
+import { describeDiversity } from '@shared/contentRepetition';
 
 export function buildHelpReportData(report: any): HelpReportData {
   if (!report) return {};
@@ -111,26 +112,26 @@ export function buildHelpReportData(report: any): HelpReportData {
       : 'AI cannot assess how fresh your content is.',
   };
 
-  const srData = det?.sentence_redundancy;
   const usUnique = det?.uniqueness_signals;
-  const realUniquePct =
-    usUnique?.totalTokens > 0
-      ? Math.round((usUnique.uniqueTokens / usUnique.totalTokens) * 100)
-      : null;
+  const dupData = det?.duplicate_signals || det?.sentence_redundancy;
+  const dupPct = dupData?.duplicatePct ?? dupData?.redundantPct ?? null;
+  const diversity = describeDiversity(usUnique);
+  const variedPct = diversity?.pct ?? null;
   data['Content Repetition'] = {
-    value: srData
-      ? `${r(srData.redundantPct)}% repeated${realUniquePct != null ? `, ${realUniquePct}% unique words` : ''}`
-      : realUniquePct != null
-        ? `${realUniquePct}% unique words`
+    value:
+      diversity != null
+        ? `${r(diversity.pct)}% ${diversity.label}${dupPct ? `, ${r(dupPct)}% repeated sentences` : ''}`
         : 'Not available',
     summary:
-      srData && srData.redundantPct <= 10
-        ? 'Low repetition with varied content.'
-        : srData && srData.redundantPct <= 20
-          ? 'Some repetition - consider merging similar sentences.'
-          : srData
-            ? 'High repetition - many sentences convey the same information.'
-            : 'Repetition data not available.',
+      variedPct == null
+        ? 'Repetition data not available.'
+        : usUnique?.insufficientText
+          ? 'Too little text on the page to assess repetition.'
+          : variedPct >= 70
+            ? 'Varied wording throughout the page.'
+            : variedPct >= 55
+              ? 'Some recycled wording - vary phrasing and merge repeated points.'
+              : 'Heavily recycled wording - the page reads as templated.',
   };
 
   const aiText = det?.ai_text_signals;

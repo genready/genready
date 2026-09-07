@@ -3,6 +3,8 @@ import nlp from 'compromise';
 import { analyzeDensity, analyzeDensityFromMarkdown } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
 import { analyzeAIText, type AITextAnalysis } from '../../services/aiTextService';
+import { analyzeDuplicateSentences, analyzeUniqueness } from '../../services/textRepetitionService';
+import type { DuplicateSignals, UniquenessSignals } from '@shared/contentRepetition';
 
 /**
  * Compute all content pillar signals: density, factuality, freshness, uniqueness, structural.
@@ -18,7 +20,8 @@ export interface ContentSignals {
     heading_details: { level: number; text: string; issue?: string }[];
   };
   freshnessSignals: { temporal_word_density: number; temporal_references: number };
-  uniquenessSignals: { ttr: number; uniqueTokens: number; totalTokens: number };
+  uniquenessSignals: UniquenessSignals;
+  duplicateSignals: DuplicateSignals;
   frontLoadedDensity: {
     score: number;
     sections: { heading: string; q1Density: number; restDensity: number; frontLoaded: boolean }[];
@@ -164,22 +167,9 @@ export function computeContentSignals(
     };
   })();
 
-  // 5. Uniqueness signals: TTR (Type-Token Ratio)
-  const uniquenessSignals = (() => {
-    const tokens = safeExtractedText
-      .split(/\s+/)
-      .filter((w: string) => w.length > 0)
-      .map((w: string) => w.toLowerCase());
-    if (tokens.length === 0) return { ttr: 0, uniqueTokens: 0, totalTokens: 0 };
-    const uniqueTokens = new Set(tokens).size;
-    const ttr = uniqueTokens / Math.sqrt(tokens.length);
-    const normalizedTtr = Math.min(1, ttr / 45);
-    return {
-      ttr: Math.round(normalizedTtr * 1000) / 1000,
-      uniqueTokens,
-      totalTokens: tokens.length,
-    };
-  })();
+  // 5. Uniqueness signals: vocabulary diversity (MATTR) + duplicate sentences
+  const uniquenessSignals = analyzeUniqueness(safeExtractedText);
+  const duplicateSignals = analyzeDuplicateSentences(safeExtractedText);
 
   // 6. Front-loaded density (inverted pyramid): Q1 vs rest per section
   const frontLoadedDensity = (() => {
@@ -288,6 +278,7 @@ export function computeContentSignals(
     structuralSignals,
     freshnessSignals,
     uniquenessSignals,
+    duplicateSignals,
     frontLoadedDensity,
     anaphoraResolution,
     aiTextSignals,

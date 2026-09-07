@@ -7,6 +7,7 @@ import type { AnalysisReport } from '@shared/schemas/reports';
 import { getMetric } from '../config/metricRegistry';
 import { generateFixChecklist } from '../services/fixChecklistService';
 import { scoreLlmsTxt } from '../services/crawlabilityAnalysis';
+import { diversityPct, uniqueWordPct } from '@shared/contentRepetition';
 
 type Scope = 'full' | 'content' | 'crawlability';
 
@@ -146,17 +147,22 @@ function transformContentDetails(
     };
   }
 
-  // Content Repetition (merged: sentence redundancy + lexical diversity)
+  // Content Repetition (vocabulary diversity, penalized by duplicate sentences)
   const contentRepetitionScore = contentScore.breakdown?.['Content Repetition'];
   if (contentRepetitionScore !== undefined) {
-    const sr = det?.sentence_redundancy;
+    const dup = det?.duplicate_signals || det?.sentence_redundancy;
     const usOrig = det?.uniqueness_signals;
-    const uniqueWordPct =
-      usOrig?.totalTokens > 0 ? Math.round((usOrig.uniqueTokens / usOrig.totalTokens) * 100) : null;
+    const varied = diversityPct(usOrig);
     const repetitionDetail = {
       score: contentRepetitionScore,
-      redundantPct: sr?.redundantPct ?? 0,
-      uniqueWordPct,
+      /** Share of wording that is varied — MATTR where available, else unique-word share. */
+      variedWordingPct: varied == null ? null : Math.round(varied * 10) / 10,
+      /** Share of sentences that restate another sentence on the page. */
+      duplicateSentencePct: dup?.duplicatePct ?? dup?.redundantPct ?? 0,
+      uniqueWordPct: (() => {
+        const pct = uniqueWordPct(usOrig);
+        return pct == null ? null : Math.round(pct);
+      })(),
       uniqueTokens: usOrig?.uniqueTokens ?? null,
       totalTokens: usOrig?.totalTokens ?? null,
       verdict: verdict(contentRepetitionScore),

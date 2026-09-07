@@ -24,16 +24,6 @@ export interface VectorConsensusResult {
   error?: string;
 }
 
-export interface SentenceRedundancyResult {
-  redundantPct: number; // % of sentences that are >78% similar to ANY other sentence
-  totalSentences: number;
-  redundantCount: number;
-  avgSimilarity: number; // average of all pairwise similarities
-  maxSimilarity: number; // highest similarity found across all pairs
-  pairs: { sentenceA: string; sentenceB: string; similarity: number; distance: number }[]; // top 5 most redundant pairs
-  error?: string;
-}
-
 /**
  * Chunk plain body text into semantically coherent pieces:
  * 1. Split by double newline (\n\n) into paragraphs
@@ -296,105 +286,5 @@ export async function calculateVectorConsensus(
       topSimilarities: [],
       error: err?.message || 'Unknown error in calculateVectorConsensus',
     };
-  }
-}
-
-/**
- * Detect redundant/repetitive sentences by computing cosine similarity
- * between ALL sentence pairs using vector embeddings.
- * Sentences with >78% similarity to any other sentence are considered redundant.
- * All-pairs comparison catches non-adjacent repetition (e.g., restated conclusions).
- */
-export async function calculateSentenceRedundancy(
-  sentences: string[],
-): Promise<SentenceRedundancyResult> {
-  const neutral = (error: string): SentenceRedundancyResult => ({
-    redundantPct: 0,
-    totalSentences: sentences.length,
-    redundantCount: 0,
-    avgSimilarity: 0,
-    maxSimilarity: 0,
-    pairs: [],
-    error,
-  });
-
-  try {
-    // Filter out very short sentences (< 5 words)
-    const meaningful = sentences.filter((s) => s.trim().split(/\s+/).length >= 5);
-    if (meaningful.length < 2) {
-      return neutral('Not enough meaningful sentences for redundancy analysis');
-    }
-
-    // Cap at 50 sentences to control API costs
-    const capped = meaningful.slice(0, 50);
-
-    const { embeddings, error } = await fetchEmbeddings(capped);
-    if (!embeddings) {
-      return neutral(error);
-    }
-
-    // All-pairs comparison: N*(N-1)/2 cosine ops (max 1,225 for 50 sentences)
-    const allPairs: {
-      sentenceA: string;
-      sentenceB: string;
-      similarity: number;
-      indexA: number;
-      indexB: number;
-    }[] = [];
-    let simSum = 0;
-    let maxSim = 0;
-
-    for (let i = 0; i < embeddings.length - 1; i++) {
-      for (let j = i + 1; j < embeddings.length; j++) {
-        const sim = cosineSimilarity(embeddings[i], embeddings[j]);
-        simSum += sim;
-        if (sim > maxSim) maxSim = sim;
-        if (sim > 0.78) {
-          allPairs.push({
-            sentenceA: capped[i],
-            sentenceB: capped[j],
-            similarity: sim,
-            indexA: i,
-            indexB: j,
-          });
-        }
-      }
-    }
-
-    const totalPairCount = (embeddings.length * (embeddings.length - 1)) / 2;
-
-    // Count unique sentences involved in redundancy
-    const redundantSentenceIndices = new Set<number>();
-    for (const p of allPairs) {
-      redundantSentenceIndices.add(p.indexA);
-      redundantSentenceIndices.add(p.indexB);
-    }
-
-    const redundantCount = redundantSentenceIndices.size;
-    const redundantPct = capped.length > 0 ? (redundantCount / capped.length) * 100 : 0;
-
-    const avgSimilarity = totalPairCount > 0 ? simSum / totalPairCount : 0;
-
-    // Top 5 most redundant pairs sorted by similarity desc, with distance
-    const topPairs = [...allPairs]
-      .sort((a, b) => b.similarity - a.similarity)
-      .slice(0, 5)
-      .map(({ sentenceA, sentenceB, similarity, indexA, indexB }) => ({
-        sentenceA,
-        sentenceB,
-        similarity,
-        distance: indexB - indexA,
-      }));
-
-    return {
-      redundantPct: Math.round(redundantPct * 10) / 10,
-      totalSentences: capped.length,
-      redundantCount,
-      avgSimilarity: Math.round(avgSimilarity * 1000) / 1000,
-      maxSimilarity: Math.round(maxSim * 1000) / 1000,
-      pairs: topPairs,
-    };
-  } catch (err: any) {
-    return neutral(err?.message || 'Unknown error in calculateSentenceRedundancy');
   }
 }

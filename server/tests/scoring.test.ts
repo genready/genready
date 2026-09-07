@@ -314,15 +314,29 @@ describe('calculateDetailedContentScore', () => {
   });
 
   describe('Originality metrics', () => {
-    it('high TTR scores higher than low TTR', () => {
+    it('varied wording scores higher than recycled wording', () => {
       const high = calculateDetailedContentScore(
         makeMinimalReport({
-          deterministicData: { uniqueness_signals: { ttr: 0.7 } },
+          deterministicData: {
+            uniqueness_signals: {
+              mattr: 0.78,
+              ttr: 0.45,
+              uniqueTokens: 900,
+              totalTokens: 2000,
+            },
+          },
         }),
       );
       const low = calculateDetailedContentScore(
         makeMinimalReport({
-          deterministicData: { uniqueness_signals: { ttr: 0.15 } },
+          deterministicData: {
+            uniqueness_signals: {
+              mattr: 0.5,
+              ttr: 0.28,
+              uniqueTokens: 560,
+              totalTokens: 2000,
+            },
+          },
         }),
       );
       expect(high.categories['Originality']?.score ?? 0).toBeGreaterThan(

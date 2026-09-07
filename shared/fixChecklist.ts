@@ -24,6 +24,7 @@
  * imported by both the server and the browser bundle.
  */
 import type { ContentScoreResult } from './scoring';
+import { diversityPct, hasMattr } from './contentRepetition';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
@@ -393,13 +394,18 @@ export function generateContentItems(
   const contentRepScore = getScore('Content Repetition');
   if (contentRepScore != null && Math.round(contentRepScore) < 8) {
     const sev = tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)!;
-    const sr = det?.sentence_redundancy;
+    const dup = det?.duplicate_signals || det?.sentence_redundancy;
+    const dupPct = dup?.duplicatePct ?? dup?.redundantPct ?? null;
     const usData = det?.uniqueness_signals;
-    const realUniquePct =
-      usData?.totalTokens > 0 ? Math.round((usData.uniqueTokens / usData.totalTokens) * 100) : null;
+    const variedPct = diversityPct(usData);
     const parts = [];
-    if (sr) parts.push(`${Math.round(sr.redundantPct)}% of sentences are repetitive`);
-    if (realUniquePct != null) parts.push(`only ${realUniquePct}% of words are unique`);
+    if (variedPct != null && variedPct < 70)
+      parts.push(
+        hasMattr(usData)
+          ? `only ${Math.round(variedPct)}% of the wording is varied`
+          : `only ${Math.round(variedPct)}% of the words are distinct`,
+      );
+    if (dupPct) parts.push(`${Math.round(dupPct)}% of sentences repeat another sentence`);
     items.push({
       severity: sev,
       category: 'content',

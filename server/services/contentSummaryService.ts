@@ -8,6 +8,11 @@
 import type { DensityAnalysis } from './densityService';
 import type { AITextAnalysis } from './aiTextService';
 import { getThinContentThreshold, thinContentImpact } from '@shared/thinContent';
+import {
+  scoreVocabularyDiversity,
+  uniqueWordPct,
+  type UniquenessSignals,
+} from '@shared/contentRepetition';
 
 export interface ContentPageSummary {
   verdict: string;
@@ -40,7 +45,7 @@ interface BuildContentSummaryParams {
     duplicate_heading_count: number;
   };
   freshnessSignals: { temporal_word_density: number };
-  uniquenessSignals: { ttr: number; uniqueTokens: number; totalTokens: number };
+  uniquenessSignals: UniquenessSignals;
   factualitySignals: { body_external_link_density: number };
   frontLoadedDensity: { score: number };
   extractedWordCount: number;
@@ -56,10 +61,12 @@ function impactLevel(score: number): 'high' | 'medium' | 'low' {
   return 'low';
 }
 
-/** Normalize a raw metric to a 0-10 score for comparison */
-function ttrScore(ttr: number): number {
-  // TTR above 0.7 is excellent, below 0.3 is poor
-  return Math.min(10, Math.max(0, ttr * 14));
+/**
+ * Vocabulary diversity as a 0-10 score. Delegates to the shared scorer so the
+ * summary, the report card and the API all describe the same measurement.
+ */
+function ttrScore(us: UniquenessSignals): number {
+  return scoreVocabularyDiversity(us);
 }
 
 function freshnessScore(temporalDensity: number): number {
@@ -212,17 +219,14 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     });
   }
 
-  // Vocabulary diversity (TTR)
-  const ttr = ttrScore(uniquenessSignals.ttr);
+  // Vocabulary diversity
+  const ttr = ttrScore(uniquenessSignals);
   if (ttr < 5) {
-    const realUniquePct =
-      uniquenessSignals.totalTokens > 0
-        ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100)
-        : Math.round(uniquenessSignals.ttr * 100);
+    const realUniquePct = Math.round(uniqueWordPct(uniquenessSignals) ?? 0);
     issues.push({
       type: 'Vocabulary Diversity',
       count: realUniquePct,
-      description: `Only ${realUniquePct}% of words are unique (${uniquenessSignals.uniqueTokens.toLocaleString()} unique out of ${uniquenessSignals.totalTokens.toLocaleString()} total), indicating repetitive language. Varied vocabulary helps AI distinguish your content from generic sources.`,
+      description: `The page keeps reusing the same words as it goes (${realUniquePct}% of its ${(uniquenessSignals.totalTokens ?? 0).toLocaleString()} words are distinct). Varied vocabulary helps AI distinguish your content from generic sources.`,
       impact: impactLevel(ttr),
     });
   }
@@ -505,9 +509,9 @@ function buildVerdict(params: BuildContentSummaryParams): string {
     },
     {
       name: 'vocabulary',
-      score: ttrScore(uniquenessSignals.ttr),
-      posMsg: `Diverse vocabulary with ${uniquenessSignals.totalTokens > 0 ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100) : Math.round(uniquenessSignals.ttr * 100)}% unique words`,
-      negMsg: `Low vocabulary diversity (${uniquenessSignals.totalTokens > 0 ? Math.round((uniquenessSignals.uniqueTokens / uniquenessSignals.totalTokens) * 100) : Math.round(uniquenessSignals.ttr * 100)}% unique words) makes content harder for AI to distinguish`,
+      score: ttrScore(uniquenessSignals),
+      posMsg: `Diverse vocabulary with ${Math.round(uniqueWordPct(uniquenessSignals) ?? 0)}% unique words`,
+      negMsg: `Low vocabulary diversity (${Math.round(uniqueWordPct(uniquenessSignals) ?? 0)}% unique words) makes content harder for AI to distinguish`,
     },
     {
       name: 'frontLoading',

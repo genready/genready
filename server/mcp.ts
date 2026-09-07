@@ -213,7 +213,7 @@ function createMcpServerForConnection(apiKey: string): McpServer {
             d.wordCount ??
             d.externalLinks ??
             d.authorName ??
-            d.ttr ??
+            d.variedWordingPct ??
             d.dominantTone ??
             d.publishedDate ??
             '';

@@ -97,7 +97,7 @@ const METRICS: MetricDefinition[] = [
     key: 'content_repetition',
     displayName: 'Content Repetition',
     description:
-      'Detects repeated sentences and limited vocabulary using all-pairs embedding comparison. AI systems deprioritize repetitive or templated content.',
+      'Measures how much varied wording the page brings, using a moving-average type-token ratio over rolling 100-word windows, then penalizes sentences repeated near-verbatim elsewhere on the page. AI systems deprioritize repetitive or templated content.',
     category: 'content',
     subcategory: 'Originality',
     weight: 0.5,

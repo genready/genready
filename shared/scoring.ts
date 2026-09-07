@@ -1,3 +1,9 @@
+import {
+  scoreContentRepetition,
+  type DuplicateSignals,
+  type UniquenessSignals,
+} from './contentRepetition';
+
 // ── Interfaces ────────────────────────────────────────────────────────────
 
 export interface ContentCategory {
@@ -307,45 +313,26 @@ function calcMetadataFreshness(report: any): number {
 }
 
 function calcContentRepetition(report: any): number {
-  // Primary signal: sentence redundancy via all-pairs embedding comparison (70%)
-  const sr =
-    (report.deterministicData as any)?.sentence_redundancy ||
-    report.aiPromptResults?.sentence_redundancy;
-  let redundancyScore = 5; // neutral if unavailable
-  let hasRedundancy = false;
-  if (sr && !sr.error && sr.totalSentences) {
-    const goodPct = 100 - sr.redundantPct;
-    // Curve shifted for all-pairs comparison (produces higher redundantPct than adjacent-only)
-    redundancyScore = interpolateScore(goodPct, [
-      [30, 1],
-      [45, 3],
-      [60, 5],
-      [75, 7],
-      [88, 9],
-      [100, 10],
-    ]);
-    hasRedundancy = true;
-  }
+  const det = (report.deterministicData as any) || {};
+  const us: UniquenessSignals | undefined = det.uniqueness_signals;
 
-  // Secondary signal: lexical diversity / TTR (30%)
-  const us = (report.deterministicData as any)?.uniqueness_signals;
-  let ttrScore = 5;
-  if (us && us.ttr !== undefined) {
-    ttrScore = interpolateScore(us.ttr * 100, [
-      [0, 1],
-      [20, 3],
-      [35, 5],
-      [50, 7],
-      [65, 9],
-      [80, 10],
-    ]);
-  }
+  // Duplicate sentences. `duplicate_signals` is the deterministic trigram
+  // detector; `sentence_redundancy` is the older embedding-based field, kept so
+  // reports produced before the switch still score off whatever they recorded.
+  const dup: DuplicateSignals | undefined =
+    det.duplicate_signals ||
+    (() => {
+      const legacy = det.sentence_redundancy || report.aiPromptResults?.sentence_redundancy;
+      if (!legacy || legacy.error || !legacy.totalSentences) return undefined;
+      return {
+        duplicatePct: legacy.redundantPct,
+        totalSentences: legacy.totalSentences,
+        duplicateSentences: legacy.redundantCount,
+        pairs: legacy.pairs,
+      } as DuplicateSignals;
+    })();
 
-  // If we have redundancy data, blend 70/30. Otherwise, use TTR alone.
-  if (hasRedundancy) {
-    return Math.max(1, Math.min(10, redundancyScore * 0.7 + ttrScore * 0.3));
-  }
-  return Math.max(1, Math.min(10, ttrScore));
+  return scoreContentRepetition(us, dup);
 }
 
 function calcAIText(report: any): number {

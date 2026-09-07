@@ -408,23 +408,25 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Lexical Diversity (TTR): Vocabulary Richness for AI Trust',
+    title: 'Content Repetition: Vocabulary Variety for AI Trust',
     slug: 'lexical-diversity-ttr',
     metricKey: 'Lexical Diversity (TTR)',
-    excerpt: 'How vocabulary variety signals original, high-quality content to AI systems.',
+    excerpt: 'How varied wording signals original, high-quality content to AI systems.',
     content: `
 <h2>What it measures</h2>
-<p>Type-Token Ratio (TTR) measures your <strong>vocabulary richness</strong> — the ratio of unique words to total words. Higher diversity signals original, naturally-written content rather than keyword-stuffed or template-generated text.</p>
+<p>This metric measures how much <strong>new wording</strong> your page brings as it goes. It reads the share of distinct words inside every rolling 100-word window and averages the result — a moving-average type-token ratio.</p>
+<p>The rolling window matters. A plain "unique words ÷ total words" ratio falls off steeply as a page gets longer: a 60-word stub scores about 85% and a 3,000-word article about 25%, on writing of identical quality. Scored directly, that ratio would pass every thin page and fail every real article. The rolling window removes the length effect, so a long guide and a short one are judged on the same scale.</p>
+<p>On top of that, sentences repeated near-verbatim elsewhere on the page subtract from the score, up to 4 points. Pages under 100 words are too short for a rolling window, so they are compared against the unique-word share pages of that length normally reach; under 40 words the metric stays neutral.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems use lexical diversity as a quality signal to distinguish human-quality content from thin, repetitive pages. Content that uses varied vocabulary is perceived as more natural and authoritative. Very low TTR often indicates keyword stuffing or auto-generated content, which AI deprioritises.</p>
+<p>AI systems use vocabulary variety as a quality signal to distinguish human-quality content from thin, repetitive pages. Content that keeps adding new language is perceived as more natural and authoritative. Heavily recycled wording often indicates keyword stuffing, boilerplate templates or auto-generated content, which AI deprioritises.</p>
 
 <table>
-<thead><tr><th>TTR</th><th>Score</th><th>What it signals</th></tr></thead>
+<thead><tr><th>Varied wording</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
-<tr><td>&lt; 25%</td><td>Low</td><td>Repetitive — may signal low-quality or auto-generated content</td></tr>
-<tr><td>25–40%</td><td>Average</td><td>Standard for long-form content</td></tr>
-<tr><td>≥ 40%</td><td>Good</td><td>Rich vocabulary — natural, original writing</td></tr>
+<tr><td>&lt; 55%</td><td>Low</td><td>Heavily recycled wording — reads as templated or auto-generated</td></tr>
+<tr><td>55–70%</td><td>Average</td><td>Typical for directory, category and listing pages</td></tr>
+<tr><td>≥ 70%</td><td>Good</td><td>Varied wording — natural, original writing</td></tr>
 </tbody>
 </table>
 

@@ -9,6 +9,13 @@ import { ScoreRangeBar } from '@/components/ui/score-range-bar';
 import { CompactToneAnalysis } from './compact-tone-analysis';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { contentCategories, type ContentScoreResult } from '@shared/scoring';
+import {
+  MIN_TOKENS_FOR_DIVERSITY,
+  diversityPct,
+  expectedTtr,
+  hasMattr as hasMattrSignal,
+  uniqueWordPct,
+} from '@shared/contentRepetition';
 import { getThinContentThreshold, thinContentImpact } from '@shared/thinContent';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -229,16 +236,24 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   // 11. Content Repetition
   const originalityScore = metricScores['Content Repetition'] ?? 5;
   const originalityStatus = getSignalStatus(Math.round(originalityScore), 8, 4);
-  const sentenceRedundancy =
-    det?.sentence_redundancy || (report.aiPromptResults as any)?.sentence_redundancy;
-  const srRedundantPct = sentenceRedundancy?.redundantPct ?? 0;
-  const srPairs: { sentenceA: string; sentenceB: string; similarity: number }[] =
-    sentenceRedundancy?.pairs ?? [];
-  const ttrNormalized = det?.uniqueness_signals?.ttr ?? 0;
-  const ttrNormalizedPct = ttrNormalized * 100;
-  const uniqueTokens = det?.uniqueness_signals?.uniqueTokens ?? 0;
-  const ttrTotalTokens = det?.uniqueness_signals?.totalTokens ?? 0;
-  const uniqueWordPct = ttrTotalTokens > 0 ? (uniqueTokens / ttrTotalTokens) * 100 : 0;
+  const uniquenessSignals = det?.uniqueness_signals;
+  const duplicateSignals =
+    det?.duplicate_signals ||
+    det?.sentence_redundancy ||
+    (report.aiPromptResults as any)?.sentence_redundancy;
+  // `duplicatePct` is the current field; `redundantPct` is the pre-2026-09 name.
+  const duplicatePct = duplicateSignals?.duplicatePct ?? duplicateSignals?.redundantPct ?? 0;
+  const duplicatePairs: { sentenceA: string; sentenceB: string; similarity: number }[] =
+    duplicateSignals?.pairs ?? [];
+  const uniqueTokens = uniquenessSignals?.uniqueTokens ?? 0;
+  const ttrTotalTokens = uniquenessSignals?.totalTokens ?? 0;
+  const uniqueWordShare = uniqueWordPct(uniquenessSignals) ?? 0;
+  // The number the score is actually computed from: MATTR where the page is long
+  // enough for it, otherwise the plain unique-word share.
+  const diversityShare = diversityPct(uniquenessSignals) ?? 0;
+  const hasMattr = hasMattrSignal(uniquenessSignals);
+  const diversityInsufficient =
+    !!uniquenessSignals?.insufficientText || ttrTotalTokens < MIN_TOKENS_FOR_DIVERSITY;
 
   // 12. AI Text Detection
   const aiTextSignals = det?.ai_text_signals;
@@ -922,18 +937,22 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   }
 
   // 11. Content Repetition
-  // Determine if we have valid sentence redundancy data (mirrors scoring.ts logic)
-  const hasSrData = !!(
-    sentenceRedundancy &&
-    !sentenceRedundancy.error &&
-    sentenceRedundancy.totalSentences
+  // Duplicate-sentence data is only meaningful when the detector actually ran
+  const hasDuplicateData = !!(
+    duplicateSignals &&
+    !duplicateSignals.error &&
+    duplicateSignals.totalSentences
   );
 
   if (!excludedMetrics.has('Content Repetition')) {
     allMetrics.push({
       name: 'Content Repetition',
       rawValue: rawOr(
-        hasSrData ? `${r(srRedundantPct)}% repeated` : `${r(uniqueWordPct)}% unique words`,
+        diversityInsufficient
+          ? 'Too little text'
+          : hasDuplicateData && duplicatePct > 0
+            ? `${r(diversityShare)}% ${hasMattr ? 'varied' : 'unique words'}, ${r(duplicatePct)}% repeated`
+            : `${r(diversityShare)}% ${hasMattr ? 'varied wording' : 'unique words'}`,
       ),
       score: originalityScore,
       status: toBadge(originalityStatus),
@@ -941,60 +960,73 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI systems deprioritize content with repeated ideas and limited vocabulary. This metric
-            detects similar sentences across your entire page, not just adjacent ones.
+            AI systems deprioritize content that circles the same wording instead of adding
+            something new. The score measures how much fresh vocabulary each stretch of the page
+            brings
+            {hasMattr
+              ? ' (measured over rolling 100-word windows, so length does not skew it)'
+              : ''}
+            , then penalizes sentences repeated near-verbatim elsewhere on the page.
           </p>
           <SectionLabel>Your score</SectionLabel>
-          {hasSrData ? (
+          {hasMattr ? (
             <ScoreRangeBar
-              currentValue={Math.round(srRedundantPct)}
-              markerLabel={`${r(srRedundantPct)}% repeated`}
-              min={0}
-              max={50}
+              currentValue={Math.round(diversityShare)}
+              markerLabel={`${r(diversityShare)}% varied`}
+              min={40}
+              max={90}
               segments={[
-                { size: 0.2, color: 'green', label: '0-10%' },
-                { size: 0.4, color: 'amber', label: '10-20%' },
-                { size: 0.4, color: 'red', label: '>20%' },
+                { size: 0.3, color: 'red', label: '40-55%' },
+                { size: 0.3, color: 'amber', label: '55-70%' },
+                { size: 0.4, color: 'green', label: '70-90%' },
               ]}
             />
           ) : (
-            <ScoreRangeBar
-              currentValue={Math.round(uniqueWordPct)}
-              markerLabel={`${r(uniqueWordPct)}% unique words`}
-              min={0}
-              max={80}
-              segments={[
-                { size: 0.25, color: 'red', label: '0-20%' },
-                { size: 0.25, color: 'amber', label: '20-40%' },
-                { size: 0.25, color: 'green', label: '40-60%' },
-                { size: 0.25, color: 'green', label: '60-80%' },
-              ]}
-            />
+            // Under 100 words there is no rolling window to average, so the score
+            // compares the unique-word share against what pages of this length
+            // normally reach. A fixed band would be meaningless here.
+            <p className="text-xs text-slate-600">
+              {r(diversityShare)}% of the {ttrTotalTokens.toLocaleString()} words on this page are
+              distinct. The page is too short for a rolling-window reading, so the score compares
+              that against the {r((expectedTtr(ttrTotalTokens) || 0) * 100)}% typical of pages this
+              length.
+            </p>
           )}
           <YourResult>
-            {originalityStatus === 'good'
-              ? 'Low repetition with rich vocabulary - content reads as unique.'
-              : originalityStatus === 'warn'
-                ? 'Some repetition detected - consider varying phrasing and merging similar sentences.'
-                : 'High repetition or limited vocabulary - AI may see this as low-quality or generated content.'}
+            {diversityInsufficient
+              ? 'Too little text on the page to judge repetition either way.'
+              : originalityStatus === 'good'
+                ? 'Varied wording throughout - the page keeps adding new language as it goes.'
+                : originalityStatus === 'warn'
+                  ? 'Some recycled wording - vary phrasing and merge sentences that make the same point.'
+                  : 'The page reuses the same words and phrasing heavily, which reads as templated to AI systems.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            <Detail label="Repeated content" value={`${r(srRedundantPct)}%`} />
             <Detail
-              label="Unique words"
+              label={hasMattr ? 'Varied wording (rolling 100 words)' : 'Unique words'}
+              value={`${r(diversityShare)}%`}
+            />
+            <Detail
+              label="Distinct words on page"
               value={
                 ttrTotalTokens > 0
-                  ? `${r(uniqueWordPct)}% (${uniqueTokens.toLocaleString()} of ${ttrTotalTokens.toLocaleString()})`
+                  ? `${r(uniqueWordShare)}% (${uniqueTokens.toLocaleString()} of ${ttrTotalTokens.toLocaleString()})`
                   : 'N/A'
               }
             />
+            {hasDuplicateData && (
+              <Detail
+                label="Repeated sentences"
+                value={`${r(duplicatePct)}% of ${duplicateSignals.totalSentences}`}
+              />
+            )}
           </div>
-          {srPairs.length > 0 && (
+          {duplicatePairs.length > 0 && (
             <>
-              <SectionLabel>Most similar sentences</SectionLabel>
+              <SectionLabel>Repeated sentences</SectionLabel>
               <div className="space-y-2">
-                {srPairs.slice(0, 3).map((pair, i) => (
+                {duplicatePairs.slice(0, 3).map((pair, i) => (
                   <div
                     key={i}
                     className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-xs"

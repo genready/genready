@@ -131,12 +131,12 @@ gr_test_<32 random alphanumeric chars>
 
 ### Scopes
 
-| Scope | Allows |
-|-------|--------|
-| `analyze` | Submit URLs for analysis |
-| `report:read` | Retrieve report data |
-| `report:list` | List own reports |
-| `usage:read` | Read usage statistics |
+| Scope         | Allows                   |
+| ------------- | ------------------------ |
+| `analyze`     | Submit URLs for analysis |
+| `report:read` | Retrieve report data     |
+| `report:list` | List own reports         |
+| `usage:read`  | Read usage statistics    |
 
 Default scopes on creation: `['analyze', 'report:read', 'report:list', 'usage:read']`
 
@@ -178,6 +178,7 @@ Every request must include a valid API key. No anonymous API access.
 Submit a URL for analysis. Supports full analysis or individual modules.
 
 **Request:**
+
 ```json
 {
   "url": "https://example.com/page",
@@ -191,11 +192,11 @@ Submit a URL for analysis. Supports full analysis or individual modules.
 
 **`scope` parameter:**
 
-| Value | What runs | Est. time |
-|-------|-----------|-----------|
-| `"full"` (default) | Content + Crawlability + AI analysis | ~25-40s |
-| `"content"` | Content quality only (Facts & Details, Filler Words, Detail Per Sentence, Key Facts First, Links to Sources, Topic Focus, Clear Subjects, Heading Structure, Tables and Lists, Schema Markup, Meta Tags, Freshness, Recent References, Word Variety, Content Repetition) | ~15-25s |
-| `"crawlability"` | Technical crawlability only (HTTPS Security, AI Access Rules, Firewall, Loading Speed, Site Map, Meta Tags Restrictions, Page Size, Paywall Block, LLM File, Image Descriptions, Internal Links) | ~10-15s |
+| Value              | What runs                                                                                                                                                                                                                                                                | Est. time |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| `"full"` (default) | Content + Crawlability + AI analysis                                                                                                                                                                                                                                     | ~25-40s   |
+| `"content"`        | Content quality only (Facts & Details, Filler Words, Detail Per Sentence, Key Facts First, Links to Sources, Topic Focus, Clear Subjects, Heading Structure, Tables and Lists, Schema Markup, Meta Tags, Freshness, Recent References, Word Variety, Content Repetition) | ~15-25s   |
+| `"crawlability"`   | Technical crawlability only (HTTPS Security, AI Access Rules, Firewall, Loading Speed, Site Map, Meta Tags Restrictions, Page Size, Paywall Block, LLM File, Image Descriptions, Internal Links)                                                                         | ~10-15s   |
 
 - Every call counts once against the plan's monthly allowance regardless of scope — there is no per-scope weighting or half-credit billing. Scope only changes what runs and how fast the report comes back.
 - The `overall` score is only calculated on `"full"` scope. Partial scopes return their category score as the top-level score.
@@ -203,6 +204,7 @@ Submit a URL for analysis. Supports full analysis or individual modules.
 - Free-plan keys receive score-only responses regardless of scope, with a `locked` array naming the withheld sections (see §4.1 below and `GET /api/v1/reports/:id`).
 
 **Response (async, 202):**
+
 ```json
 {
   "data": {
@@ -221,6 +223,7 @@ Submit a URL for analysis. Supports full analysis or individual modules.
 Returns the full report directly (same shape as `GET /api/v1/reports/:id`).
 
 **Webhook payload (POST to user's URL):**
+
 ```json
 {
   "event": "report.completed",
@@ -240,12 +243,13 @@ Returns the full report directly (same shape as `GET /api/v1/reports/:id`).
 Webhook delivery: 3 retries with exponential backoff (5s, 30s, 300s). HMAC-SHA256 signature in `X-GenReady-Signature` header using user's webhook secret.
 
 **Errors:**
-| Status | Code | Reason |
-|--------|------|--------|
-| 400 | `INVALID_URL` | URL failed validation |
-| 400 | `INVALID_SCOPE` | Scope must be `full`, `content`, or `crawlability` |
-| 402 | `CREDITS_EXHAUSTED` | Monthly API credits used up |
-| 429 | `RATE_LIMITED` | Too many requests per minute |
+
+| Status | Code                | Reason                                             |
+| ------ | ------------------- | -------------------------------------------------- |
+| 400    | `INVALID_URL`       | URL failed validation                              |
+| 400    | `INVALID_SCOPE`     | Scope must be `full`, `content`, or `crawlability` |
+| 402    | `CREDITS_EXHAUSTED` | Monthly API credits used up                        |
+| 429    | `RATE_LIMITED`      | Too many requests per minute                       |
 
 ---
 
@@ -254,6 +258,7 @@ Webhook delivery: 3 retries with exponential backoff (5s, 30s, 300s). HMAC-SHA25
 Poll analysis progress.
 
 **Response (200):**
+
 ```json
 {
   "data": {
@@ -272,6 +277,7 @@ Poll analysis progress.
 ```
 
 For scoped analyses, only relevant steps are included:
+
 - `scope: "content"` → steps: `fetch`, `content_analysis`
 - `scope: "crawlability"` → steps: `fetch`, `crawlability_check`
 - `scope: "full"` → steps: `fetch`, `content_analysis`, `crawlability_check`, `ai_analysis`
@@ -290,6 +296,7 @@ the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); s
 §3 of the pricing pivot design doc for the section → feature mapping.
 
 **Response — full scope, Pro/Agency key (200):**
+
 ```json
 {
   "data": {
@@ -304,24 +311,123 @@ the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); s
       "content": 71,
       "crawlability": 85,
       "details": {
-        "entity_ratio": { "key": "entity_ratio", "name": "Facts & Details", "score": 7.2, "wordCount": 1995, "verdict": "pass" },
-        "fluff_penalty": { "key": "fluff_penalty", "name": "Filler Words", "score": 9.0, "verdict": "pass" },
-        "sentence_density": { "key": "sentence_density", "name": "Detail Per Sentence", "score": 6.5, "highPct": 32, "verdict": "warn" },
-        "front_loaded_density": { "key": "front_loaded_density", "name": "Key Facts First", "score": 7.0, "frontLoadedSections": 4, "totalSections": 6, "verdict": "warn" },
-        "outbound_citations": { "key": "outbound_citations", "name": "Links to Sources", "score": 6.5, "externalLinks": 3, "verdict": "warn" },
-        "semantic_cohesion": { "key": "semantic_cohesion", "name": "Topic Focus", "score": 8.0, "verdict": "pass" },
-        "pronoun_entity_ratio": { "key": "pronoun_entity_ratio", "name": "Clear Subjects", "score": 7.5, "problematicParagraphs": 2, "totalParagraphs": 12, "verdict": "warn" },
-        "heading_cleanliness": { "key": "heading_cleanliness", "name": "Heading Structure", "score": 7.5, "h1Count": 1, "h2Count": 5, "verdict": "pass" },
-        "table_list_density": { "key": "table_list_density", "name": "Tables and Lists", "score": 6.0, "verdict": "warn" },
-        "json_ld_schema": { "key": "json_ld_schema", "name": "Schema Markup", "score": 10, "verdict": "pass" },
-        "metadata_quality": { "key": "metadata_quality", "name": "Meta Tags", "score": 7.0, "verdict": "warn" },
-        "metadata_freshness": { "key": "metadata_freshness", "name": "Freshness", "score": 5.0, "publishedDate": "2026-01-15", "verdict": "warn" },
-        "temporal_density": { "key": "temporal_density", "name": "Recent References", "score": 6.0, "temporalReferences": 4, "verdict": "warn" },
-        "lexical_diversity": { "key": "lexical_diversity", "name": "Word Variety", "score": 7.2, "ttr": 0.48, "verdict": "pass" },
-        "sentence_redundancy": { "key": "sentence_redundancy", "name": "Content Repetition", "score": 8.0, "redundantPct": 5, "verdict": "pass" },
+        "entity_ratio": {
+          "key": "entity_ratio",
+          "name": "Facts & Details",
+          "score": 7.2,
+          "wordCount": 1995,
+          "verdict": "pass"
+        },
+        "fluff_penalty": {
+          "key": "fluff_penalty",
+          "name": "Filler Words",
+          "score": 9.0,
+          "verdict": "pass"
+        },
+        "sentence_density": {
+          "key": "sentence_density",
+          "name": "Detail Per Sentence",
+          "score": 6.5,
+          "highPct": 32,
+          "verdict": "warn"
+        },
+        "front_loaded_density": {
+          "key": "front_loaded_density",
+          "name": "Key Facts First",
+          "score": 7.0,
+          "frontLoadedSections": 4,
+          "totalSections": 6,
+          "verdict": "warn"
+        },
+        "outbound_citations": {
+          "key": "outbound_citations",
+          "name": "Links to Sources",
+          "score": 6.5,
+          "externalLinks": 3,
+          "verdict": "warn"
+        },
+        "semantic_cohesion": {
+          "key": "semantic_cohesion",
+          "name": "Topic Focus",
+          "score": 8.0,
+          "verdict": "pass"
+        },
+        "pronoun_entity_ratio": {
+          "key": "pronoun_entity_ratio",
+          "name": "Clear Subjects",
+          "score": 7.5,
+          "problematicParagraphs": 2,
+          "totalParagraphs": 12,
+          "verdict": "warn"
+        },
+        "heading_cleanliness": {
+          "key": "heading_cleanliness",
+          "name": "Heading Structure",
+          "score": 7.5,
+          "h1Count": 1,
+          "h2Count": 5,
+          "verdict": "pass"
+        },
+        "table_list_density": {
+          "key": "table_list_density",
+          "name": "Tables and Lists",
+          "score": 6.0,
+          "verdict": "warn"
+        },
+        "json_ld_schema": {
+          "key": "json_ld_schema",
+          "name": "Schema Markup",
+          "score": 10,
+          "verdict": "pass"
+        },
+        "metadata_quality": {
+          "key": "metadata_quality",
+          "name": "Meta Tags",
+          "score": 7.0,
+          "verdict": "warn"
+        },
+        "metadata_freshness": {
+          "key": "metadata_freshness",
+          "name": "Freshness",
+          "score": 5.0,
+          "publishedDate": "2026-01-15",
+          "verdict": "warn"
+        },
+        "temporal_density": {
+          "key": "temporal_density",
+          "name": "Recent References",
+          "score": 6.0,
+          "temporalReferences": 4,
+          "verdict": "warn"
+        },
+        "content_repetition": {
+          "key": "content_repetition",
+          "name": "Content Repetition",
+          "score": 8.0,
+          "variedWordingPct": 74.2,
+          "duplicateSentencePct": 0,
+          "uniqueWordPct": 48,
+          "uniqueTokens": 960,
+          "totalTokens": 2000,
+          "verdict": "pass"
+        },
         "https": { "key": "https", "name": "HTTPS Security", "score": 18, "verdict": "pass" },
-        "robots_txt": { "key": "robots_txt", "name": "AI Access Rules", "score": 18, "aiCrawlersAllowed": true, "blockedBots": [], "verdict": "pass" },
-        "xml_sitemap": { "key": "xml_sitemap", "name": "Site Map", "score": 6.0, "found": true, "isAccessibleAndValid": true, "verdict": "warn" }
+        "robots_txt": {
+          "key": "robots_txt",
+          "name": "AI Access Rules",
+          "score": 18,
+          "aiCrawlersAllowed": true,
+          "blockedBots": [],
+          "verdict": "pass"
+        },
+        "xml_sitemap": {
+          "key": "xml_sitemap",
+          "name": "Site Map",
+          "score": 6.0,
+          "found": true,
+          "isAccessibleAndValid": true,
+          "verdict": "warn"
+        }
       }
     },
     "recommendations": [
@@ -347,6 +453,7 @@ the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); s
 ```
 
 **Response — full scope, Free key (200, score-only + `locked` manifest):**
+
 ```json
 {
   "data": {
@@ -361,7 +468,13 @@ the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); s
       "content": 71,
       "crawlability": 85,
       "details": {
-        "entity_ratio": { "key": "entity_ratio", "name": "Facts & Details", "score": 7.2, "wordCount": 1995, "verdict": "pass" },
+        "entity_ratio": {
+          "key": "entity_ratio",
+          "name": "Facts & Details",
+          "score": 7.2,
+          "wordCount": 1995,
+          "verdict": "pass"
+        },
         "https": { "key": "https", "name": "HTTPS Security", "score": 18, "verdict": "pass" }
       }
     },
@@ -378,6 +491,7 @@ Upgrading the account, or unlocking this domain via the web app's first-full-rep
 grant, removes the corresponding entries from `locked` on subsequent calls.
 
 **Response — content scope (200):**
+
 ```json
 {
   "data": {
@@ -388,22 +502,112 @@ grant, removes the corresponding entries from `locked` on subsequent calls.
     "scores": {
       "content": 71,
       "details": {
-        "entity_ratio": { "key": "entity_ratio", "name": "Facts & Details", "score": 7.2, "wordCount": 1995, "verdict": "pass" },
-        "fluff_penalty": { "key": "fluff_penalty", "name": "Filler Words", "score": 9.0, "verdict": "pass" },
-        "sentence_density": { "key": "sentence_density", "name": "Detail Per Sentence", "score": 6.5, "highPct": 32, "verdict": "warn" },
-        "front_loaded_density": { "key": "front_loaded_density", "name": "Key Facts First", "score": 7.0, "frontLoadedSections": 4, "totalSections": 6, "verdict": "warn" },
-        "outbound_citations": { "key": "outbound_citations", "name": "Links to Sources", "score": 6.5, "externalLinks": 3, "verdict": "warn" },
-        "semantic_cohesion": { "key": "semantic_cohesion", "name": "Topic Focus", "score": 8.0, "verdict": "pass" },
-        "pronoun_entity_ratio": { "key": "pronoun_entity_ratio", "name": "Clear Subjects", "score": 7.5, "problematicParagraphs": 2, "totalParagraphs": 12, "verdict": "warn" },
-        "heading_cleanliness": { "key": "heading_cleanliness", "name": "Heading Structure", "score": 7.5, "h1Count": 1, "h2Count": 5, "verdict": "pass" },
-        "table_list_density": { "key": "table_list_density", "name": "Tables and Lists", "score": 6.0, "verdict": "warn" },
-        "json_ld_schema": { "key": "json_ld_schema", "name": "Schema Markup", "score": 10, "verdict": "pass" },
-        "metadata_quality": { "key": "metadata_quality", "name": "Meta Tags", "score": 7.0, "verdict": "warn" },
-        "metadata_freshness": { "key": "metadata_freshness", "name": "Freshness", "score": 5.0, "verdict": "warn" },
-        "temporal_density": { "key": "temporal_density", "name": "Recent References", "score": 6.0, "temporalReferences": 4, "verdict": "warn" },
-        "lexical_diversity": { "key": "lexical_diversity", "name": "Word Variety", "score": 7.2, "ttr": 0.48, "verdict": "pass" },
-        "sentence_redundancy": { "key": "sentence_redundancy", "name": "Content Repetition", "score": 8.0, "redundantPct": 5, "verdict": "pass" },
-        "tone_alignment": { "key": "tone_alignment", "name": "Writing Style Match", "score": 8.0, "dominantTone": "informational", "verdict": "pass" }
+        "entity_ratio": {
+          "key": "entity_ratio",
+          "name": "Facts & Details",
+          "score": 7.2,
+          "wordCount": 1995,
+          "verdict": "pass"
+        },
+        "fluff_penalty": {
+          "key": "fluff_penalty",
+          "name": "Filler Words",
+          "score": 9.0,
+          "verdict": "pass"
+        },
+        "sentence_density": {
+          "key": "sentence_density",
+          "name": "Detail Per Sentence",
+          "score": 6.5,
+          "highPct": 32,
+          "verdict": "warn"
+        },
+        "front_loaded_density": {
+          "key": "front_loaded_density",
+          "name": "Key Facts First",
+          "score": 7.0,
+          "frontLoadedSections": 4,
+          "totalSections": 6,
+          "verdict": "warn"
+        },
+        "outbound_citations": {
+          "key": "outbound_citations",
+          "name": "Links to Sources",
+          "score": 6.5,
+          "externalLinks": 3,
+          "verdict": "warn"
+        },
+        "semantic_cohesion": {
+          "key": "semantic_cohesion",
+          "name": "Topic Focus",
+          "score": 8.0,
+          "verdict": "pass"
+        },
+        "pronoun_entity_ratio": {
+          "key": "pronoun_entity_ratio",
+          "name": "Clear Subjects",
+          "score": 7.5,
+          "problematicParagraphs": 2,
+          "totalParagraphs": 12,
+          "verdict": "warn"
+        },
+        "heading_cleanliness": {
+          "key": "heading_cleanliness",
+          "name": "Heading Structure",
+          "score": 7.5,
+          "h1Count": 1,
+          "h2Count": 5,
+          "verdict": "pass"
+        },
+        "table_list_density": {
+          "key": "table_list_density",
+          "name": "Tables and Lists",
+          "score": 6.0,
+          "verdict": "warn"
+        },
+        "json_ld_schema": {
+          "key": "json_ld_schema",
+          "name": "Schema Markup",
+          "score": 10,
+          "verdict": "pass"
+        },
+        "metadata_quality": {
+          "key": "metadata_quality",
+          "name": "Meta Tags",
+          "score": 7.0,
+          "verdict": "warn"
+        },
+        "metadata_freshness": {
+          "key": "metadata_freshness",
+          "name": "Freshness",
+          "score": 5.0,
+          "verdict": "warn"
+        },
+        "temporal_density": {
+          "key": "temporal_density",
+          "name": "Recent References",
+          "score": 6.0,
+          "temporalReferences": 4,
+          "verdict": "warn"
+        },
+        "content_repetition": {
+          "key": "content_repetition",
+          "name": "Content Repetition",
+          "score": 8.0,
+          "variedWordingPct": 74.2,
+          "duplicateSentencePct": 0,
+          "uniqueWordPct": 48,
+          "uniqueTokens": 960,
+          "totalTokens": 2000,
+          "verdict": "pass"
+        },
+        "tone_alignment": {
+          "key": "tone_alignment",
+          "name": "Writing Style Match",
+          "score": 8.0,
+          "dominantTone": "informational",
+          "verdict": "pass"
+        }
       }
     },
     "recommendations": [
@@ -419,6 +623,7 @@ grant, removes the corresponding entries from `locked` on subsequent calls.
 ```
 
 **Response — crawlability scope (200):**
+
 ```json
 {
   "data": {
@@ -430,16 +635,78 @@ grant, removes the corresponding entries from `locked` on subsequent calls.
       "crawlability": 85,
       "details": {
         "https": { "key": "https", "name": "HTTPS Security", "score": 18, "verdict": "pass" },
-        "robots_txt": { "key": "robots_txt", "name": "AI Access Rules", "score": 18, "aiCrawlersAllowed": true, "blockedBots": [], "verdict": "pass" },
-        "waf_detection": { "key": "waf_detection", "name": "Firewall", "score": 15, "wafDetected": false, "verdict": "pass" },
-        "ttfb": { "key": "ttfb", "name": "Loading Speed", "score": 9.0, "ms": 180, "verdict": "pass" },
-        "xml_sitemap": { "key": "xml_sitemap", "name": "Site Map", "score": 6.0, "found": true, "isAccessibleAndValid": true, "verdict": "warn" },
-        "ai_meta_directives": { "key": "ai_meta_directives", "name": "Meta Tags Restrictions", "score": 8, "noai": false, "noindex": false, "verdict": "pass" },
-        "html_size": { "key": "html_size", "name": "Page Size", "score": 7, "bytes": 45200, "verdict": "pass" },
-        "paywall": { "key": "paywall", "name": "Paywall Block", "score": 5, "detected": false, "verdict": "pass" },
-        "llm_txt": { "key": "llm_txt", "name": "LLM File", "score": 4, "isPresent": true, "blocksLLMs": false, "verdict": "pass" },
-        "alt_text": { "key": "alt_text", "name": "Image Descriptions", "score": 3, "verdict": "pass" },
-        "internal_links": { "key": "internal_links", "name": "Internal Links", "score": 2, "verdict": "pass" }
+        "robots_txt": {
+          "key": "robots_txt",
+          "name": "AI Access Rules",
+          "score": 18,
+          "aiCrawlersAllowed": true,
+          "blockedBots": [],
+          "verdict": "pass"
+        },
+        "waf_detection": {
+          "key": "waf_detection",
+          "name": "Firewall",
+          "score": 15,
+          "wafDetected": false,
+          "verdict": "pass"
+        },
+        "ttfb": {
+          "key": "ttfb",
+          "name": "Loading Speed",
+          "score": 9.0,
+          "ms": 180,
+          "verdict": "pass"
+        },
+        "xml_sitemap": {
+          "key": "xml_sitemap",
+          "name": "Site Map",
+          "score": 6.0,
+          "found": true,
+          "isAccessibleAndValid": true,
+          "verdict": "warn"
+        },
+        "ai_meta_directives": {
+          "key": "ai_meta_directives",
+          "name": "Meta Tags Restrictions",
+          "score": 8,
+          "noai": false,
+          "noindex": false,
+          "verdict": "pass"
+        },
+        "html_size": {
+          "key": "html_size",
+          "name": "Page Size",
+          "score": 7,
+          "bytes": 45200,
+          "verdict": "pass"
+        },
+        "paywall": {
+          "key": "paywall",
+          "name": "Paywall Block",
+          "score": 5,
+          "detected": false,
+          "verdict": "pass"
+        },
+        "llm_txt": {
+          "key": "llm_txt",
+          "name": "LLM File",
+          "score": 4,
+          "isPresent": true,
+          "blocksLLMs": false,
+          "verdict": "pass"
+        },
+        "alt_text": {
+          "key": "alt_text",
+          "name": "Image Descriptions",
+          "score": 3,
+          "verdict": "pass"
+        },
+        "internal_links": {
+          "key": "internal_links",
+          "name": "Internal Links",
+          "score": 2,
+          "verdict": "pass"
+        }
       }
     },
     "recommendations": [
@@ -477,6 +744,7 @@ If report belongs to another user → 404 (not 403, to prevent ID enumeration).
 List the authenticated user's reports.
 
 **Query params:**
+
 - `page` (default: 1)
 - `limit` (default: 20, max: 100)
 - `status` — filter by `completed`, `failed`, `analyzing`
@@ -484,6 +752,7 @@ List the authenticated user's reports.
 - `url` — filter by analyzed URL (partial match)
 
 **Response (200):**
+
 ```json
 {
   "data": {
@@ -513,6 +782,7 @@ List the authenticated user's reports.
 Current billing period usage stats.
 
 **Response (200):**
+
 ```json
 {
   "data": {
@@ -541,6 +811,7 @@ design doc), not yet implemented.
 Health check. No auth required.
 
 **Response (200):**
+
 ```json
 {
   "data": { "status": "ok", "version": "1.0", "timestamp": "2026-03-17T06:00:00Z" }
@@ -573,6 +844,7 @@ Health check. No auth required.
 ```
 
 Or remote SSE:
+
 ```json
 {
   "mcpServers": {
@@ -621,6 +893,7 @@ Or remote SSE:
 **Behavior:** Calls `POST /api/v1/analyze` with `waitForCompletion=true` by default (agents expect synchronous answers). Returns the full report as structured content. On timeout (>120s), returns the reportId with status URL.
 
 **Scope examples for agents:**
+
 - After a deploy → `scope: "crawlability"` to verify robots.txt, sitemap, SSR all work
 - Reviewing a draft → `scope: "content"` to check readability, structure, freshness
 - Full audit → `scope: "full"` (or omit, it's the default)
@@ -693,34 +966,40 @@ Tool responses return structured content that agents can reason about:
 ## 6. Security
 
 ### Authentication
+
 - API keys only (no cookie/session auth for API routes)
 - Keys are hashed with SHA-256 before storage — plaintext never persists
 - Key lookup by hash with constant-time comparison to prevent timing attacks
 
 ### Input Validation
+
 - URL validation through existing `validateURL()` (SSRF protection, private IP blocking, protocol enforcement)
 - All inputs validated with Zod schemas
 - Request body size limit: 10KB
 - URL max length: 2048 chars
 
 ### Transport
+
 - HTTPS only (already enforced via HSTS)
 - MCP stdio: inherently local, no network exposure
 - MCP SSE: same HTTPS + API key auth as REST
 
 ### API Key Security
+
 - Keys shown once at creation, never retrievable again
 - Automatic revocation after 90 days of inactivity (configurable)
 - Max 5 active keys per user
 - Brute-force protection: 5 failed auth attempts per IP → 15min block
 
 ### Webhook Security
+
 - HMAC-SHA256 signature on every webhook payload
 - Webhook URLs validated (HTTPS only, no private IPs)
 - Signature header: `X-GenReady-Signature: sha256=<hex>`
 - Timestamp included to prevent replay attacks (reject if >5min old)
 
 ### Headers (all API responses)
+
 ```
 X-Request-Id: req_abc123
 X-RateLimit-Limit: 60
@@ -739,10 +1018,10 @@ caps, and no credit weighting by scope.
 
 ### Rate Limits (flat, not tiered by plan)
 
-| Scope | Limit | Keyed by |
-|-------|-------|----------|
-| All authenticated `/api/v1/*` routes | 60 requests/min | API key ID (falls back to client IP) |
-| `GET /api/v1/ping` (no auth) | 120 requests/min | Client IP |
+| Scope                                | Limit            | Keyed by                             |
+| ------------------------------------ | ---------------- | ------------------------------------ |
+| All authenticated `/api/v1/*` routes | 60 requests/min  | API key ID (falls back to client IP) |
+| `GET /api/v1/ping` (no auth)         | 120 requests/min | Client IP                            |
 
 There is no separate concurrency cap or burst allowance, and the limit does not vary
 by plan — Free, Pro, and Agency keys all get the same 60 req/min. `X-RateLimit-*`
@@ -750,12 +1029,12 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 
 ### Monthly Quotas (from `shared/plans.ts`)
 
-| Plan | API calls/month | Response shape |
-|------|-----------------|-----------------|
-| Free | 25 | Score-only, with `locked` manifest |
-| Pro | 500 | Full |
-| Agency | 3,000 | Full |
-| Internal | Unlimited | Full |
+| Plan     | API calls/month | Response shape                     |
+| -------- | --------------- | ---------------------------------- |
+| Free     | 25              | Score-only, with `locked` manifest |
+| Pro      | 500             | Full                               |
+| Agency   | 3,000           | Full                               |
+| Internal | Unlimited       | Full                               |
 
 - Every `POST /api/v1/analyze` call counts once against the monthly allowance,
   regardless of `scope` — there is no half-credit weighting.
@@ -768,6 +1047,7 @@ headers are returned on every response (`server/routes/apiV1.ts`).
   buy extra calls mid-period.
 
 ### Implementation
+
 - In-memory sliding window via `express-rate-limit` (not Redis-backed — fine at
   current scale since each app instance enforces its own window; revisit if the
   API tier scales past a single instance without sticky routing)
@@ -781,11 +1061,13 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 ## 8. Monitoring & Observability
 
 ### Logging
+
 - Every API request logged to `api_usage_log` (endpoint, status, response time, IP)
 - Structured JSON logs (existing Pino setup)
 - Sensitive data (full API keys, webhook URLs) never logged
 
 ### Metrics (expose via `/api/v1/internal/metrics` — admin only)
+
 - API requests per minute by endpoint
 - P50/P95/P99 response times
 - Error rate by status code
@@ -793,8 +1075,9 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 - Credit consumption rate
 
 ### Alerting (future)
-- >5% error rate → alert
-- P95 latency >10s → alert  
+
+- > 5% error rate → alert
+- P95 latency >10s → alert
 - Single user consuming >80% of quota in first week → usage notification
 
 ---
@@ -802,12 +1085,14 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 ## 9. Implementation Phases
 
 ### Phase 1: API Key Infrastructure (2-3 days)
+
 - `api_keys` table + Drizzle schema
 - Key generation, hashing, validation middleware
 - Dashboard UI: create, list, revoke keys
 - Key displayed once on creation with copy button
 
 ### Phase 2: REST API v1 Endpoints (3-4 days)
+
 - `/api/v1/analyze` — wraps existing analysis engine
 - `/api/v1/reports/:id` + `/status` — read from existing storage
 - `/api/v1/reports` — list with pagination + filters
@@ -818,12 +1103,14 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 - Consistent error envelope + request IDs
 
 ### Phase 3: Webhook System (1-2 days)
+
 - Webhook URL registration (per API key)
 - HMAC-SHA256 signed delivery
 - Retry queue (3 attempts, exponential backoff)
 - Delivery log visible in dashboard
 
 ### Phase 4: MCP Server (2-3 days)
+
 - `@genready/mcp-server` npm package (TypeScript, uses official `@modelcontextprotocol/sdk`)
 - stdio transport (primary)
 - SSE transport endpoint at `https://genready.ai/mcp`
@@ -831,6 +1118,7 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 - Calls REST API internally (same auth, same quotas)
 
 ### Phase 5: Documentation & Launch (1-2 days)
+
 - API docs page on genready.ai (`/docs/api`)
 - Interactive API playground (try a request)
 - MCP installation guide
@@ -838,6 +1126,7 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 - Update marketing: "The AI readiness tool that AI agents use"
 
 ### Phase 6: Polish (ongoing)
+
 - API dashboard with usage charts
 - Key rotation workflow
 - Overage billing via Paddle
@@ -858,43 +1147,43 @@ All metric names exposed in the API are derived from a **single metric registry*
 
 ### Content Metrics (15 sub-metrics + 2 modifiers)
 
-| Registry Key | Display Name | Category | Weight in Category |
-|---|---|---|---|
-| `entity_ratio` | Facts & Details | Density (32%) | 30% |
-| `fluff_penalty` | Filler Words | Density (32%) | 25% |
-| `sentence_density` | Detail Per Sentence | Density (32%) | 25% |
-| `front_loaded_density` | Key Facts First | Density (32%) | 20% |
-| `outbound_citations` | Links to Sources | Factuality (25%) | 35% |
-| `semantic_cohesion` | Topic Focus | Factuality (25%) | 35% |
-| `pronoun_entity_ratio` | Clear Subjects | Factuality (25%) | 30% |
-| `heading_cleanliness` | Heading Structure | Structure (20%) | 35% |
-| `table_list_density` | Tables and Lists | Structure (20%) | 30% |
-| `json_ld_schema` | Schema Markup | Structure (20%) | 20% |
-| `metadata_quality` | Meta Tags | Structure (20%) | 15% |
-| `metadata_freshness` | Freshness | Freshness (13%)* | 67% |
-| `temporal_density` | Recent References | Freshness (13%)* | 33% |
-| `lexical_diversity` | Word Variety | Uniqueness (10%) | 55% |
-| `sentence_redundancy` | Content Repetition | Uniqueness (10%) | 45% |
-| `author_bonus` | Author Info | Modifier | +0 to +0.5 |
-| `tone_alignment` | Writing Style Match | Modifier | ×0.99 to ×1.01 |
+| Registry Key           | Display Name        | Category          | Weight in Category |
+| ---------------------- | ------------------- | ----------------- | ------------------ |
+| `entity_ratio`         | Facts & Details     | Density (32%)     | 30%                |
+| `fluff_penalty`        | Filler Words        | Density (32%)     | 25%                |
+| `sentence_density`     | Detail Per Sentence | Density (32%)     | 25%                |
+| `front_loaded_density` | Key Facts First     | Density (32%)     | 20%                |
+| `outbound_citations`   | Links to Sources    | Factuality (25%)  | 35%                |
+| `semantic_cohesion`    | Topic Focus         | Factuality (25%)  | 35%                |
+| `pronoun_entity_ratio` | Clear Subjects      | Factuality (25%)  | 30%                |
+| `heading_cleanliness`  | Heading Structure   | Structure (20%)   | 35%                |
+| `table_list_density`   | Tables and Lists    | Structure (20%)   | 30%                |
+| `json_ld_schema`       | Schema Markup       | Structure (20%)   | 20%                |
+| `metadata_quality`     | Meta Tags           | Structure (20%)   | 15%                |
+| `metadata_freshness`   | Freshness           | Freshness (13%)*  | 67%                |
+| `temporal_density`     | Recent References   | Freshness (13%)*  | 33%                |
+| `content_repetition`   | Content Repetition  | Originality (13%) | 50%                |
+| `ai_text`              | AI Text             | Originality (13%) | 50%                |
+| `author_bonus`         | Author Info         | Modifier          | +0 to +0.5         |
+| `tone_alignment`       | Writing Style Match | Modifier          | ×0.99 to ×1.01     |
 
 *Freshness is excluded for homepages and non-article page types (Product, FAQ, etc.)
 
 ### Crawlability Metrics (11 scored sub-metrics)
 
-| Registry Key | Display Name | Max Points |
-|---|---|---|
-| `https` | HTTPS Security | 18 |
-| `robots_txt` | AI Access Rules | 18 |
-| `waf_detection` | Firewall | 15 |
-| `ttfb` | Loading Speed | 10 |
-| `xml_sitemap` | Site Map | 10 |
-| `ai_meta_directives` | Meta Tags Restrictions | 8 |
-| `html_size` | Page Size | 7 |
-| `paywall` | Paywall Block | 5 |
-| `llm_txt` | LLM File | 4 |
-| `alt_text` | Image Descriptions | 3 |
-| `internal_links` | Internal Links | 2 |
+| Registry Key         | Display Name           | Max Points |
+| -------------------- | ---------------------- | ---------- |
+| `https`              | HTTPS Security         | 18         |
+| `robots_txt`         | AI Access Rules        | 18         |
+| `waf_detection`      | Firewall               | 15         |
+| `ttfb`               | Loading Speed          | 10         |
+| `xml_sitemap`        | Site Map               | 10         |
+| `ai_meta_directives` | Meta Tags Restrictions | 8          |
+| `html_size`          | Page Size              | 7          |
+| `paywall`            | Paywall Block          | 5          |
+| `llm_txt`            | LLM File               | 4          |
+| `alt_text`           | Image Descriptions     | 3          |
+| `internal_links`     | Internal Links         | 2          |
 
 Gate system: Fatal (WAF/robots block all) → cap 10, Severe (noai/paywall/no HTTPS) → cap 30, Major (partial bot blocking) → cap 50.
 
@@ -905,11 +1194,13 @@ Gate system: Fatal (WAF/robots block all) → cap 10, Severe (noai/paywall/no HT
 ### Renaming Metrics
 
 To rename a metric:
+
 1. Update `displayName` in the metric registry
 2. API responses, MCP output, and web UI all read from the registry — **no other changes needed**
 3. The `registryKey` (e.g., `entity_ratio`) stays stable as the machine-readable identifier — clients should key on this, not the display name
 
 API responses include both:
+
 ```json
 {
   "key": "entity_ratio",
@@ -930,6 +1221,7 @@ To deprecate a metric: set `deprecated: true` in the registry → it's excluded 
 ## Appendix: cURL Examples
 
 ### Analyze a website (full)
+
 ```bash
 curl -X POST https://genready.ai/api/v1/analyze \
   -H "Authorization: Bearer gr_live_xxxxx" \
@@ -938,6 +1230,7 @@ curl -X POST https://genready.ai/api/v1/analyze \
 ```
 
 ### Content-only analysis
+
 ```bash
 curl -X POST https://genready.ai/api/v1/analyze \
   -H "Authorization: Bearer gr_live_xxxxx" \
@@ -946,6 +1239,7 @@ curl -X POST https://genready.ai/api/v1/analyze \
 ```
 
 ### Crawlability-only check
+
 ```bash
 curl -X POST https://genready.ai/api/v1/analyze \
   -H "Authorization: Bearer gr_live_xxxxx" \
@@ -954,18 +1248,21 @@ curl -X POST https://genready.ai/api/v1/analyze \
 ```
 
 ### Poll status
+
 ```bash
 curl https://genready.ai/api/v1/reports/REPORT_ID/status \
   -H "Authorization: Bearer gr_live_xxxxx"
 ```
 
 ### Get report
+
 ```bash
 curl https://genready.ai/api/v1/reports/REPORT_ID \
   -H "Authorization: Bearer gr_live_xxxxx"
 ```
 
 ### Python example
+
 ```python
 import requests
 import time
@@ -995,16 +1292,17 @@ print(f"AI Readiness Score: {report['data']['scores']['overall']}/100")
 ```
 
 ### JavaScript example
+
 ```javascript
 const API_KEY = 'gr_live_xxxxx';
 const BASE = 'https://genready.ai/api/v1';
-const headers = { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' };
+const headers = { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' };
 
 // Synchronous (wait for completion)
 const resp = await fetch(`${BASE}/analyze`, {
   method: 'POST',
   headers,
-  body: JSON.stringify({ url: 'https://example.com', options: { waitForCompletion: true } })
+  body: JSON.stringify({ url: 'https://example.com', options: { waitForCompletion: true } }),
 });
 const { data } = await resp.json();
 console.log(`Score: ${data.scores.overall}/100`);
