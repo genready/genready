@@ -11,9 +11,12 @@ import { LearnMore } from '@/components/ui/learn-more-button';
 import { contentCategories, type ContentScoreResult } from '@shared/scoring';
 import {
   MIN_TOKENS_FOR_DIVERSITY,
+  PASS_SCORE,
+  diversityBands,
   diversityPct,
   expectedTtr,
   hasMattr as hasMattrSignal,
+  scoreVocabularyDiversity,
   uniqueWordPct,
 } from '@shared/contentRepetition';
 import { getThinContentThreshold, thinContentImpact } from '@shared/thinContent';
@@ -254,6 +257,62 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const hasMattr = hasMattrSignal(uniquenessSignals);
   const diversityInsufficient =
     !!uniquenessSignals?.insufficientText || ttrTotalTokens < MIN_TOKENS_FOR_DIVERSITY;
+
+  // True when the page would have scored better without its repeated sentences -
+  // the fix is to merge them, not to reach for a thesaurus.
+  const duplicateDominates =
+    duplicatePct > 0 &&
+    scoreVocabularyDiversity(uniquenessSignals) >= PASS_SCORE &&
+    originalityScore < PASS_SCORE;
+
+  /**
+   * Red/amber/green bands for the Content Repetition bar, taken from the scorer
+   * itself rather than written out by hand. The thresholds move with page length
+   * and with the duplicate penalty, so hardcoding them is how the bar and the
+   * badge drifted apart in the first place.
+   */
+  const repetitionBar = (() => {
+    if (!ttrTotalTokens || diversityInsufficient) return null;
+    // Normalised, because legacy reports store the penalty as `redundantPct`
+    // and the scorer only reads `duplicatePct`.
+    const { failBelow, passAbove } = diversityBands(uniquenessSignals, {
+      duplicatePct,
+      totalSentences: duplicateSignals?.totalSentences,
+      error: duplicateSignals?.error,
+    });
+    // Frame the bands with margin on both sides, and keep the marker in view.
+    const points = [failBelow, passAbove, diversityShare].filter((v): v is number => v != null);
+    const min = Math.max(0, Math.floor((Math.min(...points) - 12) / 5) * 5);
+    const max = Math.min(100, Math.ceil((Math.max(...points) + 12) / 5) * 5);
+    const span = max - min;
+    const frac = (from: number, to: number) => Math.max(0, (to - from) / span);
+
+    const fail = Math.min(max, Math.max(min, failBelow));
+    const pass = passAbove == null ? max : Math.min(max, Math.max(fail, passAbove));
+
+    const segments = [
+      { size: frac(min, fail), color: 'red' as const, label: `<${Math.round(fail)}%` },
+      {
+        size: frac(fail, pass),
+        color: 'amber' as const,
+        label: `${Math.round(fail)}-${Math.round(pass)}%`,
+      },
+      { size: frac(pass, max), color: 'green' as const, label: `${Math.round(pass)}%+` },
+    ].filter((seg) => seg.size > 0.001);
+
+    // A bar with one band has no boundary to name, and "<100%" under a solid red
+    // rail reads as a threshold rather than as "nothing here passes".
+    if (segments.length === 1) segments[0] = { ...segments[0], label: '' };
+
+    return {
+      min,
+      max,
+      segments,
+      hasPassBand: passAbove != null,
+      everythingFails: segments.length === 1 && segments[0].color === 'red',
+      passBlockedBy: (duplicatePct > 0 ? 'duplicates' : 'length') as 'duplicates' | 'length',
+    };
+  })();
 
   // 12. AI Text Detection
   const aiTextSignals = det?.ai_text_signals;
@@ -951,8 +1010,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         diversityInsufficient
           ? 'Too little text'
           : hasDuplicateData && duplicatePct > 0
-            ? `${r(diversityShare)}% ${hasMattr ? 'varied' : 'unique words'}, ${r(duplicatePct)}% repeated`
-            : `${r(diversityShare)}% ${hasMattr ? 'varied wording' : 'unique words'}`,
+            ? `${r(diversityShare)}% ${hasMattr ? 'varied' : 'distinct'}, ${r(duplicatePct)}% repeated`
+            : `${r(diversityShare)}% ${hasMattr ? 'varied wording' : 'distinct words'}`,
       ),
       score: originalityScore,
       status: toBadge(originalityStatus),
@@ -969,27 +1028,32 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             , then penalizes sentences repeated near-verbatim elsewhere on the page.
           </p>
           <SectionLabel>Your score</SectionLabel>
-          {hasMattr ? (
+          {repetitionBar && (
             <ScoreRangeBar
-              currentValue={Math.round(diversityShare)}
-              markerLabel={`${r(diversityShare)}% varied`}
-              min={40}
-              max={90}
-              segments={[
-                { size: 0.3, color: 'red', label: '40-55%' },
-                { size: 0.3, color: 'amber', label: '55-70%' },
-                { size: 0.4, color: 'green', label: '70-90%' },
-              ]}
+              currentValue={diversityShare}
+              markerLabel={`${r(diversityShare)}% ${hasMattr ? 'varied' : 'distinct'}`}
+              min={repetitionBar.min}
+              max={repetitionBar.max}
+              segments={repetitionBar.segments}
             />
-          ) : (
+          )}
+          {!hasMattr && ttrTotalTokens > 0 && (
             // Under 100 words there is no rolling window to average, so the score
             // compares the unique-word share against what pages of this length
-            // normally reach. A fixed band would be meaningless here.
+            // normally reach - which is why the bands above sit where they do.
             <p className="text-xs text-slate-600">
-              {r(diversityShare)}% of the {ttrTotalTokens.toLocaleString()} words on this page are
-              distinct. The page is too short for a rolling-window reading, so the score compares
-              that against the {r((expectedTtr(ttrTotalTokens) || 0) * 100)}% typical of pages this
-              length.
+              Too short for a rolling-window reading, so this is the share of the{' '}
+              {ttrTotalTokens.toLocaleString()} words on the page that are distinct, judged against
+              the {r(expectedTtr(ttrTotalTokens) * 100)}% a page this length normally reaches.
+            </p>
+          )}
+          {repetitionBar && !repetitionBar.hasPassBand && (
+            <p className="text-xs text-slate-600">
+              {repetitionBar.everythingFails
+                ? 'The repeated sentences alone hold this metric below a pass, so no amount of vocabulary change fixes it on its own - merge them first.'
+                : repetitionBar.passBlockedBy === 'duplicates'
+                  ? 'Repeated sentences cost this page enough points that varied wording alone cannot lift it to a pass - merge the duplicates first.'
+                  : 'At this length the reading is too small a sample to certify either way, so this metric caps at average however varied the wording is.'}
             </p>
           )}
           <YourResult>
@@ -997,16 +1061,17 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               ? 'Too little text on the page to judge repetition either way.'
               : originalityStatus === 'good'
                 ? 'Varied wording throughout - the page keeps adding new language as it goes.'
-                : originalityStatus === 'warn'
-                  ? 'Some recycled wording - vary phrasing and merge sentences that make the same point.'
-                  : 'The page reuses the same words and phrasing heavily, which reads as templated to AI systems.'}
+                : duplicateDominates
+                  ? `Repeated sentences are what cost this page - ${r(duplicatePct)}% of them restate another sentence, and merging those is worth more here than changing vocabulary.`
+                  : originalityStatus === 'warn'
+                    ? 'Some recycled wording - vary phrasing and merge sentences that make the same point.'
+                    : 'The page reuses the same words and phrasing heavily, which reads as templated to AI systems.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
-            <Detail
-              label={hasMattr ? 'Varied wording (rolling 100 words)' : 'Unique words'}
-              value={`${r(diversityShare)}%`}
-            />
+            {hasMattr && (
+              <Detail label="Varied wording (rolling 100 words)" value={`${r(diversityShare)}%`} />
+            )}
             <Detail
               label="Distinct words on page"
               value={

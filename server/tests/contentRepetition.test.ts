@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   MATTR_WINDOW,
+  diversityBands,
   duplicatePenalty,
   expectedTtr,
   relativeTtr,
@@ -207,5 +208,50 @@ describe('short pages', () => {
   it('lets the measurement stand once there is enough text', () => {
     const repetitive = prose(400, 45);
     expect(scoreVocabularyDiversity(analyzeUniqueness(repetitive))).toBeLessThan(3);
+  });
+});
+
+describe('diversityBands', () => {
+  const longPage = analyzeUniqueness(sampledProse(1200, 400));
+
+  it('marks the thresholds the scorer actually uses', () => {
+    const { failBelow, passAbove } = diversityBands(longPage, undefined);
+    // Just under the fail line must fail, just over must not; same at the pass line.
+    const at = (pct: number) =>
+      scoreContentRepetition({ ...longPage, mattr: pct / 100 }, undefined);
+    expect(at(failBelow - 0.5)).toBeLessThan(4);
+    expect(at(failBelow + 0.5)).toBeGreaterThanOrEqual(4);
+    expect(at(passAbove! - 0.5)).toBeLessThan(8);
+    expect(at(passAbove! + 0.5)).toBeGreaterThanOrEqual(8);
+  });
+
+  it('raises the bar when duplicate sentences cost the page points', () => {
+    const clean = diversityBands(longPage, { duplicatePct: 0, totalSentences: 40 });
+    const duplicated = diversityBands(longPage, { duplicatePct: 20, totalSentences: 40 });
+    expect(duplicated.passAbove!).toBeGreaterThan(clean.passAbove!);
+  });
+
+  it('reports no pass band on a page too short to earn one', () => {
+    // Under ~106 words the score is pulled toward neutral hard enough that even
+    // perfect diversity cannot reach a pass, and the card must not imply otherwise.
+    const shortPage = analyzeUniqueness(sampledProse(80, 70));
+    const bands = diversityBands(shortPage, undefined);
+    expect(bands.passAbove).toBeNull();
+    // It can still fail on wording, so the red band is a real threshold, not 0.
+    expect(bands.failBelow).toBeGreaterThan(0);
+    expect(bands.failBelow).toBeLessThan(100);
+  });
+
+  it('marks the whole range as failing when nothing can rescue the page', () => {
+    // Short page carrying a heavy duplicate penalty: even perfect wording stays
+    // under 4, so the bar must be entirely red rather than entirely amber.
+    const shortPage = analyzeUniqueness(sampledProse(70, 40));
+    const bands = diversityBands(shortPage, { duplicatePct: 30, totalSentences: 8 });
+    expect(bands.failBelow).toBe(100);
+    expect(bands.passAbove).toBeNull();
+  });
+
+  it('returns nothing to draw when there are no signals', () => {
+    expect(diversityBands(undefined, undefined)).toEqual({ failBelow: 0, passAbove: null });
   });
 });

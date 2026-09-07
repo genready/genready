@@ -216,3 +216,70 @@ export function describeDiversity(
   if (pct == null) return null;
   return { pct, label: hasMattr(us) ? 'varied wording' : 'unique words' };
 }
+
+/** Score at or above which the report card shows a pass badge. */
+export const PASS_SCORE = 8;
+/** Score below which the report card shows a fail badge. */
+export const FAIL_SCORE = 4;
+
+export interface DiversityBands {
+  /**
+   * Diversity percentage below which this page reads as a fail, always within
+   * 0-100. Zero means the page cannot fail on wording alone; 100 means nothing
+   * it could do to its wording would lift it out of a fail.
+   */
+  failBelow: number;
+  /** Where a pass begins, or null when no amount of varied wording reaches one. */
+  passAbove: number | null;
+}
+
+/**
+ * The diversity percentages at which THIS page crosses fail and pass, found by
+ * inverting the real scorer rather than by copying its curve.
+ *
+ * The bands move with page length (short pages are pulled toward neutral) and
+ * with the duplicate penalty, so a fixed red/amber/green split would describe
+ * the wrong thresholds for most pages - which is precisely the fault this
+ * metric was rebuilt to remove. Deriving them from scoreContentRepetition means
+ * the bar and the badge cannot disagree.
+ */
+export function diversityBands(
+  us: UniquenessSignals | undefined | null,
+  dup: DuplicateSignals | undefined | null,
+): DiversityBands {
+  if (!us?.totalTokens) return { failBelow: 0, passAbove: null };
+
+  const usesMattr = hasMattr(us);
+  const scoreAt = (pct: number): number => {
+    // Both probes are nudged off zero: a mattr of exactly 0 reads as "no MATTR
+    // recorded" and a uniqueTokens of 0 reads as "no counts", and either would
+    // silently divert the probe down a different scoring path than the page
+    // actually uses.
+    const probe: UniquenessSignals = usesMattr
+      ? { ...us, mattr: Math.max(0.0001, pct / 100) }
+      : {
+          ...us,
+          uniqueTokens: Math.max(1, Math.round((pct / 100) * (us.totalTokens ?? 0))),
+        };
+    return scoreContentRepetition(probe, dup);
+  };
+
+  // The score rises monotonically with diversity, so a bisection finds the
+  // crossing. Returns 0 when the target is met even at the bottom of the range
+  // and 100 when it is met nowhere, so both edges stay drawable.
+  const crossing = (target: number): number => {
+    if (scoreAt(0) >= target) return 0;
+    if (scoreAt(100) < target) return 100;
+    let lo = 0;
+    let hi = 100;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (scoreAt(mid) >= target) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  };
+
+  const passAbove = scoreAt(100) >= PASS_SCORE ? crossing(PASS_SCORE) : null;
+  return { failBelow: crossing(FAIL_SCORE), passAbove };
+}
