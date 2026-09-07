@@ -739,6 +739,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     stages['Mozilla Readability'] = Date.now() - startReadability;
 
     const extractedText = extractedContent.text;
+    // Which engine actually read the page. The pipeline silently falls back from
+    // the trafilatura sidecar to Readability (and then to a tag-strip) when the
+    // sidecar times out or its circuit breaker opens, and the three produce
+    // materially different text. Recording it is what makes a surprising score
+    // traceable after the fact.
+    const extractionMethod = extractedContent._extractionMethod ?? null;
     let cleanedHtml = extractedContent.cleanedHtml;
     const contentAuthor = extractedContent.author;
     const contentPublishedDate = extractedContent.publishedDate
@@ -1121,6 +1127,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       rawStaticWordCount,
       rawRenderedWordCount: renderedWithBrowser ? rawRenderedWordCount : null,
       extractedWordCount: wordCount,
+      extraction_method: extractionMethod,
+      extraction_source: renderedWithBrowser ? 'browser-rendered' : 'static',
       _stageTiming: { ...stages, 'Parallel Processing (Total)': parallelDuration },
       _analysisStartTime: startTime,
     };

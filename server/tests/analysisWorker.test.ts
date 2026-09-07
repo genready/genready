@@ -141,6 +141,7 @@ vi.mock('../workers/analysis/htmlProcessing', () => ({
     author: 'Test Author',
     publishedDate: '2024-01-15',
     lastUpdatedDate: null,
+    _extractionMethod: 'trafilatura',
   }),
   extractBasicContent: vi.fn().mockResolvedValue('basic content'),
   cleanTextContent: vi.fn((text: string) => text),
@@ -479,6 +480,18 @@ describe('analysisWorker', () => {
       expect(completeCall[1].extractedText).toBeDefined();
       expect(completeCall[1].readabilityMarkdown).toBe('# Test markdown content');
       expect(completeCall[1].contentHash).toBe('abc123hash');
+    });
+
+    it('should record which engine extracted the page', async () => {
+      // The pipeline silently falls back between trafilatura, Readability and a
+      // tag-strip, and the three read pages very differently. Without this
+      // recorded, an unexpected content score cannot be traced to its cause.
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const calls = mStorage.updateAnalysisReport.mock.calls;
+      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
+      expect(completeCall[1].deterministicData.extraction_method).toBe('trafilatura');
+      expect(completeCall[1].deterministicData.extraction_source).toBe('static');
     });
 
     it('should preserve limitedView flag from pre-analysis scores', async () => {
