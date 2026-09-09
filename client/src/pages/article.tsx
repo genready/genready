@@ -1,14 +1,28 @@
-import { useQuery } from "@tanstack/react-query";
-import { useParams, useLocation, Link } from "wouter";
-import { useEffect, useState, useRef, useCallback } from "react";
-import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, HelpCircle, ChevronRight, BookOpen,
-  ThumbsUp, ThumbsDown, List, Clock, Twitter, Linkedin, Link2,
-  Check, Share2, User } from "lucide-react";
-import { Footer } from "@/components/footer";
-import { Header } from "@/components/header";
-import { setCanonical } from "@/lib/seo";
-import { BASE_URL } from "@shared/pageMeta";
+import { useQuery } from '@tanstack/react-query';
+import { useParams, useLocation, Link } from 'wouter';
+import { useEffect, useState, useRef, useCallback } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+  ArrowLeft,
+  Calendar,
+  HelpCircle,
+  ChevronRight,
+  BookOpen,
+  ThumbsUp,
+  ThumbsDown,
+  List,
+  Clock,
+  Twitter,
+  Linkedin,
+  Link2,
+  Check,
+  Share2,
+  User,
+} from 'lucide-react';
+import { Footer } from '@/components/footer';
+import { Header } from '@/components/header';
+import { setCanonical } from '@/lib/seo';
+import { BASE_URL } from '@shared/pageMeta';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -44,21 +58,51 @@ interface Heading {
 // Each slug maps to the slugs most related to it
 
 const RELATED: Record<string, string[]> = {
-  'how-to-fix-javascript-rendering-for-ai-crawlers': ['javascript-rendering-and-ai-crawlers', 'why-some-content-is-invisible-to-ai'],
-  'fixing-javascript-rendering-for-ai-visibility': ['javascript-rendering-and-ai-crawlers', 'how-to-fix-javascript-rendering-for-ai-crawlers'],
-  'why-some-content-is-invisible-to-ai':        ['how-ai-crawlers-read-your-website', 'javascript-rendering-and-ai-crawlers'],
-  'how-ai-crawlers-read-your-website':          ['why-some-content-is-invisible-to-ai', 'quotes-and-statistics-ai-visibility'],
-  'javascript-rendering-and-ai-crawlers':       ['how-to-fix-javascript-rendering-for-ai-crawlers', 'why-some-content-is-invisible-to-ai'],
-  'quotes-and-statistics-ai-visibility':        ['why-word-count-affects-ai-readiness', 'why-some-content-is-invisible-to-ai'],
-  'why-word-count-affects-ai-readiness':        ['quotes-and-statistics-ai-visibility', 'how-ai-crawlers-read-your-website'],
-  'why-authorship-matters-for-ai-visibility':   ['content-freshness-and-ai-readiness', 'quotes-and-statistics-ai-visibility'],
-  'content-freshness-and-ai-readiness':         ['why-authorship-matters-for-ai-visibility', 'how-ai-crawlers-read-your-website'],
+  'how-to-fix-javascript-rendering-for-ai-crawlers': [
+    'javascript-rendering-and-ai-crawlers',
+    'why-some-content-is-invisible-to-ai',
+  ],
+  'fixing-javascript-rendering-for-ai-visibility': [
+    'javascript-rendering-and-ai-crawlers',
+    'how-to-fix-javascript-rendering-for-ai-crawlers',
+  ],
+  'why-some-content-is-invisible-to-ai': [
+    'how-ai-crawlers-read-your-website',
+    'javascript-rendering-and-ai-crawlers',
+  ],
+  'how-ai-crawlers-read-your-website': [
+    'why-some-content-is-invisible-to-ai',
+    'quotes-and-statistics-ai-visibility',
+  ],
+  'javascript-rendering-and-ai-crawlers': [
+    'how-to-fix-javascript-rendering-for-ai-crawlers',
+    'why-some-content-is-invisible-to-ai',
+  ],
+  'quotes-and-statistics-ai-visibility': [
+    'why-word-count-affects-ai-readiness',
+    'why-some-content-is-invisible-to-ai',
+  ],
+  'why-word-count-affects-ai-readiness': [
+    'quotes-and-statistics-ai-visibility',
+    'how-ai-crawlers-read-your-website',
+  ],
+  'why-authorship-matters-for-ai-visibility': [
+    'content-freshness-and-ai-readiness',
+    'quotes-and-statistics-ai-visibility',
+  ],
+  'content-freshness-and-ai-readiness': [
+    'why-authorship-matters-for-ai-visibility',
+    'how-ai-crawlers-read-your-website',
+  ],
 };
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 
 const slugify = (text: string) =>
-  text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 /** Parse H2/H3 from HTML, return list of headings with generated IDs */
 function extractHeadings(html: string): Heading[] {
@@ -94,13 +138,24 @@ function injectIds(html: string, headings: Heading[]): string {
 // ── Read time ─────────────────────────────────────────────────────────────────
 
 function calcReadTime(html: string): number {
-  const words = html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(w => w.length > 1).length;
+  const words = html
+    .replace(/<[^>]+>/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1).length;
   return Math.max(1, Math.ceil(words / 200));
 }
 
 // ── Share buttons ─────────────────────────────────────────────────────────────
 
-function ShareButtons({ title, compact = false, dark = false }: { title: string; compact?: boolean; dark?: boolean }) {
+function ShareButtons({
+  title,
+  compact = false,
+  dark = false,
+}: {
+  title: string;
+  compact?: boolean;
+  dark?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   const [location] = useLocation();
   const url = `${BASE_URL}${location}`;
@@ -117,40 +172,76 @@ function ShareButtons({ title, compact = false, dark = false }: { title: string;
   if (compact) {
     return (
       <div className="flex items-center gap-2">
-        <span className="text-xs text-slate-600 font-medium flex items-center gap-1"><Share2 className="w-3 h-3" /> Share</span>
-        <a href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`} target="_blank" rel="noopener noreferrer"
-          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#1DA1F2] transition-colors" title="Share on X / Twitter">
+        <span className="text-xs text-slate-600 font-medium flex items-center gap-1">
+          <Share2 className="w-3 h-3" /> Share
+        </span>
+        <a
+          href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#1DA1F2] transition-colors"
+          title="Share on X / Twitter"
+        >
           <Twitter className="w-3.5 h-3.5" />
         </a>
-        <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`} target="_blank" rel="noopener noreferrer"
-          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#0077B5] transition-colors" title="Share on LinkedIn">
+        <a
+          href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#0077B5] transition-colors"
+          title="Share on LinkedIn"
+        >
           <Linkedin className="w-3.5 h-3.5" />
         </a>
-        <button onClick={copyLink}
-          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors" title="Copy link">
-          {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Link2 className="w-3.5 h-3.5" />}
+        <button
+          onClick={copyLink}
+          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors"
+          title="Copy link"
+        >
+          {copied ? (
+            <Check className="w-3.5 h-3.5 text-emerald-500" />
+          ) : (
+            <Link2 className="w-3.5 h-3.5" />
+          )}
         </button>
       </div>
     );
   }
 
-  const btnBase = dark
-    ? 'border-slate-500 text-white'
-    : 'border-slate-200 text-slate-600';
+  const btnBase = dark ? 'border-slate-500 text-white' : 'border-slate-200 text-slate-600';
 
   return (
     <div className="flex items-center gap-3">
-      <a href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`} target="_blank" rel="noopener noreferrer"
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#1DA1F2] hover:text-[#1DA1F2] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}>
+      <a
+        href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#1DA1F2] hover:text-[#1DA1F2] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}
+      >
         <Twitter className="w-4 h-4" /> Share on X
       </a>
-      <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`} target="_blank" rel="noopener noreferrer"
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#0077B5] hover:text-[#0077B5] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}>
+      <a
+        href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#0077B5] hover:text-[#0077B5] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}
+      >
         <Linkedin className="w-4 h-4" /> LinkedIn
       </a>
-      <button onClick={copyLink}
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-emerald-400 ${dark ? 'hover:text-emerald-400 hover:bg-white/10' : 'hover:text-emerald-600 hover:bg-emerald-50'}`}>
-        {copied ? <><Check className={`w-4 h-4 ${dark ? 'text-emerald-400' : 'text-emerald-500'}`} /> Copied!</> : <><Link2 className="w-4 h-4" /> Copy link</>}
+      <button
+        onClick={copyLink}
+        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-emerald-400 ${dark ? 'hover:text-emerald-400 hover:bg-white/10' : 'hover:text-emerald-600 hover:bg-emerald-50'}`}
+      >
+        {copied ? (
+          <>
+            <Check className={`w-4 h-4 ${dark ? 'text-emerald-400' : 'text-emerald-500'}`} />{' '}
+            Copied!
+          </>
+        ) : (
+          <>
+            <Link2 className="w-4 h-4" /> Copy link
+          </>
+        )}
       </button>
     </div>
   );
@@ -166,11 +257,13 @@ function AuthorCard() {
           <User className="w-6 h-6 text-white" />
         </div>
         <div>
-          <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1">Written by</p>
+          <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1">
+            Written by
+          </p>
           <h3 className="font-bold text-slate-900 text-base">GenReady Team</h3>
           <p className="text-sm text-slate-700 mt-1 leading-relaxed">
-            We help website owners understand how AI crawlers see their content - and how to improve it.
-            Follow us for practical AI readiness tips.
+            We help website owners understand how AI crawlers see their content - and how to improve
+            it. Follow us for practical AI readiness tips.
           </p>
           <a
             href="https://genready.ai"
@@ -199,9 +292,14 @@ function ArticleJsonLd({ article }: { article: Article }) {
     dateModified: article.updatedAt,
     author: { '@type': 'Organization', name: 'GenReady' },
     publisher: { '@type': 'Organization', name: 'GenReady' },
-    mainEntityOfPage: { '@type': 'WebPage', '@id': `https://genready.ai/${category}/${article.slug}` },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': `https://genready.ai/${category}/${article.slug}`,
+    },
   };
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+  return (
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+  );
 }
 
 function BreadcrumbJsonLd({ article }: { article: Article }) {
@@ -210,13 +308,20 @@ function BreadcrumbJsonLd({ article }: { article: Article }) {
   const data = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
-    'itemListElement': [
-      { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://genready.ai' },
-      { '@type': 'ListItem', 'position': 2, 'name': isHelp ? 'Help Center' : 'Blog', 'item': `https://genready.ai/${isHelp ? 'help' : 'blog'}` },
-      { '@type': 'ListItem', 'position': 3, 'name': article.title },
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://genready.ai' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: isHelp ? 'Help Center' : 'Blog',
+        item: `https://genready.ai/${isHelp ? 'help' : 'blog'}`,
+      },
+      { '@type': 'ListItem', position: 3, name: article.title },
     ],
   };
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+  return (
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+  );
 }
 
 function ArticleMeta({ article }: { article: Article }) {
@@ -229,7 +334,11 @@ function ArticleMeta({ article }: { article: Article }) {
     setCanonical(`/${category}/${article.slug}`);
     const upsert = (attr: string, value: string, key = 'name') => {
       let el = document.querySelector(`meta[${key}="${attr}"]`) as HTMLMetaElement | null;
-      if (!el) { el = document.createElement('meta'); el.setAttribute(key, attr); document.head.appendChild(el); }
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(key, attr);
+        document.head.appendChild(el);
+      }
       el.setAttribute('content', value);
     };
     upsert('description', desc);
@@ -240,7 +349,9 @@ function ArticleMeta({ article }: { article: Article }) {
     upsert('twitter:card', 'summary_large_image');
     upsert('twitter:title', title);
     upsert('twitter:description', desc);
-    return () => { document.title = 'GenReady'; };
+    return () => {
+      document.title = 'GenReady';
+    };
   }, [article, location]);
   return null;
 }
@@ -278,7 +389,11 @@ export default function ArticlePage() {
   const [tocOpen, setTocOpen] = useState(false);
 
   // Article data
-  const { data: article, isLoading, error } = useQuery<Article>({
+  const {
+    data: article,
+    isLoading,
+    error,
+  } = useQuery<Article>({
     queryKey: ['/api/articles', category, slug],
     queryFn: async () => {
       const res = await fetch(`/api/articles/${category}/${slug}`);
@@ -307,7 +422,10 @@ export default function ArticlePage() {
 
   // Related articles
   const relatedSlugs = slug ? (RELATED[slug] ?? []) : [];
-  const relatedArticles = relatedSlugs.map((s) => bySlug[s]).filter(Boolean).slice(0, 2);
+  const relatedArticles = relatedSlugs
+    .map((s) => bySlug[s])
+    .filter(Boolean)
+    .slice(0, 2);
 
   // Intersection observer for ToC active state
   useEffect(() => {
@@ -376,9 +494,14 @@ export default function ArticlePage() {
       {/* Breadcrumb */}
       <div className="border-b border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-1.5 text-sm text-slate-500">
-          <Link href="/" className="hover:text-slate-700 transition-colors">Home</Link>
+          <Link href="/" className="hover:text-slate-700 transition-colors">
+            Home
+          </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-          <Link href={isHelp ? '/help' : '/blog'} className="hover:text-slate-700 transition-colors">
+          <Link
+            href={isHelp ? '/help' : '/blog'}
+            className="hover:text-slate-700 transition-colors"
+          >
             {isHelp ? 'Help Center' : 'Blog'}
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
@@ -388,15 +511,14 @@ export default function ArticlePage() {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
         <div className="flex gap-10">
-
           {/* ── Article body ──────────────────────────────────────────────── */}
           <div className="flex-1 min-w-0">
-
             {/* Blog back link (non-help) */}
             {!isHelp && (
               <Link href="/blog">
                 <Button variant="ghost" size="sm" className="mb-6 -ml-2">
-                  <ArrowLeft className="w-4 h-4 mr-2" />Back to Blog
+                  <ArrowLeft className="w-4 h-4 mr-2" />
+                  Back to Blog
                 </Button>
               </Link>
             )}
@@ -404,21 +526,34 @@ export default function ArticlePage() {
             <article className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
               {article.featuredImage && (
                 <div className="aspect-video overflow-hidden">
-                  <img src={article.featuredImage} alt={article.title} className="w-full h-full object-cover" />
+                  <img
+                    src={article.featuredImage}
+                    alt={article.title}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
               )}
 
               <div className="p-6 sm:p-8 lg:p-10">
                 {/* Meta */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 mb-4">
-                  {isHelp ? <HelpCircle className="w-3.5 h-3.5" /> : <BookOpen className="w-3.5 h-3.5" />}
+                  {isHelp ? (
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  ) : (
+                    <BookOpen className="w-3.5 h-3.5" />
+                  )}
                   <span className="capitalize font-medium">{isHelp ? 'Help Center' : 'Blog'}</span>
                   <span>•</span>
                   <Calendar className="w-3.5 h-3.5" />
                   <span>
-                    {new Date(article.publishedAt || article.createdAt).toLocaleDateString('en-US', {
-                      year: 'numeric', month: 'long', day: 'numeric',
-                    })}
+                    {new Date(article.publishedAt || article.createdAt).toLocaleDateString(
+                      'en-US',
+                      {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      },
+                    )}
                   </span>
                   {!isHelp && (
                     <>
@@ -490,7 +625,9 @@ export default function ArticlePage() {
               <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 text-center shadow-sm">
                 {feedback === null ? (
                   <>
-                    <p className="text-sm font-medium text-slate-700 mb-4">Was this article helpful?</p>
+                    <p className="text-sm font-medium text-slate-700 mb-4">
+                      Was this article helpful?
+                    </p>
                     <div className="flex items-center justify-center gap-3">
                       <button
                         onClick={() => setFeedback('up')}
@@ -509,9 +646,23 @@ export default function ArticlePage() {
                 ) : (
                   <div className="text-sm text-slate-700">
                     {feedback === 'up' ? (
-                      <span>👍 Glad it helped! <Link href="/help" className="text-blue-600 hover:underline">Browse more articles →</Link></span>
+                      <span>
+                        👍 Glad it helped!{' '}
+                        <Link href="/help" className="text-blue-600 hover:underline">
+                          Browse more articles →
+                        </Link>
+                      </span>
                     ) : (
-                      <span>Thanks for the feedback. <a href="mailto:support@genready.ai" className="text-blue-600 hover:underline">Email us</a> if we can do better.</span>
+                      <span>
+                        Thanks for the feedback.{' '}
+                        <a
+                          href="mailto:support@genready.ai"
+                          className="text-blue-600 hover:underline"
+                        >
+                          Email us
+                        </a>{' '}
+                        if we can do better.
+                      </span>
                     )}
                   </div>
                 )}
@@ -534,12 +685,14 @@ export default function ArticlePage() {
               </div>
             )}
 
-
-
             {/* Back link */}
             <div className="mt-6">
               <Link href={isHelp ? '/help' : '/blog'}>
-                <Button variant="ghost" size="sm" className="-ml-2 text-slate-500 hover:text-slate-700">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-2 text-slate-500 hover:text-slate-700"
+                >
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back to {isHelp ? 'Help Center' : 'Blog'}
                 </Button>
@@ -550,7 +703,6 @@ export default function ArticlePage() {
           {/* ── Sidebar (desktop only) ────────────────────────────────────── */}
           <aside className="hidden lg:block w-56 xl:w-64 flex-shrink-0">
             <div className="sticky top-8 space-y-6">
-
               {/* Table of Contents */}
               {headings.length > 1 && (
                 <div>
@@ -563,9 +715,13 @@ export default function ArticlePage() {
 
               {/* Related Articles */}
               {(() => {
-                const related = relatedSlugs.length > 0
-                  ? relatedSlugs.map((s) => bySlug[s]).filter(Boolean).slice(0, 3)
-                  : allArticles.filter((a) => a.slug !== slug).slice(0, 3);
+                const related =
+                  relatedSlugs.length > 0
+                    ? relatedSlugs
+                        .map((s) => bySlug[s])
+                        .filter(Boolean)
+                        .slice(0, 3)
+                    : allArticles.filter((a) => a.slug !== slug).slice(0, 3);
                 if (!related.length) return null;
                 const basePath = isHelp ? '/help' : '/blog';
                 return (
@@ -574,10 +730,10 @@ export default function ArticlePage() {
                     <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-3 flex items-center gap-2">
                       <BookOpen className="w-3.5 h-3.5" /> Related articles
                     </p>
-                    <div className="space-y-3">
+                    <div className="divide-y divide-slate-200">
                       {related.map((rel) => (
                         <Link key={rel.id} href={`${basePath}/${rel.slug}`}>
-                          <div className="group cursor-pointer">
+                          <div className="group cursor-pointer py-4 first:pt-0 last:pb-0">
                             {rel.featuredImage && (
                               <div className="aspect-video rounded-lg overflow-hidden bg-slate-100 mb-2">
                                 <img
@@ -590,10 +746,7 @@ export default function ArticlePage() {
                             <p className="text-xs font-medium text-slate-700 group-hover:text-blue-600 transition-colors leading-snug">
                               {rel.title}
                             </p>
-                            {rel.excerpt && (
-                              <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-snug">{rel.excerpt}</p>
-                            )}
-                            <div className="flex items-center gap-1 text-blue-700 text-xs font-medium mt-1.5">
+                            <div className="flex items-center gap-1 text-blue-700 text-xs font-medium mt-2">
                               Read <ChevronRight className="w-3 h-3" />
                             </div>
                           </div>
@@ -603,7 +756,6 @@ export default function ArticlePage() {
                   </div>
                 );
               })()}
-
             </div>
           </aside>
         </div>
@@ -635,12 +787,11 @@ function TocList({ headings, activeId }: { headings: Heading[]; activeId: string
             onClick={() => scrollTo(id)}
             className={`block w-full text-left text-xs py-1.5 rounded transition-colors
               ${level === 3 ? 'pl-4' : 'pl-0'}
-              ${active
-                ? 'text-blue-600 font-semibold'
-                : 'text-slate-600 hover:text-slate-900'
-              }`}
+              ${active ? 'text-blue-600 font-semibold' : 'text-slate-600 hover:text-slate-900'}`}
           >
-            {active && <span className="inline-block w-1 h-1 rounded-full bg-blue-500 mr-1.5 mb-0.5" />}
+            {active && (
+              <span className="inline-block w-1 h-1 rounded-full bg-blue-500 mr-1.5 mb-0.5" />
+            )}
             {text}
           </button>
         );
