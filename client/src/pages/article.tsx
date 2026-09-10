@@ -732,23 +732,25 @@ export default function ArticlePage() {
                     </p>
                     <div className="divide-y divide-slate-200">
                       {related.map((rel) => (
-                        <Link key={rel.id} href={`${basePath}/${rel.slug}`}>
-                          <div className="group cursor-pointer py-4 first:pt-0 last:pb-0">
-                            {rel.featuredImage && (
-                              <div className="aspect-video rounded-lg overflow-hidden bg-slate-100 mb-2">
-                                <img
-                                  src={rel.featuredImage}
-                                  alt={rel.title}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                />
-                              </div>
-                            )}
-                            <p className="text-xs font-medium text-slate-700 group-hover:text-blue-600 transition-colors leading-snug">
-                              {rel.title}
-                            </p>
-                            <div className="flex items-center gap-1 text-blue-700 text-xs font-medium mt-2">
-                              Read <ChevronRight className="w-3 h-3" />
+                        <Link
+                          key={rel.id}
+                          href={`${basePath}/${rel.slug}`}
+                          className="group block cursor-pointer py-4 first:pt-0 last:pb-0"
+                        >
+                          {rel.featuredImage && (
+                            <div className="aspect-video rounded-lg overflow-hidden bg-slate-100 mb-2">
+                              <img
+                                src={rel.featuredImage}
+                                alt={rel.title}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
                             </div>
+                          )}
+                          <p className="text-xs font-medium text-slate-700 group-hover:text-blue-600 transition-colors leading-snug">
+                            {rel.title}
+                          </p>
+                          <div className="flex items-center gap-1 text-blue-700 text-xs font-medium mt-2">
+                            Read <ChevronRight className="w-3 h-3" />
                           </div>
                         </Link>
                       ))}
