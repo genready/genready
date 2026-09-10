@@ -129,15 +129,14 @@ export function analyzeInvisibleChars(html: string): InvisibleCharAnalysis {
   // there say nothing about who wrote the copy.
   $('script, style, noscript, template').remove();
 
-  const text = stripEmojiJoiners(
-    $('body')
-      .text()
-      .replace(/^\uFEFF/, ''),
-  );
+  // No second BOM strip here. Only a file-level BOM is legitimate, and that one
+  // is already gone. A U+FEFF at the head of the body copy is exactly where a
+  // marker would be planted, so it has to survive to be counted.
+  const text = stripEmojiJoiners($('body').text());
 
   const counts = new Map<string, { spec: CharSpec; codePoint: number; count: number }>();
   for (const ch of text) {
-    const codePoint = ch.codePointAt(0)!;
+    const codePoint = ch.codePointAt(0) ?? 0;
     const spec = specFor(codePoint, ch);
     if (!spec) continue;
 

@@ -1114,6 +1114,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const c2paStart = Date.now();
     let c2paSignals: PageC2paAnalysis = {
       checked: 0,
+      skipped: 0,
       withManifest: 0,
       images: [],
       verdict: 'none',

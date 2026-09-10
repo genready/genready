@@ -141,3 +141,39 @@ describe('analyzePageC2pa', () => {
     expect(result.verdict).toBe('none');
   });
 });
+
+describe('analyzePageC2pa — "did not look" is not "found nothing"', () => {
+  it('counts images it declined to fetch because the format cannot carry a manifest', async () => {
+    const result = await analyzePageC2pa(
+      '<img src="/a.gif"><img src="/b.ico"><img src="/c.png">',
+      'https://example.com/',
+      { fetchBytes: async () => plainPng() },
+    );
+
+    expect(result.checked).toBe(1);
+    expect(result.skipped).toBe(2);
+  });
+
+  it('counts images beyond the fetch cap as skipped', async () => {
+    const html = Array.from({ length: 12 }, (_, i) => `<img src="/i${i}.png">`).join('');
+    const result = await analyzePageC2pa(html, 'https://example.com/', {
+      maxImages: 4,
+      fetchBytes: async () => plainPng(),
+    });
+
+    expect(result.checked).toBe(4);
+    expect(result.skipped).toBe(8);
+  });
+
+  it('counts a CDN URL with no file extension as skipped, not as absence of a manifest', async () => {
+    const result = await analyzePageC2pa(
+      '<img src="https://res.cloudinary.com/demo/image/upload/v1/sample">',
+      'https://example.com/',
+      { fetchBytes: async () => plainPng() },
+    );
+
+    expect(result.checked).toBe(0);
+    expect(result.skipped).toBe(1);
+    expect(result.verdict).toBe('none');
+  });
+});

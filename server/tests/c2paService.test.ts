@@ -45,6 +45,22 @@ function webp(...chunks: Buffer[]): Uint8Array {
   return new Uint8Array(Buffer.concat([Buffer.from('RIFF', 'ascii'), size, body]));
 }
 
+/** Spec-shaped JUMBF payload: 'JP' + box instance/seq, jumb > jumd > label. */
+function jumbfPayload(label: string): Buffer {
+  const jumd = Buffer.concat([
+    Buffer.from('jumd', 'ascii'),
+    Buffer.alloc(16), // content-type UUID
+    Buffer.from([0x03]), // toggle: label present
+    Buffer.from(`${label}\0`, 'ascii'),
+  ]);
+  return Buffer.concat([
+    Buffer.from('JP', 'ascii'),
+    Buffer.alloc(6), // box instance number + packet sequence
+    Buffer.from('jumb', 'ascii'),
+    jumd,
+  ]);
+}
+
 // ── PNG ───────────────────────────────────────────────────────────────────
 
 describe('scanForC2pa — PNG', () => {
@@ -74,12 +90,10 @@ describe('scanForC2pa — PNG', () => {
 
 describe('scanForC2pa — JPEG', () => {
   it('finds a manifest in an APP11 JUMBF segment', () => {
-    const jumbf = Buffer.concat([
-      Buffer.from('JP', 'ascii'),
-      Buffer.alloc(6),
-      Buffer.from('jumbc2pa', 'ascii'),
-    ]);
-    const bytes = jpeg(jpegSegment(0xe0, Buffer.from('JFIF\0')), jpegSegment(0xeb, jumbf));
+    const bytes = jpeg(
+      jpegSegment(0xe0, Buffer.from('JFIF\0')),
+      jpegSegment(0xeb, jumbfPayload('c2pa')),
+    );
     const result = scanForC2pa(bytes);
 
     expect(result.container).toBe('jpeg');
@@ -165,17 +179,12 @@ describe('scanForC2pa — bounds beyond the declared container', () => {
   });
 
   it('skips 0xFF fill bytes between JPEG marker segments', () => {
-    const jumbf = Buffer.concat([
-      Buffer.from('JP', 'ascii'),
-      Buffer.alloc(6),
-      Buffer.from('jumbc2pa', 'ascii'),
-    ]);
     const bytes = new Uint8Array(
       Buffer.concat([
         Buffer.from([0xff, 0xd8]),
         jpegSegment(0xe0, Buffer.from('JFIF\0')),
         Buffer.from([0xff, 0xff, 0xff]), // legal fill padding before the next marker
-        jpegSegment(0xeb, jumbf),
+        jpegSegment(0xeb, jumbfPayload('c2pa')),
         Buffer.from([0xff, 0xda]),
       ]),
     );
@@ -184,5 +193,20 @@ describe('scanForC2pa — bounds beyond the declared container', () => {
 
     expect(result.hasManifest).toBe(true);
     expect(result.evidence).toBe('JPEG APP11 JUMBF segment');
+  });
+});
+
+describe('scanForC2pa — JUMBF label precision', () => {
+  it('ignores a JUMBF box whose payload merely mentions c2pa in a text field', () => {
+    // A non-C2PA JUMBF box (label 'xmp ') that happens to carry the word in
+    // free text must not be read as a provenance manifest. A false positive on
+    // a trust signal is worse than a missed one.
+    const payload = Buffer.concat([
+      jumbfPayload('xmp '),
+      Buffer.from('<note>exported before c2pa was adopted</note>', 'ascii'),
+    ]);
+    const bytes = jpeg(jpegSegment(0xeb, payload));
+
+    expect(scanForC2pa(bytes).hasManifest).toBe(false);
   });
 });

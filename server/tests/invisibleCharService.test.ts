@@ -109,3 +109,15 @@ describe('analyzeInvisibleChars — mathematics', () => {
     expect(result.verdict).toBe('contextual');
   });
 });
+
+describe('analyzeInvisibleChars — BOM position', () => {
+  it('flags U+FEFF when it is the first character of the body copy', () => {
+    // Only a file-level BOM is legitimate. A U+FEFF at the head of rendered
+    // prose is exactly where a marker would be planted, so it must not be
+    // mistaken for one and stripped.
+    const result = analyzeInvisibleChars('<html><body><p>﻿Hello there.</p></body></html>');
+
+    expect(result.suspiciousCount).toBe(1);
+    expect(result.verdict).toBe('suspicious');
+  });
+});

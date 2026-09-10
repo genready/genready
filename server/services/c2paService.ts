@@ -29,8 +29,14 @@ export interface C2paScanResult {
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** JUMBF label for a C2PA manifest store, per ISO/IEC 19566-5 embedding. */
-const JUMBF_C2PA_LABEL = 'c2pa';
+/**
+ * JUMBF label for a C2PA manifest store, per ISO/IEC 19566-5 embedding.
+ * Labels are null-terminated strings in the `jumd` description box, so the
+ * terminator is what separates a real label from the word appearing in some
+ * other box's free text. A false positive on a provenance signal is worse
+ * than a miss, so we require it.
+ */
+const JUMBF_C2PA_LABEL = 'c2pa\0';
 
 /** Markers that mean an SVG genuinely declares C2PA, not just mentions it. */
 const SVG_MARKERS = [
@@ -214,6 +220,13 @@ export interface C2paImageResult {
 export interface PageC2paAnalysis {
   /** How many images we actually fetched and scanned. */
   checked: number;
+  /**
+   * Distinct images we chose not to fetch: an unsupported container, a data
+   * URI, an extensionless CDN path, or anything past the cap. Reported so a
+   * reader can tell "we did not look" from "we looked and found nothing" —
+   * on a Cloudinary or imgix site that distinction is most of the answer.
+   */
+  skipped: number;
   withManifest: number;
   images: C2paImageResult[];
   verdict: 'none' | 'found';
@@ -235,34 +248,53 @@ function hasSupportedExtension(url: string): boolean {
   }
 }
 
+interface ImageCandidates {
+  /** Distinct fetchable URLs, document order, already trimmed to the cap. */
+  urls: string[];
+  /** Distinct images we are not going to look at. */
+  skipped: number;
+}
+
 /** Collect distinct, absolute, manifest-capable image URLs in document order. */
-function collectImageUrls(html: string, baseUrl: string, limit: number): string[] {
+function collectImageUrls(html: string, baseUrl: string, limit: number): ImageCandidates {
   const $ = cheerio.load(html || '');
-  const urls: string[] = [];
+  const eligible: string[] = [];
   const seen = new Set<string>();
+  let skipped = 0;
 
   for (const el of $('img[src]').toArray()) {
-    if (urls.length >= limit) break;
-
     const src = ($(el).attr('src') || '').trim();
+    if (!src) continue;
+
     // Inline images never carry a manifest and cost a fetch to discover.
-    if (!src || src.startsWith('data:')) continue;
+    if (src.startsWith('data:')) {
+      skipped++;
+      continue;
+    }
 
     let absolute: string;
     try {
       absolute = new URL(src, baseUrl).toString();
     } catch {
+      skipped++;
       continue;
     }
 
-    if (!hasSupportedExtension(absolute)) continue;
     if (seen.has(absolute)) continue;
-
     seen.add(absolute);
-    urls.push(absolute);
+
+    if (!hasSupportedExtension(absolute)) {
+      skipped++;
+      continue;
+    }
+
+    eligible.push(absolute);
   }
 
-  return urls;
+  return {
+    urls: eligible.slice(0, limit),
+    skipped: skipped + Math.max(0, eligible.length - limit),
+  };
 }
 
 /**
@@ -334,7 +366,7 @@ export async function analyzePageC2pa(
   const maxImages = options.maxImages ?? DEFAULT_MAX_IMAGES;
   const fetchBytes = options.fetchBytes ?? defaultFetchBytes;
 
-  const urls = collectImageUrls(html, baseUrl, maxImages);
+  const { urls, skipped } = collectImageUrls(html, baseUrl, maxImages);
   const settled = await Promise.allSettled(urls.map((url) => fetchBytes(url)));
 
   const images: C2paImageResult[] = settled.map((outcome, i) => {
@@ -357,6 +389,7 @@ export async function analyzePageC2pa(
 
   return {
     checked: images.length,
+    skipped,
     withManifest,
     images,
     verdict: withManifest > 0 ? 'found' : 'none',
