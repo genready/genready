@@ -358,6 +358,38 @@ async function defaultFetchBytes(url: string): Promise<Uint8Array | null> {
  * manifest. Failures are recorded per image, never thrown: provenance is a
  * nice-to-have signal and must not be able to fail an analysis run.
  */
+/** The result we report when a scan could not run at all. */
+const EMPTY_ANALYSIS: PageC2paAnalysis = {
+  checked: 0,
+  skipped: 0,
+  withManifest: 0,
+  images: [],
+  verdict: 'none',
+};
+
+/**
+ * Start a scan without awaiting it, for callers that want the network round
+ * trips to overlap other work.
+ *
+ * The returned promise never rejects. That matters more than it looks: the
+ * caller holds it across a long stretch of unrelated work, so a rejection with
+ * no handler attached yet would surface as an unhandled rejection rather than
+ * as a failed image. Failure resolves to an empty result instead, and the
+ * caller decides what to log.
+ */
+export function startPageC2paScan(
+  html: string,
+  baseUrl: string,
+  options: PageC2paOptions = {},
+): Promise<PageC2paAnalysis> {
+  try {
+    return analyzePageC2pa(html, baseUrl, options).catch(() => EMPTY_ANALYSIS);
+  } catch {
+    // analyzePageC2pa threw synchronously, before returning a promise.
+    return Promise.resolve(EMPTY_ANALYSIS);
+  }
+}
+
 export async function analyzePageC2pa(
   html: string,
   baseUrl: string,
@@ -367,7 +399,10 @@ export async function analyzePageC2pa(
   const fetchBytes = options.fetchBytes ?? defaultFetchBytes;
 
   const { urls, skipped } = collectImageUrls(html, baseUrl, maxImages);
-  const settled = await Promise.allSettled(urls.map((url) => fetchBytes(url)));
+  // The async wrapper matters: a fetchBytes that throws synchronously would
+  // otherwise escape allSettled and reject the whole scan instead of marking
+  // one image failed.
+  const settled = await Promise.allSettled(urls.map(async (url) => fetchBytes(url)));
 
   const images: C2paImageResult[] = settled.map((outcome, i) => {
     const url = urls[i];

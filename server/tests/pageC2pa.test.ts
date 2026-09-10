@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { analyzePageC2pa } from '../services/c2paService';
+import { analyzePageC2pa, startPageC2paScan } from '../services/c2paService';
 
 function pngWithManifest(): Uint8Array {
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -175,5 +175,51 @@ describe('analyzePageC2pa — "did not look" is not "found nothing"', () => {
     expect(result.checked).toBe(0);
     expect(result.skipped).toBe(1);
     expect(result.verdict).toBe('none');
+  });
+});
+
+describe('startPageC2paScan', () => {
+  it('begins fetching before the caller awaits it', async () => {
+    let started = false;
+    const pending = startPageC2paScan('<img src="/a.png">', 'https://example.com/', {
+      fetchBytes: async () => {
+        started = true;
+        return plainPng();
+      },
+    });
+
+    // The point of the helper: work is in flight while the caller does other
+    // things, so the scan overlaps the AI stages instead of following them.
+    await Promise.resolve();
+    expect(started).toBe(true);
+
+    await pending;
+  });
+
+  it('resolves to an empty result instead of rejecting when the scan throws', async () => {
+    const result = await startPageC2paScan('<img src="/a.png">', 'https://example.com/', {
+      fetchBytes: () => {
+        throw new Error('DNS exploded');
+      },
+    });
+
+    expect(result.verdict).toBe('none');
+    expect(result.checked).toBe(1);
+  });
+
+  it('resolves rather than rejecting when the base URL is unusable', async () => {
+    // Relative sources cannot be resolved against a malformed base, so they are
+    // reported as skipped rather than taking the whole scan down.
+    const result = await startPageC2paScan('<img src="/a.png">', '::::not a url::::', {
+      fetchBytes: async () => plainPng(),
+    });
+
+    expect(result).toEqual({
+      checked: 0,
+      skipped: 1,
+      withManifest: 0,
+      images: [],
+      verdict: 'none',
+    });
   });
 });

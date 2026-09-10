@@ -32,7 +32,7 @@ import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
 import { computeContentSignals } from './analysis/contentSignals';
-import { analyzePageC2pa, type PageC2paAnalysis } from '../services/c2paService';
+import { startPageC2paScan } from '../services/c2paService';
 import { detectFramework, calculateJsVisibilityGap } from './analysis/jsVisibilityGap';
 import { buildContentSummary } from '../services/contentSummaryService';
 import {
@@ -745,6 +745,19 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       }
     }
 
+    // ── C2PA provenance: started here, awaited after the AI stages ────────
+    // The scan only needs the final pageHtml and the URL, so it runs across
+    // readability, deterministic analysis and the AI prompts rather than
+    // adding its own network round trips to the end of the critical path.
+    // startPageC2paScan never rejects, which is what makes it safe to hold an
+    // unawaited promise across all of that work.
+    const c2paStartedAt = Date.now();
+    let c2paElapsedMs = 0;
+    const c2paScan = startPageC2paScan(pageHtml, report.url).then((result) => {
+      c2paElapsedMs = Date.now() - c2paStartedAt;
+      return result;
+    });
+
     // Extract readable content
     workerLogger.info('Extracting content with Mozilla Readability...');
     const startReadability = Date.now();
@@ -1105,26 +1118,17 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     );
     stages['Content Signals'] = Date.now() - contentSignalsStart;
 
-    // ── C2PA provenance ───────────────────────────────────────────────────
-    // Bounded sample of the page's images, range-limited to a prefix. The five
-    // fetches run in parallel behind a 4s per-request timeout, so this stage
-    // adds at most ~4s of wall clock even when every image host is dead. Best
-    // effort only: provenance is a nice-to-have signal and must never be able
-    // to fail an analysis run.
-    const c2paStart = Date.now();
-    let c2paSignals: PageC2paAnalysis = {
-      checked: 0,
-      skipped: 0,
-      withManifest: 0,
-      images: [],
-      verdict: 'none',
-    };
-    try {
-      c2paSignals = await analyzePageC2pa(pageHtml, report.url);
-    } catch (error) {
-      workerLogger.warn(`C2PA scan failed for ${report.url}: ${String(error)}`);
+    // Collect the provenance scan started before readability. By now it has
+    // almost always settled behind the AI stages, so this rarely waits.
+    const c2paSignals = await c2paScan;
+    // The scan's own duration, not the wall clock it was hidden behind.
+    stages['C2PA Provenance'] = c2paElapsedMs;
+    const c2paFailures = c2paSignals.images.filter((img) => img.status === 'error').length;
+    if (c2paFailures > 0) {
+      workerLogger.warn(
+        `C2PA scan: ${c2paFailures}/${c2paSignals.checked} images unreachable for ${report.url}`,
+      );
     }
-    stages['C2PA Provenance'] = Date.now() - c2paStart;
 
     // Build content summary insights
     const contentSummary = buildContentSummary({
