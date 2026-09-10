@@ -3,6 +3,10 @@ import nlp from 'compromise';
 import { analyzeDensity, analyzeDensityFromMarkdown } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
 import { analyzeAIText, type AITextAnalysis } from '../../services/aiTextService';
+import {
+  analyzeInvisibleChars,
+  type InvisibleCharAnalysis,
+} from '../../services/invisibleCharService';
 import { analyzeDuplicateSentences, analyzeUniqueness } from '../../services/textRepetitionService';
 import type { DuplicateSignals, UniquenessSignals } from '@shared/contentRepetition';
 
@@ -30,6 +34,7 @@ export interface ContentSignals {
   };
   anaphoraResolution: AnaphoraAnalysis;
   aiTextSignals: AITextAnalysis;
+  invisibleCharSignals: InvisibleCharAnalysis;
 }
 
 export function computeContentSignals(
@@ -272,6 +277,10 @@ export function computeContentSignals(
   // 8. AI text detection
   const aiTextSignals = analyzeAIText(safeExtractedText, pageType);
 
+  // 9. Invisible character scan. Reads the raw markup, not the extracted text:
+  // cleanTextContent collapses \s, which swallows U+202F and U+FEFF.
+  const invisibleCharSignals = analyzeInvisibleChars(pageHtml);
+
   return {
     densitySignals,
     factualitySignals,
@@ -282,5 +291,6 @@ export function computeContentSignals(
     frontLoadedDensity,
     anaphoraResolution,
     aiTextSignals,
+    invisibleCharSignals,
   };
 }

@@ -32,6 +32,7 @@ import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
 import { computeContentSignals } from './analysis/contentSignals';
+import { analyzePageC2pa, type PageC2paAnalysis } from '../services/c2paService';
 import { detectFramework, calculateJsVisibilityGap } from './analysis/jsVisibilityGap';
 import { buildContentSummary } from '../services/contentSummaryService';
 import {
@@ -1094,6 +1095,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       frontLoadedDensity,
       anaphoraResolution,
       aiTextSignals,
+      invisibleCharSignals,
     } = computeContentSignals(
       safeExtractedText,
       pageHtml,
@@ -1102,6 +1104,26 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       likelyPageType || undefined,
     );
     stages['Content Signals'] = Date.now() - contentSignalsStart;
+
+    // ── C2PA provenance ───────────────────────────────────────────────────
+    // Bounded sample of the page's images, range-limited to a prefix. The five
+    // fetches run in parallel behind a 4s per-request timeout, so this stage
+    // adds at most ~4s of wall clock even when every image host is dead. Best
+    // effort only: provenance is a nice-to-have signal and must never be able
+    // to fail an analysis run.
+    const c2paStart = Date.now();
+    let c2paSignals: PageC2paAnalysis = {
+      checked: 0,
+      withManifest: 0,
+      images: [],
+      verdict: 'none',
+    };
+    try {
+      c2paSignals = await analyzePageC2pa(pageHtml, report.url);
+    } catch (error) {
+      workerLogger.warn(`C2PA scan failed for ${report.url}: ${String(error)}`);
+    }
+    stages['C2PA Provenance'] = Date.now() - c2paStart;
 
     // Build content summary insights
     const contentSummary = buildContentSummary({
@@ -1141,6 +1163,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       front_loaded_density: frontLoadedDensity,
       anaphora_resolution: anaphoraResolution,
       ai_text_signals: aiTextSignals,
+      provenance_signals: {
+        invisibleChars: invisibleCharSignals,
+        c2pa: c2paSignals,
+      },
       content_insights: { pageSummary: contentSummary },
       isJavascriptRendered,
       jsVisibilityGap,
