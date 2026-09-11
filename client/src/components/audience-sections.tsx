@@ -7,6 +7,8 @@
  */
 import { Link } from 'wouter';
 import { motion } from 'framer-motion';
+import { CheckCircle } from 'lucide-react';
+import { CircularProgress } from '@/components/ui/circular-progress';
 import { PLANS } from '@shared/plans';
 import { RenderingGapProofStrip } from '@/components/rendering-gap-proof-strip';
 
@@ -147,62 +149,118 @@ export function BuiltWithAiSection() {
 
 const CLIENT_WORK_POINTS = [
   {
-    t: 'One report per domain, not per page',
-    d: 'Site analysis discovers the URL set, classifies every page by type, and grades each section of the site separately, so a strong blog stops masking a weak product area.',
+    lead: 'The whole domain, not one page',
+    tail: 'every URL classified by type, each section graded on its own',
   },
   {
-    t: 'Checks that only exist at site level',
-    d: 'Which of eight AI crawlers robots.txt actually admits, whether llms.txt covers the pages worth quoting, and which page templates are missing their structured data.',
+    lead: 'Checks a single page cannot answer',
+    tail: 'AI crawler access, llms.txt coverage, schema gaps by template',
   },
   {
-    t: 'Proof the work landed',
-    d: 'Every weekly run is diffed against the last one: score movement, pages that improved or regressed, issue counts per metric. That diff is the client update.',
+    lead: 'Weekly, with a diff',
+    tail: 'each run compared to the last, so you can show what moved',
   },
   {
-    t: 'Your name on the PDF',
-    d: `White-label export on the Agency plan replaces our branding with yours, across ${PLANS.agency.monitoredDomains} monitored domains and up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run.`,
+    lead: 'Your name on the PDF',
+    tail: `white-label export, ${PLANS.agency.monitoredDomains} domains, up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
   },
 ];
+
+/** Illustrative section grades for the report card. */
+const SECTION_GRADES = [
+  { name: 'Blog', score: 88, delta: 4 },
+  { name: 'Docs', score: 71, delta: 9 },
+  { name: 'Product', score: 43, delta: -3 },
+];
+
+function scoreTone(score: number): string {
+  if (score >= 85) return 'bg-emerald-400';
+  if (score >= 50) return 'bg-amber-400';
+  return 'bg-red-400';
+}
 
 export function ClientWorkSection() {
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/30 to-slate-50 py-20 md:py-28">
-      <div className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        <motion.div className="mb-12 max-w-2xl" {...reveal}>
+      <div className="relative mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-8">
+        {/* Visual sits left here, mirroring the section above. */}
+        <motion.div className="order-2 lg:order-1" {...reveal}>
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-3">
+              <span className="text-sm font-semibold text-slate-900">Site Health Report</span>
+              <span className="rounded-md bg-violet-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-700">
+                Weekly
+              </span>
+            </div>
+
+            <div className="flex items-center gap-5 px-5 py-5">
+              <CircularProgress value={72} label="" size="sm" showLabel={false} />
+              <div>
+                <p className="text-sm text-slate-500">248 pages across 4 sections</p>
+                <p className="mt-0.5 text-sm font-semibold text-emerald-600">+6 since last run</p>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-slate-100 px-5 py-5">
+              {SECTION_GRADES.map((g) => (
+                <div key={g.name}>
+                  <div className="mb-1.5 flex items-baseline justify-between">
+                    <span className="text-[13px] font-medium text-slate-700">{g.name}</span>
+                    <span className="font-mono text-[13px] tabular-nums text-slate-500">
+                      {g.score}
+                      <span
+                        className={g.delta >= 0 ? 'ml-1.5 text-emerald-600' : 'ml-1.5 text-red-500'}
+                      >
+                        {g.delta >= 0 ? `+${g.delta}` : g.delta}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full ${scoreTone(g.score)}`}
+                      style={{ width: `${g.score}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+              <p className="pt-1 text-center text-xs text-slate-400">and 1 more section</p>
+            </div>
+          </div>
+          <p className="mt-3 text-center text-xs text-slate-400">
+            Illustrative report for a monitored domain
+          </p>
+        </motion.div>
+
+        <motion.div
+          className="order-1 lg:order-2"
+          {...reveal}
+          transition={{ duration: 0.5, delay: 0.1 }}
+        >
           <span className="mb-5 inline-flex items-center gap-2 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-800">
             Running sites for clients?
           </span>
           <h2 className="mb-5 text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
             Answer &ldquo;why doesn&rsquo;t ChatGPT mention us&rdquo; with a number
           </h2>
-          <p className="text-lg leading-relaxed text-slate-600">
-            Scanning one URL settles an argument about one page. The Site Health Report covers the
-            whole domain, runs itself every week, and produces something you can hand over.
+          <p className="mb-7 text-lg leading-relaxed text-slate-600">
+            One URL settles an argument about one page. The Site Health Report covers the whole
+            domain and gives you something to hand over.
           </p>
-        </motion.div>
 
-        <motion.div
-          className="grid gap-4 md:grid-cols-2"
-          {...reveal}
-          transition={{ duration: 0.5, delay: 0.1 }}
-        >
-          {CLIENT_WORK_POINTS.map((p, i) => (
-            <div
-              key={p.t}
-              className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
-                i === 0 ? 'md:col-span-2' : ''
-              }`}
-            >
-              <h3 className="mb-2 text-lg font-bold text-slate-900">{p.t}</h3>
-              <p className="text-[15px] leading-relaxed text-slate-500">{p.d}</p>
-            </div>
-          ))}
-        </motion.div>
+          <ul className="space-y-3.5 text-slate-600">
+            {CLIENT_WORK_POINTS.map((point) => (
+              <li key={point.lead} className="flex items-start gap-3">
+                <CheckCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-emerald-500" />
+                <span>
+                  <strong className="text-slate-800">{point.lead}</strong> - {point.tail}
+                </span>
+              </li>
+            ))}
+          </ul>
 
-        <motion.div className="mt-8" {...reveal} transition={{ duration: 0.5, delay: 0.2 }}>
           <Link
             href="/for-agencies"
-            className="inline-flex items-center gap-2 font-semibold text-violet-700 transition-colors hover:text-violet-800"
+            className="mt-8 inline-flex items-center gap-2 font-semibold text-violet-700 transition-colors hover:text-violet-800"
           >
             See how agencies use it
             <span aria-hidden="true">&rarr;</span>
