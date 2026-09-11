@@ -208,7 +208,7 @@ export function CrawlabilityAnalysis({
         : 'Pass',
   );
 
-  // 4. TTFB
+  // 4. Server response time
   const ttfb = report.ttfbMs;
   const ttfbStatus: 'pass' | 'average' | 'fail' =
     !ttfb || ttfb <= 0 ? 'pass' : ttfb < 500 ? 'pass' : ttfb < 1500 ? 'average' : 'fail';
@@ -579,7 +579,7 @@ export function CrawlabilityAnalysis({
               <LearnMore metricKey="crawl-waf-bot-blocking" />
             </CollapsibleMetric>
 
-            {/* 7. TTFB */}
+            {/* 7. Server response time (final request only, not TTFB) */}
             <CollapsibleMetric
               status={ttfbStatus}
               name="Loading Speed"
@@ -589,7 +589,7 @@ export function CrawlabilityAnalysis({
               <p className="text-xs text-slate-600">
                 {ttfb && ttfb > 0
                   ? `${ttfb}ms - ${ttfb < 500 ? 'Fast response. AI crawlers will index quickly.' : ttfb < 1000 ? 'Acceptable speed. Some AI crawlers may timeout on slower connections.' : ttfb < 1500 ? 'Slow response. AI crawlers with tight timeouts may fail to fetch your page.' : 'Very slow. Most AI crawlers will likely timeout before receiving your content.'}`
-                  : 'Could not measure TTFB for this page.'}
+                  : 'Could not measure the server response time for this page.'}
               </p>
               {ttfb && ttfb > 0 && (
                 <>

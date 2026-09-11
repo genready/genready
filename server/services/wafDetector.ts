@@ -10,9 +10,80 @@ export interface WafDetectionResult {
 
 const AI_BOT_USER_AGENTS = [
   { name: 'PerplexityBot', ua: 'PerplexityBot/1.0' },
-  { name: 'GPTBot', ua: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.0; +https://openai.com/gptbot)' },
+  {
+    name: 'GPTBot',
+    ua: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.0; +https://openai.com/gptbot)',
+  },
   { name: 'ClaudeBot', ua: 'ClaudeBot/1.0' },
 ];
+
+/**
+ * Markers that only appear on an interstitial the WAF serves *instead of* the
+ * page. These name the challenge itself, so they stand on their own.
+ */
+const CHALLENGE_MARKERS = [
+  'cf-challenge',
+  'cf-browser-verification',
+  '_cf_chl_opt',
+  'cf_chl_prog',
+  'checking your browser before accessing',
+  'just a moment...',
+  'attention required! | cloudflare',
+  'verify you are human',
+  'verifying you are human',
+  'ddos protection by',
+  'incapsula incident id',
+  'request unsuccessful. incapsula',
+  'please enable cookies and reload the page',
+  'enable javascript and cookies to continue',
+  'press and hold to confirm you are',
+];
+
+/**
+ * Words that appear on challenge pages but also on perfectly ordinary ones. A
+ * contact form embeds a reCAPTCHA; a privacy policy names it; an article about
+ * bot detection discusses it. These only count when the response is clearly
+ * not the real page.
+ */
+const AMBIGUOUS_MARKERS = [
+  'captcha',
+  'recaptcha',
+  'hcaptcha',
+  'are you a robot',
+  'bot detected',
+  'prove you are human',
+];
+
+/** A challenge interstitial is small. Real pages are not. */
+const CHALLENGE_MAX_BYTES = 15_000;
+
+/**
+ * Is this 200 response a bot challenge, or just the real page?
+ *
+ * Deciding on `body.includes('captcha')` alone reported every site with a
+ * reCAPTCHA on its contact form as blocking all AI crawlers, which is the
+ * fatal gate: crawlability capped at 10. A challenge page *replaces* the
+ * content, so the reliable tell is a response that both reads like a
+ * challenge and is nothing like the page a normal fetch returned.
+ */
+function isBotChallengePage(body: string, normalHtmlLength?: number): boolean {
+  const lower = body.toLowerCase();
+
+  if (CHALLENGE_MARKERS.some((m) => lower.includes(m))) return true;
+
+  if (!AMBIGUOUS_MARKERS.some((m) => lower.includes(m))) return false;
+
+  // An ambiguous word in a response the size of the real page is a widget or a
+  // mention, not a wall.
+  if (body.length > CHALLENGE_MAX_BYTES) return false;
+  if (normalHtmlLength !== undefined && body.length > normalHtmlLength * 0.5) return false;
+  return true;
+}
+
+export interface WafBaseline {
+  /** Byte length of the HTML a normal (non-bot) fetch returned. */
+  normalHtmlLength?: number;
+}
 
 /**
  * Detect WAF / bot blocking by making a fetch with AI bot User-Agents
@@ -21,6 +92,7 @@ const AI_BOT_USER_AGENTS = [
 export async function detectWafBlocking(
   targetUrl: string,
   normalStatusCode: number,
+  baseline: WafBaseline = {},
 ): Promise<WafDetectionResult> {
   const hostname = new URL(targetUrl).hostname;
 
@@ -46,7 +118,7 @@ export async function detectWafBlocking(
         {
           headers: {
             'User-Agent': bot.ua,
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           },
         },
         5000,
@@ -60,22 +132,13 @@ export async function detectWafBlocking(
         continue;
       }
 
-      // Check for CAPTCHA / challenge page indicators
+      // Check for a challenge page served in place of the content.
       if (statusCode === 200) {
         const bodyText = await response.text();
-        const bodyLower = bodyText.toLowerCase();
-        const isCaptcha =
-          bodyLower.includes('captcha') ||
-          bodyLower.includes('recaptcha') ||
-          bodyLower.includes('hcaptcha') ||
-          bodyLower.includes('cf-challenge') ||
-          (bodyLower.includes('checking your browser') && bodyLower.includes('cloudflare')) ||
-          bodyLower.includes('bot detected') ||
-          bodyLower.includes('are you a robot');
-
-        if (isCaptcha) {
+        if (isBotChallengePage(bodyText, baseline.normalHtmlLength)) {
           blockedUserAgents.push(bot.name);
           worstResponseCode = 403; // Treat as blocked
+          continue;
         }
       }
 

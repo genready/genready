@@ -1,5 +1,9 @@
 import * as cheerio from 'cheerio';
-import { getExpectedSchemaTypesForPageType, checkSchemaPageTypeMatch, RecommendationPriority } from './googleRichResultRequirements';
+import {
+  getExpectedSchemaTypesForPageType,
+  checkSchemaPageTypeMatch,
+  RecommendationPriority,
+} from './googleRichResultRequirements';
 import { PageType, PageTypeDetectionResult } from './pageTypeDetection';
 
 export type { PageType };
@@ -20,7 +24,14 @@ export interface SchemaScoreBreakdown {
 
 export interface SchemaRecommendation {
   priority: RecommendationPriority;
-  category: 'missing_required' | 'missing_recommended' | 'rich_result' | 'entity_linking' | 'type_mismatch' | 'syntax_error' | 'high_value';
+  category:
+    | 'missing_required'
+    | 'missing_recommended'
+    | 'rich_result'
+    | 'entity_linking'
+    | 'type_mismatch'
+    | 'syntax_error'
+    | 'high_value';
   field?: string;
   message: string;
   example?: string;
@@ -86,7 +97,10 @@ export interface SchemaMarkup {
   formatScore: number; // Bonus points for using JSON-LD
 }
 
-export async function analyzeSchemaMarkup(url: string, html: string): Promise<SchemaAnalysisResult> {
+export async function analyzeSchemaMarkup(
+  url: string,
+  html: string,
+): Promise<SchemaAnalysisResult> {
   try {
     const $ = cheerio.load(html);
     const schemas: SchemaMarkup[] = [];
@@ -107,16 +121,20 @@ export async function analyzeSchemaMarkup(url: string, html: string): Promise<Sc
 
     // Collect all types, errors, and warnings
     const allWarnings: string[] = [];
-    schemas.forEach(schema => {
+    schemas.forEach((schema) => {
       allTypes.push(schema.type);
       allErrors.push(...schema.errors);
       allWarnings.push(...schema.warnings);
     });
 
     // Calculate average validation score including format bonus
-    const averageScore = schemas.length > 0 
-      ? Math.round(schemas.reduce((sum, schema) => sum + schema.validationScore + schema.formatScore, 0) / schemas.length)
-      : 0;
+    const averageScore =
+      schemas.length > 0
+        ? Math.round(
+            schemas.reduce((sum, schema) => sum + schema.validationScore + schema.formatScore, 0) /
+              schemas.length,
+          )
+        : 0;
 
     // Generate validation summary
     const validationSummary = generateValidationSummary(schemas, averageScore);
@@ -131,7 +149,6 @@ export async function analyzeSchemaMarkup(url: string, html: string): Promise<Sc
       average_validation_score: averageScore,
       validation_summary: validationSummary,
     };
-
   } catch (error) {
     console.error('Error in analyzeSchemaMarkup:', error);
     return {
@@ -158,16 +175,15 @@ function analyzeJsonLdSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
 
       // Handle both single objects and arrays
       const dataArray = Array.isArray(parsedData) ? parsedData : [parsedData];
-      
+
       // Handle @graph structures
-      dataArray.forEach(data => {
+      dataArray.forEach((data) => {
         if (data['@graph']) {
           data['@graph'].forEach((item: any) => processJsonLdItem(item, schemas));
         } else {
           processJsonLdItem(data, schemas);
         }
       });
-
     } catch (error) {
       schemas.push({
         type: 'Unknown',
@@ -178,7 +194,7 @@ function analyzeJsonLdSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         warnings: [],
         requiredPropertiesMissing: [],
         validationScore: 0,
-        formatScore: 0
+        formatScore: 0,
       });
     }
   });
@@ -189,11 +205,11 @@ function analyzeJsonLdSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
 function processJsonLdItem(item: any, schemas: SchemaMarkup[]): void {
   if (item['@type']) {
     const type = Array.isArray(item['@type']) ? item['@type'][0] : item['@type'];
-    const properties = Object.keys(item).filter(key => !key.startsWith('@'));
-    
+    const properties = Object.keys(item).filter((key) => !key.startsWith('@'));
+
     // Validate the schema item
     const validation = validateSchemaItem(type, item, 'json-ld');
-    
+
     schemas.push({
       type: type,
       format: 'json-ld',
@@ -203,102 +219,119 @@ function processJsonLdItem(item: any, schemas: SchemaMarkup[]): void {
       warnings: validation.warnings,
       requiredPropertiesMissing: validation.requiredPropertiesMissing,
       validationScore: validation.score,
-      formatScore: validation.formatScore
+      formatScore: validation.formatScore,
     });
   }
 }
 
 // Schema validation rules for common schema types
-const SCHEMA_VALIDATION_RULES: Record<string, {
-  required: string[];
-  recommended: string[];
-  propertyTypes: Record<string, string>;
-}> = {
-  'Article': {
-    required: ['headline', 'author', 'datePublished'],
-    recommended: ['description', 'image', 'dateModified', 'publisher'],
+const SCHEMA_VALIDATION_RULES: Record<
+  string,
+  {
+    required: string[];
+    recommended: string[];
+    propertyTypes: Record<string, string>;
+  }
+> = {
+  // `required` means the markup is wrong without it, and produces an error
+  // that marks the schema invalid — which drops the JSON-LD submetric from 10
+  // to 4. `recommended` means Google would like to see it, and produces a
+  // warning. Google's Article documentation lists author, datePublished and
+  // dateModified as *recommended*; validating them as required reported every
+  // evergreen guide and every staff-bylined piece as structurally broken.
+  Article: {
+    required: ['headline'],
+    recommended: ['author', 'datePublished', 'dateModified', 'description', 'image', 'publisher'],
     propertyTypes: {
-      'headline': 'string',
-      'author': 'object|string',
-      'datePublished': 'string',
-      'dateModified': 'string',
-      'description': 'string',
-      'image': 'object|string|array',
-      'publisher': 'object'
-    }
+      headline: 'string',
+      // An array is the documented shape for a co-authored piece.
+      author: 'object|string|array',
+      datePublished: 'string',
+      dateModified: 'string',
+      description: 'string',
+      image: 'object|string|array',
+      publisher: 'object',
+    },
   },
-  'WebPage': {
+  WebPage: {
     required: ['name'],
     recommended: ['description', 'url', 'breadcrumb'],
     propertyTypes: {
-      'name': 'string',
-      'description': 'string',
-      'url': 'string',
-      'breadcrumb': 'object|array'
-    }
+      name: 'string',
+      description: 'string',
+      url: 'string',
+      breadcrumb: 'object|array',
+    },
   },
-  'Organization': {
+  Organization: {
     required: ['name'],
     recommended: ['url', 'logo', 'contactPoint', 'address'],
     propertyTypes: {
-      'name': 'string',
-      'url': 'string',
-      'logo': 'object|string',
-      'contactPoint': 'object|array',
-      'address': 'object|string'
-    }
+      name: 'string',
+      url: 'string',
+      logo: 'object|string',
+      contactPoint: 'object|array',
+      address: 'object|string',
+    },
   },
-  'Person': {
+  Person: {
     required: ['name'],
     recommended: ['jobTitle', 'worksFor', 'url'],
     propertyTypes: {
-      'name': 'string',
-      'jobTitle': 'string',
-      'worksFor': 'object|string',
-      'url': 'string'
-    }
+      name: 'string',
+      jobTitle: 'string',
+      worksFor: 'object|string',
+      url: 'string',
+    },
   },
-  'Product': {
+  Product: {
     required: ['name'],
     recommended: ['description', 'image', 'brand', 'offers'],
     propertyTypes: {
-      'name': 'string',
-      'description': 'string',
-      'image': 'object|string|array',
-      'brand': 'object|string',
-      'offers': 'object|array'
-    }
+      name: 'string',
+      description: 'string',
+      image: 'object|string|array',
+      brand: 'object|string',
+      offers: 'object|array',
+    },
   },
-  'Review': {
-    required: ['reviewBody', 'author', 'itemReviewed'],
-    recommended: ['reviewRating', 'datePublished'],
+  // Google's review-snippet documentation requires itemReviewed, reviewRating
+  // and author. reviewBody is recommended: a star rating with no prose is a
+  // complete review, and was being reported as invalid markup.
+  Review: {
+    required: ['itemReviewed', 'reviewRating', 'author'],
+    recommended: ['reviewBody', 'datePublished'],
     propertyTypes: {
-      'reviewBody': 'string',
-      'author': 'object|string',
-      'itemReviewed': 'object|string',
-      'reviewRating': 'object',
-      'datePublished': 'string'
-    }
+      reviewBody: 'string',
+      author: 'object|string|array',
+      itemReviewed: 'object|string',
+      reviewRating: 'object',
+      datePublished: 'string',
+    },
   },
-  'FAQPage': {
+  FAQPage: {
     required: ['mainEntity'],
     recommended: ['name', 'description'],
     propertyTypes: {
-      'mainEntity': 'array|object',
-      'name': 'string',
-      'description': 'string'
-    }
+      mainEntity: 'array|object',
+      name: 'string',
+      description: 'string',
+    },
   },
-  'BreadcrumbList': {
+  BreadcrumbList: {
     required: ['itemListElement'],
     recommended: [],
     propertyTypes: {
-      'itemListElement': 'array'
-    }
-  }
+      itemListElement: 'array',
+    },
+  },
 };
 
-function validateSchemaItem(type: string, item: any, format: 'json-ld' | 'microdata' | 'rdfa' = 'json-ld'): {
+function validateSchemaItem(
+  type: string,
+  item: any,
+  format: 'json-ld' | 'microdata' | 'rdfa' = 'json-ld',
+): {
   errors: string[];
   warnings: string[];
   requiredPropertiesMissing: string[];
@@ -308,45 +341,63 @@ function validateSchemaItem(type: string, item: any, format: 'json-ld' | 'microd
   const errors: string[] = [];
   const warnings: string[] = [];
   const requiredPropertiesMissing: string[] = [];
-  
+
   const rules = SCHEMA_VALIDATION_RULES[type];
   if (!rules) {
     warnings.push(`No validation rules available for schema type: ${type}`);
-    return { errors, warnings, requiredPropertiesMissing, score: 70, formatScore: getFormatScore(format) };
+    return {
+      errors,
+      warnings,
+      requiredPropertiesMissing,
+      score: 70,
+      formatScore: getFormatScore(format),
+    };
   }
-  
+
+  // Present, not truthy. `"ratingValue": 0` and `"position": 0` are real
+  // values; a truthiness test reported them as absent.
+  const isPresent = (prop: string): boolean => {
+    const value = item?.[prop];
+    if (value === undefined || value === null) return false;
+    if (typeof value === 'string') return value.trim().length > 0;
+    if (Array.isArray(value)) return value.length > 0;
+    return true;
+  };
+
   // Check required properties
   for (const requiredProp of rules.required) {
-    if (!item[requiredProp]) {
+    if (!isPresent(requiredProp)) {
       requiredPropertiesMissing.push(requiredProp);
       errors.push(`Missing required property: ${requiredProp}`);
     }
   }
-  
+
   // Check recommended properties
   for (const recommendedProp of rules.recommended) {
-    if (!item[recommendedProp]) {
+    if (!isPresent(recommendedProp)) {
       warnings.push(`Missing recommended property: ${recommendedProp}`);
     }
   }
-  
+
   // Validate property types
   for (const [propName, expectedType] of Object.entries(rules.propertyTypes)) {
-    if (item[propName]) {
+    if (isPresent(propName)) {
       const actualType = Array.isArray(item[propName]) ? 'array' : typeof item[propName];
       const allowedTypes = expectedType.split('|');
-      
+
       if (!allowedTypes.includes(actualType)) {
-        errors.push(`Property '${propName}' should be of type ${expectedType}, but got ${actualType}`);
+        errors.push(
+          `Property '${propName}' should be of type ${expectedType}, but got ${actualType}`,
+        );
       }
-      
+
       // Additional validation for specific properties
       if (propName.includes('date') || propName.includes('Date')) {
         if (typeof item[propName] === 'string' && !isValidDate(item[propName])) {
           errors.push(`Property '${propName}' contains invalid date format`);
         }
       }
-      
+
       if (propName === 'url' && typeof item[propName] === 'string') {
         if (!isValidUrl(item[propName])) {
           errors.push(`Property '${propName}' contains invalid URL format`);
@@ -354,18 +405,25 @@ function validateSchemaItem(type: string, item: any, format: 'json-ld' | 'microd
       }
     }
   }
-  
+
   // Calculate validation score
   const totalProperties = rules.required.length + rules.recommended.length;
-  const presentRequired = rules.required.filter(prop => item[prop]).length;
-  const presentRecommended = rules.recommended.filter(prop => item[prop]).length;
-  
+  const presentRequired = rules.required.filter((prop) => item[prop]).length;
+  const presentRecommended = rules.recommended.filter((prop) => item[prop]).length;
+
   // Score calculation: Required properties are worth 70%, recommended are worth 30%
   const requiredScore = totalProperties > 0 ? (presentRequired / rules.required.length) * 70 : 70;
-  const recommendedScore = rules.recommended.length > 0 ? (presentRecommended / rules.recommended.length) * 30 : 30;
+  const recommendedScore =
+    rules.recommended.length > 0 ? (presentRecommended / rules.recommended.length) * 30 : 30;
   const score = Math.round(requiredScore + recommendedScore);
-  
-  return { errors, warnings, requiredPropertiesMissing, score, formatScore: getFormatScore(format) };
+
+  return {
+    errors,
+    warnings,
+    requiredPropertiesMissing,
+    score,
+    formatScore: getFormatScore(format),
+  };
 }
 
 // Calculate format score - JSON-LD gets highest score
@@ -404,24 +462,28 @@ function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
   itemscopeElements.each((_, element) => {
     const $element = $(element);
     const itemtype = $element.attr('itemtype');
-    
+
     if (itemtype) {
       const type = itemtype.split('/').pop() || itemtype;
-      const properties = $element.find('[itemprop]').map((_, prop) => $(prop).attr('itemprop')).get();
+      const properties = $element
+        .find('[itemprop]')
+        .map((_, prop) => $(prop).attr('itemprop'))
+        .get();
       const uniqueProperties = Array.from(new Set(properties));
-      
+
       // Build a simplified object for validation
       const microdataItem: any = { '@type': type };
       $element.find('[itemprop]').each((_, prop) => {
         const $prop = $(prop);
         const propName = $prop.attr('itemprop');
         if (propName) {
-          microdataItem[propName] = $prop.text() || $prop.attr('content') || $prop.attr('href') || true;
+          microdataItem[propName] =
+            $prop.text() || $prop.attr('content') || $prop.attr('href') || true;
         }
       });
-      
+
       const validation = validateSchemaItem(type, microdataItem, 'microdata');
-      
+
       schemas.push({
         type: type,
         format: 'microdata',
@@ -431,7 +493,7 @@ function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         warnings: validation.warnings,
         requiredPropertiesMissing: validation.requiredPropertiesMissing,
         validationScore: validation.score,
-        formatScore: validation.formatScore
+        formatScore: validation.formatScore,
       });
     }
   });
@@ -446,12 +508,15 @@ function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
   typeofElements.each((_, element) => {
     const $element = $(element);
     const typeofAttr = $element.attr('typeof');
-    
+
     if (typeofAttr) {
       const type = typeofAttr.split(':').pop() || typeofAttr;
-      const properties = $element.find('[property]').map((_, prop) => $(prop).attr('property')).get();
+      const properties = $element
+        .find('[property]')
+        .map((_, prop) => $(prop).attr('property'))
+        .get();
       const uniqueProperties = Array.from(new Set(properties));
-      
+
       // Build a simplified object for validation
       const rdfaItem: any = { '@type': type };
       $element.find('[property]').each((_, prop) => {
@@ -461,9 +526,9 @@ function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
           rdfaItem[propName] = $prop.text() || $prop.attr('content') || $prop.attr('href') || true;
         }
       });
-      
+
       const validation = validateSchemaItem(type, rdfaItem, 'rdfa');
-      
+
       schemas.push({
         type: type,
         format: 'rdfa',
@@ -473,7 +538,7 @@ function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
         warnings: validation.warnings,
         requiredPropertiesMissing: validation.requiredPropertiesMissing,
         validationScore: validation.score,
-        formatScore: validation.formatScore
+        formatScore: validation.formatScore,
       });
     }
   });
@@ -486,9 +551,9 @@ function generateValidationSummary(schemas: SchemaMarkup[], averageScore: number
     return 'No schema markup found';
   }
 
-  const validSchemas = schemas.filter(s => s.valid).length;
+  const validSchemas = schemas.filter((s) => s.valid).length;
   const invalidSchemas = schemas.length - validSchemas;
-  
+
   if (averageScore >= 90) {
     return `Excellent schema implementation with ${validSchemas} valid schema(s)`;
   } else if (averageScore >= 70) {
@@ -503,18 +568,19 @@ function generateValidationSummary(schemas: SchemaMarkup[], averageScore: number
 export interface EnhancedSchemaAnalysisResult extends EnhancedSchemaAnalysis {}
 
 export async function performEnhancedSchemaAnalysis(
-  url: string, 
-  html: string, 
+  url: string,
+  html: string,
   textContent?: string,
-  useAI: boolean = true
+  useAI: boolean = true,
 ): Promise<EnhancedSchemaAnalysisResult> {
   const { detectPageType, detectPageTypeHeuristic } = await import('./pageTypeDetection');
-  const { calculateSchemaScore, generateRecommendations, generateSummary } = await import('./schemaScoring');
-  
+  const { calculateSchemaScore, generateRecommendations, generateSummary } =
+    await import('./schemaScoring');
+
   const $ = cheerio.load(html);
-  
+
   let pageTypeResult: PageTypeDetectionResult;
-  
+
   if (useAI) {
     try {
       const aiResult = await detectPageType(html, url, textContent);
@@ -524,9 +590,9 @@ export async function performEnhancedSchemaAnalysis(
         reasoning: aiResult.reasoning,
         alternativeTypes: aiResult.alternativeTypes?.map((alt: any) => ({
           type: alt.type as PageType,
-          confidence: alt.confidence
+          confidence: alt.confidence,
         })),
-        signals: aiResult.signals
+        signals: aiResult.signals,
       };
     } catch (error) {
       console.warn('AI page type detection failed, falling back to heuristics:', error);
@@ -537,9 +603,9 @@ export async function performEnhancedSchemaAnalysis(
         reasoning: heuristicResult.reasoning,
         alternativeTypes: heuristicResult.alternativeTypes?.map((alt: any) => ({
           type: alt.type as PageType,
-          confidence: alt.confidence
+          confidence: alt.confidence,
         })),
-        signals: heuristicResult.signals
+        signals: heuristicResult.signals,
       };
     }
   } else {
@@ -550,18 +616,18 @@ export async function performEnhancedSchemaAnalysis(
       reasoning: heuristicResult.reasoning,
       alternativeTypes: heuristicResult.alternativeTypes?.map((alt: any) => ({
         type: alt.type as PageType,
-        confidence: alt.confidence
+        confidence: alt.confidence,
       })),
-      signals: heuristicResult.signals
+      signals: heuristicResult.signals,
     };
   }
-  
+
   const jsonLdData = extractJsonLdData($);
   const microdataData = extractMicrodataData($);
   const rdfaData = extractRdfaData($);
-  
+
   const allSchemaData = [...jsonLdData, ...microdataData, ...rdfaData];
-  
+
   const detectedSchemas: DetectedSchema[] = [];
   let totalScore = 0;
   const aggregatedBreakdown: SchemaScoreBreakdown = {
@@ -572,20 +638,20 @@ export async function performEnhancedSchemaAnalysis(
     entityLinkingScore: 0,
     richResultEligibilityScore: 0,
     penalties: { mismatchPenalty: 0, criticalMissingPenalty: 0 },
-    totalScore: 0
+    totalScore: 0,
   };
-  
+
   for (const schemaItem of allSchemaData) {
     const { score, detailedAnalysis } = calculateSchemaScore(
       schemaItem.type,
       schemaItem.data,
       pageTypeResult.likelyPageType,
-      schemaItem.isValidSyntax
+      schemaItem.isValidSyntax,
     );
-    
+
     detailedAnalysis.format = schemaItem.format;
     detectedSchemas.push(detailedAnalysis);
-    
+
     aggregatedBreakdown.syntaxScore += score.syntaxScore;
     aggregatedBreakdown.typeMatchScore += score.typeMatchScore;
     aggregatedBreakdown.completenessScore += score.completenessScore;
@@ -596,40 +662,52 @@ export async function performEnhancedSchemaAnalysis(
     aggregatedBreakdown.penalties.criticalMissingPenalty += score.penalties.criticalMissingPenalty;
     totalScore += score.totalScore;
   }
-  
+
   if (detectedSchemas.length > 0) {
     const count = detectedSchemas.length;
     aggregatedBreakdown.syntaxScore = Math.round(aggregatedBreakdown.syntaxScore / count);
     aggregatedBreakdown.typeMatchScore = Math.round(aggregatedBreakdown.typeMatchScore / count);
-    aggregatedBreakdown.completenessScore = Math.round(aggregatedBreakdown.completenessScore / count);
-    aggregatedBreakdown.highValueFeaturesScore = Math.round(aggregatedBreakdown.highValueFeaturesScore / count);
-    aggregatedBreakdown.entityLinkingScore = Math.round(aggregatedBreakdown.entityLinkingScore / count);
-    aggregatedBreakdown.richResultEligibilityScore = Math.round(aggregatedBreakdown.richResultEligibilityScore / count);
-    aggregatedBreakdown.penalties.mismatchPenalty = Math.round(aggregatedBreakdown.penalties.mismatchPenalty / count);
-    aggregatedBreakdown.penalties.criticalMissingPenalty = Math.round(aggregatedBreakdown.penalties.criticalMissingPenalty / count);
+    aggregatedBreakdown.completenessScore = Math.round(
+      aggregatedBreakdown.completenessScore / count,
+    );
+    aggregatedBreakdown.highValueFeaturesScore = Math.round(
+      aggregatedBreakdown.highValueFeaturesScore / count,
+    );
+    aggregatedBreakdown.entityLinkingScore = Math.round(
+      aggregatedBreakdown.entityLinkingScore / count,
+    );
+    aggregatedBreakdown.richResultEligibilityScore = Math.round(
+      aggregatedBreakdown.richResultEligibilityScore / count,
+    );
+    aggregatedBreakdown.penalties.mismatchPenalty = Math.round(
+      aggregatedBreakdown.penalties.mismatchPenalty / count,
+    );
+    aggregatedBreakdown.penalties.criticalMissingPenalty = Math.round(
+      aggregatedBreakdown.penalties.criticalMissingPenalty / count,
+    );
     aggregatedBreakdown.totalScore = Math.round(totalScore / count);
   }
-  
+
   const recommendations = generateRecommendations(detectedSchemas, pageTypeResult.likelyPageType);
-  
+
   const eligibleTypes = detectedSchemas
-    .filter(s => s.isValidSyntax && !s.isMismatchedType && s.missingRequired.length === 0)
-    .map(s => s.type);
-  
+    .filter((s) => s.isValidSyntax && !s.isMismatchedType && s.missingRequired.length === 0)
+    .map((s) => s.type);
+
   const allMissingForEligibility: string[] = [];
   for (const schema of detectedSchemas) {
     if (schema.missingRequired.length > 0) {
-      allMissingForEligibility.push(...schema.missingRequired.map(f => `${schema.type}.${f}`));
+      allMissingForEligibility.push(...schema.missingRequired.map((f) => `${schema.type}.${f}`));
     }
   }
-  
+
   const summary = generateSummary(
     aggregatedBreakdown.totalScore,
     detectedSchemas,
     pageTypeResult.likelyPageType,
-    recommendations
+    recommendations,
   );
-  
+
   return {
     likelyPageType: pageTypeResult.likelyPageType,
     pageTypeConfidence: pageTypeResult.confidence,
@@ -642,8 +720,8 @@ export async function performEnhancedSchemaAnalysis(
     richResultEligibility: {
       eligible: eligibleTypes.length > 0,
       eligibleTypes,
-      missingForEligibility: allMissingForEligibility
-    }
+      missingForEligibility: allMissingForEligibility,
+    },
   };
 }
 
@@ -657,14 +735,14 @@ interface ExtractedSchemaData {
 function extractJsonLdData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
   const results: ExtractedSchemaData[] = [];
   const jsonLdScripts = $('script[type="application/ld+json"]');
-  
+
   jsonLdScripts.each((_, script) => {
     try {
       const scriptContent = $(script).html() || '{}';
       const parsedData = JSON.parse(scriptContent);
-      
+
       const dataArray = Array.isArray(parsedData) ? parsedData : [parsedData];
-      
+
       for (const data of dataArray) {
         if (data['@graph']) {
           for (const item of data['@graph']) {
@@ -674,7 +752,7 @@ function extractJsonLdData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
                 type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
                 format: 'json-ld',
                 data: item,
-                isValidSyntax: true
+                isValidSyntax: true,
               });
             }
           }
@@ -684,7 +762,7 @@ function extractJsonLdData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
             type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
             format: 'json-ld',
             data: data,
-            isValidSyntax: true
+            isValidSyntax: true,
           });
         }
       }
@@ -693,76 +771,76 @@ function extractJsonLdData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
         type: 'Unknown',
         format: 'json-ld',
         data: {},
-        isValidSyntax: false
+        isValidSyntax: false,
       });
     }
   });
-  
+
   return results;
 }
 
 function extractMicrodataData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
   const results: ExtractedSchemaData[] = [];
   const itemscopeElements = $('[itemscope]');
-  
+
   itemscopeElements.each((_, element) => {
     const $element = $(element);
     const itemtype = $element.attr('itemtype');
-    
+
     if (itemtype) {
       const type = itemtype.split('/').pop() || itemtype;
       const data: any = { '@type': type };
-      
+
       $element.find('[itemprop]').each((_, prop) => {
         const $prop = $(prop);
         const propName = $prop.attr('itemprop');
         if (propName) {
-          data[propName] = $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
+          data[propName] =
+            $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
         }
       });
-      
+
       results.push({
         type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
         format: 'microdata',
         data,
-        isValidSyntax: true
+        isValidSyntax: true,
       });
     }
   });
-  
+
   return results;
 }
 
 function extractRdfaData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
   const results: ExtractedSchemaData[] = [];
   const typeofElements = $('[typeof]');
-  
+
   typeofElements.each((_, element) => {
     const $element = $(element);
     const typeofAttr = $element.attr('typeof');
-    
+
     if (typeofAttr) {
       const type = typeofAttr.split(':').pop() || typeofAttr;
       const data: any = { '@type': type };
-      
+
       $element.find('[property]').each((_, prop) => {
         const $prop = $(prop);
         const propName = $prop.attr('property');
         if (propName) {
-          data[propName] = $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
+          data[propName] =
+            $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
         }
       });
-      
+
       results.push({
         type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
         format: 'rdfa',
         data,
-        isValidSyntax: true
+        isValidSyntax: true,
       });
     }
   });
-  
+
   return results;
 }
-
-

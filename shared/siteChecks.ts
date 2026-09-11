@@ -47,11 +47,27 @@ export interface LlmsTxtCoverageResult {
   /** High-weight pages (homepage/landing/product) absent from llms.txt. Capped at 20. */
   topPagesMissing: string[];
   /**
-   * Same-site URLs listed in llms.txt with no matching live page. Capped at 20.
+   * Same-site URLs listed in llms.txt that were checked and did not resolve,
+   * plus entries that are not parseable URLs at all. Capped at 20.
+   *
+   * "Stale" is a verified claim, not an inference from absence. A listed URL
+   * missing from the discovered set used to land here, but discovery is a
+   * link crawl capped at 500 pages when a site has no sitemap, and a
+   * markdown-only companion has no HTML twin to match by construction - so
+   * both produced dead-link reports for pages that were perfectly alive.
+   *
    * Off-site links are never stale: the spec names linking out as a reason
    * llms.txt beats sitemap.xml.
    */
   staleEntries: string[];
+
+  /**
+   * Listed URLs we could not confirm either way - the check errored, or there
+   * were more candidates than the verification budget. Reported so the count
+   * is visible, but never treated as a finding. Absent on rows stored before
+   * verification existed.
+   */
+  unverifiedEntries?: string[];
 
   // Fields below arrived with site-checks v2 and are absent on rows stored
   // before it. Consumers must tolerate `undefined`.

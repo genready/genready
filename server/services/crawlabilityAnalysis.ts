@@ -57,6 +57,11 @@ export interface CrawlabilityReport {
     isPresent: boolean;
     blocksLLMs: boolean;
     llmTxtUrl: string;
+    /**
+     * False when the probe could not get an answer. `isPresent: false` then
+     * means "unknown", not "absent", and must not be reported as absence.
+     */
+    checked?: boolean;
     /** Grade against the llms.txt v2 spec. Undefined when no file is present. */
     conformance?: LlmsTxtConformanceLevel;
     /** Human-readable spec findings, for the report and fix plan. */
@@ -147,7 +152,12 @@ export async function analyzeCrawlability(
         analyzeLlmTxt(url),
         analyzeSchema(htmlContent, targetUrl),
         analyzeSitemap(url, undefined),
-        detectWafBlocking(targetUrl, extraData?.normalStatusCode ?? 200),
+        // The baseline length lets the probe tell a challenge page (which
+        // replaces the content) from the real page (which may merely embed a
+        // CAPTCHA widget or mention one).
+        detectWafBlocking(targetUrl, extraData?.normalStatusCode ?? 200, {
+          normalHtmlLength: htmlContent.length || undefined,
+        }),
       ]);
 
     // Extract robots analysis and content from combined result
@@ -317,20 +327,41 @@ function checkHttps(url: URL): AnalysisResult {
 }
 
 /**
- * Evaluate which AI crawlers a robots.txt blocks, using the RFC 9309 evaluator
- * (`robotsEval`) shared with the site-health AI-access map. A bot is treated as
- * "blocked" when it cannot fetch the site root `/` — respecting per-agent groups,
- * `Allow` overrides, longest-prefix matching and `*`/`$` wildcards.
+ * Evaluate which AI crawlers a robots.txt blocks for a given path, using the
+ * RFC 9309 evaluator (`robotsEval`) shared with the site-health AI-access map:
+ * per-agent groups, `Allow` overrides, longest-prefix matching, `*`/`$`
+ * wildcards.
+ *
+ * The path matters. This used to ask about the site root `/` no matter which
+ * page was being analysed, which got both directions wrong. The common
+ * allowlist shape —
+ *
+ *     User-agent: *
+ *     Disallow: /
+ *     Allow: /blog/
+ *
+ * — reads as a total block at `/`, so every page on such a site was reported
+ * as blocked to all crawlers and gated to a crawlability score of 10,
+ * including the pages the same file explicitly allows. In the other
+ * direction, `Disallow: /blog/` scoped to GPTBot leaves the root open, so a
+ * page that genuinely was blocked got reported as fully accessible.
  */
+/** Fetch budget for /llms.txt, matching the other host-level resources. */
+const LLMS_TXT_TIMEOUT_MS = 8000;
+
 const GENERIC_CRAWLER_UA = 'genready-generic-crawler'; // no own group → resolves to the `*` group
 
-function evaluateBlockedAiBots(robotsContent: string): {
+export function evaluateBlockedAiBots(
+  robotsContent: string,
+  path: string,
+): {
   blockedAgents: string[];
   genericBlocked: boolean;
 } {
   const rules = parseRobots(robotsContent);
-  const blockedAgents = AI_BOTS.filter((bot) => !isAllowed(rules, bot, '/'));
-  const genericBlocked = !isAllowed(rules, GENERIC_CRAWLER_UA, '/');
+  const target = path && path.startsWith('/') ? path : '/';
+  const blockedAgents = AI_BOTS.filter((bot) => !isAllowed(rules, bot, target));
+  const genericBlocked = !isAllowed(rules, GENERIC_CRAWLER_UA, target);
   return { blockedAgents, genericBlocked };
 }
 
@@ -344,7 +375,24 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
   blocksLLMs: boolean;
   llmTxtUrl: string;
   content: string | null;
+  checked?: boolean;
 }): CrawlabilityReport['llmTxtAnalysis'] {
+  // The probe never got an answer. Report that, rather than asserting the
+  // file is missing — sites that publish a perfectly good llms.txt were being
+  // told to go and write one because a 3s fetch budget ran out.
+  if (llmTxtResult.checked === false) {
+    return {
+      status: 'Warn',
+      message: 'Could not reach /llms.txt to check it, so this result is unverified.',
+      recommendation:
+        'Check that /llms.txt responds quickly and reliably, so AI agents reading it do not time out either.',
+      isPresent: false,
+      blocksLLMs: false,
+      llmTxtUrl: llmTxtResult.llmTxtUrl,
+      checked: false,
+    };
+  }
+
   if (!llmTxtResult.isPresent || llmTxtResult.content === null) {
     return {
       status: 'Warn',
@@ -352,6 +400,7 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
       recommendation:
         'Publish /llms.txt: an H1 with your site name, a blockquote summary, then H2 sections listing your key pages as [name](url): description. Point the links at markdown versions of those pages where you can.',
       isPresent: false,
+      checked: true,
       blocksLLMs: false,
       llmTxtUrl: llmTxtResult.llmTxtUrl,
     };
@@ -400,6 +449,9 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
 
 /** Points out of 4 for llms.txt, by spec conformance. */
 export function scoreLlmsTxt(analysis: CrawlabilityReport['llmTxtAnalysis']): number {
+  // Unverified, not absent: score in the middle. Zero would charge the site
+  // for our failed request, and full marks would invent a file.
+  if (analysis.checked === false) return 2;
   if (!analysis.isPresent) return 0;
   switch (analysis.conformance) {
     case 'exemplary':
@@ -424,10 +476,14 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
   blocksLLMs: boolean;
   llmTxtUrl: string;
   content: string | null;
+  checked: boolean;
 }> {
   const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llms.txt`;
   const hostname = domainUrl.hostname;
-  const absent = { isPresent: false, blocksLLMs: false, llmTxtUrl, content: null };
+  /** The server answered, and there is no llms.txt. */
+  const absent = { isPresent: false, blocksLLMs: false, llmTxtUrl, content: null, checked: true };
+  /** We never got an answer. Not the same thing, and not reported as absence. */
+  const unknown = { isPresent: false, blocksLLMs: false, llmTxtUrl, content: null, checked: false };
 
   /** A server that answers /llms.txt with a page is answering a soft 404. */
   const looksLikeHtml = (content: string): boolean => {
@@ -446,7 +502,8 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
 
     if (cached) {
       console.log(`Using cached llm.txt for ${hostname}`);
-      if (cached.status === 'not_found' || cached.status === 'error') return absent;
+      if (cached.status === 'error') return unknown;
+      if (cached.status === 'not_found') return absent;
 
       // Guards against entries cached before this validation existed.
       const cachedContent = cached.content || null;
@@ -457,7 +514,9 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       }
       llmTxtContent = cachedContent;
     } else {
-      const response = await fetchWithTimeout(llmTxtUrl, {}, 3000);
+      // Same budget as the other host-level files: 3s left nothing for the
+      // server once DNS, TLS and any redirect hop had been paid for.
+      const response = await fetchWithTimeout(llmTxtUrl, {}, LLMS_TXT_TIMEOUT_MS);
 
       if (!response.ok) {
         hostCache.set(hostname, 'llms.txt', null, 'not_found');
@@ -488,11 +547,12 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
 
     // llms.txt is a content-curation index, not an access-control file: it has
     // no blocking directives in either spec version.
-    return { isPresent: true, blocksLLMs: false, llmTxtUrl, content: llmTxtContent };
+    return { isPresent: true, blocksLLMs: false, llmTxtUrl, content: llmTxtContent, checked: true };
   } catch (error) {
+    // A failed probe is not an absent file, and it is not cached: caching it
+    // would repeat this unverified result for every page on the host.
     console.warn('Error checking llm.txt:', error);
-    hostCache.set(hostname, 'llms.txt', null, 'error');
-    return absent;
+    return unknown;
   }
 }
 
@@ -541,19 +601,26 @@ async function analyzeRobotsTxt(
       };
     }
 
-    // RFC 9309 evaluation: per-agent groups, Allow overrides, wildcards.
-    const { blockedAgents, genericBlocked } = evaluateBlockedAiBots(robotsContent);
+    // RFC 9309 evaluation against the page actually being analysed, not the
+    // site root: an allowlist robots.txt blocks `/` while permitting the very
+    // page in front of us, and a section-scoped Disallow does the reverse.
+    const analysedPath = domainUrl.pathname || '/';
+    const { blockedAgents, genericBlocked } = evaluateBlockedAiBots(robotsContent, analysedPath);
+    const atRoot = analysedPath === '/';
 
-    // Universal block (Fail) only when generic crawlers AND every AI bot are
-    // blocked at the root. A site that blocks `*` but explicitly allows named
-    // AI bots is NOT universally blocked (C2).
+    // Total block (Fail) only when generic crawlers AND every AI bot are
+    // blocked from this page. A site that blocks `*` but explicitly allows
+    // named AI bots is NOT universally blocked (C2).
     if (genericBlocked && blockedAgents.length === AI_BOTS.length) {
       return {
         analysis: {
           status: 'Fail',
-          message: 'All crawlers, including AI agents, are blocked by robots.txt.',
-          recommendation:
-            'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.',
+          message: atRoot
+            ? 'All crawlers, including AI agents, are blocked by robots.txt.'
+            : `All crawlers, including AI agents, are blocked from ${analysedPath} by robots.txt.`,
+          recommendation: atRoot
+            ? 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.'
+            : `Your robots.txt disallows ${analysedPath} for every crawler. Add an "Allow" rule for this path, or narrow the "Disallow" directive that covers it.`,
           isAccessible: true,
           blockedGenerativeAgents: [...AI_BOTS],
           robotsUrl,
@@ -566,8 +633,10 @@ async function analyzeRobotsTxt(
       return {
         analysis: {
           status: 'Warn',
-          message: 'Some generative AI agents are blocked.',
-          recommendation: `Your robots.txt file is blocking specific AI agents. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
+          message: atRoot
+            ? 'Some generative AI agents are blocked.'
+            : `Some generative AI agents are blocked from ${analysedPath}.`,
+          recommendation: `Your robots.txt file is blocking specific AI agents${atRoot ? '' : ` from ${analysedPath}`}. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
           isAccessible: true,
           blockedGenerativeAgents: blockedAgents,
           robotsUrl,
@@ -579,7 +648,9 @@ async function analyzeRobotsTxt(
     return {
       analysis: {
         status: 'Pass',
-        message: 'No blocks detected for major generative AI agents.',
+        message: atRoot
+          ? 'No blocks detected for major generative AI agents.'
+          : `No blocks detected for major generative AI agents on ${analysedPath}.`,
         recommendation: null,
         isAccessible: true,
         blockedGenerativeAgents: [],
@@ -653,11 +724,15 @@ async function analyzeSitemap(
         isAccessibleAndValid: false,
       };
     }
+    // We failed to get an answer — that is not the same as the file being
+    // absent, so it must not be reported as absence. Warn, and score it in
+    // the middle rather than at the bottom.
     if (status === 'error') {
       return {
-        status: 'Fail',
-        message: 'Could not analyze sitemap due to technical error.',
-        recommendation: 'Please ensure your sitemap.xml file is accessible and properly formatted.',
+        status: 'Warn',
+        message: 'Could not reach your sitemap to check it, so this result is unverified.',
+        recommendation:
+          'Check that your sitemap responds quickly and reliably. Large sitemaps that are slow to generate can time out for crawlers too.',
         sitemapUrl,
         isAccessibleAndValid: false,
       };
@@ -1228,7 +1303,62 @@ function extractSchemaTypeFromUrl(url: string): string | null {
 // ── New signal analysis functions ─────────────────────────────────────────────
 
 /** Step 1.3 - AI Meta Directives */
-function analyzeAiDirectives(
+/**
+ * Directives that take a value after a colon. Without this list they look
+ * exactly like a `user-agent: directive` scope, and `unavailable_after: 25 Jun
+ * 2026` would parse as a crawler named "unavailable_after".
+ */
+const VALUED_DIRECTIVES = new Set([
+  'unavailable_after',
+  'max-snippet',
+  'max-image-preview',
+  'max-video-preview',
+]);
+
+/** Crawlers whose directives affect AI readiness, lower-cased. */
+const AI_UA_TOKENS = new Set([...AI_BOTS.map((b) => b.toLowerCase()), 'ai', '*']);
+
+/**
+ * Does a `user-agent: directives` scope apply to the AI crawlers we score for?
+ * `googlebot: noindex` does not — it names one search crawler and says nothing
+ * about GPTBot, ClaudeBot or PerplexityBot. Treating it as a site-wide noindex
+ * triggered a severe gate (crawlability capped at 30) on pages that are fully
+ * open to every AI crawler.
+ */
+function scopeAppliesToAi(ua: string): boolean {
+  return AI_UA_TOKENS.has(ua.trim().toLowerCase());
+}
+
+/** Read one comma-separated directive list, honouring any `ua:` scope. */
+function applyDirectiveList(value: string, apply: (directive: string) => void): void {
+  for (const part of value.split(',')) {
+    const token = part.trim();
+    if (!token) continue;
+
+    const colon = token.indexOf(':');
+    if (colon > 0) {
+      const prefix = token.slice(0, colon).trim().toLowerCase();
+      if (!VALUED_DIRECTIVES.has(prefix)) {
+        // A user-agent scope. Only apply it when it names an AI crawler.
+        if (scopeAppliesToAi(prefix))
+          apply(
+            token
+              .slice(colon + 1)
+              .trim()
+              .toLowerCase(),
+          );
+        continue;
+      }
+      // A valued directive such as `max-snippet:-1` — not a scope, and not
+      // one of the directives we act on.
+      continue;
+    }
+
+    apply(token.toLowerCase());
+  }
+}
+
+export function analyzeAiDirectives(
   $: cheerio.CheerioAPI,
   responseHeaders?: Headers | Record<string, string>,
 ): AiDirectives {
@@ -1237,30 +1367,35 @@ function analyzeAiDirectives(
   let noimageai = false;
   let noindex = false;
 
-  // Check <meta name="robots"> tags
-  $('meta[name="robots"]').each((_, el) => {
+  // `noimageai` contains no `noai` substring, but compare on whole tokens
+  // anyway so a future directive cannot smuggle one in.
+  const apply = (directive: string) => {
+    if (directive === 'noai') noai = true;
+    if (directive === 'noimageai') noimageai = true;
+    if (directive === 'noindex') noindex = true;
+  };
+
+  // <meta name="robots"> is global; <meta name="googlebot"> and friends are
+  // scoped to that crawler, so only the AI ones count here.
+  $('meta[name]').each((_, el) => {
+    const name = ($(el).attr('name') || '').trim().toLowerCase();
+    if (name !== 'robots' && !scopeAppliesToAi(name)) return;
     const content = $(el).attr('content') || '';
-    raw.push(`meta robots: ${content}`);
-    const lower = content.toLowerCase();
-    if (lower.includes('noai')) noai = true;
-    if (lower.includes('noimageai')) noimageai = true;
-    if (lower.includes('noindex')) noindex = true;
+    raw.push(`meta ${name}: ${content}`);
+    applyDirectiveList(content, apply);
   });
 
-  // Check X-Robots-Tag HTTP response header
+  // X-Robots-Tag HTTP response header.
   if (responseHeaders) {
     let xRobotsTag: string | null = null;
-    if (responseHeaders instanceof Headers) {
-      xRobotsTag = responseHeaders.get('x-robots-tag');
+    if (typeof (responseHeaders as Headers).get === 'function') {
+      xRobotsTag = (responseHeaders as Headers).get('x-robots-tag');
     } else if (typeof responseHeaders === 'object') {
       xRobotsTag = (responseHeaders as Record<string, string>)['x-robots-tag'] ?? null;
     }
     if (xRobotsTag) {
       raw.push(`X-Robots-Tag: ${xRobotsTag}`);
-      const lower = xRobotsTag.toLowerCase();
-      if (lower.includes('noai')) noai = true;
-      if (lower.includes('noimageai')) noimageai = true;
-      if (lower.includes('noindex')) noindex = true;
+      applyDirectiveList(xRobotsTag, apply);
     }
   }
 
@@ -1285,69 +1420,185 @@ function analyzeHtmlSize(html: string, $: cheerio.CheerioAPI): HtmlSizeAnalysis 
   return { bytes, domElements, status };
 }
 
-/** Step 1.5 - Paywall Detection */
-function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
+/**
+ * A class or id token that names a paywall, e.g. `paywall`, `paywall-overlay`,
+ * `subscribe-wall`, `regwall`. Matched on token boundaries so `paywalled-post`
+ * counts but `displaywall` does not.
+ */
+const PAYWALL_TOKEN =
+  /(^|[-_\s])(paywall|pay-wall|paywalled|subscribe-?wall|subscription-?wall|premium-?wall|meter(?:ed)?-?wall|reg-?wall|subscriber-?only|login-?required)([-_\s]|$)/i;
+
+/**
+ * The same token, negated. Sites ship these to mark content as *not* gated —
+ * `paywall-disabled`, `no-paywall`, `paywall-free` — and matching them as
+ * paywalls was the single most expensive false positive in the product: a
+ * severe gate capping crawlability at 30 on a page anyone can read.
+ */
+const PAYWALL_NEGATION =
+  /(^|[-_\s])(no|not|non|never|without|off|free|open|public|unlocked?|disabled?|hidden|inactive|removed?|bypass(?:ed)?|dismissed?|closed?)([-_\s]|$)/i;
+
+/**
+ * Classes a CMS derives from the page's own slug or taxonomy. MediaWiki puts
+ * `page-Paywall rootpage-Paywall` on the body of its article *about* paywalls,
+ * and WordPress `post_class()` does the same with categories and slugs. These
+ * describe what the page is about, never what it is doing to the reader.
+ */
+const SLUG_DERIVED_PREFIX =
+  /^(page|rootpage|postid|post-name|post|single|archive|category|tag|term|slug|body|node|type)[-_]/i;
+
+/** Decide whether one class or id token names a live paywall. */
+function isPaywallToken(token: string): boolean {
+  if (!token) return false;
+  if (!PAYWALL_TOKEN.test(token)) return false;
+  if (PAYWALL_NEGATION.test(token)) return false;
+  if (SLUG_DERIVED_PREFIX.test(token)) return false;
+  return true;
+}
+
+/**
+ * Above this many words of readable main content, nothing was withheld, so
+ * nothing is gated. A gated page has had its article removed; an article
+ * explaining gating still has its article.
+ */
+const PAYWALL_PROSE_CEILING = 200;
+
+/** Copy a page shows in place of content it is withholding. */
+const TRUNCATION_PATTERNS = [
+  'subscribe to continue',
+  'subscribe to read',
+  'sign in to read',
+  'log in to continue reading',
+  'this content is for subscribers',
+  'premium subscribers only',
+  'unlock this article',
+  'become a member to read',
+  'to continue reading',
+  'rest of this story',
+  'rest of this article',
+];
+
+/** Walk any JSON-LD shape looking for an explicit access declaration. */
+function findsAccessDeclaration(node: unknown, seen = new Set<unknown>()): boolean | null {
+  if (!node || typeof node !== 'object' || seen.has(node)) return null;
+  seen.add(node);
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findsAccessDeclaration(item, seen);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+  const obj = node as Record<string, unknown>;
+  if (typeof obj.isAccessibleForFree === 'boolean') return obj.isAccessibleForFree;
+  if (typeof obj.isAccessibleForFree === 'string') {
+    const v = obj.isAccessibleForFree.toLowerCase();
+    if (v === 'false' || v === 'true') return v === 'true';
+  }
+  for (const value of Object.values(obj)) {
+    const found = findsAccessDeclaration(value, seen);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/**
+ * Step 1.5 - Paywall Detection.
+ *
+ * Weighed rather than additive, because the verdict drives a severe gate that
+ * caps crawlability at 30. One stray class name or one phrase in a footer is
+ * not enough to tell a reader their public article is gated:
+ *
+ *   - `isAccessibleForFree: false` is the publisher stating it outright, and
+ *     is decisive on its own. So is `true`, in the other direction.
+ *   - Otherwise: a paywall is only a paywall if the content is actually
+ *     missing. A paywall marker — a container element or withholding copy —
+ *     counts only on a page that has little left to read.
+ *
+ * That second rule is the one doing the work, and it is deliberately about
+ * the content rather than the markup. Chasing markup alone is unwinnable:
+ * `paywall-disabled` and `no-paywall` mean the opposite of what they contain,
+ * MediaWiki writes `page-Paywall` on its article *about* paywalls, and its
+ * table of contents produces `toc-Cookie_paywall` from a section heading.
+ * Every one of those was an observed false positive. A reader looking at
+ * 2,000 words of article is not looking at a paywall, whatever the stylesheet
+ * calls things.
+ *
+ * The cost is missing a paywall that shows a long teaser and declares nothing
+ * in schema. Publishers using Google's paywalled-content feature do declare
+ * it, which is the decisive path above.
+ */
+export function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
   const signals: string[] = [];
 
-  // CSS classes/IDs containing paywall-related terms
-  const paywallSelectors = [
-    '[class*="paywall"]',
-    '[id*="paywall"]',
-    '[class*="subscribe-wall"]',
-    '[id*="subscribe-wall"]',
-    '[class*="login-required"]',
-    '[id*="login-required"]',
-    '[class*="subscriber-only"]',
-    '[id*="subscriber-only"]',
-  ];
-  for (const sel of paywallSelectors) {
-    if ($(sel).length > 0) {
-      signals.push(`Found element matching: ${sel}`);
-    }
-  }
-
-  // Schema.org isAccessibleForFree: false
+  // Decisive: the publisher's own declaration.
+  let declaredAccess: boolean | null = null;
   $('script[type="application/ld+json"]').each((_, el) => {
+    if (declaredAccess !== null) return;
     try {
-      const data = JSON.parse($(el).html() || '');
-      const checkObj = (obj: any) => {
-        if (obj && obj.isAccessibleForFree === false) {
-          signals.push('Schema.org isAccessibleForFree: false');
-        }
-      };
-      if (Array.isArray(data)) data.forEach(checkObj);
-      else checkObj(data);
-      if (data?.['@graph']) (data['@graph'] as any[]).forEach(checkObj);
+      declaredAccess = findsAccessDeclaration(JSON.parse($(el).html() || ''));
     } catch {
       /* invalid JSON-LD */
     }
   });
 
-  // Content truncation patterns
-  const bodyText = $('body').text().toLowerCase();
-  const truncationPatterns = [
-    'subscribe to continue',
-    'sign in to read',
-    'members only',
-    'subscribe to read',
-    'log in to continue reading',
-    'this content is for subscribers',
-    'premium subscribers only',
-    'unlock this article',
-    'become a member to read',
-  ];
-  for (const pattern of truncationPatterns) {
-    if (bodyText.includes(pattern)) {
-      signals.push(`Content truncation text: "${pattern}"`);
-    }
+  if (declaredAccess === false) {
+    signals.push('Schema.org isAccessibleForFree: false');
+    return { detected: true, signals, status: 'Fail' };
+  }
+  if (declaredAccess === true) {
+    return {
+      detected: false,
+      signals: ['Schema.org isAccessibleForFree: true'],
+      status: 'Pass',
+    };
   }
 
-  const detected = signals.length > 0;
-  return {
-    detected,
-    signals,
-    status: detected ? 'Fail' : 'Pass',
-  };
+  // A paywall container: named like one, not negated, actually rendered, and
+  // carrying something. An empty div is template scaffolding, not a wall.
+  let containerFound = false;
+  $('[class],[id]').each((_, el) => {
+    if (containerFound) return;
+
+    // `body` and `html` carry page-level bookkeeping classes, not components.
+    const tag = (el as { tagName?: string }).tagName?.toLowerCase();
+    if (tag === 'body' || tag === 'html') return;
+
+    // Test tokens one at a time: an unrelated `no-js` sitting beside
+    // `paywall-overlay` must not read as a negation of it.
+    const tokens = [
+      ...($(el).attr('class') ?? '').split(/\s+/),
+      ...($(el).attr('id') ?? '').split(/\s+/),
+    ].filter(Boolean);
+    const hit = tokens.find(isPaywallToken);
+    if (!hit) return;
+
+    if ($(el).attr('hidden') !== undefined) return;
+    if ($(el).attr('aria-hidden') === 'true') return;
+    if (/display\s*:\s*none/i.test($(el).attr('style') ?? '')) return;
+    if ($(el).text().trim().length === 0 && $(el).children().length === 0) return;
+
+    containerFound = true;
+    signals.push(`Paywall container: ${hit}`);
+  });
+
+  // Withholding copy, read from the main content only. Nav, header, footer
+  // and aside carry membership links ("Members Only") on plenty of sites that
+  // gate nothing.
+  const $main = $('body').clone();
+  $main.find('nav, header, footer, aside, script, style, template').remove();
+  const mainText = $main.text().toLowerCase().replace(/\s+/g, ' ').trim();
+  const mainWordCount = mainText ? mainText.split(' ').length : 0;
+
+  const truncationHit = TRUNCATION_PATTERNS.find((p) => mainText.includes(p));
+  if (truncationHit) signals.push(`Content truncation text: "${truncationHit}"`);
+
+  // A marker only means a paywall if there is nothing left to read. Above the
+  // ceiling the page is discussing paywalls, or merely styled by a CMS that
+  // names things after the page's own subject.
+  const contentWithheld = mainWordCount < PAYWALL_PROSE_CEILING;
+  const detected = (containerFound || truncationHit !== undefined) && contentWithheld;
+
+  return { detected, signals, status: detected ? 'Fail' : 'Pass' };
 }
 
 /** Step 1.6 - Alt text coverage → score (0-3 pts) */
@@ -1373,7 +1624,19 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   if (report.httpsAnalysis.status === 'Pass') score += 18;
 
   // robots.txt (AI agent access) - 18 pts
+  //
+  // `Warn` covers two different findings, and they are not worth the same.
+  // "Some AI agents are blocked" is a real problem the site owns. "We could
+  // not fetch robots.txt" is our failure to check, and charging 12 of 18
+  // points for it made the score swing on network luck. An unverified check
+  // scores in the middle: we withhold the benefit of the doubt, but we do not
+  // treat it as evidence of blocking.
+  const robotsUnverified =
+    report.robotsAnalysis.status === 'Warn' &&
+    report.robotsAnalysis.blockedGenerativeAgents.length === 0;
+
   if (report.robotsAnalysis.status === 'Pass') score += 18;
+  else if (robotsUnverified) score += 9;
   else if (report.robotsAnalysis.status === 'Warn') score += 6;
 
   // WAF / Bot Blocking - 15 pts
@@ -1388,8 +1651,10 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   else if (ttfb >= 1000 && ttfb < 1500) score += 4;
   // >1500ms → 0 pts; 0 (unknown) → 5 pts neutral
 
-  // XML Sitemap - 10 pts
+  // XML Sitemap - 10 pts. `Warn` means we could not reach it to check, which
+  // scores in the middle rather than as an absent sitemap.
   if (report.sitemapAnalysis.status === 'Pass') score += 10;
+  else if (report.sitemapAnalysis.status === 'Warn') score += 5;
   else if (report.sitemapAnalysis.sitemapUrl) score += 3;
 
   // AI Meta Directives - 8 pts

@@ -282,6 +282,25 @@ async function detectX402(base: URL): Promise<AgentDetectorResult> {
 
 // ── Detectors implemented in Task 3 (stubs for now) ──────────────────────
 
+/**
+ * Script types a browser actually executes. An empty or absent type is a
+ * classic script; `module` is an ES module. Everything else — `text/plain`,
+ * `text/template`, `text/x-example` and friends — is a data block the browser
+ * never runs, which is how some documentation sites hold a highlighted code
+ * sample. An API call inside one of those registers no tools, so crediting
+ * the page with a webMCP integration for it states something untrue.
+ */
+const EXECUTABLE_SCRIPT_TYPES = new Set([
+  '',
+  'module',
+  'text/javascript',
+  'application/javascript',
+  'text/ecmascript',
+  'application/ecmascript',
+  'text/babel',
+  'text/jsx',
+]);
+
 function detectWebmcp(html: string): AgentDetectorResult {
   try {
     if (!html || html.trim().length === 0) {
@@ -291,9 +310,9 @@ function detectWebmcp(html: string): AgentDetectorResult {
     let scriptTypeMatch = false;
     let apiCallMatch = false;
     $('script').each((_, el) => {
-      const type = ($(el).attr('type') || '').toLowerCase();
+      const type = ($(el).attr('type') || '').trim().toLowerCase();
       if (type.includes('webmcp')) scriptTypeMatch = true;
-      if (!$(el).attr('src')) {
+      if (!$(el).attr('src') && EXECUTABLE_SCRIPT_TYPES.has(type)) {
         const code = $(el).html() || '';
         if (code.includes('navigator.modelContext.')) apiCallMatch = true;
       }

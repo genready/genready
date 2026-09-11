@@ -37,6 +37,61 @@ describe('getThinContentThreshold', () => {
     expect(getThinContentThreshold('Unknown')).toBe(DEFAULT_THIN_CONTENT_THRESHOLD);
     expect(getThinContentThreshold('')).toBe(DEFAULT_THIN_CONTENT_THRESHOLD);
   });
+
+  // The page-type detector emits more than thirty types; the table used to
+  // branch on four. Everything else fell through to the article-shaped 300,
+  // so a 60-word contact page was reported as thin content - and the issue is
+  // aggregated site-wide, so a catalogue site reported it on every listing.
+  it.each([
+    ['CollectionPage'],
+    ['CategoryPage'],
+    ['SearchResultsPage'],
+    ['ContactPage'],
+    ['CheckoutPage'],
+    ['ProfilePage'],
+    ['AboutPage'],
+    ['FAQPage'],
+    ['VideoObject'],
+    ['Organization'],
+    ['LocalBusiness'],
+    ['Service'],
+    ['JobPosting'],
+    ['Event'],
+    ['Person'],
+    ['Podcast'],
+    ['SoftwareApplication'],
+  ])('does not hold %s to the article-shaped default', (pageType) => {
+    expect(getThinContentThreshold(pageType)).toBeLessThan(DEFAULT_THIN_CONTENT_THRESHOLD);
+  });
+
+  it('keeps navigational pages to a low bar, since their links carry the value', () => {
+    expect(getThinContentThreshold('CollectionPage')).toBeLessThanOrEqual(120);
+    expect(getThinContentThreshold('CategoryPage')).toBeLessThanOrEqual(120);
+    expect(getThinContentThreshold('SearchResultsPage')).toBeLessThanOrEqual(120);
+  });
+
+  it('keeps utility pages to the lowest bar', () => {
+    expect(getThinContentThreshold('ContactPage')).toBeLessThanOrEqual(100);
+    expect(getThinContentThreshold('CheckoutPage')).toBeLessThanOrEqual(100);
+  });
+
+  it('does not call a 60-word contact page thin', () => {
+    expect(60).toBeGreaterThanOrEqual(getThinContentThreshold('ContactPage'));
+  });
+
+  it('still holds long-form prose to the highest bar', () => {
+    for (const t of ['Article', 'BlogPosting', 'NewsArticle', 'TechArticle', 'ScholarlyArticle']) {
+      expect(getThinContentThreshold(t)).toBe(500);
+    }
+  });
+
+  it('still works with the lower-cased vocabulary the site analysis uses', () => {
+    // siteAnalysisService classifies with its own lowercase type names.
+    expect(getThinContentThreshold('homepage')).toBe(150);
+    expect(getThinContentThreshold('landing')).toBe(150);
+    expect(getThinContentThreshold('product')).toBe(200);
+    expect(getThinContentThreshold('article')).toBe(500);
+  });
 });
 
 describe('thinContentImpact', () => {

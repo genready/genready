@@ -55,15 +55,26 @@ vi.mock('../storage', () => ({
   },
 }));
 
-vi.mock('../utils/fetchWithTimeout', () => ({
-  fetchWithTimeout: vi.fn(),
-  UnsafeRedirectError: class UnsafeRedirectError extends Error {
-    constructor(msg: string) {
-      super(msg);
-      this.name = 'UnsafeRedirectError';
-    }
-  },
-}));
+vi.mock('../utils/fetchWithTimeout', () => {
+  const fetchWithTimeout = vi.fn();
+  return {
+    fetchWithTimeout,
+    // The worker fetches the page through `fetchWithTiming` so it can report
+    // the server's own response time rather than the whole round trip. Route
+    // it through the same mock, so every `mFetch` setup in this file —
+    // including the rejection cases — still drives the page fetch.
+    fetchWithTiming: vi.fn(async (...args: unknown[]) => ({
+      response: await (fetchWithTimeout as (...a: unknown[]) => Promise<unknown>)(...args),
+      timing: { serverResponseMs: 12, dnsMs: 3, redirectCount: 0, totalMs: 15 },
+    })),
+    UnsafeRedirectError: class UnsafeRedirectError extends Error {
+      constructor(msg: string) {
+        super(msg);
+        this.name = 'UnsafeRedirectError';
+      }
+    },
+  };
+});
 
 vi.mock('../services/ai', () => ({
   aiService: {

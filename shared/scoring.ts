@@ -76,6 +76,41 @@ const FRESHNESS_EXCLUDED_PAGE_TYPES = [
 
 // ── isHomepage ────────────────────────────────────────────────────────────
 
+/**
+ * ISO 639-1 language codes. A single-segment path that is one of these is a
+ * locale root - `example.com/en` is the English homepage - so it is scored as
+ * a homepage rather than as an interior page.
+ *
+ * This used to be "one segment of three characters or fewer", which swept in
+ * every short section name on the web: `/faq`, `/api`, `/seo`, `/dev`, `/ai`.
+ * That is expensive rather than cosmetic. A page treated as the homepage has
+ * the Factuality category (25% of content weight) and Freshness (9%) excluded
+ * outright, so those pages were never scored on citations, cohesion or
+ * recency, and the report said nothing about it.
+ */
+const ISO_639_1 = new Set(
+  (
+    'aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy ' +
+    'da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu ' +
+    'hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb ' +
+    'lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om ' +
+    'or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ' +
+    'ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu'
+  ).split(' '),
+);
+
+/**
+ * A locale root: a bare language code (`/en`), optionally with a region or
+ * script subtag (`/en-US`, `/pt-br`, `/zh-Hans`).
+ */
+function isLocaleSegment(segment: string): boolean {
+  const [language, ...subtags] = segment.toLowerCase().split(/[-_]/);
+  if (!ISO_639_1.has(language)) return false;
+  // At most one region/script subtag, and it has to look like one.
+  if (subtags.length > 1) return false;
+  return subtags.length === 0 || /^[a-z]{2,4}$/.test(subtags[0]);
+}
+
 export const isHomepage = (url: string): boolean => {
   try {
     const parsed = new URL(url);
@@ -96,7 +131,7 @@ export const isHomepage = (url: string): boolean => {
       return true;
     const pathParts = pathname.split('/').filter((p) => p.length > 0);
     if (pathParts.length === 0) return true;
-    if (pathParts.length === 1 && pathParts[0].length <= 3) return true;
+    if (pathParts.length === 1 && isLocaleSegment(pathParts[0])) return true;
     return false;
   } catch {
     return false;

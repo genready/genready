@@ -3,8 +3,27 @@
  *
  * Returns { shouldFail, errorMessage, errorDetails } indicating whether
  * the fetched page represents an error/login/bot-challenge rather than real content.
+ *
+ * ── Evidence precedence ────────────────────────────────────────────────────
+ *
+ * This is the only check in the pipeline that can refuse to produce a report,
+ * so it ranks its evidence and stops at the strongest available:
+ *
+ *   1. The HTTP status line. The server's own statement about the resource.
+ *   2. The redirect destination. A request that lands on /404 was answered by
+ *      a server that routed it to its error page; that is also server-stated.
+ *   3. HTML heuristics, for soft errors — a 200 response carrying an error
+ *      page. These are guesses about someone else's markup, so they defer to
+ *      a 200 response with a substantial extracted body.
+ *
+ * Rule 3 is a deliberate trade. A soft 404 that ships 200+ words of extracted
+ * article text will be scored as a real page; the alternative, letting a
+ * substring in a <title> outrank a 480-word article, cost real users their
+ * whole report ("Trusted by 500+ teams", "How to Fix a 404 Error in
+ * WordPress", "Forbidden City Travel Guide"). Extraction strips nav and
+ * boilerplate, so genuine error pages land well under that bar.
  */
-import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from "./config";
+import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './config';
 
 export interface ErrorDetectionResult {
   shouldFail: boolean;
@@ -12,239 +31,398 @@ export interface ErrorDetectionResult {
   errorDetails: string[];
 }
 
-// Helper function to extract title tag content
-function getTitleContent(html: string): string {
-  const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i);
-  return titleMatch ? titleMatch[1].toLowerCase().trim() : '';
+/**
+ * Response-level facts about how the page was served. All optional: a caller
+ * that only has the HTML still gets the HTML heuristics.
+ */
+export interface PageResponseContext {
+  /** The URL the user asked us to analyse. */
+  requestedUrl?: string;
+  /** Where the request actually ended up, after following redirects. */
+  finalUrl?: string;
+  /** Response headers, as a Headers instance or a plain bag. */
+  headers?: Headers | Record<string, string>;
 }
 
-// Helper function to extract H1 content
-function getH1Content(html: string): string {
-  const h1Match = html.match(/<h1[^>]*>([^<]*)<\/h1>/i);
-  return h1Match ? h1Match[1].toLowerCase().trim() : '';
+// ── Canned verdicts ─────────────────────────────────────────────────────────
+
+const NOT_FOUND: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'This page was not found.',
+  errorDetails: [
+    'The URL may have changed or the page no longer exists',
+    'Double-check the URL is correct and try again',
+    'Try analyzing the main homepage instead',
+  ],
+};
+
+const FORBIDDEN: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'Access to this page is forbidden.',
+  errorDetails: [
+    'The website is blocking access to this specific page',
+    'This could be due to geographic restrictions or access controls',
+    'Try analyzing a publicly accessible page on this site',
+  ],
+};
+
+const GONE: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'This page has been removed.',
+  errorDetails: [
+    'The server reports this URL as permanently gone',
+    'Try analyzing a page that is still published',
+  ],
+};
+
+const SERVER_ERROR: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'The website returned a server error.',
+  errorDetails: [
+    'The site may be experiencing technical difficulties',
+    'Try again later when the site is working properly',
+  ],
+};
+
+const NEEDS_AUTH: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'This page requires authentication to view.',
+  errorDetails: [
+    'The content is behind a login or paywall',
+    'We can only analyze publicly accessible content',
+    "Try analyzing a public page that doesn't require sign-in",
+  ],
+};
+
+const BOT_PROTECTED: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'This website has bot protection that prevents automated analysis.',
+  errorDetails: [
+    'The site uses CAPTCHA or bot detection that blocks our analysis tool',
+    'Try analyzing a different page on the same domain that may have less protection',
+    'Some pages like blog posts or documentation may be more accessible',
+  ],
+};
+
+const JS_ONLY: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'This page uses heavy JavaScript and renders content dynamically.',
+  errorDetails: [
+    'The page content is loaded via JavaScript after the initial page load',
+    'Single-page applications (React, Vue, Angular) often have this limitation',
+    'Try analyzing a page with server-rendered content instead',
+    'Blog posts, documentation pages, and static content pages usually work better',
+  ],
+};
+
+const NO_CONTENT: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'No readable content was found on this page.',
+  errorDetails: [
+    'The page may be empty or contain only images/media without text',
+    'The content structure may not be recognizable by our analysis tool',
+    'Try analyzing a different page with more text content',
+  ],
+};
+
+const OK: ErrorDetectionResult = { shouldFail: false, errorMessage: '', errorDetails: [] };
+
+// ── HTML helpers ────────────────────────────────────────────────────────────
+
+function stripTags(fragment: string): string {
+  return fragment
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .trim();
 }
+
+/** Text of the first <title>, lower-cased. */
+function getTitleContent(html: string): string {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  return titleMatch ? stripTags(titleMatch[1]) : '';
+}
+
+/**
+ * Text of the first <h1>, lower-cased. Reads through nested markup: error
+ * pages routinely wrap the status in a span (`<h1><span>404</span> Not
+ * Found</h1>`), which a `[^<]*` capture truncates to nothing.
+ */
+function getH1Content(html: string): string {
+  const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  return h1Match ? stripTags(h1Match[1]) : '';
+}
+
+/**
+ * Drop a trailing site-name suffix: "Page Not Found | Acme" → "page not found".
+ * Only the last segment goes, so "404: The Complete Guide" keeps its subtitle.
+ */
+function withoutSiteSuffix(title: string): string {
+  const parts = title.split(/\s+[|–—·]\s+|\s+-\s+/);
+  return (parts.length > 1 ? parts.slice(0, -1).join(' ') : title).trim();
+}
+
+// ── Error-shaped text patterns ──────────────────────────────────────────────
+
+/**
+ * Titles and headings that cannot be anything but an error page: the whole
+ * string is the error phrase. Trusted at any content length, because no
+ * article is titled exactly "404 Not Found".
+ */
+const EXCLUSIVE_ERROR_TEXT: RegExp[] = [
+  /^(error[\s:-]*)?(400|401|403|404|410|500|502|503|504)$/,
+  /^(error[\s:-]*)?(404|410)[\s:-]*(page\s+)?not\s+found$/,
+  /^(page\s+)?not\s+found$/,
+  /^(error[\s:-]*)?403[\s:-]*forbidden$/,
+  /^forbidden$/,
+  /^access\s+(denied|forbidden)$/,
+  /^(error[\s:-]*)?(500|502|503)[\s:-]*((internal\s+)?server\s+error|bad\s+gateway|service\s+unavailable)$/,
+  /^(internal\s+)?server\s+error$/,
+  /^(oops|sorry)[!,.\s]*(page\s+)?not\s+found$/,
+  /^(this\s+)?page\s+(could\s+not|couldn'?t)\s+be\s+found$/,
+  /^(this\s+)?page\s+(does\s+not|doesn'?t)\s+exist$/,
+];
+
+/**
+ * Error-shaped text that could plausibly appear in a real title, so it only
+ * counts on a page with no substantial body. A bare status number must sit at
+ * the start or next to an error word: "Fortune 500 Companies" and "HTTP
+ * Status Codes Explained: 404, 403, 500 and More" are articles.
+ */
+const STATUS_IN_ERROR_CONTEXT: RegExp[] = [
+  /^(error[\s:-]*)?(400|401|403|404|410|500|502|503|504)\b/,
+  /\b(400|401|403|404|410|500|502|503|504)\s*[-–—:|]?\s*(not\s+found|forbidden|gone|error|unavailable|bad\s+gateway)/,
+  /\b(not\s+found|forbidden|gone|unavailable)\s*[-–—:|]?\s*(400|401|403|404|410|500|502|503|504)\b/,
+];
+
+/** Body copy that only appears on an error page. */
+const STRONG_BODY_NOT_FOUND: string[] = [
+  'page not found',
+  "page you're looking for",
+  'page you are looking for',
+  "couldn't find that page",
+  'could not find that page',
+  'page cannot be found',
+  'page could not be found',
+];
+
+const STRONG_BODY_FORBIDDEN: string[] = [
+  'access denied',
+  'permission denied',
+  "you don't have permission",
+  'not authorized',
+];
+
+/**
+ * Body copy that reads as a 404 but is also ordinary prose. "If the config
+ * file does not exist, the CLI creates one" is a sentence in a reference
+ * page, so these need a second signal before they count.
+ */
+const WEAK_BODY_ERROR: string[] = ["doesn't exist", 'does not exist', 'no longer available'];
+
+/** Headings that hint at an error page without naming one. */
+const WEAK_HEADING_ERROR: RegExp[] = [
+  /^(oops|uh[\s-]?oh|whoops)\b/,
+  /^sorry\b/,
+  /\bunavailable$/,
+  /\bsomething went wrong\b/,
+];
+
+/** Paths a site routes to when it has nothing to serve. */
+const ERROR_PATH =
+  /^\/(?:(?:400|401|403|404|410|500|502|503)(?:\.\w+)?|errors?|not[-_]?found|page[-_]?not[-_]?found|no[-_]?such[-_]?page)\/?$/i;
+
+// ── Response-level checks ───────────────────────────────────────────────────
+
+function headerValue(headers: PageResponseContext['headers'], name: string): string | null {
+  if (!headers) return null;
+  if (typeof (headers as Headers).get === 'function') return (headers as Headers).get(name);
+  const bag = headers as Record<string, string>;
+  return bag[name] ?? bag[name.toLowerCase()] ?? null;
+}
+
+function pathOf(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return null;
+  }
+}
+
+/** Compare paths ignoring a trailing slash, so /a and /a/ are the same page. */
+function samePath(a: string, b: string): boolean {
+  const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+  return trim(a) === trim(b);
+}
+
+/**
+ * Did the server route this request to its error page? Only a *change* of
+ * path counts: someone deliberately analysing their own /404 has not been
+ * redirected anywhere, and that page is judged on its content like any other.
+ */
+function redirectedToErrorPage(ctx: PageResponseContext): boolean {
+  const from = pathOf(ctx.requestedUrl);
+  const to = pathOf(ctx.finalUrl);
+  if (from === null || to === null) return false;
+  if (samePath(from, to)) return false;
+  return ERROR_PATH.test(to);
+}
+
+/** Pick the verdict matching whichever error the page's text describes. */
+function classifyErrorText(text: string): ErrorDetectionResult {
+  if (/\b(403|401)\b|forbidden|access denied|not authorized/.test(text)) return FORBIDDEN;
+  if (/\b410\b|\bgone\b/.test(text)) return GONE;
+  if (/\b(500|502|503|504)\b|server error|internal error|bad gateway/.test(text)) {
+    return SERVER_ERROR;
+  }
+  return NOT_FOUND;
+}
+
+// ── Main ────────────────────────────────────────────────────────────────────
 
 /**
  * Run the full error-detection pipeline on a fetched page.
  *
- * @param responseStatus  HTTP status code
+ * @param responseStatus  HTTP status code of the final response
  * @param pageHtml        The (possibly rendered) HTML of the page
- * @param wordCount       Word count from Readability-extracted text
+ * @param wordCount       Word count from the extracted text
  * @param extractedTextLength  Character length of extracted text
+ * @param response        Optional response-level context (redirects, headers)
  */
 export function detectPageErrors(
   responseStatus: number,
   pageHtml: string,
   wordCount: number,
   extractedTextLength: number,
+  response: PageResponseContext = {},
 ): ErrorDetectionResult {
-  // Strip <script> and <style> blocks before body-level heuristics so that
-  // inline JS strings like console.error("key doesn't exist!") don't trigger
-  // false-positive 404/403 detections.
+  // ── 1. The HTTP status line ───────────────────────────────────────────────
+  // The server's own verdict on the resource. Nothing in the HTML overrides it.
+  if (responseStatus === 403) return FORBIDDEN;
+  if (responseStatus === 404) return NOT_FOUND;
+  if (responseStatus === 410) return GONE;
+  if (responseStatus === 401) return NEEDS_AUTH;
+  if (responseStatus >= 500) return SERVER_ERROR;
+
+  // ── 2. The redirect destination ───────────────────────────────────────────
+  // Also server-stated: the site answered this URL by routing it to /404.
+  if (redirectedToErrorPage(response)) return NOT_FOUND;
+
+  // ── 3. HTML heuristics, for soft errors ───────────────────────────────────
   const htmlLower = pageHtml
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .toLowerCase();
 
-  // Content thresholds (from centralised config)
   const hasMinimalContent = extractedTextLength < MIN_CONTENT_LENGTH || wordCount < MIN_WORD_COUNT;
   const hasSubstantialContent = wordCount >= SUBSTANTIAL_WORD_COUNT;
 
-  let shouldFail = false;
-  let errorMessage = "";
-  let errorDetails: string[] = [];
-
-  // STEP 1: Check HTTP response status (most reliable indicator)
-  if (responseStatus === 403) {
-    shouldFail = true;
-    errorMessage = "Access to this page is forbidden.";
-    errorDetails = [
-      "The website is blocking access to this specific page",
-      "This could be due to geographic restrictions or access controls",
-      "Try analyzing a publicly accessible page on this site"
-    ];
-  } else if (responseStatus === 404) {
-    shouldFail = true;
-    errorMessage = "This page was not found.";
-    errorDetails = [
-      "The URL may have changed or the page no longer exists",
-      "Double-check the URL is correct and try again",
-      "Try analyzing the main homepage instead"
-    ];
-  } else if (responseStatus >= 500) {
-    shouldFail = true;
-    errorMessage = "The website returned a server error.";
-    errorDetails = [
-      "The site may be experiencing technical difficulties",
-      "Try again later when the site is working properly"
-    ];
-  } else if (responseStatus === 401) {
-    shouldFail = true;
-    errorMessage = "This page requires authentication to view.";
-    errorDetails = [
-      "The content is behind a login or paywall",
-      "We can only analyze publicly accessible content",
-      "Try analyzing a public page that doesn't require sign-in"
-    ];
-  }
-
   const pageTitle = getTitleContent(pageHtml);
   const h1Content = getH1Content(pageHtml);
+  const titleCore = withoutSiteSuffix(pageTitle);
 
-  // STEP 2: Check for error pages indicated by title/H1 (always run - these are strong signals)
-  if (!shouldFail) {
-    const titleHas403 = pageTitle.includes('403') || pageTitle.includes('forbidden');
-    const titleHas404 = pageTitle.includes('404') || (pageTitle.includes('not found') && pageTitle.includes('page'));
-    const titleHas500 = pageTitle.includes('500') || pageTitle.includes('server error') || pageTitle.includes('internal error');
+  // Everything below is a guess about someone else's markup. A 200 response
+  // with a real article body wins — including when that body is an article
+  // *about* an error. MDN's page for HTTP 404 carries the H1 "404 Not Found"
+  // and 378 words of documentation; so does every other status-code
+  // reference on the web. No title or heading pattern is specific enough to
+  // outrank a real body, so none of them is allowed to try.
+  if (hasSubstantialContent) return OK;
 
-    const h1Has403 = h1Content.includes('403') || h1Content.includes('forbidden') || h1Content.includes('access denied');
-    const h1Has404 = h1Content.includes('404') || h1Content.includes('not found') || h1Content.includes('page not found');
-    const h1Has500 = h1Content.includes('500') || h1Content.includes('server error') || h1Content.includes('internal error');
+  // 3a. A title or heading that is nothing but an error phrase.
+  const exclusivelyError = (text: string) =>
+    text.length > 0 && EXCLUSIVE_ERROR_TEXT.some((re) => re.test(text));
 
-    if (titleHas403 || h1Has403) {
-      shouldFail = true;
-      errorMessage = "Access to this page is forbidden.";
-      errorDetails = [
-        "The website is blocking access to this specific page",
-        "This could be due to geographic restrictions or access controls",
-        "Try analyzing a publicly accessible page on this site"
-      ];
-    } else if (titleHas404 || h1Has404) {
-      shouldFail = true;
-      errorMessage = "This page was not found.";
-      errorDetails = [
-        "The URL may have changed or the page no longer exists",
-        "Double-check the URL is correct and try again",
-        "Try analyzing the main homepage instead"
-      ];
-    } else if (titleHas500 || h1Has500) {
-      shouldFail = true;
-      errorMessage = "The website returned a server error.";
-      errorDetails = [
-        "The site may be experiencing technical difficulties",
-        "Try again later when the site is working properly"
-      ];
-    }
+  if (exclusivelyError(titleCore) || exclusivelyError(h1Content)) {
+    return classifyErrorText(`${titleCore} ${h1Content}`);
   }
 
-  // STEP 3: Check for authentication/login pages
-  // Only flag as a login wall when the page has very little content beyond the form.
-  // Many legitimate sites (job boards, e-commerce, SaaS) include a login form in
-  // the header/sidebar while still serving rich public content.
-  if (!shouldFail) {
-    const hasPasswordField = /type\s*=\s*["']password["']/i.test(pageHtml);
+  // 3b. Authentication walls. Every login signal is gated on the page having
+  // no real content: sites routinely put a sign-in form in the header, and
+  // help articles are routinely titled "How to Sign In to Your Account".
+  if (/type\s*=\s*["']password["']/i.test(pageHtml)) {
+    const titleIndicatesLogin = /\b(log\s?in|sign\s?in|authenticate|authentication)\b/.test(
+      pageTitle,
+    );
+    const hasAuthChallengeText =
+      htmlLower.includes('please sign in') ||
+      htmlLower.includes('please log in') ||
+      htmlLower.includes('you must be logged in') ||
+      htmlLower.includes('you must log in') ||
+      htmlLower.includes('sign in to continue') ||
+      htmlLower.includes('log in to continue') ||
+      htmlLower.includes('login required') ||
+      htmlLower.includes('sign in required') ||
+      htmlLower.includes('authentication required') ||
+      htmlLower.includes('please authenticate');
+    const hasLoginFormAction =
+      /action\s*=\s*["'][^"']*\/(login|signin|sign-in|auth|session|account)[^"']*["']/i.test(
+        pageHtml,
+      );
 
-    if (hasPasswordField) {
-      const titleIndicatesLogin = pageTitle.includes('login') || pageTitle.includes('sign in') ||
-                                   pageTitle.includes('log in') || pageTitle.includes('authenticate');
-
-      const hasAuthChallengeText = htmlLower.includes('please sign in') || htmlLower.includes('please log in') ||
-                                    htmlLower.includes('you must be logged in') || htmlLower.includes('you must log in') ||
-                                    htmlLower.includes('sign in to continue') || htmlLower.includes('log in to continue') ||
-                                    htmlLower.includes('login required') || htmlLower.includes('sign in required') ||
-                                    htmlLower.includes('authentication required') || htmlLower.includes('please authenticate');
-
-      const hasLoginFormAction = /action\s*=\s*["'][^"']*\/(login|signin|sign-in|auth|session|account)[^"']*["']/i.test(pageHtml);
-
-      // Strong signals: title says "login" or explicit auth challenge text → likely a
-      // dedicated login page.  Weak signal: form action containing /login or /account
-      // → very common on pages that are NOT login walls.
-      const isStrongLoginSignal = titleIndicatesLogin || hasAuthChallengeText;
-      const isWeakLoginSignal = hasLoginFormAction;
-
-      // For weak signals (form action only), require that the page has minimal real
-      // content — a true login wall has almost nothing beyond the form.  Pages with
-      // 50+ words of extracted content are real pages that happen to have a login form.
-      const LOGIN_WALL_WORD_THRESHOLD = 50;
-      const pageHasRealContent = wordCount >= LOGIN_WALL_WORD_THRESHOLD;
-
-      const isLoginPage = isStrongLoginSignal || (isWeakLoginSignal && !pageHasRealContent);
-
-      if (isLoginPage) {
-        shouldFail = true;
-        errorMessage = "This page requires authentication to view.";
-        errorDetails = [
-          "The content is behind a login or paywall",
-          "We can only analyze publicly accessible content",
-          "Try analyzing a public page that doesn't require sign-in"
-        ];
-      }
-    }
+    if (titleIndicatesLogin || hasAuthChallengeText || hasLoginFormAction) return NEEDS_AUTH;
   }
 
-  // If we successfully extracted substantial content (200+ words), skip remaining heuristic checks
-  if (!shouldFail && hasSubstantialContent) {
-    return { shouldFail: false, errorMessage: "", errorDetails: [] };
+  // 3c. Error-shaped text, weighed. A decisive signal stands alone; weak ones
+  // need a second opinion before they cost the user their report.
+  const errorText = `${pageTitle} ${h1Content}`;
+
+  if (STRONG_BODY_FORBIDDEN.some((p) => htmlLower.includes(p))) return FORBIDDEN;
+  if (STRONG_BODY_NOT_FOUND.some((p) => htmlLower.includes(p))) return NOT_FOUND;
+  if (STATUS_IN_ERROR_CONTEXT.some((re) => re.test(titleCore) || re.test(h1Content))) {
+    return classifyErrorText(errorText);
   }
 
-  // STEP 4-5: Additional heuristics when we have limited content
-  if (!shouldFail && !hasSubstantialContent) {
-    const bodyHas404 = htmlLower.includes("page not found") || htmlLower.includes("page you're looking for") ||
-                        htmlLower.includes("page you are looking for") || htmlLower.includes("couldn't find that page") ||
-                        htmlLower.includes("doesn't exist") || htmlLower.includes("does not exist");
-    const bodyHas403 = htmlLower.includes("access denied") || htmlLower.includes("permission denied") ||
-                        htmlLower.includes("you don't have permission") || htmlLower.includes("not authorized");
+  const weakSignals =
+    (WEAK_BODY_ERROR.some((p) => htmlLower.includes(p)) ? 1 : 0) +
+    (WEAK_HEADING_ERROR.some((re) => re.test(h1Content) || re.test(titleCore)) ? 1 : 0);
 
-    if (bodyHas403) {
-      shouldFail = true;
-      errorMessage = "Access to this page is forbidden.";
-      errorDetails = [
-        "The website is blocking access to this specific page",
-        "This could be due to geographic restrictions or access controls",
-        "Try analyzing a publicly accessible page on this site"
-      ];
-    } else if (bodyHas404) {
-      shouldFail = true;
-      errorMessage = "This page was not found.";
-      errorDetails = [
-        "The URL may have changed or the page no longer exists",
-        "Double-check the URL is correct and try again",
-        "Try analyzing the main homepage instead"
-      ];
-    }
+  // `noindex` never fails a page by itself — plenty of healthy pages are
+  // deliberately noindexed — but a site telling search engines to skip a
+  // thin, error-shaped page is corroboration.
+  const noindex = (headerValue(response.headers, 'x-robots-tag') ?? '')
+    .toLowerCase()
+    .includes('noindex');
+  const corroboration = (noindex ? 1 : 0) + (hasMinimalContent ? 1 : 0);
 
-    // STEP 5: If we got minimal content, check for bot protection and SPA indicators
-    if (!shouldFail && hasMinimalContent) {
-      const hasCaptcha = htmlLower.includes('captcha') || htmlLower.includes('recaptcha') || htmlLower.includes('hcaptcha') || htmlLower.includes('cf-challenge');
-      const hasCloudflareChallenge = (htmlLower.includes('cloudflare') && htmlLower.includes('checking your browser')) ||
-                                      (htmlLower.includes('cf-ray') && htmlLower.includes('just a moment'));
-      const hasBotChallenge = (htmlLower.includes('bot detected') || htmlLower.includes('bot verification') ||
-                               htmlLower.includes('are you a robot') || htmlLower.includes('prove you are human'));
+  if (weakSignals > 0 && weakSignals + corroboration >= 2) return classifyErrorText(errorText);
 
-      const hasReactRoot = pageHtml.includes('id="root"') || pageHtml.includes('id="app"') || pageHtml.includes('id="__next"');
-      const hasMinimalBody = pageHtml.match(/<body[^>]*>[\s\S]{0,500}<\/body>/i);
-      const hasScriptBundles = htmlLower.includes('bundle.js') || htmlLower.includes('main.js') || htmlLower.includes('app.js');
+  // 3d. Nothing readable came back at all. Report why, so the user knows
+  // whether to blame the page, a bot wall, or client-side rendering.
+  if (hasMinimalContent) {
+    const hasCaptcha =
+      htmlLower.includes('captcha') ||
+      htmlLower.includes('recaptcha') ||
+      htmlLower.includes('hcaptcha') ||
+      htmlLower.includes('cf-challenge');
+    const hasCloudflareChallenge =
+      (htmlLower.includes('cloudflare') && htmlLower.includes('checking your browser')) ||
+      (htmlLower.includes('cf-ray') && htmlLower.includes('just a moment'));
+    const hasBotChallenge =
+      htmlLower.includes('bot detected') ||
+      htmlLower.includes('bot verification') ||
+      htmlLower.includes('are you a robot') ||
+      htmlLower.includes('prove you are human');
 
-      if (hasCaptcha || hasCloudflareChallenge || hasBotChallenge) {
-        shouldFail = true;
-        errorMessage = "This website has bot protection that prevents automated analysis.";
-        errorDetails = [
-          "The site uses CAPTCHA or bot detection that blocks our analysis tool",
-          "Try analyzing a different page on the same domain that may have less protection",
-          "Some pages like blog posts or documentation may be more accessible"
-        ];
-      } else if (hasReactRoot || hasMinimalBody || hasScriptBundles) {
-        shouldFail = true;
-        errorMessage = "This page uses heavy JavaScript and renders content dynamically.";
-        errorDetails = [
-          "The page content is loaded via JavaScript after the initial page load",
-          "Single-page applications (React, Vue, Angular) often have this limitation",
-          "Try analyzing a page with server-rendered content instead",
-          "Blog posts, documentation pages, and static content pages usually work better"
-        ];
-      } else {
-        shouldFail = true;
-        errorMessage = "No readable content was found on this page.";
-        errorDetails = [
-          "The page may be empty or contain only images/media without text",
-          "The content structure may not be recognizable by our analysis tool",
-          "Try analyzing a different page with more text content"
-        ];
-      }
-    }
+    if (hasCaptcha || hasCloudflareChallenge || hasBotChallenge) return BOT_PROTECTED;
+
+    const hasReactRoot =
+      pageHtml.includes('id="root"') ||
+      pageHtml.includes('id="app"') ||
+      pageHtml.includes('id="__next"');
+    const hasMinimalBody = /<body[^>]*>[\s\S]{0,500}<\/body>/i.test(pageHtml);
+    const hasScriptBundles =
+      htmlLower.includes('bundle.js') ||
+      htmlLower.includes('main.js') ||
+      htmlLower.includes('app.js');
+
+    if (hasReactRoot || hasMinimalBody || hasScriptBundles) return JS_ONLY;
+
+    return NO_CONTENT;
   }
 
-  return { shouldFail, errorMessage, errorDetails };
+  return OK;
 }
 
 /**
@@ -252,6 +430,6 @@ export function detectPageErrors(
  */
 export function formatErrorMessage(errorMessage: string, errorDetails: string[]): string {
   return errorDetails.length > 0
-    ? `${errorMessage}\n\n**What you can try:**\n${errorDetails.map(d => `• ${d}`).join('\n')}`
+    ? `${errorMessage}\n\n**What you can try:**\n${errorDetails.map((d) => `• ${d}`).join('\n')}`
     : errorMessage;
 }

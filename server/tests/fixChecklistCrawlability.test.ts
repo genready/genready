@@ -1,0 +1,155 @@
+import { describe, it, expect } from 'vitest';
+import { generateCrawlabilityItems } from '@shared/fixChecklist';
+
+/**
+ * The crawlability checklist is what the user is told to go and fix, so an
+ * item naming the wrong subsystem costs them a wasted investigation. These
+ * tests pin the mapping from analysis result to advice.
+ */
+
+const BASE = {
+  httpsAnalysis: { status: 'Pass' },
+  ttfbMs: 120,
+  sitemapAnalysis: { isAccessibleAndValid: true, status: 'Pass' },
+  aiDirectives: { noai: false, noimageai: false, noindex: false },
+  paywallDetection: { detected: false },
+  wafAnalysis: { status: 'Pass', blockedUserAgents: [] },
+  robotsAnalysis: { status: 'Pass', blockedGenerativeAgents: [] },
+  gate: { triggered: false, level: null, cap: 100, reason: null },
+};
+
+const items = (crawl: Record<string, unknown>, det: Record<string, unknown> = {}) =>
+  generateCrawlabilityItems({ deterministicData: det }, { ...BASE, ...crawl });
+
+const metrics = (crawl: Record<string, unknown>) => items(crawl).map((i) => i.metric);
+
+// ── Firewall vs robots.txt ──────────────────────────────────────────────────
+
+describe('a robots.txt block is not reported as a firewall block', () => {
+  it('does not raise a Firewall item when robots.txt blocks some AI agents', () => {
+    // The gate reason contains the word "blocks", which a substring test read
+    // as a firewall problem — sending the user to a WAF that is not involved.
+    const found = items({
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['Google-Extended'] },
+      gate: {
+        triggered: true,
+        level: 'major',
+        cap: 50,
+        reason: 'robots.txt blocks some AI agents: Google-Extended',
+      },
+    });
+    expect(found.map((i) => i.metric)).not.toContain('Firewall');
+    expect(found.map((i) => i.metric)).toContain('AI Access Rules');
+  });
+
+  it('does not raise a Firewall item when robots.txt blocks every crawler', () => {
+    const found = items({
+      robotsAnalysis: { status: 'Fail', blockedGenerativeAgents: ['GPTBot', 'ClaudeBot'] },
+      gate: { triggered: true, level: 'fatal', cap: 10, reason: 'robots.txt blocks all crawlers' },
+    });
+    expect(found.map((i) => i.metric)).not.toContain('Firewall');
+  });
+
+  it('raises exactly one item for one robots.txt cause', () => {
+    const found = items({
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['CCBot'] },
+      gate: {
+        triggered: true,
+        level: 'major',
+        cap: 50,
+        reason: 'robots.txt blocks some AI agents: CCBot',
+      },
+    });
+    expect(found.filter((i) => i.metric === 'AI Access Rules')).toHaveLength(1);
+    expect(found.filter((i) => i.metric === 'Firewall')).toHaveLength(0);
+  });
+});
+
+describe('a real firewall block is still reported', () => {
+  it('raises a critical Firewall item when the WAF check fails', () => {
+    const found = items({
+      wafAnalysis: { status: 'Fail', blockedUserAgents: ['GPTBot', 'ClaudeBot'] },
+      gate: { triggered: true, level: 'fatal', cap: 10, reason: 'WAF blocks all tested AI bots' },
+    });
+    const waf = found.find((i) => i.metric === 'Firewall');
+    expect(waf).toBeDefined();
+    expect(waf?.severity).toBe('critical');
+    expect(waf?.problem).toContain('GPTBot');
+  });
+
+  it('raises a lower-severity Firewall item when only some bots are turned away', () => {
+    const waf = items({
+      wafAnalysis: { status: 'Warn', blockedUserAgents: ['ClaudeBot'] },
+    }).find((i) => i.metric === 'Firewall');
+    expect(waf).toBeDefined();
+    expect(waf?.severity).toBe('high');
+    expect(waf?.problem).toContain('ClaudeBot');
+  });
+
+  it('raises both items when a firewall and robots.txt are each blocking', () => {
+    const found = metrics({
+      wafAnalysis: { status: 'Fail', blockedUserAgents: ['GPTBot'] },
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['CCBot'] },
+    });
+    expect(found).toContain('Firewall');
+    expect(found).toContain('AI Access Rules');
+  });
+
+  it('raises no Firewall item on a clean page', () => {
+    expect(metrics({})).not.toContain('Firewall');
+  });
+});
+
+// ── Unknown is not the same as missing ──────────────────────────────────────
+
+describe('a sitemap that could not be fetched is not reported as absent', () => {
+  it('says the check did not complete rather than "no sitemap found"', () => {
+    const item = items({
+      sitemapAnalysis: {
+        isAccessibleAndValid: false,
+        status: 'Warn',
+        sitemapUrl: 'https://example.com/sitemap.xml',
+        message: 'Could not reach the sitemap to check it.',
+      },
+    }).find((i) => i.metric === 'Site Map');
+    expect(item).toBeDefined();
+    expect(item?.problem).not.toMatch(/no valid xml sitemap found/i);
+    expect(item?.problem.toLowerCase()).toMatch(/could not|couldn't|unable/);
+  });
+
+  it('still reports a genuinely absent sitemap as absent', () => {
+    const item = items({
+      sitemapAnalysis: { isAccessibleAndValid: false, status: 'Fail', sitemapUrl: null },
+    }).find((i) => i.metric === 'Site Map');
+    expect(item?.problem).toMatch(/no valid xml sitemap found/i);
+  });
+
+  it('raises nothing when the sitemap is fine', () => {
+    expect(metrics({})).not.toContain('Site Map');
+  });
+});
+
+// ── Response time wording ───────────────────────────────────────────────────
+
+describe('the response-time item describes what was measured', () => {
+  it('does not call the measurement TTFB', () => {
+    // The number includes TLS for the final hop, so calling it "time to first
+    // byte" invited a comparison the site owner cannot reproduce.
+    const item = items({ ttfbMs: 900 }).find((i) => i.metric === 'Loading Speed');
+    expect(item).toBeDefined();
+    expect(item?.problem).not.toMatch(/\bTTFB\b/);
+    expect(item?.problem).toContain('900');
+  });
+
+  it('raises nothing for a fast response', () => {
+    expect(metrics({ ttfbMs: 120 })).not.toContain('Loading Speed');
+  });
+
+  it('scales severity with the measurement', () => {
+    const sev = (ms: number) =>
+      items({ ttfbMs: ms }).find((i) => i.metric === 'Loading Speed')?.severity;
+    expect(sev(700)).toBe('low');
+    expect(sev(1200)).toBe('medium');
+    expect(sev(2500)).toBe('high');
+  });
+});

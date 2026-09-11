@@ -198,7 +198,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
     "category": "crawlability",
     "fix": "Whitelist AI crawler user agents in your firewall/WAF configuration.",
     "metric": "Firewall",
-    "problem": "WAF is blocking: GPTBot, ClaudeBot.",
+    "problem": "Your firewall is turning away GPTBot, ClaudeBot.",
     "severity": "critical",
   },
   {
@@ -240,7 +240,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
     "category": "crawlability",
     "fix": "Optimize server response time with caching, CDN, and efficient backend processing.",
     "metric": "Loading Speed",
-    "problem": "TTFB is 2,500ms. For comparison, fast sites respond in under 200ms.",
+    "problem": "Your server took 2,500ms to respond. Fast sites answer in a few hundred milliseconds.",
     "severity": "high",
   },
   {
@@ -273,7 +273,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
     "category": "crawlability",
     "fix": "Whitelist AI crawler user agents in your firewall/WAF configuration.",
     "metric": "Firewall",
-    "problem": "WAF is blocking: GPTBot, ClaudeBot.",
+    "problem": "Your firewall is turning away GPTBot, ClaudeBot.",
     "severity": "critical",
   },
   {
@@ -315,7 +315,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
     "category": "crawlability",
     "fix": "Optimize server response time with caching, CDN, and efficient backend processing.",
     "metric": "Loading Speed",
-    "problem": "TTFB is 2,500ms. For comparison, fast sites respond in under 200ms.",
+    "problem": "Your server took 2,500ms to respond. Fast sites answer in a few hundred milliseconds.",
     "severity": "high",
   },
   {

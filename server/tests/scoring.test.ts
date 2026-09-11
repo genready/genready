@@ -362,6 +362,36 @@ describe('isHomepage', () => {
   ])('%s → %s', (url, expected) => {
     expect(isHomepage(url)).toBe(expected);
   });
+
+  // The short-path rule exists for locale roots. It used to accept any
+  // one-segment path of three characters or fewer, which quietly swept in
+  // ordinary sections — and a page treated as the homepage has the Factuality
+  // and Freshness categories excluded from its content score entirely.
+  it.each([
+    ['https://example.com/de', true],
+    ['https://example.com/fr', true],
+    ['https://example.com/ja', true],
+    ['https://example.com/pt-br', true],
+    ['https://example.com/en-US', true],
+    ['https://example.com/zh-Hans', true],
+    ['https://example.com/en/', true],
+  ])('treats the locale root %s as a homepage', (url, expected) => {
+    expect(isHomepage(url)).toBe(expected);
+  });
+
+  it.each([
+    ['https://example.com/faq', false],
+    ['https://example.com/api', false],
+    ['https://example.com/seo', false],
+    ['https://example.com/dev', false],
+    ['https://example.com/ai', false],
+    ['https://example.com/ui', false],
+    ['https://example.com/vr', false],
+    ['https://example.com/app', false],
+    ['https://example.com/pricing', false],
+  ])('does not treat the section %s as a homepage', (url, expected) => {
+    expect(isHomepage(url)).toBe(expected);
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

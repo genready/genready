@@ -544,19 +544,24 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
   if (!crawl) return items;
   const det = report?.deterministicData;
 
-  // WAF/Firewall (exclude paywall - that has its own checklist item)
-  const isWafGate =
-    crawl.gate?.triggered && crawl.gate.reason && /waf|block|firewall/i.test(crawl.gate.reason);
-  if (isWafGate || crawl.wafAnalysis?.status === 'Fail') {
+  // WAF/Firewall.
+  //
+  // Read the firewall check's own verdict, never the gate reason. Inferring
+  // the subsystem from `/waf|block|firewall/` on the reason string matched
+  // "robots.txt blocks some AI agents", so every robots.txt gate also raised a
+  // critical firewall item telling the user to edit a WAF that was not
+  // involved - alongside the correct robots.txt item, for a single cause.
+  const wafStatus = crawl.wafAnalysis?.status;
+  if (wafStatus === 'Fail' || wafStatus === 'Warn') {
     const blocked = crawl.wafAnalysis?.blockedUserAgents ?? [];
     items.push({
-      severity: 'critical',
+      severity: wafStatus === 'Fail' ? 'critical' : 'high',
       category: 'crawlability',
       metric: 'Firewall',
       problem:
         blocked.length > 0
-          ? `WAF is blocking: ${blocked.join(', ')}.`
-          : 'Firewall is blocking AI crawlers.',
+          ? `Your firewall is turning away ${blocked.join(', ')}.`
+          : 'Your firewall is turning AI crawlers away.',
       fix: 'Whitelist AI crawler user agents in your firewall/WAF configuration.',
     });
   }
@@ -584,7 +589,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
     });
   }
 
-  // Loading Speed (TTFB)
+  // Loading Speed (server response time)
   if (crawl.ttfbMs != null && crawl.ttfbMs > 500) {
     const sev =
       crawl.ttfbMs > 2000
@@ -596,19 +601,32 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       severity: sev,
       category: 'crawlability',
       metric: 'Loading Speed',
-      problem: `TTFB is ${Math.round(crawl.ttfbMs).toLocaleString()}ms.${crawl.ttfbMs > 1000 ? ' For comparison, fast sites respond in under 200ms.' : ' Aim for under 500ms.'}`,
+      // Not labelled TTFB: the measurement is the final request, TLS included,
+      // so it is a server response time rather than time to first byte. The
+      // old label invited a comparison against a number the owner's own tools
+      // would never reproduce.
+      problem: `Your server took ${Math.round(crawl.ttfbMs).toLocaleString()}ms to respond.${crawl.ttfbMs > 1000 ? ' Fast sites answer in a few hundred milliseconds.' : ' Aim for under 500ms.'}`,
       fix: 'Optimize server response time with caching, CDN, and efficient backend processing.',
     });
   }
 
-  // Sitemap
+  // Sitemap.
+  //
+  // A fetch that timed out is not a sitemap that is missing. Saying "No valid
+  // XML sitemap found" to someone whose large sitemap was simply slow sends
+  // them to build a file they already have.
   if (crawl.sitemapAnalysis && !crawl.sitemapAnalysis.isAccessibleAndValid) {
+    const unreachable = crawl.sitemapAnalysis.status === 'Warn';
     items.push({
       severity: 'low',
       category: 'crawlability',
       metric: 'Site Map',
-      problem: 'No valid XML sitemap found.',
-      fix: 'Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.',
+      problem: unreachable
+        ? 'Could not reach your sitemap to check it, so this one is unverified.'
+        : 'No valid XML sitemap found.',
+      fix: unreachable
+        ? 'Check that your sitemap responds quickly and reliably. Large sitemaps that are slow to generate can time out for crawlers too.'
+        : 'Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.',
     });
   }
 

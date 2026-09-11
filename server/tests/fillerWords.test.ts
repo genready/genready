@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest';
+import { analyzeDensity } from '../services/densityService';
+
+/**
+ * Filler detection feeds the Filler Words submetric, which is 45% of the
+ * Density category and so roughly 15% of the whole content score. It also
+ * names the offending words back to the author as "top offenders" to remove,
+ * which makes a wrong match worse than a wrong number.
+ *
+ * The rule these tests encode: a word is filler because of what it is doing
+ * in the sentence, not because its letters appear.
+ */
+
+const counted = (text: string): string[] => analyzeDensity(text).fluffWords.map((f) => f.word);
+
+const countOf = (text: string, word: string): number =>
+  analyzeDensity(text).fluffWords.find((f) => f.word === word)?.count ?? 0;
+
+describe('"rather than" is a comparison, not a hedge', () => {
+  it('does not count the "rather" in "rather than"', () => {
+    const text =
+      'The parser walks the token stream rather than building a full syntax tree. We chose that rather than the tree approach because the only consumer needs a streaming interface, rather than a document.';
+    expect(countOf(text, 'rather')).toBe(0);
+  });
+
+  it('still counts "rather" used as a hedge', () => {
+    expect(countOf('The change is rather more involved than it first appears.', 'rather')).toBe(1);
+  });
+
+  it('counts only the hedge when both uses appear', () => {
+    const text = 'It is rather slow. We batch rather than stream, which helps.';
+    expect(countOf(text, 'rather')).toBe(1);
+  });
+});
+
+describe('"just" in a compound term is not a hedge', () => {
+  it('does not count just-in-time', () => {
+    expect(countOf('The runtime uses just-in-time compilation for hot paths.', 'just')).toBe(0);
+  });
+
+  it('does not count "just in case"', () => {
+    expect(countOf('We keep a copy just in case the migration fails.', 'just')).toBe(0);
+  });
+
+  it('still counts "just" used as a minimiser', () => {
+    expect(countOf('This is just a small configuration change.', 'just')).toBe(1);
+  });
+});
+
+describe('technical register is not filler', () => {
+  it('does not count "with respect to"', () => {
+    // Standard in mathematics and engineering: "the derivative with respect
+    // to x" has no shorter equivalent that keeps the meaning.
+    const text =
+      'Memory stays flat with respect to input size, and we measure latency with respect to payload.';
+    expect(counted(text)).not.toContain('with respect to');
+  });
+
+  it('still counts the genuinely wordy variants', () => {
+    expect(counted('With regard to the migration, we will proceed.')).toContain('with regard to');
+    expect(counted('In order to validate a document we need the schema.')).toContain('in order to');
+  });
+});
+
+describe('the measured effect on real technical prose', () => {
+  const TECHNICAL = `
+The parser walks the token stream rather than building a full syntax tree, which keeps memory flat with respect to input size. We chose that rather than the tree approach because the only consumer needs a streaming interface.
+
+In order to validate a document we need the schema, so validation runs after parsing rather than alongside it. The cost is one extra pass; the benefit is that a malformed document fails before we have allocated anything expensive.
+
+Timing is measured with respect to the first byte, not the first parse event. That distinction matters: a slow network looks exactly like a slow parser if you measure the wrong boundary.
+
+Errors are completely deterministic. Given the same input the parser produces the same error at the same offset, every time, which is what makes the regression suite useful.
+
+The result is probably not the fastest possible implementation. It is, however, one we can reason about, and it is fast enough that parsing has not appeared in a profile since we shipped it.
+`.trim();
+
+  it('scores careful engineering prose well', () => {
+    // Measured before the fix: 9.42% filler, 7.14/10, with "rather" x3 and
+    // "with respect to" x2 named as the top offenders to remove.
+    const d = analyzeDensity(TECHNICAL);
+    expect(d.fluffScore).toBeGreaterThan(8.5);
+    expect(d.fluffWords.map((f) => f.word)).not.toContain('rather');
+    expect(d.fluffWords.map((f) => f.word)).not.toContain('with respect to');
+  });
+
+  it('still penalises genuinely padded prose', () => {
+    const padded =
+      'It is important to note that, at this point in time, due to the fact that the vast majority ' +
+      'of users are basically just very simply looking for what is essentially a really quite ' +
+      'straightforward solution, it goes without saying that we should, needless to say, actually ' +
+      'literally focus on what is important here.';
+    const d = analyzeDensity(padded);
+    expect(d.fluffScore).toBeLessThan(7);
+  });
+});

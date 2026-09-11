@@ -8,6 +8,10 @@
  * Uses cosine similarity on embeddings from multiple providers with automatic fallback.
  */
 
+/**
+ * Fallback order. The first entry is the model the cohesion curve below was
+ * calibrated against; see CALIBRATED_EMBEDDING_MODEL.
+ */
 const EMBEDDING_MODELS = [
   'baai/bge-m3',
   'perplexity/pplx-embed-v1-0.6b',
@@ -15,13 +19,34 @@ const EMBEDDING_MODELS = [
   'nvidia/llama-nemotron-embed-vl-1b-v2:free',
 ];
 
+/**
+ * The model `cohesionScore` and DRIFT_THRESHOLD are tuned for.
+ *
+ * Cosine similarity is not comparable across embedding models: the same title
+ * and paragraph sit at a different number under each one, and these four have
+ * materially different distributions for a short anchor against a long
+ * passage. Scoring whichever provider happened to answer against a single
+ * fixed curve meant the same page could score differently between runs.
+ *
+ * So a fallback model still produces a reading, but not a *score*: the result
+ * carries `calibrated: false` and a null score, which `calcSemanticCohesion`
+ * already reads as "unavailable" and excludes from the content score,
+ * redistributing the weight across the metrics that are available. Withholding
+ * the number is the honest option, and the machinery for it already exists.
+ */
+export const CALIBRATED_EMBEDDING_MODEL = EMBEDDING_MODELS[0];
+
 export interface VectorConsensusResult {
-  score: number | null; // 0-10, null if unavailable
+  score: number | null; // 0-10, null if unavailable or uncalibrated
   chunkCount: number;
   topSimilarities: number[]; // top 3 raw cosine scores
   median?: number;
   driftingChunks?: { text: string; similarity: number }[];
   error?: string;
+  /** Which embedding model produced the vectors, so a surprising score is traceable. */
+  model?: string;
+  /** False when a fallback model answered; the score is then withheld. */
+  calibrated?: boolean;
 }
 
 /**
@@ -103,16 +128,17 @@ function cosineSimilarity(a: number[], b: number[]): number {
  */
 async function fetchEmbeddings(
   inputs: string[],
-): Promise<{ embeddings: number[][] | null; error: string }> {
+): Promise<{ embeddings: number[][] | null; model: string | null; error: string }> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    return { embeddings: null, error: 'OPENROUTER_API_KEY not configured' };
+    return { embeddings: null, model: null, error: 'OPENROUTER_API_KEY not configured' };
   }
 
   const overallController = new AbortController();
   const overallTimeout = setTimeout(() => overallController.abort(), 15000);
 
   let embeddings: number[][] | null = null;
+  let respondingModel: string | null = null;
   let lastError = '';
 
   try {
@@ -162,6 +188,7 @@ async function fetchEmbeddings(
           continue;
         }
 
+        respondingModel = model;
         console.log(`[embedding] Provider ${model} succeeded`);
         break;
       } catch (err: any) {
@@ -176,10 +203,10 @@ async function fetchEmbeddings(
 
   if (!embeddings) {
     console.warn(`[embedding] All providers failed. Last error: ${lastError}`);
-    return { embeddings: null, error: `All embedding providers failed: ${lastError}` };
+    return { embeddings: null, model: null, error: `All embedding providers failed: ${lastError}` };
   }
 
-  return { embeddings, error: '' };
+  return { embeddings, model: respondingModel, error: '' };
 }
 
 /**
@@ -245,7 +272,7 @@ export async function calculateVectorConsensus(
     // Batch: anchor first, then all chunks
     const inputs = [anchor, ...chunks];
 
-    const { embeddings, error } = await fetchEmbeddings(inputs);
+    const { embeddings, model, error } = await fetchEmbeddings(inputs);
     if (!embeddings) {
       return { score: null, chunkCount: chunks.length, topSimilarities: [], error };
     }
@@ -272,12 +299,23 @@ export async function calculateVectorConsensus(
       }))
       .filter((c) => c.similarity < DRIFT_THRESHOLD);
 
+    // The curve and the drift threshold below are absolute cosine values, and
+    // cosine is model-specific. If a fallback answered, report what we saw but
+    // withhold the score and the drift list rather than publish numbers read
+    // off the wrong scale.
+    const calibrated = model === CALIBRATED_EMBEDDING_MODEL;
+
     return {
-      score: cohesionScore(median),
+      score: calibrated ? cohesionScore(median) : null,
       median,
       chunkCount: chunks.length,
       topSimilarities: sorted.slice(-3).reverse(), // keep top 3 for backward compat
-      driftingChunks: driftingChunks.slice(0, 5), // cap at 5 worst
+      driftingChunks: calibrated ? driftingChunks.slice(0, 5) : [], // cap at 5 worst
+      model: model ?? undefined,
+      calibrated,
+      error: calibrated
+        ? undefined
+        : `Scored by ${model}, which the cohesion curve is not calibrated for; score withheld.`,
     };
   } catch (err: any) {
     return {

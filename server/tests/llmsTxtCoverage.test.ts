@@ -55,6 +55,9 @@ describe('computeLlmsTxtCoverage', () => {
       hostname: 'x.com',
       discovered,
       fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      // "Gone" is dead, and stale is now a verified claim, so say so rather
+      // than leaving the check to a real request.
+      checkUrl: async (url) => url !== 'https://x.com/removed',
     });
 
     expect(result.present).toBe(true);
@@ -252,5 +255,209 @@ describe('computeLlmsTxtCoverage', () => {
 
     expect(result.present).toBe(true);
     expect(result.discovery).toEqual({ describedByLink: false, markdownAlternateLink: false });
+  });
+});
+
+// ── "Stale" means the URL does not resolve ──────────────────────────────────
+
+/**
+ * A listed URL absent from `discovered` used to be reported as stale. But
+ * `discovered` is whatever discovery reached: with no sitemap it is a link
+ * crawl capped at 500 pages and depth 3, so a larger site had its live URLs
+ * named as dead links to delete. And a markdown-only companion — the pattern
+ * the llms.txt spec encourages — has no HTML twin to match by construction.
+ *
+ * So the check now verifies a candidate before calling it stale, and treats
+ * anything it could not confirm as unverified rather than dead.
+ */
+
+/** Reports every URL as live except the ones named. */
+function checker(dead: string[] = [], failing: string[] = []) {
+  return async (url: string) => {
+    if (failing.includes(url)) throw new Error('network');
+    return !dead.includes(url);
+  };
+}
+
+const withEntries = (...urls: string[]) =>
+  [
+    '# X',
+    '',
+    '> X is a widget shop.',
+    '',
+    '## Pages',
+    '',
+    ...urls.map((u) => `- [E](${u}): e`),
+  ].join('\n');
+
+describe('stale entries are verified, not inferred', () => {
+  it('does not call a live page stale just because discovery never reached it', async () => {
+    const body = withEntries('https://x.com/', 'https://x.com/deep/unreached-page');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker(),
+    });
+    expect(result.staleEntries).toEqual([]);
+  });
+
+  it('still reports a URL that genuinely does not resolve', async () => {
+    const body = withEntries('https://x.com/', 'https://x.com/removed');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker(['https://x.com/removed']),
+    });
+    expect(result.staleEntries).toEqual(['https://x.com/removed']);
+    expect(result.status).toBe('warn');
+  });
+
+  it('does not check a URL that already matches a discovered page', async () => {
+    const seen: string[] = [];
+    const body = withEntries('https://x.com/', 'https://x.com/pricing');
+    await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: async (url) => {
+        seen.push(url);
+        return true;
+      },
+    });
+    expect(seen).toEqual([]);
+  });
+
+  it('reports a candidate it could not verify as unverified, not stale', async () => {
+    const body = withEntries('https://x.com/', 'https://x.com/maybe');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker([], ['https://x.com/maybe']),
+    });
+    expect(result.staleEntries).toEqual([]);
+    expect(result.unverifiedEntries).toContain('https://x.com/maybe');
+  });
+
+  it('an unverified candidate alone does not warn', async () => {
+    // Only the unconfirmed entry is in play here: every discovered top page
+    // is listed, so nothing else can raise the status.
+    const body = withEntries(
+      'https://x.com/',
+      'https://x.com/pricing',
+      'https://x.com/product/p1',
+      'https://x.com/maybe',
+    );
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker([], ['https://x.com/maybe']),
+    });
+    expect(result.staleEntries).toEqual([]);
+    expect(result.unverifiedEntries).toEqual(['https://x.com/maybe']);
+    expect(result.status).toBe('pass');
+  });
+
+  it('bounds how many URLs it will check', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => `https://x.com/p${i}`);
+    let calls = 0;
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': withEntries(...many) }),
+      checkUrl: async () => {
+        calls++;
+        return true;
+      },
+    });
+    expect(calls).toBeLessThanOrEqual(10);
+    // Everything it had no budget to check is unverified, never stale.
+    expect(result.staleEntries).toEqual([]);
+  });
+
+  it('still reports a malformed entry without a network check', async () => {
+    const seen: string[] = [];
+    const body = withEntries('https://x.com/', 'http://[bad');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: async (url) => {
+        seen.push(url);
+        return true;
+      },
+    });
+    expect(result.staleEntries.length).toBeGreaterThan(0);
+    expect(seen).toEqual([]);
+  });
+
+  it('never checks or flags an off-site link', async () => {
+    const seen: string[] = [];
+    const body = withEntries('https://x.com/', 'https://other.example/reference');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: async (url) => {
+        seen.push(url);
+        return true;
+      },
+    });
+    expect(result.staleEntries).toEqual([]);
+    expect(seen).toEqual([]);
+    expect(result.externalLinkCount).toBe(1);
+  });
+});
+
+describe('markdown companions and path casing', () => {
+  it('does not call a markdown-only resource stale when it resolves', async () => {
+    // The spec encourages publishing markdown versions. One with no HTML twin
+    // can never match a discovered page, which is not the same as being dead.
+    const body = withEntries('https://x.com/', 'https://x.com/llms/api-reference.md');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker(),
+    });
+    expect(result.staleEntries).toEqual([]);
+  });
+
+  it('does report a markdown companion that 404s', async () => {
+    const body = withEntries('https://x.com/', 'https://x.com/llms/gone.md');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker(['https://x.com/llms/gone.md']),
+    });
+    expect(result.staleEntries).toEqual(['https://x.com/llms/gone.md']);
+  });
+
+  it('still matches a markdown link to the page it mirrors', async () => {
+    const body = withEntries('https://x.com/pricing.md');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker(),
+    });
+    expect(result.matchedCount).toBe(1);
+    expect(result.staleEntries).toEqual([]);
+  });
+
+  it('matches a discovered page whose path differs only in casing', async () => {
+    const body = withEntries('https://x.com/Blog/A');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': body }),
+      checkUrl: checker(),
+    });
+    expect(result.matchedCount).toBe(1);
+    expect(result.staleEntries).toEqual([]);
   });
 });

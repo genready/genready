@@ -452,13 +452,34 @@ const FILLER_WORDS = [
   'arguably',
 ];
 
+/**
+ * Constructions where a filler word is doing real work, expressed as a
+ * negative lookahead appended to that word's pattern.
+ *
+ * `\brather\b` matched "rather than" — a comparative conjunction, not a
+ * hedge — so every "X rather than Y" in a piece of technical writing was
+ * counted as padding and named back to the author as a word to delete. The
+ * same shape of mistake catches `just` inside "just-in-time".
+ */
+const FILLER_WORD_EXCEPTIONS: Record<string, string> = {
+  // "rather than" compares; "rather large" hedges.
+  rather: '(?!\\s+than\\b)',
+  // "just-in-time" is a term of art; "just in case" and "just now" are
+  // temporal, not minimising. A bare "just a small change" still counts.
+  just: '(?!-in-time\\b)(?!\\s+(?:in\\s+case|now|as|about|before|after|when|then)\\b)',
+};
+
 const FILLER_PHRASES = [
   'in order to',
   'due to the fact that',
   'in spite of the fact that',
   'for the purpose of',
   'with regard to',
-  'with respect to',
+  // 'with respect to' is deliberately absent. In mathematics and engineering
+  // it is the standard phrasing — "flat with respect to input size", "the
+  // derivative with respect to x" — with no shorter equivalent that keeps the
+  // meaning. 'with regard to' and 'in regard to' stay: those do reduce to
+  // "about" without loss.
   'in regard to',
   'in terms of',
   'on the basis of',
@@ -951,7 +972,8 @@ export function analyzeDensity(text: string): DensityAnalysis {
   }
 
   for (const word of FILLER_WORDS) {
-    const regex = new RegExp(`\\b${word}\\b`, 'gi');
+    const guard = FILLER_WORD_EXCEPTIONS[word];
+    const regex = new RegExp(`\\b${word}\\b${guard ?? ''}`, 'gi');
     const matches = lowerText.match(regex);
     if (matches && matches.length > 0) {
       fluffWords.push({ word, count: matches.length });

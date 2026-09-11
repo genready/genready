@@ -21,14 +21,16 @@ export default defineConfig({
       exclude: ['**/*.test.ts', '**/tests/**', '**/*.sql'],
       reporter: ['text-summary', 'html'],
       // Ratchet thresholds: set just below the measured baseline
-      // (2026-07-19 after site-checks + fix-plan: 24.1% stmts / 20.8% branches
-      // / 19.7% funcs / 24.3% lines). CI fails if coverage drops below these;
+      // (2026-09-11 after the false-positive audit added unit tests for error
+      // detection, the crawlability gates, fetch timing, schema validation,
+      // filler words and semantic cohesion: 40.6% stmts / 36.8% branches /
+      // 36.7% funcs / 40.2% lines). CI fails if coverage drops below these;
       // raise them as coverage grows.
       thresholds: {
-        statements: 24,
-        branches: 20,
-        functions: 19,
-        lines: 24,
+        statements: 39,
+        branches: 35,
+        functions: 35,
+        lines: 39,
       },
     },
   },

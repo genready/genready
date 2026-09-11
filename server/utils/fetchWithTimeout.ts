@@ -65,28 +65,63 @@ async function pinTarget(url: string, hop: 'initial' | 'redirect'): Promise<Agen
 }
 
 /**
- * Fetch with timeout using AbortController.
- * Modern fetch API doesn't support timeout option directly,
- * so we use AbortController to implement timeouts properly.
- * Also validates AND pins every hop (initial request + each redirect) to
- * prevent SSRF, including DNS-rebinding attacks.
+ * Where the time went.
+ *
+ * Only `serverResponseMs` describes the site being measured. The rest is our
+ * own overhead plus the cost of following the site's redirects, and reporting
+ * any of it as the site's response time is how a 36ms page came to be shown
+ * to its owner as 204ms.
  */
-export async function fetchWithTimeout(
+export interface FetchTiming {
+  /**
+   * Time from issuing the final request to its response headers arriving.
+   * This is the figure worth showing a site owner. It still includes the TLS
+   * handshake for that hop, because each hop gets its own pinned, non-pooled
+   * connection — so it is a server response time, not time to first byte, and
+   * should not be labelled TTFB.
+   */
+  serverResponseMs: number;
+  /** DNS resolution and IP-safety validation, summed across hops. Ours, not theirs. */
+  dnsMs: number;
+  /** How many redirects were followed before the final response. */
+  redirectCount: number;
+  /** Everything above, end to end. */
+  totalMs: number;
+}
+
+/**
+ * Fetch with timeout using AbortController, reporting where the time went.
+ *
+ * Modern fetch API doesn't support timeout option directly, so we use
+ * AbortController to implement timeouts properly. Also validates AND pins
+ * every hop (initial request + each redirect) to prevent SSRF, including
+ * DNS-rebinding attacks.
+ */
+export async function fetchWithTiming(
   url: string,
   options: RequestInit = {},
   timeoutMs: number = 10000,
   maxRedirects: number = 5,
-): Promise<Response> {
+): Promise<{ response: Response; timing: FetchTiming }> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
+
+  let dnsMs = 0;
+  let serverResponseMs = 0;
 
   try {
     let currentUrl = url;
     let redirectCount = 0;
 
     while (redirectCount <= maxRedirects) {
+      const pinStart = Date.now();
       const dispatcher = await pinTarget(currentUrl, redirectCount === 0 ? 'initial' : 'redirect');
+      dnsMs += Date.now() - pinStart;
 
+      // Measured per hop and overwritten each time, so what survives is the
+      // hop that actually served the content.
+      const requestStart = Date.now();
       const response = await fetch(currentUrl, {
         ...options,
         signal: controller.signal,
@@ -94,6 +129,7 @@ export async function fetchWithTimeout(
         // `dispatcher` is a Node/undici fetch extension, not part of the DOM lib types.
         ...({ dispatcher } as Record<string, unknown>),
       });
+      serverResponseMs = Date.now() - requestStart;
 
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');
@@ -112,7 +148,10 @@ export async function fetchWithTimeout(
       }
 
       clearTimeout(timeoutId);
-      return response;
+      return {
+        response,
+        timing: { serverResponseMs, dnsMs, redirectCount, totalMs: Date.now() - startedAt },
+      };
     }
 
     throw new Error('Redirect loop detected');
@@ -123,4 +162,20 @@ export async function fetchWithTimeout(
     }
     throw error;
   }
+}
+
+/**
+ * Fetch with timeout, SSRF validation and per-hop IP pinning.
+ *
+ * The common case, for callers that only want the response. Use
+ * `fetchWithTiming` when the breakdown matters.
+ */
+export async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs: number = 10000,
+  maxRedirects: number = 5,
+): Promise<Response> {
+  const { response } = await fetchWithTiming(url, options, timeoutMs, maxRedirects);
+  return response;
 }

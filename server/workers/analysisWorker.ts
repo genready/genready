@@ -6,7 +6,7 @@ import { eq, sql, and, lt, asc } from 'drizzle-orm';
 import { performDeterministicAnalysis } from '../services/analysisService';
 import * as cheerio from 'cheerio';
 import { aiService } from '../services/ai';
-import { fetchWithTimeout, UnsafeRedirectError } from '../utils/fetchWithTimeout';
+import { fetchWithTimeout, fetchWithTiming, UnsafeRedirectError } from '../utils/fetchWithTimeout';
 import fs from 'fs/promises';
 import path from 'path';
 import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from '@shared/scoring';
@@ -446,7 +446,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     });
     workerLogger.info('Fetching HTML content once for all processing...');
     const startFetch = Date.now();
-    const response = await fetchWithTimeout(
+    const { response, timing } = await fetchWithTiming(
       report.url,
       {
         headers: {
@@ -456,13 +456,18 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       },
       15000,
     );
-    const ttfbMs = Date.now() - startFetch;
+    // The site's response time is the final request only. Timing the whole
+    // call charged the site for our two DNS lookups, our IP-safety check, a
+    // fresh TLS handshake per hop and every redirect it was following — one
+    // http-to-https hop was enough to turn a 36ms page into a 204ms reading.
+    const ttfbMs = timing.serverResponseMs;
     const staticHtml = await response.text();
     const fetchDuration = Date.now() - startFetch;
     stages['Fetch HTML'] = fetchDuration;
-    stages['TTFB'] = ttfbMs;
+    stages['Server Response'] = ttfbMs;
     workerLogger.info(
-      `HTML fetched in ${fetchDuration}ms (TTFB: ${ttfbMs}ms), size: ${staticHtml.length} bytes`,
+      `HTML fetched in ${fetchDuration}ms (server ${ttfbMs}ms, dns ${timing.dnsMs}ms, ` +
+        `${timing.redirectCount} redirect(s)), size: ${staticHtml.length} bytes`,
     );
 
     // ── Cache deduplication ───────────────────────────────────────────────
@@ -764,11 +769,18 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       : staticReadabilityWordCount;
 
     // ── Error detection ───────────────────────────────────────────────────
+    // `response.url` is the URL the redirect chain actually ended on, which
+    // is how a site that routes missing pages to /404 with a 200 is caught.
     const errorResult = detectPageErrors(
       response.status,
       pageHtml,
       wordCount,
       safeExtractedText.trim().length,
+      {
+        requestedUrl: report.url,
+        finalUrl: response.url,
+        headers: response.headers,
+      },
     );
 
     if (errorResult.shouldFail) {

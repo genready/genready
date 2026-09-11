@@ -204,6 +204,35 @@ describe('webMCP detector (HTML-based)', () => {
     const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
     expect(report.webmcp.status).toBe('not_detected');
   });
+
+  it('does NOT trigger on a code sample in a pre/code block', async () => {
+    routeFetch({});
+    const html =
+      '<html><body><h1>Using webMCP</h1><pre><code>navigator.modelContext.registerTool({ name: "search" })</code></pre></body></html>';
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
+    expect(report.webmcp.status).toBe('not_detected');
+  });
+
+  it.each([['text/plain'], ['text/template'], ['text/x-example'], ['application/json']])(
+    'does NOT trigger on a sample held in a non-executable script[type=%s]',
+    async (type) => {
+      // A browser never runs these, so nothing is registered. Documentation
+      // sites use them to hold a highlighted sample, and crediting the page
+      // with an integration for it states something untrue.
+      routeFetch({});
+      const html = `<html><body><script type="${type}">navigator.modelContext.registerTool({})</script></body></html>`;
+      const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
+      expect(report.webmcp.status).toBe('not_detected');
+    },
+  );
+
+  it('still detects the call in a module script', async () => {
+    routeFetch({});
+    const html =
+      '<html><body><script type="module">navigator.modelContext.registerTool({name:"t"});</script></body></html>';
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, html);
+    expect(report.webmcp.status).toBe('detected');
+  });
 });
 
 describe('NLWeb detector', () => {

@@ -93,8 +93,23 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
   const excludedMetrics = new Set<string>();
   for (const cat of contentCategories) {
     const catResult = contentScoreData.categories[cat.name];
-    if (catResult && catResult.score === -1) {
+    if (!catResult) continue;
+
+    // Whole category excluded for this page type.
+    if (catResult.score === -1) {
       for (const m of cat.metrics) excludedMetrics.add(m.name);
+      continue;
+    }
+
+    // A single metric the scorer skipped. `calculateDetailedContentScore`
+    // drops a metric that reports itself unavailable and redistributes its
+    // weight, so it never reaches `catResult.metrics`. Without this the row
+    // still rendered, reading `score ?? 0` as a flat 0/10 - publishing a
+    // measurement we had deliberately withheld. Semantic Cohesion does this
+    // whenever the embedding provider is unavailable or uncalibrated, and AI
+    // Text does it whenever the page is too short to judge.
+    for (const m of cat.metrics) {
+      if (!(m.name in catResult.metrics)) excludedMetrics.add(m.name);
     }
   }
 
