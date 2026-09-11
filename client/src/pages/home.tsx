@@ -312,11 +312,11 @@ export default function Home() {
             </motion.div>
 
             <div className="space-y-12 md:space-y-16">
-              <AIReadinessPreview />
-              <AgentReadinessPreview />
-              <ContentAnalysisPreview />
-              <CrawlabilityPreview />
-              <AIViewPreview />
+              <AIReadinessPreview mediaSide="right" />
+              <AgentReadinessPreview mediaSide="left" />
+              <ContentAnalysisPreview mediaSide="right" />
+              <CrawlabilityPreview mediaSide="left" />
+              <AIViewPreview mediaSide="right" />
             </div>
           </div>
         </section>

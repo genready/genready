@@ -41,7 +41,26 @@ const DEMO_VALUES = {
   },
 };
 
-export function AIReadinessPreview() {
+/**
+ * Which side the visual example sits on. The homepage alternates it down the
+ * "How it works" list, so the layout follows the render order instead of each
+ * component hardcoding its own side - reordering the list used to silently
+ * break the rhythm.
+ */
+export type PreviewProps = { mediaSide?: 'left' | 'right' };
+
+/**
+ * Explicit order on BOTH panes, so a component's DOM order does not decide
+ * anything: mobile always stacks text first, and `md:` places the panes.
+ */
+function paneOrder(mediaSide: 'left' | 'right') {
+  return mediaSide === 'left'
+    ? { text: 'order-1 md:order-2', media: 'order-2 md:order-1' }
+    : { text: 'order-1 md:order-1', media: 'order-2 md:order-2' };
+}
+
+export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
+  const pane = paneOrder(mediaSide);
   return (
     <motion.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
@@ -51,7 +70,7 @@ export function AIReadinessPreview() {
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center">
+        <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
               <Brain className="w-6 h-6 text-white" />
@@ -86,7 +105,9 @@ export function AIReadinessPreview() {
             </li>
           </ul>
         </div>
-        <div className="bg-gradient-to-br from-blue-50 to-violet-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
+        <div
+          className={`bg-gradient-to-br from-blue-50 to-violet-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+        >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6 border border-slate-200">
             <div className="text-center mb-6">
               <div className="flex justify-center mb-4">
@@ -143,7 +164,8 @@ export function AIReadinessPreview() {
   );
 }
 
-export function ContentAnalysisPreview() {
+export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
+  const pane = paneOrder(mediaSide);
   const contentMetrics = [
     { status: 'pass' as const, name: 'Facts & Details', rawValue: '22%' },
     { status: 'pass' as const, name: 'Unnecessary Words', rawValue: '18%' },
@@ -166,7 +188,9 @@ export function ContentAnalysisPreview() {
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 order-2 md:order-1">
+        <div
+          className={`bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+        >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
               <CircularProgress value={78} label="" size="xs" showLabel={false} />
@@ -199,7 +223,7 @@ export function ContentAnalysisPreview() {
             <p className="text-[14px] text-slate-500 text-center mt-3">and 8 more content checks</p>
           </div>
         </div>
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center order-1 md:order-2">
+        <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/30">
               <FileText className="w-6 h-6 text-white" />
@@ -248,7 +272,8 @@ export function ContentAnalysisPreview() {
   );
 }
 
-export function CrawlabilityPreview() {
+export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
+  const pane = paneOrder(mediaSide);
   const crawlMetrics = [
     { status: 'pass' as const, name: 'JavaScript Rendering Gap', rawValue: '96%' },
     { status: 'pass' as const, name: 'AI Access Rules', rawValue: 'All allowed' },
@@ -271,7 +296,7 @@ export function CrawlabilityPreview() {
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center">
+        <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/30">
               <MapIcon className="w-6 h-6 text-white" />
@@ -306,7 +331,9 @@ export function CrawlabilityPreview() {
             </li>
           </ul>
         </div>
-        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
+        <div
+          className={`bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+        >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
               <CircularProgress value={85} label="" size="xs" showLabel={false} />
@@ -346,7 +373,8 @@ export function CrawlabilityPreview() {
   );
 }
 
-export function AgentReadinessPreview() {
+export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
+  const pane = paneOrder(mediaSide);
   const agentMetrics = [
     { status: 'detected' as const, name: 'MCP Server Card', rawValue: 'Found' },
     { status: 'detected' as const, name: 'NLWeb', rawValue: '/ask endpoint' },
@@ -369,7 +397,7 @@ export function AgentReadinessPreview() {
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center">
+        <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
               <Bot className="w-6 h-6 text-white" />
@@ -404,7 +432,9 @@ export function AgentReadinessPreview() {
             </li>
           </ul>
         </div>
-        <div className="bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0">
+        <div
+          className={`bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+        >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-1">
               <div className="w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center">
@@ -448,7 +478,8 @@ export function AgentReadinessPreview() {
   );
 }
 
-export function AIViewPreview() {
+export function AIViewPreview({ mediaSide = 'right' }: PreviewProps) {
+  const pane = paneOrder(mediaSide);
   const [activeTab, setActiveTab] = useState<'fast' | 'deep'>('fast');
 
   const demoMarkdown = `# Welcome to Our Website
@@ -503,7 +534,7 @@ Contact us today to get started...`;
       transition={{ duration: 0.5 }}
     >
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="p-8 md:p-10 lg:p-12 flex flex-col justify-center order-1 md:order-2">
+        <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-slate-600 to-slate-800 rounded-xl flex items-center justify-center shadow-lg shadow-slate-500/30">
               <Eye className="w-6 h-6 text-white" />
@@ -538,7 +569,9 @@ Contact us today to get started...`;
             </li>
           </ul>
         </div>
-        <div className="bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 order-2 md:order-1">
+        <div
+          className={`bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+        >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-4 border border-slate-200">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
