@@ -25,8 +25,8 @@ import {
 } from '@/components/homepage-previews';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import { AiTrafficCalculator } from '@/components/ai-traffic-calculator';
 import { TrustSection } from '@/components/trust-section';
+import { BuiltWithAiSection, ClientWorkSection } from '@/components/audience-sections';
 
 function HomeJsonLd() {
   const graphs = [
@@ -107,6 +107,22 @@ function HomeJsonLd() {
           acceptedAnswer: {
             '@type': 'Answer',
             text: "Most AI crawlers don't have JavaScript rendering capabilities. Server-side rendered content is typically indexed well, but client-side only content (React, Vue, Angular SPAs without SSR) may be partially or completely invisible to AI crawlers. We recommend using Server-Side Rendering (SSR) or Static Site Generation (SSG) to ensure your content is AI-readable.",
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'I built my site with Lovable, v0, Bolt or Cursor. Is it AI-ready?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Often not, and the reason is the rendering mode rather than the code. These tools default to React, and a React app without server rendering serves crawlers an empty container plus a bundle. GPTBot, ClaudeBot and PerplexityBot do not run that bundle. Googlebot does render, so the site can rank normally in Google while AI crawlers receive nothing. GenReady reports the gap as a percentage and names the detected framework.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can you analyze my whole site, not just one page?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes. The Site Health Report discovers a domain from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A domain run also covers checks a single page cannot answer: which of eight AI crawlers robots.txt admits, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. It reruns weekly on paid plans and diffs each run against the previous one.',
           },
         },
         {
@@ -254,8 +270,8 @@ export default function Home() {
                 Analyze Your Website's AI Readiness
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                Find out how ChatGPT, Perplexity, and Google AI see your site - and what to fix so
-                they cite you more.
+                Find out how ChatGPT, Perplexity, and Google AI see your site, whether AI agents can
+                actually use it, and what to fix so they cite you more.
               </p>
             </motion.div>
 
@@ -290,24 +306,26 @@ export default function Home() {
               <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">How it works?</h2>
               <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
                 We crawl your page the same way AI bots like Perplexity and ChatGPT do - same access
-                methods, same content extraction, same evaluation criteria. What they see, you see.
+                methods, same content extraction, same evaluation criteria. Then we probe the eight
+                standards that decide whether an AI agent can navigate and act on your site at all.
               </p>
             </motion.div>
 
             <div className="space-y-12 md:space-y-16">
               <AIReadinessPreview />
+              <AgentReadinessPreview />
               <ContentAnalysisPreview />
               <CrawlabilityPreview />
-              <AgentReadinessPreview />
               <AIViewPreview />
             </div>
           </div>
         </section>
 
-        {/* AI Traffic Calculator */}
         <TrustSection />
 
-        <AiTrafficCalculator />
+        {/* Audience sections: vibe-coded apps, then client work */}
+        <BuiltWithAiSection />
+        <ClientWorkSection />
 
         {/* Key capabilities section */}
         <section className="py-20 md:py-28 bg-gradient-to-br from-violet-50/30 via-white to-slate-50">
@@ -352,12 +370,13 @@ export default function Home() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <h3 className="text-lg font-bold text-slate-900 mb-1">
-                      Catch what AI crawlers can't read
+                      The exact percentage AI crawlers never see
                     </h3>
                     <p className="text-slate-500 text-[15px] leading-relaxed">
-                      React, Next.js, Vue, and SPA frameworks can make your content invisible to AI
-                      crawlers like GPTBot and PerplexityBot. We flag the problem and tell you
-                      exactly how to fix it.
+                      We load your page twice, once as raw HTML and once in a real headless browser,
+                      and report the difference. GPTBot, ClaudeBot and PerplexityBot only ever get
+                      the first version. We name the framework too, so the fix matches whether you
+                      shipped Next.js, Vue, Angular or a plain Vite app.
                     </p>
                   </div>
                 </div>
@@ -381,12 +400,45 @@ export default function Home() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <h3 className="text-lg font-bold text-slate-900 mb-1">
-                      20+ checks that take hours to run manually
+                      30+ checks that take hours to run by hand
                     </h3>
                     <p className="text-slate-500 text-[15px] leading-relaxed">
                       Information density, source citations, bot access, structured data, heading
-                      hierarchy, freshness signals - we check everything that determines whether an
-                      AI will cite your page or skip it.
+                      hierarchy, freshness signals, and eight agent standards - everything that
+                      decides whether an AI cites your page or skips it.
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Whole-site analysis */}
+              <motion.div
+                className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-indigo-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+                variants={fadeInUp}
+              >
+                <div className="flex items-center gap-5">
+                  <div className="w-12 h-12 bg-indigo-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-indigo-100 transition-colors">
+                    <svg
+                      className="w-6 h-6 text-indigo-600"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M10 18a8 8 0 100-16 8 8 0 000 16zM4.332 8.027a6.012 6.012 0 011.912-2.706C6.512 5.73 6.974 6 7.5 6A1.5 1.5 0 019 7.5V8a2 2 0 004 0 2 2 0 011.523-1.943A5.977 5.977 0 0116 10c0 .34-.028.675-.083 1H15a2 2 0 00-2 2v2.197A5.973 5.973 0 0110 16v-2a2 2 0 00-2-2 2 2 0 01-2-2 2 2 0 00-1.668-1.973z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-lg font-bold text-slate-900 mb-1">
+                      Or grade the whole domain, not one page
+                    </h3>
+                    <p className="text-slate-500 text-[15px] leading-relaxed">
+                      The Site Health Report crawls your site, groups it into sections, and adds
+                      checks a single page cannot answer: which AI crawlers robots.txt admits,
+                      whether llms.txt covers your key pages, and which templates lost their
+                      structured data. It reruns weekly and diffs itself against the last run.
                     </p>
                   </div>
                 </div>
@@ -604,67 +656,6 @@ export default function Home() {
                       Our analysis checks your robots.txt file and tells you exactly which AI
                       crawlers are currently allowed or blocked. If you're blocking bots
                       unintentionally, we'll flag it and show you how to fix it.
-                    </p>
-                  </AccordionContent>
-                </AccordionItem>
-
-                <AccordionItem
-                  value="item-4"
-                  className="border-b border-slate-100 px-6 transition-colors hover:bg-slate-50/50"
-                  data-testid="faq-item-4"
-                >
-                  <AccordionTrigger
-                    className="text-left text-slate-900 hover:no-underline py-6 font-medium"
-                    data-testid="faq-trigger-4"
-                  >
-                    How do I track my "ranking" in AI search results?
-                  </AccordionTrigger>
-                  <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-4">
-                    <p className="mb-3" data-testid="faq-answer-intro-4">
-                      Unlike traditional search engines, AI search doesn't work on a fixed ranking
-                      system. Instead, AI models decide which sources to cite based on the context
-                      of each query. This makes tracking more nuanced.
-                    </p>
-                    <p className="mb-3" data-testid="faq-answer-subheading-4">
-                      Here's what you can do:
-                    </p>
-                    <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-4">
-                      <li>
-                        <strong>Monitor referral traffic</strong> - Check your analytics for traffic
-                        from domains like perplexity.ai, chatgpt.com, and other AI platforms.
-                      </li>
-                      <li>
-                        <strong>Test specific queries</strong> - Regularly ask AI tools questions
-                        related to your expertise and see if your site gets cited.
-                      </li>
-                      <li>
-                        <strong>Track your AI readiness score</strong> - Use our tool periodically
-                        to monitor improvements in your technical setup and content quality.
-                      </li>
-                    </ul>
-                    <p className="mt-3" data-testid="faq-answer-summary-4">
-                      Focus on creating the best possible content rather than chasing a specific
-                      "rank" - AI will naturally cite you more as your authority grows.
-                    </p>
-                  </AccordionContent>
-                </AccordionItem>
-
-                <AccordionItem
-                  value="item-5"
-                  className="border-b border-slate-100 px-6 transition-colors hover:bg-slate-50/50"
-                  data-testid="faq-item-5"
-                >
-                  <AccordionTrigger
-                    className="text-left text-slate-900 hover:no-underline py-6 font-medium"
-                    data-testid="faq-trigger-5"
-                  >
-                    I can't measure this in Google Analytics easily. How do I know it's working?
-                  </AccordionTrigger>
-                  <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-5">
-                    <p data-testid="faq-answer-summary-5">
-                      While it's harder to track than traditional SEO, consistent improvements in
-                      your technical setup and content quality will lead to more AI citations over
-                      time.
                     </p>
                   </AccordionContent>
                 </AccordionItem>
@@ -899,6 +890,64 @@ export default function Home() {
                       Almost no sites implement these yet, so we grade it as a pure bonus: each
                       detected standard adds a point to your total score (up to four), and missing
                       them never costs you anything. Every scan includes the check, free.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+                <AccordionItem
+                  value="item-12"
+                  className="border-t border-slate-100 px-6 transition-colors hover:bg-slate-50/50"
+                  data-testid="faq-item-12"
+                >
+                  <AccordionTrigger
+                    className="text-left text-slate-900 hover:no-underline py-6 font-medium"
+                    data-testid="faq-trigger-12"
+                  >
+                    I built my site with Lovable, v0, Bolt or Cursor. Is it AI-ready?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-12">
+                    <p className="mb-3" data-testid="faq-answer-intro-12">
+                      Often not, and the reason is the rendering mode rather than anything you
+                      wrote. These tools default to React, and a React app without server rendering
+                      serves crawlers an empty container plus a bundle. GPTBot, ClaudeBot and
+                      PerplexityBot do not run that bundle.
+                    </p>
+                    <p className="mb-3" data-testid="faq-answer-body-12">
+                      The catch is that Googlebot does render, so the site can rank normally in
+                      Google while the AI crawlers receive nothing. Your analytics will not show
+                      this.
+                    </p>
+                    <p data-testid="faq-answer-summary-12">
+                      A scan reports the gap as a percentage and names the framework it detected, so
+                      you know whether it is worth fixing before you touch the build.
+                    </p>
+                  </AccordionContent>
+                </AccordionItem>
+
+                <AccordionItem
+                  value="item-13"
+                  className="border-t border-slate-100 px-6 transition-colors hover:bg-slate-50/50"
+                  data-testid="faq-item-13"
+                >
+                  <AccordionTrigger
+                    className="text-left text-slate-900 hover:no-underline py-6 font-medium"
+                    data-testid="faq-trigger-13"
+                  >
+                    Can you analyze my whole site, not just one page?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-13">
+                    <p className="mb-3" data-testid="faq-answer-intro-13">
+                      Yes, that is the Site Health Report. Add a domain and we discover its pages
+                      from the sitemap, its feeds, and a bounded crawl, classify each one by type,
+                      and grade the site section by section.
+                    </p>
+                    <p className="mb-3" data-testid="faq-answer-body-13">
+                      A domain run also answers questions a single page cannot: which of eight AI
+                      crawlers your robots.txt admits, whether llms.txt lists the pages worth
+                      quoting, and which page templates are missing their structured data.
+                    </p>
+                    <p data-testid="faq-answer-summary-13">
+                      It reruns weekly on paid plans and diffs each run against the last, so you see
+                      what moved rather than just where you stand.
                     </p>
                   </AccordionContent>
                 </AccordionItem>

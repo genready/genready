@@ -36,6 +36,22 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/js-rendering"
+                  className="text-slate-600 hover:text-slate-900 transition-colors"
+                >
+                  JavaScript Rendering Check
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/for-agencies"
+                  className="text-slate-600 hover:text-slate-900 transition-colors"
+                >
+                  For Agencies
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/blog"
                   className="text-slate-600 hover:text-slate-900 transition-colors"
                 >

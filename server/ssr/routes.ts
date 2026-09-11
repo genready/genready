@@ -88,6 +88,8 @@ function articleRoute(category: 'blog' | 'help'): SsrRoute {
 export const SSR_ROUTES: SsrRoute[] = [
   staticRoute('/'),
   staticRoute('/pricing'),
+  staticRoute('/js-rendering'),
+  staticRoute('/for-agencies'),
   staticRoute('/support'),
   staticRoute('/privacy'),
   staticRoute('/terms'),

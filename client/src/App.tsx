@@ -8,7 +8,6 @@ import NotFound from '@/pages/not-found';
 import Home from '@/pages/home';
 import Report from '@/pages/report';
 import Settings from '@/pages/settings';
-import Admin from '@/pages/admin';
 import Auth from '@/pages/auth';
 import ForgotPassword from '@/pages/forgot-password';
 import ResetPassword from '@/pages/reset-password';
@@ -23,6 +22,8 @@ import Pricing from '@/pages/pricing';
 import ApiDocs from '@/pages/api-docs';
 import McpDocs from '@/pages/mcp-docs';
 import Refund from '@/pages/refund';
+import JsRendering from '@/pages/js-rendering';
+import ForAgencies from '@/pages/for-agencies';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
@@ -30,12 +31,14 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 
-// Pricing, ApiDocs, McpDocs, and Refund are statically imported above, not
+// Pricing, ApiDocs, McpDocs, Refund, JsRendering, and ForAgencies are
+// statically imported above, not
 // lazy - they're SSR'd (entry-server.tsx uses synchronous renderToString,
 // which cannot wait on a React.lazy() dynamic import and silently renders an
 // empty Suspense placeholder instead of the page). ApiKeys, ScheduledScans,
 // and DashboardLayout stay lazy: they're auth-gated, never SSR'd, and their
 // code-splitting is doing real work.
+const Admin = lazy(() => import('@/pages/admin'));
 const ApiKeys = lazy(() => import('@/pages/api-keys'));
 const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
 const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
@@ -58,6 +61,35 @@ function HomeOrDashboard() {
   return <Home />;
 }
 
+/**
+ * Admin route gate.
+ *
+ * `lazy()` does not fetch anything by itself - React only calls the import
+ * factory when the lazy element is first *rendered*. Checking access here,
+ * and returning before `<Admin />` is ever rendered, means the admin chunk is
+ * never requested for a logged-out visitor or a normal user. Rendering
+ * `<Admin />` and letting its own AuthGuard reject would already have pulled
+ * the chunk down.
+ *
+ * The page keeps its internal AuthGuard: this gate is about what the browser
+ * downloads, not about authorization. Authorization is enforced server-side
+ * by requireAdmin on the admin API routes.
+ */
+function AdminRoute() {
+  const { isLoading, hasCmsAccess } = useAuth();
+
+  // Hold the route while the session resolves, otherwise a hard refresh on
+  // /admin renders NotFound for a moment and never retries the import.
+  if (isLoading) return null;
+  if (!hasCmsAccess) return <NotFound />;
+
+  return (
+    <Suspense fallback={<div />}>
+      <Admin />
+    </Suspense>
+  );
+}
+
 function Routes() {
   return (
     <Switch>
@@ -69,7 +101,7 @@ function Routes() {
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/report/:jobId" component={Report} />
       <Route path="/settings" component={Settings} />
-      <Route path="/admin" component={Admin} />
+      <Route path="/admin" component={AdminRoute} />
       <Route path="/profile" component={Profile} />
       <Route path="/profile/:section" component={Profile} />
       <Route path="/blog" component={BlogList} />
@@ -80,6 +112,8 @@ function Routes() {
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/pricing" component={Pricing} />
+      <Route path="/js-rendering" component={JsRendering} />
+      <Route path="/for-agencies" component={ForAgencies} />
       <Route path="/docs/api" component={ApiDocs} />
       <Route path="/api-keys">
         {() => (

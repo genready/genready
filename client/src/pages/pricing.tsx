@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { useAuth } from '@/hooks/use-auth';
@@ -65,6 +65,7 @@ const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
 const PLAN_BULLETS: Record<string, string[]> = {
   free: [
     'Unlimited scans with full scores',
+    'JavaScript rendering gap - what AI crawlers never receive, as a percentage',
     'Every sub-metric visible, not just the summary',
     'Agent Readiness checks - webMCP, NLWeb, MCP, A2A, UCP & x402 detection on every scan',
     `1 full report per domain (${PLANS.free.fullReportGrantsPerMonth}/mo)`,
@@ -75,7 +76,8 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Everything in Free',
     'Full recommendations and a fix checklist on every report',
     `${PLANS.pro.monitoredDomains} monitored domains`,
-    'Weekly site analysis plus scheduled scans',
+    `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap} pages a run`,
+    'Run-over-run deltas so you can prove a fix landed',
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
     'Full score history',
@@ -83,7 +85,8 @@ const PLAN_BULLETS: Record<string, string[]> = {
   agency: [
     'Everything in Pro',
     `${PLANS.agency.monitoredDomains} monitored domains`,
-    `Site analyses up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages`,
+    `Site Health Reports up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    `${PLANS.agency.seats} seats for your team`,
     `${PLANS.agency.apiCallsPerMonth?.toLocaleString()} API/MCP calls a month`,
     'White-label PDF reports - your branding, not ours',
     'Priority support',
@@ -145,6 +148,8 @@ const comparisonData: FeatureGroup[] = [
   {
     category: 'Crawlability Checks',
     rows: [
+      { label: 'JavaScript rendering gap (%)', values: [true, true, true] },
+      { label: 'Framework detection', values: [true, true, true] },
       { label: 'AI crawler permissions', values: [true, true, true] },
       { label: 'AI agent instructions file', values: [true, true, true] },
       { label: 'Bot blocking detection', values: [true, true, true] },
@@ -176,10 +181,44 @@ const comparisonData: FeatureGroup[] = [
     ],
   },
   {
+    category: 'Agent Readiness',
+    rows: [
+      { label: 'MCP server card discovery', values: [true, true, true] },
+      { label: 'A2A agent card discovery', values: [true, true, true] },
+      { label: 'webMCP tool detection', values: [true, true, true] },
+      { label: 'NLWeb endpoint detection', values: [true, true, true] },
+      { label: 'Markdown content negotiation', values: [true, true, true] },
+      { label: 'Agent skills index', values: [true, true, true] },
+      { label: 'UCP agentic commerce manifest', values: [true, true, true] },
+      { label: 'x402 micropayment support', values: [true, true, true] },
+    ],
+  },
+  {
+    category: 'Whole-Site Analysis',
+    rows: [
+      {
+        label: 'Pages per site analysis run',
+        values: [
+          PLANS.free.siteAnalysisPageCap.toLocaleString(),
+          PLANS.pro.siteAnalysisPageCap.toLocaleString(),
+          PLANS.agency.siteAnalysisPageCap.toLocaleString(),
+        ],
+      },
+      { label: 'AI access map across 8 crawlers', values: [true, true, true] },
+      { label: 'llms.txt coverage check', values: [true, true, true] },
+      { label: 'Schema consistency by page template', values: [true, true, true] },
+      { label: 'Per-section grades', values: [true, true, true] },
+      { label: 'Run-over-run deltas', values: [false, true, true] },
+    ],
+  },
+  {
     category: 'Monitoring & Recommendations',
     rows: [
       { label: 'Fix recommendations & checklist', values: [false, true, true] },
-      { label: 'Monitored domains', values: ['-', '3', '10'] },
+      {
+        label: 'Monitored domains',
+        values: ['-', String(PLANS.pro.monitoredDomains), String(PLANS.agency.monitoredDomains)],
+      },
       { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
       { label: 'PDF export with score history', values: [false, true, true] },
       { label: 'White-label PDF branding', values: [false, false, true] },
@@ -202,71 +241,6 @@ const comparisonData: FeatureGroup[] = [
   },
 ];
 
-/* ─── What's included data ─── */
-
-const crawlabilityGroups = [
-  {
-    heading: 'AI Bot Access',
-    accent: 'sky',
-    items: ['AI crawler permissions', 'AI agent instructions file', 'Bot blocking detection'],
-  },
-  {
-    heading: 'Site Discovery',
-    accent: 'teal',
-    items: ['Sitemap validation', 'Structured data markup', 'Internal link structure'],
-  },
-  {
-    heading: 'Performance & Security',
-    accent: 'orange',
-    items: ['HTTPS & response speed', 'Paywall detection', 'AI content restrictions'],
-  },
-  {
-    heading: 'Accessibility',
-    accent: 'indigo',
-    items: ['Image alt text coverage', 'Page size & complexity'],
-  },
-];
-
-const contentIntelligenceGroups = [
-  {
-    heading: 'Information Quality',
-    accent: 'blue',
-    items: ['Fact-to-fluff ratio', 'Verifiable claims density', 'Filler word detection'],
-  },
-  {
-    heading: 'Trust & Sources',
-    accent: 'emerald',
-    items: ['External source citations', 'Topic consistency scoring'],
-  },
-  {
-    heading: 'Page Structure',
-    accent: 'violet',
-    items: ['Heading hierarchy check', 'Tables & lists usage', 'Schema markup validation'],
-  },
-  {
-    heading: 'Freshness & Originality',
-    accent: 'amber',
-    items: ['Content date signals', 'Content repetition check', 'AI text detection'],
-  },
-  {
-    heading: 'AI-Powered Insights',
-    accent: 'rose',
-    items: ['Tone & audience fit', 'Content visibility analysis'],
-  },
-];
-
-const accentStyles: Record<string, { border: string; dot: string; heading: string }> = {
-  blue: { border: 'border-l-blue-400', dot: 'bg-blue-400', heading: 'text-blue-700' },
-  emerald: { border: 'border-l-emerald-400', dot: 'bg-emerald-400', heading: 'text-emerald-700' },
-  violet: { border: 'border-l-violet-400', dot: 'bg-violet-400', heading: 'text-violet-700' },
-  amber: { border: 'border-l-amber-400', dot: 'bg-amber-400', heading: 'text-amber-700' },
-  rose: { border: 'border-l-rose-400', dot: 'bg-rose-400', heading: 'text-rose-700' },
-  sky: { border: 'border-l-sky-400', dot: 'bg-sky-400', heading: 'text-sky-700' },
-  teal: { border: 'border-l-teal-400', dot: 'bg-teal-400', heading: 'text-teal-700' },
-  orange: { border: 'border-l-orange-400', dot: 'bg-orange-400', heading: 'text-orange-700' },
-  indigo: { border: 'border-l-indigo-400', dot: 'bg-indigo-400', heading: 'text-indigo-700' },
-};
-
 /* ─── FAQ data ─── */
 
 const faqs = [
@@ -277,6 +251,14 @@ const faqs = [
   {
     q: 'What is Agent Readiness and which plan includes it?',
     a: "Every plan, including Free. Agent Readiness checks whether AI agents - not just AI search - can discover, query, and transact with your site. We probe eight emerging standards: MCP Server Cards, A2A Agent Cards, webMCP, NLWeb, Markdown content negotiation, Agent Skills, UCP for agentic commerce, and x402 micropayments. It's scored as a pure bonus: detected standards add up to four points to your total score, and missing them never subtracts anything.",
+  },
+  {
+    q: 'Is the JavaScript rendering check on the free plan?',
+    a: 'Yes, on every scan including anonymous ones. We load your page twice, once as the raw HTML a crawler receives and once in a headless browser that runs your JavaScript, then report the difference as a percentage and name the framework behind it. Free shows you the number. The paid plans add the prioritized fix checklist that tells you which pages to fix first.',
+  },
+  {
+    q: 'What is the Site Health Report?',
+    a: `A whole-domain analysis rather than a single URL. We discover your pages from the sitemap, your feeds and a bounded crawl, classify each one by type, cluster the site into sections, and grade each section separately. It adds checks a single page cannot answer: which of eight AI crawlers your robots.txt admits, whether llms.txt covers the pages worth quoting, and which page templates lost their structured data. Free runs up to ${PLANS.free.siteAnalysisPageCap} pages, Pro ${PLANS.pro.siteAnalysisPageCap}, Agency ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
   },
   {
     q: 'How do the API and MCP calls work?',
@@ -495,8 +477,9 @@ export default function Pricing() {
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
             Fix your pages before AI search leaves you behind
           </h1>
-          <p className="text-lg text-slate-500 max-w-xl mx-auto">
-            Scan any page. See exactly what to fix. Increase your AI visibility.
+          <p className="text-lg text-slate-500 max-w-2xl mx-auto">
+            Scanning and scores are free and unlimited, forever. Paid plans add the fix checklist
+            and weekly monitoring, for the one app you shipped or the ten client sites you run.
           </p>
         </div>
       </div>
@@ -702,8 +685,8 @@ export default function Pricing() {
                 </thead>
                 <tbody>
                   {comparisonData.map((group) => (
-                    <>
-                      <tr key={`cat-${group.category}`}>
+                    <Fragment key={group.category}>
+                      <tr>
                         <td
                           colSpan={plans.length + 1}
                           className="bg-slate-50/80 px-4 sm:px-5 py-2.5 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
@@ -729,7 +712,7 @@ export default function Pricing() {
                           ))}
                         </tr>
                       ))}
-                    </>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

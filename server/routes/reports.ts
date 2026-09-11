@@ -39,6 +39,11 @@ import {
 import { serializeReportForViewer } from '../services/reportSerializer';
 import { pdfExportFilename } from '../utils/pdfFilename';
 import { readCachedPdf, writeCachedPdf, sweepPdfCache } from '../utils/pdfCache';
+import {
+  fetchPlatformStats,
+  emptyStats,
+  type PlatformStats,
+} from '../services/platformStatsService';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -105,32 +110,21 @@ const analyzeLimiter = (req: any, res: any, next: any) => {
   }
 };
 
-// Public platform stats (cached 5 minutes)
-const SCAN_COUNT_OFFSET = 500;
-let statsCache: { data: any; expiresAt: number } | null = null;
+// Public platform stats (cached 5 minutes). Query + shaping live in
+// server/services/platformStatsService.ts; this handler only caches and serves.
+const STATS_TTL_MS = 5 * 60 * 1000;
+let statsCache: { data: PlatformStats; expiresAt: number } | null = null;
 router.get('/api/stats', async (_req, res) => {
   try {
     if (statsCache && Date.now() < statsCache.expiresAt) {
       return res.json(statsCache.data);
     }
     const { pool } = await import('../db');
-    const result = await pool.query(`
-      SELECT
-        count(*)::int AS total,
-        round(avg(extract(epoch from (updated_at - created_at)))::numeric, 1) AS avg_seconds
-      FROM analysis_reports
-      WHERE status = 'complete'
-        AND updated_at > created_at
-    `);
-    const row = result.rows[0];
-    const data = {
-      totalScans: (row?.total ?? 0) + SCAN_COUNT_OFFSET,
-      avgScanTime: row?.avg_seconds ? parseFloat(row.avg_seconds) : 3.8,
-    };
-    statsCache = { data, expiresAt: Date.now() + 5 * 60 * 1000 };
+    const data = await fetchPlatformStats(pool);
+    statsCache = { data, expiresAt: Date.now() + STATS_TTL_MS };
     res.json(data);
   } catch {
-    res.json({ totalScans: SCAN_COUNT_OFFSET, avgScanTime: 3.8 });
+    res.json(emptyStats());
   }
 });
 

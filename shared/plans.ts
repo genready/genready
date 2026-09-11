@@ -89,7 +89,7 @@ export interface PlanConfig extends PlanLimits {
 export const PLANS = {
   free: {
     label: 'Free',
-    description: 'Unlimited scans to try it out.',
+    description: 'For anyone checking whether AI can read their site.',
     monitoredDomains: 0,
     seats: 1,
     apiCallsPerMonth: 25,
@@ -112,7 +112,7 @@ export const PLANS = {
   },
   pro: {
     label: 'Pro',
-    description: 'For developers and freelancers.',
+    description: 'For solo builders shipping their own apps.',
     monitoredDomains: 3,
     seats: 1,
     apiCallsPerMonth: 500,
@@ -135,7 +135,7 @@ export const PLANS = {
   },
   agency: {
     label: 'Agency',
-    description: 'For agencies and SEO teams.',
+    description: 'For agencies and studios running client sites.',
     monitoredDomains: 10,
     seats: 5,
     apiCallsPerMonth: 3000,

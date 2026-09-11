@@ -13,16 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
 import { DomainPicker } from '@/components/domain-picker';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
-import {
-  User,
-  LogOut,
-  Shield,
-  Menu,
-  BookOpen,
-  PanelLeftOpen,
-  Clock,
-  ArrowUp,
-} from 'lucide-react';
+import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen, Clock, ArrowUp } from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { useState } from 'react';

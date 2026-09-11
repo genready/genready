@@ -1,17 +1,27 @@
-import { Router } from "express";
-import { storage } from "../storage";
+import { Router } from 'express';
+import { storage } from '../storage';
 
-const BASE_URL = "https://genready.ai";
+const BASE_URL = 'https://genready.ai';
 
 const sitemapRouter = Router();
 
-sitemapRouter.get("/sitemap.xml", async (_req, res) => {
+sitemapRouter.get('/sitemap.xml', async (_req, res) => {
   try {
     // Fetch all published articles
-    const blogArticles = await storage.getArticles({ category: "blog", status: "published", limit: 500, offset: 0 });
-    const helpArticles = await storage.getArticles({ category: "help", status: "published", limit: 500, offset: 0 });
+    const blogArticles = await storage.getArticles({
+      category: 'blog',
+      status: 'published',
+      limit: 500,
+      offset: 0,
+    });
+    const helpArticles = await storage.getArticles({
+      category: 'help',
+      status: 'published',
+      limit: 500,
+      offset: 0,
+    });
 
-    const now = new Date().toISOString().split("T")[0];
+    const now = new Date().toISOString().split('T')[0];
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -31,6 +41,21 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>${BASE_URL}/pricing</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>${BASE_URL}/js-rendering</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>${BASE_URL}/for-agencies</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>${BASE_URL}/support</loc>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
@@ -47,7 +72,9 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
   </url>`;
 
     for (const article of blogArticles.articles) {
-      const lastmod = (article.updatedAt || article.publishedAt || article.createdAt).toString().split("T")[0];
+      const lastmod = (article.updatedAt || article.publishedAt || article.createdAt)
+        .toString()
+        .split('T')[0];
       xml += `
   <url>
     <loc>${BASE_URL}/blog/${article.slug}</loc>
@@ -58,7 +85,9 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
     }
 
     for (const article of helpArticles.articles) {
-      const lastmod = (article.updatedAt || article.publishedAt || article.createdAt).toString().split("T")[0];
+      const lastmod = (article.updatedAt || article.publishedAt || article.createdAt)
+        .toString()
+        .split('T')[0];
       xml += `
   <url>
     <loc>${BASE_URL}/help/${article.slug}</loc>
@@ -68,14 +97,14 @@ sitemapRouter.get("/sitemap.xml", async (_req, res) => {
   </url>`;
     }
 
-    xml += "\n</urlset>";
+    xml += '\n</urlset>';
 
-    res.set("Content-Type", "application/xml");
-    res.set("Cache-Control", "public, max-age=3600"); // cache 1h
+    res.set('Content-Type', 'application/xml');
+    res.set('Cache-Control', 'public, max-age=3600'); // cache 1h
     res.send(xml);
   } catch (error) {
-    console.error("Error generating sitemap:", error);
-    res.status(500).send("Error generating sitemap");
+    console.error('Error generating sitemap:', error);
+    res.status(500).send('Error generating sitemap');
   }
 });
 
@@ -105,7 +134,7 @@ const DISALLOWED = [
   '/report/',
 ];
 
-sitemapRouter.get("/robots.txt", (_req, res) => {
+sitemapRouter.get('/robots.txt', (_req, res) => {
   // AI crawlers are named explicitly rather than relying on the wildcard, so
   // the intent is legible and a later wildcard edit cannot silently revoke it.
   const groups = ['*', ...AI_CRAWLERS]
@@ -128,19 +157,19 @@ sitemapRouter.get('/llms.txt', (_req, res) => {
 > alerts, and fix verification.
 
 ## Product
-- Home: ${BASE_URL}/
-- Pricing: ${BASE_URL}/pricing
-- Help center: ${BASE_URL}/help
+- [Home](${BASE_URL}/): What GenReady checks and how to run a free scan
+- [Pricing](${BASE_URL}/pricing): Plan limits, what is free, and what monitoring costs
+- [Help center](${BASE_URL}/help): Guides for every metric in a report
 
 ## For developers and agents
-- REST API docs: ${BASE_URL}/docs/api
-- MCP server docs: ${BASE_URL}/docs/mcp
+- [REST API docs](${BASE_URL}/docs/api): Endpoints, auth, scopes and response shapes
+- [MCP server docs](${BASE_URL}/docs/mcp): Run GenReady as an MCP server for agent clients
 
 ## Research and guides
-- Blog: ${BASE_URL}/blog
+- [Blog](${BASE_URL}/blog): Articles on GEO, AI crawlers, llms.txt and agent readiness
 
 ## Contact
-- Support: ${BASE_URL}/support
+- [Support](${BASE_URL}/support): How to reach us
 `);
 });
 

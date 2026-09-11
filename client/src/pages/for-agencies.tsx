@@ -1,0 +1,375 @@
+import { useEffect } from 'react';
+import { Link } from 'wouter';
+import { Header } from '@/components/header';
+import { Footer } from '@/components/footer';
+import { UrlInputForm } from '@/components/url-input-form';
+import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
+import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
+import { useScanLauncher } from '@/hooks/use-scan-launcher';
+import { setPageSEO } from '@/lib/seo';
+import { trackEvent } from '@/lib/analytics';
+import { PLANS } from '@shared/plans';
+import { motion } from 'framer-motion';
+
+const isPrerendered =
+  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
+
+const AGENCY = PLANS.agency;
+const PRO = PLANS.pro;
+
+/* ─── Data ─── */
+
+/**
+ * Site-level checks that only exist on a domain run, not a single URL.
+ * Source: server/services/siteChecks/ and server/services/siteAnalysisService.ts.
+ */
+const SITE_CHECKS = [
+  {
+    title: 'AI access map',
+    body: 'One grid showing which of eight AI crawlers your robots.txt actually admits, per bot: GPTBot, ChatGPT-User, OAI-SearchBot, ClaudeBot, anthropic-ai, PerplexityBot, Google-Extended and CCBot. WAF blocks show up here too, which is where most surprises come from.',
+  },
+  {
+    title: 'llms.txt coverage',
+    body: 'Whether the file exists, whether it parses, and whether the pages you would want quoted are actually listed in it. Missing homepages and product pages get named.',
+  },
+  {
+    title: 'Schema consistency',
+    body: 'Structured data drifts template by template. We group pages by type and flag the templates where the markup is missing on some pages and present on others.',
+  },
+  {
+    title: 'Section grades',
+    body: 'We cluster the site into its real sections - blog, docs, product, marketing - and grade each one separately, so a strong blog stops hiding a weak product area.',
+  },
+  {
+    title: 'Rendering gap across templates',
+    body: 'A JavaScript rendering problem is almost never one page. Site analysis shows you which templates carry it and how many pages sit behind each one.',
+  },
+  {
+    title: 'Run-over-run deltas',
+    body: 'Each weekly run is diffed against the last: score movement, pages that got better or worse, and issue counts per metric. That diff is the client email.',
+  },
+] as const;
+
+const WORKFLOW = [
+  {
+    n: '01',
+    t: 'Add the client domain',
+    d: 'Verify it once. We discover the URL set from the sitemap, the feeds, and a bounded crawl, then classify each page by type.',
+  },
+  {
+    n: '02',
+    t: 'Let the weekly run do the work',
+    d: `Site analysis runs every week on its own, up to ${AGENCY.siteAnalysisPageCap.toLocaleString()} pages per run on Agency. You do not schedule anything.`,
+  },
+  {
+    n: '03',
+    t: 'Hand over the PDF',
+    d: 'Export the Site Health Report white-labelled, with your name on it instead of ours. Score, breakdowns, prioritized fix checklist, and history.',
+  },
+  {
+    n: '04',
+    t: 'Prove the fix landed',
+    d: 'Re-scan after the work ships. The delta between runs is the before-and-after you would otherwise assemble by hand.',
+  },
+] as const;
+
+const FAQS = [
+  {
+    q: 'How is this different from running scans one page at a time?',
+    a: 'A single-URL scan tells you about that URL. A domain run discovers the site, classifies every page by type, clusters it into sections, and answers questions that only exist at site level: does robots.txt admit each AI crawler, does llms.txt cover the pages worth quoting, which template is missing its schema, which section is dragging the average down.',
+  },
+  {
+    q: 'What does white-label actually change?',
+    a: 'Your company name replaces GenReady throughout the exported PDF, so the document goes straight to the client without an intermediate rebuild step. It is on the Agency plan.',
+  },
+  {
+    q: 'Can I drive this from my own reporting stack?',
+    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. Agency includes ${AGENCY.apiCallsPerMonth?.toLocaleString()} calls a month, Pro includes ${PRO.apiCallsPerMonth}.`,
+  },
+  {
+    q: 'What if I only manage a couple of sites?',
+    a: `Then Pro is the right plan: ${PRO.monitoredDomains} monitored domains, weekly site analysis, full recommendations, PDF export, ${PRO.apiCallsPerMonth} API calls. Agency exists for the point where you are running ${AGENCY.monitoredDomains} domains and want your own branding on the output.`,
+  },
+  {
+    q: 'Do scans count against a quota?',
+    a: 'No. Scanning and scoring are unlimited on every plan, free included. What the paid plans buy is the ongoing relationship with a domain: recurring runs, trends, alerts, fix verification, and the recommendations that say what to do.',
+  },
+];
+
+function ForAgenciesJsonLd() {
+  const data = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'FAQPage',
+        mainEntity: FAQS.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'GenReady', item: 'https://genready.ai' },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'For Agencies',
+            item: 'https://genready.ai/for-agencies',
+          },
+        ],
+      },
+    ],
+  };
+  return (
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+  );
+}
+
+export default function ForAgencies() {
+  const scan = useScanLauncher('for-agencies-page');
+
+  useEffect(() => {
+    trackEvent('page_view', {
+      referrer: document.referrer || null,
+      path: window.location.pathname,
+    });
+    setPageSEO({
+      title: 'AI Readiness for Agencies | Multi-Domain Monitoring & White-Label Reports',
+      description:
+        'Monitor every client domain for AI search readiness. Weekly Site Health Reports, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
+      path: '/for-agencies',
+    });
+  }, []);
+
+  return (
+    <div className="flex flex-col min-h-screen bg-slate-50">
+      <ForAgenciesJsonLd />
+      <Header />
+      <SignupPromptDialog open={scan.showSignupPrompt} onOpenChange={scan.setShowSignupPrompt} />
+      <UpgradePromptDialog
+        open={scan.showUpgradePrompt}
+        onOpenChange={scan.setShowUpgradePrompt}
+        plan={scan.upgradePromptData.plan}
+        reason={scan.upgradePromptData.reason}
+        resetAt={scan.upgradePromptData.resetAt}
+      />
+
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/40 to-slate-50 py-16 md:py-24">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-violet-100/50 via-transparent to-transparent" />
+          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <motion.div
+              initial={isPrerendered ? false : { opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6 }}
+            >
+              <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-800 mb-5">
+                For agencies and studios
+              </span>
+              <h1 className="text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-slate-900 mb-5 tracking-tight leading-[1.08]">
+                Sell AI readiness without building the reporting
+              </h1>
+              <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
+                Clients are starting to ask why ChatGPT does not mention them. Answer it with a
+                measured report instead of an opinion, on every domain you run, every week, with
+                your name on the PDF.
+              </p>
+            </motion.div>
+
+            <motion.div
+              className="mt-10 flex flex-wrap gap-3"
+              initial={isPrerendered ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.15 }}
+            >
+              <Link
+                href="/pricing"
+                className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-slate-800"
+              >
+                See the Agency plan &middot; ${AGENCY.monthlyPrice}/mo
+              </Link>
+              <Link
+                href="/docs/api"
+                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50"
+              >
+                Read the API docs
+              </Link>
+            </motion.div>
+
+            <motion.dl
+              className="mt-12 grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4"
+              initial={isPrerendered ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.6, delay: 0.3 }}
+            >
+              {[
+                { v: AGENCY.monitoredDomains, l: 'monitored domains' },
+                { v: AGENCY.siteAnalysisPageCap.toLocaleString(), l: 'pages per run' },
+                { v: AGENCY.apiCallsPerMonth?.toLocaleString(), l: 'API calls a month' },
+                { v: AGENCY.seats, l: 'seats included' },
+              ].map((s) => (
+                <div key={s.l} className="border-l-2 border-violet-300 pl-4">
+                  <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
+                    {s.v}
+                  </dt>
+                  <dd className="text-sm text-slate-500 mt-0.5">{s.l}</dd>
+                </div>
+              ))}
+            </motion.dl>
+          </div>
+        </section>
+
+        {/* Site-level checks */}
+        <section className="py-16 md:py-24 bg-white border-y border-slate-200">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
+              What a domain run finds that a page scan cannot
+            </h2>
+            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
+              The Site Health Report crawls the domain, classifies every page by type, and runs a
+              second tier of checks that only make sense across a whole site.
+            </p>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {SITE_CHECKS.map((c, i) => (
+                <div
+                  key={c.title}
+                  className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
+                    i === 0 ? 'md:col-span-2 md:bg-slate-50/80' : ''
+                  }`}
+                >
+                  <h3 className="text-lg font-bold text-slate-900 mb-2">{c.title}</h3>
+                  <p className="text-[15px] text-slate-500 leading-relaxed">{c.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Workflow */}
+        <section className="py-16 md:py-24 bg-slate-50">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
+              How it fits a retainer
+            </h2>
+            <ol className="space-y-4">
+              {WORKFLOW.map((step) => (
+                <li
+                  key={step.n}
+                  className="flex gap-5 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                >
+                  <span className="pt-0.5 font-mono text-sm font-bold text-violet-600">
+                    {step.n}
+                  </span>
+                  <div>
+                    <h3 className="font-bold text-slate-900 mb-1">{step.t}</h3>
+                    <p className="text-[15px] text-slate-500 leading-relaxed">{step.d}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Pro vs Agency */}
+        <section className="py-16 md:py-24 bg-white">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">Pro or Agency</h2>
+            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
+              The split is domain count and whose name is on the report.
+            </p>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+                <h3 className="text-xl font-bold text-slate-900">
+                  Pro <span className="text-slate-400 font-medium">${PRO.monthlyPrice}/mo</span>
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
+                <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
+                  <li>{PRO.monitoredDomains} monitored domains</li>
+                  <li>Site analysis up to {PRO.siteAnalysisPageCap} pages a run</li>
+                  <li>Full recommendations and fix checklists</li>
+                  <li>PDF export with score history</li>
+                  <li>{PRO.apiCallsPerMonth} full API and MCP calls a month</li>
+                </ul>
+              </div>
+
+              <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 shadow-md">
+                <span className="absolute -top-3 left-7 rounded-full bg-violet-600 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+                  For client work
+                </span>
+                <h3 className="text-xl font-bold text-slate-900">
+                  Agency{' '}
+                  <span className="text-slate-400 font-medium">${AGENCY.monthlyPrice}/mo</span>
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">{AGENCY.description}</p>
+                <ul className="mt-5 space-y-2.5 text-[15px] text-slate-700">
+                  <li className="font-medium">{AGENCY.monitoredDomains} monitored domains</li>
+                  <li className="font-medium">
+                    Site analysis up to {AGENCY.siteAnalysisPageCap.toLocaleString()} pages a run
+                  </li>
+                  <li className="font-medium">White-label PDF export with your branding</li>
+                  <li className="font-medium">
+                    {AGENCY.apiCallsPerMonth?.toLocaleString()} full API and MCP calls a month
+                  </li>
+                  <li className="font-medium">{AGENCY.seats} seats</li>
+                </ul>
+                <Link
+                  href="/pricing"
+                  className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
+                >
+                  Start with Agency
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section className="py-16 md:py-24 bg-slate-50">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
+              Questions people ask
+            </h2>
+            <dl className="space-y-6">
+              {FAQS.map((f) => (
+                <div
+                  key={f.q}
+                  className="rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                >
+                  <dt className="font-bold text-slate-900 mb-2">{f.q}</dt>
+                  <dd className="text-[15px] text-slate-600 leading-relaxed">{f.a}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* Bottom CTA */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 py-16 md:py-20">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(139,92,246,0.18),_transparent_60%)]" />
+          <div className="relative mx-auto max-w-2xl px-4 sm:px-6 text-center">
+            <h2 className="mb-3 text-2xl md:text-3xl font-bold text-white">
+              Run it on a client site first
+            </h2>
+            <p className="mb-8 text-slate-300">
+              Scanning is free and unlimited. Bring the result to your next call.
+            </p>
+            <UrlInputForm
+              onSubmit={scan.handleAnalyze}
+              isLoading={scan.isAnalyzing}
+              serverError={scan.analyzeError}
+              onErrorClear={scan.clearError}
+              variant="dark"
+            />
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

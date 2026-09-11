@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { usePlatformStats } from '@/hooks/use-platform-stats';
 
 const isPrerendered =
   typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
@@ -24,22 +24,8 @@ function formatTime(seconds: number): string {
   return `${mins}m ${secs}s`;
 }
 
-interface Stats {
-  totalScans: number;
-  avgScanTime: number;
-}
-
 export function TrustSection() {
-  const [stats, setStats] = useState<Stats | null>(null);
-
-  useEffect(() => {
-    fetch('/api/stats')
-      .then((r) => r.json())
-      .then((data) =>
-        setStats({ totalScans: data.totalScans ?? 0, avgScanTime: data.avgScanTime ?? 3.8 }),
-      )
-      .catch(() => {});
-  }, []);
+  const { data: stats } = usePlatformStats();
 
   return (
     <section className="py-12 md:py-16 bg-gradient-to-br from-slate-50 via-white to-blue-50/30">
@@ -50,35 +36,31 @@ export function TrustSection() {
           viewport={{ once: true }}
           transition={{ duration: 0.5 }}
         >
-          {/* Stats row */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-8 mb-10">
-            {/* Total scans */}
-            {stats != null && stats.totalScans > 0 && (
-              <div className="text-center">
-                <p className="text-2xl md:text-3xl font-bold text-slate-900">
-                  {formatCount(stats.totalScans)}
-                </p>
-                <p className="text-sm text-slate-500 mt-1">Pages analyzed</p>
+          {/* Stats row. Built from an array so the column count always matches
+              the number of rendered items - "Pages analyzed" only appears once
+              the stats request lands. */}
+          <div
+            className={`grid grid-cols-2 gap-6 md:gap-8 mb-10 ${
+              stats != null && stats.totalScans > 0 ? 'md:grid-cols-5' : 'md:grid-cols-4'
+            }`}
+          >
+            {[
+              ...(stats != null && stats.totalScans > 0
+                ? [{ value: formatCount(stats.totalScans), label: 'Pages analyzed' }]
+                : []),
+              { value: '11', label: 'Crawlability checks' },
+              { value: '12', label: 'Content metrics' },
+              { value: '8', label: 'Agent standards' },
+              {
+                value: formatTime(stats?.avgScanTime ?? 3.8),
+                label: 'Avg. analysis time',
+              },
+            ].map((stat) => (
+              <div key={stat.label} className="text-center">
+                <p className="text-2xl md:text-3xl font-bold text-slate-900">{stat.value}</p>
+                <p className="text-sm text-slate-500 mt-1">{stat.label}</p>
               </div>
-            )}
-
-            {/* Crawlability checks */}
-            <div className="text-center">
-              <p className="text-2xl md:text-3xl font-bold text-slate-900">11</p>
-              <p className="text-sm text-slate-500 mt-1">Crawlability checks</p>
-            </div>
-
-            {/* Content metrics */}
-            <div className="text-center">
-              <p className="text-2xl md:text-3xl font-bold text-slate-900">12</p>
-              <p className="text-sm text-slate-500 mt-1">Content metrics</p>
-            </div>
-
-            {/* Avg scan time */}
-            <div className="text-center">
-              <p className="text-2xl md:text-3xl font-bold text-slate-900">3.8s</p>
-              <p className="text-sm text-slate-500 mt-1">Avg. analysis time</p>
-            </div>
+            ))}
           </div>
 
           {/* Research sources */}
