@@ -6,18 +6,15 @@ export interface RenderingFinding {
 }
 
 export interface PlatformStats {
-  totalScans: number;
-  avgScanTime: number;
   recentFindings: RenderingFinding[];
 }
 
 /**
  * Public platform stats from GET /api/stats (server-cached for 5 minutes).
  *
- * Shared by the trust strip and the rendering-gap proof strip. Going through
- * react-query means both components read one in-flight request rather than
- * firing their own - the homepage pays for a single fetch no matter how many
- * places render a number from it.
+ * Currently just the rendering-gap findings for the homepage proof strip.
+ * Kept behind react-query so a second consumer shares the one in-flight
+ * request rather than firing its own.
  */
 export function usePlatformStats() {
   return useQuery<PlatformStats>({
@@ -27,8 +24,6 @@ export function usePlatformStats() {
       if (!res.ok) throw new Error(`stats ${res.status}`);
       const data = await res.json();
       return {
-        totalScans: data.totalScans ?? 0,
-        avgScanTime: data.avgScanTime ?? 3.8,
         recentFindings: Array.isArray(data.recentFindings) ? data.recentFindings : [],
       };
     },
