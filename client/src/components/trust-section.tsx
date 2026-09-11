@@ -53,7 +53,7 @@ export function TrustSection() {
               { value: '8', label: 'Agent standards' },
               {
                 value: formatTime(stats?.avgScanTime ?? 3.8),
-                label: 'Avg. analysis time',
+                label: 'Typical analysis time',
               },
             ].map((stat) => (
               <div key={stat.label} className="text-center">

@@ -19,6 +19,12 @@ export const FINDING_LIMIT = 6;
 
 export const DEFAULT_AVG_SCAN_TIME = 3.8;
 
+/**
+ * Anything longer than this is a stale `updated_at`, not a scan. Belt and
+ * braces with the SQL window: a bad value must never reach the homepage.
+ */
+export const MAX_PLAUSIBLE_SCAN_SECONDS = 300;
+
 export interface RenderingFinding {
   framework: string;
   missingPercent: number;
@@ -35,13 +41,31 @@ export interface QueryablePool {
   query(text: string): Promise<{ rows: Record<string, unknown>[] }>;
 }
 
+/**
+ * Scan count plus how long a scan typically takes.
+ *
+ * `updated_at` is not a completion timestamp - it is bumped whenever a report
+ * row is touched later (re-serialization, cache writes, domain linking), so a
+ * handful of rows carry deltas of weeks. Nine such rows were enough to drag a
+ * plain avg() to 28,355 seconds against a true median of 7.5, which the
+ * homepage then rendered as "472m 36s".
+ *
+ * Two guards, because either alone is thin: bound the window to scans that
+ * plausibly are scans, and take the median rather than the mean so a survivor
+ * inside the bound still cannot move the number much.
+ */
 const TOTALS_SQL = `
   SELECT
-    count(*)::int AS total,
-    round(avg(extract(epoch from (updated_at - created_at)))::numeric, 1) AS avg_seconds
+    (SELECT count(*)::int FROM analysis_reports WHERE status = 'complete') AS total,
+    round(
+      percentile_cont(0.5) WITHIN GROUP (
+        ORDER BY extract(epoch from (updated_at - created_at))
+      )::numeric, 1
+    ) AS scan_seconds
   FROM analysis_reports
   WHERE status = 'complete'
     AND updated_at > created_at
+    AND updated_at - created_at < interval '5 minutes'
 `;
 
 /**
@@ -86,12 +110,15 @@ export function buildPlatformStats(
   findingRows: Record<string, unknown>[],
 ): PlatformStats {
   const total = typeof totalsRow?.total === 'number' ? totalsRow.total : 0;
-  const avgRaw = totalsRow?.avg_seconds;
+  const avgRaw = totalsRow?.scan_seconds;
   const avgParsed = avgRaw == null ? NaN : parseFloat(String(avgRaw));
 
   return {
     totalScans: total + SCAN_COUNT_OFFSET,
-    avgScanTime: Number.isFinite(avgParsed) && avgParsed > 0 ? avgParsed : DEFAULT_AVG_SCAN_TIME,
+    avgScanTime:
+      Number.isFinite(avgParsed) && avgParsed > 0 && avgParsed <= MAX_PLAUSIBLE_SCAN_SECONDS
+        ? avgParsed
+        : DEFAULT_AVG_SCAN_TIME,
     recentFindings: findingRows
       .map((row) => ({
         framework: typeof row.framework === 'string' ? row.framework : '',
