@@ -16,13 +16,18 @@ import {
   GENREADY_FOOTER,
   GENREADY_WORDMARK,
   GENREADY_TITLE_PREFIX,
+  GENREADY_WORDMARK_TRACKING,
+  WHITELABEL_WORDMARK_TRACKING,
+  WHITELABEL_WORDMARK_COLOR,
 } from '@shared/printBranding';
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export interface PrintBranding {
   variant: 'genready' | 'whitelabel';
-  wordmark: { kind: 'logo'; src: string } | { kind: 'text'; text: string };
+  wordmark:
+    | { kind: 'logo'; src: string }
+    | { kind: 'text'; text: string; letterSpacing: string; color: string };
   accent: string;
   tagline: string | null;
   showQr: boolean;
@@ -45,7 +50,12 @@ export function parsePrintBranding(search: string): PrintBranding {
   if (params.get('wl') !== '1') {
     return {
       variant: 'genready',
-      wordmark: { kind: 'text', text: GENREADY_WORDMARK },
+      wordmark: {
+        kind: 'text',
+        text: GENREADY_WORDMARK,
+        letterSpacing: GENREADY_WORDMARK_TRACKING,
+        color: DEFAULT_ACCENT,
+      },
       accent: DEFAULT_ACCENT,
       tagline: GENREADY_TAGLINE,
       showQr: true,
@@ -63,7 +73,14 @@ export function parsePrintBranding(search: string): PrintBranding {
 
   return {
     variant: 'whitelabel',
-    wordmark: logo ? { kind: 'logo', src: logo } : { kind: 'text', text: label },
+    wordmark: logo
+      ? { kind: 'logo', src: logo }
+      : {
+          kind: 'text',
+          text: label,
+          letterSpacing: WHITELABEL_WORDMARK_TRACKING,
+          color: WHITELABEL_WORDMARK_COLOR,
+        },
     accent: HEX_COLOR.test(color) ? color : DEFAULT_ACCENT,
     tagline: null,
     showQr: false,

@@ -11,3 +11,8 @@ export const GENREADY_FOOTER = 'Analyzed by GenReady - genready.ai';
 export const GENREADY_WORDMARK = 'GENREADY';
 export const GENREADY_TITLE_PREFIX = 'GenReady';
 export const GENREADY_FILENAME_SLUG = 'genready';
+/** Text-wordmark presentation, tracked here so both PDF variants keep their
+ * original look with no `variant ===` check anywhere in the print layer. */
+export const GENREADY_WORDMARK_TRACKING = '6px';
+export const WHITELABEL_WORDMARK_TRACKING = '2px';
+export const WHITELABEL_WORDMARK_COLOR = '#334155';

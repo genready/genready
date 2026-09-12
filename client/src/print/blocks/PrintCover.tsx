@@ -86,8 +86,8 @@ export function PrintCover({ url, jobId, score, createdAt }: PrintCoverProps) {
           style={{
             fontSize: '32px',
             fontWeight: 800,
-            letterSpacing: '2px',
-            color: branding.accent,
+            letterSpacing: branding.wordmark.letterSpacing,
+            color: branding.wordmark.color,
             marginBottom: '8px',
             textAlign: 'center',
           }}

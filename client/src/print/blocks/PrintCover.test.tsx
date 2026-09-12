@@ -30,6 +30,10 @@ describe('PrintCover: GenReady variant', () => {
     expect(html).toContain('72');
     expect(html).toContain('AI Readiness Report');
   });
+
+  it('renders the wordmark with its original 6px tracking', () => {
+    expect(html).toContain('letter-spacing:6px');
+  });
 });
 
 describe('PrintCover: white-label variant', () => {
@@ -52,6 +56,12 @@ describe('PrintCover: white-label variant', () => {
     expect(html).toContain('example.com');
     expect(html).toContain('72');
     expect(html).toContain('AI Readiness Report');
+  });
+
+  it('renders the text wordmark with its own 2px tracking and slate colour', () => {
+    const noLogo = render('?wl=1&brand=Acme%20Digital&color=%231d4ed8');
+    expect(noLogo).toContain('letter-spacing:2px');
+    expect(noLogo).toContain('#334155');
   });
 });
 

@@ -27,7 +27,12 @@ describe('resolveBranding: GenReady variant', () => {
   });
 
   it('ignores stored branding, so a downgrade cannot keep white-label output', () => {
-    expect(b.wordmark).toEqual({ kind: 'text', text: 'GENREADY' });
+    expect(b.wordmark).toEqual({
+      kind: 'text',
+      text: 'GENREADY',
+      letterSpacing: '6px',
+      color: '#3b82f6',
+    });
     expect(b.accent).toBe('#3b82f6');
   });
 
@@ -40,6 +45,12 @@ describe('resolveBranding: GenReady variant', () => {
   it('names the file and title after GenReady', () => {
     expect(b.filenameSlug).toBe('genready');
     expect(b.titlePrefix).toBe('GenReady');
+  });
+
+  it('keeps the GenReady text wordmark tracking and colour distinct from white-label', () => {
+    if (b.wordmark.kind !== 'text') throw new Error('expected a text wordmark');
+    expect(b.wordmark.letterSpacing).toBe('6px');
+    expect(b.wordmark.color).toBe('#3b82f6');
   });
 });
 
@@ -74,7 +85,19 @@ describe('resolveBranding: white-label variant', () => {
 
   it('falls back to the text wordmark when no logo is set', () => {
     const r = resolveBranding({ plan: 'agency', user: { ...agency, brandLogo: null } });
-    expect(r.wordmark).toEqual({ kind: 'text', text: 'Acme Digital' });
+    expect(r.wordmark).toEqual({
+      kind: 'text',
+      text: 'Acme Digital',
+      letterSpacing: '2px',
+      color: '#334155',
+    });
+  });
+
+  it('keeps the white-label text wordmark tracking and colour distinct from GenReady', () => {
+    const r = resolveBranding({ plan: 'agency', user: { ...agency, brandLogo: null } });
+    if (r.wordmark.kind !== 'text') throw new Error('expected a text wordmark');
+    expect(r.wordmark.letterSpacing).toBe('2px');
+    expect(r.wordmark.color).toBe('#334155');
   });
 
   it('rejects an invalid brand colour rather than emitting it into CSS', () => {
