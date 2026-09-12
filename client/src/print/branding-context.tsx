@@ -1,0 +1,92 @@
+/**
+ * Branding slots for a print document.
+ *
+ * The server resolves branding (server/utils/pdfBranding.ts) and passes it in
+ * the print URL; this parses it back. Print code reads slots and never asks
+ * which variant it is in, which is what keeps the GenReady and white-label
+ * documents structurally identical.
+ *
+ * Spec: docs/superpowers/specs/2026-09-12-white-label-pdf-reports-design.md
+ */
+import { createContext, useContext, type ReactNode } from 'react';
+import {
+  DEFAULT_ACCENT,
+  GENREADY_TAGLINE,
+  GENREADY_CREDIT,
+  GENREADY_FOOTER,
+  GENREADY_WORDMARK,
+  GENREADY_TITLE_PREFIX,
+} from '@shared/printBranding';
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+export interface PrintBranding {
+  variant: 'genready' | 'whitelabel';
+  wordmark: { kind: 'logo'; src: string } | { kind: 'text'; text: string };
+  accent: string;
+  tagline: string | null;
+  showQr: boolean;
+  creditLine: string | null;
+  headerLabel: string;
+  footerLabel: string;
+  titlePrefix: string;
+  clientName: string | null;
+}
+
+/** Logos are served from our own uploads mount; anything else is not a logo. */
+function safeLogo(value: string | null): string | null {
+  return value && value.startsWith('/attached_assets/uploads/') ? value : null;
+}
+
+export function parsePrintBranding(search: string): PrintBranding {
+  const params = new URLSearchParams(search);
+  const clientName = params.get('client')?.trim() || null;
+
+  if (params.get('wl') !== '1') {
+    return {
+      variant: 'genready',
+      wordmark: { kind: 'text', text: GENREADY_WORDMARK },
+      accent: DEFAULT_ACCENT,
+      tagline: GENREADY_TAGLINE,
+      showQr: true,
+      creditLine: GENREADY_CREDIT,
+      headerLabel: GENREADY_WORDMARK,
+      footerLabel: GENREADY_FOOTER,
+      titlePrefix: GENREADY_TITLE_PREFIX,
+      clientName,
+    };
+  }
+
+  const label = params.get('brand')?.trim() || 'Report';
+  const logo = safeLogo(params.get('logo'));
+  const color = params.get('color') || '';
+
+  return {
+    variant: 'whitelabel',
+    wordmark: logo ? { kind: 'logo', src: logo } : { kind: 'text', text: label },
+    accent: HEX_COLOR.test(color) ? color : DEFAULT_ACCENT,
+    tagline: null,
+    showQr: false,
+    creditLine: null,
+    headerLabel: label.toUpperCase(),
+    footerLabel: label,
+    titlePrefix: label,
+    clientName,
+  };
+}
+
+const BrandingContext = createContext<PrintBranding>(parsePrintBranding(''));
+
+export function PrintBrandingProvider({
+  branding,
+  children,
+}: {
+  branding: PrintBranding;
+  children: ReactNode;
+}) {
+  return <BrandingContext.Provider value={branding}>{children}</BrandingContext.Provider>;
+}
+
+export function usePrintBranding(): PrintBranding {
+  return useContext(BrandingContext);
+}
