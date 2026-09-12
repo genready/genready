@@ -64,11 +64,10 @@ const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
 
 const PLAN_BULLETS: Record<string, string[]> = {
   free: [
-    'Unlimited scans with full scores',
+    'Unlimited single page scans',
     'JavaScript rendering gap - what AI crawlers never receive, as a percentage',
-    'Every sub-metric visible, not just the summary',
-    'Agent Readiness checks - webMCP, NLWeb, MCP, A2A, UCP & x402 detection on every scan',
-    `1 full report per domain (${PLANS.free.fullReportGrantsPerMonth}/mo)`,
+    'Agent Readiness checks',
+    `${PLANS.free.fullReportGrantsPerMonth} full report unlocks a month`,
     `${PLANS.free.apiCallsPerMonth} API/MCP calls a month (scores only)`,
     `${PLANS.free.historyDays}-day score history`,
   ],
@@ -128,9 +127,21 @@ interface FeatureRow {
   values: [CellValue, CellValue, CellValue];
 }
 
+/** A full-width descriptive row, for detail that's identical across every
+ * plan and doesn't fit the per-plan column format (e.g. naming which
+ * protocols a check covers). */
+interface FeatureNote {
+  label: string;
+  note: string;
+}
+
 interface FeatureGroup {
   category: string;
-  rows: FeatureRow[];
+  rows: (FeatureRow | FeatureNote)[];
+}
+
+function isFeatureNote(row: FeatureRow | FeatureNote): row is FeatureNote {
+  return 'note' in row;
 }
 
 // Only rows that differ between plans belong here. Every plan runs the same
@@ -142,10 +153,21 @@ const comparisonData: FeatureGroup[] = [
     category: 'Scans & Reports',
     rows: [
       {
+        // "1 per domain (3/mo)" reads ambiguous - the mechanic is a permanent
+        // per-domain unlock, capped at 3 new domains a month, not 3 reports.
         label: 'Full reports with recommendations',
-        values: ['1 per domain (3/mo)', 'Unlimited', 'Unlimited'],
+        values: ['3 domains/mo, unlocked for good', 'Unlimited', 'Unlimited'],
       },
       { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
+    ],
+  },
+  {
+    category: 'Agent Readiness',
+    rows: [
+      {
+        label: 'Protocols checked',
+        note: 'MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402 - same on every plan',
+      },
     ],
   },
   {
@@ -241,7 +263,7 @@ const PAID_OFFER_TIERS = [
   {
     name: 'Free',
     price: '0',
-    description: 'Unlimited scans with full scores, 1 full report per domain (3/mo)',
+    description: `Unlimited single page scans with full scores, ${PLANS.free.fullReportGrantsPerMonth} full report unlocks a month`,
   },
   {
     name: 'Pro',
@@ -626,24 +648,36 @@ export default function Pricing() {
                           {group.category}
                         </td>
                       </tr>
-                      {group.rows.map((row) => (
-                        <tr
-                          key={row.label}
-                          className="border-t border-slate-100 hover:bg-slate-50/50 transition-colors"
-                        >
-                          <td className="py-2 px-4 sm:px-5 text-slate-700">{row.label}</td>
-                          {row.values.map((val, i) => (
+                      {group.rows.map((row) =>
+                        isFeatureNote(row) ? (
+                          <tr key={row.label} className="border-t border-slate-100">
                             <td
-                              key={i}
-                              className={`py-2 px-3 sm:px-4 text-center text-slate-700 ${
-                                plans[i]?.popular ? 'bg-blue-50/40' : ''
-                              }`}
+                              colSpan={plans.length + 1}
+                              className="py-2 px-4 sm:px-5 text-slate-600"
                             >
-                              <CellDisplay value={val} />
+                              <span className="font-medium text-slate-700">{row.label}:</span>{' '}
+                              {row.note}
                             </td>
-                          ))}
-                        </tr>
-                      ))}
+                          </tr>
+                        ) : (
+                          <tr
+                            key={row.label}
+                            className="border-t border-slate-100 hover:bg-slate-50/50 transition-colors"
+                          >
+                            <td className="py-2 px-4 sm:px-5 text-slate-700">{row.label}</td>
+                            {row.values.map((val, i) => (
+                              <td
+                                key={i}
+                                className={`py-2 px-3 sm:px-4 text-center text-slate-700 ${
+                                  plans[i]?.popular ? 'bg-blue-50/40' : ''
+                                }`}
+                              >
+                                <CellDisplay value={val} />
+                              </td>
+                            ))}
+                          </tr>
+                        ),
+                      )}
                     </Fragment>
                   ))}
                 </tbody>
