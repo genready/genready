@@ -1,0 +1,109 @@
+/**
+ * The only place PDF branding ownership and slot values are decided.
+ *
+ * Nothing else may read brandName / brandLogo / brandColor. Branding reaches
+ * the rest of the system only as a ResolvedBranding, which is why the two
+ * document variants cannot structurally drift.
+ *
+ * Spec: docs/superpowers/specs/2026-09-12-white-label-pdf-reports-design.md
+ */
+import { hasFeature } from '@shared/plans';
+import {
+  DEFAULT_ACCENT,
+  GENREADY_TAGLINE,
+  GENREADY_CREDIT,
+  GENREADY_FOOTER,
+  GENREADY_WORDMARK,
+  GENREADY_TITLE_PREFIX,
+  GENREADY_FILENAME_SLUG,
+} from '@shared/printBranding';
+
+export { DEFAULT_ACCENT };
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+export interface ResolvedBranding {
+  variant: 'genready' | 'whitelabel';
+  wordmark: { kind: 'logo'; src: string } | { kind: 'text'; text: string };
+  accent: string;
+  tagline: string | null;
+  showQr: boolean;
+  creditLine: string | null;
+  headerLabel: string;
+  footerLabel: string;
+  titlePrefix: string;
+  filenameSlug: string;
+  clientName: string | null;
+}
+
+export interface BrandingInput {
+  plan: string | null | undefined;
+  user: {
+    id?: string;
+    name?: string | null;
+    brandName?: string | null;
+    brandLogo?: string | null;
+    brandColor?: string | null;
+  };
+  clientName?: string | null;
+}
+
+/**
+ * The entity branding belongs to. Today a customer is exactly one user row:
+ * the schema has no organization, team or seat entity, and `seats: 5` in
+ * shared/plans.ts is config only. When seats land this returns the
+ * organization id and every seat inherits the company's branding, with no
+ * change to the print layer, the cache, or either PDF route.
+ */
+export function brandingAccountId(user: { id?: string }): string {
+  return user.id ?? 'anon';
+}
+
+/** Slugify a brand name to an ASCII filename segment. */
+export function brandSlug(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'report';
+}
+
+export function resolveBranding(input: BrandingInput): ResolvedBranding {
+  const clientName = input.clientName?.trim() || null;
+
+  if (!hasFeature(input.plan, 'report.whiteLabel')) {
+    return {
+      variant: 'genready',
+      wordmark: { kind: 'text', text: GENREADY_WORDMARK },
+      accent: DEFAULT_ACCENT,
+      tagline: GENREADY_TAGLINE,
+      showQr: true,
+      creditLine: GENREADY_CREDIT,
+      headerLabel: GENREADY_WORDMARK,
+      footerLabel: GENREADY_FOOTER,
+      titlePrefix: GENREADY_TITLE_PREFIX,
+      filenameSlug: GENREADY_FILENAME_SLUG,
+      clientName,
+    };
+  }
+
+  const label = (input.user.brandName || input.user.name || 'Report').trim();
+  const logo = input.user.brandLogo || '';
+  const color = input.user.brandColor || '';
+
+  return {
+    variant: 'whitelabel',
+    wordmark: logo ? { kind: 'logo', src: logo } : { kind: 'text', text: label },
+    accent: HEX_COLOR.test(color) ? color : DEFAULT_ACCENT,
+    tagline: null,
+    showQr: false,
+    creditLine: null,
+    headerLabel: label.toUpperCase(),
+    footerLabel: label,
+    titlePrefix: label,
+    filenameSlug: brandSlug(label),
+    clientName,
+  };
+}
