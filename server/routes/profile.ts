@@ -6,8 +6,13 @@ import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import { hasFeature } from '@shared/plans';
 import { resolveEffectivePlan } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { brandColorSchema, clientNameSchema } from '../utils/brandingValidation';
 import fs from 'fs/promises';
 import path from 'path';
+
+// Re-exported for backward compatibility: nothing should depend on these
+// coming from this module going forward (see server/utils/brandingValidation.ts).
+export { brandColorSchema, clientNameSchema };
 
 const router = Router();
 
@@ -81,20 +86,6 @@ router.post(
 const brandNameSchema = z.object({
   // Empty string clears the custom brand (falls back to account name at render).
   brandName: z.string().trim().max(120, 'Brand name cannot exceed 120 characters'),
-});
-
-export const brandColorSchema = z.object({
-  // Empty string clears the colour. Strict six-digit hex only: the value is
-  // interpolated into a style attribute in the print document, so anything
-  // looser is an injection surface.
-  brandColor: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || /^#[0-9a-fA-F]{6}$/.test(v), 'Use a hex colour like #1d4ed8'),
-});
-
-export const clientNameSchema = z.object({
-  clientName: z.string().trim().max(120, 'Client name cannot exceed 120 characters'),
 });
 
 const brandingSchema = brandNameSchema.extend({

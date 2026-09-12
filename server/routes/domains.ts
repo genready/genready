@@ -9,7 +9,7 @@ import {
   runVerification,
   updateDomainClientName,
 } from '../services/domainService';
-import { clientNameSchema } from './profile';
+import { clientNameSchema } from '../utils/brandingValidation';
 import {
   startDiscovery,
   submitCuration,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { brandColorSchema, clientNameSchema } from '../routes/profile';
+import { brandColorSchema, clientNameSchema } from '../utils/brandingValidation';
 
 describe('brandColorSchema', () => {
   it('accepts a six-digit hex colour', () => {
