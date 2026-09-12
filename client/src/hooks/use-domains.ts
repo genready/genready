@@ -24,6 +24,17 @@ export function useCreateDomain() {
   });
 }
 
+export function useUpdateDomainClientName(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (clientName: string) => domainsApi.updateClientName(id, clientName),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['domain', id] });
+      qc.invalidateQueries({ queryKey: ['domains'] });
+    },
+  });
+}
+
 export function useVerifyDomain(id: string) {
   const qc = useQueryClient();
   return useMutation({

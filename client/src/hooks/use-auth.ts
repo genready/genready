@@ -12,6 +12,7 @@ export interface User {
   plan?: string;
   brandName?: string | null;
   brandLogo?: string | null;
+  brandColor?: string | null;
   hasPassword?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;

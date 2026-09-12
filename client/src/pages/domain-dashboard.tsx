@@ -16,6 +16,7 @@ import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-panel';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainIdentityBar } from '../components/domain-identity-bar';
+import { DomainClientNameField } from '../components/domain-client-name-field';
 import { ReportHeader } from '../components/report-header';
 import { DomainScoreHistoryChart } from '../components/domain-score-history-chart';
 import { AiAccessMap } from '../components/ai-access-map';
@@ -131,6 +132,8 @@ export default function DomainDashboardPage() {
           rerunLabel={runLabel}
           rerunDisabled={starting || !!latestIsRunning}
         />
+
+        <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
 
         {isUnverified && (
           <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex items-start gap-4">
