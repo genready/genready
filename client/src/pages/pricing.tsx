@@ -138,10 +138,15 @@ interface FeatureGroup {
 // noise without helping anyone decide.
 const comparisonData: FeatureGroup[] = [
   {
-    category: 'Scans & Reports',
+    // Single-URL scope, explicitly named to contrast with the domain-wide
+    // "Whole-Site Analysis" group below.
+    category: 'Single-Page Scans',
     rows: [
+      // States outright that scoring never runs out, so the capped row
+      // right below reads as "the add-on is limited," not "reports stop."
+      { label: 'Scans with full scores', values: ['Unlimited', 'Unlimited', 'Unlimited'] },
       {
-        label: 'Full reports with recommendations',
+        label: 'Fix-checklist recommendations',
         values: ['3/mo', 'Unlimited', 'Unlimited'],
       },
       { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
@@ -163,9 +168,17 @@ const comparisonData: FeatureGroup[] = [
   {
     // Free is hard-blocked from whole-site analysis (siteAnalysesPerMonth: 0,
     // enforced in usageService.canStartSiteAnalysis) - showing a page cap
-    // there implied access that doesn't exist.
+    // there implied access that doesn't exist. Domain slots and scheduling
+    // live here too, since both gate this same domain-wide feature.
     category: 'Whole-Site Analysis',
     rows: [
+      {
+        // "Monitored domains" gates POST /api/domains (server/routes/domains.ts)
+        // - how many sites you can add at all, the prerequisite for everything
+        // else in this group.
+        label: 'Domains you can add',
+        values: ['None', String(PLANS.pro.monitoredDomains), String(PLANS.agency.monitoredDomains)],
+      },
       {
         label: 'Pages per site analysis run',
         values: [
@@ -174,18 +187,16 @@ const comparisonData: FeatureGroup[] = [
           PLANS.agency.siteAnalysisPageCap.toLocaleString(),
         ],
       },
+      { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
       { label: 'Score changes between scans', values: [false, true, true] },
     ],
   },
   {
-    category: 'Monitoring & Recommendations',
+    // "Fix recommendations & checklist" (boolean) used to live here,
+    // duplicating the numeric "Fix-checklist recommendations" row above -
+    // dropped rather than saying the same thing twice.
+    category: 'PDF Reports',
     rows: [
-      { label: 'Fix recommendations & checklist', values: [false, true, true] },
-      {
-        label: 'Monitored domains',
-        values: ['-', String(PLANS.pro.monitoredDomains), String(PLANS.agency.monitoredDomains)],
-      },
-      { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
       { label: 'PDF export with score history', values: [false, true, true] },
       { label: 'White-label PDF branding', values: [false, false, true] },
     ],
