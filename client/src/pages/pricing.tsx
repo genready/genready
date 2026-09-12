@@ -67,7 +67,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Unlimited single page scans',
     'JavaScript rendering gap - what AI crawlers never receive, as a percentage',
     'Agent Readiness checks',
-    `${PLANS.free.fullReportGrantsPerMonth} full report unlocks a month`,
+    `${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
     `${PLANS.free.apiCallsPerMonth} API/MCP calls a month (scores only)`,
     `${PLANS.free.historyDays}-day score history`,
   ],
@@ -76,7 +76,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Full recommendations and a fix checklist on every report',
     `${PLANS.pro.monitoredDomains} monitored domains`,
     `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap} pages a run`,
-    'Run-over-run deltas so you can prove a fix landed',
+    'Score changes between scans, so you can prove a fix landed',
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
     'Full score history',
@@ -127,21 +127,9 @@ interface FeatureRow {
   values: [CellValue, CellValue, CellValue];
 }
 
-/** A full-width descriptive row, for detail that's identical across every
- * plan and doesn't fit the per-plan column format (e.g. naming which
- * protocols a check covers). */
-interface FeatureNote {
-  label: string;
-  note: string;
-}
-
 interface FeatureGroup {
   category: string;
-  rows: (FeatureRow | FeatureNote)[];
-}
-
-function isFeatureNote(row: FeatureRow | FeatureNote): row is FeatureNote {
-  return 'note' in row;
+  rows: FeatureRow[];
 }
 
 // Only rows that differ between plans belong here. Every plan runs the same
@@ -153,35 +141,40 @@ const comparisonData: FeatureGroup[] = [
     category: 'Scans & Reports',
     rows: [
       {
-        // "1 per domain (3/mo)" reads ambiguous - the mechanic is a permanent
-        // per-domain unlock, capped at 3 new domains a month, not 3 reports.
         label: 'Full reports with recommendations',
-        values: ['3 domains/mo, unlocked for good', 'Unlimited', 'Unlimited'],
+        values: ['3/mo', 'Unlimited', 'Unlimited'],
       },
       { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
     ],
   },
   {
-    category: 'Agent Readiness',
+    category: 'Agent protocol checks',
     rows: [
-      {
-        label: 'Protocols checked',
-        note: 'MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402 - same on every plan',
-      },
+      { label: 'MCP', values: [true, true, true] },
+      { label: 'A2A', values: [true, true, true] },
+      { label: 'webMCP', values: [true, true, true] },
+      { label: 'NLWeb', values: [true, true, true] },
+      { label: 'Markdown negotiation', values: [true, true, true] },
+      { label: 'Agent skills', values: [true, true, true] },
+      { label: 'UCP', values: [true, true, true] },
+      { label: 'x402', values: [true, true, true] },
     ],
   },
   {
+    // Free is hard-blocked from whole-site analysis (siteAnalysesPerMonth: 0,
+    // enforced in usageService.canStartSiteAnalysis) - showing a page cap
+    // there implied access that doesn't exist.
     category: 'Whole-Site Analysis',
     rows: [
       {
         label: 'Pages per site analysis run',
         values: [
-          PLANS.free.siteAnalysisPageCap.toLocaleString(),
+          'Not included',
           PLANS.pro.siteAnalysisPageCap.toLocaleString(),
           PLANS.agency.siteAnalysisPageCap.toLocaleString(),
         ],
       },
-      { label: 'Run-over-run deltas', values: [false, true, true] },
+      { label: 'Score changes between scans', values: [false, true, true] },
     ],
   },
   {
@@ -215,7 +208,7 @@ const comparisonData: FeatureGroup[] = [
 const faqs = [
   {
     q: "What's the difference between a free scan and a full report?",
-    a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Free includes three full-report unlocks a month, one per domain. Pro and Agency include a full report on every scan.",
+    a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Free includes 3 fix checklists a month. Pro and Agency include one on every scan.",
   },
   {
     q: 'What is Agent Readiness and which plan includes it?',
@@ -227,7 +220,7 @@ const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. Free runs up to ${PLANS.free.siteAnalysisPageCap} pages, Pro ${PLANS.pro.siteAnalysisPageCap}, Agency ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
+    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free: Pro runs up to ${PLANS.pro.siteAnalysisPageCap} pages a week, Agency up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
@@ -263,7 +256,7 @@ const PAID_OFFER_TIERS = [
   {
     name: 'Free',
     price: '0',
-    description: `Unlimited single page scans with full scores, ${PLANS.free.fullReportGrantsPerMonth} full report unlocks a month`,
+    description: `Unlimited single page scans with full scores, ${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
   },
   {
     name: 'Pro',
@@ -648,36 +641,24 @@ export default function Pricing() {
                           {group.category}
                         </td>
                       </tr>
-                      {group.rows.map((row) =>
-                        isFeatureNote(row) ? (
-                          <tr key={row.label} className="border-t border-slate-100">
+                      {group.rows.map((row) => (
+                        <tr
+                          key={row.label}
+                          className="border-t border-slate-100 hover:bg-slate-50/50 transition-colors"
+                        >
+                          <td className="py-2 px-4 sm:px-5 text-slate-700">{row.label}</td>
+                          {row.values.map((val, i) => (
                             <td
-                              colSpan={plans.length + 1}
-                              className="py-2 px-4 sm:px-5 text-slate-600"
+                              key={i}
+                              className={`py-2 px-3 sm:px-4 text-center text-slate-700 ${
+                                plans[i]?.popular ? 'bg-blue-50/40' : ''
+                              }`}
                             >
-                              <span className="font-medium text-slate-700">{row.label}:</span>{' '}
-                              {row.note}
+                              <CellDisplay value={val} />
                             </td>
-                          </tr>
-                        ) : (
-                          <tr
-                            key={row.label}
-                            className="border-t border-slate-100 hover:bg-slate-50/50 transition-colors"
-                          >
-                            <td className="py-2 px-4 sm:px-5 text-slate-700">{row.label}</td>
-                            {row.values.map((val, i) => (
-                              <td
-                                key={i}
-                                className={`py-2 px-3 sm:px-4 text-center text-slate-700 ${
-                                  plans[i]?.popular ? 'bg-blue-50/40' : ''
-                                }`}
-                              >
-                                <CellDisplay value={val} />
-                              </td>
-                            ))}
-                          </tr>
-                        ),
-                      )}
+                          ))}
+                        </tr>
+                      ))}
                     </Fragment>
                   ))}
                 </tbody>
