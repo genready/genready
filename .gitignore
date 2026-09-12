@@ -37,3 +37,6 @@ e2e/screenshots/
 
 # Playwright session state captured for e2e (a live session, never commit)
 .auth/
+
+# Claude Code worktrees (local scratch, never committed)
+.claude/worktrees/
