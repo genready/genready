@@ -441,7 +441,13 @@ router.get(
       // Reports are immutable once complete; serve a cached render when we
       // have one for this (report, user, variant). The user is part of the
       // key because the score-history page and branding are user-scoped.
-      const cachedPdf = await readCachedPdf(jobId, authReq.user?.id, whiteLabel, brandTag);
+      const cachedPdf = await readCachedPdf({
+        kind: 'report',
+        id: jobId,
+        userId: authReq.user?.id,
+        whiteLabel,
+        brandTag,
+      });
       if (cachedPdf) {
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
@@ -538,7 +544,10 @@ router.get(
         });
 
         const pdf = Buffer.from(pdfBuffer);
-        await writeCachedPdf(jobId, authReq.user?.id, whiteLabel, pdf, brandTag);
+        await writeCachedPdf(
+          { kind: 'report', id: jobId, userId: authReq.user?.id, whiteLabel, brandTag },
+          pdf,
+        );
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
