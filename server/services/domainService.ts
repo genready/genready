@@ -34,7 +34,7 @@ export function normalizeHostname(input: string): string {
 export async function verifyDns(
   hostname: string,
   token: string,
-  resolver: (hostname: string) => Promise<string[][]> = dns.resolveTxt
+  resolver: (hostname: string) => Promise<string[][]> = dns.resolveTxt,
 ): Promise<boolean> {
   try {
     const records = await resolver(hostname);
@@ -48,13 +48,13 @@ export async function verifyDns(
 export async function verifyMeta(
   hostname: string,
   token: string,
-  fetcher: Fetcher = defaultTextFetcher
+  fetcher: Fetcher = defaultTextFetcher,
 ): Promise<boolean> {
   try {
     const html = await fetcher(`https://${hostname}/`);
     const re = new RegExp(
       `<meta(?=[^>]*name=["']genready-site-verification["'])(?=[^>]*content=["']${escapeRegex(token)}["'])[^>]*>`,
-      'i'
+      'i',
     );
     return re.test(html);
   } catch {
@@ -65,7 +65,7 @@ export async function verifyMeta(
 export async function verifyFile(
   hostname: string,
   token: string,
-  fetcher: Fetcher = defaultTextFetcher
+  fetcher: Fetcher = defaultTextFetcher,
 ): Promise<boolean> {
   try {
     const body = await fetcher(`https://${hostname}/.well-known/genready-${token}.txt`);
@@ -90,7 +90,7 @@ function escapeRegex(s: string): string {
 export async function createDomain(
   userId: string,
   hostname: string,
-  displayName?: string
+  displayName?: string,
 ): Promise<Domain> {
   const normalized = normalizeHostname(hostname);
   const token = generateVerificationToken();
@@ -123,9 +123,23 @@ export async function archiveDomain(id: string, userId: string): Promise<void> {
     .where(and(eq(domains.id, id), eq(domains.userId, userId)));
 }
 
+/** Set (or clear, with null) the client this domain's reports are prepared for. */
+export async function updateDomainClientName(
+  id: string,
+  userId: string,
+  clientName: string | null,
+): Promise<Domain | null> {
+  const [row] = await db
+    .update(domains)
+    .set({ clientName })
+    .where(and(eq(domains.id, id), eq(domains.userId, userId)))
+    .returning();
+  return row ?? null;
+}
+
 export async function runVerification(
   domain: Domain,
-  method: VerificationMethod
+  method: VerificationMethod,
 ): Promise<'verified' | 'failed'> {
   let ok = false;
   switch (method) {
@@ -160,7 +174,10 @@ export async function runVerification(
   return 'failed';
 }
 
-export async function findVerifiedDomainForUrl(userId: string, url: string): Promise<Domain | null> {
+export async function findVerifiedDomainForUrl(
+  userId: string,
+  url: string,
+): Promise<Domain | null> {
   let host: string;
   try {
     host = normalizeHostname(new URL(url).hostname);
@@ -175,8 +192,8 @@ export async function findVerifiedDomainForUrl(userId: string, url: string): Pro
         eq(domains.userId, userId),
         eq(domains.hostname, host),
         eq(domains.verificationStatus, 'verified'),
-        isNull(domains.archivedAt)
-      )
+        isNull(domains.archivedAt),
+      ),
     );
   return rows[0] ?? null;
 }

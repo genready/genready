@@ -83,7 +83,25 @@ const brandNameSchema = z.object({
   brandName: z.string().trim().max(120, 'Brand name cannot exceed 120 characters'),
 });
 
-// Update the company/brand name shown on white-label PDFs
+export const brandColorSchema = z.object({
+  // Empty string clears the colour. Strict six-digit hex only: the value is
+  // interpolated into a style attribute in the print document, so anything
+  // looser is an injection surface.
+  brandColor: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^#[0-9a-fA-F]{6}$/.test(v), 'Use a hex colour like #1d4ed8'),
+});
+
+export const clientNameSchema = z.object({
+  clientName: z.string().trim().max(120, 'Client name cannot exceed 120 characters'),
+});
+
+const brandingSchema = brandNameSchema.extend({
+  brandColor: brandColorSchema.shape.brandColor.optional(),
+});
+
+// Update the company/brand name and accent colour shown on white-label PDFs
 router.post(
   '/api/profile/branding',
   authenticateToken as any,
@@ -91,9 +109,12 @@ router.post(
   async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
-      const { brandName } = brandNameSchema.parse(req.body);
+      const { brandName, brandColor } = brandingSchema.parse(req.body);
       const updated = await storage.updateUser(authReq.user!.id, {
         brandName: brandName.length > 0 ? brandName : null,
+        ...(brandColor !== undefined
+          ? { brandColor: brandColor.length > 0 ? brandColor : null }
+          : {}),
       });
       res.json({ message: 'Branding updated', user: sanitizeUser(updated) });
     } catch (error) {

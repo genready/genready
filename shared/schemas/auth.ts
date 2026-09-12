@@ -29,6 +29,10 @@ export const users = pgTable('users', {
   // account name at render time when unset; brandLogo is an uploaded image URL.
   brandName: varchar('brand_name', { length: 120 }),
   brandLogo: text('brand_logo'),
+  // Accent colour for the cover rule and score ring on white-label PDFs.
+  // Always a six-digit hex ("#1d4ed8") or unset; validated in
+  // server/routes/profile.ts before it ever reaches this column.
+  brandColor: varchar('brand_color', { length: 9 }),
   monthlyScanLimit: integer('monthly_scan_limit').default(10),
   trialApiCredits: integer('trial_api_credits').notNull().default(10),
   lastShareRewardAt: timestamp('last_share_reward_at', { withTimezone: true }),

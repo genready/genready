@@ -7,7 +7,9 @@ import {
   getDomain,
   archiveDomain,
   runVerification,
+  updateDomainClientName,
 } from '../services/domainService';
+import { clientNameSchema } from './profile';
 import {
   startDiscovery,
   submitCuration,
@@ -106,6 +108,31 @@ router.delete(
   async (req: AuthenticatedRequest, res: Response) => {
     await archiveDomain(req.params.id, req.user!.id);
     return res.status(204).end();
+  },
+);
+
+// Update the client this domain's reports are prepared for (white-label PDFs).
+router.patch(
+  '/api/domains/:id',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = clientNameSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'invalid input', details: parsed.error.flatten() });
+    }
+
+    const domain = await getDomain(req.params.id);
+    if (!domain || domain.userId !== req.user!.id) {
+      return res.status(404).json({ error: 'not found' });
+    }
+
+    const { clientName } = parsed.data;
+    const updated = await updateDomainClientName(
+      domain.id,
+      req.user!.id,
+      clientName.length > 0 ? clientName : null,
+    );
+    return res.json({ domain: updated });
   },
 );
 
