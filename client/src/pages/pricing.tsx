@@ -631,7 +631,7 @@ export default function Pricing() {
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="border-b border-slate-200">
                     <th className="text-left font-semibold text-slate-700 py-3 px-4 sm:px-5">
-                      Feature
+                      <span className="sr-only">Feature</span>
                     </th>
                     {plans.map((p) => (
                       <th
