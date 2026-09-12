@@ -439,14 +439,24 @@ router.get(
             day: 'numeric',
           });
 
-      const { pdf, cached } = await renderPdf({
-        printPath: `/print/report/${jobId}${query}`,
-        branding,
-        cache: { kind: 'report', id: jobId, userId: brandingAccountId(authReq.user ?? {}) },
-        documentDomain: reportDomain,
-        documentDate: reportDate,
-        authToken: (req as any).cookies?.['auth-token'],
-      });
+      let pdf: Buffer;
+      let cached: boolean;
+      try {
+        ({ pdf, cached } = await renderPdf({
+          printPath: `/print/report/${jobId}${query}`,
+          branding,
+          cache: { kind: 'report', id: jobId, userId: brandingAccountId(authReq.user ?? {}) },
+          documentDomain: reportDomain,
+          documentDate: reportDate,
+          authToken: (req as any).cookies?.['auth-token'],
+        }));
+      } catch (err: any) {
+        console.error(
+          `[PDF Export] Failed to generate PDF for ${jobId}:`,
+          err?.message?.slice(0, 200),
+        );
+        return res.status(500).json({ message: 'Failed to generate PDF. Please try again.' });
+      }
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
