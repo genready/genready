@@ -146,23 +146,14 @@ const comparisonData: FeatureGroup[] = [
       // right below reads as "the add-on is limited," not "reports stop."
       { label: 'Scans with full scores', values: ['Unlimited', 'Unlimited', 'Unlimited'] },
       {
+        label: "What AI crawlers can't see (JS rendering gap)",
+        values: [true, true, true],
+      },
+      {
         label: 'Fix-checklist recommendations',
         values: ['3/mo', 'Unlimited', 'Unlimited'],
       },
       { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
-    ],
-  },
-  {
-    category: 'Agent protocol checks',
-    rows: [
-      { label: 'MCP', values: [true, true, true] },
-      { label: 'A2A', values: [true, true, true] },
-      { label: 'webMCP', values: [true, true, true] },
-      { label: 'NLWeb', values: [true, true, true] },
-      { label: 'Markdown negotiation', values: [true, true, true] },
-      { label: 'Agent skills', values: [true, true, true] },
-      { label: 'UCP', values: [true, true, true] },
-      { label: 'x402', values: [true, true, true] },
     ],
   },
   {
@@ -189,6 +180,19 @@ const comparisonData: FeatureGroup[] = [
       },
       { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
       { label: 'Score changes between scans', values: [false, true, true] },
+    ],
+  },
+  {
+    category: 'Agent protocol checks',
+    rows: [
+      { label: 'MCP', values: [true, true, true] },
+      { label: 'A2A', values: [true, true, true] },
+      { label: 'webMCP', values: [true, true, true] },
+      { label: 'NLWeb', values: [true, true, true] },
+      { label: 'Markdown negotiation', values: [true, true, true] },
+      { label: 'Agent skills', values: [true, true, true] },
+      { label: 'UCP', values: [true, true, true] },
+      { label: 'x402', values: [true, true, true] },
     ],
   },
   {
