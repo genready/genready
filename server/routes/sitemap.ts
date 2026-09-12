@@ -132,6 +132,7 @@ const DISALLOWED = [
   '/domains',
   '/auth',
   '/report/',
+  '/print/',
 ];
 
 sitemapRouter.get('/robots.txt', (_req, res) => {

@@ -25,6 +25,7 @@ const NOINDEX_PREFIXES = [
   '/api-keys',
   '/scheduled-scans',
   '/dashboard',
+  '/print',
 ] as const;
 
 /**
