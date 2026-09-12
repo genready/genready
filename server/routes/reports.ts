@@ -433,7 +433,10 @@ router.get(
         ? createHash('sha1').update(`${brandName}|${brandLogo}`).digest('hex').slice(0, 8)
         : undefined;
 
-      const downloadFilename = pdfExportFilename(report.url, report.createdAt);
+      // TODO(task 7): pass the resolved branding's filenameSlug instead of
+      // this hardcoded stopgap once this route is rewritten to use
+      // resolveBranding.
+      const downloadFilename = pdfExportFilename('genready', report.url, report.createdAt);
 
       // Reports are immutable once complete; serve a cached render when we
       // have one for this (report, user, variant). The user is part of the

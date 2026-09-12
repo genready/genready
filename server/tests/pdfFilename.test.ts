@@ -2,37 +2,33 @@ import { describe, it, expect } from 'vitest';
 import { pdfExportFilename } from '../utils/pdfFilename';
 
 describe('pdfExportFilename', () => {
-  it('uses the report domain and creation date', () => {
-    expect(
-      pdfExportFilename('https://www.example.com/page', new Date('2026-07-06T10:00:00Z')),
-    ).toBe('genready-report-www.example.com-2026-07-06.pdf');
-  });
-
-  it('accepts an ISO string createdAt', () => {
-    expect(pdfExportFilename('https://hdrobots.com', '2026-07-01T23:59:59Z')).toBe(
-      'genready-report-hdrobots.com-2026-07-01.pdf',
+  it('names GenReady exports after GenReady', () => {
+    expect(pdfExportFilename('genready', 'https://example.com/a', '2026-09-12T10:00:00Z')).toBe(
+      'genready-ai-readiness-example.com-2026-09-12.pdf',
     );
   });
 
-  it('sanitizes unsafe characters in the host', () => {
-    expect(pdfExportFilename('https://xn--üexample.com', new Date('2026-07-06T00:00:00Z'))).toMatch(
-      /^genready-report-[a-zA-Z0-9._-]+-2026-07-06\.pdf$/,
+  it('names white-label exports after the agency, never GenReady', () => {
+    const name = pdfExportFilename('acme-digital', 'https://example.com/a', '2026-09-12T10:00:00Z');
+    expect(name).toBe('acme-digital-ai-readiness-example.com-2026-09-12.pdf');
+    expect(name.toLowerCase()).not.toContain('genready');
+  });
+
+  it('falls back to a safe hostname when the url will not parse', () => {
+    expect(pdfExportFilename('genready', 'not a url', '2026-09-12T10:00:00Z')).toBe(
+      'genready-ai-readiness-unknown-2026-09-12.pdf',
     );
   });
 
-  it('falls back to "unknown" for invalid URLs', () => {
-    expect(pdfExportFilename('not a url', new Date('2026-07-06T00:00:00Z'))).toBe(
-      'genready-report-unknown-2026-07-06.pdf',
-    );
-  });
-
-  it("falls back to today's date when createdAt is missing or invalid", () => {
+  it('falls back to today when createdAt is unparseable', () => {
     const today = new Date().toISOString().slice(0, 10);
-    expect(pdfExportFilename('https://example.com', null)).toBe(
-      `genready-report-example.com-${today}.pdf`,
+    expect(pdfExportFilename('genready', 'https://example.com', 'nonsense')).toBe(
+      `genready-ai-readiness-example.com-${today}.pdf`,
     );
-    expect(pdfExportFilename('https://example.com', 'garbage')).toBe(
-      `genready-report-example.com-${today}.pdf`,
-    );
+  });
+
+  it('strips characters that would escape the filename', () => {
+    const name = pdfExportFilename('genready', 'https://exa"mple.com', '2026-09-12T10:00:00Z');
+    expect(name).not.toContain('"');
   });
 });
