@@ -133,64 +133,19 @@ interface FeatureGroup {
   rows: FeatureRow[];
 }
 
+// Only rows that differ between plans belong here. Every plan runs the same
+// crawlability, content-intelligence, and agent-readiness checks (see the
+// callout above the table) - listing 40+ identical checkmark rows added
+// noise without helping anyone decide.
 const comparisonData: FeatureGroup[] = [
   {
     category: 'Scans & Reports',
     rows: [
-      { label: 'Scans with full scores', values: ['Unlimited', 'Unlimited', 'Unlimited'] },
       {
         label: 'Full reports with recommendations',
         values: ['1 per domain (3/mo)', 'Unlimited', 'Unlimited'],
       },
       { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
-    ],
-  },
-  {
-    category: 'Crawlability Checks',
-    rows: [
-      { label: 'JavaScript rendering gap (%)', values: [true, true, true] },
-      { label: 'Framework detection', values: [true, true, true] },
-      { label: 'AI crawler permissions', values: [true, true, true] },
-      { label: 'AI agent instructions file', values: [true, true, true] },
-      { label: 'Bot blocking detection', values: [true, true, true] },
-      { label: 'Sitemap validation', values: [true, true, true] },
-      { label: 'Structured data markup', values: [true, true, true] },
-      { label: 'Internal link structure', values: [true, true, true] },
-      { label: 'HTTPS & response speed', values: [true, true, true] },
-      { label: 'Paywall detection', values: [true, true, true] },
-      { label: 'AI content restrictions', values: [true, true, true] },
-      { label: 'Image alt text coverage', values: [true, true, true] },
-      { label: 'Page size & complexity', values: [true, true, true] },
-    ],
-  },
-  {
-    category: 'Content Intelligence',
-    rows: [
-      { label: 'Fact-to-fluff ratio', values: [true, true, true] },
-      { label: 'Verifiable claims density', values: [true, true, true] },
-      { label: 'Filler word detection', values: [true, true, true] },
-      { label: 'External source citations', values: [true, true, true] },
-      { label: 'Topic consistency scoring', values: [true, true, true] },
-      { label: 'Heading hierarchy check', values: [true, true, true] },
-      { label: 'Tables & lists usage', values: [true, true, true] },
-      { label: 'Schema markup validation', values: [true, true, true] },
-      { label: 'Content date signals', values: [true, true, true] },
-      { label: 'Content repetition check', values: [true, true, true] },
-      { label: 'Tone & audience fit', values: [true, true, true] },
-      { label: 'Content visibility analysis', values: [true, true, true] },
-    ],
-  },
-  {
-    category: 'Agent Readiness',
-    rows: [
-      { label: 'MCP server card discovery', values: [true, true, true] },
-      { label: 'A2A agent card discovery', values: [true, true, true] },
-      { label: 'webMCP tool detection', values: [true, true, true] },
-      { label: 'NLWeb endpoint detection', values: [true, true, true] },
-      { label: 'Markdown content negotiation', values: [true, true, true] },
-      { label: 'Agent skills index', values: [true, true, true] },
-      { label: 'UCP agentic commerce manifest', values: [true, true, true] },
-      { label: 'x402 micropayment support', values: [true, true, true] },
     ],
   },
   {
@@ -204,10 +159,6 @@ const comparisonData: FeatureGroup[] = [
           PLANS.agency.siteAnalysisPageCap.toLocaleString(),
         ],
       },
-      { label: 'AI access map across 8 crawlers', values: [true, true, true] },
-      { label: 'llms.txt coverage check', values: [true, true, true] },
-      { label: 'Schema consistency by page template', values: [true, true, true] },
-      { label: 'Per-section grades', values: [true, true, true] },
       { label: 'Run-over-run deltas', values: [false, true, true] },
     ],
   },
@@ -233,11 +184,7 @@ const comparisonData: FeatureGroup[] = [
   },
   {
     category: 'Support',
-    rows: [
-      { label: 'Documentation', values: [true, true, true] },
-      { label: 'Community support', values: [true, true, true] },
-      { label: 'Priority support', values: [false, true, true] },
-    ],
+    rows: [{ label: 'Priority support', values: [false, true, true] }],
   },
 ];
 
@@ -250,57 +197,41 @@ const faqs = [
   },
   {
     q: 'What is Agent Readiness and which plan includes it?',
-    a: "Every plan, including Free. Agent Readiness checks whether AI agents - not just AI search - can discover, query, and transact with your site. We probe eight emerging standards: MCP Server Cards, A2A Agent Cards, webMCP, NLWeb, Markdown content negotiation, Agent Skills, UCP for agentic commerce, and x402 micropayments. It's scored as a pure bonus: detected standards add up to four points to your total score, and missing them never subtracts anything.",
+    a: "Every plan, including Free. It checks whether AI agents - not just AI search - can discover, query, and transact with your site, across eight emerging standards (MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402). It's a pure bonus: detected standards add up to four points, and missing them never subtracts anything.",
   },
   {
     q: 'Is the JavaScript rendering check on the free plan?',
-    a: 'Yes, on every scan including anonymous ones. We load your page twice, once as the raw HTML a crawler receives and once in a headless browser that runs your JavaScript, then report the difference as a percentage and name the framework behind it. Free shows you the number. The paid plans add the prioritized fix checklist that tells you which pages to fix first.',
+    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. Free shows you the number; paid plans add the fix checklist for which pages to prioritize.',
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-domain analysis rather than a single URL. We discover your pages from the sitemap, your feeds and a bounded crawl, classify each one by type, cluster the site into sections, and grade each section separately. It adds checks a single page cannot answer: which of eight AI crawlers your robots.txt admits, whether llms.txt covers the pages worth quoting, and which page templates lost their structured data. Free runs up to ${PLANS.free.siteAnalysisPageCap} pages, Pro ${PLANS.pro.siteAnalysisPageCap}, Agency ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
+    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. Free runs up to ${PLANS.free.siteAnalysisPageCap} pages, Pro ${PLANS.pro.siteAnalysisPageCap}, Agency ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
   },
   {
-    q: 'How do the API and MCP calls work?',
-    a: 'Each API or MCP call that runs an analysis counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free plan calls return scores only. Pro and Agency calls return the full report, including recommendations.',
+    q: 'How do API/MCP calls work, and what happens if I hit my limit?',
+    a: 'Each analysis call counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free calls return scores only; Pro and Agency return the full report. Scanning itself never runs out - only calls and full-report unlocks are limited, and neither rolls over between billing cycles. If you use yours up, wait for the next cycle or upgrade for instant access.',
   },
   {
-    q: 'What happens if I hit my monthly limit?',
-    a: "Scanning never runs out. Score-only scans are unlimited on every plan, including Free. If you use up your API/MCP calls or your free full-report unlocks, you'll wait for the next billing cycle or upgrade. Upgrades take effect immediately.",
-  },
-  {
-    q: 'Can I upgrade or downgrade at any time?',
-    a: 'Yes, with no hoops to jump through. Upgrades take effect immediately, so you get instant access to higher limits. Downgrades apply at your next billing cycle, so you keep what you paid for.',
-  },
-  {
-    q: 'Do unused API calls or report unlocks roll over?',
-    a: 'No. API/MCP calls and full-report unlocks reset every billing cycle. Rollover sounds nice, but it makes the pricing harder to reason about, so we skip it.',
+    q: 'Can I change plans or cancel anytime?',
+    a: 'Yes, no hoops. Upgrades take effect immediately. Downgrades and cancellations apply at your next billing cycle, so you keep what you paid for - no contracts, no cancellation fees.',
   },
   {
     q: 'How does billing work?',
     a: ANNUAL_BILLING_ENABLED
-      ? 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe.'
-      : 'Pro and Agency bill monthly. Your billing cycle starts the day you subscribe, and you can change plans whenever you want.',
-  },
-  {
-    q: 'What payment methods do you accept?',
-    a: 'All major credit and debit cards. Payments are processed securely through Polar (polar.sh), our merchant of record. They handle VAT and sales tax automatically based on your location.',
+      ? 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh), our merchant of record, which handles VAT and sales tax automatically.'
+      : 'Pro and Agency bill monthly, starting the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh), our merchant of record, which handles VAT and sales tax automatically.',
   },
   {
     q: 'Is there a free trial?',
-    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card, no expiration date. Upgrade when you want the fix checklist, monitoring, or higher API limits.',
-  },
-  {
-    q: 'Can I cancel anytime?',
-    a: "Anytime. No contracts, no cancellation fees. Cancel from your account settings and you keep access through the end of your paid period. We'd rather earn your business every month than lock you in.",
+    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card. Upgrade when you want the fix checklist, monitoring, or higher API limits.',
   },
   {
     q: 'What do the PDF reports look like?',
-    a: "Pro and Agency plans can download a branded PDF of any report: your score, the crawlability and content breakdowns, the fix checklist, and score history if you've scanned the site before. Agency PDFs are white-label - your company name replaces GenReady branding throughout, so you can hand them straight to a client.",
+    a: 'Pro and Agency can download a branded PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. Agency PDFs are white-label - your branding replaces ours, so you can hand them straight to a client.',
   },
   {
     q: 'Why should I pay for AI readiness analysis?',
-    a: "AI search is eating a growing share of queries, and most sites aren't ready for it. You could manually check your robots.txt, your structured data, your content density, your JS rendering, your heading hierarchy, or you could scan for free and see all of it in 30 seconds. Scanning costs nothing, so there's no reason to skip it. Paying comes in once you want the fix checklist and monitoring instead of doing it by hand.",
+    a: "AI search is eating a growing share of queries, and most sites aren't ready for it. Scanning is free and takes 30 seconds, so there's no reason to skip it. Paying comes in once you want the fix checklist and monitoring instead of doing it by hand.",
   },
 ];
 
@@ -657,10 +588,11 @@ export default function Pricing() {
         {/* ── Detailed Comparison Table ── */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           <h2 className="text-2xl font-bold text-slate-900 mb-2 text-center">
-            Every check we run on your page
+            How the plans differ
           </h2>
           <p className="text-slate-500 text-center mb-8">
-            This is what separates sites that get cited by AI from sites that get ignored.
+            Every plan runs the same crawlability, content, and agent-readiness checks - free
+            included. Here's what upgrading actually changes.
           </p>
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
