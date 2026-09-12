@@ -115,6 +115,25 @@ export default function Report() {
 
   const scores = useReportScores(report);
 
+  // Name the tab after the report so browser print-to-PDF gets a useful
+  // filename (browsers derive it from document.title) instead of the
+  // generic marketing title.
+  useEffect(() => {
+    if (!report?.url) return;
+    let domain = report.url;
+    try {
+      domain = new URL(report.url).hostname;
+    } catch {}
+    const date = report.createdAt
+      ? new Date(report.createdAt).toISOString().slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    const previousTitle = document.title;
+    document.title = `GenReady Report - ${domain} - ${date}`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [report?.url, report?.createdAt]);
+
   useDebugTiming(
     report?.deterministicData as {
       _stageTiming?: Record<string, number>;

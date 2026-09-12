@@ -4,9 +4,11 @@
  * Body components are reused as-is; they have been rendering into PDFs for
  * months. What this owns is the frame, the cover, and the ready flag.
  *
- * Spec: docs/superpowers/specs/2026-09-12-white-label-pdf-reports-design.md
- * ("Document composition" - single-page report: cover, screenshot panel,
- * crawlability and agent-readiness detail, fix checklist, score history).
+ * Page order matches report.tsx's print branch as it shipped before this
+ * route existed (verified against git history, not the design doc's
+ * composition table, which misstates this order): cover, fix checklist
+ * (or its locked notice), screenshot panel, analysis results, score
+ * history.
  */
 import { useParams, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -94,15 +96,6 @@ export default function SingleReportDocument() {
             createdAt={report.createdAt}
           />
 
-          <ReportScreenshotPanel
-            screenshotUrl={report.screenshotUrl || resolvedScreenshotUrl}
-            url={report.url}
-            printMode
-            height={SCREENSHOT_HEIGHT}
-          />
-
-          <AnalysisResults report={report} />
-
           {locked.has('fixChecklist') ? (
             <div
               style={{
@@ -123,6 +116,15 @@ export default function SingleReportDocument() {
               crawlabilityReport={(report.deterministicData as any)?.crawlability_analysis ?? null}
             />
           )}
+
+          <ReportScreenshotPanel
+            screenshotUrl={report.screenshotUrl || resolvedScreenshotUrl}
+            url={report.url}
+            printMode
+            height={SCREENSHOT_HEIGHT}
+          />
+
+          <AnalysisResults report={report} />
 
           {report.url && jobId && (
             <ScoreHistoryChart url={report.url} currentReportId={jobId} printMode />
