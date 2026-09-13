@@ -40,7 +40,9 @@ import { serializeReportForViewer } from '../services/reportSerializer';
 import { pdfExportFilename } from '../utils/pdfFilename';
 import { sweepPdfCache } from '../utils/pdfCache';
 import { resolveBranding, brandingAccountId } from '../utils/pdfBranding';
+import { buildReportPrintPath } from '../utils/reportPrintPath';
 import { renderPdf } from '../services/pdfRender';
+import { getDomain } from '../services/domainService';
 import {
   fetchPlatformStats,
   emptyStats,
@@ -409,19 +411,29 @@ router.get(
         });
       }
 
-      const branding = resolveBranding({ plan: pdfPlan, user: (authReq.user as any) ?? {} });
+      // report.domainId is intrinsic column data on the report row this
+      // route already loaded through storage.getAnalysisReport's own
+      // authorization path above (RLS-scoped for a signed-in user, the
+      // same anonymous lookup every other field on `report` goes through
+      // otherwise) - not a user-supplied id. Reading the domain it points
+      // at is exactly as safe as the sibling site-analysis PDF route
+      // (server/routes/domains.ts) trusting sa.domainId off an
+      // already-authorized site-analysis row. getDomain() itself performs
+      // no ownership check, so this reasoning is what makes the read safe,
+      // not the function.
+      const domain = report.domainId ? await getDomain(report.domainId) : null;
+      const branding = resolveBranding({
+        plan: pdfPlan,
+        user: (authReq.user as any) ?? {},
+        // Falls back to the domain's display name when no client is set,
+        // then omits the "Prepared by ... for ..." line entirely (see
+        // resolveBranding's own `|| null` on an empty/undefined value). A
+        // report with no domainId keeps clientName null, so behaviour for
+        // reports outside a site analysis is unchanged.
+        clientName: domain?.clientName ?? domain?.displayName ?? null,
+      });
       const filename = pdfExportFilename(branding.filenameSlug, report.url, report.createdAt);
-
-      const params = new URLSearchParams();
-      if (branding.variant === 'whitelabel') {
-        params.set('wl', '1');
-        params.set('brand', branding.footerLabel);
-        params.set('color', branding.accent);
-        if (branding.wordmark.kind === 'logo') params.set('logo', branding.wordmark.src);
-      }
-      // URLSearchParams encodes spaces as '+', which the print route would
-      // read back as a literal plus. %20 keeps brand names intact.
-      const query = params.toString() ? `?${params.toString().replace(/\+/g, '%20')}` : '';
+      const printPath = buildReportPrintPath(jobId, branding);
 
       let reportDomain = 'unknown';
       try {
@@ -443,7 +455,7 @@ router.get(
       let cached: boolean;
       try {
         ({ pdf, cached } = await renderPdf({
-          printPath: `/print/report/${jobId}${query}`,
+          printPath,
           branding,
           cache: { kind: 'report', id: jobId, userId: brandingAccountId(authReq.user ?? {}) },
           documentDomain: reportDomain,

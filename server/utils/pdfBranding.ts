@@ -37,6 +37,14 @@ export interface ResolvedBranding {
   headerLabel: string;
   footerLabel: string;
   titlePrefix: string;
+  /**
+   * Who the cover's "Prepared by" line credits - GenReady itself on the
+   * GenReady variant, the agency on white-label. Distinct from footerLabel
+   * (running-footer chrome) even though white-label happens to share the
+   * same value: footerLabel was never a company name, and the two slots
+   * must not be allowed to drift just because they match today.
+   */
+  preparedByName: string;
   filenameSlug: string;
   clientName: string | null;
 }
@@ -94,6 +102,7 @@ export function resolveBranding(input: BrandingInput): ResolvedBranding {
       headerLabel: GENREADY_WORDMARK,
       footerLabel: GENREADY_FOOTER,
       titlePrefix: GENREADY_TITLE_PREFIX,
+      preparedByName: GENREADY_TITLE_PREFIX,
       filenameSlug: GENREADY_FILENAME_SLUG,
       clientName,
     };
@@ -120,6 +129,7 @@ export function resolveBranding(input: BrandingInput): ResolvedBranding {
     headerLabel: label.toUpperCase(),
     footerLabel: label,
     titlePrefix: label,
+    preparedByName: label,
     filenameSlug: brandSlug(label),
     clientName,
   };

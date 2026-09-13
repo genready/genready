@@ -693,7 +693,10 @@ router.get(
       const branding = resolveBranding({
         plan: pdfPlan,
         user: req.user ?? {},
-        clientName: domain?.clientName ?? null,
+        // Falls back to the domain's display name when no client is set,
+        // then omits the "Prepared by ... for ..." line entirely (see
+        // resolveBranding's own `|| null` on an empty/undefined value).
+        clientName: domain?.clientName ?? domain?.displayName ?? null,
       });
       const filename = siteReportFilename(branding, hostname, sa.completedAt);
 

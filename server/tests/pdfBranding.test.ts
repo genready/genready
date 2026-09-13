@@ -47,6 +47,11 @@ describe('resolveBranding: GenReady variant', () => {
     expect(b.titlePrefix).toBe('GenReady');
   });
 
+  it('credits GenReady itself on the prepared-by slot, never the running-footer chrome', () => {
+    expect(b.preparedByName).toBe('GenReady');
+    expect(b.preparedByName).not.toBe(b.footerLabel);
+  });
+
   it('keeps the GenReady text wordmark tracking and colour distinct from white-label', () => {
     if (b.wordmark.kind !== 'text') throw new Error('expected a text wordmark');
     expect(b.wordmark.letterSpacing).toBe('6px');
@@ -72,6 +77,10 @@ describe('resolveBranding: white-label variant', () => {
     expect(b.footerLabel).toBe('Acme Digital');
     expect(b.titlePrefix).toBe('Acme Digital');
     expect(b.filenameSlug).toBe('acme-digital');
+  });
+
+  it('credits the agency on the prepared-by slot', () => {
+    expect(b.preparedByName).toBe('Acme Digital');
   });
 
   it('accepts a valid brand colour', () => {

@@ -161,7 +161,7 @@ export function PrintCover({ url, jobId, score, createdAt, reportPath }: PrintCo
       {/* Prepared-for line */}
       {branding.clientName && (
         <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '24px' }}>
-          {`Prepared by ${branding.footerLabel} for ${branding.clientName}`}
+          {`Prepared by ${branding.preparedByName} for ${branding.clientName}`}
         </div>
       )}
 

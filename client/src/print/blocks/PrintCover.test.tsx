@@ -69,4 +69,15 @@ describe('PrintCover: prepared-for line', () => {
   it('is omitted when there is no client name', () => {
     expect(render('?wl=1&brand=Acme')).not.toContain('Prepared by');
   });
+
+  it('credits GenReady itself, never the running-footer chrome text, on the GenReady variant', () => {
+    const html = render('?client=Northwind%20Ltd');
+    expect(html).toContain('Prepared by GenReady for Northwind Ltd');
+    expect(html).not.toContain('Prepared by Analyzed by GenReady - genready.ai for Northwind Ltd');
+  });
+
+  it('credits the agency on the white-label variant', () => {
+    const html = render('?wl=1&brand=Acme%20Digital&client=Northwind%20Ltd');
+    expect(html).toContain('Prepared by Acme Digital for Northwind Ltd');
+  });
 });

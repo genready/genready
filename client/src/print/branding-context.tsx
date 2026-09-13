@@ -35,6 +35,14 @@ export interface PrintBranding {
   headerLabel: string;
   footerLabel: string;
   titlePrefix: string;
+  /**
+   * Who the cover's "Prepared by" line credits - GenReady itself on the
+   * GenReady variant, the agency on white-label. Mirrors
+   * server/utils/pdfBranding.ts's ResolvedBranding.preparedByName; kept a
+   * distinct slot from footerLabel even though white-label happens to
+   * share the same value today.
+   */
+  preparedByName: string;
   clientName: string | null;
 }
 
@@ -63,6 +71,7 @@ export function parsePrintBranding(search: string): PrintBranding {
       headerLabel: GENREADY_WORDMARK,
       footerLabel: GENREADY_FOOTER,
       titlePrefix: GENREADY_TITLE_PREFIX,
+      preparedByName: GENREADY_TITLE_PREFIX,
       clientName,
     };
   }
@@ -88,6 +97,7 @@ export function parsePrintBranding(search: string): PrintBranding {
     headerLabel: label.toUpperCase(),
     footerLabel: label,
     titlePrefix: label,
+    preparedByName: label,
     clientName,
   };
 }
