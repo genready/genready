@@ -198,7 +198,7 @@ export default function Report() {
       if (!res.ok) throw new Error(`PDF generation failed (${res.status})`);
       const blob = await res.blob();
       const disposition = res.headers.get('Content-Disposition') ?? '';
-      const filename = disposition.match(/filename="?([^";]+)"?/)?.[1] ?? 'genready-report.pdf';
+      const filename = disposition.match(/filename="?([^";]+)"?/)?.[1] ?? 'report.pdf';
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = objectUrl;

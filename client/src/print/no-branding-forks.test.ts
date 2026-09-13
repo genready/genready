@@ -16,8 +16,14 @@ describe('print layer has no branding forks', () => {
     const offenders = walk(PRINT_DIR)
       .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('branding-context.tsx'))
       .filter((f) => !f.includes('.test.'))
-      .filter((f) => /whiteLabel|variant\s*===/.test(readFileSync(f, 'utf8')));
+      .filter((f) => /whiteLabel|variant\s*[=!]==/.test(readFileSync(f, 'utf8')));
 
     expect(offenders).toEqual([]);
+  });
+
+  it('catches an inverted variant check, not just the positive form', () => {
+    const pattern = /whiteLabel|variant\s*[=!]==/;
+    expect(pattern.test("if (branding.variant !== 'whitelabel') {")).toBe(true);
+    expect(pattern.test("if (branding.variant === 'whitelabel') {")).toBe(true);
   });
 });
