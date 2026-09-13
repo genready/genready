@@ -290,7 +290,9 @@ export default function ForAgencies() {
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
                   <li>{PRO.monitoredDomains} monitored domains</li>
-                  <li>Site analysis up to {PRO.siteAnalysisPageCap} pages a run</li>
+                  <li>
+                    Site analysis up to {PRO.siteAnalysisPageCap.toLocaleString()} pages a run
+                  </li>
                   <li>Full recommendations and fix checklists</li>
                   <li>PDF export with score history</li>
                   <li>{PRO.apiCallsPerMonth} full API and MCP calls a month</li>

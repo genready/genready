@@ -75,7 +75,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Everything in Free',
     `${PLANS.pro.monitoredDomains} monitored domains`,
     'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
-    `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap} pages a run`,
+    `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
     'Score changes between scans, so you can prove a fix landed',
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
@@ -235,7 +235,7 @@ const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free: Pro runs up to ${PLANS.pro.siteAnalysisPageCap} pages a week, Agency up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
+    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free: Pro runs up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a week, Agency up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
