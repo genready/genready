@@ -1,0 +1,108 @@
+/**
+ * Block-level tests for the Site Health Report print document.
+ *
+ * Prop shapes here differ from the task-11 brief's guesses in three places -
+ * see task-11-report.md for the source lines that settled each one:
+ *   - PrintFixPlan actions: `impactTier` (not `impact`), `affectedPageCount`
+ *     (not `affectedPages`), `fix` (not `instructions`) - real fields on
+ *     server/services/fixPlanService.ts's FixPlanAction.
+ *   - PrintRankedPages pages: unchanged from the brief (url, pageType, score,
+ *     primaryIssue) - this is the block's own prop contract; the document
+ *     derives `primaryIssue` since no such field exists on the real page row.
+ *   - Everything else (PrintScoreCard, PrintSectionGrades, PrintSiteChecks)
+ *     matches the brief's pinned signatures.
+ */
+import { describe, it, expect } from 'vitest';
+import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
+import { PrintBrandingProvider, parsePrintBranding } from './branding-context';
+import { PrintScoreCard } from './blocks/PrintScoreCard';
+import { PrintSectionGrades } from './blocks/PrintSectionGrades';
+import { PrintSiteChecks } from './blocks/PrintSiteChecks';
+import { PrintFixPlan } from './blocks/PrintFixPlan';
+import { PrintRankedPages } from './blocks/PrintRankedPages';
+
+const sections = [
+  { id: 'blog', label: '/blog', score: 64, grade: 'C', pageCount: 12 },
+  { id: 'docs', label: '/docs', score: 81, grade: 'B', pageCount: 7 },
+];
+const actions = [
+  {
+    id: 'a1',
+    title: 'Add llms.txt',
+    impactTier: 'high' as const,
+    affectedPageCount: 18,
+    fix: 'Publish /llms.txt listing your primary pages.',
+  },
+];
+const pages = [
+  {
+    url: 'https://example.com/blog/a',
+    pageType: 'blog_post',
+    score: 41,
+    primaryIssue: 'Thin content',
+  },
+];
+
+function wrap(search: string, node: ReactNode) {
+  return renderToString(
+    <PrintBrandingProvider branding={parsePrintBranding(search)}>{node}</PrintBrandingProvider>,
+  );
+}
+
+const WL = '?wl=1&brand=Acme%20Digital&color=%231d4ed8';
+
+describe('site report blocks: white-label variant', () => {
+  it('never mentions GenReady in any block', () => {
+    const html = [
+      wrap(WL, <PrintScoreCard score={72} grade="C" verdict="Readable, not citable." delta={4} />),
+      wrap(WL, <PrintSectionGrades sections={sections} />),
+      wrap(WL, <PrintSiteChecks checks={null} />),
+      wrap(WL, <PrintFixPlan actions={actions} />),
+      wrap(WL, <PrintRankedPages pages={pages} total={1} />),
+    ].join('');
+    expect(html).not.toMatch(/genready/i);
+  });
+
+  it('renders the same content as the GenReady variant', () => {
+    const wl = wrap(WL, <PrintFixPlan actions={actions} />);
+    const std = wrap('', <PrintFixPlan actions={actions} />);
+    for (const text of ['Add llms.txt', 'High', '18']) {
+      expect(wl).toContain(text);
+      expect(std).toContain(text);
+    }
+  });
+
+  it('applies the brand accent', () => {
+    expect(wrap(WL, <PrintSectionGrades sections={sections} />)).toContain('#1d4ed8');
+  });
+});
+
+describe('site report blocks: empty and first-run states', () => {
+  it('says so rather than rendering a blank fix plan', () => {
+    expect(wrap('', <PrintFixPlan actions={[]} />)).toMatch(/no outstanding actions/i);
+  });
+
+  it('labels a first run instead of showing a zero delta', () => {
+    const html = wrap('', <PrintScoreCard score={72} grade="C" verdict="v" delta={null} />);
+    expect(html).toMatch(/first run/i);
+    expect(html).not.toContain('+0');
+  });
+
+  it('explains a run that predates site checks', () => {
+    expect(wrap('', <PrintSiteChecks checks={null} />)).toMatch(/not available for this run/i);
+  });
+
+  it('caps the ranked pages table at 50 rows and names the total', () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({
+      url: `https://example.com/p${i}`,
+      pageType: 'other',
+      score: i,
+      primaryIssue: 'Thin content',
+    }));
+    const html = wrap('', <PrintRankedPages pages={many} total={120} />);
+    expect(html).toContain('/p0');
+    expect(html).not.toContain('/p60');
+    expect(html).toContain('120');
+  });
+});

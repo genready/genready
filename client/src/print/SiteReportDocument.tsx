@@ -1,0 +1,129 @@
+/**
+ * The Site Health Report as a print document.
+ *
+ * Mirrors SingleReportDocument's shape: read params, parse branding, gate on
+ * one honest `ready` flag from useSiteReportData, and compose the frame plus
+ * the site-report blocks. All data mapping happens here; blocks stay pure.
+ *
+ * Known gap: `delta` is always null (see below) - useSiteReportData does not
+ * fetch a previous-run delta, and this document does not add its own fetch
+ * for it. Flagged in task-11-report.md rather than guessed.
+ */
+import { useParams, useSearch } from 'wouter';
+import { useSiteReportData } from '@/hooks/use-site-report-data';
+import type { AggregatedIssue } from '@/lib/api-domains';
+import {
+  groupedSectionGrades,
+  letterGrade,
+  verdictLine,
+  type SectionPageInput,
+} from '@shared/siteGrades';
+import { isCheckError } from '@shared/siteChecks';
+import { PrintDocumentFrame } from './PrintDocumentFrame';
+import { parsePrintBranding } from './branding-context';
+import { PrintCover } from './blocks/PrintCover';
+import { PrintScoreCard } from './blocks/PrintScoreCard';
+import { PrintSectionGrades } from './blocks/PrintSectionGrades';
+import { PrintSiteChecks } from './blocks/PrintSiteChecks';
+import { PrintFixPlan } from './blocks/PrintFixPlan';
+import { PrintRankedPages } from './blocks/PrintRankedPages';
+
+// Same severity ordering fixPlanService.ts uses to sort actions, applied
+// here to pick the single worst finding for a page out of every issue whose
+// sampled example pages happen to include it.
+const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+function primaryIssueFor(url: string, issues: AggregatedIssue[]): string {
+  let best: { rank: number; problem: string } | null = null;
+  for (const issue of issues) {
+    for (const example of issue.examplePages) {
+      if (example.url !== url) continue;
+      const rank = SEVERITY_RANK[example.severity] ?? 4;
+      if (!best || rank < best.rank) best = { rank, problem: example.problem };
+    }
+  }
+  // examplePages is a capped sample (25 per issue), so most pages will not
+  // have a matching entry. That is a real gap in the underlying data, not a
+  // rendering bug - say so rather than leaving the cell blank.
+  return best?.problem ?? 'No specific issue recorded for this page.';
+}
+
+export default function SiteReportDocument() {
+  const { analysisId } = useParams<{ analysisId: string }>();
+  const branding = parsePrintBranding(useSearch());
+  const { analysis, pages, domain, fixPlan, issues, ready } = useSiteReportData(analysisId);
+
+  const isComplete = analysis?.status === 'complete';
+  const hostname = domain?.hostname ?? '';
+
+  const score = Math.round(analysis?.aggregateScores?.overall ?? 0);
+  const grade = letterGrade(score);
+  const checks = analysis?.siteChecks ?? null;
+  const agentDetectedCount =
+    checks && !isCheckError(checks.agentStandards) ? checks.agentStandards.detectedCount : null;
+  const verdict = verdictLine({
+    content: analysis?.aggregateScores?.content ?? 0,
+    crawlability: analysis?.aggregateScores?.crawlability ?? 0,
+    agentDetectedCount,
+  });
+
+  // See module comment: no delta source is wired into this document yet.
+  const delta: number | null = null;
+
+  const sectionInputs: SectionPageInput[] = pages.map((p) => ({
+    url: p.url,
+    overall: p.report?.finalScores?.overall ?? null,
+    pageType: p.pageType,
+  }));
+  const sections = groupedSectionGrades(sectionInputs).sections.map((s) => ({
+    id: s.section,
+    label: s.section,
+    score: Math.round(s.avgOverall),
+    grade: s.grade,
+    pageCount: s.pageCount,
+  }));
+
+  const actions = (fixPlan?.actions ?? []).map((a) => ({
+    id: a.id,
+    title: a.title,
+    impactTier: a.impactTier,
+    affectedPageCount: a.affectedPageCount,
+    fix: a.fix,
+  }));
+
+  // Only scored pages can be ranked honestly; a page with no report is not a
+  // zero (see ranked-pages-table.tsx's identical reasoning).
+  const rankedPages = pages
+    .filter((p) => p.report?.finalScores?.overall != null)
+    .map((p) => ({
+      url: p.url,
+      pageType: p.pageType,
+      score: Math.round(p.report!.finalScores!.overall!),
+      primaryIssue: primaryIssueFor(p.url, issues),
+    }));
+
+  return (
+    <PrintDocumentFrame
+      branding={branding}
+      ready={ready}
+      title={`AI Readiness Report - ${hostname}`}
+    >
+      {isComplete && analysis && analysisId && (
+        <>
+          <PrintCover
+            url={hostname ? `https://${hostname}` : ''}
+            jobId={analysisId}
+            score={score}
+            createdAt={analysis.completedAt}
+            reportPath={domain ? `/domains/${domain.id}` : undefined}
+          />
+          <PrintScoreCard score={score} grade={grade} verdict={verdict} delta={delta} />
+          <PrintSectionGrades sections={sections} />
+          <PrintSiteChecks checks={checks} />
+          <PrintFixPlan actions={actions} />
+          <PrintRankedPages pages={rankedPages} total={rankedPages.length} />
+        </>
+      )}
+    </PrintDocumentFrame>
+  );
+}

@@ -6,9 +6,19 @@ interface PrintCoverProps {
   jobId: string;
   score: number;
   createdAt?: string | Date | null;
+  /**
+   * Where the QR code should point, relative to the app root.
+   *
+   * Defaults to `/report/:jobId` for the single-page report, which is the
+   * only interactive page that id resolves to. The Site Health Report has
+   * no interactive page keyed by its analysis id - the closest existing
+   * page is the domain dashboard - so SiteReportDocument passes that path
+   * explicitly rather than pointing the QR at a route that 404s.
+   */
+  reportPath?: string;
 }
 
-export function PrintCover({ url, jobId, score, createdAt }: PrintCoverProps) {
+export function PrintCover({ url, jobId, score, createdAt, reportPath }: PrintCoverProps) {
   const branding = usePrintBranding();
 
   const dateStr = createdAt
@@ -24,7 +34,7 @@ export function PrintCover({ url, jobId, score, createdAt }: PrintCoverProps) {
       });
 
   const baseUrl = import.meta.env.VITE_APP_URL || 'https://genready.ai';
-  const reportUrl = `${baseUrl}/report/${jobId}`;
+  const reportUrl = `${baseUrl}${reportPath ?? `/report/${jobId}`}`;
 
   // Score color
   const scoreColor = score >= 85 ? '#10b981' : score >= 50 ? '#f59e0b' : '#ef4444';
