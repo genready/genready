@@ -7,6 +7,7 @@ const settled = {
   domainFetching: false,
   fixPlanFetching: false,
   issuesFetching: false,
+  deltaFetching: false,
 };
 
 describe('isSiteReportReady', () => {
@@ -19,6 +20,7 @@ describe('isSiteReportReady', () => {
     expect(isSiteReportReady({ ...settled, issuesFetching: true })).toBe(false);
     expect(isSiteReportReady({ ...settled, domainFetching: true })).toBe(false);
     expect(isSiteReportReady({ ...settled, analysisFetching: true })).toBe(false);
+    expect(isSiteReportReady({ ...settled, deltaFetching: true })).toBe(false);
   });
 
   it('is not ready for a run that is not complete', () => {

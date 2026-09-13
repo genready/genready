@@ -13,7 +13,13 @@
  * rolling new useQuery calls, so this shares their query keys and cache
  * entries with the rest of the app instead of inventing a parallel set.
  */
-import { useDomain, useFixPlan, useSiteAnalysis, useSiteAnalysisIssues } from './use-domains';
+import {
+  useDomain,
+  useFixPlan,
+  useSiteAnalysis,
+  useSiteAnalysisDelta,
+  useSiteAnalysisIssues,
+} from './use-domains';
 
 export interface SiteReportReadyState {
   analysisStatus: string | undefined;
@@ -21,6 +27,7 @@ export interface SiteReportReadyState {
   domainFetching: boolean;
   fixPlanFetching: boolean;
   issuesFetching: boolean;
+  deltaFetching: boolean;
 }
 
 export function isSiteReportReady(s: SiteReportReadyState): boolean {
@@ -29,7 +36,8 @@ export function isSiteReportReady(s: SiteReportReadyState): boolean {
     !s.analysisFetching &&
     !s.domainFetching &&
     !s.fixPlanFetching &&
-    !s.issuesFetching
+    !s.issuesFetching &&
+    !s.deltaFetching
   );
 }
 
@@ -39,6 +47,7 @@ export function useSiteReportData(analysisId: string | undefined) {
   const domain = useDomain(domainId);
   const fixPlan = useFixPlan(analysisId);
   const issues = useSiteAnalysisIssues(analysisId);
+  const delta = useSiteAnalysisDelta(analysisId);
 
   return {
     analysis: analysis.data?.siteAnalysis ?? null,
@@ -46,12 +55,14 @@ export function useSiteReportData(analysisId: string | undefined) {
     domain: domain.data?.domain ?? null,
     fixPlan: fixPlan.data?.fixPlan ?? null,
     issues: issues.data?.issues ?? [],
+    delta: delta.data?.delta ?? null,
     ready: isSiteReportReady({
       analysisStatus: analysis.data?.siteAnalysis?.status,
       analysisFetching: analysis.isFetching,
       domainFetching: !!domainId && domain.isFetching,
       fixPlanFetching: fixPlan.isFetching,
       issuesFetching: issues.isFetching,
+      deltaFetching: delta.isFetching,
     }),
   };
 }

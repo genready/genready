@@ -5,9 +5,11 @@
  * one honest `ready` flag from useSiteReportData, and compose the frame plus
  * the site-report blocks. All data mapping happens here; blocks stay pure.
  *
- * Known gap: `delta` is always null (see below) - useSiteReportData does not
- * fetch a previous-run delta, and this document does not add its own fetch
- * for it. Flagged in task-11-report.md rather than guessed.
+ * The previous-run delta (R23) comes from useSiteReportData too, not a query
+ * this document owns: `ready` has to gate it exactly like every other query,
+ * or the renderer can capture and cache a PDF while the delta request is
+ * still in flight - the same half-rendered-PDF race this design exists to
+ * prevent. See task-11-report.md for the endpoint's real envelope.
  */
 import { useParams, useSearch } from 'wouter';
 import { useSiteReportData } from '@/hooks/use-site-report-data';
@@ -51,7 +53,7 @@ function primaryIssueFor(url: string, issues: AggregatedIssue[]): string {
 export default function SiteReportDocument() {
   const { analysisId } = useParams<{ analysisId: string }>();
   const branding = parsePrintBranding(useSearch());
-  const { analysis, pages, domain, fixPlan, issues, ready } = useSiteReportData(analysisId);
+  const { analysis, pages, domain, fixPlan, issues, delta, ready } = useSiteReportData(analysisId);
 
   const isComplete = analysis?.status === 'complete';
   const hostname = domain?.hostname ?? '';
@@ -67,8 +69,11 @@ export default function SiteReportDocument() {
     agentDetectedCount,
   });
 
-  // See module comment: no delta source is wired into this document yet.
-  const delta: number | null = null;
+  // `delta` is the full SiteAnalysisDelta object (or null on a genuine first
+  // run - no previous completed run exists). PrintScoreCard's prop is the
+  // single overall-score delta, matching what the score ring itself shows -
+  // aggregate.overall.delta, not content or crawlability.
+  const scoreDelta = delta?.aggregate.overall.delta ?? null;
 
   const sectionInputs: SectionPageInput[] = pages.map((p) => ({
     url: p.url,
@@ -117,7 +122,7 @@ export default function SiteReportDocument() {
             createdAt={analysis.completedAt}
             reportPath={domain ? `/domains/${domain.id}` : undefined}
           />
-          <PrintScoreCard score={score} grade={grade} verdict={verdict} delta={delta} />
+          <PrintScoreCard score={score} grade={grade} verdict={verdict} delta={scoreDelta} />
           <PrintSectionGrades sections={sections} />
           <PrintSiteChecks checks={checks} />
           <PrintFixPlan actions={actions} />
