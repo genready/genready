@@ -73,8 +73,8 @@ const PLAN_BULLETS: Record<string, string[]> = {
   ],
   pro: [
     'Everything in Free',
-    'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
     `${PLANS.pro.monitoredDomains} monitored domains`,
+    'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
     `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap} pages a run`,
     'Score changes between scans, so you can prove a fix landed',
     'Downloadable PDF reports with score history',
@@ -227,7 +227,7 @@ const faqs = [
   },
   {
     q: 'What is Agent Readiness and which plan includes it?',
-    a: "Every plan, including Free. It checks whether AI agents - not just AI search - can discover, query, and transact with your site, across eight emerging standards (MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402). It's a pure bonus: detected standards add up to four points, and missing them never subtracts anything.",
+    a: 'Every plan, including Free. It checks whether AI agents - not just AI search - can discover, query, and transact with your site, across eight emerging standards (MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402).',
   },
   {
     q: 'Is the JavaScript rendering check on the free plan?',
@@ -239,29 +239,29 @@ const faqs = [
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
-    a: 'Each analysis call counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free calls return scores only; Pro and Agency return the full report. Scanning itself never runs out - only calls and full-report unlocks are limited, and neither rolls over between billing cycles. If you use yours up, wait for the next cycle or upgrade for instant access.',
+    a: 'Each analysis call counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free calls return scores only; Pro and Agency return the full report. Only API/MCP calls and full-report unlocks are capped - scanning in the app itself is unlimited on every plan, and neither cap rolls over between billing cycles. If you use yours up, wait for the next cycle or upgrade for instant access.',
   },
   {
     q: 'Can I change plans or cancel anytime?',
-    a: 'Yes, no hoops. Upgrades take effect immediately. Downgrades and cancellations apply at your next billing cycle, so you keep what you paid for - no contracts, no cancellation fees.',
+    a: 'Yes. Upgrades take effect immediately. Downgrades and cancellations apply at your next billing cycle, so you keep what you paid for - no contracts, no cancellation fees.',
   },
   {
     q: 'How does billing work?',
     a: ANNUAL_BILLING_ENABLED
-      ? 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh), our merchant of record, which handles VAT and sales tax automatically.'
-      : 'Pro and Agency bill monthly, starting the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh), our merchant of record, which handles VAT and sales tax automatically.',
+      ? 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh).'
+      : 'Pro and Agency bill monthly, starting the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh).',
   },
   {
     q: 'Is there a free trial?',
-    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card. Upgrade when you want the fix checklist, monitoring, or higher API limits.',
+    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card. Upgrade when you want the fix checklist, full-site monitoring, or higher API limits.',
   },
   {
     q: 'What do the PDF reports look like?',
-    a: 'Pro and Agency can download a branded PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. Agency PDFs are white-label - your branding replaces ours, so you can hand them straight to a client.',
+    a: 'Pro and Agency can download a PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. Agency PDFs are white-label - your branding replaces ours, so you can hand them straight to a client.',
   },
   {
     q: 'Why should I pay for AI readiness analysis?',
-    a: "AI search is eating a growing share of queries, and most sites aren't ready for it. Scanning is free and takes 30 seconds, so there's no reason to skip it. Paying comes in once you want the fix checklist and monitoring instead of doing it by hand.",
+    a: "AI search is eating a growing share of queries, and most sites aren't ready for it. Scanning is free and takes 5 to 10 seconds, so there's no reason to skip it. Paying comes in when you want a fix checklist your coding agent can act on directly, or an API/MCP connection that keeps your site improving on autopilot.",
   },
 ];
 
