@@ -315,6 +315,21 @@ function PricingJsonLd() {
   );
 }
 
+function FaqJsonLd() {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.q,
+      acceptedAnswer: { '@type': 'Answer', text: faq.a },
+    })),
+  };
+  return (
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+  );
+}
+
 /* ─── Helpers ─── */
 
 function formatPrice(
@@ -431,6 +446,7 @@ export default function Pricing() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
       <PricingJsonLd />
+      <FaqJsonLd />
 
       {/* ── Page header / Hero ── */}
       <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
@@ -693,7 +709,7 @@ export default function Pricing() {
               <AccordionItem
                 key={i}
                 value={`faq-${i}`}
-                className="bg-white border border-slate-200 rounded-xl px-5 data-[state=open]:shadow-sm transition-shadow"
+                className="bg-white border border-slate-200 rounded-xl px-5 open:shadow-sm transition-shadow"
               >
                 <AccordionTrigger className="text-left text-slate-900 font-medium py-4 hover:no-underline">
                   {faq.q}

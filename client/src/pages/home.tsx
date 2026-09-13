@@ -95,6 +95,14 @@ function HomeJsonLd() {
         },
         {
           '@type': 'Question',
+          name: 'Will I get actionable insights from the analysis?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes. For every issue we identify you get a clear explanation of what needs improvement, a priority ranking so you know what to fix first, specific recommendations rather than generic advice, and before/after guidance. The report gives you everything you need to improve your AI visibility, whether you make the changes yourself or hand them to a developer.',
+          },
+        },
+        {
+          '@type': 'Question',
           name: 'Which AI search engines are supported?',
           acceptedAnswer: {
             '@type': 'Answer',
@@ -123,6 +131,14 @@ function HomeJsonLd() {
           acceptedAnswer: {
             '@type': 'Answer',
             text: 'Yes. The Site Health Report discovers a domain from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A domain run also covers checks a single page cannot answer: which of eight AI crawlers robots.txt admits, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. It reruns weekly on paid plans and diffs each run against the previous one.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can your tool detect if my page uses JavaScript rendering?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: "Yes. We compare the raw HTML response a basic crawler or AI bot sees without executing JavaScript to the fully rendered page a browser sees after JavaScript runs. If there's a significant difference, we flag it and explain what content might be invisible to AI crawlers, so you know whether you need SSR or other changes.",
           },
         },
         {
