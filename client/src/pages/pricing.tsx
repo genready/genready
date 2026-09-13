@@ -73,7 +73,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
   ],
   pro: [
     'Everything in Free',
-    'Full recommendations and a fix checklist on every report',
+    'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
     `${PLANS.pro.monitoredDomains} monitored domains`,
     `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap} pages a run`,
     'Score changes between scans, so you can prove a fix landed',
