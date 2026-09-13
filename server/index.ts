@@ -33,9 +33,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import mongoSanitize from 'express-mongo-sanitize';
 import cookieParser from 'cookie-parser';
-import * as csrfCsrfPkg from 'csrf-csrf';
-const { doubleCsrf } = csrfCsrfPkg;
-import { securityConfig } from './security-config';
+import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
 
 const app = express();
@@ -262,47 +260,6 @@ app.use((req: any, res: Response, next: NextFunction) => {
   next();
 });
 
-// CSRF Protection configuration - Enhanced for production
-const csrfProtection = doubleCsrf({
-  getSecret: () => securityConfig.csrfSecret,
-  getSessionIdentifier: (req: any) => {
-    // Use the unique session identifier from the cookie
-    // This ensures CSRF tokens are bound to specific sessions
-    //
-    // Note: the sessionId middleware registered above (search for
-    // "Session identifier middleware") runs on every request before this
-    // and always sets req.cookies.sessionId — either from an existing
-    // cookie or by synthesizing one in-memory for a brand-new client. So
-    // the branch below should be unreachable in normal operation; it's
-    // defense-in-depth only, kept lenient (rather than throwing) so a
-    // future reordering of middleware fails safe instead of 500ing every
-    // request for real users.
-    if (!req.cookies?.sessionId) {
-      // In production, be more lenient to avoid blocking legitimate users
-      if (process.env.NODE_ENV === 'production') {
-        // Generate a new session ID if missing
-        const sessionId = randomBytes(32).toString('hex');
-        return sessionId;
-      }
-      throw new Error('Session identifier not found');
-    }
-    return req.cookies.sessionId;
-  },
-  cookieName: 'x-csrf-token',
-  cookieOptions: {
-    sameSite: isProduction ? 'strict' : 'lax',
-    secure: isProduction,
-    httpOnly: true,
-    path: '/',
-  },
-  size: 32,
-  ignoredMethods: ['GET', 'HEAD', 'OPTIONS'],
-  getCsrfTokenFromRequest: (req: any) => {
-    // Try to get token from multiple sources
-    return req.headers['x-csrf-token'] || req.body?._csrf || req.query?._csrf;
-  },
-});
-
 // CSRF token generation endpoint
 app.get('/api/csrf-token', (req: Request, res: Response) => {
   try {
@@ -314,38 +271,14 @@ app.get('/api/csrf-token', (req: Request, res: Response) => {
   }
 });
 
-// Export CSRF middleware for use in specific routes
-export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) => {
-  // Skip CSRF only for routes that authenticate via something other than the
-  // ambient session cookie (API key, HMAC-signed webhook body, MCP bearer
-  // token) — CSRF is a cookie-auth problem, so routes without cookie auth
-  // don't need this protection and often can't provide the token anyway.
-  //
-  // IMPORTANT: '/api/webhooks/' and '/api/keys/' (webhook + API key
-  // management) used to be listed here too, but those routes authenticate
-  // with authenticateToken (the session cookie) for state-changing actions
-  // (create/rotate/delete). Exempting them from CSRF meant a cross-site
-  // page could, e.g., silently register a new webhook pointed at an
-  // attacker's server, or revoke/rotate a victim's API key, just by getting
-  // a logged-in victim's browser to submit a cross-site form/fetch. They
-  // need the same CSRF protection as any other cookie-authenticated route.
-  const skipPaths = [
-    '/auth/google/',
-    '/api/webhook/', // Inbound webhook receivers (server-to-server, can't provide CSRF tokens)
-    '/api/polar/webhooks', // Polar webhook (server-to-server, signature-verified)
-    '/api/v1/', // External API uses API key auth, not CSRF
-    '/mcp/', // MCP endpoints use their own bearer-token auth
-    '/api/health', // Health checks
-    '/api/status', // Status checks
-  ];
-
-  if (skipPaths.some((path) => req.path.startsWith(path))) {
-    return next();
-  }
-
-  // Use the built-in protection
-  csrfProtection.doubleCsrfProtection(req, res, next);
-};
+// Mount CSRF protection globally - after cookie parsing (needed to read the
+// token cookie) and body parsing (needed to read a body-carried token), and
+// before registerRoutes so every route it registers is covered by default.
+// This used to be applied per-route in server/auth.ts on five routes only;
+// everything else was unprotected. csrfMiddleware's own skip list (see
+// server/middleware/csrf.ts) carves out the routes that legitimately can't
+// carry a CSRF token (webhooks, the external API, MCP, health checks).
+app.use(csrfMiddleware);
 
 // Response bodies get logged (truncated to 80 chars) below for quick request
 // tracing. Redact known-sensitive keys before stringifying so a future

@@ -1,0 +1,99 @@
+import type { Request, Response, NextFunction } from 'express';
+import * as csrfCsrfPkg from 'csrf-csrf';
+const { doubleCsrf } = csrfCsrfPkg;
+import { securityConfig } from '../security-config';
+import { randomBytes } from 'crypto';
+
+// Kept as its own module (no server/index.ts import) so it can be unit and
+// route-tested without booting the whole app - importing server/index.ts
+// runs its top-level `app.listen()`, which collides with the PM2 process
+// already on :5000 and would take down the live production server.
+
+const isProduction = process.env.NODE_ENV === 'production';
+
+// CSRF Protection configuration - Enhanced for production
+export const csrfProtection = doubleCsrf({
+  getSecret: () => securityConfig.csrfSecret,
+  getSessionIdentifier: (req: any) => {
+    // Use the unique session identifier from the cookie
+    // This ensures CSRF tokens are bound to specific sessions
+    //
+    // Note: the sessionId middleware registered in server/index.ts (search
+    // for "Session identifier middleware") runs on every request before
+    // this and always sets req.cookies.sessionId - either from an existing
+    // cookie or by synthesizing one in-memory for a brand-new client. So
+    // the branch below should be unreachable in normal operation; it's
+    // defense-in-depth only, kept lenient (rather than throwing) so a
+    // future reordering of middleware fails safe instead of 500ing every
+    // request for real users.
+    if (!req.cookies?.sessionId) {
+      // In production, be more lenient to avoid blocking legitimate users
+      if (process.env.NODE_ENV === 'production') {
+        // Generate a new session ID if missing
+        const sessionId = randomBytes(32).toString('hex');
+        return sessionId;
+      }
+      throw new Error('Session identifier not found');
+    }
+    return req.cookies.sessionId;
+  },
+  cookieName: 'x-csrf-token',
+  cookieOptions: {
+    sameSite: isProduction ? 'strict' : 'lax',
+    secure: isProduction,
+    httpOnly: true,
+    path: '/',
+  },
+  size: 32,
+  ignoredMethods: ['GET', 'HEAD', 'OPTIONS'],
+  getCsrfTokenFromRequest: (req: any) => {
+    // Try to get token from multiple sources
+    return req.headers['x-csrf-token'] || req.body?._csrf || req.query?._csrf;
+  },
+});
+
+// Paths exempt from CSRF enforcement. CSRF is a cookie-auth problem, so
+// routes that authenticate via something other than the ambient session
+// cookie (API key, HMAC-signed webhook body, MCP bearer token) don't need
+// this protection and often can't provide the token anyway.
+//
+// IMPORTANT: '/api/webhooks/' and '/api/keys/' (webhook + API key
+// management) used to be listed here too, but those routes authenticate
+// with authenticateToken (the session cookie) for state-changing actions
+// (create/rotate/delete). Exempting them from CSRF meant a cross-site page
+// could, e.g., silently register a new webhook pointed at an attacker's
+// server, or revoke/rotate a victim's API key, just by getting a logged-in
+// victim's browser to submit a cross-site form/fetch. They need the same
+// CSRF protection as any other cookie-authenticated route.
+const CSRF_SKIP_PATHS = [
+  '/auth/google/',
+  '/api/webhook/', // Inbound webhook receivers (server-to-server, can't provide CSRF tokens)
+  '/api/polar/webhooks', // Polar webhook (server-to-server, signature-verified)
+  '/api/v1/', // External API uses API key auth, not CSRF
+  '/mcp/', // MCP endpoints use their own bearer-token auth
+  '/api/health', // Health checks
+  '/api/status', // Status checks
+  '/api/events', // Fire-and-forget analytics beacon: a forged event gains an
+  // attacker no state, and it fires on every page view, so a token
+  // round-trip would sit on a hot path for no security benefit.
+];
+
+/**
+ * Pure prefix check backing csrfMiddleware's exemption list. Split out so it
+ * can be unit-tested without spinning up an Express request.
+ */
+export function shouldSkipCsrf(path: string): boolean {
+  return CSRF_SKIP_PATHS.some((skipPath) => path.startsWith(skipPath));
+}
+
+// Applied globally in server/index.ts. Do not mount this per-route -
+// server/auth.ts used to do that on five routes and nothing else, which is
+// what made every other mutating route unprotected.
+export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  if (shouldSkipCsrf(req.path)) {
+    return next();
+  }
+
+  // Use the built-in protection
+  csrfProtection.doubleCsrfProtection(req, res, next);
+};
