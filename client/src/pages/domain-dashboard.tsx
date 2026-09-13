@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useParams, Link } from 'wouter';
+import { useParams, useLocation, Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useDomain,
@@ -8,7 +8,7 @@ import {
   useSiteAnalysisIssues,
 } from '../hooks/use-domains';
 import { useAuth } from '@/hooks/use-auth';
-import { getSiteAnalysisPageCap } from '@shared/plans';
+import { getSiteAnalysisPageCap, hasFeature } from '@shared/plans';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
 import { DomainIssuesTrend } from '../components/domain-issues-trend';
@@ -29,17 +29,24 @@ import { buildDomainHelpReportData } from '@/lib/help-report-data-domain';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { useDashboardContext } from '@/contexts/dashboard-context';
+import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
+import { trackEvent } from '@/lib/analytics';
 import type { SiteChecks } from '@shared/siteChecks';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Download } from 'lucide-react';
 
 export default function DomainDashboardPage() {
   const { id } = useParams<{ id: string }>();
+  const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { data: domainData, isLoading } = useDomain(id);
   const { mutate: startAnalysis, isPending: starting } = useStartSiteAnalysis(id ?? '');
   const [verifyOpen, setVerifyOpen] = useState(false);
-  const { user } = useAuth();
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const { user, isAdmin } = useAuth();
+  const { toast } = useToast();
   const planCap = getSiteAnalysisPageCap(user?.plan);
+  const canExportPdf = isAdmin || hasFeature(user?.plan ?? null, 'report.pdfExport');
 
   const cachedLatest = domainData?.latestSiteAnalysis ?? null;
   const { data: latestDetail } = useSiteAnalysis(cachedLatest?.id);
@@ -113,6 +120,50 @@ export default function DomainDashboardPage() {
           ? 'Re-run analysis'
           : 'Run site analysis';
 
+  // Mirrors handleDownloadPdf in client/src/pages/report.tsx: fetch with
+  // credentials, read the filename off Content-Disposition, hand the blob
+  // to the browser via a revoked object URL, and toast on failure.
+  const handleDownloadPdf = async () => {
+    if (!latest?.id) return;
+    if (!canExportPdf) {
+      toast({
+        title: 'PDF export is a Pro feature',
+        description: 'Upgrade to Pro or Agency to download branded PDF reports.',
+        action: (
+          <ToastAction altText="See plans" onClick={() => setLocation('/pricing')}>
+            See plans
+          </ToastAction>
+        ),
+      });
+      return;
+    }
+    setIsDownloadingPdf(true);
+    try {
+      const res = await fetch(`/api/site-analyses/${latest.id}/pdf`, { credentials: 'include' });
+      if (!res.ok) throw new Error(`PDF generation failed (${res.status})`);
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') ?? '';
+      const filename = disposition.match(/filename="?([^";]+)"?/)?.[1] ?? 'genready-report.pdf';
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+      trackEvent('pdf_downloaded', { siteAnalysisId: latest.id });
+    } catch {
+      toast({
+        title: 'PDF export failed',
+        description: 'Please try again in a moment.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {!insideDashboard && <Header />}
@@ -132,6 +183,25 @@ export default function DomainDashboardPage() {
           rerunLabel={runLabel}
           rerunDisabled={starting || !!latestIsRunning}
         />
+
+        {isComplete && (
+          <div className="flex justify-end -mt-4 mb-6">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isDownloadingPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 transition-colors"
+              data-testid="button-download-site-pdf"
+            >
+              {isDownloadingPdf ? (
+                <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-slate-500" />
+              ) : (
+                <Download className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+              )}
+              Download PDF
+            </button>
+          </div>
+        )}
 
         <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
 

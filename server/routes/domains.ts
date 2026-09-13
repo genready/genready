@@ -17,8 +17,8 @@ import {
   startTargetedAnalysis,
 } from '../services/siteAnalysisService';
 import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
-import { canStartSiteAnalysis } from '../services/usageService';
-import { getDomainLimits, getSiteAnalysisPageCap } from '@shared/plans';
+import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
+import { getDomainLimits, getSiteAnalysisPageCap, hasFeature } from '@shared/plans';
 import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
@@ -36,6 +36,23 @@ import {
 import { loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { isExtrapolatedRun } from '../services/runRegime';
 import type { SiteChecks } from '@shared/siteChecks';
+import { getClientIp } from '../middleware/securityMiddleware';
+import { pdfExportLimiter } from '../middleware/pdfRateLimit';
+import { resolveBranding, brandingAccountId } from '../utils/pdfBranding';
+import { renderPdf } from '../services/pdfRender';
+import { buildSitePrintPath, siteReportFilename } from '../utils/sitePrintPath';
+
+// Re-exported so callers (and this route's test) get both PDF-path helpers
+// from one module without reaching into server/utils/sitePrintPath.ts
+// directly. The helpers themselves live there - not here - because this
+// file imports ../db, which throws at import time when DATABASE_URL is
+// unset; a test that imports these helpers must not pay that cost.
+export { buildSitePrintPath, siteReportFilename };
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidUUID(value: string): boolean {
+  return UUID_REGEX.test(value);
+}
 
 const router = Router();
 
@@ -630,6 +647,95 @@ router.get(
       unsubscribe();
       res.end();
     });
+  },
+);
+
+// --- PDF export ---
+
+router.get(
+  '/api/site-analyses/:id/pdf',
+  authenticateToken as any,
+  pdfExportLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { id } = req.params;
+      if (!isValidUUID(id)) {
+        return res.status(400).json({ message: 'Invalid analysis ID format' });
+      }
+
+      // Same ownership check every other /api/site-analyses/:id route in
+      // this file uses (see e.g. the /delta and /issues routes above): a
+      // missing row and someone else's row both fall through to the same
+      // 404 body, so existence is not leaked through a differing shape.
+      const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, id));
+      if (!sa || sa.userId !== req.user!.id) {
+        return res.status(404).json({ error: 'not found' });
+      }
+
+      if (sa.status !== 'complete') {
+        return res.status(400).json({ message: 'Site analysis is not complete yet' });
+      }
+
+      // Gated on report.pdfExport (Pro + Agency), never report.whiteLabel -
+      // white-label only selects which branding variant resolveBranding
+      // returns below. A Pro user gets the full report, GenReady-branded.
+      const pdfPlan = resolveEffectivePlan(req.user!.plan, req.user!.role, getClientIp(req));
+      if (!hasFeature(pdfPlan, 'report.pdfExport')) {
+        return res.status(403).json({
+          message: 'PDF export is available on Pro and Agency plans.',
+          code: 'FEATURE_LOCKED',
+          feature: 'report.pdfExport',
+        });
+      }
+
+      const domain = await getDomain(sa.domainId);
+      const hostname = domain?.hostname ?? 'unknown';
+      const branding = resolveBranding({
+        plan: pdfPlan,
+        user: req.user ?? {},
+        clientName: domain?.clientName ?? null,
+      });
+      const filename = siteReportFilename(branding, hostname, sa.completedAt);
+
+      const documentDate = sa.completedAt
+        ? new Date(sa.completedAt).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          })
+        : new Date().toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          });
+
+      let pdf: Buffer;
+      let cached: boolean;
+      try {
+        ({ pdf, cached } = await renderPdf({
+          printPath: buildSitePrintPath(id, branding),
+          branding,
+          cache: { kind: 'site', id, userId: brandingAccountId(req.user ?? {}) },
+          documentDomain: hostname,
+          documentDate,
+          authToken: (req as any).cookies?.['auth-token'],
+        }));
+      } catch (err: any) {
+        console.error(
+          `[PDF Export] Failed to generate PDF for ${id}:`,
+          err?.message?.slice(0, 200),
+        );
+        return res.status(500).json({ message: 'Failed to generate PDF. Please try again.' });
+      }
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('X-PDF-Cache', cached ? 'hit' : 'miss');
+      res.send(pdf);
+    } catch (error) {
+      console.error('Error generating PDF export:', error);
+      res.status(500).json({ message: 'Failed to generate PDF export' });
+    }
   },
 );
 
