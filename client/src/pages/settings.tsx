@@ -1,17 +1,32 @@
-import { useState, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { useToast } from "@/hooks/use-toast";
-import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
-import { Settings as SettingsIcon, Brain, TestTube, CheckCircle, XCircle, ArrowLeft, Shield } from "lucide-react";
-import { Link } from "wouter";
-import { Footer } from "@/components/footer";
+import { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/hooks/use-toast';
+import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import {
+  Settings as SettingsIcon,
+  Brain,
+  TestTube,
+  CheckCircle,
+  XCircle,
+  ArrowLeft,
+  Shield,
+} from 'lucide-react';
+import { Link } from 'wouter';
+import { Footer } from '@/components/footer';
+import { apiRequest } from '@/lib/queryClient';
 
 interface AIProvider {
   type: string;
@@ -38,7 +53,7 @@ interface AIProviderConfig {
   maxTokens?: number;
 }
 
-import { AuthGuard } from "@/components/auth-guard";
+import { AuthGuard } from '@/components/auth-guard';
 
 export default function Settings() {
   return (
@@ -51,22 +66,24 @@ export default function Settings() {
 function SettingsContent() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  
+
   const [config, setConfig] = useState<AIProviderConfig>({
     provider: 'mock',
     model: '',
     temperature: 0.3,
-    maxTokens: 2000
+    maxTokens: 2000,
   });
 
-  const [testText, setTestText] = useState("This is a sample website about professional services. We provide expert consulting to help businesses grow and succeed. Our team has over 10 years of experience in the industry.");
-  
+  const [testText, setTestText] = useState(
+    'This is a sample website about professional services. We provide expert consulting to help businesses grow and succeed. Our team has over 10 years of experience in the industry.',
+  );
+
   const [authorityScoresEnabled, setAuthorityScoresEnabled] = useState(false);
 
   // Fetch AI provider status
   const { data: providerStatus, isLoading } = useQuery<AIProviderStatus>({
     queryKey: ['/api/ai/providers'],
-    refetchInterval: 30000 // Refetch every 30 seconds
+    refetchInterval: 30000, // Refetch every 30 seconds
   });
 
   // Fetch authority scores setting
@@ -77,7 +94,7 @@ function SettingsContent() {
   // Initialize authority scores toggle from database
   useEffect(() => {
     if (settings) {
-      const authoritySetting = settings.find(s => s.id === 'authority_scores_enabled');
+      const authoritySetting = settings.find((s) => s.id === 'authority_scores_enabled');
       if (authoritySetting) {
         setAuthorityScoresEnabled(authoritySetting.value === 'true');
       }
@@ -87,92 +104,70 @@ function SettingsContent() {
   // Update provider config mutation
   const updateConfigMutation = useMutation({
     mutationFn: async (newConfig: AIProviderConfig) => {
-      const response = await fetch('/api/ai/providers/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newConfig)
-      });
-      if (!response.ok) {
-        throw new Error('Failed to update configuration');
-      }
+      const response = await apiRequest('/api/ai/providers/config', 'POST', newConfig);
       return response.json();
     },
     onSuccess: () => {
       toast({
-        title: "Configuration Updated",
-        description: "AI provider settings have been saved successfully."
+        title: 'Configuration Updated',
+        description: 'AI provider settings have been saved successfully.',
       });
       queryClient.invalidateQueries({ queryKey: ['/api/ai/providers'] });
     },
     onError: (error) => {
       toast({
-        title: "Update Failed",
-        description: error instanceof Error ? error.message : "Failed to update configuration",
-        variant: "destructive"
+        title: 'Update Failed',
+        description: error instanceof Error ? error.message : 'Failed to update configuration',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   // Test AI provider mutation
   const testProviderMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch('/api/ai/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ text: testText })
-      });
-      if (!response.ok) {
-        throw new Error('Test failed');
-      }
+      const response = await apiRequest('/api/ai/test', 'POST', { text: testText });
       return response.json();
     },
     onSuccess: (data) => {
       toast({
-        title: "Test Successful",
-        description: `AI analysis completed with ${data.provider}`
+        title: 'Test Successful',
+        description: `AI analysis completed with ${data.provider}`,
       });
     },
     onError: (error) => {
       toast({
-        title: "Test Failed",
-        description: error instanceof Error ? error.message : "AI provider test failed",
-        variant: "destructive"
+        title: 'Test Failed',
+        description: error instanceof Error ? error.message : 'AI provider test failed',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   // Update authority scores setting mutation
   const updateAuthorityScoresMutation = useMutation({
     mutationFn: async (enabled: boolean) => {
-      const response = await fetch('/api/admin/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          id: 'authority_scores_enabled',
-          value: enabled.toString(),
-          description: 'Enable or disable Domain/Page Authority score fetching during analysis'
-        })
+      const response = await apiRequest('/api/admin/settings', 'POST', {
+        id: 'authority_scores_enabled',
+        value: enabled.toString(),
+        description: 'Enable or disable Domain/Page Authority score fetching during analysis',
       });
-      if (!response.ok) {
-        throw new Error('Failed to update setting');
-      }
       return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/settings'] });
       toast({
-        title: "Setting Updated",
-        description: `Authority scores have been ${authorityScoresEnabled ? 'enabled' : 'disabled'}`
+        title: 'Setting Updated',
+        description: `Authority scores have been ${authorityScoresEnabled ? 'enabled' : 'disabled'}`,
       });
     },
     onError: (error) => {
       toast({
-        title: "Update Failed",
-        description: error instanceof Error ? error.message : "Failed to update setting",
-        variant: "destructive"
+        title: 'Update Failed',
+        description: error instanceof Error ? error.message : 'Failed to update setting',
+        variant: 'destructive',
       });
-    }
+    },
   });
 
   // Initialize config from current provider status
@@ -182,7 +177,7 @@ function SettingsContent() {
         provider: providerStatus.current.provider as any,
         model: providerStatus.current.model || '',
         temperature: providerStatus.current.temperature || 0.3,
-        maxTokens: providerStatus.current.maxTokens || 2000
+        maxTokens: providerStatus.current.maxTokens || 2000,
       });
     }
   }, [providerStatus]);
@@ -205,7 +200,11 @@ function SettingsContent() {
       case 'openai':
         return ['gpt-4o', 'gpt-4', 'gpt-3.5-turbo'];
       case 'anthropic':
-        return ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-20250219', 'claude-3-5-sonnet-20241022'];
+        return [
+          'claude-sonnet-4-20250514',
+          'claude-3-7-sonnet-20250219',
+          'claude-3-5-sonnet-20241022',
+        ];
       case 'gemini':
         return ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-1.5-pro'];
       case 'groq':
@@ -213,7 +212,7 @@ function SettingsContent() {
           'openai/gpt-oss-20b',
           'openai/gpt-oss-120b',
           'llama-3.3-70b-versatile',
-          'gemma2-9b-it'
+          'gemma2-9b-it',
         ];
       default:
         return [];
@@ -253,9 +252,15 @@ function SettingsContent() {
               </div>
             </div>
             <nav className="hidden md:flex items-center space-x-6">
-              <a href="/" className="text-slate-600 hover:text-slate-900 font-medium">New Analysis</a>
-              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">Documentation</a>
-              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">API</a>
+              <a href="/" className="text-slate-600 hover:text-slate-900 font-medium">
+                New Analysis
+              </a>
+              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">
+                Documentation
+              </a>
+              <a href="#" className="text-slate-600 hover:text-slate-900 font-medium">
+                API
+              </a>
             </nav>
           </div>
         </div>
@@ -264,7 +269,6 @@ function SettingsContent() {
       {/* Main Content */}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="space-y-6">
-          
           {/* Current Status */}
           <Card>
             <CardHeader>
@@ -280,7 +284,9 @@ function SettingsContent() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="font-medium">Active Provider:</span>
-                  <Badge variant="secondary">{providerStatus?.currentProviderName || 'Unknown'}</Badge>
+                  <Badge variant="secondary">
+                    {providerStatus?.currentProviderName || 'Unknown'}
+                  </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="font-medium">Real AI Available:</span>
@@ -290,14 +296,17 @@ function SettingsContent() {
                     <XCircle className="w-5 h-5 text-red-600" />
                   )}
                 </div>
-                
+
                 <Separator />
-                
+
                 <div>
                   <h4 className="font-medium mb-2">Available Providers:</h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {providerStatus?.available.map((provider) => (
-                      <div key={provider.type} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                      <div
+                        key={provider.type}
+                        className="flex items-center justify-between p-3 bg-slate-50 rounded-lg"
+                      >
                         <span className="font-medium">{provider.name}</span>
                         {provider.configured ? (
                           <CheckCircle className="w-4 h-4 text-green-600" />
@@ -324,9 +333,9 @@ function SettingsContent() {
               <div className="space-y-6">
                 <div>
                   <Label htmlFor="provider">AI Provider</Label>
-                  <Select 
-                    value={config.provider} 
-                    onValueChange={(value) => setConfig({...config, provider: value as any})}
+                  <Select
+                    value={config.provider}
+                    onValueChange={(value) => setConfig({ ...config, provider: value as any })}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select AI provider" />
@@ -345,16 +354,18 @@ function SettingsContent() {
                   <>
                     <div>
                       <Label htmlFor="model">Model</Label>
-                      <Select 
-                        value={config.model || ''} 
-                        onValueChange={(value) => setConfig({...config, model: value})}
+                      <Select
+                        value={config.model || ''}
+                        onValueChange={(value) => setConfig({ ...config, model: value })}
                       >
                         <SelectTrigger>
                           <SelectValue placeholder="Select model" />
                         </SelectTrigger>
                         <SelectContent>
                           {getModelOptions(config.provider).map((model) => (
-                            <SelectItem key={model} value={model}>{model}</SelectItem>
+                            <SelectItem key={model} value={model}>
+                              {model}
+                            </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -370,7 +381,9 @@ function SettingsContent() {
                           max="2"
                           step="0.1"
                           value={config.temperature}
-                          onChange={(e) => setConfig({...config, temperature: parseFloat(e.target.value)})}
+                          onChange={(e) =>
+                            setConfig({ ...config, temperature: parseFloat(e.target.value) })
+                          }
                         />
                       </div>
                       <div>
@@ -381,14 +394,16 @@ function SettingsContent() {
                           min="100"
                           max="4000"
                           value={config.maxTokens}
-                          onChange={(e) => setConfig({...config, maxTokens: parseInt(e.target.value)})}
+                          onChange={(e) =>
+                            setConfig({ ...config, maxTokens: parseInt(e.target.value) })
+                          }
                         />
                       </div>
                     </div>
                   </>
                 )}
 
-                <Button 
+                <Button
                   onClick={handleUpdateConfig}
                   disabled={updateConfigMutation.isPending}
                   className="w-full"
@@ -417,7 +432,7 @@ function SettingsContent() {
                     Enable Authority Scores
                   </Label>
                   <p className="text-sm text-slate-500">
-                    Fetch Domain Authority (DA) and Page Authority (PA) scores during analysis. 
+                    Fetch Domain Authority (DA) and Page Authority (PA) scores during analysis.
                     Requires SEO_REVIEW_TOOLS_API_KEY environment variable.
                   </p>
                 </div>
@@ -432,8 +447,8 @@ function SettingsContent() {
               {authorityScoresEnabled && (
                 <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-md">
                   <p className="text-sm text-amber-800">
-                    <strong>Note:</strong> Enabling authority scores will add ~10 seconds to each analysis. 
-                    Make sure SEO_REVIEW_TOOLS_API_KEY is configured in your environment.
+                    <strong>Note:</strong> Enabling authority scores will add ~10 seconds to each
+                    analysis. Make sure SEO_REVIEW_TOOLS_API_KEY is configured in your environment.
                   </p>
                 </div>
               )}
@@ -463,7 +478,7 @@ function SettingsContent() {
                     placeholder="Enter some sample website content to test AI analysis..."
                   />
                 </div>
-                <Button 
+                <Button
                   onClick={handleTestProvider}
                   disabled={testProviderMutation.isPending || !testText.trim()}
                   variant="outline"
@@ -482,11 +497,22 @@ function SettingsContent() {
             </CardHeader>
             <CardContent>
               <div className="space-y-3 text-sm text-slate-600">
-                <p><strong>OpenAI:</strong> Requires OPENAI_API_KEY environment variable</p>
-                <p><strong>Anthropic:</strong> Requires ANTHROPIC_API_KEY environment variable</p>
-                <p><strong>Google Gemini:</strong> Requires GEMINI_API_KEY environment variable</p>
-                <p><strong>Groq:</strong> Requires GROQ_API_KEY environment variable</p>
-                <p><strong>Mock Provider:</strong> No setup required, provides simulated results for testing</p>
+                <p>
+                  <strong>OpenAI:</strong> Requires OPENAI_API_KEY environment variable
+                </p>
+                <p>
+                  <strong>Anthropic:</strong> Requires ANTHROPIC_API_KEY environment variable
+                </p>
+                <p>
+                  <strong>Google Gemini:</strong> Requires GEMINI_API_KEY environment variable
+                </p>
+                <p>
+                  <strong>Groq:</strong> Requires GROQ_API_KEY environment variable
+                </p>
+                <p>
+                  <strong>Mock Provider:</strong> No setup required, provides simulated results for
+                  testing
+                </p>
               </div>
             </CardContent>
           </Card>

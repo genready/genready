@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
 import { useAuth, useLogout } from '@/hooks/use-auth';
-import { apiRequest } from '@/lib/queryClient';
+import { apiRequest, getCsrfToken } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -389,13 +389,7 @@ function AdminContent() {
   // Article CMS mutations
   const generateSlugMutation = useMutation({
     mutationFn: async (title: string) => {
-      const response = await fetch('/api/cms/articles/generate-slug', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ title }),
-      });
-      if (!response.ok) throw new Error('Failed to generate slug');
+      const response = await apiRequest('/api/cms/articles/generate-slug', 'POST', { title });
       return response.json() as Promise<{ slug: string }>;
     },
     onSuccess: (data) => {
@@ -501,13 +495,7 @@ function AdminContent() {
 
   const testAIMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch('/api/ai/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ text: testText }),
-      });
-      if (!response.ok) throw new Error('Test failed');
+      const response = await apiRequest('/api/ai/test', 'POST', { text: testText });
       return response.json();
     },
     onSuccess: (data) => {
@@ -582,15 +570,7 @@ function AdminContent() {
           ? { content: testSemanticText, promptName: selectedPromptName }
           : { jobId: selectedAnalysisId, promptName: selectedPromptName };
 
-      const response = await fetch('/api/analyze/semantic', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-      });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Semantic analysis failed');
-      }
+      const response = await apiRequest('/api/analyze/semantic', 'POST', requestBody);
       return response.json();
     },
     onSuccess: (data) => {
@@ -615,8 +595,11 @@ function AdminContent() {
       const formData = new FormData();
       formData.append('image', file);
 
+      const csrfToken = await getCsrfToken();
       const response = await fetch('/api/admin/logo/upload', {
         method: 'POST',
+        headers: { 'X-CSRF-Token': csrfToken },
+        credentials: 'include',
         body: formData,
       });
 

@@ -1,5 +1,92 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createQueryClient } from './queryClient';
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+describe('apiRequest CSRF stale-token retry', () => {
+  const originalFetch = global.fetch;
+
+  // apiRequest caches its fetched CSRF token in a module-level variable, by
+  // design (that's the whole bug this suite exercises). Reset the module
+  // registry per test and re-import so each test starts from a clean,
+  // uncached module instance instead of leaking the previous test's token.
+  beforeEach(() => {
+    vi.resetModules();
+    global.fetch = vi.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('retries exactly once on a CSRF failure and succeeds with a fresh token', async () => {
+    const { apiRequest } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      // 1. initial GET /api/csrf-token (cache empty)
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'stale-token' }))
+      // 2. the mutating request, rejected as a stale CSRF token
+      .mockResolvedValueOnce(jsonResponse(403, { message: 'invalid csrf token' }))
+      // 3. the retry's GET /api/csrf-token (cache was cleared)
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'fresh-token' }))
+      // 4. the retried mutating request, now accepted
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+
+    const res = await apiRequest('/api/widgets', 'POST', { name: 'thing' });
+    expect(await res.json()).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // The retried mutating request must carry the fresh token, not the stale one.
+    const retriedCall = fetchMock.mock.calls[3];
+    expect(retriedCall[1]?.headers?.['X-CSRF-Token']).toBe('fresh-token');
+  });
+
+  it('surfaces the error if the retry also fails as a CSRF failure', async () => {
+    const { apiRequest, ApiError } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'stale-token' }))
+      .mockResolvedValueOnce(jsonResponse(403, { message: 'invalid csrf token' }))
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'still-bad-token' }))
+      .mockResolvedValueOnce(jsonResponse(403, { message: 'invalid csrf token' }));
+
+    await expect(apiRequest('/api/widgets', 'POST', { name: 'thing' })).rejects.toThrow(ApiError);
+    // Exactly one retry: two csrf-token fetches + two mutating attempts, no more.
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not retry a non-CSRF failure', async () => {
+    const { apiRequest } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'a-token' }))
+      .mockResolvedValueOnce(jsonResponse(400, { message: 'Invalid plan name' }));
+
+    await expect(apiRequest('/api/widgets', 'POST', { name: 'thing' })).rejects.toThrow(
+      'Invalid plan name',
+    );
+    // Just the token fetch plus the single failed attempt - no retry.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not treat an unrelated 403 (e.g. admin gating) as a stale token', async () => {
+    const { apiRequest } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'a-token' }))
+      .mockResolvedValueOnce(jsonResponse(403, { message: 'Admin access required' }));
+
+    await expect(apiRequest('/api/admin/settings', 'POST', {})).rejects.toThrow(
+      'Admin access required',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('createQueryClient', () => {
   it('returns a fresh instance every call', () => {
