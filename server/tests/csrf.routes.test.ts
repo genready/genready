@@ -17,6 +17,7 @@ import { randomBytes } from 'crypto';
 // the CSRF setup was extracted there.
 
 import { csrfMiddleware, csrfProtection } from '../middleware/csrf';
+import { CSRF_ERROR_CODE, CSRF_ERROR_MESSAGE } from '@shared/csrf';
 
 const { mockGetUserByUsername } = vi.hoisted(() => ({
   mockGetUserByUsername: vi.fn(),
@@ -83,7 +84,10 @@ describe('CSRF enforcement on a generic mutating route', () => {
   it('rejects a mutating request with no CSRF token', async () => {
     const res = await request(makeApp()).post('/api/test/mutate').send({});
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe('invalid csrf token');
+    // Assert the BODY, not just the status: the client's retry keys off this
+    // code, so a silent change here is what would disable it.
+    expect(res.body.code).toBe(CSRF_ERROR_CODE);
+    expect(res.body.message).toBe(CSRF_ERROR_MESSAGE);
   });
 
   it('succeeds with a valid CSRF token bound to the same session', async () => {
@@ -128,7 +132,10 @@ describe('CSRF enforcement on /api/auth/login (proves the global mount covers it
       .send({ username: 'someone', password: 'whatever' });
 
     expect(res.status).toBe(403);
-    expect(res.body.message).toBe('invalid csrf token');
+    // Assert the BODY, not just the status: the client's retry keys off this
+    // code, so a silent change here is what would disable it.
+    expect(res.body.code).toBe(CSRF_ERROR_CODE);
+    expect(res.body.message).toBe(CSRF_ERROR_MESSAGE);
     expect(mockGetUserByUsername).not.toHaveBeenCalled();
   });
 });

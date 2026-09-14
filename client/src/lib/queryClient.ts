@@ -1,5 +1,6 @@
 import { QueryClient, QueryFunction } from '@tanstack/react-query';
 import { getSessionId } from './session';
+import { CSRF_ERROR_CODE } from '@shared/csrf';
 
 interface ApiErrorBody {
   message?: string;
@@ -100,10 +101,55 @@ async function isCsrfFailure(res: Response): Promise<boolean> {
   if (res.status !== 403) return false;
   try {
     const body = await res.clone().json();
+    if (body?.code === CSRF_ERROR_CODE) return true;
+    // Fallback, deliberately kept: during a rolling deploy this browser can
+    // still be talking to an older instance that forwards the csrf-csrf
+    // library's "invalid csrf token" message with no code. Once every
+    // instance answers with the code this can go.
     return typeof body?.message === 'string' && body.message.toLowerCase().includes('csrf');
   } catch {
     return false;
   }
+}
+
+/**
+ * Send a request, and on a CSRF rejection clear the cached token, fetch a
+ * fresh one and retry exactly once. A second failure surfaces to the caller
+ * like any other error.
+ *
+ * `send` must build its own headers on each call - picking up a freshly
+ * fetched token is the entire point. Shared by apiRequest and fetchWithCsrf
+ * so the two retry paths cannot drift apart.
+ */
+async function withCsrfRetry(send: () => Promise<Response>): Promise<Response> {
+  const res = await send();
+  if (res.ok || !(await isCsrfFailure(res))) return res;
+
+  // The cached token is bound to a session that has since rotated (e.g. a
+  // login just after page load).
+  csrfToken = null;
+  return send();
+}
+
+/**
+ * For requests apiRequest cannot carry: it JSON-stringifies its body, so
+ * multipart uploads (avatar, brand logo, admin logo) need their own path.
+ * Same token handling and same one-shot retry - without this they would fail
+ * on a rotated session until the user reloaded the page, which is a poor
+ * answer for someone who just picked a file.
+ *
+ * Deliberately does not set Content-Type: the browser must set the multipart
+ * boundary itself.
+ */
+export async function fetchWithCsrf(url: string, init: RequestInit = {}): Promise<Response> {
+  return withCsrfRetry(async () => {
+    const token = await getCsrfToken();
+    return fetch(url, {
+      ...init,
+      headers: { ...((init.headers as Record<string, string>) ?? {}), 'X-CSRF-Token': token },
+      credentials: 'include',
+    });
+  });
 }
 
 export async function apiRequest(
@@ -111,32 +157,17 @@ export async function apiRequest(
   method: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const headers = await buildRequestHeaders(method, data);
   const body = data ? JSON.stringify(data) : undefined;
 
-  const res = await fetch(url, {
-    method,
-    headers,
-    body,
-    credentials: 'include',
-  });
-
-  if (!res.ok && (await isCsrfFailure(res))) {
-    // The cached token is bound to a session that has since rotated (e.g. a
-    // login just after page load) - clear it, fetch a fresh one, and retry
-    // exactly once. Do not retry again: a second CSRF failure surfaces to
-    // the caller like any other error.
-    csrfToken = null;
-    const retryHeaders = await buildRequestHeaders(method, data);
-    const retryRes = await fetch(url, {
+  const res = await withCsrfRetry(async () => {
+    const headers = await buildRequestHeaders(method, data);
+    return fetch(url, {
       method,
-      headers: retryHeaders,
+      headers,
       body,
       credentials: 'include',
     });
-    await throwIfResNotOk(retryRes);
-    return retryRes;
-  }
+  });
 
   await throwIfResNotOk(res);
   return res;

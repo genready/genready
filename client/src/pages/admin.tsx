@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
 import { useAuth, useLogout } from '@/hooks/use-auth';
-import { apiRequest, getCsrfToken } from '@/lib/queryClient';
+import { apiRequest, fetchWithCsrf } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -595,11 +595,8 @@ function AdminContent() {
       const formData = new FormData();
       formData.append('image', file);
 
-      const csrfToken = await getCsrfToken();
-      const response = await fetch('/api/admin/logo/upload', {
+      const response = await fetchWithCsrf('/api/admin/logo/upload', {
         method: 'POST',
-        headers: { 'X-CSRF-Token': csrfToken },
-        credentials: 'include',
         body: formData,
       });
 

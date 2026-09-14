@@ -3,6 +3,7 @@ import * as csrfCsrfPkg from 'csrf-csrf';
 const { doubleCsrf } = csrfCsrfPkg;
 import { securityConfig } from '../security-config';
 import { randomBytes } from 'crypto';
+import { CSRF_ERROR_CODE, CSRF_ERROR_MESSAGE } from '@shared/csrf';
 
 // Kept as its own module (no server/index.ts import) so it can be unit and
 // route-tested without booting the whole app - importing server/index.ts
@@ -94,6 +95,18 @@ export const csrfMiddleware = (req: Request, res: Response, next: NextFunction) 
     return next();
   }
 
-  // Use the built-in protection
-  csrfProtection.doubleCsrfProtection(req, res, next);
+  // Answer rejections here rather than forwarding the library's error to the
+  // app error handler. The client retries once on a CSRF failure and has to
+  // recognise it precisely; letting `csrf-csrf`'s default message text define
+  // that contract would mean a library wording change silently disables the
+  // retry, with a status-only route test and a mocked client test both still
+  // green. csrf-csrf only ever calls next() or next(invalidCsrfTokenError)
+  // (dist/index.cjs:145-149) and never responds itself, so intercepting here
+  // is safe and owns the shape both sides agree on in shared/csrf.ts.
+  csrfProtection.doubleCsrfProtection(req, res, (err?: unknown) => {
+    if (err) {
+      return res.status(403).json({ message: CSRF_ERROR_MESSAGE, code: CSRF_ERROR_CODE });
+    }
+    next();
+  });
 };

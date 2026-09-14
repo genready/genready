@@ -99,17 +99,10 @@ const ALLOWLIST: Record<string, string> = {
     "keepalive: true so the beacon survives a page navigation - apiRequest's " +
     'fetch options do not support that, and a forged analytics event gains ' +
     'an attacker no state anyway.',
-  'hooks/use-avatar-upload.ts':
-    'Uploads a FormData body (the avatar image). apiRequest() JSON.stringifies ' +
-    'its body, so it cannot carry multipart data - this attaches the token via ' +
-    'the shared getCsrfToken() helper instead.',
-  'hooks/use-branding.ts':
-    'Uploads a FormData body (the brand logo). Same FormData/apiRequest ' +
-    'incompatibility as use-avatar-upload.ts; uses the shared getCsrfToken() ' +
-    'helper.',
-  'pages/admin.tsx':
-    'The admin logo upload sends a FormData body, which apiRequest() cannot ' +
-    'carry (it JSON.stringifies). Uses the shared getCsrfToken() helper.',
+  // The three multipart uploads (avatar, brand logo, admin logo) used to sit
+  // here. They now go through fetchWithCsrf(), which carries the token AND the
+  // one-shot stale-token retry, so they are neither raw fetches nor in need of
+  // an exemption.
   'pages/api-docs.tsx':
     'The matched `fetch(...)` calls live inside template-literal strings ' +
     'passed to <CodeBlock code={...}> - documentation showing developers how ' +

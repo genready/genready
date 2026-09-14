@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
-import { getCsrfToken } from '@/lib/queryClient';
+import { fetchWithCsrf } from '@/lib/queryClient';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 
@@ -17,15 +17,9 @@ export function useAvatarUpload() {
       const formData = new FormData();
       formData.append('image', file);
 
-      const csrfToken = await getCsrfToken();
-
-      const res = await fetch('/api/profile/avatar', {
+      const res = await fetchWithCsrf('/api/profile/avatar', {
         method: 'POST',
-        headers: {
-          'X-CSRF-Token': csrfToken,
-        },
         body: formData,
-        credentials: 'include',
       });
 
       if (!res.ok) {

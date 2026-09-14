@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
-import { apiRequest, getCsrfToken } from '@/lib/queryClient';
+import { apiRequest, fetchWithCsrf } from '@/lib/queryClient';
 
 const MAX_LOGO_SIZE = 2 * 1024 * 1024; // 2MB
 
@@ -37,13 +37,9 @@ export function useBrandLogoUpload() {
       const formData = new FormData();
       formData.append('image', file);
 
-      const csrfToken = await getCsrfToken();
-
-      const res = await fetch('/api/profile/brand-logo', {
+      const res = await fetchWithCsrf('/api/profile/brand-logo', {
         method: 'POST',
-        headers: { 'X-CSRF-Token': csrfToken },
         body: formData,
-        credentials: 'include',
       });
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));

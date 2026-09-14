@@ -107,3 +107,95 @@ describe('createQueryClient', () => {
     expect(defaults?.refetchOnWindowFocus).toBe(false);
   });
 });
+
+describe('fetchWithCsrf (multipart uploads)', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    vi.resetModules();
+    global.fetch = vi.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('retries exactly once on a CSRF failure and carries the fresh token', async () => {
+    const { fetchWithCsrf } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'stale-token' }))
+      .mockResolvedValueOnce(
+        jsonResponse(403, { code: 'CSRF_INVALID', message: 'Invalid CSRF token' }),
+      )
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'fresh-token' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+
+    const res = await fetchWithCsrf('/api/profile/avatar', {
+      method: 'POST',
+      body: new FormData(),
+    });
+
+    expect(await res.json()).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[3][1]?.headers?.['X-CSRF-Token']).toBe('fresh-token');
+  });
+
+  it('never sets Content-Type, so the browser can set the multipart boundary', async () => {
+    const { fetchWithCsrf } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'token' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+
+    await fetchWithCsrf('/api/profile/avatar', { method: 'POST', body: new FormData() });
+
+    const headers = (fetchMock.mock.calls[1][1]?.headers ?? {}) as Record<string, string>;
+    expect(Object.keys(headers).map((k) => k.toLowerCase())).not.toContain('content-type');
+  });
+
+  it('does not retry a non-CSRF failure', async () => {
+    const { fetchWithCsrf } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'token' }))
+      .mockResolvedValueOnce(jsonResponse(413, { message: 'File too large' }));
+
+    const res = await fetchWithCsrf('/api/profile/avatar', {
+      method: 'POST',
+      body: new FormData(),
+    });
+
+    expect(res.status).toBe(413);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('CSRF failure detection', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    vi.resetModules();
+    global.fetch = vi.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  // The point of the shared code: detection must not depend on the wording of
+  // the message, which belongs to the csrf-csrf library rather than to us.
+  it('detects a rejection by code even when the message never says "csrf"', async () => {
+    const { apiRequest } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'stale-token' }))
+      .mockResolvedValueOnce(jsonResponse(403, { code: 'CSRF_INVALID', message: 'Forbidden' }))
+      .mockResolvedValueOnce(jsonResponse(200, { csrfToken: 'fresh-token' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+
+    const res = await apiRequest('/api/widgets', 'POST', { name: 'thing' });
+    expect(await res.json()).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});
