@@ -45,6 +45,7 @@ import {
 } from '../services/webhookService';
 
 import apiV1DomainsRouter from './apiV1Domains';
+import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
 
 const router = Router();
 
@@ -252,7 +253,9 @@ router.post(
       // Synchronous mode: wait for completion (capped concurrency — see syncWaitSlots)
       if (options.waitForCompletion && syncWaitSlots.tryAcquire()) {
         try {
-          const maxWaitMs = 90_000; // 90 seconds
+          // The global request timeout is extended for this route to cover the
+          // wait (server/config/requestTimeouts.ts); keep the two in step there.
+          const maxWaitMs = ANALYZE_SYNC_WAIT_MS;
           let pollIntervalMs = 500; // start fast, back off exponentially
           const startTime = Date.now();
 

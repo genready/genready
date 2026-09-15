@@ -82,15 +82,15 @@ components:
             overall:
               type:
                 - number
-                - "null"
+                - 'null'
             content:
               type:
                 - number
-                - "null"
+                - 'null'
             crawlability:
               type:
                 - number
-                - "null"
+                - 'null'
           required:
             - overall
             - content
@@ -130,7 +130,7 @@ components:
             - crawlability
         error:
           type: string
-          example: "Failed to fetch URL: timeout after 30s"
+          example: 'Failed to fetch URL: timeout after 30s'
         timestamp:
           type: string
           format: date-time
@@ -282,15 +282,15 @@ components:
             details:
               type: object
               additionalProperties:
-                $ref: "#/components/schemas/MetricDetail"
+                $ref: '#/components/schemas/MetricDetail'
         recommendations:
           type: array
           items:
-            $ref: "#/components/schemas/Recommendation"
+            $ref: '#/components/schemas/Recommendation'
         fixChecklist:
           type:
             - array
-            - "null"
+            - 'null'
           items:
             type: object
             additionalProperties: {}
@@ -301,13 +301,13 @@ components:
           type: array
           items:
             type: string
-          description: "Report section IDs withheld from this response because the API
-            key's plan (or unlock grant) doesn't include them. Free-tier keys
+          description: 'Report section IDs withheld from this response because the API
+            key''s plan (or unlock grant) doesn''t include them. Free-tier keys
             get scores and check statuses only, with this manifest listing what
             a paid key would additionally return (typically
-            `[\"recommendations\", \"fixChecklist\", \"contentDetail\"]`). Pro
+            `["recommendations", "fixChecklist", "contentDetail"]`). Pro
             and Agency keys receive full responses (`locked: []`). The section →
-            feature mapping lives in `shared/reportSections.ts`."
+            feature mapping lives in `shared/reportSections.ts`.'
           example:
             - recommendations
             - fixChecklist
@@ -387,7 +387,7 @@ components:
             waitForCompletion:
               type: boolean
               default: false
-              description: If true, blocks until analysis completes (up to 120s). Otherwise
+              description: If true, blocks until analysis completes (up to 90s). Otherwise
                 returns 202 immediately.
           default: {}
       required:
@@ -527,11 +527,11 @@ components:
             - used
             - limit
             - remaining
-          description: "Web-UI scans are unlimited under the pivot model (guardrails only,
+          description: 'Web-UI scans are unlimited under the pivot model (guardrails only,
             not a plan limit). The live API currently returns { used: 0, limit:
             null, remaining: null } for this field — the non-nullable int type
             here reflects the pre-pivot response shape and should be treated as
-            nullable in practice."
+            nullable in practice.'
         apiCredits:
           type: object
           properties:
@@ -599,7 +599,7 @@ components:
         events:
           type: array
           items:
-            $ref: "#/components/schemas/WebhookEvent"
+            $ref: '#/components/schemas/WebhookEvent'
         active:
           type: boolean
         failCount:
@@ -607,12 +607,12 @@ components:
         lastDeliveryAt:
           type:
             - string
-            - "null"
+            - 'null'
           format: date-time
         lastDeliveryStatus:
           type:
             - integer
-            - "null"
+            - 'null'
         createdAt:
           type: string
           format: date-time
@@ -633,7 +633,7 @@ components:
         - updatedAt
     WebhookWithSecret:
       allOf:
-        - $ref: "#/components/schemas/Webhook"
+        - $ref: '#/components/schemas/Webhook'
         - type: object
           properties:
             secret:
@@ -651,7 +651,7 @@ components:
         events:
           type: array
           items:
-            $ref: "#/components/schemas/WebhookEvent"
+            $ref: '#/components/schemas/WebhookEvent'
           minItems: 1
           default:
             - report.completed
@@ -677,10 +677,10 @@ components:
         events:
           type: array
           items:
-            $ref: "#/components/schemas/WebhookEvent"
+            $ref: '#/components/schemas/WebhookEvent'
           minItems: 1
-          description: "Replaces the subscribed events entirely. Same two-value enum as
-            webhook creation: `report.completed`, `report.failed`."
+          description: 'Replaces the subscribed events entirely. Same two-value enum as
+            webhook creation: `report.completed`, `report.failed`.'
         active:
           type: boolean
     WebhookDelivery:
@@ -690,7 +690,7 @@ components:
           type: string
           format: uuid
         event:
-          $ref: "#/components/schemas/WebhookEvent"
+          $ref: '#/components/schemas/WebhookEvent'
         reportId:
           type: string
           format: uuid
@@ -699,7 +699,7 @@ components:
         responseBody:
           type:
             - string
-            - "null"
+            - 'null'
         attempt:
           type: integer
         durationMs:
@@ -719,13 +719,13 @@ components:
   parameters:
     ReportId:
       schema:
-        $ref: "#/components/schemas/ReportId"
+        $ref: '#/components/schemas/ReportId'
       required: true
       name: id
       in: path
     WebhookId:
       schema:
-        $ref: "#/components/schemas/WebhookId"
+        $ref: '#/components/schemas/WebhookId'
       required: true
       name: id
       in: path
@@ -739,7 +739,7 @@ paths:
       description: Returns service status. No authentication required.
       security: []
       responses:
-        "200":
+        '200':
           description: Service is healthy
           content:
             application/json:
@@ -747,7 +747,7 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
                     type: object
                     properties:
@@ -756,7 +756,7 @@ paths:
                         example: ok
                       version:
                         type: string
-                        example: "1.0"
+                        example: '1.0'
                       timestamp:
                         type: string
                         format: date-time
@@ -765,11 +765,11 @@ paths:
                       - version
                       - timestamp
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -777,9 +777,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: &a6
@@ -800,7 +800,7 @@ paths:
         Accepted` and a report ID
 
         you can poll. Set `options.waitForCompletion: true` to block until the
-        analysis finishes (up to 120s).
+        analysis finishes (up to 90s).
 
 
         **Scopes:**
@@ -832,11 +832,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AnalyzeRequest"
+              $ref: '#/components/schemas/AnalyzeRequest'
       responses:
-        "200":
-          description: "Analysis completed (synchronous mode with `waitForCompletion:
-            true`)"
+        '200':
+          description: 'Analysis completed (synchronous mode with `waitForCompletion:
+            true`)'
           headers:
             X-RateLimit-Limit: &a1
               description: Maximum requests per minute for this API key
@@ -859,29 +859,29 @@ paths:
                 Internal) — do not treat a missing header as zero.
               schema:
                 type: string
-                example: "500"
+                example: '500'
             X-Credits-Remaining: &a5
               description: Calls remaining in the current billing period, accounting for the
                 request currently being served. Absent entirely on unlimited
                 plans.
               schema:
                 type: string
-                example: "499"
+                example: '499'
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/Report"
+                    $ref: '#/components/schemas/Report'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "202":
+        '202':
           description: Analysis queued (async mode, default — or a degraded fallback when
             synchronous capacity was full; see `message` in the response body)
           headers:
@@ -896,15 +896,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/AnalyzeAccepted"
+                    $ref: '#/components/schemas/AnalyzeAccepted'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "400":
+        '400':
           description: Invalid request
           content:
             application/json:
@@ -912,9 +912,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: &a7
@@ -924,7 +924,7 @@ paths:
                   error:
                     code: VALIDATION_ERROR
                     message: Invalid request body
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -932,9 +932,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: &a8
@@ -944,7 +944,7 @@ paths:
                   error:
                     code: UNAUTHORIZED
                     message: Missing or invalid Authorization header
-        "402":
+        '402':
           description: Monthly API call allowance exhausted
           content:
             application/json:
@@ -952,9 +952,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example:
@@ -964,7 +964,7 @@ paths:
                   error:
                     code: CREDITS_EXHAUSTED
                     message: API credit limit reached
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -972,13 +972,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -986,9 +986,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: &a9
@@ -1016,7 +1016,7 @@ paths:
           name: id
           in: path
       responses:
-        "200":
+        '200':
           description: Report status
           headers: &a10
             X-RateLimit-Limit: *a1
@@ -1028,15 +1028,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/ReportStatus"
+                    $ref: '#/components/schemas/ReportStatus'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "400":
+        '400':
           description: Invalid request
           content:
             application/json:
@@ -1044,13 +1044,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a7
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1058,13 +1058,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -1072,9 +1072,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example:
@@ -1084,7 +1084,7 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Report not found
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1092,13 +1092,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1106,9 +1106,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1134,7 +1134,7 @@ paths:
           name: id
           in: path
       responses:
-        "200":
+        '200':
           description: Completed report
           headers: *a10
           content:
@@ -1143,15 +1143,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/Report"
+                    $ref: '#/components/schemas/Report'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "202":
+        '202':
           description: Report still in progress
           content:
             application/json:
@@ -1159,7 +1159,7 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
                     type: object
                     properties:
@@ -1178,11 +1178,11 @@ paths:
                       - status
                       - statusUrl
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "400":
+        '400':
           description: Invalid request
           content:
             application/json:
@@ -1190,13 +1190,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a7
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1204,13 +1204,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -1218,9 +1218,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example:
@@ -1230,7 +1230,7 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Report not found
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1238,13 +1238,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1252,9 +1252,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1277,7 +1277,7 @@ paths:
           name: id
           in: path
       responses:
-        "200":
+        '200':
           description: Report cancelled
           content:
             application/json:
@@ -1285,15 +1285,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/ReportCancelled"
+                    $ref: '#/components/schemas/ReportCancelled'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "400":
+        '400':
           description: Invalid request
           content:
             application/json:
@@ -1301,13 +1301,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a7
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1315,13 +1315,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -1329,9 +1329,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: &a11
@@ -1341,7 +1341,7 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Report not found
-        "409":
+        '409':
           description: Report is not in a cancellable state (already completed, failed, or
             cancelled)
           content:
@@ -1350,9 +1350,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: &a12
@@ -1362,7 +1362,7 @@ paths:
                   error:
                     code: NOT_CANCELLABLE
                     message: Report cannot be cancelled — status is 'complete'
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1370,13 +1370,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1384,9 +1384,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1411,7 +1411,7 @@ paths:
           name: id
           in: path
       responses:
-        "200":
+        '200':
           description: Report cancelled
           content:
             application/json:
@@ -1419,15 +1419,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/ReportCancelled"
+                    $ref: '#/components/schemas/ReportCancelled'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "400":
+        '400':
           description: Invalid request
           content:
             application/json:
@@ -1435,13 +1435,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a7
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1449,13 +1449,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -1463,13 +1463,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a11
-        "409":
+        '409':
           description: Report is not in a cancellable state (already completed, failed, or
             cancelled)
           content:
@@ -1478,13 +1478,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a12
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1492,13 +1492,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1506,9 +1506,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1561,7 +1561,7 @@ paths:
           name: url
           in: query
       responses:
-        "200":
+        '200':
           description: Paginated list of reports
           headers: *a10
           content:
@@ -1570,25 +1570,25 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
                     type: object
                     properties:
                       reports:
                         type: array
                         items:
-                          $ref: "#/components/schemas/ReportSummary"
+                          $ref: '#/components/schemas/ReportSummary'
                       pagination:
-                        $ref: "#/components/schemas/Pagination"
+                        $ref: '#/components/schemas/Pagination'
                     required:
                       - reports
                       - pagination
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1596,13 +1596,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1610,13 +1610,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1624,9 +1624,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1643,7 +1643,7 @@ paths:
       security:
         - BearerApiKey: []
       responses:
-        "200":
+        '200':
           description: Usage statistics
           headers: *a10
           content:
@@ -1652,15 +1652,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/UsageData"
+                    $ref: '#/components/schemas/UsageData'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1668,13 +1668,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1682,13 +1682,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1696,9 +1696,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1712,7 +1712,7 @@ paths:
       security:
         - BearerApiKey: []
       responses:
-        "200":
+        '200':
           description: Daily usage breakdown
           headers: *a10
           content:
@@ -1721,15 +1721,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/DailyUsage"
+                    $ref: '#/components/schemas/DailyUsage'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1737,13 +1737,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1751,13 +1751,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1765,9 +1765,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1800,9 +1800,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/WebhookCreateRequest"
+              $ref: '#/components/schemas/WebhookCreateRequest'
       responses:
-        "201":
+        '201':
           description: Webhook created (secret shown once)
           content:
             application/json:
@@ -1810,15 +1810,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/WebhookWithSecret"
+                    $ref: '#/components/schemas/WebhookWithSecret'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "400":
+        '400':
           description: Invalid request
           content:
             application/json:
@@ -1826,13 +1826,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a7
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1840,13 +1840,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1854,13 +1854,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1868,9 +1868,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1884,7 +1884,7 @@ paths:
       security:
         - BearerApiKey: []
       responses:
-        "200":
+        '200':
           description: List of webhooks
           content:
             application/json:
@@ -1892,22 +1892,22 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
                     type: object
                     properties:
                       webhooks:
                         type: array
                         items:
-                          $ref: "#/components/schemas/Webhook"
+                          $ref: '#/components/schemas/Webhook'
                     required:
                       - webhooks
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -1915,13 +1915,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -1929,13 +1929,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -1943,9 +1943,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -1970,9 +1970,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/WebhookUpdateRequest"
+              $ref: '#/components/schemas/WebhookUpdateRequest'
       responses:
-        "200":
+        '200':
           description: Webhook updated
           content:
             application/json:
@@ -1980,15 +1980,15 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: "#/components/schemas/Webhook"
+                    $ref: '#/components/schemas/Webhook'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "400":
+        '400':
           description: Invalid request
           content:
             application/json:
@@ -1996,13 +1996,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a7
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -2010,13 +2010,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -2024,9 +2024,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example:
@@ -2036,7 +2036,7 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -2044,13 +2044,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -2058,9 +2058,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -2079,7 +2079,7 @@ paths:
           name: id
           in: path
       responses:
-        "200":
+        '200':
           description: Webhook deleted
           content:
             application/json:
@@ -2087,7 +2087,7 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
                     type: object
                     properties:
@@ -2097,11 +2097,11 @@ paths:
                     required:
                       - deleted
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -2109,13 +2109,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -2123,9 +2123,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example:
@@ -2135,7 +2135,7 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -2143,13 +2143,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -2157,9 +2157,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -2196,7 +2196,7 @@ paths:
           name: limit
           in: query
       responses:
-        "200":
+        '200':
           description: Delivery history
           content:
             application/json:
@@ -2204,25 +2204,25 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
                     type: object
                     properties:
                       deliveries:
                         type: array
                         items:
-                          $ref: "#/components/schemas/WebhookDelivery"
+                          $ref: '#/components/schemas/WebhookDelivery'
                       pagination:
-                        $ref: "#/components/schemas/Pagination"
+                        $ref: '#/components/schemas/Pagination'
                     required:
                       - deliveries
                       - pagination
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -2230,13 +2230,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -2244,9 +2244,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example:
@@ -2256,7 +2256,7 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -2264,13 +2264,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -2278,9 +2278,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9
@@ -2301,7 +2301,7 @@ paths:
           name: id
           in: path
       responses:
-        "200":
+        '200':
           description: Test delivery result
           content:
             application/json:
@@ -2309,7 +2309,7 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   data:
                     type: object
                     properties:
@@ -2327,11 +2327,11 @@ paths:
                       - durationMs
                       - responseBody
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                   - data
-        "401":
+        '401':
           description: Missing or invalid API key
           content:
             application/json:
@@ -2339,13 +2339,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a8
-        "404":
+        '404':
           description: Resource not found
           content:
             application/json:
@@ -2353,9 +2353,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example:
@@ -2365,7 +2365,7 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
-        "429":
+        '429':
           description: Rate limit exceeded
           content:
             application/json:
@@ -2373,13 +2373,13 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a6
-        "500":
+        '500':
           description: Internal server error
           content:
             application/json:
@@ -2387,9 +2387,9 @@ paths:
                 type: object
                 properties:
                   meta:
-                    $ref: "#/components/schemas/Meta"
+                    $ref: '#/components/schemas/Meta'
                   error:
-                    $ref: "#/components/schemas/ApiError"
+                    $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
                 example: *a9

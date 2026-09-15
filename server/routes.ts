@@ -23,6 +23,7 @@ import polarRouter from './routes/polar';
 import mcpRouter from './mcp/router';
 import { setupAuth } from './auth';
 import { createRequestValidationStack } from './middleware/requestLimits';
+import { REQUEST_TIMEOUT_OVERRIDES } from './config/requestTimeouts';
 import { securityHeadersMiddleware } from './utils/sanitization';
 import {
   createSecurityMiddlewareStack,
@@ -48,6 +49,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
     ...createRequestValidationStack({
       jsonLimit: 1 * 1024 * 1024, // 1MB for JSON
       timeout: 30000, // 30 second timeout
+      timeoutOverrides: REQUEST_TIMEOUT_OVERRIDES, // long-poll routes, see config/requestTimeouts.ts
       enableDeepValidation: true,
     }),
   );
