@@ -3,7 +3,7 @@
 
 declare module '@asteasolutions/zod-to-openapi' {
   import { ZodTypeAny } from 'zod';
-  
+
   export class OpenAPIRegistry {
     register(name: string, schema: ZodTypeAny): void;
     registerComponent(type: string, name: string, schema: any): any;
@@ -11,40 +11,72 @@ declare module '@asteasolutions/zod-to-openapi' {
     registerParameter(name: string, schema: any): any;
     readonly definitions: any[];
   }
-  
+
   export class OpenApiGeneratorV31 {
     constructor(definitions: any[] | OpenAPIRegistry);
     generateDocument(config: any): any;
   }
-  
+
   export function extendZodWithOpenApi(zod: any): void;
 }
 
+// The MCP SDK ships real types, but checking this repo's zod 3.24 schemas
+// against the zod types bundled inside the SDK exhausts tsc's heap. These
+// narrow declarations cover what server/mcp uses; server/tests/mcp*.test.ts
+// exercise the real SDK at runtime.
 declare module '@modelcontextprotocol/sdk/server/mcp.js' {
+  export interface ToolAnnotations {
+    title?: string;
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  }
+
+  export interface ToolConfig {
+    title?: string;
+    description?: string;
+    inputSchema?: Record<string, unknown>;
+    outputSchema?: Record<string, unknown>;
+    annotations?: ToolAnnotations;
+  }
+
+  export interface ToolResult {
+    content: Array<{ type: 'text'; text: string }>;
+    structuredContent?: Record<string, unknown>;
+    isError?: boolean;
+  }
+
   export class McpServer {
-    constructor(config: any);
-    tool(name: string, description: string, schema: any, handler: any): void;
-    connect(transport: any): Promise<void>;
+    constructor(info: { name: string; version: string });
+    registerTool(
+      name: string,
+      config: ToolConfig,
+      cb: (args: any, extra: any) => ToolResult | Promise<ToolResult>,
+    ): unknown;
+    connect(transport: unknown): Promise<void>;
+    close(): Promise<void>;
   }
 }
 
 declare module '@modelcontextprotocol/sdk/server/sse.js' {
   import { Response } from 'express';
-  
+
   export class SSEServerTransport {
     sessionId: string;
     onclose?: () => void;
     constructor(messagesPath: string, res: Response);
-    handlePostMessage(req: any, res: any): Promise<void>;
+    handlePostMessage(req: any, res: any, parsedBody?: unknown): Promise<void>;
+    close(): Promise<void>;
   }
 }
 
 declare module 'swagger-ui-express' {
   import { RequestHandler } from 'express';
-  
+
   const serve: RequestHandler[];
   function setup(spec: any, opts?: any): RequestHandler;
-  
+
   export { serve, setup };
   export default { serve, setup };
 }

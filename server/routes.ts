@@ -20,7 +20,7 @@ import adminDomainsRouter from './routes/adminDomains';
 import scheduledScansRouter from './routes/scheduledScans';
 import analyticsRouter from './routes/analytics';
 import polarRouter from './routes/polar';
-import mcpRouter from './mcp';
+import mcpRouter from './mcp/router';
 import { setupAuth } from './auth';
 import { createRequestValidationStack } from './middleware/requestLimits';
 import { securityHeadersMiddleware } from './utils/sanitization';

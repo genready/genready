@@ -1,0 +1,206 @@
+/**
+ * The "Available Tools" reference on /docs/mcp. Mirrors the tool registry in
+ * server/mcp/tools.ts; keep names and parameters in step with it.
+ */
+import { InlineCode } from '@/components/mcp-docs-blocks';
+
+interface ToolParam {
+  name: string;
+  type: string;
+  required: boolean;
+  description: string;
+}
+
+interface ToolDoc {
+  name: string;
+  description: string;
+  params: ToolParam[];
+  example: string;
+}
+
+const REPORT_ID_EXAMPLE = 'acae9782-f6aa-46d0-ae79-8aca8eb5a3bf';
+
+export const MCP_TOOL_DOCS: ToolDoc[] = [
+  {
+    name: 'analyze_website',
+    description:
+      'Scan a page for readiness to be cited by AI search engines and used by AI agents. Returns scores and the fix checklist: prioritized problems, each with a concrete fix. Uses one API credit.',
+    params: [
+      {
+        name: 'url',
+        type: 'string',
+        required: true,
+        description: 'The full URL to analyze (e.g., https://example.com/page)',
+      },
+      {
+        name: 'scope',
+        type: 'string',
+        required: false,
+        description:
+          '"full" (default), "content" (quality only), or "crawlability" (technical only)',
+      },
+      {
+        name: 'wait',
+        type: 'boolean',
+        required: false,
+        description:
+          'Wait about 25 seconds for the result (default: true). Slower scans return a report ID to poll with check_status.',
+      },
+    ],
+    example: 'Analyze https://example.com for AI readiness',
+  },
+  {
+    name: 'get_report',
+    description: 'Read a previously generated report by its ID, including its fix checklist. Free.',
+    params: [
+      {
+        name: 'report_id',
+        type: 'string',
+        required: true,
+        description: 'The report ID returned from analyze_website',
+      },
+    ],
+    example: `Get the report for ID ${REPORT_ID_EXAMPLE}`,
+  },
+  {
+    name: 'check_status',
+    description:
+      'Check the progress of a running analysis. Returns completion percentage and status.',
+    params: [
+      { name: 'report_id', type: 'string', required: true, description: 'The report ID to check' },
+    ],
+    example: `Check the status of analysis ${REPORT_ID_EXAMPLE}`,
+  },
+  {
+    name: 'list_domains',
+    description:
+      'List your monitored domains and their IDs. Requires an API key with Read site data (domain:read) enabled.',
+    params: [],
+    example: 'Which of my domains does GenReady monitor?',
+  },
+  {
+    name: 'get_fix_plan',
+    description:
+      "Read the ranked, site-wide fix plan from a domain's latest site analysis. Each action says how many pages it affects, how to fix it, and which URLs to verify on. Free. Requires domain:read.",
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: false,
+        description: 'Domain ID from list_domains. Reads the latest completed run.',
+      },
+      {
+        name: 'site_analysis_id',
+        type: 'string',
+        required: false,
+        description: 'A specific site analysis run. Pass this or domain_id, not both.',
+      },
+    ],
+    example: 'Get the fix plan for example.com and start on the high-impact items',
+  },
+  {
+    name: 'list_reports',
+    description:
+      'List reports this account has generated, newest first, with IDs, URLs, scores and status.',
+    params: [
+      { name: 'page', type: 'number', required: false, description: 'Page number' },
+      { name: 'limit', type: 'number', required: false, description: 'Results per page (max 100)' },
+      {
+        name: 'status',
+        type: 'string',
+        required: false,
+        description: 'complete, processing, queued or failed',
+      },
+      {
+        name: 'url',
+        type: 'string',
+        required: false,
+        description: 'Filter by URL (partial match)',
+      },
+    ],
+    example: 'Show my last five reports',
+  },
+  {
+    name: 'get_usage',
+    description: 'Check your plan, API credits used and remaining, and the billing period.',
+    params: [],
+    example: 'How many API credits do I have left?',
+  },
+];
+
+function ToolParams({ params }: { params: ToolParam[] }) {
+  if (params.length === 0) {
+    return (
+      <p className="text-sm text-slate-600">
+        <span className="font-medium">Parameters:</span> none
+      </p>
+    );
+  }
+  return (
+    <div>
+      <p className="text-sm text-slate-600 font-medium mb-2">Parameters:</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200">
+              <th className="text-left py-2 px-3 font-semibold text-slate-700">Name</th>
+              <th className="text-left py-2 px-3 font-semibold text-slate-700">Type</th>
+              <th className="text-left py-2 px-3 font-semibold text-slate-700">Required</th>
+              <th className="text-left py-2 px-3 font-semibold text-slate-700">Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            {params.map((p) => (
+              <tr key={p.name} className="border-b border-slate-100 last:border-0">
+                <td className="py-2 px-3">
+                  <InlineCode>{p.name}</InlineCode>
+                </td>
+                <td className="py-2 px-3 text-slate-500">{p.type}</td>
+                <td className="py-2 px-3 text-slate-500">{p.required ? 'Yes' : 'No'}</td>
+                <td className="py-2 px-3 text-slate-600">{p.description}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ToolCard({ tool }: { tool: ToolDoc }) {
+  return (
+    <div className="border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
+        <code className="text-sm font-mono font-bold text-blue-700">{tool.name}</code>
+        <p className="text-sm text-slate-600 mt-1">{tool.description}</p>
+      </div>
+      <div className="p-5 space-y-4">
+        <ToolParams params={tool.params} />
+        <div>
+          <p className="text-sm text-slate-600 font-medium mb-2">Example prompt:</p>
+          <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
+            <p className="text-sm text-blue-800 italic">"{tool.example}"</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function McpToolReference() {
+  return (
+    <div className="space-y-6">
+      <div className="bg-slate-50 border border-slate-200 rounded-lg px-5 py-4">
+        <p className="text-sm text-slate-700">
+          <strong>Tip:</strong> Use the <InlineCode>scope</InlineCode> parameter to run faster,
+          cheaper checks. A <strong>crawlability</strong> scan (technical checks only) completes in
+          ~10 seconds. A <strong>content</strong> scan analyzes writing quality. A{' '}
+          <strong>full</strong> scan does both. Each scope counts as one analysis credit.
+        </p>
+      </div>
+      {MCP_TOOL_DOCS.map((tool) => (
+        <ToolCard key={tool.name} tool={tool} />
+      ))}
+    </div>
+  );
+}

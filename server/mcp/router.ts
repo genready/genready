@@ -1,0 +1,230 @@
+/**
+ * MCP endpoints mounted on the main Express app at /mcp.
+ *
+ *   POST   /mcp           Streamable HTTP, stateless. The current transport:
+ *                         every request authenticates and gets a fresh server,
+ *                         so nothing is held in memory between calls.
+ *   GET    /mcp/sse       Legacy HTTP+SSE (deprecated by the MCP spec). Kept so
+ *   POST   /mcp/messages  existing configurations keep working.
+ *
+ * Tools call /api/v1 over loopback with the caller's key (see apiClient.ts), so
+ * scopes, plan gating and credit metering apply exactly as they do over REST.
+ */
+import { Router, type Request, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { validateApiKey } from '../services/apiKeyService';
+import { getClientIp } from '../middleware/securityMiddleware';
+import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
+import { registerGenReadyTools } from './tools';
+
+export const MCP_SERVER_VERSION = '1.2.0';
+
+const mcpRouter = Router();
+const LOOPBACK_API_URL = resolveLoopbackApiUrl();
+
+// Legacy SSE sessions, with the key that opened each one.
+const transports = new Map<string, { transport: SSEServerTransport; apiKey: string }>();
+
+// In-process only; resets on restart. The server runs as a single instance.
+const sseConnectionsPerKey = new Map<string, number>();
+const MAX_SSE_CONNECTIONS_PER_KEY = 5;
+
+function bearerKey(req: Request): string | null {
+  const auth = req.headers.authorization;
+  return auth?.startsWith('Bearer ') ? auth.slice(7) : null;
+}
+
+/** Legacy SSE only: some older clients could not send headers. */
+function legacyApiKey(req: Request): string | null {
+  const qk = req.query.apiKey;
+  if (typeof qk === 'string' && qk.length > 0) return qk;
+  return bearerKey(req);
+}
+
+// 60 requests/min per API key (per IP when no key is presented).
+function perKeyLimiter(extractKey: (req: Request) => string | null) {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => extractKey(req) || getClientIp(req),
+    handler: (_req, res) => {
+      res.status(429).json({ error: { message: 'Too many requests. Limit: 60 per minute.' } });
+    },
+  });
+}
+
+function createMcpServer(apiKey: string): McpServer {
+  const server = new McpServer({ name: 'genready', version: MCP_SERVER_VERSION });
+  registerGenReadyTools(server, createLoopbackApi(apiKey, LOOPBACK_API_URL));
+  return server;
+}
+
+function jsonRpcError(res: Response, status: number, code: number, message: string) {
+  res.status(status).json({ jsonrpc: '2.0', error: { code, message }, id: null });
+}
+
+// ── Streamable HTTP (stateless) ────────────────────────────────────────────
+
+// The SDK accepts JSON-RPC batches of any length, and the rate limiter counts
+// HTTP requests, so one request could fan out into thousands of tool calls
+// against the single app process. Current clients do not batch.
+export const MAX_BATCH_MESSAGES = 5;
+
+mcpRouter.post('/', perKeyLimiter(bearerKey), async (req: Request, res: Response) => {
+  const apiKey = bearerKey(req);
+  if (!apiKey) {
+    jsonRpcError(res, 401, -32001, 'API key required. Send it as Authorization: Bearer <key>.');
+    return;
+  }
+  if (Array.isArray(req.body) && req.body.length > MAX_BATCH_MESSAGES) {
+    jsonRpcError(
+      res,
+      400,
+      -32600,
+      `JSON-RPC batches are limited to ${MAX_BATCH_MESSAGES} messages per request.`,
+    );
+    return;
+  }
+  const validated = await validateApiKey(apiKey, getClientIp(req));
+  if (!validated) {
+    jsonRpcError(res, 401, -32001, 'Invalid or revoked API key.');
+    return;
+  }
+
+  const server = createMcpServer(apiKey);
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
+  res.on('close', () => {
+    void transport.close();
+    void server.close();
+  });
+
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (err) {
+    console.error('[MCP] Streamable HTTP request failed:', (err as Error)?.message);
+    if (!res.headersSent) jsonRpcError(res, 500, -32603, 'Internal server error.');
+  }
+});
+
+function methodNotAllowed(_req: Request, res: Response) {
+  res.setHeader('Allow', 'POST');
+  jsonRpcError(res, 405, -32000, 'Method not allowed. This endpoint is stateless: use POST.');
+}
+mcpRouter.get('/', methodNotAllowed);
+mcpRouter.delete('/', methodNotAllowed);
+
+// ── Legacy HTTP+SSE ────────────────────────────────────────────────────────
+
+mcpRouter.get('/sse', async (req: Request, res: Response) => {
+  const apiKey = legacyApiKey(req);
+  if (!apiKey) {
+    res
+      .status(401)
+      .json({ error: { message: 'API key required. Pass via Authorization: Bearer header.' } });
+    return;
+  }
+
+  // A key in the query string ends up in access logs.
+  if (req.query.apiKey) {
+    console.warn(
+      `[MCP] API key passed via query param from ${getClientIp(req)}. Prefer Authorization header to avoid key exposure in logs.`,
+    );
+  }
+
+  const validated = await validateApiKey(apiKey, getClientIp(req));
+  if (!validated) {
+    res.status(401).json({ error: { message: 'Invalid or revoked API key.' } });
+    return;
+  }
+
+  const currentConnections = sseConnectionsPerKey.get(apiKey) ?? 0;
+  if (currentConnections >= MAX_SSE_CONNECTIONS_PER_KEY) {
+    res.status(429).json({
+      error: {
+        message: `Too many concurrent SSE connections for this API key. Limit: ${MAX_SSE_CONNECTIONS_PER_KEY}`,
+      },
+    });
+    return;
+  }
+  sseConnectionsPerKey.set(apiKey, currentConnections + 1);
+
+  const sessionKey: string = apiKey;
+  const mcpServer = createMcpServer(sessionKey);
+  const transport = new SSEServerTransport('/mcp/messages', res);
+  transports.set(transport.sessionId, { transport, apiKey: sessionKey });
+
+  let cleaned = false;
+  function cleanup() {
+    if (cleaned) return;
+    cleaned = true;
+    transports.delete(transport.sessionId);
+    const count = sseConnectionsPerKey.get(sessionKey) ?? 1;
+    if (count <= 1) {
+      sseConnectionsPerKey.delete(sessionKey);
+    } else {
+      sseConnectionsPerKey.set(sessionKey, count - 1);
+    }
+  }
+  transport.onclose = cleanup;
+  res.on('close', cleanup);
+  res.on('error', cleanup);
+  req.on('close', cleanup);
+
+  await mcpServer.connect(transport);
+});
+
+mcpRouter.post('/messages', perKeyLimiter(legacyApiKey), async (req: Request, res: Response) => {
+  const sessionId = req.query.sessionId as string;
+  if (!sessionId) {
+    res.status(400).json({ error: { message: 'Missing sessionId query parameter.' } });
+    return;
+  }
+
+  const entry = transports.get(sessionId);
+  if (!entry) {
+    res
+      .status(404)
+      .json({ error: { message: 'Session not found. The SSE connection may have been closed.' } });
+    return;
+  }
+
+  // The caller must present the same API key that opened the SSE session.
+  const callerKey = legacyApiKey(req);
+  if (!callerKey || callerKey !== entry.apiKey) {
+    res
+      .status(401)
+      .json({ error: { message: 'API key required and must match the SSE session.' } });
+    return;
+  }
+
+  // express.json() already consumed the stream, so pass the parsed body.
+  await entry.transport.handlePostMessage(req, res, req.body);
+});
+
+// Graceful shutdown: close all legacy SSE connections.
+function shutdownMcp() {
+  console.log(`[MCP] Shutting down ${transports.size} active connection(s)...`);
+  transports.forEach(({ transport }, sessionId) => {
+    try {
+      void transport.close();
+    } catch {
+      // Ignore errors during shutdown
+    }
+    transports.delete(sessionId);
+  });
+  sseConnectionsPerKey.clear();
+}
+
+process.on('SIGTERM', shutdownMcp);
+process.on('SIGINT', shutdownMcp);
+
+export default mcpRouter;

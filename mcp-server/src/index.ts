@@ -1,39 +1,42 @@
 #!/usr/bin/env node
 /**
- * GenReady MCP Server — stdio transport for local MCP clients.
+ * GenReady MCP server for clients that launch local commands (stdio).
  *
- * Configuration via environment variables:
- *   GENREADY_API_KEY  — required, your GenReady API key
- *   GENREADY_API_URL  — optional, defaults to https://genready.ai/api/v1
+ * Bridges stdio to the hosted endpoint at https://genready.ai/mcp. Clients
+ * that support remote MCP servers can connect to that URL directly instead.
+ * Configuration: see ./config.ts.
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { GenReadyClient } from "./api-client.js";
-import { registerTools } from "./tools.js";
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { PACKAGE_VERSION, resolveConfig } from './config.js';
+import { createProxyServer } from './proxy.js';
 
-const API_KEY = process.env.GENREADY_API_KEY;
-const API_URL = process.env.GENREADY_API_URL || "https://genready.ai/api/v1";
+const args = process.argv.slice(2);
+if (args.includes('--version') || args.includes('-v')) {
+  console.log(PACKAGE_VERSION);
+  process.exit(0);
+}
 
-if (!API_KEY) {
-  console.error("Error: GENREADY_API_KEY environment variable is required.");
-  console.error("Get your API key at https://genready.ai/settings/api");
+const resolved = resolveConfig(process.env);
+if (!resolved.ok) {
+  console.error(`Error: ${resolved.error}`);
   process.exit(1);
 }
+const { apiKey, mcpUrl } = resolved.config;
 
-const server = new McpServer({
-  name: "genready",
-  version: "1.0.0",
-});
-
-const client = new GenReadyClient(API_KEY, API_URL);
-registerTools(server, client);
-
-async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+async function connectUpstream(): Promise<Client> {
+  const client = new Client({ name: 'genready-mcp-stdio', version: PACKAGE_VERSION });
+  const transport = new StreamableHTTPClientTransport(mcpUrl, {
+    requestInit: { headers: { Authorization: `Bearer ${apiKey}` } },
+  });
+  await client.connect(transport);
+  return client;
 }
 
-main().catch((err) => {
-  console.error("Fatal error:", err);
+const server = createProxyServer(connectUpstream, { name: 'genready', version: PACKAGE_VERSION });
+
+server.connect(new StdioServerTransport()).catch((err: unknown) => {
+  console.error('Fatal error:', err instanceof Error ? err.message : err);
   process.exit(1);
 });
