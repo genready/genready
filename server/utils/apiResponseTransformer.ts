@@ -6,6 +6,7 @@ import {
 import type { AnalysisReport } from '@shared/schemas/reports';
 import { getMetric } from '../config/metricRegistry';
 import { generateFixChecklist } from '../services/fixChecklistService';
+import { projectChecklist } from '../services/findings/project';
 import { scoreLlmsTxt } from '../services/crawlabilityAnalysis';
 import { diversityPct, uniqueWordPct } from '@shared/contentRepetition';
 
@@ -400,6 +401,7 @@ export function transformReportForApi(report: AnalysisReport, scope: Scope = 'fu
   const contentScorePercent = Math.round(contentScore.overall * 10);
   const overallScore = calculateTotalAIReadinessScore(report);
   const crawlabilityReport = ca ?? null;
+  const checklist = generateFixChecklist(report, contentScore, crawlabilityReport, scope);
 
   const result: any = {
     reportId: report.id,
@@ -410,7 +412,10 @@ export function transformReportForApi(report: AnalysisReport, scope: Scope = 'fu
     completedAt: report.status === 'complete' ? report.updatedAt?.toISOString() : undefined,
     scores: {},
     recommendations: extractRecommendations(report, scope),
-    fixChecklist: generateFixChecklist(report, contentScore, crawlabilityReport, scope),
+    fixChecklist: checklist,
+    // The same findings, keyed by rule id and carrying a fingerprint that
+    // survives re-scans, so an agent can track one problem across runs.
+    findings: projectChecklist(checklist, { url: report.url, scope }),
   };
 
   if (scope === 'full') {

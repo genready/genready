@@ -21,7 +21,12 @@ const API_FEATURE_BY_SECTION: Record<
 };
 
 export function gateApiReport<
-  T extends { recommendations?: unknown; fixChecklist?: unknown; scores?: any },
+  T extends {
+    recommendations?: unknown;
+    fixChecklist?: unknown;
+    findings?: unknown;
+    scores?: any;
+  },
 >(report: Record<string, any>, transformed: T, plan: string): T & { locked: ReportSectionId[] } {
   const entitlements = getEntitlements(plan);
   const isLocked = (section: keyof typeof API_FEATURE_BY_SECTION) =>
@@ -36,6 +41,9 @@ export function gateApiReport<
     ...transformed,
     recommendations: isLocked('recommendations') ? [] : transformed.recommendations,
     fixChecklist: isLocked('fixChecklist') ? null : transformed.fixChecklist,
+    // Findings are the same artifact keyed by rule, so they follow the
+    // checklist's entitlement rather than adding a section of their own.
+    findings: isLocked('fixChecklist') ? null : transformed.findings,
     locked,
   };
 

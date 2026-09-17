@@ -42,6 +42,7 @@ function makeTransformed() {
       { priority: 'high', category: 'content', title: 'Fix headings', description: 'Use one h1' },
     ],
     fixChecklist: [{ id: 'fix-1', title: 'Reduce AI-sounding phrasing' }],
+    findings: [{ id: 'crawl.robots.ai_blocked~abc', ruleId: 'crawl.robots.ai_blocked' }],
   };
 }
 
@@ -54,6 +55,18 @@ describe('gateApiReport', () => {
     expect(gated.locked).toContain('fixChecklist');
     expect(gated.locked).toContain('contentDetail');
     expect(gated.locked.length).toBeGreaterThan(0);
+  });
+
+  it('free plan: findings are locked with the checklist they come from', () => {
+    const gated = gateApiReport(rawReport, makeTransformed(), 'free');
+    expect(gated.findings).toBeNull();
+    expect(gated.locked).toContain('fixChecklist');
+  });
+
+  it('pro plan: findings are returned alongside the checklist', () => {
+    const transformed = makeTransformed();
+    const gated = gateApiReport(rawReport, transformed, 'pro');
+    expect(gated.findings).toEqual(transformed.findings);
   });
 
   it('free plan: strips verbatim tell phrases/words but keeps numeric ai_text signals', () => {

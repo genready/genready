@@ -23,6 +23,7 @@ import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/api
 import { apiResponse, apiError } from '../utils/apiResponse';
 import { getDomain, listDomainsForUser } from '../services/domainService';
 import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPlanLoader';
+import { projectFixPlan } from '../services/findings/project';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
 
@@ -36,6 +37,11 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * silently. Owners opt in when they create the key.
  */
 const DOMAIN_READ = 'domain:read';
+
+/** Domains are stored as bare hostnames; findings are keyed by origin. */
+function originOfHostname(hostname: string): string {
+  return `https://${hostname}`;
+}
 
 /** Everything a caller needs to address a domain, and nothing more. */
 function publicDomain(d: {
@@ -106,6 +112,7 @@ router.get(
         siteAnalysisId: run.id,
         generatedAt: plan.generatedAt,
         actions: plan.actions,
+        findings: projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) }),
       });
     } catch (error: any) {
       console.error('API v1 domain fix-plan error:', error?.message || error);
@@ -132,11 +139,15 @@ router.get(
       }
 
       const plan = await loadFixPlanForRun(run);
+      const domain = await getDomain(run.domainId);
       return apiResponse(res, 200, {
         domainId: run.domainId,
         siteAnalysisId: run.id,
         generatedAt: plan.generatedAt,
         actions: plan.actions,
+        findings: domain
+          ? projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) })
+          : [],
       });
     } catch (error: any) {
       console.error('API v1 site-analysis fix-plan error:', error?.message || error);

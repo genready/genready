@@ -1,0 +1,384 @@
+/**
+ * The rule registry: the one place that says what each problem IS.
+ *
+ * `ruleId` is the permanent identity of a check. Display names change, wording
+ * changes, thresholds change; the rule id does not. Renaming one breaks every
+ * finding an agent has already recorded, so retire instead: add the successor
+ * and mark the old one `supersededBy`.
+ *
+ * The classification here is the honest part of the contract:
+ *   - deterministic + apply: a file or tag either says the right thing or it
+ *     does not, and one fetch proves it. An agent may change these unattended.
+ *   - heuristic + propose: a real measurement against an arguable threshold.
+ *   - judgment + propose: a model's read of writing. Never auto-applied, never
+ *     a merge gate.
+ *
+ * Pure module: no crypto, no node built-ins. Imported by the browser bundle.
+ */
+import type { AgentPolicy, Determinism, FindingCategory, FixType } from './contract';
+
+export interface Rule {
+  id: string;
+  /** Display name used by the checklist, the fix plan and the help articles. */
+  metric: string;
+  category: FindingCategory;
+  determinism: Determinism;
+  agentPolicy: AgentPolicy;
+  fixType: FixType;
+  verifyMode: 'assert' | 'rescore' | 'manual';
+  /** Scoring key for `rescore` verification, from server/config/metricRegistry.ts. */
+  metricKey?: string;
+  /** Replacement rule id, when a rule is retired. */
+  supersededBy?: string;
+}
+
+function rule(r: Rule): Rule {
+  return r;
+}
+
+/**
+ * Metrics the checklist can emit that deliberately have no rule.
+ *
+ * Quick Win and the `topIssues` types are produced by the content model per
+ * page: the subject is free text, so there is nothing stable to key a finding
+ * on. They stay in the report UI and out of the agent contract until each has
+ * its own rule.
+ */
+export const UNMAPPED_CHECKLIST_METRICS: readonly string[] = ['Quick Win'];
+
+export const RULES: Record<string, Rule> = {
+  // ── Content: judgment calls about writing ───────────────────────────────
+  'content.entities.thin': rule({
+    id: 'content.entities.thin',
+    metric: 'Facts & Details',
+    category: 'content',
+    determinism: 'judgment',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+    metricKey: 'Entity-to-Token Ratio',
+  }),
+  'content.filler.high': rule({
+    id: 'content.filler.high',
+    metric: 'Filler Words',
+    category: 'content',
+    determinism: 'judgment',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+    metricKey: 'Filler Words',
+  }),
+  'content.cohesion.low': rule({
+    id: 'content.cohesion.low',
+    metric: 'Topic Focus',
+    category: 'content',
+    determinism: 'judgment',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+    metricKey: 'Semantic Cohesion',
+  }),
+  'content.repetition.high': rule({
+    id: 'content.repetition.high',
+    metric: 'Content Repetition',
+    category: 'content',
+    determinism: 'judgment',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+    metricKey: 'Content Repetition',
+  }),
+  // Report only: the content-score penalty behind this rests on a claim 2026
+  // data contradicts, so we surface it and never act on it.
+  'content.ai_text.detected': rule({
+    id: 'content.ai_text.detected',
+    metric: 'AI Text',
+    category: 'content',
+    determinism: 'judgment',
+    agentPolicy: 'report_only',
+    fixType: 'content',
+    verifyMode: 'manual',
+  }),
+
+  // ── Content: measurable, arguable thresholds ────────────────────────────
+  'content.citations.thin': rule({
+    id: 'content.citations.thin',
+    metric: 'Links to Sources',
+    category: 'content',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+    metricKey: 'Outbound Citation Density',
+  }),
+  'content.structure.tables_lists': rule({
+    id: 'content.structure.tables_lists',
+    metric: 'Tables and Lists',
+    category: 'content',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+    metricKey: 'Table/List Density',
+  }),
+  'content.freshness.stale': rule({
+    id: 'content.freshness.stale',
+    metric: 'Freshness',
+    category: 'content',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+    metricKey: 'Metadata Freshness',
+  }),
+  'content.author.missing': rule({
+    id: 'content.author.missing',
+    metric: 'Author Info',
+    category: 'content',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'template',
+    verifyMode: 'rescore',
+    metricKey: 'author_bonus',
+  }),
+
+  // ── Content: structural facts about the markup ──────────────────────────
+  'content.headings.structure': rule({
+    id: 'content.headings.structure',
+    metric: 'Heading Structure',
+    category: 'content',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'template',
+    verifyMode: 'assert',
+  }),
+  'content.schema.missing': rule({
+    id: 'content.schema.missing',
+    metric: 'Schema Markup',
+    category: 'content',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'template',
+    verifyMode: 'assert',
+  }),
+  /** The site-wide form: some pages of a type carry the schema, others do not. */
+  'content.schema.template_gap': rule({
+    id: 'content.schema.template_gap',
+    metric: 'Schema Markup',
+    category: 'content',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'template',
+    verifyMode: 'assert',
+  }),
+
+  // ── Crawlability ────────────────────────────────────────────────────────
+  'crawl.robots.ai_blocked': rule({
+    id: 'crawl.robots.ai_blocked',
+    metric: 'AI Access Rules',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'config',
+    verifyMode: 'assert',
+  }),
+  'crawl.meta.restrictive': rule({
+    id: 'crawl.meta.restrictive',
+    metric: 'Meta Tag Restrictions',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'template',
+    verifyMode: 'assert',
+  }),
+  'crawl.sitemap.invalid': rule({
+    id: 'crawl.sitemap.invalid',
+    metric: 'Site Map',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'config',
+    verifyMode: 'assert',
+  }),
+  'crawl.images.alt_missing': rule({
+    id: 'crawl.images.alt_missing',
+    metric: 'Image Descriptions',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'template',
+    verifyMode: 'assert',
+  }),
+  // Serving the site over HTTPS is a hosting change, not a code edit.
+  'crawl.https.missing': rule({
+    id: 'crawl.https.missing',
+    metric: 'HTTPS',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'hosting',
+    verifyMode: 'assert',
+  }),
+  // A WAF rule lives outside the repo, and confirming it needs a request from
+  // outside the network, so an agent proposes and we re-measure.
+  'crawl.firewall.blocks_ai': rule({
+    id: 'crawl.firewall.blocks_ai',
+    metric: 'Firewall',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'infra',
+    verifyMode: 'rescore',
+  }),
+  'crawl.paywall.detected': rule({
+    id: 'crawl.paywall.detected',
+    metric: 'Paywall',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'template',
+    verifyMode: 'rescore',
+  }),
+  'crawl.js_gap.high': rule({
+    id: 'crawl.js_gap.high',
+    metric: 'JavaScript Rendering Gap',
+    category: 'crawlability',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'code',
+    verifyMode: 'rescore',
+  }),
+  'crawl.speed.slow': rule({
+    id: 'crawl.speed.slow',
+    metric: 'Loading Speed',
+    category: 'crawlability',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'infra',
+    verifyMode: 'rescore',
+  }),
+  'crawl.page_size.large': rule({
+    id: 'crawl.page_size.large',
+    metric: 'Page Size',
+    category: 'crawlability',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'code',
+    verifyMode: 'rescore',
+  }),
+  'crawl.internal_links.few': rule({
+    id: 'crawl.internal_links.few',
+    metric: 'Internal Links',
+    category: 'crawlability',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'content',
+    verifyMode: 'rescore',
+  }),
+
+  // ── Discovery ───────────────────────────────────────────────────────────
+  'discovery.llms_txt.missing': rule({
+    id: 'discovery.llms_txt.missing',
+    metric: 'LLMs.txt',
+    category: 'discovery',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'config',
+    verifyMode: 'assert',
+  }),
+  'discovery.llms_txt.malformed': rule({
+    id: 'discovery.llms_txt.malformed',
+    metric: 'LLMs.txt',
+    category: 'discovery',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'config',
+    verifyMode: 'assert',
+  }),
+  'discovery.llms_txt.thin': rule({
+    id: 'discovery.llms_txt.thin',
+    metric: 'LLMs.txt',
+    category: 'discovery',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'config',
+    verifyMode: 'assert',
+  }),
+
+  // ── Agent readiness ─────────────────────────────────────────────────────
+  // One rule for all eight standards; the standard's key is the discriminator
+  // that separates one finding from another.
+  //
+  // Each standard has its own well-known path, and the fix plan action does not
+  // carry it, so verification stays manual until findings are projected from
+  // the site checks themselves and can name the path to fetch.
+  'agent_readiness.standard.missing': rule({
+    id: 'agent_readiness.standard.missing',
+    metric: 'Agent Standards',
+    category: 'agent_readiness',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'config',
+    verifyMode: 'manual',
+  }),
+};
+
+/** Checklist metric name -> rule. Page-scoped checks only. */
+const RULE_BY_CHECKLIST_METRIC: Record<string, string> = {
+  'Facts & Details': 'content.entities.thin',
+  'Filler Words': 'content.filler.high',
+  'Links to Sources': 'content.citations.thin',
+  'Topic Focus': 'content.cohesion.low',
+  'Heading Structure': 'content.headings.structure',
+  'Tables and Lists': 'content.structure.tables_lists',
+  'Schema Markup': 'content.schema.missing',
+  Freshness: 'content.freshness.stale',
+  'Content Repetition': 'content.repetition.high',
+  'AI Text': 'content.ai_text.detected',
+  'Author Info': 'content.author.missing',
+  Firewall: 'crawl.firewall.blocks_ai',
+  'AI Access Rules': 'crawl.robots.ai_blocked',
+  HTTPS: 'crawl.https.missing',
+  'Loading Speed': 'crawl.speed.slow',
+  'Site Map': 'crawl.sitemap.invalid',
+  'JavaScript Rendering Gap': 'crawl.js_gap.high',
+  'Page Size': 'crawl.page_size.large',
+  'Meta Tag Restrictions': 'crawl.meta.restrictive',
+  Paywall: 'crawl.paywall.detected',
+  'Internal Links': 'crawl.internal_links.few',
+  'Image Descriptions': 'crawl.images.alt_missing',
+};
+
+/**
+ * Site-check action ids from server/services/fixPlanService.ts. Their `metric`
+ * is ambiguous on its own: three llms.txt actions share one metric name.
+ */
+const RULE_BY_ACTION_ID: Record<string, string> = {
+  'check-ai-access': 'crawl.robots.ai_blocked',
+  'check-llms-txt-missing': 'discovery.llms_txt.missing',
+  'check-llms-txt-conformance': 'discovery.llms_txt.malformed',
+  'check-llms-txt-coverage': 'discovery.llms_txt.thin',
+};
+
+/** Generated action ids: `check-schema-<pageType>-<type>`, `check-agent-<key>`. */
+const RULE_BY_ACTION_ID_PREFIX: ReadonlyArray<[string, string]> = [
+  ['check-schema-', 'content.schema.template_gap'],
+  ['check-agent-', 'agent_readiness.standard.missing'],
+];
+
+export function ruleForChecklistMetric(metric: string): Rule | undefined {
+  const id = RULE_BY_CHECKLIST_METRIC[metric];
+  return id ? RULES[id] : undefined;
+}
+
+export function ruleForFixPlanAction(action: { id: string; metric: string }): Rule | undefined {
+  const exact = RULE_BY_ACTION_ID[action.id];
+  if (exact) return RULES[exact];
+
+  for (const [prefix, ruleId] of RULE_BY_ACTION_ID_PREFIX) {
+    if (action.id.startsWith(prefix)) return RULES[ruleId];
+  }
+
+  // Aggregated page issues (`issue-<metric slug>`) carry a checklist metric.
+  return ruleForChecklistMetric(action.metric);
+}
