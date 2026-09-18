@@ -1,5 +1,6 @@
 import { QueryClient, QueryFunction } from '@tanstack/react-query';
 import { getSessionId } from './session';
+import { CSRF_ERROR_CODE } from '@shared/csrf';
 
 interface ApiErrorBody {
   message?: string;
@@ -48,7 +49,12 @@ async function throwIfResNotOk(res: Response) {
 
 let csrfToken: string | null = null;
 
-async function getCsrfToken(): Promise<string> {
+/**
+ * Exported so the few callers that can't go through apiRequest - multipart
+ * uploads, since apiRequest JSON-stringifies its body - can still attach a
+ * valid token instead of hand-rolling their own fetch to /api/csrf-token.
+ */
+export async function getCsrfToken(): Promise<string> {
   if (csrfToken) {
     return csrfToken;
   }
@@ -66,26 +72,101 @@ async function getCsrfToken(): Promise<string> {
   return csrfToken as string;
 }
 
-export async function apiRequest(
-  url: string,
+async function buildRequestHeaders(
   method: string,
-  data?: unknown | undefined,
-): Promise<Response> {
+  data?: unknown,
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = data ? { 'Content-Type': 'application/json' } : {};
 
   // Always include session ID for tracking unregistered user reports
   headers['X-Session-Id'] = getSessionId();
 
   if (method !== 'GET' && method !== 'HEAD') {
-    const token = await getCsrfToken();
-    headers['X-CSRF-Token'] = token;
+    headers['X-CSRF-Token'] = await getCsrfToken();
   }
 
-  const res = await fetch(url, {
-    method,
-    headers,
-    body: data ? JSON.stringify(data) : undefined,
-    credentials: 'include',
+  return headers;
+}
+
+/**
+ * True only for a server-confirmed CSRF rejection: HTTP 403 with the
+ * `csrf-csrf` library's default error message ("invalid csrf token"),
+ * which is what server/index.ts's error handler forwards verbatim as
+ * `{ message }` when csrfMiddleware calls next(invalidCsrfTokenError).
+ * Checked by message text (not the library's EBADCSRFTOKEN `code`, which
+ * the error handler drops) and scoped to 403 so an unrelated 403 - e.g.
+ * "Admin access required" - is never mistaken for a stale token.
+ */
+async function isCsrfFailure(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false;
+  try {
+    const body = await res.clone().json();
+    if (body?.code === CSRF_ERROR_CODE) return true;
+    // Fallback, deliberately kept: during a rolling deploy this browser can
+    // still be talking to an older instance that forwards the csrf-csrf
+    // library's "invalid csrf token" message with no code. Once every
+    // instance answers with the code this can go.
+    return typeof body?.message === 'string' && body.message.toLowerCase().includes('csrf');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Send a request, and on a CSRF rejection clear the cached token, fetch a
+ * fresh one and retry exactly once. A second failure surfaces to the caller
+ * like any other error.
+ *
+ * `send` must build its own headers on each call - picking up a freshly
+ * fetched token is the entire point. Shared by apiRequest and fetchWithCsrf
+ * so the two retry paths cannot drift apart.
+ */
+async function withCsrfRetry(send: () => Promise<Response>): Promise<Response> {
+  const res = await send();
+  if (res.ok || !(await isCsrfFailure(res))) return res;
+
+  // The cached token is bound to a session that has since rotated (e.g. a
+  // login just after page load).
+  csrfToken = null;
+  return send();
+}
+
+/**
+ * For requests apiRequest cannot carry: it JSON-stringifies its body, so
+ * multipart uploads (avatar, brand logo, admin logo) need their own path.
+ * Same token handling and same one-shot retry - without this they would fail
+ * on a rotated session until the user reloaded the page, which is a poor
+ * answer for someone who just picked a file.
+ *
+ * Deliberately does not set Content-Type: the browser must set the multipart
+ * boundary itself.
+ */
+export async function fetchWithCsrf(url: string, init: RequestInit = {}): Promise<Response> {
+  return withCsrfRetry(async () => {
+    const token = await getCsrfToken();
+    return fetch(url, {
+      ...init,
+      headers: { ...((init.headers as Record<string, string>) ?? {}), 'X-CSRF-Token': token },
+      credentials: 'include',
+    });
+  });
+}
+
+export async function apiRequest(
+  url: string,
+  method: string,
+  data?: unknown | undefined,
+): Promise<Response> {
+  const body = data ? JSON.stringify(data) : undefined;
+
+  const res = await withCsrfRetry(async () => {
+    const headers = await buildRequestHeaders(method, data);
+    return fetch(url, {
+      method,
+      headers,
+      body,
+      credentials: 'include',
+    });
   });
 
   await throwIfResNotOk(res);

@@ -1,0 +1,323 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { registerGenReadyTools, GENREADY_TOOL_NAMES, type ScanWaitOptions } from '../mcp/tools';
+import { McpApiError, isPrivateHost, type ApiRequest } from '../mcp/apiClient';
+
+const INSTANT_WAIT: ScanWaitOptions = { budgetMs: 1_000, pollIntervalMs: 0, sleep: async () => {} };
+
+const REPORT_ID = '11111111-1111-1111-1111-111111111111';
+const DOMAIN_ID = '22222222-2222-2222-2222-222222222222';
+const RUN_ID = '33333333-3333-3333-3333-333333333333';
+
+const completedReport = {
+  data: {
+    reportId: REPORT_ID,
+    url: 'https://example.com',
+    scope: 'full',
+    status: 'completed',
+    scores: { overall: 70, content: 60, crawlability: 80, details: {} },
+    recommendations: [],
+    fixChecklist: [
+      {
+        severity: 'high',
+        category: 'crawlability',
+        metric: 'AI Access Rules',
+        problem: 'GPTBot is blocked in robots.txt.',
+        fix: 'Review your robots.txt.',
+      },
+    ],
+    locked: [],
+  },
+};
+
+const fixPlan = {
+  data: {
+    domainId: DOMAIN_ID,
+    siteAnalysisId: RUN_ID,
+    generatedAt: '2026-09-15T08:00:00.000Z',
+    actions: [],
+  },
+};
+
+async function connect(api: ApiRequest, scanWait: ScanWaitOptions = INSTANT_WAIT) {
+  const server = new McpServer({ name: 'genready', version: 'test' });
+  registerGenReadyTools(server, api, scanWait);
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  return client;
+}
+
+function textOf(result: any): string {
+  return (result.content ?? []).map((c: any) => c.text ?? '').join('\n');
+}
+
+describe('GenReady MCP tools', () => {
+  let api: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    api = vi.fn();
+  });
+
+  it('registers the full tool set, including fix plan and domains', async () => {
+    const client = await connect(api as unknown as ApiRequest);
+    const { tools } = await client.listTools();
+
+    expect(tools.map((t) => t.name).sort()).toEqual([...GENREADY_TOOL_NAMES].sort());
+    expect(GENREADY_TOOL_NAMES).toEqual(
+      expect.arrayContaining(['analyze_website', 'get_report', 'get_fix_plan', 'list_domains']),
+    );
+  });
+
+  it('marks read tools read-only and the scan tool as spending and open-world', async () => {
+    const client = await connect(api as unknown as ApiRequest);
+    const { tools } = await client.listTools();
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+
+    expect(byName.get_report.annotations?.readOnlyHint).toBe(true);
+    expect(byName.get_fix_plan.annotations?.readOnlyHint).toBe(true);
+    expect(byName.list_domains.annotations?.readOnlyHint).toBe(true);
+    expect(byName.analyze_website.annotations?.readOnlyHint).toBe(false);
+    expect(byName.analyze_website.annotations?.openWorldHint).toBe(true);
+    expect(byName.analyze_website.description).toMatch(/credit/i);
+  });
+
+  it('get_report returns the fix checklist as text and structured content', async () => {
+    api.mockResolvedValue(completedReport);
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'get_report',
+      arguments: { report_id: REPORT_ID },
+    });
+
+    expect(api).toHaveBeenCalledWith('GET', `/reports/${REPORT_ID}`);
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain('AI Access Rules');
+    expect(result.structuredContent.fixChecklist).toHaveLength(1);
+    expect(result.structuredContent.fixChecklist[0].metric).toBe('AI Access Rules');
+  });
+
+  it('analyze_website returns structured content for a still-running scan', async () => {
+    api.mockResolvedValue({ data: { reportId: REPORT_ID, status: 'queued', scope: 'full' } });
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'analyze_website',
+      arguments: { url: 'https://example.com', wait: false },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ reportId: REPORT_ID, status: 'queued' });
+    expect(textOf(result)).toContain('check_status');
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  describe('analyze_website waiting', () => {
+    const queued = { data: { reportId: REPORT_ID, status: 'queued', scope: 'full' } };
+
+    function route(statuses: string[]) {
+      let polls = 0;
+      return vi.fn(async (method: string, path: string) => {
+        if (method === 'POST') return queued;
+        if (path.endsWith('/status')) {
+          const status = statuses[Math.min(polls, statuses.length - 1)];
+          polls += 1;
+          return { data: { reportId: REPORT_ID, status } };
+        }
+        return completedReport;
+      });
+    }
+
+    it('starts the scan in async mode so the 30s request timeout cannot swallow the report ID', async () => {
+      const api = route(['completed']);
+      const client = await connect(api as unknown as ApiRequest);
+
+      await client.callTool({ name: 'analyze_website', arguments: { url: 'https://example.com' } });
+
+      expect(api).toHaveBeenCalledWith('POST', '/analyze', {
+        url: 'https://example.com',
+        scope: 'full',
+        options: { waitForCompletion: false },
+      });
+    });
+
+    it('polls until the scan completes and returns the checklist', async () => {
+      const api = route(['analyzing', 'analyzing', 'completed']);
+      const client = await connect(api as unknown as ApiRequest);
+
+      const result: any = await client.callTool({
+        name: 'analyze_website',
+        arguments: { url: 'https://example.com' },
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent.fixChecklist[0].metric).toBe('AI Access Rules');
+      expect(api).toHaveBeenCalledWith('GET', `/reports/${REPORT_ID}`);
+    });
+
+    it('hands back the report ID when the scan outlasts the wait budget', async () => {
+      const api = route(['analyzing']);
+      const client = await connect(api as unknown as ApiRequest, {
+        budgetMs: 20,
+        pollIntervalMs: 5,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      });
+
+      const result: any = await client.callTool({
+        name: 'analyze_website',
+        arguments: { url: 'https://example.com' },
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent.reportId).toBe(REPORT_ID);
+      expect(textOf(result)).toContain('check_status');
+    });
+
+    it('keeps the report ID when a status poll fails', async () => {
+      const api = vi.fn(async (method: string) => {
+        if (method === 'POST') return queued;
+        throw new McpApiError(503, 'unavailable');
+      });
+      const client = await connect(api as unknown as ApiRequest);
+
+      const result: any = await client.callTool({
+        name: 'analyze_website',
+        arguments: { url: 'https://example.com' },
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent.reportId).toBe(REPORT_ID);
+    });
+
+    it('reports a failed scan as an error that names the report', async () => {
+      const api = route(['failed']);
+      const client = await connect(api as unknown as ApiRequest);
+
+      const result: any = await client.callTool({
+        name: 'analyze_website',
+        arguments: { url: 'https://example.com' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(REPORT_ID);
+    });
+  });
+
+  it('get_fix_plan reads the latest plan for a domain', async () => {
+    api.mockResolvedValue(fixPlan);
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'get_fix_plan',
+      arguments: { domain_id: DOMAIN_ID },
+    });
+
+    expect(api).toHaveBeenCalledWith('GET', `/domains/${DOMAIN_ID}/fix-plan`);
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({
+      domainId: DOMAIN_ID,
+      siteAnalysisId: RUN_ID,
+      actions: [],
+    });
+  });
+
+  it('get_fix_plan reads a specific site analysis run', async () => {
+    api.mockResolvedValue(fixPlan);
+    const client = await connect(api as unknown as ApiRequest);
+
+    await client.callTool({ name: 'get_fix_plan', arguments: { site_analysis_id: RUN_ID } });
+
+    expect(api).toHaveBeenCalledWith('GET', `/site-analyses/${RUN_ID}/fix-plan`);
+  });
+
+  it('get_fix_plan rejects a call naming neither or both targets without calling the API', async () => {
+    const client = await connect(api as unknown as ApiRequest);
+
+    const neither: any = await client.callTool({ name: 'get_fix_plan', arguments: {} });
+    const both: any = await client.callTool({
+      name: 'get_fix_plan',
+      arguments: { domain_id: DOMAIN_ID, site_analysis_id: RUN_ID },
+    });
+
+    expect(neither.isError).toBe(true);
+    expect(textOf(neither)).toContain('list_domains');
+    expect(both.isError).toBe(true);
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it('explains a missing domain:read scope with a concrete recovery step', async () => {
+    api.mockRejectedValue(
+      new McpApiError(403, 'API key does not have the required scope: domain:read', 'FORBIDDEN'),
+    );
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({ name: 'list_domains', arguments: {} });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('domain:read');
+    expect(textOf(result)).toMatch(/new API key/i);
+  });
+
+  it('tells the agent to stop when credits are exhausted', async () => {
+    api.mockRejectedValue(new McpApiError(402, 'API credit limit reached', 'CREDITS_EXHAUSTED'));
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'analyze_website',
+      arguments: { url: 'https://example.com' },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/credit/i);
+    expect(textOf(result)).toMatch(/do not retry/i);
+  });
+
+  it('never leaks unexpected internal error text', async () => {
+    api.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2'));
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({ name: 'get_usage', arguments: {} });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).not.toContain('hunter2');
+    expect(textOf(result)).not.toContain('10.0.0.5');
+  });
+});
+
+describe('isPrivateHost', () => {
+  it('accepts loopback and RFC 1918 addresses', () => {
+    for (const host of [
+      'localhost',
+      '127.0.0.1',
+      '10.1.2.3',
+      '172.16.0.1',
+      '172.31.255.255',
+      '192.168.1.1',
+    ]) {
+      expect(isPrivateHost(host)).toBe(true);
+    }
+  });
+
+  it('rejects public addresses, including 172.x outside 172.16.0.0/12', () => {
+    for (const host of [
+      '172.217.16.46',
+      '172.64.0.1',
+      '172.15.0.1',
+      '8.8.8.8',
+      'genready.ai',
+      '999.1.1.1',
+    ]) {
+      expect(isPrivateHost(host)).toBe(false);
+    }
+  });
+});
+
+describe('/docs/mcp tool reference', () => {
+  it('documents exactly the registered tools', async () => {
+    const { MCP_TOOL_DOCS } = await import('../../client/src/components/mcp-tool-reference');
+    expect(MCP_TOOL_DOCS.map((t) => t.name).sort()).toEqual([...GENREADY_TOOL_NAMES].sort());
+  });
+});

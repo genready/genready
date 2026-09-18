@@ -271,9 +271,21 @@ export const deepValidation = (req: Request, res: Response, next: NextFunction) 
   }
 };
 
+/** A route allowed to run longer than the default request timeout. `path` is matched exactly. */
+export interface TimeoutOverride {
+  method: string;
+  path: string;
+  timeoutMs: number;
+}
+
 // Request timeout middleware
-export const requestTimeout = (timeout: number = REQUEST_LIMITS.REQUEST_TIMEOUT) => {
+export const requestTimeout = (
+  defaultTimeout: number = REQUEST_LIMITS.REQUEST_TIMEOUT,
+  overrides: readonly TimeoutOverride[] = [],
+) => {
   return (req: Request, res: Response, next: NextFunction) => {
+    const override = overrides.find((o) => o.method === req.method && o.path === req.path);
+    const timeout = override?.timeoutMs ?? defaultTimeout;
     const timer = setTimeout(() => {
       if (!res.headersSent) {
         res.status(408).json({
@@ -375,6 +387,7 @@ export const createRequestValidationStack = (options?: {
   jsonLimit?: number;
   urlEncodedLimit?: number;
   timeout?: number;
+  timeoutOverrides?: readonly TimeoutOverride[];
   slowThreshold?: number;
   enableDeepValidation?: boolean;
 }) => {
@@ -383,7 +396,7 @@ export const createRequestValidationStack = (options?: {
       jsonLimit: options?.jsonLimit,
       urlEncodedLimit: options?.urlEncodedLimit,
     }),
-    requestTimeout(options?.timeout),
+    requestTimeout(options?.timeout, options?.timeoutOverrides),
     slowRequestDetection(options?.slowThreshold),
     preventParameterPollution,
   ];

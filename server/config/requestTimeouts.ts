@@ -1,0 +1,24 @@
+/**
+ * Routes that legitimately hold a request open longer than the global request
+ * timeout (REQUEST_LIMITS.REQUEST_TIMEOUT, 30s).
+ *
+ * Without an override the global timeout answers these with a 408 while the
+ * handler is still waiting, so the caller loses the response - for
+ * `POST /api/v1/analyze` with `waitForCompletion`, that includes the report ID
+ * of a scan that keeps running and was started on their credit.
+ */
+import type { TimeoutOverride } from '../middleware/requestLimits';
+
+/** How long `POST /api/v1/analyze` waits for a scan when `waitForCompletion` is true. */
+export const ANALYZE_SYNC_WAIT_MS = 90_000;
+
+// Headroom for the final report fetch and serialization after the wait ends.
+const SYNC_WAIT_MARGIN_MS = 15_000;
+
+export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
+  {
+    method: 'POST',
+    path: '/api/v1/analyze',
+    timeoutMs: ANALYZE_SYNC_WAIT_MS + SYNC_WAIT_MARGIN_MS,
+  },
+];

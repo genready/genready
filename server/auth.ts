@@ -11,7 +11,7 @@ import {
   requestPasswordResetSchema,
   resetPasswordSchema,
 } from '@shared/schemas/auth';
-import { authLimiter, csrfMiddleware } from './index';
+import { authLimiter } from './index';
 import { verifyTurnstileToken } from './turnstile';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
@@ -327,7 +327,7 @@ export function setupAuth(app: Express) {
   );
 
   // Logout route
-  app.post('/auth/logout', csrfMiddleware, async (req: Request, res: Response) => {
+  app.post('/auth/logout', async (req: Request, res: Response) => {
     try {
       const token = req.cookies['auth-token'];
 
@@ -347,116 +347,106 @@ export function setupAuth(app: Express) {
   });
 
   // Username/password registration
-  app.post(
-    '/api/auth/register',
-    authLimiter,
-    csrfMiddleware,
-    async (req: Request, res: Response) => {
-      try {
-        // Skip Turnstile verification in development mode
-        const shouldSkipTurnstile = process.env.NODE_ENV === 'development';
+  app.post('/api/auth/register', authLimiter, async (req: Request, res: Response) => {
+    try {
+      // Skip Turnstile verification in development mode
+      const shouldSkipTurnstile = process.env.NODE_ENV === 'development';
 
-        if (!shouldSkipTurnstile) {
-          // Verify Turnstile token in production
-          const turnstileToken = req.body.turnstileToken;
-          if (!turnstileToken) {
-            return res.status(400).json({ message: 'CAPTCHA verification required' });
-          }
-
-          const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
-          if (!isTurnstileValid) {
-            return res
-              .status(400)
-              .json({ message: 'CAPTCHA verification failed. Please try again.' });
-          }
+      if (!shouldSkipTurnstile) {
+        // Verify Turnstile token in production
+        const turnstileToken = req.body.turnstileToken;
+        if (!turnstileToken) {
+          return res.status(400).json({ message: 'CAPTCHA verification required' });
         }
 
-        const userData = registerUserSchema.parse(req.body);
-
-        // Check if username or email already exists
-        const existingUser =
-          (await storage.getUserByUsername(userData.username)) ||
-          (await storage.getUserByEmail(userData.email));
-
-        if (existingUser) {
-          return res.status(400).json({
-            message: 'Username or email already exists',
-          });
+        const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
+        if (!isTurnstileValid) {
+          return res
+            .status(400)
+            .json({ message: 'CAPTCHA verification failed. Please try again.' });
         }
-
-        // Hash password
-        const hashedPassword = await bcrypt.hash(userData.password, 10);
-
-        // Default role is 'user' - Admin roles should be assigned manually
-        // This prevents security issues from accidental admin access
-        const role = 'user';
-
-        // Create user with username as display name
-        const user = await storage.createUserWithPassword({
-          username: userData.username,
-          password: hashedPassword,
-          email: userData.email,
-          name: userData.username, // Use username as display name
-          role,
-        });
-
-        // Create JWT token
-        const token = jwt.sign(
-          { userId: user.id, email: user.email, role: user.role },
-          JWT_SECRET,
-          { expiresIn: '7d' },
-        );
-
-        // Create session
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 7);
-
-        await storage.createSession({
-          userId: user.id,
-          token,
-          expiresAt,
-        });
-
-        // Transfer session reports to the new user if sessionId is provided
-        const browserSessionId = req.headers['x-session-id'] as string | undefined;
-        let transferredReports = 0;
-        if (browserSessionId) {
-          transferredReports = await storage.transferSessionReportsToUser(
-            browserSessionId,
-            user.id,
-          );
-          if (transferredReports > 0) {
-            console.log(`Transferred ${transferredReports} session reports to new user ${user.id}`);
-          }
-        }
-
-        res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
-
-        try {
-          await sendWelcomeEmail(user.email, user.name || user.username || undefined);
-        } catch (emailError) {
-          console.error('Failed to send welcome email (password signup):', emailError);
-        }
-
-        // Return user without password
-        const { password, ...userResponse } = user;
-        res.json({ user: userResponse, message: 'Registration successful', transferredReports });
-      } catch (error) {
-        console.error('Registration error:', error);
-        if (error instanceof z.ZodError) {
-          const firstError = error.errors[0];
-          return res.status(400).json({ message: firstError?.message || 'Validation failed' });
-        }
-        if (error instanceof Error && error.message.includes('validation')) {
-          return res.status(400).json({ message: 'Validation failed' });
-        }
-        res.status(500).json({ message: 'Registration failed' });
       }
-    },
-  );
+
+      const userData = registerUserSchema.parse(req.body);
+
+      // Check if username or email already exists
+      const existingUser =
+        (await storage.getUserByUsername(userData.username)) ||
+        (await storage.getUserByEmail(userData.email));
+
+      if (existingUser) {
+        return res.status(400).json({
+          message: 'Username or email already exists',
+        });
+      }
+
+      // Hash password
+      const hashedPassword = await bcrypt.hash(userData.password, 10);
+
+      // Default role is 'user' - Admin roles should be assigned manually
+      // This prevents security issues from accidental admin access
+      const role = 'user';
+
+      // Create user with username as display name
+      const user = await storage.createUserWithPassword({
+        username: userData.username,
+        password: hashedPassword,
+        email: userData.email,
+        name: userData.username, // Use username as display name
+        role,
+      });
+
+      // Create JWT token
+      const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+        expiresIn: '7d',
+      });
+
+      // Create session
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+
+      await storage.createSession({
+        userId: user.id,
+        token,
+        expiresAt,
+      });
+
+      // Transfer session reports to the new user if sessionId is provided
+      const browserSessionId = req.headers['x-session-id'] as string | undefined;
+      let transferredReports = 0;
+      if (browserSessionId) {
+        transferredReports = await storage.transferSessionReportsToUser(browserSessionId, user.id);
+        if (transferredReports > 0) {
+          console.log(`Transferred ${transferredReports} session reports to new user ${user.id}`);
+        }
+      }
+
+      res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
+
+      try {
+        await sendWelcomeEmail(user.email, user.name || user.username || undefined);
+      } catch (emailError) {
+        console.error('Failed to send welcome email (password signup):', emailError);
+      }
+
+      // Return user without password
+      const { password, ...userResponse } = user;
+      res.json({ user: userResponse, message: 'Registration successful', transferredReports });
+    } catch (error) {
+      console.error('Registration error:', error);
+      if (error instanceof z.ZodError) {
+        const firstError = error.errors[0];
+        return res.status(400).json({ message: firstError?.message || 'Validation failed' });
+      }
+      if (error instanceof Error && error.message.includes('validation')) {
+        return res.status(400).json({ message: 'Validation failed' });
+      }
+      res.status(500).json({ message: 'Registration failed' });
+    }
+  });
 
   // Username/password login
-  app.post('/api/auth/login', authLimiter, csrfMiddleware, async (req: Request, res: Response) => {
+  app.post('/api/auth/login', authLimiter, async (req: Request, res: Response) => {
     try {
       const loginData = loginUserSchema.parse(req.body);
 
@@ -547,128 +537,114 @@ export function setupAuth(app: Express) {
   });
 
   // Request password reset
-  app.post(
-    '/api/auth/request-reset',
-    authLimiter,
-    csrfMiddleware,
-    async (req: Request, res: Response) => {
-      try {
-        const resetData = requestPasswordResetSchema.parse(req.body);
+  app.post('/api/auth/request-reset', authLimiter, async (req: Request, res: Response) => {
+    try {
+      const resetData = requestPasswordResetSchema.parse(req.body);
 
-        // Verify Turnstile token
-        const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
-        if (!isTurnstileValid) {
-          return res
-            .status(400)
-            .json({ message: 'CAPTCHA verification failed. Please try again.' });
-        }
-
-        // Find user by email
-        const user = await storage.getUserByEmail(resetData.email);
-
-        // Always return success to prevent email enumeration
-        if (!user) {
-          return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
-        }
-
-        // Only send reset email for users with passwords (not OAuth-only users)
-        if (!user.password) {
-          return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
-        }
-
-        // Generate reset token
-        const resetToken = randomBytes(32).toString('hex');
-        const expiresAt = new Date();
-        expiresAt.setHours(expiresAt.getHours() + 1); // Token valid for 1 hour
-
-        // Invalidate previous unused tokens for this user before issuing a new one
-        await storage.invalidatePasswordResetTokensForUser(user.id);
-
-        // Save reset token
-        await storage.createPasswordResetToken({
-          userId: user.id,
-          token: resetToken,
-          expiresAt,
-        });
-
-        const resetUrl = `${getAppBaseUrl(req)}/reset-password?token=${resetToken}`;
-
-        // Send reset email when configured, otherwise log URL for local/dev testing
-        try {
-          await sendPasswordResetEmail(user.email, resetUrl);
-        } catch (emailError) {
-          console.error('Failed to send password reset email:', emailError);
-        }
-
-        if (process.env.NODE_ENV !== 'production') {
-          console.log(`Password reset URL for ${user.email}: ${resetUrl}`);
-        }
-
-        res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
-      } catch (error) {
-        console.error('Password reset request error:', error);
-        res.status(500).json({ message: 'Failed to process password reset request' });
+      // Verify Turnstile token
+      const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
+      if (!isTurnstileValid) {
+        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
       }
-    },
-  );
+
+      // Find user by email
+      const user = await storage.getUserByEmail(resetData.email);
+
+      // Always return success to prevent email enumeration
+      if (!user) {
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
+      }
+
+      // Only send reset email for users with passwords (not OAuth-only users)
+      if (!user.password) {
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
+      }
+
+      // Generate reset token
+      const resetToken = randomBytes(32).toString('hex');
+      const expiresAt = new Date();
+      expiresAt.setHours(expiresAt.getHours() + 1); // Token valid for 1 hour
+
+      // Invalidate previous unused tokens for this user before issuing a new one
+      await storage.invalidatePasswordResetTokensForUser(user.id);
+
+      // Save reset token
+      await storage.createPasswordResetToken({
+        userId: user.id,
+        token: resetToken,
+        expiresAt,
+      });
+
+      const resetUrl = `${getAppBaseUrl(req)}/reset-password?token=${resetToken}`;
+
+      // Send reset email when configured, otherwise log URL for local/dev testing
+      try {
+        await sendPasswordResetEmail(user.email, resetUrl);
+      } catch (emailError) {
+        console.error('Failed to send password reset email:', emailError);
+      }
+
+      if (process.env.NODE_ENV !== 'production') {
+        console.log(`Password reset URL for ${user.email}: ${resetUrl}`);
+      }
+
+      res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
+    } catch (error) {
+      console.error('Password reset request error:', error);
+      res.status(500).json({ message: 'Failed to process password reset request' });
+    }
+  });
 
   // Reset password
-  app.post(
-    '/api/auth/reset-password',
-    authLimiter,
-    csrfMiddleware,
-    async (req: Request, res: Response) => {
-      try {
-        const resetData = resetPasswordSchema.parse(req.body);
+  app.post('/api/auth/reset-password', authLimiter, async (req: Request, res: Response) => {
+    try {
+      const resetData = resetPasswordSchema.parse(req.body);
 
-        // Verify Turnstile token
-        const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
-        if (!isTurnstileValid) {
-          return res
-            .status(400)
-            .json({ message: 'CAPTCHA verification failed. Please try again.' });
-        }
-
-        // Find reset token
-        const resetToken = await storage.getPasswordResetToken(resetData.token);
-
-        if (!resetToken) {
-          return res.status(400).json({ message: 'Invalid or expired reset token' });
-        }
-
-        // Check if token is expired
-        if (new Date() > resetToken.expiresAt) {
-          return res.status(400).json({ message: 'Reset token has expired' });
-        }
-
-        // Check if token has been used
-        if (resetToken.used) {
-          return res.status(400).json({ message: 'Reset token has already been used' });
-        }
-
-        // Hash new password
-        const hashedPassword = await bcrypt.hash(resetData.password, 10);
-
-        // Update user password
-        await storage.updateUser(resetToken.userId, { password: hashedPassword });
-
-        // Mark this token as used and invalidate all other outstanding reset tokens
-        await storage.markPasswordResetTokenAsUsed(resetData.token);
-        await storage.invalidatePasswordResetTokensForUser(resetToken.userId);
-
-        // Invalidate all existing sessions for this user
-        await storage.deleteSessionsByUserId(resetToken.userId);
-
-        res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
-        res.json({
-          message: 'Password reset successful. You can now log in with your new password.',
-        });
-      } catch (error) {
-        console.error('Password reset error:', error);
-        res.status(500).json({ message: 'Failed to reset password' });
+      // Verify Turnstile token
+      const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
+      if (!isTurnstileValid) {
+        return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
       }
-    },
-  );
+
+      // Find reset token
+      const resetToken = await storage.getPasswordResetToken(resetData.token);
+
+      if (!resetToken) {
+        return res.status(400).json({ message: 'Invalid or expired reset token' });
+      }
+
+      // Check if token is expired
+      if (new Date() > resetToken.expiresAt) {
+        return res.status(400).json({ message: 'Reset token has expired' });
+      }
+
+      // Check if token has been used
+      if (resetToken.used) {
+        return res.status(400).json({ message: 'Reset token has already been used' });
+      }
+
+      // Hash new password
+      const hashedPassword = await bcrypt.hash(resetData.password, 10);
+
+      // Update user password
+      await storage.updateUser(resetToken.userId, { password: hashedPassword });
+
+      // Mark this token as used and invalidate all other outstanding reset tokens
+      await storage.markPasswordResetTokenAsUsed(resetData.token);
+      await storage.invalidatePasswordResetTokensForUser(resetToken.userId);
+
+      // Invalidate all existing sessions for this user
+      await storage.deleteSessionsByUserId(resetToken.userId);
+
+      res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
+      res.json({
+        message: 'Password reset successful. You can now log in with your new password.',
+      });
+    } catch (error) {
+      console.error('Password reset error:', error);
+      res.status(500).json({ message: 'Failed to reset password' });
+    }
+  });
 }
 
 // Middleware to authenticate JWT token

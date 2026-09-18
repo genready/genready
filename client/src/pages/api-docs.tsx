@@ -315,7 +315,7 @@ export default function ApiDocs() {
                   </div>
                   <p className="text-sm text-slate-500 mb-3">
                     Use <InlineCode>waitForCompletion: true</InlineCode> to get the report in a
-                    single request (waits up to 120s).
+                    single request (waits up to 90s).
                   </p>
                   <CodeBlock
                     code={`curl -X POST https://genready.ai/api/v1/analyze \\
@@ -468,7 +468,7 @@ export default function ApiDocs() {
                   </p>
                   <p className="text-sm text-slate-500">
                     Returns the full report directly (same shape as{' '}
-                    <InlineCode>GET /reports/:id</InlineCode>). Times out after 120s with a 202 if
+                    <InlineCode>GET /reports/:id</InlineCode>). Times out after 90s with a 202 if
                     analysis is still running.
                   </p>
 

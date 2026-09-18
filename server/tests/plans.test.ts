@@ -32,7 +32,7 @@ describe('plan structure after pivot', () => {
     expect(l.apiCallsPerMonth).toBe(500);
     expect(l.scansPerDayPerUser).toBeNull();
     expect(l.historyDays).toBeNull();
-    expect(l.siteAnalysisPageCap).toBe(200);
+    expect(l.siteAnalysisPageCap).toBe(1000);
     expect(l.fullReportGrantsPerMonth).toBe(0);
   });
 
@@ -42,7 +42,7 @@ describe('plan structure after pivot', () => {
     expect(l.seats).toBe(5);
     expect(l.scheduledScans).toBe(30);
     expect(l.apiCallsPerMonth).toBe(3000);
-    expect(l.siteAnalysisPageCap).toBe(1000);
+    expect(l.siteAnalysisPageCap).toBe(5000);
     expect(l.historyDays).toBeNull();
   });
 
@@ -92,11 +92,11 @@ describe('getSiteAnalysisPageCap', () => {
   it('returns 10 for free plan', () => {
     expect(getSiteAnalysisPageCap('free')).toBe(10);
   });
-  it('returns 200 for pro plan', () => {
-    expect(getSiteAnalysisPageCap('pro')).toBe(200);
+  it('returns 1000 for pro plan', () => {
+    expect(getSiteAnalysisPageCap('pro')).toBe(1000);
   });
-  it('returns 1000 for agency plan', () => {
-    expect(getSiteAnalysisPageCap('agency')).toBe(1000);
+  it('returns 5000 for agency plan', () => {
+    expect(getSiteAnalysisPageCap('agency')).toBe(5000);
   });
   it('returns 5000 for internal plan', () => {
     expect(getSiteAnalysisPageCap('internal')).toBe(5000);

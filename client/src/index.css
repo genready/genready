@@ -199,6 +199,14 @@
     transform: translateX(100%);
   }
 }
+
+/* CSS-only tabs (client/src/components/ui/tabs.tsx): every TabsContent
+   panel stays in the DOM so non-JS crawlers see all of it; each panel's own
+   inline <style> rule (emitted alongside it) flips this to display: block
+   when its radio is checked. */
+.tabs-panel {
+  display: none;
+}
 /* Global print rules: applied on any browser print (Ctrl+P), including the
    normal report view. The ?print=true PDF view additionally applies its own
    .print-mode styles in report.tsx. */

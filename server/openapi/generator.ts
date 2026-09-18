@@ -160,7 +160,7 @@ const AnalyzeRequestSchema = z
       .object({
         waitForCompletion: z.boolean().default(false).openapi({
           description:
-            'If true, blocks until analysis completes (up to 120s). Otherwise returns 202 immediately.',
+            'If true, blocks until analysis completes (up to 90s). Otherwise returns 202 immediately.',
         }),
       })
       .default({})
@@ -497,7 +497,7 @@ registry.registerPath({
   tags: ['Analysis'],
   summary: 'Submit a URL for AI readiness analysis',
   description: `Submits a URL for analysis. By default returns immediately with a \`202 Accepted\` and a report ID
-you can poll. Set \`options.waitForCompletion: true\` to block until the analysis finishes (up to 120s).
+you can poll. Set \`options.waitForCompletion: true\` to block until the analysis finishes (up to 90s).
 
 **Scopes:**
 - \`full\` — Content + Crawlability + AI analysis (~25-40s)

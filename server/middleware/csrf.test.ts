@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest';
+import { shouldSkipCsrf } from './csrf';
+
+describe('shouldSkipCsrf', () => {
+  it.each([
+    '/auth/google/',
+    '/auth/google/callback',
+    '/api/webhook/stripe',
+    '/api/polar/webhooks',
+    '/api/v1/analyze',
+    '/mcp/tools',
+    '/api/health',
+    '/api/status',
+    '/api/events',
+  ])('exempts %s', (path) => {
+    expect(shouldSkipCsrf(path)).toBe(true);
+  });
+
+  it.each([
+    '/api/admin/settings',
+    '/api/auth/login',
+    '/api/cms/articles',
+    '/api/profile/avatar',
+    '/api/support',
+  ])('does not exempt %s', (path) => {
+    expect(shouldSkipCsrf(path)).toBe(false);
+  });
+
+  it('requires a prefix match, not a substring match', () => {
+    // Each of these contains an exempt string mid-path, but does not start
+    // with it - a substring check (rather than startsWith) would wrongly
+    // wave these through.
+    expect(shouldSkipCsrf('/api/admin/api/health/override')).toBe(false);
+    expect(shouldSkipCsrf('/api/mirror/api/v1/proxy')).toBe(false);
+    expect(shouldSkipCsrf('/api/not-a-webhook/api/events')).toBe(false);
+  });
+
+  it('exempts a mount point reached without a trailing slash', () => {
+    // server/routes.ts does app.use('/mcp', mcpRouter), so agents POST to a
+    // bare /mcp. They authenticate with a bearer token and cannot supply a
+    // CSRF token, so a prefix-only check against '/mcp/' would 403 every
+    // agent call.
+    expect(shouldSkipCsrf('/mcp')).toBe(true);
+    expect(shouldSkipCsrf('/mcp/messages')).toBe(true);
+  });
+
+  it('does not exempt a path that merely starts with an exempt string', () => {
+    // '/api/polar/webhooks' is listed without a trailing slash; matching at
+    // the segment boundary stops a lookalike route inheriting the exemption.
+    expect(shouldSkipCsrf('/api/polar/webhooksX')).toBe(false);
+    expect(shouldSkipCsrf('/mcp-admin')).toBe(false);
+  });
+});

@@ -64,20 +64,19 @@ const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
 
 const PLAN_BULLETS: Record<string, string[]> = {
   free: [
-    'Unlimited scans with full scores',
+    'Unlimited single page scans',
     'JavaScript rendering gap - what AI crawlers never receive, as a percentage',
-    'Every sub-metric visible, not just the summary',
-    'Agent Readiness checks - webMCP, NLWeb, MCP, A2A, UCP & x402 detection on every scan',
-    `1 full report per domain (${PLANS.free.fullReportGrantsPerMonth}/mo)`,
+    'Agent Readiness checks',
+    `${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
     `${PLANS.free.apiCallsPerMonth} API/MCP calls a month (scores only)`,
     `${PLANS.free.historyDays}-day score history`,
   ],
   pro: [
     'Everything in Free',
-    'Full recommendations and a fix checklist on every report',
     `${PLANS.pro.monitoredDomains} monitored domains`,
-    `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap} pages a run`,
-    'Run-over-run deltas so you can prove a fix landed',
+    'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
+    `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    'Score changes between scans, so you can prove a fix landed',
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
     'Full score history',
@@ -139,38 +138,69 @@ interface FeatureGroup {
 // noise without helping anyone decide.
 const comparisonData: FeatureGroup[] = [
   {
-    category: 'Scans & Reports',
+    // Single-URL scope, explicitly named to contrast with the domain-wide
+    // "Whole-Site Analysis" group below.
+    category: 'Single-Page Scans',
     rows: [
+      // States outright that scoring never runs out, so the capped row
+      // right below reads as "the add-on is limited," not "reports stop."
+      { label: 'Scans with full scores', values: ['Unlimited', 'Unlimited', 'Unlimited'] },
       {
-        label: 'Full reports with recommendations',
-        values: ['1 per domain (3/mo)', 'Unlimited', 'Unlimited'],
+        label: "What AI crawlers can't see (JS rendering gap)",
+        values: [true, true, true],
+      },
+      {
+        label: 'Fix-checklist recommendations',
+        values: ['3/mo', 'Unlimited', 'Unlimited'],
       },
       { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
     ],
   },
   {
+    // Free is hard-blocked from whole-site analysis (siteAnalysesPerMonth: 0,
+    // enforced in usageService.canStartSiteAnalysis) - showing a page cap
+    // there implied access that doesn't exist. Domain slots and scheduling
+    // live here too, since both gate this same domain-wide feature.
     category: 'Whole-Site Analysis',
     rows: [
       {
+        // "Monitored domains" gates POST /api/domains (server/routes/domains.ts)
+        // - how many sites you can add at all, the prerequisite for everything
+        // else in this group.
+        label: 'Domains you can add',
+        values: ['None', String(PLANS.pro.monitoredDomains), String(PLANS.agency.monitoredDomains)],
+      },
+      {
         label: 'Pages per site analysis run',
         values: [
-          PLANS.free.siteAnalysisPageCap.toLocaleString(),
+          'Not included',
           PLANS.pro.siteAnalysisPageCap.toLocaleString(),
           PLANS.agency.siteAnalysisPageCap.toLocaleString(),
         ],
       },
-      { label: 'Run-over-run deltas', values: [false, true, true] },
+      { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
+      { label: 'Score changes between scans', values: [false, true, true] },
     ],
   },
   {
-    category: 'Monitoring & Recommendations',
+    category: 'Agent protocol checks',
     rows: [
-      { label: 'Fix recommendations & checklist', values: [false, true, true] },
-      {
-        label: 'Monitored domains',
-        values: ['-', String(PLANS.pro.monitoredDomains), String(PLANS.agency.monitoredDomains)],
-      },
-      { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
+      { label: 'MCP', values: [true, true, true] },
+      { label: 'A2A', values: [true, true, true] },
+      { label: 'webMCP', values: [true, true, true] },
+      { label: 'NLWeb', values: [true, true, true] },
+      { label: 'Markdown negotiation', values: [true, true, true] },
+      { label: 'Agent skills', values: [true, true, true] },
+      { label: 'UCP', values: [true, true, true] },
+      { label: 'x402', values: [true, true, true] },
+    ],
+  },
+  {
+    // "Fix recommendations & checklist" (boolean) used to live here,
+    // duplicating the numeric "Fix-checklist recommendations" row above -
+    // dropped rather than saying the same thing twice.
+    category: 'PDF Reports',
+    rows: [
       { label: 'PDF export with score history', values: [false, true, true] },
       { label: 'White-label PDF branding', values: [false, false, true] },
     ],
@@ -193,11 +223,11 @@ const comparisonData: FeatureGroup[] = [
 const faqs = [
   {
     q: "What's the difference between a free scan and a full report?",
-    a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Free includes three full-report unlocks a month, one per domain. Pro and Agency include a full report on every scan.",
+    a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Free includes 3 fix checklists a month. Pro and Agency include one on every scan.",
   },
   {
     q: 'What is Agent Readiness and which plan includes it?',
-    a: "Every plan, including Free. It checks whether AI agents - not just AI search - can discover, query, and transact with your site, across eight emerging standards (MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402). It's a pure bonus: detected standards add up to four points, and missing them never subtracts anything.",
+    a: 'Every plan, including Free. It checks whether AI agents - not just AI search - can discover, query, and transact with your site, across eight emerging standards (MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402).',
   },
   {
     q: 'Is the JavaScript rendering check on the free plan?',
@@ -205,33 +235,33 @@ const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. Free runs up to ${PLANS.free.siteAnalysisPageCap} pages, Pro ${PLANS.pro.siteAnalysisPageCap}, Agency ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
+    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free: Pro runs up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a week, Agency up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
-    a: 'Each analysis call counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free calls return scores only; Pro and Agency return the full report. Scanning itself never runs out - only calls and full-report unlocks are limited, and neither rolls over between billing cycles. If you use yours up, wait for the next cycle or upgrade for instant access.',
+    a: 'Each analysis call counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free calls return scores only; Pro and Agency return the full report. Only API/MCP calls and full-report unlocks are capped - scanning in the app itself is unlimited on every plan, and neither cap rolls over between billing cycles. If you use yours up, wait for the next cycle or upgrade for instant access.',
   },
   {
     q: 'Can I change plans or cancel anytime?',
-    a: 'Yes, no hoops. Upgrades take effect immediately. Downgrades and cancellations apply at your next billing cycle, so you keep what you paid for - no contracts, no cancellation fees.',
+    a: 'Yes. Upgrades take effect immediately. Downgrades and cancellations apply at your next billing cycle, so you keep what you paid for - no contracts, no cancellation fees.',
   },
   {
     q: 'How does billing work?',
     a: ANNUAL_BILLING_ENABLED
-      ? 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh), our merchant of record, which handles VAT and sales tax automatically.'
-      : 'Pro and Agency bill monthly, starting the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh), our merchant of record, which handles VAT and sales tax automatically.',
+      ? 'Pro and Agency bill monthly or annually. Pay annually and Pro drops to $20/mo, Agency to $69/mo - roughly 30% less than paying monthly. Your billing cycle starts the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh).'
+      : 'Pro and Agency bill monthly, starting the day you subscribe. We accept all major credit and debit cards, processed securely through Polar (polar.sh).',
   },
   {
     q: 'Is there a free trial?',
-    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card. Upgrade when you want the fix checklist, monitoring, or higher API limits.',
+    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card. Upgrade when you want the fix checklist, full-site monitoring, or higher API limits.',
   },
   {
     q: 'What do the PDF reports look like?',
-    a: 'Pro and Agency can download a branded PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. Agency PDFs are white-label - your branding replaces ours, so you can hand them straight to a client.',
+    a: 'Pro and Agency can download a PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. Agency PDFs are white-label - your branding replaces ours, so you can hand them straight to a client.',
   },
   {
     q: 'Why should I pay for AI readiness analysis?',
-    a: "AI search is eating a growing share of queries, and most sites aren't ready for it. Scanning is free and takes 30 seconds, so there's no reason to skip it. Paying comes in once you want the fix checklist and monitoring instead of doing it by hand.",
+    a: "AI search is eating a growing share of queries, and most sites aren't ready for it. Scanning is free and takes 5 to 10 seconds, so there's no reason to skip it. Paying comes in when you want a fix checklist your coding agent can act on directly, or an API/MCP connection that keeps your site improving on autopilot.",
   },
 ];
 
@@ -241,7 +271,7 @@ const PAID_OFFER_TIERS = [
   {
     name: 'Free',
     price: '0',
-    description: 'Unlimited scans with full scores, 1 full report per domain (3/mo)',
+    description: `Unlimited single page scans with full scores, ${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
   },
   {
     name: 'Pro',
@@ -279,6 +309,21 @@ function PricingJsonLd() {
         url: 'https://genready.ai/pricing',
       })),
     ),
+  };
+  return (
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+  );
+}
+
+function FaqJsonLd() {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.q,
+      acceptedAnswer: { '@type': 'Answer', text: faq.a },
+    })),
   };
   return (
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
@@ -401,6 +446,7 @@ export default function Pricing() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
       <PricingJsonLd />
+      <FaqJsonLd />
 
       {/* ── Page header / Hero ── */}
       <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
@@ -601,7 +647,7 @@ export default function Pricing() {
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="border-b border-slate-200">
                     <th className="text-left font-semibold text-slate-700 py-3 px-4 sm:px-5">
-                      Feature
+                      <span className="sr-only">Feature</span>
                     </th>
                     {plans.map((p) => (
                       <th
@@ -663,7 +709,7 @@ export default function Pricing() {
               <AccordionItem
                 key={i}
                 value={`faq-${i}`}
-                className="bg-white border border-slate-200 rounded-xl px-5 data-[state=open]:shadow-sm transition-shadow"
+                className="bg-white border border-slate-200 rounded-xl px-5 open:shadow-sm transition-shadow"
               >
                 <AccordionTrigger className="text-left text-slate-900 font-medium py-4 hover:no-underline">
                   {faq.q}
