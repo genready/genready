@@ -222,7 +222,7 @@ export function ContentViewTabs({
         <TabsTrigger
           value="fast"
           data-testid="tab-fast-crawler"
-          className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-blue-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
+          className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-blue-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
         >
           <Zap className="h-4 w-4" />
           <div className="text-left">
@@ -233,7 +233,7 @@ export function ContentViewTabs({
         <TabsTrigger
           value="deep"
           data-testid="tab-deep-crawler"
-          className="flex items-center gap-2 px-4 py-2.5 text-slate-700 data-[state=active]:text-purple-900 data-[state=active]:bg-white data-[state=active]:shadow-sm data-[state=active]:font-semibold"
+          className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-purple-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
         >
           <Search className="h-4 w-4" />
           <div className="text-left">
