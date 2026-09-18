@@ -34,6 +34,12 @@ export async function findLatestCompleteRun(domainId: string): Promise<SiteAnaly
   return rows[0] ?? null;
 }
 
+/** One run by its id, whatever its status. Callers check ownership themselves. */
+export async function findRunById(siteAnalysisId: string): Promise<SiteAnalysisRow | null> {
+  const rows = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, siteAnalysisId));
+  return rows[0] ?? null;
+}
+
 /** Pages of a run, each joined to its analysis report where one exists. */
 async function loadEnrichedPages(siteAnalysisId: string) {
   const pages = await db

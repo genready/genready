@@ -1,0 +1,176 @@
+/**
+ * Verifying fixes, the cheap half of the scan -> fix -> verify loop.
+ *
+ *   POST /api/v1/findings/verify   re-check findings with one fetch each
+ *
+ * The caller names a report, a domain or a site analysis. The findings and
+ * their assertions are then derived HERE, from our own stored analysis, and
+ * never taken from the request body: a caller must not be able to hand us a
+ * list of URLs to go and fetch.
+ *
+ * Mounted on the /api/v1 router, so it inherits API key auth, the rate limiter
+ * and usage logging by placement.
+ */
+import { Router, type Response } from 'express';
+import { z } from 'zod';
+import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
+import { apiResponse, apiError } from '../utils/apiResponse';
+import { storage } from '../storage';
+import { transformReportForApi } from '../utils/apiResponseTransformer';
+import { getDomain } from '../services/domainService';
+import {
+  findLatestCompleteRun,
+  findRunById,
+  loadFixPlanForRun,
+} from '../services/siteFixPlanLoader';
+import { projectFixPlan } from '../services/findings/project';
+import { verifyFindings } from '../services/findings/verifyService';
+import { countVerifyChecksToday, resolveEffectivePlan } from '../services/usageService';
+import { getEntitlements } from '@shared/plans';
+import { getClientIp } from '../middleware/securityMiddleware';
+import type { Finding } from '@shared/findings/contract';
+
+const router = Router();
+
+/** Verification reads the same data as the artifact it checks. */
+const REPORT_READ = 'report:read';
+
+/**
+ * Included with Pro and Agency. `monitoring.fixVerification` already existed
+ * as an entitlement with nothing behind it; this is what it was named for.
+ */
+const VERIFY_FEATURE = 'monitoring.fixVerification' as const;
+
+/** Per user per UTC day. Each check is a handful of fetches of their own site. */
+const VERIFY_CHECKS_PER_DAY = 500;
+
+const verifyRequestSchema = z
+  .object({
+    reportId: z.string().uuid().optional(),
+    domainId: z.string().uuid().optional(),
+    siteAnalysisId: z.string().uuid().optional(),
+    findingIds: z.array(z.string().min(1).max(200)).max(100).optional(),
+  })
+  .refine(
+    (body) => [body.reportId, body.domainId, body.siteAnalysisId].filter(Boolean).length === 1,
+    {
+      message: 'Name exactly one of reportId, domainId or siteAnalysisId',
+    },
+  );
+
+async function findingsForReport(
+  req: ApiKeyAuthenticatedRequest,
+  reportId: string,
+): Promise<Finding[] | null> {
+  const report = await storage.getAnalysisReport(reportId, {
+    userId: req.user!.id,
+    role: req.user!.role,
+  });
+  // Ownership mismatch answers exactly like a missing id, so an unauthorized
+  // caller cannot learn that the report exists.
+  if (!report || report.userId !== req.user!.id) return null;
+
+  const scope = ((report.finalScores as any)?.apiScope ?? 'full') as
+    'full' | 'content' | 'crawlability';
+  const transformed = transformReportForApi(report, scope) as { findings?: Finding[] };
+  return transformed.findings ?? [];
+}
+
+async function findingsForSite(
+  req: ApiKeyAuthenticatedRequest,
+  target: { domainId?: string; siteAnalysisId?: string },
+): Promise<Finding[] | null> {
+  const run = target.siteAnalysisId
+    ? await loadRunById(req, target.siteAnalysisId)
+    : await loadLatestRun(req, target.domainId!);
+  if (!run) return null;
+
+  const plan = await loadFixPlanForRun(run.run);
+  return projectFixPlan(plan.actions, { origin: `https://${run.hostname}` });
+}
+
+async function loadLatestRun(req: ApiKeyAuthenticatedRequest, domainId: string) {
+  const domain = await getDomain(domainId);
+  if (!domain || domain.userId !== req.user!.id) return null;
+
+  const run = await findLatestCompleteRun(domain.id);
+  return run ? { run, hostname: domain.hostname } : null;
+}
+
+async function loadRunById(req: ApiKeyAuthenticatedRequest, siteAnalysisId: string) {
+  const run = await findRunById(siteAnalysisId);
+  if (!run || run.userId !== req.user!.id) return null;
+
+  const domain = await getDomain(run.domainId);
+  if (!domain || domain.userId !== req.user!.id) return null;
+  return { run, hostname: domain.hostname };
+}
+
+router.post(
+  '/findings/verify',
+  requireScope(REPORT_READ),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const parsed = verifyRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return apiError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message || 'Invalid request body',
+      );
+    }
+
+    try {
+      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role, getClientIp(req));
+      if (!getEntitlements(plan).has(VERIFY_FEATURE)) {
+        return apiError(
+          res,
+          402,
+          'UPGRADE_REQUIRED',
+          'Fix verification is included with Pro and Agency. Upgrade at https://genready.ai/pricing, or re-run analyze_website to re-check a page (that uses one credit).',
+        );
+      }
+
+      const used = await countVerifyChecksToday(req.user!.id);
+      if (used >= VERIFY_CHECKS_PER_DAY) {
+        return apiError(
+          res,
+          429,
+          'VERIFY_LIMIT_REACHED',
+          `Daily verification limit reached (${VERIFY_CHECKS_PER_DAY}). It resets at 00:00 UTC.`,
+        );
+      }
+
+      const { reportId, domainId, siteAnalysisId, findingIds } = parsed.data;
+      const all = reportId
+        ? await findingsForReport(req, reportId)
+        : await findingsForSite(req, { domainId, siteAnalysisId });
+
+      if (all === null) {
+        return apiError(res, 404, 'NOT_FOUND', 'No such report or domain');
+      }
+
+      const wanted = findingIds?.length
+        ? all.filter((finding) => findingIds.includes(finding.id))
+        : all;
+
+      const results = await verifyFindings(wanted, {});
+      const summary = {
+        verified: results.filter((r) => r.status === 'verified').length,
+        stillFailing: results.filter((r) => r.status === 'still_failing').length,
+        unverifiable: results.filter((r) => r.status === 'unverifiable').length,
+      };
+
+      return apiResponse(res, 200, {
+        checkedAt: new Date().toISOString(),
+        summary,
+        results,
+      });
+    } catch (error: any) {
+      console.error('API v1 findings verify error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to verify findings');
+    }
+  },
+);
+
+export default router;

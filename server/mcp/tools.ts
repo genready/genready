@@ -9,20 +9,26 @@ import { z } from 'zod';
 import { toolErrorMessage, type ApiRequest } from './apiClient';
 import {
   domainsStructuredContent,
+  findingsStructuredContent,
   fixPlanStructuredContent,
   formatAsync,
   formatDomains,
+  formatFindings,
   formatFixPlan,
   formatReport,
   formatReportList,
   formatStatus,
   formatUsage,
+  formatVerification,
   reportStructuredContent,
+  verificationStructuredContent,
 } from './format';
 
 export const GENREADY_TOOL_NAMES = [
   'analyze_website',
   'get_report',
+  'get_findings',
+  'verify_findings',
   'check_status',
   'list_reports',
   'get_usage',
@@ -119,6 +125,59 @@ const fixPlanOutputShape = {
         problem: z.string(),
         fix: z.string(),
         verifyUrls: z.array(z.string()),
+      })
+      .passthrough(),
+  ),
+};
+
+const findingsOutputShape = {
+  findings: z.array(
+    z
+      .object({
+        id: z.string(),
+        ruleId: z.string(),
+        metric: z.string(),
+        category: z.string(),
+        severity: z.string(),
+        determinism: z.string(),
+        agentPolicy: z.string(),
+        fixType: z.string(),
+        scope: z
+          .object({
+            level: z.string(),
+            urls: z.array(z.string()),
+            affectedPageCount: z.number(),
+          })
+          .passthrough(),
+        problem: z.string(),
+        fix: z.string(),
+        verify: z.string(),
+        evidence: z.array(z.string()),
+      })
+      .passthrough(),
+  ),
+};
+
+const verificationOutputShape = {
+  checkedAt: z.string().optional(),
+  summary: z
+    .object({
+      verified: z.number().optional(),
+      stillFailing: z.number().optional(),
+      unverifiable: z.number().optional(),
+    })
+    .passthrough()
+    .optional(),
+  results: z.array(
+    z
+      .object({
+        findingId: z.string(),
+        ruleId: z.string(),
+        status: z.string(),
+        reason: z.string().optional(),
+        checks: z.array(
+          z.object({ check: z.string(), passed: z.boolean(), detail: z.string() }).passthrough(),
+        ),
       })
       .passthrough(),
   ),
@@ -243,6 +302,82 @@ export function registerGenReadyTools(
         return {
           content: text(formatReport(data)),
           structuredContent: { ...reportStructuredContent(data) },
+        };
+      } catch (err) {
+        return errorResult(toolErrorMessage(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_findings',
+    {
+      title: 'List findings for a page or site',
+      description:
+        "Findings are the fix list keyed by rule: each carries a stable id that survives re-scans, a policy saying whether an agent may apply the fix unattended ('apply') or should only propose it, and whether a fix can be confirmed by one cheap fetch. Pass exactly one of report_id or domain_id. Free: does not use a credit.",
+      inputSchema: {
+        report_id: z.string().uuid().optional().describe('Report ID, for one page'),
+        domain_id: z.string().uuid().optional().describe('Domain ID, for the latest site analysis'),
+      },
+      outputSchema: findingsOutputShape,
+      annotations: READ_ONLY,
+    },
+    async ({ report_id, domain_id }) => {
+      if (Boolean(report_id) === Boolean(domain_id)) {
+        return errorResult('Pass exactly one of report_id or domain_id.');
+      }
+      try {
+        const path = report_id ? `/reports/${report_id}` : `/domains/${domain_id}/fix-plan`;
+        const data = await api('GET', path);
+        return {
+          content: text(formatFindings(data)),
+          structuredContent: { ...findingsStructuredContent(data) },
+        };
+      } catch (err) {
+        return errorResult(toolErrorMessage(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    'verify_findings',
+    {
+      title: 'Check whether fixes landed',
+      description:
+        'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with Pro and Agency.',
+      inputSchema: {
+        report_id: z.string().uuid().optional().describe('Report ID whose findings to re-check'),
+        domain_id: z.string().uuid().optional().describe('Domain ID, for its latest site analysis'),
+        site_analysis_id: z.string().uuid().optional().describe('A specific site analysis run'),
+        finding_ids: z
+          .array(z.string())
+          .max(100)
+          .optional()
+          .describe('Finding ids from get_findings. Omit to check them all.'),
+      },
+      outputSchema: verificationOutputShape,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ report_id, domain_id, site_analysis_id, finding_ids }) => {
+      const targets = [report_id, domain_id, site_analysis_id].filter(Boolean);
+      if (targets.length !== 1) {
+        return errorResult('Pass exactly one of report_id, domain_id or site_analysis_id.');
+      }
+      try {
+        const data = await api('POST', '/findings/verify', {
+          ...(report_id ? { reportId: report_id } : {}),
+          ...(domain_id ? { domainId: domain_id } : {}),
+          ...(site_analysis_id ? { siteAnalysisId: site_analysis_id } : {}),
+          ...(finding_ids?.length ? { findingIds: finding_ids } : {}),
+        });
+        return {
+          content: text(formatVerification(data)),
+          structuredContent: { ...verificationStructuredContent(data) },
         };
       } catch (err) {
         return errorResult(toolErrorMessage(err));

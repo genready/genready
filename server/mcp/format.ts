@@ -426,6 +426,142 @@ export function formatFixPlan(apiResponse: unknown): string {
   return lines.join('\n');
 }
 
+// ── Findings ───────────────────────────────────────────────────────────────
+
+export interface FindingView {
+  id: string;
+  ruleId: string;
+  metric: string;
+  category: string;
+  severity: string;
+  determinism: string;
+  agentPolicy: string;
+  fixType: string;
+  scope: { level: string; urls: string[]; affectedPageCount: number };
+  problem: string;
+  fix: string;
+  verify: string;
+  evidence: string[];
+}
+
+export function findingsStructuredContent(source: unknown): { findings: FindingView[] } {
+  const data = unwrap(source);
+  const raw: Json[] = Array.isArray(data.findings) ? data.findings : [];
+
+  return {
+    findings: raw.map((f) => ({
+      id: String(f.id ?? ''),
+      ruleId: String(f.ruleId ?? ''),
+      metric: sanitizeUntrusted(f.metric, 80),
+      category: String(f.category ?? ''),
+      severity: String(f.severity ?? ''),
+      determinism: String(f.determinism ?? ''),
+      agentPolicy: String(f.agentPolicy ?? ''),
+      fixType: String(f.fixType ?? ''),
+      scope: {
+        level: String(f.scope?.level ?? ''),
+        urls: Array.isArray(f.scope?.urls) ? f.scope.urls.map(String) : [],
+        affectedPageCount: Number(f.scope?.affectedPageCount ?? 0),
+      },
+      problem: sanitizeUntrusted(f.problem),
+      fix: sanitizeUntrusted(f.fix?.summary),
+      verify: String(f.verify?.mode ?? ''),
+      evidence: Array.isArray(f.evidence?.excerpts)
+        ? f.evidence.excerpts.map((e: Json) => sanitizeUntrusted(e?.text))
+        : [],
+    })),
+  };
+}
+
+export function formatFindings(source: unknown): string {
+  const { findings } = findingsStructuredContent(source);
+  if (findings.length === 0) {
+    return 'No findings: every check that produces one passed, or this report has none.';
+  }
+
+  const applyable = findings.filter((f) => f.agentPolicy === 'apply');
+  const lines = [
+    `## Findings (${findings.length})`,
+    `${applyable.length} can be fixed and machine-verified; the rest need judgement or a fresh scan.`,
+    UNTRUSTED_NOTICE,
+    '',
+  ];
+
+  for (const f of findings) {
+    lines.push(
+      `- [${f.severity}] ${f.metric} (${f.ruleId})`,
+      `  id: ${f.id} | policy: ${f.agentPolicy} | fix type: ${f.fixType} | verify: ${f.verify} | scope: ${f.scope.level}`,
+    );
+    if (f.fix) lines.push(`  Fix: ${f.fix}`);
+    if (f.evidence.length > 0) lines.push(`  Evidence: ${f.evidence.join(' | ')}`);
+    if (f.scope.urls.length > 0) lines.push(`  URLs: ${f.scope.urls.slice(0, 3).join(', ')}`);
+  }
+
+  lines.push(
+    '',
+    '### Next steps',
+    '- Fix the `apply` findings first, deploy, then call verify_findings with their ids. That is free and does not use a credit.',
+    '- `propose` findings are judgement calls: draft the change and let a person decide.',
+  );
+  return lines.join('\n');
+}
+
+export function verificationStructuredContent(source: unknown): Json {
+  const data = unwrap(source);
+  return {
+    checkedAt: data.checkedAt,
+    summary: data.summary ?? {},
+    results: Array.isArray(data.results)
+      ? data.results.map((r: Json) => ({
+          findingId: String(r.findingId ?? ''),
+          ruleId: String(r.ruleId ?? ''),
+          status: String(r.status ?? ''),
+          reason: r.reason ? sanitizeUntrusted(r.reason) : undefined,
+          checks: Array.isArray(r.checks)
+            ? r.checks.map((c: Json) => ({
+                check: String(c.check ?? ''),
+                passed: Boolean(c.passed),
+                detail: sanitizeUntrusted(c.detail, 300),
+              }))
+            : [],
+        }))
+      : [],
+  };
+}
+
+export function formatVerification(source: unknown): string {
+  const data = verificationStructuredContent(source);
+  const results = (data.results ?? []) as Json[];
+  const summary = (data.summary ?? {}) as Json;
+
+  if (results.length === 0) {
+    return 'Nothing to verify: no findings matched.';
+  }
+
+  const lines = [
+    '## Verification',
+    `${summary.verified ?? 0} verified, ${summary.stillFailing ?? 0} still failing, ${summary.unverifiable ?? 0} unverifiable.`,
+    '',
+  ];
+
+  for (const r of results) {
+    const mark = r.status === 'verified' ? '✅' : r.status === 'still_failing' ? '❌' : '•';
+    lines.push(`${mark} ${r.ruleId} (${r.findingId}): ${r.status}`);
+    if (r.reason) lines.push(`   ${r.reason}`);
+    for (const check of (r.checks ?? []) as Json[]) {
+      if (!check.passed) lines.push(`   - ${check.check}: ${check.detail}`);
+    }
+  }
+
+  lines.push(
+    '',
+    '### Next steps',
+    '- `still_failing` means we fetched the page and the problem is still there. Read the failed check and fix it.',
+    '- `unverifiable` means we could not prove it either way; a rescore finding needs analyze_website.',
+  );
+  return lines.join('\n');
+}
+
 // ── Domains ────────────────────────────────────────────────────────────────
 
 export function domainsStructuredContent(apiResponse: unknown): { domains: DomainView[] } {

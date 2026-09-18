@@ -45,6 +45,7 @@ import {
 } from '../services/webhookService';
 
 import apiV1DomainsRouter from './apiV1Domains';
+import apiV1FindingsRouter from './apiV1Findings';
 import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
 
 const router = Router();
@@ -152,6 +153,8 @@ router.use(apiRateLimiter);
 // Site-scoped routes (domains, site-analysis fix plans). Mounted here so they
 // inherit the credential check, the rate limiter and usage logging above.
 router.use(apiV1DomainsRouter);
+// Fix verification, mounted for the same reason.
+router.use(apiV1FindingsRouter);
 
 // ── UUID validation helper ────────────────────────────────────────────────
 

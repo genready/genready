@@ -102,6 +102,36 @@ export async function countTodayNonCachedReports(userId: string): Promise<number
 }
 
 /**
+ * Successful fix verifications this UTC day.
+ *
+ * Verification is deliberately not billed as an API credit: an agent that
+ * cannot afford to re-check its own work will not iterate. It still needs a
+ * ceiling, since each call fetches the customer's site, so it is metered per
+ * day from the usage log rather than from the credit balance.
+ */
+export async function countVerifyChecksToday(userId: string, now: Date = new Date()) {
+  const dayStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0),
+  );
+
+  const result = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(apiUsageLog)
+    .where(
+      and(
+        eq(apiUsageLog.userId, userId),
+        eq(apiUsageLog.endpoint, '/findings/verify'),
+        eq(apiUsageLog.method, 'POST'),
+        gte(apiUsageLog.statusCode, 200),
+        lt(apiUsageLog.statusCode, 300),
+        gte(apiUsageLog.createdAt, dayStart),
+      ),
+    );
+
+  return result[0]?.count ?? 0;
+}
+
+/**
  * Conditions selecting BILLABLE API calls: successful (2xx) POST /analyze
  * requests within a billing period. 4xx/5xx/429 responses are logged for
  * analytics but must never consume a credit.

@@ -63,6 +63,58 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: `Get the report for ID ${REPORT_ID_EXAMPLE}`,
   },
   {
+    name: 'get_findings',
+    description:
+      "The fix list keyed by rule. Each finding has a stable id that survives re-scans, a policy saying whether an agent may apply the fix unattended ('apply') or only propose it, and whether one cheap fetch can confirm it. Free.",
+    params: [
+      {
+        name: 'report_id',
+        type: 'string',
+        required: false,
+        description: 'Report ID, for one page. Pass this or domain_id, not both.',
+      },
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: false,
+        description: "Domain ID, for the latest site analysis' findings.",
+      },
+    ],
+    example: 'List the findings for that report and fix the ones marked apply',
+  },
+  {
+    name: 'verify_findings',
+    description:
+      'Re-check findings after deploying a fix. One fetch per check, no analysis and no credit, answering verified, still_failing or unverifiable. Included with Pro and Agency.',
+    params: [
+      {
+        name: 'report_id',
+        type: 'string',
+        required: false,
+        description: 'Report whose findings to re-check',
+      },
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: false,
+        description: 'Domain, for its latest site analysis',
+      },
+      {
+        name: 'site_analysis_id',
+        type: 'string',
+        required: false,
+        description: 'A specific site analysis run',
+      },
+      {
+        name: 'finding_ids',
+        type: 'string[]',
+        required: false,
+        description: 'Finding ids to check. Omit to check them all.',
+      },
+    ],
+    example: 'I deployed the robots.txt change, check whether it worked',
+  },
+  {
     name: 'check_status',
     description:
       'Check the progress of a running analysis. Returns completion percentage and status.',
