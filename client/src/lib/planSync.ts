@@ -9,6 +9,8 @@
  * asked for, so a failure must never surface an error to them. Callers get
  * null and carry on.
  */
+import { apiRequest } from './queryClient';
+
 export interface PlanSyncResult {
   plan: string;
   changed: boolean;
@@ -16,11 +18,7 @@ export interface PlanSyncResult {
 
 export async function syncPlanWithPolar(): Promise<PlanSyncResult | null> {
   try {
-    const res = await fetch('/api/polar/sync', {
-      method: 'POST',
-      credentials: 'include',
-    });
-    if (!res.ok) return null;
+    const res = await apiRequest('/api/polar/sync', 'POST');
     return (await res.json()) as PlanSyncResult;
   } catch {
     return null;
