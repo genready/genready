@@ -6,8 +6,13 @@ import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import { hasFeature } from '@shared/plans';
 import { resolveEffectivePlan } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { brandColorSchema, clientNameSchema } from '../utils/brandingValidation';
 import fs from 'fs/promises';
 import path from 'path';
+
+// Re-exported for backward compatibility: nothing should depend on these
+// coming from this module going forward (see server/utils/brandingValidation.ts).
+export { brandColorSchema, clientNameSchema };
 
 const router = Router();
 
@@ -83,7 +88,11 @@ const brandNameSchema = z.object({
   brandName: z.string().trim().max(120, 'Brand name cannot exceed 120 characters'),
 });
 
-// Update the company/brand name shown on white-label PDFs
+const brandingSchema = brandNameSchema.extend({
+  brandColor: brandColorSchema.shape.brandColor.optional(),
+});
+
+// Update the company/brand name and accent colour shown on white-label PDFs
 router.post(
   '/api/profile/branding',
   authenticateToken as any,
@@ -91,9 +100,12 @@ router.post(
   async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
-      const { brandName } = brandNameSchema.parse(req.body);
+      const { brandName, brandColor } = brandingSchema.parse(req.body);
       const updated = await storage.updateUser(authReq.user!.id, {
         brandName: brandName.length > 0 ? brandName : null,
+        ...(brandColor !== undefined
+          ? { brandColor: brandColor.length > 0 ? brandColor : null }
+          : {}),
       });
       res.json({ message: 'Branding updated', user: sanitizeUser(updated) });
     } catch (error) {

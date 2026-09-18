@@ -14,6 +14,7 @@ declare namespace Express {
     plan: string;
     brandName: string | null;
     brandLogo: string | null;
+    brandColor: string | null;
     monthlyScanLimit: number | null;
     trialApiCredits: number;
     lastShareRewardAt: Date | null;

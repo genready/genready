@@ -18,8 +18,10 @@ export const PDF_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
  * templates) so cached PDFs from the old layout stop being served.
  * v2: 2026-07-08 print-layout overhaul (help-panel band, 2-col score card,
  * checklist footer removal).
+ * v3: 2026-09-12 shared print-document layer (slot-driven cover, brand-aware
+ * title/filename).
  */
-export const PDF_CACHE_VERSION = 2;
+export const PDF_CACHE_VERSION = 3;
 
 const CACHE_DIR = path.join(process.cwd(), 'cache', 'pdfs');
 
@@ -27,56 +29,46 @@ function sanitizeSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
-export function pdfCacheFilename(
-  jobId: string,
-  userId: string | undefined | null,
-  whiteLabel: boolean,
-  /** Short hash of the brand name/logo; busts the cache when branding changes. */
-  brandTag?: string,
-): string {
-  const user = sanitizeSegment(userId || 'anon');
-  const variant = whiteLabel ? `wl${brandTag ? `-${sanitizeSegment(brandTag)}` : ''}` : 'std';
-  return `${sanitizeSegment(jobId)}.${user}.${variant}.v${PDF_CACHE_VERSION}.pdf`;
+export interface PdfCacheKey {
+  /** Document kind, so a report and a site analysis with the same id cannot collide. */
+  kind: 'report' | 'site';
+  id: string;
+  userId: string | undefined | null;
+  whiteLabel: boolean;
+  /** Short hash of the branding slots; busts the cache when branding changes. */
+  brandTag?: string;
+}
+
+export function pdfCacheFilename(key: PdfCacheKey): string {
+  const user = sanitizeSegment(key.userId || 'anon');
+  const variant = key.whiteLabel
+    ? `wl${key.brandTag ? `-${sanitizeSegment(key.brandTag)}` : ''}`
+    : 'std';
+  return `${key.kind}.${sanitizeSegment(key.id)}.${user}.${variant}.v${PDF_CACHE_VERSION}.pdf`;
 }
 
 export function isExpiredCacheEntry(mtimeMs: number, nowMs: number): boolean {
   return nowMs - mtimeMs > PDF_CACHE_TTL_MS;
 }
 
-export function pdfCachePath(
-  jobId: string,
-  userId: string | undefined | null,
-  whiteLabel: boolean,
-  brandTag?: string,
-): string {
-  return path.join(CACHE_DIR, pdfCacheFilename(jobId, userId, whiteLabel, brandTag));
+export function pdfCachePath(key: PdfCacheKey): string {
+  return path.join(CACHE_DIR, pdfCacheFilename(key));
 }
 
 /** Returns the cached PDF, or null on miss. Never throws. */
-export async function readCachedPdf(
-  jobId: string,
-  userId: string | undefined | null,
-  whiteLabel: boolean,
-  brandTag?: string,
-): Promise<Buffer | null> {
+export async function readCachedPdf(key: PdfCacheKey): Promise<Buffer | null> {
   try {
-    return await fs.promises.readFile(pdfCachePath(jobId, userId, whiteLabel, brandTag));
+    return await fs.promises.readFile(pdfCachePath(key));
   } catch {
     return null;
   }
 }
 
 /** Best-effort write; caching failures must never fail the request. */
-export async function writeCachedPdf(
-  jobId: string,
-  userId: string | undefined | null,
-  whiteLabel: boolean,
-  pdf: Buffer,
-  brandTag?: string,
-): Promise<void> {
+export async function writeCachedPdf(key: PdfCacheKey, pdf: Buffer): Promise<void> {
   try {
     await fs.promises.mkdir(CACHE_DIR, { recursive: true });
-    await fs.promises.writeFile(pdfCachePath(jobId, userId, whiteLabel, brandTag), pdf);
+    await fs.promises.writeFile(pdfCachePath(key), pdf);
   } catch {
     // Non-critical.
   }

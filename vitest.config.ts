@@ -12,7 +12,12 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'client/src/**/*.test.ts'],
+    include: [
+      'server/**/*.test.ts',
+      'shared/**/*.test.ts',
+      'client/src/**/*.test.ts',
+      'client/src/**/*.test.tsx',
+    ],
     exclude: ['node_modules', 'dist'],
     testTimeout: 10000,
     coverage: {

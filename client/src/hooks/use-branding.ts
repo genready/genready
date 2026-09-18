@@ -4,14 +4,14 @@ import { apiRequest, fetchWithCsrf } from '@/lib/queryClient';
 
 const MAX_LOGO_SIZE = 2 * 1024 * 1024; // 2MB
 
-/** Save the white-label company/brand name. Empty string clears it. */
+/** Save the white-label company/brand name and accent colour. Empty string clears either. */
 export function useBrandNameSave() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: async (brandName: string) => {
-      const res = await apiRequest('/api/profile/branding', 'POST', { brandName });
+    mutationFn: async ({ brandName, brandColor }: { brandName: string; brandColor: string }) => {
+      const res = await apiRequest('/api/profile/branding', 'POST', { brandName, brandColor });
       return res.json();
     },
     onSuccess: () => {

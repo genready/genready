@@ -26,6 +26,10 @@ export const domains = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     hostname: varchar('hostname', { length: 253 }).notNull(),
     displayName: text('display_name'),
+    // The client this domain's reports are prepared for, printed on
+    // white-label PDF exports as "Prepared by <brand> for <clientName>".
+    // Null omits that line.
+    clientName: varchar('client_name', { length: 120 }),
     verificationStatus: varchar('verification_status', { length: 16 })
       .notNull()
       .default('unverified'),

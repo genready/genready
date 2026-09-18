@@ -20,8 +20,8 @@ import {
   getFullUsage,
   countTodayNonCachedReports,
 } from '../services/usageService';
-import { getBrowser } from '../services/browserRenderer';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
+import { pdfExportLimiter } from '../middleware/pdfRateLimit';
 import { createHash } from 'crypto';
 import {
   getEntitlements,
@@ -38,7 +38,11 @@ import {
 } from '../services/unlockService';
 import { serializeReportForViewer } from '../services/reportSerializer';
 import { pdfExportFilename } from '../utils/pdfFilename';
-import { readCachedPdf, writeCachedPdf, sweepPdfCache } from '../utils/pdfCache';
+import { sweepPdfCache } from '../utils/pdfCache';
+import { resolveBranding, brandingAccountId } from '../utils/pdfBranding';
+import { buildReportPrintPath } from '../utils/reportPrintPath';
+import { renderPdf } from '../services/pdfRender';
+import { getDomain } from '../services/domainService';
 import {
   fetchPlatformStats,
   emptyStats,
@@ -366,19 +370,6 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
 // Expired PDF cache entries are swept once per process start.
 void sweepPdfCache();
 
-// Headless-Chromium renders are CPU-heavy (~5-10s each); cap exports per
-// user so a paid key can't exhaust the render pool. Cache hits are cheap
-// but count anyway - 10/h is far above legitimate use.
-const pdfExportLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 10,
-  keyGenerator: (req) => (req as AuthenticatedRequest).user?.id ?? getClientIp(req) ?? 'unknown',
-  message: { message: 'PDF export limit reached (10 per hour). Please try again later.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: { trustProxy: false, keyGeneratorIpFallback: false },
-});
-
 router.get(
   '/api/report/:jobId/pdf',
   optionalAuthenticateToken as any,
@@ -420,41 +411,30 @@ router.get(
         });
       }
 
-      // Agency (and internal) exports are white-label: no GenReady branding,
-      // the agency's own name/logo in the header/footer and on the cover page.
-      // Brand name falls back to the account name when no custom brand is set.
-      const whiteLabel = hasFeature(pdfPlan, 'report.whiteLabel');
-      const brandUser = authReq.user as any;
-      const brandName = whiteLabel ? brandUser?.brandName || brandUser?.name || '' : '';
-      const brandLogo = whiteLabel ? brandUser?.brandLogo || '' : '';
+      // report.domainId is intrinsic column data on the report row this
+      // route already loaded through storage.getAnalysisReport's own
+      // authorization path above (RLS-scoped for a signed-in user, the
+      // same anonymous lookup every other field on `report` goes through
+      // otherwise) - not a user-supplied id. Reading the domain it points
+      // at is exactly as safe as the sibling site-analysis PDF route
+      // (server/routes/domains.ts) trusting sa.domainId off an
+      // already-authorized site-analysis row. getDomain() itself performs
+      // no ownership check, so this reasoning is what makes the read safe,
+      // not the function.
+      const domain = report.domainId ? await getDomain(report.domainId) : null;
+      const branding = resolveBranding({
+        plan: pdfPlan,
+        user: (authReq.user as any) ?? {},
+        // Falls back to the domain's display name when no client is set,
+        // then omits the "Prepared by ... for ..." line entirely (see
+        // resolveBranding's own `|| null` on an empty/undefined value). A
+        // report with no domainId keeps clientName null, so behaviour for
+        // reports outside a site analysis is unchanged.
+        clientName: domain?.clientName ?? domain?.displayName ?? null,
+      });
+      const filename = pdfExportFilename(branding.filenameSlug, report.url, report.createdAt);
+      const printPath = buildReportPrintPath(jobId, branding);
 
-      // Bust cached white-label PDFs when the brand name/logo changes.
-      const brandTag = whiteLabel
-        ? createHash('sha1').update(`${brandName}|${brandLogo}`).digest('hex').slice(0, 8)
-        : undefined;
-
-      const downloadFilename = pdfExportFilename(report.url, report.createdAt);
-
-      // Reports are immutable once complete; serve a cached render when we
-      // have one for this (report, user, variant). The user is part of the
-      // key because the score-history page and branding are user-scoped.
-      const cachedPdf = await readCachedPdf(jobId, authReq.user?.id, whiteLabel, brandTag);
-      if (cachedPdf) {
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
-        res.setHeader('X-PDF-Cache', 'hit');
-        return res.send(cachedPdf);
-      }
-
-      const port = parseInt(process.env.PORT || '5000', 10);
-      const wlParams = whiteLabel
-        ? `&wl=1&brand=${encodeURIComponent(brandName)}${
-            brandLogo ? `&logo=${encodeURIComponent(brandLogo)}` : ''
-          }`
-        : '';
-      const reportUrl = `http://localhost:${port}/report/${jobId}?print=true${wlParams}`;
-
-      // Build header/footer templates for the PDF
       let reportDomain = 'unknown';
       try {
         reportDomain = new URL(report.url).hostname;
@@ -471,89 +451,29 @@ router.get(
             day: 'numeric',
           });
 
-      const escapeHtml = (value: string) =>
-        value
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
-      const headerBrand = whiteLabel ? escapeHtml(brandName).toUpperCase() : 'GENREADY';
-      const footerBrand = whiteLabel ? escapeHtml(brandName) : 'Analyzed by GenReady — genready.ai';
-
-      const headerTemplate = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; font-size: 8px; color: #94a3b8; padding: 0 15mm; display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-weight: 600; color: #64748b; letter-spacing: 0.5px;">${headerBrand}</span>
-        <span>${reportDomain}</span>
-      </div>`;
-
-      const footerTemplate = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; font-size: 8px; color: #94a3b8; padding: 0 15mm; display: flex; justify-content: space-between; align-items: center;">
-        <span>${footerBrand}</span>
-        <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
-        <span>${reportDate}</span>
-      </div>`;
-
-      let page: any = null;
+      let pdf: Buffer;
+      let cached: boolean;
       try {
-        const browser = await getBrowser();
-        page = await browser.newPage();
-
-        const authToken = (req as any).cookies?.['auth-token'];
-        if (authToken) {
-          await page.context().addCookies([
-            {
-              name: 'auth-token',
-              value: authToken,
-              domain: 'localhost',
-              path: '/',
-              httpOnly: true,
-              sameSite: 'Lax',
-            },
-          ]);
-        }
-
-        await page.setViewportSize({ width: 1280, height: 900 });
-
-        await page.goto(reportUrl, {
-          waitUntil: 'networkidle',
-          timeout: 25000,
-        });
-
-        try {
-          await page.waitForSelector('[data-print-ready="true"]', { timeout: 15000 });
-        } catch {
-          await page.waitForTimeout(3000);
-        }
-
-        const pdfBuffer = await page.pdf({
-          format: 'A4',
-          printBackground: true,
-          displayHeaderFooter: true,
-          headerTemplate,
-          footerTemplate,
-          margin: { top: '25mm', bottom: '25mm', left: '15mm', right: '15mm' },
-        });
-
-        const pdf = Buffer.from(pdfBuffer);
-        await writeCachedPdf(jobId, authReq.user?.id, whiteLabel, pdf, brandTag);
-
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
-        res.setHeader('X-PDF-Cache', 'miss');
-        res.send(pdf);
+        ({ pdf, cached } = await renderPdf({
+          printPath,
+          branding,
+          cache: { kind: 'report', id: jobId, userId: brandingAccountId(authReq.user ?? {}) },
+          documentDomain: reportDomain,
+          documentDate: reportDate,
+          authToken: (req as any).cookies?.['auth-token'],
+        }));
       } catch (err: any) {
         console.error(
           `[PDF Export] Failed to generate PDF for ${jobId}:`,
           err?.message?.slice(0, 200),
         );
         return res.status(500).json({ message: 'Failed to generate PDF. Please try again.' });
-      } finally {
-        if (page) {
-          try {
-            await page.close();
-          } catch {}
-        }
       }
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('X-PDF-Cache', cached ? 'hit' : 'miss');
+      res.send(pdf);
     } catch (error) {
       console.error('Error generating PDF export:', error);
       res.status(500).json({ message: 'Failed to generate PDF export' });

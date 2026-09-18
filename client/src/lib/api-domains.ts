@@ -8,6 +8,7 @@ export interface Domain {
   userId: string;
   hostname: string;
   displayName: string | null;
+  clientName: string | null;
   verificationStatus: 'unverified' | 'verified' | 'failed';
   verificationMethod: 'dns' | 'meta' | 'file' | null;
   verificationToken: string;
@@ -216,6 +217,10 @@ export const domainsApi = {
   },
   archive: async (id: string) => {
     await apiRequest(`/api/domains/${id}`, 'DELETE');
+  },
+  updateClientName: async (id: string, clientName: string) => {
+    const res = await apiRequest(`/api/domains/${id}`, 'PATCH', { clientName });
+    return (await res.json()) as { domain: Domain };
   },
   startSiteAnalysis: async (id: string, seedUrls?: string[]) => {
     const body = seedUrls && seedUrls.length > 0 ? { seedUrls } : {};

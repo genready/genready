@@ -64,7 +64,7 @@ const WORKFLOW = [
   {
     n: '03',
     t: 'Hand over the PDF',
-    d: 'Export the Site Health Report white-labelled, with your name on it instead of ours. Score, breakdowns, prioritized fix checklist, and history.',
+    d: 'Export the Site Health Report white-labelled, with your name on it instead of ours. Score, breakdowns, prioritized fix checklist, and the run-over-run delta.',
   },
   {
     n: '04',

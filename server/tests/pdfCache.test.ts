@@ -10,35 +10,63 @@ const V = `v${PDF_CACHE_VERSION}`;
 
 describe('pdfCacheFilename', () => {
   it('keys by report, user, branding variant, and layout version', () => {
-    expect(pdfCacheFilename('job-1', 'user-9', false)).toBe(`job-1.user-9.std.${V}.pdf`);
-    expect(pdfCacheFilename('job-1', 'user-9', true)).toBe(`job-1.user-9.wl.${V}.pdf`);
+    expect(
+      pdfCacheFilename({ kind: 'report', id: 'job-1', userId: 'user-9', whiteLabel: false }),
+    ).toBe(`report.job-1.user-9.std.${V}.pdf`);
+    expect(
+      pdfCacheFilename({ kind: 'report', id: 'job-1', userId: 'user-9', whiteLabel: true }),
+    ).toBe(`report.job-1.user-9.wl.${V}.pdf`);
   });
 
   it('different users never share a cache entry (history/branding are user-scoped)', () => {
-    expect(pdfCacheFilename('job-1', 'user-a', false)).not.toBe(
-      pdfCacheFilename('job-1', 'user-b', false),
+    expect(
+      pdfCacheFilename({ kind: 'report', id: 'job-1', userId: 'user-a', whiteLabel: false }),
+    ).not.toBe(
+      pdfCacheFilename({ kind: 'report', id: 'job-1', userId: 'user-b', whiteLabel: false }),
     );
   });
 
   it('white-label brand tag changes the cache key, so branding edits bust the cache', () => {
-    const a = pdfCacheFilename('job-1', 'user-9', true, 'aaaa1111');
-    const b = pdfCacheFilename('job-1', 'user-9', true, 'bbbb2222');
-    expect(a).toBe(`job-1.user-9.wl-aaaa1111.${V}.pdf`);
+    const a = pdfCacheFilename({
+      kind: 'report',
+      id: 'job-1',
+      userId: 'user-9',
+      whiteLabel: true,
+      brandTag: 'aaaa1111',
+    });
+    const b = pdfCacheFilename({
+      kind: 'report',
+      id: 'job-1',
+      userId: 'user-9',
+      whiteLabel: true,
+      brandTag: 'bbbb2222',
+    });
+    expect(a).toBe(`report.job-1.user-9.wl-aaaa1111.${V}.pdf`);
     expect(a).not.toBe(b);
   });
 
   it('brand tag only affects white-label entries, not standard ones', () => {
-    expect(pdfCacheFilename('job-1', 'user-9', false, 'aaaa1111')).toBe(
-      `job-1.user-9.std.${V}.pdf`,
-    );
+    expect(
+      pdfCacheFilename({
+        kind: 'report',
+        id: 'job-1',
+        userId: 'user-9',
+        whiteLabel: false,
+        brandTag: 'aaaa1111',
+      }),
+    ).toBe(`report.job-1.user-9.std.${V}.pdf`);
   });
 
   it('falls back to anon for missing user ids', () => {
-    expect(pdfCacheFilename('job-1', undefined, false)).toBe(`job-1.anon.std.${V}.pdf`);
+    expect(
+      pdfCacheFilename({ kind: 'report', id: 'job-1', userId: undefined, whiteLabel: false }),
+    ).toBe(`report.job-1.anon.std.${V}.pdf`);
   });
 
   it('sanitizes path-unsafe characters', () => {
-    expect(pdfCacheFilename('../evil', 'user/../9', false)).not.toMatch(/[/\\]|\.\./);
+    expect(
+      pdfCacheFilename({ kind: 'report', id: '../evil', userId: 'user/../9', whiteLabel: false }),
+    ).not.toMatch(/[/\\]|\.\./);
   });
 });
 
@@ -51,5 +79,37 @@ describe('isExpiredCacheEntry', () => {
 
   it('expires entries older than the TTL', () => {
     expect(isExpiredCacheEntry(now - PDF_CACHE_TTL_MS - 60_000, now)).toBe(true);
+  });
+});
+
+describe('cache key: document kind and version', () => {
+  const base = { id: 'job-1', userId: 'u1', whiteLabel: true, brandTag: 'abc123' } as const;
+
+  it('is at version 3, so the v2 layout stops being served', () => {
+    expect(PDF_CACHE_VERSION).toBe(3);
+    expect(pdfCacheFilename({ ...base, kind: 'report' })).toContain('.v3.pdf');
+  });
+
+  it('keeps report and site PDFs in separate entries for the same id', () => {
+    expect(pdfCacheFilename({ ...base, kind: 'report' })).not.toBe(
+      pdfCacheFilename({ ...base, kind: 'site' }),
+    );
+  });
+
+  it('still busts on a branding change', () => {
+    expect(pdfCacheFilename({ ...base, kind: 'site' })).not.toBe(
+      pdfCacheFilename({ ...base, kind: 'site', brandTag: 'def456' }),
+    );
+  });
+
+  it('still separates users, because score history is user-filtered', () => {
+    expect(pdfCacheFilename({ ...base, kind: 'site' })).not.toBe(
+      pdfCacheFilename({ ...base, kind: 'site', userId: 'u2' }),
+    );
+  });
+
+  it('separates the two variants', () => {
+    expect(pdfCacheFilename({ ...base, kind: 'site', whiteLabel: false })).toContain('.std.');
+    expect(pdfCacheFilename({ ...base, kind: 'site' })).toContain('.wl-abc123.');
   });
 });

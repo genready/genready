@@ -27,6 +27,8 @@ import ForAgencies from '@/pages/for-agencies';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
+import SingleReportDocument from '@/print/SingleReportDocument';
+import SiteReportDocument from '@/print/SiteReportDocument';
 import { lazy, Suspense, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
@@ -37,7 +39,10 @@ import { useLocation } from 'wouter';
 // which cannot wait on a React.lazy() dynamic import and silently renders an
 // empty Suspense placeholder instead of the page). ApiKeys, ScheduledScans,
 // and DashboardLayout stay lazy: they're auth-gated, never SSR'd, and their
-// code-splitting is doing real work.
+// code-splitting is doing real work. SingleReportDocument and
+// SiteReportDocument stay static too: they render under this same Switch,
+// and nothing here may assume a route will never be reached through the
+// synchronous renderToString path.
 const Admin = lazy(() => import('@/pages/admin'));
 const ApiKeys = lazy(() => import('@/pages/api-keys'));
 const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
@@ -100,6 +105,8 @@ function Routes() {
       <Route path="/forgot-password" component={ForgotPassword} />
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/report/:jobId" component={Report} />
+      <Route path="/print/report/:jobId" component={SingleReportDocument} />
+      <Route path="/print/site-analysis/:analysisId" component={SiteReportDocument} />
       <Route path="/settings" component={Settings} />
       <Route path="/admin" component={AdminRoute} />
       <Route path="/profile" component={Profile} />

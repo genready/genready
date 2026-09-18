@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { Link } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
 import { hasFeature } from '@shared/plans';
+import { DEFAULT_ACCENT } from '@shared/printBranding';
 import { useBrandNameSave, useBrandLogoUpload, useBrandLogoRemove } from '@/hooks/use-branding';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,11 +21,16 @@ export default function ProfileBranding() {
   const removeLogo = useBrandLogoRemove();
 
   const [brandName, setBrandName] = useState(user?.brandName ?? '');
+  const [brandColor, setBrandColor] = useState(user?.brandColor ?? '');
 
-  // Keep the field in sync when the user record refreshes (e.g. after save).
+  // Keep the fields in sync when the user record refreshes (e.g. after save).
   useEffect(() => {
     setBrandName(user?.brandName ?? '');
   }, [user?.brandName]);
+
+  useEffect(() => {
+    setBrandColor(user?.brandColor ?? '');
+  }, [user?.brandColor]);
 
   if (!entitled) {
     return (
@@ -54,8 +60,13 @@ export default function ProfileBranding() {
     );
   }
 
+  const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
   const logoUrl = user?.brandLogo || null;
   const nameChanged = (user?.brandName ?? '') !== brandName;
+  const colorChanged = (user?.brandColor ?? '') !== brandColor;
+  const brandingChanged = nameChanged || colorChanged;
+  const swatchColor = HEX_COLOR.test(brandColor) ? brandColor : 'transparent';
+  const pickerColor = HEX_COLOR.test(brandColor) ? brandColor : DEFAULT_ACCENT;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -78,27 +89,62 @@ export default function ProfileBranding() {
           <Label htmlFor="brand-name" className="text-slate-600">
             Company / brand name
           </Label>
-          <div className="flex gap-2">
-            <Input
-              id="brand-name"
-              value={brandName}
-              maxLength={120}
-              placeholder={user?.name || 'Your company'}
-              onChange={(e) => setBrandName(e.target.value)}
-              data-testid="input-brand-name"
-            />
-            <Button
-              onClick={() => saveName.mutate(brandName.trim())}
-              disabled={!nameChanged || saveName.isPending}
-              data-testid="button-save-brand-name"
-            >
-              {saveName.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
-            </Button>
-          </div>
+          <Input
+            id="brand-name"
+            value={brandName}
+            maxLength={120}
+            placeholder={user?.name || 'Your company'}
+            onChange={(e) => setBrandName(e.target.value)}
+            data-testid="input-brand-name"
+          />
           <p className="text-xs text-slate-400">
             Leave blank to use your account name ({user?.name}).
           </p>
         </div>
+
+        {/* Brand colour */}
+        <div className="space-y-2">
+          <Label htmlFor="brand-color" className="text-slate-600">
+            Accent colour
+          </Label>
+          <div className="flex items-center gap-2">
+            <input
+              id="brand-color"
+              type="color"
+              value={pickerColor}
+              onChange={(e) => setBrandColor(e.target.value)}
+              className="h-9 w-9 cursor-pointer rounded border border-slate-200 p-0"
+              data-testid="input-brand-color"
+            />
+            <Input
+              value={brandColor}
+              maxLength={7}
+              placeholder="#3b82f6"
+              onChange={(e) => setBrandColor(e.target.value)}
+              className="w-32"
+              data-testid="input-brand-color-hex"
+            />
+            <span
+              className="h-9 w-9 shrink-0 rounded-full border border-slate-200"
+              style={{ backgroundColor: swatchColor }}
+              aria-hidden
+              data-testid="swatch-brand-color"
+            />
+          </div>
+          <p className="text-xs text-slate-400">
+            Used for the cover rule and score ring on exported PDFs.
+          </p>
+        </div>
+
+        <Button
+          onClick={() =>
+            saveName.mutate({ brandName: brandName.trim(), brandColor: brandColor.trim() })
+          }
+          disabled={!brandingChanged || saveName.isPending}
+          data-testid="button-save-brand-name"
+        >
+          {saveName.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+        </Button>
 
         <Separator />
 
