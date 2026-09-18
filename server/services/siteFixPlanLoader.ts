@@ -40,6 +40,33 @@ export async function findRunById(siteAnalysisId: string): Promise<SiteAnalysisR
   return rows[0] ?? null;
 }
 
+/**
+ * Pages of a run with a usable name: the page's own H1 where a report
+ * measured one, otherwise null so callers can fall back to the URL. Used to
+ * list real pages in a generated llms.txt.
+ */
+export async function loadRunPages(
+  siteAnalysisId: string,
+): Promise<{ url: string; pageType: string; title: string | null }[]> {
+  const rows = await db
+    .select({
+      url: siteAnalysisPages.url,
+      pageType: siteAnalysisPages.pageType,
+      deterministicData: analysisReports.deterministicData,
+    })
+    .from(siteAnalysisPages)
+    .leftJoin(analysisReports, eq(siteAnalysisPages.analysisReportId, analysisReports.id))
+    .where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+
+  return rows.map((row) => {
+    const headings = (row.deterministicData as any)?.structural_signals?.heading_details;
+    const h1 = Array.isArray(headings)
+      ? headings.find((h: any) => h?.level === 1 && typeof h.text === 'string')?.text?.trim()
+      : undefined;
+    return { url: row.url, pageType: row.pageType, title: h1 || null };
+  });
+}
+
 /** Pages of a run, each joined to its analysis report where one exists. */
 async function loadEnrichedPages(siteAnalysisId: string) {
   const pages = await db

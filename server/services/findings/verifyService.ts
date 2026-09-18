@@ -53,7 +53,7 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const USER_AGENT = 'GenReady-Verifier/1.0 (+https://genready.ai/docs/api)';
 
 /** Fetches through the SSRF-guarded, IP-pinned helper the analyzer uses. */
-const defaultFetcher: ResourceFetcher = async (url) => {
+export const defaultFetcher: ResourceFetcher = async (url) => {
   const response = await fetchWithTimeout(
     url,
     { headers: { 'User-Agent': USER_AGENT, Accept: '*/*' } },

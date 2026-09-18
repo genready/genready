@@ -13,6 +13,8 @@ import {
   fixPlanStructuredContent,
   formatAsync,
   formatDomains,
+  artifactStructuredContent,
+  formatArtifact,
   formatFindings,
   formatFixPlan,
   formatReport,
@@ -29,6 +31,7 @@ export const GENREADY_TOOL_NAMES = [
   'get_report',
   'get_findings',
   'verify_findings',
+  'get_artifact',
   'check_status',
   'list_reports',
   'get_usage',
@@ -181,6 +184,17 @@ const verificationOutputShape = {
       })
       .passthrough(),
   ),
+};
+
+const artifactOutputShape = {
+  kind: z.string(),
+  filename: z.string(),
+  contentType: z.string(),
+  content: z.string(),
+  changed: z.boolean(),
+  containsSiteText: z.boolean(),
+  needsHumanInput: z.boolean(),
+  notes: z.array(z.string()),
 };
 
 const domainsOutputShape = {
@@ -378,6 +392,39 @@ export function registerGenReadyTools(
         return {
           content: text(formatVerification(data)),
           structuredContent: { ...verificationStructuredContent(data) },
+        };
+      } catch (err) {
+        return errorResult(toolErrorMessage(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_artifact',
+    {
+      title: 'Get a file to commit',
+      description:
+        "Generate a file that fixes a deterministic finding: 'robots_txt' (unblocks AI crawlers while leaving other rules alone), 'llms_txt' (lists the site's real pages) or 'jsonld' (a script block for one page). Anything we did not measure comes back as TODO rather than a guess, so check needsHumanInput before committing. Pass exactly one of report_id or domain_id. Free: does not use a credit.",
+      inputSchema: {
+        kind: z.enum(['robots_txt', 'llms_txt', 'jsonld']).describe('Which file to generate'),
+        report_id: z.string().uuid().optional().describe('Report ID, for a page-scoped artifact'),
+        domain_id: z.string().uuid().optional().describe('Domain ID, for a site-scoped artifact'),
+      },
+      outputSchema: artifactOutputShape,
+      annotations: READ_ONLY,
+    },
+    async ({ kind, report_id, domain_id }) => {
+      if (Boolean(report_id) === Boolean(domain_id)) {
+        return errorResult('Pass exactly one of report_id or domain_id.');
+      }
+      try {
+        const params = new URLSearchParams(
+          report_id ? { reportId: report_id } : { domainId: domain_id! },
+        );
+        const data = await api('GET', `/artifacts/${kind}?${params.toString()}`);
+        return {
+          content: text(formatArtifact(data)),
+          structuredContent: { ...artifactStructuredContent(data) },
         };
       } catch (err) {
         return errorResult(toolErrorMessage(err));

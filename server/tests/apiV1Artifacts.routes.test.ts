@@ -1,0 +1,147 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+const {
+  mockGetAnalysisReport,
+  mockGetDomain,
+  mockFindLatestCompleteRun,
+  mockLoadRunPages,
+  mockFetcher,
+  apiUser,
+} = vi.hoisted(() => ({
+  mockGetAnalysisReport: vi.fn(),
+  mockGetDomain: vi.fn(),
+  mockFindLatestCompleteRun: vi.fn(),
+  mockLoadRunPages: vi.fn(),
+  mockFetcher: vi.fn(),
+  apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
+}));
+
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../storage', () => ({ storage: { getAnalysisReport: mockGetAnalysisReport } }));
+vi.mock('../services/domainService', () => ({ getDomain: mockGetDomain }));
+vi.mock('../services/siteFixPlanLoader', () => ({
+  findLatestCompleteRun: mockFindLatestCompleteRun,
+  loadRunPages: mockLoadRunPages,
+}));
+vi.mock('../services/findings/verifyService', () => ({ defaultFetcher: mockFetcher }));
+vi.mock('../services/usageService', () => ({ resolveEffectivePlan: (plan: string) => plan }));
+vi.mock('../middleware/apiKeyAuth', () => ({
+  requireScope: () => (req: any, _res: any, next: any) => {
+    req.user = apiUser;
+    req.apiKey = { id: 'key-1', scopes: ['report:read', 'domain:read'] };
+    next();
+  },
+}));
+
+import artifactsRouter from '../routes/apiV1Artifacts';
+
+const REPORT_ID = '11111111-1111-1111-1111-111111111111';
+const DOMAIN_ID = '22222222-2222-2222-2222-222222222222';
+
+function makeApp() {
+  const app = express();
+  app.use(express.json());
+  app.use(artifactsRouter);
+  return app;
+}
+
+describe('GET /artifacts/:kind', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiUser.plan = 'pro';
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'user-1',
+      url: 'https://example.com/post',
+      contentAuthor: 'Jane Roe',
+      deterministicData: {
+        enhanced_schema_analysis: { likelyPageType: 'Article' },
+        structural_signals: { heading_details: [{ level: 1, text: 'How widgets work' }] },
+      },
+    });
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: 'https://example.com/robots.txt',
+      body: 'User-agent: GPTBot\nDisallow: /',
+    });
+  });
+
+  it('returns a robots.txt that unblocks AI crawlers', async () => {
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.filename).toBe('robots.txt');
+    expect(res.body.data.content).toContain('Allow: /');
+    expect(res.body.data.changed).toBe(true);
+    expect(mockFetcher).toHaveBeenCalledWith('https://example.com/robots.txt');
+  });
+
+  it('still answers when the site serves no robots.txt', async () => {
+    mockFetcher.mockResolvedValue({ status: 404, finalUrl: '', body: '' });
+
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.notes.join(' ')).toMatch(/no robots\.txt/i);
+  });
+
+  it('builds JSON-LD from what the scan measured and flags the rest', async () => {
+    const res = await request(makeApp()).get(`/artifacts/jsonld?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.content).toContain('"@type": "Article"');
+    expect(res.body.data.content).toContain('How widgets work');
+    expect(res.body.data.content).toContain('Jane Roe');
+    expect(res.body.data.needsHumanInput).toBe(true);
+  });
+
+  it('lists a site’s real pages in llms.txt', async () => {
+    mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, userId: 'user-1', hostname: 'example.com' });
+    mockFindLatestCompleteRun.mockResolvedValue({ id: 'run-1', domainId: DOMAIN_ID });
+    mockLoadRunPages.mockResolvedValue([
+      {
+        url: 'https://example.com/docs/start',
+        pageType: 'documentation',
+        title: 'Getting started',
+      },
+      { url: 'https://example.com/pricing', pageType: 'commercial', title: null },
+    ]);
+
+    const res = await request(makeApp()).get(`/artifacts/llms_txt?domainId=${DOMAIN_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.content).toContain('# example.com');
+    expect(res.body.data.content).toContain('https://example.com/docs/start');
+    expect(res.body.data.content).toContain('Getting started');
+    expect(res.body.data.content).toContain('https://example.com/pricing');
+  });
+
+  it('rejects an unknown artifact kind', async () => {
+    const res = await request(makeApp()).get(`/artifacts/favicon?reportId=${REPORT_ID}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('answers 404 for a report the key does not own', async () => {
+    mockGetAnalysisReport.mockResolvedValue({ id: REPORT_ID, userId: 'someone-else' });
+
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('asks free plans to upgrade', async () => {
+    apiUser.plan = 'free';
+
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(402);
+    expect(mockFetcher).not.toHaveBeenCalled();
+  });
+
+  it('needs a source to work from', async () => {
+    const res = await request(makeApp()).get('/artifacts/robots_txt');
+    expect(res.status).toBe(400);
+  });
+});

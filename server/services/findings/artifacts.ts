@@ -1,0 +1,314 @@
+/**
+ * Generates the files a deterministic fix actually needs: robots.txt,
+ * llms.txt and a JSON-LD block, ready to commit.
+ *
+ * Two rules hold everywhere here, and they are what make these safe to write
+ * into someone else's repository:
+ *
+ *   1. Never invent a fact. A date, an author, a description of what a company
+ *      does: if we did not measure it, it goes in as TODO and `needsHumanInput`
+ *      is set. A plausible-looking wrong answer is worse than a blank.
+ *   2. Never widen access the owner did not ask for. A blanket `Disallow: /`
+ *      stays exactly as written; AI crawlers get their own explicit groups.
+ *
+ * Pure string work: callers gather the inputs.
+ */
+
+/** The crawlers the analyzer scores against. */
+export const AI_CRAWLERS = [
+  'GPTBot',
+  'OAI-SearchBot',
+  'ChatGPT-User',
+  'ClaudeBot',
+  'Claude-User',
+  'PerplexityBot',
+  'Google-Extended',
+] as const;
+
+export interface GeneratedArtifact {
+  kind: 'robots_txt' | 'llms_txt' | 'jsonld';
+  filename: string;
+  contentType: string;
+  content: string;
+  /** False when the current file already does the right thing. */
+  changed: boolean;
+  /** True when the file embeds text taken from the site. */
+  containsSiteText: boolean;
+  /** True when a TODO is left for a person to fill in. */
+  needsHumanInput: boolean;
+  /** What was changed, and what is left to do. */
+  notes: string[];
+}
+
+// ── robots.txt ─────────────────────────────────────────────────────────────
+
+interface RobotsInput {
+  /** The file as served today, or null when there is none. */
+  current: string | null;
+  sitemapUrl?: string;
+  bots?: readonly string[];
+}
+
+interface ParsedLine {
+  raw: string;
+  field: string | null;
+  value: string;
+}
+
+function parseLines(text: string): ParsedLine[] {
+  return text.split(/\r?\n/).map((raw) => {
+    const withoutComment = raw.replace(/#.*$/, '').trim();
+    const colon = withoutComment.indexOf(':');
+    if (colon === -1) return { raw, field: null, value: '' };
+    return {
+      raw,
+      field: withoutComment.slice(0, colon).trim().toLowerCase(),
+      value: withoutComment.slice(colon + 1).trim(),
+    };
+  });
+}
+
+/** Does this disallow value block the whole site? */
+function blocksEverything(value: string): boolean {
+  return value === '/' || value === '/*';
+}
+
+export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
+  const bots = input.bots ?? AI_CRAWLERS;
+  const notes: string[] = [];
+
+  if (input.current === null || input.current.trim() === '') {
+    const lines = [
+      '# Allow AI crawlers to read the site.',
+      'User-agent: *',
+      'Allow: /',
+      '',
+      ...(input.sitemapUrl ? [`Sitemap: ${input.sitemapUrl}`, ''] : []),
+    ];
+    notes.push('There was no robots.txt, so this is a new file that allows every crawler.');
+    if (input.sitemapUrl) notes.push('Added the sitemap line.');
+    return {
+      kind: 'robots_txt',
+      filename: 'robots.txt',
+      contentType: 'text/plain',
+      content: lines.join('\n'),
+      changed: true,
+      containsSiteText: false,
+      needsHumanInput: false,
+      notes,
+    };
+  }
+
+  const lines = parseLines(input.current);
+  const output: string[] = [];
+  const unblocked: string[] = [];
+  const botSet = new Set(bots.map((b) => b.toLowerCase()));
+
+  // Which group each line belongs to, so a Disallow can be judged by the
+  // user-agents above it.
+  let currentAgents: string[] = [];
+  let previousWasAgent = false;
+  let wildcardBlocksAll = false;
+
+  for (const line of lines) {
+    if (line.field === 'user-agent') {
+      if (!previousWasAgent) currentAgents = [];
+      currentAgents.push(line.value.toLowerCase());
+      previousWasAgent = true;
+      output.push(line.raw);
+      continue;
+    }
+    previousWasAgent = false;
+
+    if (line.field === 'disallow' && blocksEverything(line.value)) {
+      const aiAgents = currentAgents.filter((agent) => botSet.has(agent));
+      // Only flip the rule when the group is exclusively AI crawlers.
+      if (aiAgents.length > 0 && aiAgents.length === currentAgents.length) {
+        output.push(line.raw.replace(/disallow/i, 'Allow'));
+        for (const agent of aiAgents) {
+          const name = bots.find((b) => b.toLowerCase() === agent) ?? agent;
+          if (!unblocked.includes(name)) unblocked.push(name);
+        }
+        continue;
+      }
+      if (currentAgents.includes('*')) wildcardBlocksAll = true;
+    }
+
+    output.push(line.raw);
+  }
+
+  let content = output.join('\n');
+
+  if (wildcardBlocksAll) {
+    // Editing the wildcard group would open the site to every scraper, which
+    // is not what was asked for. Give the AI crawlers their own groups.
+    const groups = bots.map((bot) => `User-agent: ${bot}\nAllow: /`).join('\n\n');
+    content = `${content.trimEnd()}\n\n# Allow AI crawlers, while the rules above still apply to everyone else.\n${groups}\n`;
+    notes.push(
+      'robots.txt disallowed everything for all user agents. Rather than changing that rule, this adds explicit groups for the AI crawlers, so no other crawler gains access.',
+    );
+    for (const bot of bots) {
+      if (!unblocked.includes(bot)) unblocked.push(bot);
+    }
+  }
+
+  for (const bot of unblocked) {
+    notes.push(`Unblocked ${bot}.`);
+  }
+
+  const hasSitemap = lines.some((l) => l.field === 'sitemap');
+  if (input.sitemapUrl && !hasSitemap) {
+    content = `${content.trimEnd()}\n\nSitemap: ${input.sitemapUrl}\n`;
+    notes.push('Added the sitemap line.');
+  }
+
+  const changed = notes.length > 0;
+  if (!changed) notes.push('AI crawlers are already allowed. Nothing to change.');
+
+  return {
+    kind: 'robots_txt',
+    filename: 'robots.txt',
+    contentType: 'text/plain',
+    content,
+    changed,
+    containsSiteText: false,
+    needsHumanInput: false,
+    notes,
+  };
+}
+
+// ── llms.txt ───────────────────────────────────────────────────────────────
+
+export interface LlmsTxtSectionInput {
+  title: string;
+  links: { name: string; url: string; notes?: string | null }[];
+}
+
+interface LlmsTxtInput {
+  siteName: string;
+  /** One sentence about the site. Null when we have not measured one. */
+  summary?: string | null;
+  sections: LlmsTxtSectionInput[];
+}
+
+const SUMMARY_TODO = '> TODO: one sentence describing what this site is and who it is for.';
+
+function oneLine(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+export function generateLlmsTxt(input: LlmsTxtInput): GeneratedArtifact {
+  const notes: string[] = [];
+  const lines: string[] = [`# ${oneLine(input.siteName)}`, ''];
+
+  const summary = input.summary?.trim();
+  if (summary) {
+    lines.push(`> ${oneLine(summary)}`, '');
+  } else {
+    lines.push(SUMMARY_TODO, '');
+    notes.push(
+      'No summary was available, so the blockquote is a TODO. Write one sentence yourself rather than letting a model guess at what the site does.',
+    );
+  }
+
+  const usableSections = input.sections.filter((section) => section.links.length > 0);
+  for (const section of usableSections) {
+    lines.push(`## ${oneLine(section.title)}`, '');
+    for (const link of section.links) {
+      const note = link.notes?.trim();
+      lines.push(`- [${oneLine(link.name)}](${link.url})${note ? `: ${oneLine(note)}` : ''}`);
+    }
+    lines.push('');
+  }
+
+  if (usableSections.length === 0) {
+    lines.push(
+      '## Pages',
+      '',
+      '- TODO: list your most important pages as [name](url): description',
+      '',
+    );
+    notes.push(
+      'No pages were available for this site, so the page list is a TODO. Run a site analysis, or list the pages you want AI agents to read first.',
+    );
+  } else {
+    notes.push(
+      `Listed ${usableSections.reduce((n, s) => n + s.links.length, 0)} pages across ${usableSections.length} section(s). Point links at markdown versions of the pages where you have them.`,
+    );
+  }
+
+  const needsHumanInput = !summary || usableSections.length === 0;
+
+  return {
+    kind: 'llms_txt',
+    filename: 'llms.txt',
+    contentType: 'text/plain',
+    content: lines.join('\n'),
+    changed: true,
+    containsSiteText: Boolean(summary) || usableSections.length > 0,
+    needsHumanInput,
+    notes,
+  };
+}
+
+// ── JSON-LD ────────────────────────────────────────────────────────────────
+
+interface JsonLdInput {
+  type: string;
+  url: string;
+  /** Only values actually measured on the page. Anything absent becomes TODO. */
+  fields: Record<string, string | undefined>;
+  requiredProps: string[];
+}
+
+/**
+ * `</script>` inside a JSON string is legal JSON but ends the script element in
+ * an HTML parser, so the page text after it would execute as markup.
+ */
+function escapeForScript(json: string): string {
+  return json.replace(/<\/(script)/gi, '<\\/$1');
+}
+
+export function generateJsonLd(input: JsonLdInput): GeneratedArtifact {
+  const notes: string[] = [];
+  const missing: string[] = [];
+
+  const node: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': input.type,
+    url: input.url,
+  };
+
+  let containsSiteText = false;
+  for (const [key, value] of Object.entries(input.fields)) {
+    if (value === undefined || value === null || value === '') continue;
+    node[key] = value;
+    containsSiteText = true;
+  }
+
+  for (const prop of input.requiredProps) {
+    if (node[prop] !== undefined) continue;
+    node[prop] = `TODO: ${prop}`;
+    missing.push(prop);
+  }
+
+  if (missing.length > 0) {
+    notes.push(
+      `Fill in: ${missing.join(', ')}. These are facts about the page that we did not measure, so they are left as TODO rather than guessed.`,
+    );
+  }
+  notes.push(`Paste this into the <head> of ${input.url}, or into the template that renders it.`);
+
+  const json = escapeForScript(JSON.stringify(node, null, 2));
+
+  return {
+    kind: 'jsonld',
+    filename: 'jsonld.html',
+    contentType: 'text/html',
+    content: `<script type="application/ld+json">\n${json}\n</script>`,
+    changed: true,
+    containsSiteText,
+    needsHumanInput: missing.length > 0,
+    notes,
+  };
+}

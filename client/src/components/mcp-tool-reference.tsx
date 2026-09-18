@@ -115,6 +115,32 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: 'I deployed the robots.txt change, check whether it worked',
   },
   {
+    name: 'get_artifact',
+    description:
+      'Generate a file to commit: robots.txt (unblocks AI crawlers while leaving your other rules alone), llms.txt (lists your real pages) or a JSON-LD block for one page. Anything we did not measure comes back as TODO rather than a guess. Free.',
+    params: [
+      {
+        name: 'kind',
+        type: 'string',
+        required: true,
+        description: 'robots_txt, llms_txt or jsonld',
+      },
+      {
+        name: 'report_id',
+        type: 'string',
+        required: false,
+        description: 'Report ID, for a page-scoped artifact',
+      },
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: false,
+        description: 'Domain ID, for a site-scoped artifact',
+      },
+    ],
+    example: 'Generate an llms.txt for example.com and open a PR with it',
+  },
+  {
     name: 'check_status',
     description:
       'Check the progress of a running analysis. Returns completion percentage and status.',

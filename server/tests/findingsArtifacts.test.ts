@@ -1,0 +1,196 @@
+import { describe, it, expect } from 'vitest';
+import { generateJsonLd, generateLlmsTxt, generateRobotsTxt } from '../services/findings/artifacts';
+import { evaluateConformance, parseLlmsTxt } from '../services/siteChecks/llmsTxtParser';
+import { isAllowed, parseRobots } from '../services/siteChecks/robotsEval';
+
+const SITEMAP = 'https://example.com/sitemap.xml';
+
+describe('generateRobotsTxt', () => {
+  it('writes a minimal file when the site has none', () => {
+    const artifact = generateRobotsTxt({ current: null, sitemapUrl: SITEMAP });
+
+    const rules = parseRobots(artifact.content);
+    expect(isAllowed(rules, 'GPTBot', '/')).toBe(true);
+    expect(artifact.content).toContain(`Sitemap: ${SITEMAP}`);
+    expect(artifact.filename).toBe('robots.txt');
+    expect(artifact.notes.join(' ')).toMatch(/no robots\.txt/i);
+  });
+
+  it('unblocks an AI crawler that was explicitly disallowed', () => {
+    const current = [
+      'User-agent: GPTBot',
+      'Disallow: /',
+      '',
+      'User-agent: *',
+      'Disallow: /admin',
+    ].join('\n');
+
+    const artifact = generateRobotsTxt({ current });
+    const rules = parseRobots(artifact.content);
+
+    expect(isAllowed(rules, 'GPTBot', '/pricing')).toBe(true);
+    // Everything that was not about AI crawlers survives untouched.
+    expect(isAllowed(rules, 'SomeOtherBot', '/admin')).toBe(false);
+    expect(artifact.notes.join(' ')).toContain('GPTBot');
+  });
+
+  it('adds explicit AI groups rather than opening a blanket disallow to everyone', () => {
+    const current = ['User-agent: *', 'Disallow: /'].join('\n');
+
+    const artifact = generateRobotsTxt({ current });
+    const rules = parseRobots(artifact.content);
+
+    expect(isAllowed(rules, 'GPTBot', '/')).toBe(true);
+    expect(isAllowed(rules, 'ClaudeBot', '/')).toBe(true);
+    // The wildcard group is left exactly as the owner wrote it.
+    expect(isAllowed(rules, 'RandomScraper', '/')).toBe(false);
+    expect(artifact.content).toContain('User-agent: *');
+  });
+
+  it('keeps comments and unrelated directives', () => {
+    const current = [
+      '# our rules',
+      'User-agent: GPTBot',
+      'Disallow: /',
+      '',
+      'Crawl-delay: 10',
+    ].join('\n');
+
+    const artifact = generateRobotsTxt({ current });
+
+    expect(artifact.content).toContain('# our rules');
+    expect(artifact.content).toContain('Crawl-delay: 10');
+  });
+
+  it('says there is nothing to change when AI crawlers are already allowed', () => {
+    const current = ['User-agent: *', 'Allow: /', `Sitemap: ${SITEMAP}`].join('\n');
+
+    const artifact = generateRobotsTxt({ current, sitemapUrl: SITEMAP });
+
+    expect(artifact.changed).toBe(false);
+    expect(artifact.notes.join(' ')).toMatch(/already/i);
+  });
+
+  it('adds the sitemap line only when it is missing', () => {
+    const withSitemap = generateRobotsTxt({
+      current: `User-agent: *\nAllow: /\nSitemap: ${SITEMAP}`,
+      sitemapUrl: SITEMAP,
+    });
+    const withoutSitemap = generateRobotsTxt({
+      current: 'User-agent: *\nAllow: /',
+      sitemapUrl: SITEMAP,
+    });
+
+    expect(withSitemap.content.match(/Sitemap:/g)).toHaveLength(1);
+    expect(withoutSitemap.content).toContain(`Sitemap: ${SITEMAP}`);
+  });
+});
+
+describe('generateLlmsTxt', () => {
+  const sections = [
+    {
+      title: 'Docs',
+      links: [
+        { name: 'Getting started', url: 'https://example.com/docs/start', notes: 'How to begin' },
+        { name: 'API reference', url: 'https://example.com/docs/api', notes: null },
+      ],
+    },
+  ];
+
+  it('produces a file our own conformance check accepts', () => {
+    const artifact = generateLlmsTxt({
+      siteName: 'Example',
+      summary: 'Example sells widgets to developers.',
+      sections,
+    });
+
+    const conformance = evaluateConformance(parseLlmsTxt(artifact.content));
+    expect(conformance.level).not.toBe('malformed');
+    expect(artifact.filename).toBe('llms.txt');
+    expect(artifact.content.startsWith('# Example')).toBe(true);
+    expect(artifact.content).toContain(
+      '- [Getting started](https://example.com/docs/start): How to begin',
+    );
+  });
+
+  it('marks a missing summary as something a person must write, never invents one', () => {
+    const artifact = generateLlmsTxt({ siteName: 'Example', summary: null, sections });
+
+    expect(artifact.content).toMatch(/> TODO/);
+    expect(artifact.notes.join(' ')).toMatch(/summary/i);
+    expect(artifact.needsHumanInput).toBe(true);
+  });
+
+  it('carries site text, and says so', () => {
+    const artifact = generateLlmsTxt({
+      siteName: 'Example',
+      summary: 'Example sells widgets.',
+      sections,
+    });
+    expect(artifact.containsSiteText).toBe(true);
+  });
+
+  it('refuses to pad a site with no pages', () => {
+    const artifact = generateLlmsTxt({ siteName: 'Example', summary: null, sections: [] });
+
+    expect(artifact.needsHumanInput).toBe(true);
+    expect(artifact.notes.join(' ')).toMatch(/no pages/i);
+  });
+});
+
+describe('generateJsonLd', () => {
+  it('emits a script block with the fields we actually measured', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: { headline: 'How widgets work', datePublished: '2026-09-01' },
+      requiredProps: ['headline', 'datePublished', 'dateModified', 'author'],
+    });
+
+    expect(artifact.content).toContain('<script type="application/ld+json">');
+    expect(artifact.content).toContain('"@type": "Article"');
+    expect(artifact.content).toContain('"headline": "How widgets work"');
+    expect(artifact.content).toContain('"datePublished": "2026-09-01"');
+  });
+
+  it('leaves what it does not know as TODO instead of guessing', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: { headline: 'How widgets work' },
+      requiredProps: ['headline', 'author', 'dateModified'],
+    });
+
+    expect(artifact.content).toContain('TODO');
+    expect(artifact.needsHumanInput).toBe(true);
+    expect(artifact.notes.join(' ')).toMatch(/author/);
+    // A date is a fact about the page; never fabricate one.
+    expect(artifact.content).not.toMatch(/"dateModified": "20\d\d-\d\d-\d\dT/);
+  });
+
+  it('escapes site text so the block cannot break out of the script tag', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: { headline: 'Widgets </script><script>alert(1)</script>' },
+      requiredProps: ['headline'],
+    });
+
+    expect(artifact.content).not.toContain('</script><script>');
+    expect(artifact.containsSiteText).toBe(true);
+  });
+
+  it('produces parseable JSON', () => {
+    const artifact = generateJsonLd({
+      type: 'WebPage',
+      url: 'https://example.com/',
+      fields: { name: 'Example' },
+      requiredProps: ['name'],
+    });
+
+    const json = artifact.content
+      .replace('<script type="application/ld+json">', '')
+      .replace('</script>', '');
+    expect(() => JSON.parse(json)).not.toThrow();
+  });
+});

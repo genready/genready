@@ -562,6 +562,59 @@ export function formatVerification(source: unknown): string {
   return lines.join('\n');
 }
 
+// ── Generated artifacts ────────────────────────────────────────────────────
+
+export function artifactStructuredContent(source: unknown): Json {
+  const data = unwrap(source);
+  return {
+    kind: String(data.kind ?? ''),
+    filename: String(data.filename ?? ''),
+    contentType: String(data.contentType ?? ''),
+    // Deliberately not sanitized: this is a file to write to disk, and
+    // mangling it would produce a broken commit. It is fenced in the text
+    // rendering and labelled as generated output.
+    content: typeof data.content === 'string' ? data.content : '',
+    changed: Boolean(data.changed),
+    containsSiteText: Boolean(data.containsSiteText),
+    needsHumanInput: Boolean(data.needsHumanInput),
+    notes: Array.isArray(data.notes)
+      ? data.notes.map((n: unknown) => sanitizeUntrusted(n, 300))
+      : [],
+  };
+}
+
+export function formatArtifact(source: unknown): string {
+  const artifact = artifactStructuredContent(source);
+  const fence = artifact.kind === 'jsonld' ? 'html' : 'text';
+
+  const lines = [
+    `## ${artifact.filename}`,
+    artifact.changed
+      ? 'Write this file as it stands, then verify.'
+      : 'No change needed: the file already does the right thing.',
+    '',
+    `\`\`\`${fence}`,
+    artifact.content,
+    '```',
+    '',
+  ];
+
+  if ((artifact.notes as string[]).length > 0) {
+    lines.push('### Notes', ...(artifact.notes as string[]).map((n) => `- ${n}`), '');
+  }
+  if (artifact.needsHumanInput) {
+    lines.push(
+      '**This file has TODO placeholders.** They are facts we did not measure, such as a summary or an author. Fill them in from what you know about the site, or ask the user. Do not invent them.',
+      '',
+    );
+  }
+  lines.push(
+    '### Next steps',
+    '- Commit the file, deploy, then call verify_findings to confirm it landed.',
+  );
+  return lines.join('\n');
+}
+
 // ── Domains ────────────────────────────────────────────────────────────────
 
 export function domainsStructuredContent(apiResponse: unknown): { domains: DomainView[] } {
