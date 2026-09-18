@@ -84,7 +84,18 @@ const CSRF_SKIP_PATHS = [
  * can be unit-tested without spinning up an Express request.
  */
 export function shouldSkipCsrf(path: string): boolean {
-  return CSRF_SKIP_PATHS.some((skipPath) => path.startsWith(skipPath));
+  return CSRF_SKIP_PATHS.some((skipPath) => {
+    // Match the mount point itself as well as everything under it. A plain
+    // startsWith('/mcp/') misses a bare POST /mcp - which is exactly how
+    // server/routes.ts mounts the MCP router, and MCP clients authenticate
+    // with a bearer token and cannot supply a CSRF token, so missing it
+    // would 403 every agent call.
+    //
+    // Comparing at the segment boundary rather than on the raw string also
+    // stops '/api/polar/webhooksX' matching '/api/polar/webhooks'.
+    const base = skipPath.endsWith('/') ? skipPath.slice(0, -1) : skipPath;
+    return path === base || path.startsWith(`${base}/`);
+  });
 }
 
 // Applied globally in server/index.ts. Do not mount this per-route -
