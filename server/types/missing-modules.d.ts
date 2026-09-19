@@ -47,12 +47,30 @@ declare module '@modelcontextprotocol/sdk/server/mcp.js' {
     isError?: boolean;
   }
 
+  export interface PromptConfig {
+    title?: string;
+    description?: string;
+    argsSchema?: Record<string, unknown>;
+  }
+
+  export interface PromptResult {
+    messages: Array<{
+      role: 'user' | 'assistant';
+      content: { type: 'text'; text: string };
+    }>;
+  }
+
   export class McpServer {
     constructor(info: { name: string; version: string });
     registerTool(
       name: string,
       config: ToolConfig,
       cb: (args: any, extra: any) => ToolResult | Promise<ToolResult>,
+    ): unknown;
+    registerPrompt(
+      name: string,
+      config: PromptConfig,
+      cb: (args: any, extra: any) => PromptResult | Promise<PromptResult>,
     ): unknown;
     connect(transport: unknown): Promise<void>;
     close(): Promise<void>;

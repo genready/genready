@@ -19,6 +19,7 @@ import { validateApiKey } from '../services/apiKeyService';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
 import { registerGenReadyTools } from './tools';
+import { registerGenReadyPrompts } from './prompts';
 
 export const MCP_SERVER_VERSION = '1.2.0';
 
@@ -61,6 +62,7 @@ function perKeyLimiter(extractKey: (req: Request) => string | null) {
 function createMcpServer(apiKey: string): McpServer {
   const server = new McpServer({ name: 'genready', version: MCP_SERVER_VERSION });
   registerGenReadyTools(server, createLoopbackApi(apiKey, LOOPBACK_API_URL));
+  registerGenReadyPrompts(server);
   return server;
 }
 

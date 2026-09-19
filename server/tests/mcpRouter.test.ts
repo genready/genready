@@ -197,6 +197,21 @@ describe('POST /mcp end to end with the SDK client', () => {
     }
   });
 
+  it('offers the fix_my_site prompt over the wire', async () => {
+    mockValidateApiKey.mockResolvedValue({ id: 'k1' });
+    const server = await listen();
+    const { client, transport } = httpClient(server.url, KEY);
+
+    try {
+      await client.connect(transport);
+      const { prompts } = await client.listPrompts();
+      expect(prompts.map((p) => p.name)).toContain('fix_my_site');
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('serves the stdio proxy the same tools a direct HTTP client sees', async () => {
     mockValidateApiKey.mockResolvedValue({ id: 'k1' });
     const server = await listen();
