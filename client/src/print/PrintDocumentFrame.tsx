@@ -30,7 +30,15 @@ export function PrintDocumentFrame({ branding, ready, title, children }: PrintDo
   return (
     <PrintBrandingProvider branding={branding}>
       <style>{`
-        @page { size: A4; margin: 0; }
+        /* Do NOT set a margin here. server/services/pdfRender.ts passes
+           margins to page.pdf() and draws the running header and footer in
+           those margin boxes. A margin declared in @page wins over the
+           pdf() option, so content lays out edge to edge while the header
+           still draws at the top - printing the brand name straight over
+           the first heading on every page. Verified in Chromium:
+           @page{margin:0} puts the header on top of the content; removing
+           it restores the gap. */
+        @page { size: A4; }
         @media print {
           .print-hide { display: none !important; }
           .print-section-break { page-break-before: always; break-before: page; }
