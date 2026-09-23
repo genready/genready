@@ -6,6 +6,7 @@
  * button) also sits in its own bar above the hero card rather than inside it -
  * the hero stays purely about the score and the screenshot.
  */
+import type { ReactNode } from 'react';
 import { Globe, ShieldCheck, ShieldAlert } from 'lucide-react';
 
 interface DomainIdentityBarProps {
@@ -18,6 +19,13 @@ interface DomainIdentityBarProps {
   onRerun: () => void;
   rerunLabel: string;
   rerunDisabled: boolean;
+  /**
+   * Secondary actions rendered immediately left of the primary re-run button.
+   * A slot rather than named props so this bar stays generic: the PDF export
+   * keeps its handler, loading state and plan gate in the dashboard, which is
+   * where that logic already lives.
+   */
+  actions?: ReactNode;
 }
 
 function runStamp(completedAt: string | null): string {
@@ -77,6 +85,7 @@ export function DomainIdentityBar(props: DomainIdentityBarProps) {
           >
             {runStamp(props.completedAt)}
           </span>
+          {props.actions}
           <button
             type="button"
             className="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium whitespace-nowrap"

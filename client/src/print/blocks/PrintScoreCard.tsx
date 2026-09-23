@@ -1,6 +1,9 @@
 /**
- * The Site Health Report's summary card: overall score, letter grade, verdict
- * sentence, and the delta vs the previous run.
+ * The Site Health Report's summary card: overall score, verdict sentence, and
+ * the delta vs the previous run. The section score table renders directly
+ * beneath it on the same page (see PrintSectionScores).
+ *
+ * No letter grade: the report states scores and lets the reader judge them.
  *
  * The score ring keeps its score-derived red/amber/green regardless of
  * branding - it is the document's only at-a-glance pass/fail signal, and a
@@ -11,7 +14,6 @@ import { usePrintBranding } from '../branding-context';
 
 interface PrintScoreCardProps {
   score: number;
-  grade: string;
   verdict: string;
   /** Points changed since the previous run; null on a first run. */
   delta: number | null;
@@ -37,7 +39,7 @@ function DeltaChip({ delta }: { delta: number | null }) {
   );
 }
 
-export function PrintScoreCard({ score, grade, verdict, delta }: PrintScoreCardProps) {
+export function PrintScoreCard({ score, verdict, delta }: PrintScoreCardProps) {
   const branding = usePrintBranding();
   const color = scoreColor(score);
 
@@ -72,7 +74,7 @@ export function PrintScoreCard({ score, grade, verdict, delta }: PrintScoreCardP
           }}
         >
           <div style={{ fontSize: '40px', fontWeight: 800, color, lineHeight: 1 }}>{score}</div>
-          <div style={{ fontSize: '18px', fontWeight: 700, color, marginTop: '2px' }}>{grade}</div>
+          <div style={{ fontSize: '12px', fontWeight: 600, color, marginTop: '2px' }}>/ 100</div>
         </div>
 
         <div>

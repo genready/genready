@@ -9,7 +9,7 @@
  *   - PrintRankedPages pages: unchanged from the brief (url, pageType, score,
  *     primaryIssue) - this is the block's own prop contract; the document
  *     derives `primaryIssue` since no such field exists on the real page row.
- *   - Everything else (PrintScoreCard, PrintSectionGrades, PrintSiteChecks)
+ *   - Everything else (PrintScoreCard, PrintSectionScores, PrintSiteChecks)
  *     matches the brief's pinned signatures.
  */
 import { describe, it, expect } from 'vitest';
@@ -17,14 +17,14 @@ import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { PrintBrandingProvider, parsePrintBranding } from './branding-context';
 import { PrintScoreCard } from './blocks/PrintScoreCard';
-import { PrintSectionGrades } from './blocks/PrintSectionGrades';
+import { PrintSectionScores } from './blocks/PrintSectionScores';
 import { PrintSiteChecks } from './blocks/PrintSiteChecks';
 import { PrintFixPlan } from './blocks/PrintFixPlan';
 import { PrintRankedPages } from './blocks/PrintRankedPages';
 
 const sections = [
-  { id: 'blog', label: '/blog', score: 64, grade: 'C', pageCount: 12 },
-  { id: 'docs', label: '/docs', score: 81, grade: 'B', pageCount: 7 },
+  { id: 'blog', label: '/blog', score: 64, pageCount: 12 },
+  { id: 'docs', label: '/docs', score: 81, pageCount: 7 },
 ];
 const actions = [
   {
@@ -55,8 +55,8 @@ const WL = '?wl=1&brand=Acme%20Digital&color=%231d4ed8';
 describe('site report blocks: white-label variant', () => {
   it('never mentions GenReady in any block', () => {
     const html = [
-      wrap(WL, <PrintScoreCard score={72} grade="C" verdict="Readable, not citable." delta={4} />),
-      wrap(WL, <PrintSectionGrades sections={sections} />),
+      wrap(WL, <PrintScoreCard score={72} verdict="Readable, not citable." delta={4} />),
+      wrap(WL, <PrintSectionScores sections={sections} />),
       wrap(WL, <PrintSiteChecks checks={null} />),
       wrap(WL, <PrintFixPlan actions={actions} />),
       wrap(WL, <PrintRankedPages pages={pages} total={1} />),
@@ -74,7 +74,7 @@ describe('site report blocks: white-label variant', () => {
   });
 
   it('applies the brand accent', () => {
-    expect(wrap(WL, <PrintSectionGrades sections={sections} />)).toContain('#1d4ed8');
+    expect(wrap(WL, <PrintSectionScores sections={sections} />)).toContain('#1d4ed8');
   });
 });
 
@@ -84,7 +84,7 @@ describe('site report blocks: empty and first-run states', () => {
   });
 
   it('labels a first run instead of showing a zero delta', () => {
-    const html = wrap('', <PrintScoreCard score={72} grade="C" verdict="v" delta={null} />);
+    const html = wrap('', <PrintScoreCard score={72} verdict="v" delta={null} />);
     expect(html).toMatch(/first run/i);
     expect(html).not.toContain('+0');
   });
@@ -104,5 +104,42 @@ describe('site report blocks: empty and first-run states', () => {
     expect(html).toContain('/p0');
     expect(html).not.toContain('/p60');
     expect(html).toContain('120');
+  });
+});
+
+describe('scores, not grades', () => {
+  // The report states numbers and lets the reader judge them. A letter grade
+  // compresses that into a verdict the score already carries, so neither the
+  // summary ring nor the section table shows one.
+  it('shows the score out of 100 in the summary ring, with no letter grade', () => {
+    const html = wrap('', <PrintScoreCard score={72} verdict="Readable, not citable." delta={4} />);
+    expect(html).toContain('72');
+    expect(html).toContain('/ 100');
+    // A/B/C/D/F as a standalone element, which is how a grade would render.
+    expect(html).not.toMatch(/>\s*[ABCDF][+-]?\s*</);
+  });
+
+  it('heads the section table "Section scores" and gives it no Grade column', () => {
+    const html = wrap('', <PrintSectionScores sections={sections} />);
+    expect(html).toContain('Section scores');
+    expect(html).not.toContain('Section grades');
+    expect(html).not.toContain('Grade');
+    expect(html).toContain('Avg. score');
+    expect(html).toContain('/blog');
+    expect(html).toContain('64');
+  });
+
+  it('keeps the section table on the summary page rather than breaking to its own', () => {
+    // The merge is what puts it there: a print-section-break would start a new
+    // page and undo it.
+    const html = wrap('', <PrintSectionScores sections={sections} />);
+    expect(html).not.toContain('print-section-break');
+    expect(html).toContain('print-avoid-break');
+  });
+
+  it('says so when no section had enough pages, without mentioning grading', () => {
+    const html = wrap('', <PrintSectionScores sections={[]} />);
+    expect(html).toMatch(/score separately/i);
+    expect(html).not.toMatch(/grade/i);
   });
 });
