@@ -24,6 +24,7 @@ import { apiResponse, apiError } from '../utils/apiResponse';
 import { getDomain, listDomainsForUser } from '../services/domainService';
 import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { projectFixPlan } from '../services/findings/project';
+import { withFindingState } from '../services/findings/store';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
 
@@ -107,13 +108,17 @@ router.get(
       }
 
       const plan = await loadFixPlanForRun(run);
-      return apiResponse(res, 200, {
-        domainId: domain.id,
-        siteAnalysisId: run.id,
-        generatedAt: plan.generatedAt,
-        actions: plan.actions,
-        findings: projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) }),
-      });
+      return apiResponse(
+        res,
+        200,
+        await withFindingState(req.user!.id, {
+          domainId: domain.id,
+          siteAnalysisId: run.id,
+          generatedAt: plan.generatedAt,
+          actions: plan.actions,
+          findings: projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) }),
+        }),
+      );
     } catch (error: any) {
       console.error('API v1 domain fix-plan error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to build fix plan');
@@ -140,15 +145,19 @@ router.get(
 
       const plan = await loadFixPlanForRun(run);
       const domain = await getDomain(run.domainId);
-      return apiResponse(res, 200, {
-        domainId: run.domainId,
-        siteAnalysisId: run.id,
-        generatedAt: plan.generatedAt,
-        actions: plan.actions,
-        findings: domain
-          ? projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) })
-          : [],
-      });
+      return apiResponse(
+        res,
+        200,
+        await withFindingState(req.user!.id, {
+          domainId: run.domainId,
+          siteAnalysisId: run.id,
+          generatedAt: plan.generatedAt,
+          actions: plan.actions,
+          findings: domain
+            ? projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) })
+            : [],
+        }),
+      );
     } catch (error: any) {
       console.error('API v1 site-analysis fix-plan error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to build fix plan');

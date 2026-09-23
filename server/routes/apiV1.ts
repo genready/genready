@@ -45,8 +45,7 @@ import {
 } from '../services/webhookService';
 
 import apiV1DomainsRouter from './apiV1Domains';
-import { attachState, loadStateForFindings } from '../services/findings/store';
-import type { Finding } from '@shared/findings/contract';
+import { withFindingState } from '../services/findings/store';
 import apiV1FindingsRouter from './apiV1Findings';
 import apiV1ArtifactsRouter from './apiV1Artifacts';
 import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
@@ -152,27 +151,6 @@ router.get('/ping', pingRateLimiter, (_req, res) => {
 
 router.use(apiKeyAuth);
 router.use(apiRateLimiter);
-
-/**
- * Add what we already knew about each finding: whether it is new, was fixed
- * and came back, or was ignored on purpose. One indexed read; a failure here
- * must never stop someone reading their report.
- */
-async function withFindingState<T extends { findings?: unknown }>(
-  userId: string,
-  payload: T,
-): Promise<T> {
-  const items = payload.findings;
-  if (!Array.isArray(items) || items.length === 0) return payload;
-
-  try {
-    const rows = await loadStateForFindings(userId, items as Finding[]);
-    return { ...payload, findings: attachState(items as Finding[], rows) };
-  } catch (error: any) {
-    console.warn('[API] Finding state lookup failed:', error?.message || error);
-    return payload;
-  }
-}
 
 // Site-scoped routes (domains, site-analysis fix plans). Mounted here so they
 // inherit the credential check, the rate limiter and usage logging above.

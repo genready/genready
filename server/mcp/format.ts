@@ -442,6 +442,8 @@ export interface FindingView {
   fix: string;
   verify: string;
   evidence: string[];
+  /** What we already knew, when a previous scan has seen this finding before. */
+  state?: { status: string; reason?: string; lastVerifiedAt?: string; firstSeenAt?: string };
 }
 
 export function findingsStructuredContent(source: unknown): { findings: FindingView[] } {
@@ -469,6 +471,17 @@ export function findingsStructuredContent(source: unknown): { findings: FindingV
       evidence: Array.isArray(f.evidence?.excerpts)
         ? f.evidence.excerpts.map((e: Json) => sanitizeUntrusted(e?.text))
         : [],
+      ...(f.state && typeof f.state === 'object'
+        ? {
+            state: {
+              status: String(f.state.status ?? ''),
+              // Written by whoever ignored it, so treat it like page text.
+              ...(f.state.reason ? { reason: sanitizeUntrusted(f.state.reason, 200) } : {}),
+              ...(f.state.lastVerifiedAt ? { lastVerifiedAt: String(f.state.lastVerifiedAt) } : {}),
+              ...(f.state.firstSeenAt ? { firstSeenAt: String(f.state.firstSeenAt) } : {}),
+            },
+          }
+        : {}),
     })),
   };
 }
@@ -480,18 +493,42 @@ export function formatFindings(source: unknown): string {
   }
 
   const applyable = findings.filter((f) => f.agentPolicy === 'apply');
+  const regressed = findings.filter((f) => f.state?.status === 'regressed');
+  const ignored = findings.filter((f) => f.state?.status === 'ignored');
+  const claimed = findings.filter((f) => f.state?.status === 'fixed_pending');
+
   const lines = [
     `## Findings (${findings.length})`,
     `${applyable.length} can be fixed and machine-verified; the rest need judgement or a fresh scan.`,
-    UNTRUSTED_NOTICE,
-    '',
   ];
+
+  // Say up front what is not simply new work, so an agent does not redo it.
+  if (regressed.length > 0) {
+    lines.push(
+      `${regressed.length} came back after being confirmed fixed. Treat those as urgent: something undid the fix.`,
+    );
+  }
+  if (claimed.length > 0) {
+    lines.push(
+      `${claimed.length} were already marked fixed but the scan still sees them. The fix did not land, or is not deployed yet.`,
+    );
+  }
+  if (ignored.length > 0) {
+    lines.push(`${ignored.length} were ignored on purpose. Leave them alone unless asked.`);
+  }
+
+  lines.push(UNTRUSTED_NOTICE, '');
 
   for (const f of findings) {
     lines.push(
       `- [${f.severity}] ${f.metric} (${f.ruleId})`,
       `  id: ${f.id} | policy: ${f.agentPolicy} | fix type: ${f.fixType} | verify: ${f.verify} | scope: ${f.scope.level}`,
     );
+    if (f.state) {
+      const since = f.state.firstSeenAt ? `, first seen ${f.state.firstSeenAt.slice(0, 10)}` : '';
+      const why = f.state.reason ? ` (${f.state.reason})` : '';
+      lines.push(`  Known: ${f.state.status}${since}${why}`);
+    }
     if (f.fix) lines.push(`  Fix: ${f.fix}`);
     if (f.evidence.length > 0) lines.push(`  Evidence: ${f.evidence.join(' | ')}`);
     if (f.scope.urls.length > 0) lines.push(`  URLs: ${f.scope.urls.slice(0, 3).join(', ')}`);

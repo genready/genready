@@ -116,6 +116,29 @@ export async function loadStateForFindings(
     .where(and(eq(findings.userId, userId), inArray(findings.fingerprint, fingerprints)));
 }
 
+/**
+ * Add what we already knew to a payload that carries findings: whether each
+ * one is new, was fixed and came back, or was ignored on purpose.
+ *
+ * One indexed read, and a failure here must never stop someone reading their
+ * report or fix plan, so the payload comes back untouched instead.
+ */
+export async function withFindingState<T extends { findings?: unknown }>(
+  userId: string,
+  payload: T,
+): Promise<T> {
+  const items = payload.findings;
+  if (!Array.isArray(items) || items.length === 0) return payload;
+
+  try {
+    const rows = await loadStateForFindings(userId, items as Finding[]);
+    return { ...payload, findings: attachState(items as Finding[], rows) };
+  } catch (error: any) {
+    console.warn('[API] Finding state lookup failed:', error?.message || error);
+    return payload;
+  }
+}
+
 export interface RecordScanInput {
   userId: string;
   ownerKey: string;

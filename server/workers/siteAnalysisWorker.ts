@@ -13,6 +13,7 @@ import type { PageType } from '../services/pageTypeDetector';
 import { emitUpdate } from '../events/siteAnalysisEvents';
 import { sendSiteAnalysisCompletedEmail } from '../services/emailNotifications';
 import { computeSiteChecks } from '../services/siteChecks';
+import { reconcileSiteAnalysisFindings } from '../services/findings/reconcileSiteAnalysis';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import type { ClassifiedUrl } from '../services/siteAnalysisService';
 import type { SiteChecks } from '@shared/siteChecks';
@@ -256,6 +257,13 @@ export async function run(siteAnalysisId: string): Promise<void> {
   // poison the main site-analysis flow.
   void sendCompletionEmail(siteAnalysisId, sa.userId, sa.domainId, agg).catch((err) => {
     console.warn('[site-analysis] completion email failed', err);
+  });
+
+  // Same rule for remembering the findings: an agent resuming tomorrow should
+  // see which site-wide fixes held, but failing to write that down must not
+  // fail the run.
+  void reconcileSiteAnalysisFindings(siteAnalysisId).catch((err) => {
+    console.warn('[site-analysis] finding state reconciliation failed', err);
   });
 }
 

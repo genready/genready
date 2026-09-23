@@ -275,6 +275,46 @@ describe('GenReady MCP tools', () => {
     expect(textOf(result)).toMatch(/do not retry/i);
   });
 
+  it('shows what it already knew about a finding, so the agent does not redo it', async () => {
+    api.mockResolvedValue({
+      data: {
+        findings: [
+          {
+            id: 'crawl.robots.ai_blocked~a1b2',
+            ruleId: 'crawl.robots.ai_blocked',
+            metric: 'AI Access Rules',
+            category: 'crawlability',
+            severity: 'high',
+            determinism: 'deterministic',
+            agentPolicy: 'apply',
+            fixType: 'file',
+            scope: { level: 'page', urls: ['https://example.com'], affectedPageCount: 1 },
+            problem: 'GPTBot is blocked.',
+            fix: { summary: 'Allow AI crawlers.' },
+            verify: { mode: 'assert' },
+            evidence: { excerpts: [] },
+            state: {
+              status: 'regressed',
+              firstSeenAt: '2026-09-01T00:00:00.000Z',
+              lastVerifiedAt: '2026-09-10T00:00:00.000Z',
+            },
+          },
+        ],
+      },
+    });
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'get_findings',
+      arguments: { report_id: REPORT_ID },
+    });
+
+    expect(result.structuredContent.findings[0].state).toMatchObject({ status: 'regressed' });
+    // And an agent reading only the text still learns it came back.
+    expect(textOf(result)).toMatch(/came back after being confirmed fixed/);
+    expect(textOf(result)).toMatch(/Known: regressed/);
+  });
+
   it('records a fix an agent has made, and says what comes next', async () => {
     api.mockResolvedValue({
       data: {

@@ -158,6 +158,17 @@ const findingsOutputShape = {
         fix: z.string(),
         verify: z.string(),
         evidence: z.array(z.string()),
+        // Present once a scan has seen this finding before: open, fixed_pending,
+        // verified, regressed or ignored.
+        state: z
+          .object({
+            status: z.string(),
+            reason: z.string().optional(),
+            lastVerifiedAt: z.string().optional(),
+            firstSeenAt: z.string().optional(),
+          })
+          .passthrough()
+          .optional(),
       })
       .passthrough(),
   ),
