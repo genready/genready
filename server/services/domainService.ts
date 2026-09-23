@@ -2,8 +2,8 @@ import { randomBytes } from 'crypto';
 import { promises as dns } from 'dns';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { db } from '../db';
-import { domains, type Domain, type InsertDomain } from '@shared/schemas/domains';
-import { and, eq, isNull } from 'drizzle-orm';
+import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/schemas/domains';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 export type VerificationMethod = 'dns' | 'meta' | 'file';
 
@@ -109,6 +109,50 @@ export async function listDomainsForUser(userId: string): Promise<Domain[]> {
     .select()
     .from(domains)
     .where(and(eq(domains.userId, userId), isNull(domains.archivedAt)));
+}
+
+export interface LatestSiteRun {
+  domainId: string;
+  aggregateScores: unknown;
+  completedAt: Date | null;
+}
+
+export type DomainWithLatestScore = Domain & {
+  latestScore: number | null;
+  lastAnalyzedAt: string | null;
+};
+
+export function extractOverallScore(aggregateScores: unknown): number | null {
+  const overall = (aggregateScores as { overall?: unknown } | null)?.overall;
+  return typeof overall === 'number' && Number.isFinite(overall) ? Math.round(overall) : null;
+}
+
+export function attachLatestScores(
+  list: readonly Domain[],
+  runs: readonly LatestSiteRun[],
+): DomainWithLatestScore[] {
+  const byDomain = new Map(runs.map((r) => [r.domainId, r]));
+  return list.map((d) => {
+    const run = byDomain.get(d.id);
+    return {
+      ...d,
+      latestScore: run ? extractOverallScore(run.aggregateScores) : null,
+      lastAnalyzedAt: run?.completedAt ? run.completedAt.toISOString() : null,
+    };
+  });
+}
+
+// One row per domain: the user's most recent completed site analysis.
+export async function listLatestSiteRunsForUser(userId: string): Promise<LatestSiteRun[]> {
+  return db
+    .selectDistinctOn([siteAnalyses.domainId], {
+      domainId: siteAnalyses.domainId,
+      aggregateScores: siteAnalyses.aggregateScores,
+      completedAt: siteAnalyses.completedAt,
+    })
+    .from(siteAnalyses)
+    .where(and(eq(siteAnalyses.userId, userId), eq(siteAnalyses.status, 'complete')))
+    .orderBy(siteAnalyses.domainId, sql`${siteAnalyses.completedAt} DESC NULLS LAST`);
 }
 
 export async function getDomain(id: string): Promise<Domain | null> {

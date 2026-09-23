@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { domainsApi, siteAnalysesApi } from '../lib/api-domains';
 
@@ -83,7 +84,8 @@ export function useDomainScoreHistory(domainId: string | undefined, watermark?: 
 }
 
 export function useSiteAnalysis(id: string | undefined) {
-  return useQuery({
+  const qc = useQueryClient();
+  const query = useQuery({
     queryKey: ['site-analysis', id],
     queryFn: () => siteAnalysesApi.get(id!),
     enabled: !!id,
@@ -93,6 +95,13 @@ export function useSiteAnalysis(id: string | undefined) {
       return 2000;
     },
   });
+  // The domains list carries each domain's latest site score (sidebar), and
+  // the cache never goes stale on its own, so refresh it once a run finishes.
+  const status = query.data?.siteAnalysis?.status;
+  useEffect(() => {
+    if (status === 'complete') qc.invalidateQueries({ queryKey: ['domains'] });
+  }, [status, qc]);
+  return query;
 }
 
 export function usePauseSiteAnalysis(id: string) {

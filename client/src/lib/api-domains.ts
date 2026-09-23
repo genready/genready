@@ -14,6 +14,9 @@ export interface Domain {
   verificationToken: string;
   verifiedAt: string | null;
   createdAt: string;
+  // Only on GET /api/domains: the latest completed site analysis, if any.
+  latestScore?: number | null;
+  lastAnalyzedAt?: string | null;
 }
 
 export interface SiteAnalysisSummary {

@@ -3,6 +3,9 @@ import { useCallback, useRef, useEffect, useState, useMemo } from 'react';
 import { Link, useRoute, useLocation } from 'wouter';
 import { AddDomainModal } from './add-domain-modal';
 import { DomainUpgradePrompt } from './domain-upgrade-prompt';
+import { SidebarDomainsSection } from './sidebar-domains-section';
+import { hostnameOf } from '@/lib/sidebar-domains';
+import { getScoreColor } from '@/lib/score-color';
 import { useUsage } from '@/hooks/use-usage';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
@@ -146,12 +149,6 @@ function getOverallScore(report: AnalysisReport): number | null {
   } catch {
     return null;
   }
-}
-
-function getScoreColor(score: number): string {
-  if (score >= 85) return 'text-emerald-600 bg-emerald-50';
-  if (score >= 50) return 'text-amber-600 bg-amber-50';
-  return 'text-red-600 bg-red-50';
 }
 
 function getScoreBorderColor(score: number): string {
@@ -357,6 +354,7 @@ export function AnalysisSidebar({
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const allReports = data?.pages.flatMap((page) => page.reports) ?? [];
+  const currentHostname = hostnameOf(allReports.find((r) => r.id === jobId)?.url);
 
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -446,21 +444,18 @@ export function AnalysisSidebar({
                 New analysis
               </Link>
             </Button>
-            {isAuthenticated && (
-              <Button
-                variant="ghost"
-                className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                data-testid="sidebar-add-domain-mobile"
-                onClick={() => {
-                  handleAddDomainClick();
-                  if (onClose) onClose();
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Add domain
-              </Button>
-            )}
           </div>
+          {isAuthenticated && (
+            <SidebarDomainsSection
+              currentHostname={currentHostname}
+              onAddDomain={() => {
+                handleAddDomainClick();
+                if (onClose) onClose();
+              }}
+              onNavigate={handleLinkClick}
+              testIdSuffix="-mobile"
+            />
+          )}
           <div className="p-3">
             <h3 className="font-semibold text-sm text-slate-700 mb-2">Previous Reports</h3>
             <input
@@ -655,6 +650,23 @@ export function AnalysisSidebar({
                   <p>New analysis</p>
                 </TooltipContent>
               </Tooltip>
+              {isAuthenticated && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link href="/domains" aria-label="Domains">
+                      <div
+                        className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
+                        data-testid="sidebar-domains-collapsed"
+                      >
+                        <Globe className="h-5 w-5 text-slate-600" />
+                      </div>
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    <p>Domains</p>
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </div>
           </>
         ) : (
@@ -694,18 +706,13 @@ export function AnalysisSidebar({
                   New analysis
                 </Link>
               </Button>
-              {isAuthenticated && (
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                  data-testid="sidebar-add-domain"
-                  onClick={handleAddDomainClick}
-                >
-                  <Plus className="h-4 w-4" />
-                  Add domain
-                </Button>
-              )}
             </div>
+            {isAuthenticated && (
+              <SidebarDomainsSection
+                currentHostname={currentHostname}
+                onAddDomain={handleAddDomainClick}
+              />
+            )}
             <div className="p-3">
               <h3 className="font-semibold text-sm text-slate-700 mb-2">Reports</h3>
               <input

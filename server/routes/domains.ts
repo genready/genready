@@ -4,6 +4,8 @@ import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import {
   createDomain,
   listDomainsForUser,
+  listLatestSiteRunsForUser,
+  attachLatestScores,
   getDomain,
   archiveDomain,
   runVerification,
@@ -96,8 +98,11 @@ router.get(
   '/api/domains',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const list = await listDomainsForUser(req.user!.id);
-    return res.json({ domains: list });
+    const [list, runs] = await Promise.all([
+      listDomainsForUser(req.user!.id),
+      listLatestSiteRunsForUser(req.user!.id),
+    ]);
+    return res.json({ domains: attachLatestScores(list, runs) });
   },
 );
 
