@@ -54,6 +54,20 @@ export function fingerprint(ruleId: string, target: string, discriminator?: stri
   return `${FINGERPRINT_VERSION}:${createHash('sha256').update(canonical).digest('hex')}`;
 }
 
+/**
+ * The target alone, hashed.
+ *
+ * Stored state has to answer "which page is this row about?" without putting a
+ * URL of unbounded length into an index. Hashing gives a fixed 68 characters;
+ * the readable URL stays in `primary_url` for anyone looking at the row.
+ *
+ * This is what scopes a scan: a scan of one page may only reconcile rows that
+ * share its target, so scanning /pricing can never close a finding on /about.
+ */
+export function targetKey(target: string): string {
+  return `tg1:${createHash('sha256').update(target).digest('hex')}`;
+}
+
 /** The finding id readers see: the rule, plus enough fingerprint to be unique. */
 export function findingId(ruleId: string, fp: string): string {
   return `${ruleId}~${fp.slice(FINGERPRINT_VERSION.length + 1, FINGERPRINT_VERSION.length + 17)}`;

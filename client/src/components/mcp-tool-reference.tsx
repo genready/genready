@@ -141,6 +141,38 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: 'Generate an llms.txt for example.com and open a PR with it',
   },
   {
+    name: 'update_finding',
+    description:
+      "Record what you did about a finding, so a later session does not redo it. 'fixed_pending' means changed but not yet confirmed; 'ignored' silences it and needs a reason; 'open' undoes either. 'verified' cannot be set by hand: it is earned by verify_findings. Free.",
+    params: [
+      {
+        name: 'finding_id',
+        type: 'string',
+        required: true,
+        description: 'Finding id from get_findings',
+      },
+      {
+        name: 'status',
+        type: 'string',
+        required: true,
+        description: 'open, fixed_pending or ignored',
+      },
+      {
+        name: 'reason',
+        type: 'string',
+        required: false,
+        description: 'Why. Required when ignoring.',
+      },
+      {
+        name: 'ignored_until',
+        type: 'string',
+        required: false,
+        description: 'ISO timestamp when an ignore should lapse',
+      },
+    ],
+    example: 'That one is staging only, ignore it and say why',
+  },
+  {
     name: 'check_status',
     description:
       'Check the progress of a running analysis. Returns completion percentage and status.',

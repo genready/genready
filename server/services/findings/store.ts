@@ -1,0 +1,330 @@
+/**
+ * Where finding state is kept, and the only place it changes.
+ *
+ * The decisions live in lifecycle.ts, which is pure. This module does the
+ * reading and writing, and it is deliberately thin: everything interesting is
+ * already tested without a database.
+ *
+ * Two rules keep this cheap. A scan reads and writes only its own target, so
+ * reconciling a page does not get slower as the site grows. And a scan's
+ * writes are batched into one transaction, so a 20-finding page costs a
+ * handful of round trips rather than one per finding.
+ */
+import { and, eq, inArray, like } from 'drizzle-orm';
+import { db } from '../../db';
+import { findings, type FindingRow } from '@shared/schemas/findings';
+import type { Finding, FindingStatus } from '@shared/findings/contract';
+import { findVerifiedDomainForUrl } from '../domainService';
+import { targetKey } from './fingerprint';
+import {
+  reconcileFindings,
+  type ReconcileResult,
+  type ScanScope,
+  type StoredFindingRow,
+} from './lifecycle';
+
+/** Who a finding belongs to: a monitored domain where there is one, else the origin. */
+export function ownerKeyForDomain(domainId: string): string {
+  return `domain:${domainId}`;
+}
+
+export function ownerKeyForOrigin(url: string): string {
+  try {
+    return `origin:${new URL(url).origin.toLowerCase()}`;
+  } catch {
+    return `origin:${url.trim().toLowerCase()}`;
+  }
+}
+
+/**
+ * A page belonging to a monitored domain groups under that domain, so a
+ * one-off scan and a site analysis of the same page share one history.
+ */
+export async function resolveOwnerKey(userId: string, url: string): Promise<string> {
+  const domain = await findVerifiedDomainForUrl(userId, url);
+  return domain ? ownerKeyForDomain(domain.id) : ownerKeyForOrigin(url);
+}
+
+/**
+ * Everything we know about one page (or one site), and nothing about any
+ * other. Served by idx_findings_owner_target.
+ */
+export async function loadFindingRowsForTarget(
+  userId: string,
+  ownerKey: string,
+  target: string,
+): Promise<FindingRow[]> {
+  return db
+    .select()
+    .from(findings)
+    .where(
+      and(
+        eq(findings.userId, userId),
+        eq(findings.ownerKey, ownerKey),
+        eq(findings.targetKey, targetKey(target)),
+      ),
+    );
+}
+
+function toStoredRow(row: FindingRow): StoredFindingRow {
+  return {
+    fingerprint: row.fingerprint,
+    ruleId: row.ruleId,
+    targetKey: row.targetKey,
+    status: row.status as FindingStatus,
+    ignoredUntil: row.ignoredUntil,
+    reason: row.reason,
+  };
+}
+
+/** Put what we know onto the findings a scan just produced. */
+export function attachState(items: Finding[], rows: FindingRow[]): Finding[] {
+  const byFingerprint = new Map(rows.map((row) => [row.fingerprint, row]));
+
+  return items.map((finding) => {
+    const row = byFingerprint.get(finding.fingerprint);
+    if (!row) return finding;
+
+    return {
+      ...finding,
+      state: {
+        status: row.status as FindingStatus,
+        ...(row.reason ? { reason: row.reason } : {}),
+        ...(row.lastVerifiedAt ? { lastVerifiedAt: row.lastVerifiedAt.toISOString() } : {}),
+        firstSeenAt: row.firstSeenAt.toISOString(),
+      },
+    };
+  });
+}
+
+/**
+ * State for a specific set of findings, in one indexed query.
+ *
+ * Matching on fingerprint rather than resolving the owner key keeps the report
+ * read path to a single lookup; scoping to the user is what makes it safe.
+ */
+export async function loadStateForFindings(
+  userId: string,
+  items: Finding[],
+): Promise<FindingRow[]> {
+  const fingerprints = items.map((f) => f.fingerprint);
+  if (fingerprints.length === 0) return [];
+
+  return db
+    .select()
+    .from(findings)
+    .where(and(eq(findings.userId, userId), inArray(findings.fingerprint, fingerprints)));
+}
+
+export interface RecordScanInput {
+  userId: string;
+  ownerKey: string;
+  /**
+   * What the scan looked at: the normalized page URL, or `siteTarget(origin)`
+   * for a site analysis. This is the same target the fingerprints were built
+   * from, and it is what confines the scan to its own rows.
+   */
+  target: string;
+  observed: Finding[];
+  scope: ScanScope;
+  reportId?: string;
+  now?: Date;
+}
+
+/**
+ * Fold one scan into the stored state and return what changed, so a caller can
+ * fire webhooks for regressions without re-deriving them.
+ */
+export async function recordScan(input: RecordScanInput): Promise<ReconcileResult> {
+  const now = input.now ?? new Date();
+  const tk = targetKey(input.target);
+  const rows = await loadFindingRowsForTarget(input.userId, input.ownerKey, input.target);
+
+  const result = reconcileFindings({
+    stored: rows.map(toStoredRow),
+    observed: input.observed,
+    scope: input.scope,
+    targetKey: tk,
+    now,
+  });
+
+  const seenStamp = {
+    lastSeenAt: now,
+    lastSeenReportId: input.reportId ?? null,
+    updatedAt: now,
+  };
+
+  const hasWork =
+    result.inserts.length > 0 || result.touched.length > 0 || result.statusChanges.length > 0;
+  if (!hasWork) return result;
+
+  await db.transaction(async (tx) => {
+    if (result.inserts.length > 0) {
+      await tx
+        .insert(findings)
+        .values(
+          result.inserts.map(({ finding, status }) => ({
+            userId: input.userId,
+            ownerKey: input.ownerKey,
+            fingerprint: finding.fingerprint,
+            targetKey: tk,
+            ruleId: finding.ruleId,
+            metric: finding.metric,
+            category: finding.category,
+            severity: finding.severity,
+            status,
+            scopeLevel: finding.scope.level,
+            primaryUrl: finding.scope.urls[0] ?? null,
+            firstSeenAt: now,
+            ...seenStamp,
+          })),
+        )
+        // Two scans of one page can race on the single app process's event
+        // loop; the unique index is the arbiter and the later one just moves
+        // the stamp.
+        .onConflictDoUpdate({
+          target: [findings.userId, findings.ownerKey, findings.fingerprint],
+          set: seenStamp,
+        });
+    }
+
+    if (result.touched.length > 0) {
+      await tx
+        .update(findings)
+        .set(seenStamp)
+        .where(
+          and(
+            eq(findings.userId, input.userId),
+            eq(findings.ownerKey, input.ownerKey),
+            inArray(findings.fingerprint, result.touched),
+          ),
+        );
+    }
+
+    // Statuses come in a handful of kinds, so group them: one statement per
+    // status rather than one per finding.
+    const byStatus = new Map<FindingStatus, string[]>();
+    for (const change of result.statusChanges) {
+      const list = byStatus.get(change.status) ?? [];
+      list.push(change.fingerprint);
+      byStatus.set(change.status, list);
+    }
+
+    for (const [status, fingerprints] of Array.from(byStatus)) {
+      await tx
+        .update(findings)
+        .set({
+          status,
+          updatedAt: now,
+          ...(status === 'verified' ? { lastVerifiedAt: now } : {}),
+        })
+        .where(
+          and(
+            eq(findings.userId, input.userId),
+            eq(findings.ownerKey, input.ownerKey),
+            inArray(findings.fingerprint, fingerprints),
+          ),
+        );
+    }
+  });
+
+  return result;
+}
+
+/**
+ * Write down what a verification proved.
+ *
+ * Verify is the source of truth in the loop: it is the only thing that earns
+ * `verified`, which is why the PATCH endpoint refuses to set it by hand. A
+ * check that still fails demotes a claimed fix back to open, and nothing else:
+ * an ignored finding stays ignored, and a finding already open or regressed
+ * has nothing new to say.
+ */
+export async function applyVerification(input: {
+  userId: string;
+  verified: string[];
+  stillFailing: string[];
+}): Promise<void> {
+  const now = new Date();
+
+  if (input.verified.length > 0) {
+    await db
+      .update(findings)
+      .set({ status: 'verified', lastVerifiedAt: now, updatedAt: now })
+      .where(and(eq(findings.userId, input.userId), inArray(findings.fingerprint, input.verified)));
+  }
+
+  if (input.stillFailing.length > 0) {
+    await db
+      .update(findings)
+      .set({ status: 'open', updatedAt: now })
+      .where(
+        and(
+          eq(findings.userId, input.userId),
+          inArray(findings.fingerprint, input.stillFailing),
+          eq(findings.status, 'fixed_pending'),
+        ),
+      );
+  }
+}
+
+export interface SetStatusInput {
+  userId: string;
+  /** The `${ruleId}~${fingerprint prefix}` id an agent holds, or a raw fingerprint. */
+  findingId: string;
+  status: FindingStatus;
+  reason?: string;
+  ignoredUntil?: Date | null;
+  apiKeyId?: string;
+}
+
+/**
+ * The hash prefix an agent-facing finding id carries after the tilde.
+ *
+ * A fingerprint body is hex, so anything else is not an id we issued. Checking
+ * that here also keeps LIKE wildcards out of the query below.
+ */
+export function fingerprintPrefix(findingId: string): string | null {
+  const afterTilde = findingId.includes('~') ? findingId.split('~')[1] : findingId;
+  const hex = (afterTilde.startsWith('fp1:') ? afterTilde.slice(4) : afterTilde).toLowerCase();
+  if (!/^[0-9a-f]{8,64}$/.test(hex)) return null;
+  return `fp1:${hex}`;
+}
+
+/**
+ * Hand-set a status: an agent marking work done, or a user silencing a finding
+ * they have decided not to act on.
+ */
+export async function setFindingStatus(input: SetStatusInput): Promise<FindingRow | null> {
+  const prefix = fingerprintPrefix(input.findingId);
+  if (!prefix) return null;
+
+  // The id an agent holds carries only the first 16 characters of the hash, so
+  // match on the prefix in the database rather than reading every row the user
+  // owns into memory. Scoped to this user, so a prefix collision cannot reach
+  // someone else's finding. Two matches means the id is ambiguous.
+  const matches = await db
+    .select()
+    .from(findings)
+    .where(and(eq(findings.userId, input.userId), like(findings.fingerprint, `${prefix}%`)))
+    .limit(2);
+
+  if (matches.length !== 1) return null;
+  const row = matches[0];
+
+  const now = new Date();
+  const [updated] = await db
+    .update(findings)
+    .set({
+      status: input.status,
+      reason: input.reason ?? null,
+      ignoredUntil: input.ignoredUntil ?? null,
+      updatedByApiKeyId: input.apiKeyId ?? null,
+      updatedAt: now,
+      ...(input.status === 'verified' ? { lastVerifiedAt: now } : {}),
+    })
+    .where(eq(findings.id, row.id))
+    .returning();
+
+  return updated ?? null;
+}

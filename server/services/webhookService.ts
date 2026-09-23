@@ -6,7 +6,13 @@ import { validateURL } from '../utils/urlSecurity';
 import { workerLogger } from '../utils/logger';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 
-export const KNOWN_WEBHOOK_EVENTS = ['report.completed', 'report.failed'] as const;
+export const KNOWN_WEBHOOK_EVENTS = [
+  'report.completed',
+  'report.failed',
+  // A problem that was confirmed fixed has come back. The one finding
+  // transition worth interrupting somebody for.
+  'finding.regressed',
+] as const;
 export type WebhookEvent = (typeof KNOWN_WEBHOOK_EVENTS)[number];
 
 function assertKnownEvents(events: string[]): void {
@@ -595,6 +601,48 @@ export async function notifyReportCompleted(
     content_score: finalScores?.content_score,
     crawlability_score: finalScores?.crawlability_score,
   });
+}
+
+/**
+ * Tell a subscriber that fixes they had confirmed have come undone.
+ *
+ * One delivery per scan rather than one per finding: a template change can
+ * regress fifty pages at once, and fifty identical alerts is noise.
+ */
+export async function notifyFindingsRegressed(
+  apiKeyId: string | undefined,
+  reportId: string,
+  url: string,
+  regressed: { id: string; ruleId: string; metric: string; severity: string }[],
+): Promise<void> {
+  if (!apiKeyId || regressed.length === 0) return;
+
+  try {
+    const webhook = await getWebhook(apiKeyId);
+    if (!webhook || !webhook.active) return;
+    if (!webhook.events.includes('finding.regressed')) return;
+
+    const payload = {
+      event: 'finding.regressed',
+      reportId,
+      url,
+      count: regressed.length,
+      findings: regressed.map((f) => ({
+        id: f.id,
+        ruleId: f.ruleId,
+        metric: f.metric,
+        severity: f.severity,
+      })),
+      reportUrl: `https://genready.ai/api/v1/reports/${reportId}`,
+      timestamp: new Date().toISOString(),
+    };
+
+    deliverWebhook(webhook.id, 'finding.regressed', payload).catch((err) => {
+      workerLogger.error({ err }, `Failed to deliver regression webhook for report ${reportId}`);
+    });
+  } catch (err) {
+    workerLogger.error({ err }, 'Failed to trigger finding.regressed webhook');
+  }
 }
 
 /**

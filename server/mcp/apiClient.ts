@@ -10,7 +10,7 @@
 import { API_SCOPES } from '@shared/apiScopes';
 
 export type ApiRequest = (
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PATCH',
   path: string,
   body?: unknown,
   timeoutMs?: number,

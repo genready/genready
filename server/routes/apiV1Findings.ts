@@ -24,7 +24,8 @@ import {
   loadFixPlanForRun,
 } from '../services/siteFixPlanLoader';
 import { projectFixPlan } from '../services/findings/project';
-import { verifyFindings } from '../services/findings/verifyService';
+import { verifyFindings, type FindingVerification } from '../services/findings/verifyService';
+import { applyVerification, setFindingStatus } from '../services/findings/store';
 import { countVerifyChecksToday, resolveEffectivePlan } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
@@ -161,6 +162,25 @@ router.post(
         unverifiable: results.filter((r) => r.status === 'unverifiable').length,
       };
 
+      // Remember what this proved, so the next session starts where this one
+      // finished. Nothing here may fail the answer the caller is waiting for.
+      const fingerprintById = new Map(wanted.map((f) => [f.id, f.fingerprint]));
+      const fingerprintsWith = (status: FindingVerification['status']) =>
+        results
+          .filter((r) => r.status === status)
+          .map((r) => fingerprintById.get(r.findingId))
+          .filter((fp): fp is string => Boolean(fp));
+
+      try {
+        await applyVerification({
+          userId: req.user!.id,
+          verified: fingerprintsWith('verified'),
+          stillFailing: fingerprintsWith('still_failing'),
+        });
+      } catch (err: any) {
+        console.error('API v1 findings verify: could not store state:', err?.message || err);
+      }
+
       return apiResponse(res, 200, {
         checkedAt: new Date().toISOString(),
         summary,
@@ -169,6 +189,77 @@ router.post(
     } catch (error: any) {
       console.error('API v1 findings verify error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to verify findings');
+    }
+  },
+);
+
+// ── PATCH /findings/:id ───────────────────────────────────────────────────
+
+/**
+ * `verified` is deliberately absent: it is earned by verification, not
+ * asserted. An agent that could declare its own work verified would make the
+ * whole status worthless.
+ */
+const statusSchema = z.enum(['open', 'fixed_pending', 'ignored']);
+
+const patchSchema = z
+  .object({
+    status: statusSchema,
+    reason: z.string().trim().min(1).max(500).optional(),
+    ignoredUntil: z.string().datetime().optional(),
+  })
+  .refine((body) => body.status !== 'ignored' || Boolean(body.reason), {
+    message: 'Ignoring a finding needs a reason, so the next session knows why',
+  });
+
+router.patch(
+  '/findings/:id',
+  requireScope(REPORT_READ),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const parsed = patchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message || 'Invalid request body';
+      return apiError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        message.includes('Invalid enum value') || message.includes('Invalid option')
+          ? 'status must be open, fixed_pending or ignored. verified is earned by calling POST /findings/verify after deploying.'
+          : message,
+      );
+    }
+
+    try {
+      const { status, reason, ignoredUntil } = parsed.data;
+      const updated = await setFindingStatus({
+        userId: req.user!.id,
+        findingId: req.params.id,
+        status,
+        reason,
+        ignoredUntil: ignoredUntil ? new Date(ignoredUntil) : null,
+        apiKeyId: req.apiKey?.id,
+      });
+
+      if (!updated) {
+        return apiError(
+          res,
+          404,
+          'NOT_FOUND',
+          'No such finding. Ids come from the findings on a report, and a finding is stored the first time a scan sees it.',
+        );
+      }
+
+      return apiResponse(res, 200, {
+        id: `${updated.ruleId}~${updated.fingerprint.slice(4, 20)}`,
+        ruleId: updated.ruleId,
+        status: updated.status,
+        reason: updated.reason,
+        ignoredUntil: updated.ignoredUntil?.toISOString() ?? null,
+        updatedAt: updated.updatedAt.toISOString(),
+      });
+    } catch (error: any) {
+      console.error('API v1 finding update error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to update the finding');
     }
   },
 );

@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
+import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { eq, sql, and, lt, asc } from 'drizzle-orm';
@@ -1243,6 +1244,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       content_score: clientContentScore,
       crawlability_score: clientCrawlabilityScore,
     }).catch((err) => workerLogger.error({ err, jobId }, 'Completion webhook notify failed'));
+
+    // Remember what this scan found, so a later session can tell a new problem
+    // from one that came back. Never allowed to fail the scan itself.
+    reconcileReportFindings(jobId).catch((err) =>
+      workerLogger.error({ err, jobId }, 'Finding state reconciliation failed'),
+    );
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
     workerLogger.info('Breakdown by stages:');

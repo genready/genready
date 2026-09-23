@@ -275,6 +275,43 @@ describe('GenReady MCP tools', () => {
     expect(textOf(result)).toMatch(/do not retry/i);
   });
 
+  it('records a fix an agent has made, and says what comes next', async () => {
+    api.mockResolvedValue({
+      data: {
+        id: 'crawl.robots.ai_blocked~a1b2',
+        ruleId: 'crawl.robots.ai_blocked',
+        status: 'fixed_pending',
+      },
+    });
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'update_finding',
+      arguments: { finding_id: 'crawl.robots.ai_blocked~a1b2', status: 'fixed_pending' },
+    });
+
+    expect(api).toHaveBeenCalledWith(
+      'PATCH',
+      '/findings/crawl.robots.ai_blocked~a1b2',
+      expect.objectContaining({ status: 'fixed_pending' }),
+    );
+    expect(textOf(result)).toMatch(/verify_findings/);
+  });
+
+  it('will not silence a finding without saying why', async () => {
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'update_finding',
+      arguments: { finding_id: 'crawl.robots.ai_blocked~a1b2', status: 'ignored' },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/reason/i);
+    // Caught before it costs a round trip.
+    expect(api).not.toHaveBeenCalled();
+  });
+
   it('never leaks unexpected internal error text', async () => {
     api.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2'));
     const client = await connect(api as unknown as ApiRequest);

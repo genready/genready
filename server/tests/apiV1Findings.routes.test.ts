@@ -10,6 +10,8 @@ const {
   mockFindLatestCompleteRun,
   mockLoadFixPlanForRun,
   mockCountVerifyChecksToday,
+  mockApplyVerification,
+  mockSetFindingStatus,
   apiUser,
 } = vi.hoisted(() => ({
   mockGetAnalysisReport: vi.fn(),
@@ -19,6 +21,8 @@ const {
   mockFindLatestCompleteRun: vi.fn(),
   mockLoadFixPlanForRun: vi.fn(),
   mockCountVerifyChecksToday: vi.fn(),
+  mockApplyVerification: vi.fn(),
+  mockSetFindingStatus: vi.fn(),
   apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
 }));
 
@@ -28,6 +32,10 @@ vi.mock('../storage', () => ({ storage: { getAnalysisReport: mockGetAnalysisRepo
 vi.mock('../utils/apiResponseTransformer', () => ({ transformReportForApi: mockTransform }));
 vi.mock('../services/findings/verifyService', () => ({ verifyFindings: mockVerifyFindings }));
 vi.mock('../services/domainService', () => ({ getDomain: mockGetDomain }));
+vi.mock('../services/findings/store', () => ({
+  applyVerification: mockApplyVerification,
+  setFindingStatus: mockSetFindingStatus,
+}));
 vi.mock('../services/siteFixPlanLoader', () => ({
   findLatestCompleteRun: mockFindLatestCompleteRun,
   findRunById: vi.fn(),
@@ -61,9 +69,15 @@ const findings = [
   {
     id: 'crawl.robots.ai_blocked~a1',
     ruleId: 'crawl.robots.ai_blocked',
+    fingerprint: 'fp1:aaaa1111',
     verify: { mode: 'assert' },
   },
-  { id: 'content.cohesion.low~b2', ruleId: 'content.cohesion.low', verify: { mode: 'rescore' } },
+  {
+    id: 'content.cohesion.low~b2',
+    ruleId: 'content.cohesion.low',
+    fingerprint: 'fp1:bbbb2222',
+    verify: { mode: 'rescore' },
+  },
 ];
 
 describe('POST /findings/verify', () => {
@@ -179,5 +193,130 @@ describe('POST /findings/verify', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.results).toEqual([]);
+  });
+
+  it('remembers what it proved, so the next session starts from here', async () => {
+    await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    // Only the one that passed. An unverifiable check proves nothing either way.
+    expect(mockApplyVerification).toHaveBeenCalledWith({
+      userId: 'user-1',
+      verified: ['fp1:aaaa1111'],
+      stillFailing: [],
+    });
+  });
+
+  it('demotes a claimed fix that the check says is still failing', async () => {
+    mockVerifyFindings.mockResolvedValue([
+      {
+        findingId: findings[0].id,
+        ruleId: findings[0].ruleId,
+        status: 'still_failing',
+        checks: [],
+        verifiedAt: 'now',
+      },
+    ]);
+
+    await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    expect(mockApplyVerification).toHaveBeenCalledWith({
+      userId: 'user-1',
+      verified: [],
+      stillFailing: ['fp1:aaaa1111'],
+    });
+  });
+
+  it('still answers the caller when the state cannot be stored', async () => {
+    mockApplyVerification.mockRejectedValueOnce(new Error('database is down'));
+
+    const res = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    // The verification happened; failing to write it down must not lose it.
+    expect(res.status).toBe(200);
+    expect(res.body.data.summary).toEqual({ verified: 1, stillFailing: 0, unverifiable: 1 });
+  });
+});
+
+describe('PATCH /findings/:id', () => {
+  const FINDING_ID = 'crawl.robots.ai_blocked~a1b2c3d4e5f60718';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSetFindingStatus.mockResolvedValue({
+      ruleId: 'crawl.robots.ai_blocked',
+      fingerprint: 'fp1:a1b2c3d4e5f60718aaaa',
+      status: 'fixed_pending',
+      reason: null,
+      ignoredUntil: null,
+      updatedAt: new Date('2026-09-23T10:00:00.000Z'),
+    });
+  });
+
+  it('records a fix an agent says it has made', async () => {
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'fixed_pending' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'fixed_pending' });
+    expect(mockSetFindingStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1', findingId: FINDING_ID, status: 'fixed_pending' }),
+    );
+  });
+
+  it('refuses to let a caller award itself a verified', async () => {
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'verified' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toContain('POST /findings/verify');
+    expect(mockSetFindingStatus).not.toHaveBeenCalled();
+  });
+
+  it('will not silence a finding without a reason', async () => {
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'ignored' });
+
+    expect(res.status).toBe(400);
+    expect(mockSetFindingStatus).not.toHaveBeenCalled();
+  });
+
+  it('silences one when told why', async () => {
+    mockSetFindingStatus.mockResolvedValue({
+      ruleId: 'crawl.robots.ai_blocked',
+      fingerprint: 'fp1:a1b2c3d4e5f60718aaaa',
+      status: 'ignored',
+      reason: 'Staging only',
+      ignoredUntil: new Date('2026-12-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-09-23T10:00:00.000Z'),
+    });
+
+    const res = await request(makeApp()).patch(`/findings/${FINDING_ID}`).send({
+      status: 'ignored',
+      reason: 'Staging only',
+      ignoredUntil: '2026-12-01T00:00:00.000Z',
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'ignored', reason: 'Staging only' });
+  });
+
+  it('rejects an expiry that is not a timestamp', async () => {
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'ignored', reason: 'Staging only', ignoredUntil: 'next tuesday' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('explains a finding it has never stored', async () => {
+    mockSetFindingStatus.mockResolvedValue(null);
+
+    const res = await request(makeApp()).patch(`/findings/${FINDING_ID}`).send({ status: 'open' });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toContain('first time a scan sees it');
   });
 });

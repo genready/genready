@@ -23,6 +23,7 @@ import {
   formatUsage,
   formatVerification,
   reportStructuredContent,
+  sanitizeUntrusted,
   verificationStructuredContent,
 } from './format';
 
@@ -32,6 +33,7 @@ export const GENREADY_TOOL_NAMES = [
   'get_findings',
   'verify_findings',
   'get_artifact',
+  'update_finding',
   'check_status',
   'list_reports',
   'get_usage',
@@ -425,6 +427,62 @@ export function registerGenReadyTools(
         return {
           content: text(formatArtifact(data)),
           structuredContent: { ...artifactStructuredContent(data) },
+        };
+      } catch (err) {
+        return errorResult(toolErrorMessage(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    'update_finding',
+    {
+      title: 'Record what you did about a finding',
+      description:
+        "Remember a decision so a later session does not redo it. 'fixed_pending' means you changed something and it is not deployed or confirmed yet; 'ignored' silences a finding and requires a reason; 'open' undoes either. You cannot set 'verified': that is earned by calling verify_findings against the live site. Free: does not use a credit.",
+      inputSchema: {
+        finding_id: z.string().min(3).describe('Finding id from get_findings'),
+        status: z
+          .enum(['open', 'fixed_pending', 'ignored'])
+          .describe(
+            "'fixed_pending' after making a change, 'ignored' to silence it, 'open' to undo",
+          ),
+        reason: z
+          .string()
+          .max(500)
+          .optional()
+          .describe('Why. Required when ignoring, and worth writing for the next session.'),
+        ignored_until: z
+          .string()
+          .optional()
+          .describe('ISO timestamp when an ignore should lapse. Omit to ignore indefinitely.'),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ finding_id, status, reason, ignored_until }) => {
+      if (status === 'ignored' && !reason?.trim()) {
+        return errorResult(
+          'Ignoring a finding needs a reason. Say why in one line, so the next session does not undo it blindly.',
+        );
+      }
+      try {
+        const data = await api('PATCH', `/findings/${encodeURIComponent(finding_id)}`, {
+          status,
+          ...(reason ? { reason } : {}),
+          ...(ignored_until ? { ignoredUntil: ignored_until } : {}),
+        });
+        const updated = (data as any)?.data ?? {};
+        return {
+          content: text(
+            `Recorded: ${updated.ruleId ?? finding_id} is now ${updated.status ?? status}.${
+              updated.reason ? ` Reason: ${sanitizeUntrusted(updated.reason, 300)}` : ''
+            }\n\nNext: after deploying, call verify_findings to confirm the fix against the live site.`,
+          ),
         };
       } catch (err) {
         return errorResult(toolErrorMessage(err));

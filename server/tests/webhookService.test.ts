@@ -158,6 +158,8 @@ import {
   startRetryProcessor,
   stopRetryProcessor,
   notifyReportCompleted,
+  notifyFindingsRegressed,
+  KNOWN_WEBHOOK_EVENTS,
 } from '../services/webhookService';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -1040,6 +1042,39 @@ describe('webhookService', () => {
         crawlability_score: 85,
       });
       expect(mockSelect).toHaveBeenCalled();
+    });
+  });
+
+  // ── notifyFindingsRegressed ───────────────────────────────────────────
+
+  describe('notifyFindingsRegressed', () => {
+    const regressed = [
+      {
+        id: 'crawl.robots.ai_blocked~a1b2',
+        ruleId: 'crawl.robots.ai_blocked',
+        metric: 'AI Access Rules',
+        severity: 'high',
+      },
+    ];
+
+    it('does nothing for a scan that came from the web UI', async () => {
+      await notifyFindingsRegressed(undefined, 'report-1', 'https://example.com', regressed);
+      expect(mockSelect).not.toHaveBeenCalled();
+    });
+
+    it('stays quiet when nothing regressed', async () => {
+      await notifyFindingsRegressed('key-1', 'report-1', 'https://example.com', []);
+      expect(mockSelect).not.toHaveBeenCalled();
+    });
+
+    it('looks up the webhook when a confirmed fix came back', async () => {
+      mockLimit.mockResolvedValueOnce([]); // none registered: returns quietly
+      await notifyFindingsRegressed('key-1', 'report-1', 'https://example.com', regressed);
+      expect(mockSelect).toHaveBeenCalled();
+    });
+
+    it('is an event a webhook can actually subscribe to', () => {
+      expect(KNOWN_WEBHOOK_EVENTS).toContain('finding.regressed');
     });
   });
 
