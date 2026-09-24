@@ -1,0 +1,68 @@
+# Our own AI readiness check, run against genready.ai with our own Action.
+#
+# We sell this check, so we should be the first to live with it. It runs here
+# before it is published anywhere, and if it ever fails a pull request for a
+# silly reason we find that out privately.
+#
+# Deliberately NOT wired into deploy.yml: that workflow is the production
+# deploy and nothing here is worth the risk of touching it.
+name: AI readiness
+
+on:
+  # On a pull request the live site is still the old code, so this reports what
+  # the check would say without blocking anything. It is here to tell us
+  # whether the output is useful and whether it is noisy.
+  pull_request:
+  # After a deploy actually lands, the live site IS the new code, so a
+  # regression here is real and fails the run.
+  workflow_run:
+    # The workflow's own name from deploy.yml, not its job name. "Deploy to
+    # Production" is the job, and naming the job here matches nothing and
+    # silently never fires.
+    workflows: ['Deploy GenReady']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      fail-on:
+        description: 'regressed, high or never'
+        required: false
+        default: 'regressed'
+      url:
+        description: 'URL to check'
+        required: false
+        default: 'https://genready.ai/'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  check:
+    # Only judge a deploy that succeeded; a failed deploy left the old code up.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is the API key configured?
+        id: key
+        env:
+          GENREADY_API_KEY: ${{ secrets.GENREADY_API_KEY }}
+        run: |
+          if [ -n "$GENREADY_API_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipped: add a GENREADY_API_KEY repository secret to switch this on."
+          fi
+
+      - name: Check AI readiness
+        if: steps.key.outputs.ready == 'true'
+        uses: ./integrations/github-action
+        with:
+          api-key: ${{ secrets.GENREADY_API_KEY }}
+          url: ${{ github.event.inputs.url || 'https://genready.ai/' }}
+          # A pull request has not shipped yet, so it only reports. A deploy
+          # that has shipped is held to the real standard.
+          fail-on: ${{ github.event_name == 'pull_request' && 'never' || github.event.inputs.fail-on || 'regressed' }}
+          comment: ${{ github.event_name == 'pull_request' }}
