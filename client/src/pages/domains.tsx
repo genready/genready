@@ -43,18 +43,18 @@ export default function DomainsPage() {
   return (
     <div className="max-w-4xl mx-auto p-6">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-semibold">Your domains</h1>
+        <h1 className="text-2xl font-semibold">Your sites</h1>
         <button
           className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           onClick={handleAddClick}
         >
-          Add domain
+          Analyze a full site
         </button>
       </div>
 
       {domains.length === 0 && (
         <div className="border border-dashed border-gray-300 rounded-xl p-8 text-center text-gray-500">
-          No domains yet. Add one to run a full site analysis.
+          No sites yet. Add one to run a full site analysis.
         </div>
       )}
 

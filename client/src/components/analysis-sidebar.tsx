@@ -432,7 +432,6 @@ export function AnalysisSidebar({
             </Button>
           </div>
           <div className="p-3 border-b border-slate-200">
-            <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
             <Button
               variant="ghost"
               className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
@@ -441,7 +440,7 @@ export function AnalysisSidebar({
             >
               <Link href="/" onClick={handleLinkClick}>
                 <Plus className="h-4 w-4" />
-                New analysis
+                Analyze a page
               </Link>
             </Button>
           </div>
@@ -457,7 +456,7 @@ export function AnalysisSidebar({
             />
           )}
           <div className="p-3">
-            <h3 className="font-semibold text-sm text-slate-700 mb-2">Previous Reports</h3>
+            <h3 className="font-semibold text-sm text-slate-700 mb-2">Page reports</h3>
             <input
               type="text"
               value={searchQuery}
@@ -482,7 +481,7 @@ export function AnalysisSidebar({
                 <div className="text-center py-8">
                   <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
                   <p className="text-sm font-medium text-slate-500">No reports yet</p>
-                  <p className="text-xs text-slate-400 mt-1">Start by analyzing a website</p>
+                  <p className="text-xs text-slate-400 mt-1">Analyze your first page</p>
                 </div>
               ) : filteredReports.length === 0 ? (
                 <div className="text-center py-8">
@@ -647,13 +646,13 @@ export function AnalysisSidebar({
                   </Link>
                 </TooltipTrigger>
                 <TooltipContent side="right">
-                  <p>New analysis</p>
+                  <p>Analyze a page</p>
                 </TooltipContent>
               </Tooltip>
               {isAuthenticated && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Link href="/domains" aria-label="Domains">
+                    <Link href="/domains" aria-label="Site reports">
                       <div
                         className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
                         data-testid="sidebar-domains-collapsed"
@@ -663,7 +662,7 @@ export function AnalysisSidebar({
                     </Link>
                   </TooltipTrigger>
                   <TooltipContent side="right">
-                    <p>Domains</p>
+                    <p>Site reports</p>
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -694,7 +693,6 @@ export function AnalysisSidebar({
               </div>
             </div>
             <div className="p-3 border-b border-slate-200">
-              <h3 className="font-semibold text-sm text-slate-700 mb-2">Actions</h3>
               <Button
                 variant="ghost"
                 className="w-full justify-start gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
@@ -703,7 +701,7 @@ export function AnalysisSidebar({
               >
                 <Link href="/">
                   <Plus className="h-4 w-4" />
-                  New analysis
+                  Analyze a page
                 </Link>
               </Button>
             </div>
@@ -714,7 +712,7 @@ export function AnalysisSidebar({
               />
             )}
             <div className="p-3">
-              <h3 className="font-semibold text-sm text-slate-700 mb-2">Reports</h3>
+              <h3 className="font-semibold text-sm text-slate-700 mb-2">Page reports</h3>
               <input
                 type="text"
                 value={searchQuery}
@@ -739,7 +737,7 @@ export function AnalysisSidebar({
                   <div className="text-center py-8">
                     <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
                     <p className="text-sm font-medium text-slate-500">No reports yet</p>
-                    <p className="text-xs text-slate-400 mt-1">Start by analyzing a website</p>
+                    <p className="text-xs text-slate-400 mt-1">Analyze your first page</p>
                   </div>
                 ) : filteredReports.length === 0 ? (
                   <div className="text-center py-8">

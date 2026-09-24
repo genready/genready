@@ -88,7 +88,7 @@ export function SidebarDomainsSection({
         id={`sidebar-domains-heading${testIdSuffix}`}
         className="font-semibold text-sm text-slate-700 mb-2"
       >
-        Domains
+        Site reports
       </h3>
 
       {isLoading ? (
@@ -96,7 +96,7 @@ export function SidebarDomainsSection({
           <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
         </div>
       ) : isError ? (
-        <p className="px-2 py-1 text-xs text-slate-500">Failed to load domains</p>
+        <p className="px-2 py-1 text-xs text-slate-500">Failed to load sites</p>
       ) : (
         items.length > 0 && (
           <ul className="space-y-0.5">
@@ -128,7 +128,7 @@ export function SidebarDomainsSection({
         data-testid={`sidebar-add-domain${testIdSuffix}`}
       >
         <Plus className="h-4 w-4" />
-        {!isLoading && !isError && total === 0 ? 'Add your first domain' : 'Add domain'}
+        {!isLoading && !isError && total === 0 ? 'Analyze your first site' : 'Analyze a full site'}
       </button>
     </section>
   );

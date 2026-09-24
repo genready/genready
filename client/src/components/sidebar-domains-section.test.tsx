@@ -40,14 +40,14 @@ function render(domains: Domain[], currentHostname: string | null = null) {
 }
 
 describe('SidebarDomainsSection', () => {
-  it('shows at most 3 domains, a View all link with the total, and Add domain', () => {
+  it('shows at most 3 domains, a View all link with the total, and Analyze a full site', () => {
     const html = render(
       ['a', 'b', 'c', 'd'].map((id) => domain(id, `${id}.com`, { latestScore: 60 })),
     );
     expect(html.match(/data-testid="sidebar-domain-link-/g)).toHaveLength(3);
     expect(html).toContain('href="/domains"');
     expect(html).toMatch(/View all \(<!-- -->4<!-- -->\)/);
-    expect(html).toContain('Add domain');
+    expect(html).toContain('Analyze a full site');
   });
 
   it('omits View all when every domain fits', () => {
@@ -67,9 +67,9 @@ describe('SidebarDomainsSection', () => {
     expect(html).toContain('This site');
   });
 
-  it('invites the first domain on an empty account', () => {
+  it('invites the first site on an empty account', () => {
     const html = render([]);
-    expect(html).toContain('Add your first domain');
+    expect(html).toContain('Analyze your first site');
     expect(html).not.toContain('sidebar-domain-link-');
   });
 });

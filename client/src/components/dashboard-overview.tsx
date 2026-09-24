@@ -118,7 +118,7 @@ export function DashboardOverview() {
       {/* Domains grid */}
       <section>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold text-slate-900">Your domains</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Your sites</h2>
           {domains.length > 0 && (
             <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
               View all

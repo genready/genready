@@ -8,7 +8,7 @@ export function DomainPicker() {
 
   return (
     <Link href="/domains" className="text-sm text-gray-600 hover:text-gray-900">
-      Domains ({domains.length})
+      Sites ({domains.length})
     </Link>
   );
 }

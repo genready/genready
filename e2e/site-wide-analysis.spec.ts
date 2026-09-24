@@ -7,11 +7,11 @@ test.describe('Site-wide analysis', () => {
 
   test('add domain flow', async ({ page }) => {
     await page.goto(`${BASE_URL}/domains`);
-    await expect(page.locator('h1')).toContainText('Your domains');
+    await expect(page.locator('h1')).toContainText('Your sites');
 
-    await page.click('text=Add domain');
+    await page.click('text=Analyze a full site');
     await page.fill('input[placeholder="example.com"]', 'test-domain.example');
-    await page.click('text=Add domain');
+    await page.click('text=Analyze site');
 
     await expect(page.locator('text=test-domain.example')).toBeVisible({ timeout: 5000 });
   });

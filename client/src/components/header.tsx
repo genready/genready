@@ -318,7 +318,7 @@ export function Header({
                 </DropdownMenuItem>
                 {isAuthenticated && (
                   <DropdownMenuItem onClick={() => (window.location.href = '/domains')}>
-                    Domains
+                    Sites
                   </DropdownMenuItem>
                 )}
                 {hasCmsAccess && (
