@@ -13,6 +13,7 @@
  * worker: failing to remember must not fail the analysis the user paid for.
  */
 import { getDomain } from '../domainService';
+import { notifyFindingsRegressed } from '../webhookService';
 import { findRunById, loadFixPlanForRun } from '../siteFixPlanLoader';
 import { projectFixPlan } from './project';
 import { siteTarget } from './fingerprint';
@@ -32,7 +33,7 @@ export async function reconcileSiteAnalysisFindings(siteAnalysisId: string): Pro
   // A site run looks at every category, so silence here is real evidence and
   // an absent finding may close. Page findings are a different target and are
   // untouched by this.
-  await recordScan({
+  const result = await recordScan({
     userId: run.userId,
     ownerKey: ownerKeyForDomain(run.domainId),
     target: siteTarget(origin),
@@ -40,7 +41,20 @@ export async function reconcileSiteAnalysisFindings(siteAnalysisId: string): Pro
     scope: 'site',
   });
 
-  // No regression webhook yet: a site analysis has no api_key_id to deliver
-  // against, because runs cannot be started through the API. That arrives with
-  // POST /domains/:id/site-analyses; the state is recorded either way.
+  // Only a run the API started has a key to deliver against. One a person
+  // started from the dashboard records its state and stays quiet.
+  if (result.regressed.length > 0 && run.apiKeyId) {
+    await notifyFindingsRegressed(
+      run.apiKeyId,
+      siteAnalysisId,
+      origin,
+      result.regressed.map((f) => ({
+        id: f.id,
+        ruleId: f.ruleId,
+        metric: f.metric,
+        severity: f.severity,
+      })),
+      'site_analysis',
+    );
+  }
 }

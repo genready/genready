@@ -173,6 +173,38 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: 'That one is staging only, ignore it and say why',
   },
   {
+    name: 'start_site_analysis',
+    description:
+      'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses one credit per page scanned, so one run can spend a lot at once. Requires an API key with Start site analyses (site:analyze) enabled.',
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: true,
+        description: 'Domain ID from list_domains',
+      },
+      {
+        name: 'max_pages',
+        type: 'number',
+        required: false,
+        description: 'Your own ceiling on pages, and therefore on credits',
+      },
+      {
+        name: 'include',
+        type: 'string[]',
+        required: false,
+        description: 'Only scan URLs matching these patterns. * is the wildcard.',
+      },
+      {
+        name: 'exclude',
+        type: 'string[]',
+        required: false,
+        description: 'Never scan URLs matching these. Applied after include.',
+      },
+    ],
+    example: 'Scan example.com, skip anything under /staging, and stop at 50 pages',
+  },
+  {
     name: 'check_status',
     description:
       'Check the progress of a running analysis. Returns completion percentage and status.',

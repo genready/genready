@@ -46,6 +46,13 @@ export const API_SCOPES: ApiScope[] = [
       'List monitored domains and read their site-wide fix plans. Covers every page of a site, so it is off unless you ask for it.',
     default: false,
   },
+  {
+    id: 'site:analyze',
+    label: 'Start site analyses',
+    description:
+      'Let an agent scan a whole site on its own. Each page costs one credit, so one run can spend a lot at once. Off unless you ask for it.',
+    default: false,
+  },
 ];
 
 export const API_SCOPE_IDS: string[] = API_SCOPES.map((s) => s.id);

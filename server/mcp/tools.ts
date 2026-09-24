@@ -34,6 +34,7 @@ export const GENREADY_TOOL_NAMES = [
   'verify_findings',
   'get_artifact',
   'update_finding',
+  'start_site_analysis',
   'check_status',
   'list_reports',
   'get_usage',
@@ -493,6 +494,72 @@ export function registerGenReadyTools(
             `Recorded: ${updated.ruleId ?? finding_id} is now ${updated.status ?? status}.${
               updated.reason ? ` Reason: ${sanitizeUntrusted(updated.reason, 300)}` : ''
             }\n\nNext: after deploying, call verify_findings to confirm the fix against the live site.`,
+          ),
+        };
+      } catch (err) {
+        return errorResult(toolErrorMessage(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    'start_site_analysis',
+    {
+      title: 'Scan a whole site',
+      description:
+        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Spends one credit per page scanned, so it can cost a lot at once; the plan cap and the credits left both apply and the smaller wins. Returns immediately. Requires an API key with Start site analyses (site:analyze) enabled.',
+      inputSchema: {
+        domain_id: z.string().uuid().describe('Domain ID from list_domains'),
+        max_pages: z
+          .number()
+          .int()
+          .min(1)
+          .max(1000)
+          .optional()
+          .describe('Your own ceiling on pages, and therefore on credits'),
+        include: z
+          .array(z.string())
+          .max(50)
+          .optional()
+          .describe('Only scan URLs matching these patterns. `*` is the wildcard.'),
+        exclude: z
+          .array(z.string())
+          .max(50)
+          .optional()
+          .describe('Never scan URLs matching these. Applied after include.'),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ domain_id, max_pages, include, exclude }) => {
+      try {
+        const data = await api('POST', `/domains/${encodeURIComponent(domain_id)}/site-analyses`, {
+          curation: {
+            mode: 'auto',
+            ...(max_pages ? { maxPages: max_pages } : {}),
+            ...(include?.length ? { include } : {}),
+            ...(exclude?.length ? { exclude } : {}),
+          },
+        });
+        const started = (data as any)?.data ?? {};
+        return {
+          content: text(
+            [
+              `Site analysis started: \`${started.siteAnalysisId ?? 'unknown'}\``,
+              '',
+              'It discovers pages, picks them itself and begins scanning. Nothing else is needed from you now.',
+              `Each page scanned uses one credit${
+                started.pageCapForPlan
+                  ? `, and this plan scans at most ${started.pageCapForPlan} pages`
+                  : ''
+              }.`,
+              '',
+              'Next: call get_fix_plan with this domain_id once it finishes, then fix the `apply` findings and verify them.',
+            ].join('\n'),
           ),
         };
       } catch (err) {

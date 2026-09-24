@@ -614,6 +614,7 @@ export async function notifyFindingsRegressed(
   reportId: string,
   url: string,
   regressed: { id: string; ruleId: string; metric: string; severity: string }[],
+  kind: 'report' | 'site_analysis' = 'report',
 ): Promise<void> {
   if (!apiKeyId || regressed.length === 0) return;
 
@@ -622,9 +623,21 @@ export async function notifyFindingsRegressed(
     if (!webhook || !webhook.active) return;
     if (!webhook.events.includes('finding.regressed')) return;
 
+    // A site run and a page report both regress findings, but a subscriber
+    // needs to know which it is looking at, and the two ids address different
+    // endpoints.
+    const source =
+      kind === 'site_analysis'
+        ? {
+            siteAnalysisId: reportId,
+            reportUrl: `https://genready.ai/api/v1/site-analyses/${reportId}/fix-plan`,
+          }
+        : { reportId, reportUrl: `https://genready.ai/api/v1/reports/${reportId}` };
+
     const payload = {
       event: 'finding.regressed',
-      reportId,
+      scope: kind,
+      ...source,
       url,
       count: regressed.length,
       findings: regressed.map((f) => ({
@@ -633,7 +646,6 @@ export async function notifyFindingsRegressed(
         metric: f.metric,
         severity: f.severity,
       })),
-      reportUrl: `https://genready.ai/api/v1/reports/${reportId}`,
       timestamp: new Date().toISOString(),
     };
 

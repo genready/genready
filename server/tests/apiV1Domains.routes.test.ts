@@ -13,13 +13,21 @@ import { readFileSync } from 'fs';
  * id exists, so a mismatch is a 404 and never a 403.
  */
 
-const { mockFindLatestCompleteRun, mockLoadFixPlanForRun, mockGetDomain, mockListDomains } =
-  vi.hoisted(() => ({
-    mockFindLatestCompleteRun: vi.fn(),
-    mockLoadFixPlanForRun: vi.fn(),
-    mockGetDomain: vi.fn(),
-    mockListDomains: vi.fn(),
-  }));
+const {
+  mockFindLatestCompleteRun,
+  mockLoadFixPlanForRun,
+  mockGetDomain,
+  mockListDomains,
+  mockStartDiscovery,
+  mockCanStartSiteAnalysis,
+} = vi.hoisted(() => ({
+  mockFindLatestCompleteRun: vi.fn(),
+  mockLoadFixPlanForRun: vi.fn(),
+  mockGetDomain: vi.fn(),
+  mockListDomains: vi.fn(),
+  mockStartDiscovery: vi.fn(),
+  mockCanStartSiteAnalysis: vi.fn(),
+}));
 
 /** Mimics a drizzle query builder: chainable, and awaitable to `result`. */
 function chain(result: unknown) {
@@ -53,6 +61,13 @@ vi.mock('../services/siteFixPlanLoader', () => ({
 vi.mock('../services/domainService', () => ({
   getDomain: mockGetDomain,
   listDomainsForUser: mockListDomains,
+}));
+
+vi.mock('../services/siteAnalysisService', () => ({ startDiscovery: mockStartDiscovery }));
+
+vi.mock('../services/usageService', () => ({
+  canStartSiteAnalysis: mockCanStartSiteAnalysis,
+  resolveEffectivePlan: (plan: string) => plan,
 }));
 
 // Only the credential check is stubbed. requireScope stays real, so the 403
@@ -114,6 +129,10 @@ async function app() {
   const { default: router } = await import('../routes/apiV1Domains');
   const { apiKeyAuth } = await import('../middleware/apiKeyAuth');
   const server = express();
+  // Production parses JSON globally (server/index.ts), before any router sees
+  // the request. Without it here a POST body would arrive empty and every
+  // body-validation test would pass for the wrong reason.
+  server.use(express.json());
   server.use('/api/v1', apiKeyAuth as any, router);
   return server;
 }
@@ -255,5 +274,97 @@ describe('GET /api/v1/domains', () => {
     // It is the secret that proves ownership of the hostname; a listing that
     // leaked it would let any key holder claim the domain elsewhere.
     expect(JSON.stringify(res.body)).not.toContain('REDACTED-token');
+  });
+});
+
+describe('POST /api/v1/domains/:id/site-analyses', () => {
+  beforeEach(() => {
+    currentScopes = ['domain:read', 'site:analyze'];
+    mockCanStartSiteAnalysis.mockResolvedValue({ allowed: true });
+    mockStartDiscovery.mockResolvedValue({ siteAnalysisId: RUN_ID });
+  });
+
+  it('starts a run an agent can leave unattended', async () => {
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(202);
+    expect(res.body.data).toMatchObject({ siteAnalysisId: RUN_ID, status: 'discovering' });
+    // Nobody is going to curate this one, so it has to curate itself.
+    expect(mockStartDiscovery).toHaveBeenCalledWith(
+      'user-1',
+      DOMAIN_ID,
+      expect.objectContaining({ apiKeyId: 'key-1', autoCuration: { mode: 'auto' } }),
+    );
+  });
+
+  it('passes the caller filters through to curation', async () => {
+    await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({ curation: { mode: 'auto', maxPages: 25, exclude: ['*/staging/*'] } });
+
+    expect(mockStartDiscovery).toHaveBeenCalledWith(
+      'user-1',
+      DOMAIN_ID,
+      expect.objectContaining({
+        autoCuration: { mode: 'auto', maxPages: 25, exclude: ['*/staging/*'] },
+      }),
+    );
+  });
+
+  it('refuses a key that was not granted site analysis', async () => {
+    currentScopes = ['domain:read'];
+
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(403);
+    expect(mockStartDiscovery).not.toHaveBeenCalled();
+  });
+
+  it("does not confirm that someone else's domain exists", async () => {
+    mockGetDomain.mockResolvedValue(domain({ userId: 'someone-else' }));
+
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(404);
+    expect(mockStartDiscovery).not.toHaveBeenCalled();
+  });
+
+  it('asks a free plan to upgrade rather than starting', async () => {
+    mockCanStartSiteAnalysis.mockResolvedValue({
+      allowed: false,
+      reason: 'plan_does_not_include_site_analysis',
+    });
+
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(429);
+    expect(res.body.error.message).toMatch(/pro|upgrade/i);
+    expect(mockStartDiscovery).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed domain id before touching anything', async () => {
+    const res = await request(await app())
+      .post('/api/v1/domains/not-a-uuid/site-analyses')
+      .send({});
+
+    expect(res.status).toBe(400);
+    expect(mockGetDomain).not.toHaveBeenCalled();
+  });
+
+  it('rejects a curation mode it does not implement', async () => {
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({ curation: { mode: 'manual' } });
+
+    expect(res.status).toBe(400);
+    expect(mockStartDiscovery).not.toHaveBeenCalled();
   });
 });

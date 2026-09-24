@@ -352,6 +352,34 @@ describe('GenReady MCP tools', () => {
     expect(api).not.toHaveBeenCalled();
   });
 
+  it('starts a site analysis and says what it will cost', async () => {
+    api.mockResolvedValue({
+      data: { siteAnalysisId: RUN_ID, status: 'discovering', pageCapForPlan: 50 },
+    });
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'start_site_analysis',
+      arguments: { domain_id: DOMAIN_ID, max_pages: 25, exclude: ['*/staging/*'] },
+    });
+
+    expect(api).toHaveBeenCalledWith('POST', `/domains/${DOMAIN_ID}/site-analyses`, {
+      curation: { mode: 'auto', maxPages: 25, exclude: ['*/staging/*'] },
+    });
+    expect(textOf(result)).toContain(RUN_ID);
+    // An agent about to spend credits should be told so.
+    expect(textOf(result)).toMatch(/one credit/i);
+  });
+
+  it('marks starting a site analysis as spending, not a read', async () => {
+    const client = await connect(api as unknown as ApiRequest);
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === 'start_site_analysis');
+
+    expect(tool?.annotations?.readOnlyHint).toBe(false);
+    expect(tool?.annotations?.openWorldHint).toBe(true);
+  });
+
   it('never leaks unexpected internal error text', async () => {
     api.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2'));
     const client = await connect(api as unknown as ApiRequest);

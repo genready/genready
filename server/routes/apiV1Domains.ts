@@ -25,6 +25,11 @@ import { getDomain, listDomainsForUser } from '../services/domainService';
 import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
+import { startDiscovery } from '../services/siteAnalysisService';
+import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
+import { getSiteAnalysisPageCap } from '@shared/plans';
+import { getClientIp } from '../middleware/securityMiddleware';
+import { z } from 'zod';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
 
@@ -38,6 +43,13 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * silently. Owners opt in when they create the key.
  */
 const DOMAIN_READ = 'domain:read';
+
+/**
+ * Starting a run spends credits, one per page, with nobody watching. That is a
+ * wider grant again than reading site data, so it is its own scope and also
+ * absent from DEFAULT_SCOPES.
+ */
+const SITE_ANALYZE = 'site:analyze';
 
 /** Domains are stored as bare hostnames; findings are keyed by origin. */
 function originOfHostname(hostname: string): string {
@@ -74,6 +86,87 @@ router.get(
     } catch (error: any) {
       console.error('API v1 list domains error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to list domains');
+    }
+  },
+);
+
+// ── POST /domains/:id/site-analyses ───────────────────────────────────────
+
+/**
+ * `mode` is an enum of one on purpose. A run started over the API has no
+ * person to curate it, so `auto` is the only thing that can happen; naming it
+ * leaves room for other modes without changing the shape of the request.
+ */
+const startSiteAnalysisSchema = z.object({
+  seedUrls: z.array(z.string().url()).max(200).optional(),
+  curation: z
+    .object({
+      mode: z.literal('auto'),
+      include: z.array(z.string().min(1).max(2048)).max(50).optional(),
+      exclude: z.array(z.string().min(1).max(2048)).max(50).optional(),
+      maxPages: z.number().int().min(1).max(1000).optional(),
+    })
+    .optional(),
+});
+
+router.post(
+  '/domains/:id/site-analyses',
+  requireScope(SITE_ANALYZE),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    if (!UUID_REGEX.test(id)) {
+      return apiError(res, 400, 'INVALID_ID', 'Invalid domain ID format');
+    }
+
+    const parsed = startSiteAnalysisSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return apiError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message || 'Invalid request body',
+      );
+    }
+
+    try {
+      const domain = await getDomain(id);
+      if (!domain || domain.userId !== req.user!.id) {
+        return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
+      }
+
+      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role, getClientIp(req));
+      const gate = await canStartSiteAnalysis({ userId: req.user!.id, plan, domainId: domain.id });
+      if (!gate.allowed) {
+        return apiError(
+          res,
+          429,
+          'SITE_ANALYSIS_LIMIT',
+          gate.reason === 'plan_does_not_include_site_analysis'
+            ? 'Site analysis is included with Pro and Agency. Upgrade at https://genready.ai/pricing.'
+            : `This domain was analyzed too recently. Next run available ${gate.nextAvailable ?? 'later'}.`,
+        );
+      }
+
+      const { siteAnalysisId } = await startDiscovery(req.user!.id, domain.id, {
+        seedUrls: parsed.data.seedUrls,
+        apiKeyId: req.apiKey?.id,
+        // Default to auto: a caller who reached this endpoint has no dashboard
+        // session to finish the job in.
+        autoCuration: parsed.data.curation ?? { mode: 'auto' },
+      });
+
+      // 202, because discovery has only just started. The run curates itself
+      // and begins scanning without another call.
+      return apiResponse(res, 202, {
+        siteAnalysisId,
+        domainId: domain.id,
+        status: 'discovering',
+        pageCapForPlan: getSiteAnalysisPageCap(plan),
+        note: 'Each page scanned uses one API credit. Poll GET /site-analyses/:id/fix-plan, or subscribe to the finding.regressed webhook.',
+      });
+    } catch (error: any) {
+      console.error('API v1 start site analysis error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to start site analysis');
     }
   },
 );

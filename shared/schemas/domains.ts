@@ -14,6 +14,7 @@ import {
 import { createInsertSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { users } from './auth';
+import { apiKeys } from './api';
 
 export const domains = pgTable(
   'domains',
@@ -65,6 +66,18 @@ export const siteAnalyses = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     status: varchar('status', { length: 24 }).notNull().default('discovering'),
     errorMessage: text('error_message'),
+    /**
+     * Set when the API started this run rather than the dashboard. It is what
+     * a regression webhook is delivered against, and null for every run a
+     * person started by hand.
+     */
+    apiKeyId: uuid('api_key_id').references(() => apiKeys.id, { onDelete: 'set null' }),
+    /**
+     * How to curate once discovery finishes, when there is no human to ask.
+     * See server/services/siteAnalysis/autoCurate.ts. Null means this run
+     * waits for a person, which is the dashboard's behaviour.
+     */
+    autoCuration: jsonb('auto_curation'),
     discoveredUrls: jsonb('discovered_urls'),
     selectedUrls: jsonb('selected_urls'),
     sampledUrls: jsonb('sampled_urls'),

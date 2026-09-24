@@ -252,7 +252,13 @@ export function aggregateScores(
 export async function startDiscovery(
   userId: string,
   domainId: string,
-  opts: { seedUrls?: string[] } = {},
+  opts: {
+    seedUrls?: string[];
+    /** Set when the API started this run, so its webhooks have somewhere to go. */
+    apiKeyId?: string;
+    /** Curation to apply when discovery finishes, for runs with no human. */
+    autoCuration?: unknown;
+  } = {},
 ): Promise<{ siteAnalysisId: string }> {
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, domainId));
   if (!domainRow || domainRow.userId !== userId) {
@@ -261,17 +267,29 @@ export async function startDiscovery(
 
   const [row] = await db
     .insert(siteAnalyses)
-    .values({ domainId, userId, status: 'discovering' })
+    .values({
+      domainId,
+      userId,
+      status: 'discovering',
+      apiKeyId: opts.apiKeyId ?? null,
+      autoCuration: opts.autoCuration ?? null,
+    })
     .returning();
 
-  void runDiscovery(row.id, domainRow.hostname, domainRow.id, opts.seedUrls ?? []).catch(
-    async (err) => {
+  void runDiscovery(row.id, domainRow.hostname, domainRow.id, opts.seedUrls ?? [])
+    .then(async () => {
+      // A run the API started has nobody to curate it, so it curates itself
+      // and goes straight on to scanning. Imported here rather than at the top
+      // because that module needs submitCuration from this one.
+      const { applyAutoCuration } = await import('./siteAnalysis/applyAutoCuration');
+      await applyAutoCuration(row.id);
+    })
+    .catch(async (err) => {
       await db
         .update(siteAnalyses)
         .set({ status: 'failed', errorMessage: String((err as Error)?.message ?? err) })
         .where(eq(siteAnalyses.id, row.id));
-    },
-  );
+    });
 
   return { siteAnalysisId: row.id };
 }
