@@ -188,21 +188,23 @@ export default function DomainDashboardPage() {
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isDownloadingPdf}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap"
+                // Icon only, so it needs a name for screen readers and a
+                // tooltip for everyone else: the icon alone says "download",
+                // not "download this report as a PDF".
+                aria-label="Download PDF"
+                title="Download PDF"
+                className="shrink-0 inline-flex items-center justify-center p-1.5 text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors"
                 data-testid="button-download-site-pdf"
               >
                 {isDownloadingPdf ? (
-                  <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-slate-500" />
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-slate-500" />
                 ) : (
-                  <Download className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+                  <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
                 )}
-                Download PDF
               </button>
             ) : null
           }
         />
-
-        <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
 
         {isUnverified && (
           <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex items-start gap-4">
@@ -345,6 +347,10 @@ export default function DomainDashboardPage() {
             </button>
           </div>
         )}
+
+        <div className="mt-8">
+          <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
+        </div>
 
         {verifyOpen && (
           <DomainVerificationModal
