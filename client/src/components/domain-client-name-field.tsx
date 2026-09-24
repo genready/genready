@@ -1,8 +1,12 @@
 /**
  * The client a domain's reports are prepared for, shown on white-label PDF
  * exports. There is no dedicated domain settings page yet, so this renders
- * inline on the domain dashboard next to the identity bar - the same place
- * a "settings" affordance for this domain would otherwise live.
+ * inline at the foot of the domain dashboard: it configures the export
+ * rather than reporting on the site, so it sits after the analysis content
+ * instead of competing with it at the top.
+ *
+ * Rendered outside the "analysis complete" branch on purpose - a domain
+ * should be nameable before its first run has finished.
  */
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -30,7 +34,7 @@ export function DomainClientNameField({ domainId, clientName }: DomainClientName
       data-testid="domain-client-name-field"
     >
       <label htmlFor="client-name" className="block text-sm font-medium text-slate-700 mb-1.5">
-        Client name
+        Add a client name for the PDF report
       </label>
       <div className="flex gap-2">
         <input
@@ -53,9 +57,9 @@ export function DomainClientNameField({ domainId, clientName }: DomainClientName
           {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
         </button>
       </div>
-      <p className="text-xs text-slate-400 mt-1.5">
-        Shown on exported PDFs as &quot;Prepared by your brand for this client&quot;. Leave blank to
-        omit.
+      <p className="text-xs text-slate-500 mt-1.5">
+        The exported PDF opens with &quot;Prepared by your brand for this client&quot;, so you can
+        hand it straight to them. Leave blank to omit the line.
       </p>
     </div>
   );
