@@ -14,18 +14,13 @@
 import { useParams, useSearch } from 'wouter';
 import { useSiteReportData } from '@/hooks/use-site-report-data';
 import type { AggregatedIssue } from '@/lib/api-domains';
-import {
-  groupedSectionGrades,
-  letterGrade,
-  verdictLine,
-  type SectionPageInput,
-} from '@shared/siteGrades';
+import { groupedSectionGrades, verdictLine, type SectionPageInput } from '@shared/siteGrades';
 import { isCheckError } from '@shared/siteChecks';
 import { PrintDocumentFrame } from './PrintDocumentFrame';
 import { parsePrintBranding } from './branding-context';
 import { PrintCover } from './blocks/PrintCover';
 import { PrintScoreCard } from './blocks/PrintScoreCard';
-import { PrintSectionGrades } from './blocks/PrintSectionGrades';
+import { PrintSectionScores } from './blocks/PrintSectionScores';
 import { PrintSiteChecks } from './blocks/PrintSiteChecks';
 import { PrintFixPlan } from './blocks/PrintFixPlan';
 import { PrintRankedPages } from './blocks/PrintRankedPages';
@@ -59,7 +54,6 @@ export default function SiteReportDocument() {
   const hostname = domain?.hostname ?? '';
 
   const score = Math.round(analysis?.aggregateScores?.overall ?? 0);
-  const grade = letterGrade(score);
   const checks = analysis?.siteChecks ?? null;
   const agentDetectedCount =
     checks && !isCheckError(checks.agentStandards) ? checks.agentStandards.detectedCount : null;
@@ -84,7 +78,6 @@ export default function SiteReportDocument() {
     id: s.section,
     label: s.section,
     score: Math.round(s.avgOverall),
-    grade: s.grade,
     pageCount: s.pageCount,
   }));
 
@@ -122,8 +115,8 @@ export default function SiteReportDocument() {
             createdAt={analysis.completedAt}
             reportPath={domain ? `/domains/${domain.id}` : undefined}
           />
-          <PrintScoreCard score={score} grade={grade} verdict={verdict} delta={scoreDelta} />
-          <PrintSectionGrades sections={sections} />
+          <PrintScoreCard score={score} verdict={verdict} delta={scoreDelta} />
+          <PrintSectionScores sections={sections} />
           <PrintSiteChecks checks={checks} />
           <PrintFixPlan actions={actions} />
           <PrintRankedPages pages={rankedPages} total={rankedPages.length} />

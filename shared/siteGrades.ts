@@ -3,26 +3,6 @@
  * Pure functions over stored aggregate scores and page rows.
  */
 
-const GRADE_STEPS: Array<[number, string]> = [
-  [95, 'A+'],
-  [90, 'A'],
-  [85, 'A-'],
-  [80, 'B+'],
-  [75, 'B'],
-  [70, 'B-'],
-  [65, 'C+'],
-  [60, 'C'],
-  [55, 'C-'],
-  [45, 'D'],
-];
-
-export function letterGrade(score: number): string {
-  for (const [min, grade] of GRADE_STEPS) {
-    if (score >= min) return grade;
-  }
-  return 'F';
-}
-
 export interface VerdictInput {
   content: number;
   crawlability: number;
@@ -60,7 +40,6 @@ export interface SectionGrade {
   section: string;
   pageCount: number;
   avgOverall: number;
-  grade: string;
 }
 
 function firstSegment(url: string): string {
@@ -93,7 +72,6 @@ function buildSections(
         section,
         pageCount: scores.length,
         avgOverall: +avg.toFixed(1),
-        grade: letterGrade(avg),
       });
     } else {
       other.push(...scores);
@@ -108,7 +86,6 @@ function buildSections(
       section: 'other',
       pageCount: other.length,
       avgOverall: +avg.toFixed(1),
-      grade: letterGrade(avg),
     });
   }
   return { sections: named, namedCount };

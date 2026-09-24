@@ -182,26 +182,25 @@ export default function DomainDashboardPage() {
           onRerun={handleStartAnalysis}
           rerunLabel={runLabel}
           rerunDisabled={starting || !!latestIsRunning}
+          actions={
+            isComplete ? (
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={isDownloadingPdf}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap"
+                data-testid="button-download-site-pdf"
+              >
+                {isDownloadingPdf ? (
+                  <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-slate-500" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+                )}
+                Download PDF
+              </button>
+            ) : null
+          }
         />
-
-        {isComplete && (
-          <div className="flex justify-end -mt-4 mb-6">
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isDownloadingPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 transition-colors"
-              data-testid="button-download-site-pdf"
-            >
-              {isDownloadingPdf ? (
-                <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-slate-500" />
-              ) : (
-                <Download className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
-              )}
-              Download PDF
-            </button>
-          </div>
-        )}
 
         <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
 

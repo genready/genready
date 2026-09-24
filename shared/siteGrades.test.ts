@@ -1,23 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { letterGrade, verdictLine, sectionGrades, groupedSectionGrades } from './siteGrades';
-
-describe('letterGrade', () => {
-  it('maps boundaries correctly', () => {
-    expect(letterGrade(95)).toBe('A+');
-    expect(letterGrade(94.9)).toBe('A');
-    expect(letterGrade(90)).toBe('A');
-    expect(letterGrade(85)).toBe('A-');
-    expect(letterGrade(80)).toBe('B+');
-    expect(letterGrade(75)).toBe('B');
-    expect(letterGrade(70)).toBe('B-');
-    expect(letterGrade(65)).toBe('C+');
-    expect(letterGrade(60)).toBe('C');
-    expect(letterGrade(55)).toBe('C-');
-    expect(letterGrade(45)).toBe('D');
-    expect(letterGrade(44.9)).toBe('F');
-    expect(letterGrade(0)).toBe('F');
-  });
-});
+import { verdictLine, sectionGrades, groupedSectionGrades } from './siteGrades';
 
 describe('verdictLine', () => {
   it('composes strong/weak phrases with agent standards', () => {
@@ -50,8 +32,8 @@ describe('sectionGrades', () => {
     ];
     const result = sectionGrades(pages);
     expect(result).toEqual([
-      { section: '/blog', pageCount: 3, avgOverall: 80, grade: 'B+' },
-      { section: 'other', pageCount: 2, avgOverall: 55, grade: 'C-' },
+      { section: '/blog', pageCount: 3, avgOverall: 80 },
+      { section: 'other', pageCount: 2, avgOverall: 55 },
     ]);
   });
   it('excludes null-score pages from grouping', () => {
@@ -71,7 +53,7 @@ describe('sectionGrades', () => {
       { url: 'https://x.com/c', overall: 90, pageType: 'blog_post' },
     ];
     const result = sectionGrades(pages);
-    expect(result).toEqual([{ section: 'blog_post', pageCount: 3, avgOverall: 80, grade: 'B+' }]);
+    expect(result).toEqual([{ section: 'blog_post', pageCount: 3, avgOverall: 80 }]);
   });
   it('returns [] for empty input', () => {
     expect(sectionGrades([])).toEqual([]);
