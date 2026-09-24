@@ -73,7 +73,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
   ],
   pro: [
     'Everything in Free',
-    `${PLANS.pro.monitoredDomains} monitored domains`,
+    `${PLANS.pro.monitoredDomains} monitored sites`,
     'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
     `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
     'Score changes between scans, so you can prove a fix landed',
@@ -83,7 +83,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
   ],
   agency: [
     'Everything in Pro',
-    `${PLANS.agency.monitoredDomains} monitored domains`,
+    `${PLANS.agency.monitoredDomains} monitored sites`,
     `Site Health Reports up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
     `${PLANS.agency.seats} seats for your team`,
     `${PLANS.agency.apiCallsPerMonth?.toLocaleString()} API/MCP calls a month`,
@@ -167,7 +167,7 @@ const comparisonData: FeatureGroup[] = [
         // "Monitored domains" gates POST /api/domains (server/routes/domains.ts)
         // - how many sites you can add at all, the prerequisite for everything
         // else in this group.
-        label: 'Domains you can add',
+        label: 'Sites you can add',
         values: ['None', String(PLANS.pro.monitoredDomains), String(PLANS.agency.monitoredDomains)],
       },
       {
@@ -235,7 +235,7 @@ const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-domain analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free: Pro runs up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a week, Agency up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
+    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free: Pro runs up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a week, Agency up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
@@ -277,13 +277,13 @@ const PAID_OFFER_TIERS = [
     name: 'Pro',
     price: String(PLANS.pro.monthlyPrice),
     description:
-      'Full recommendations on every report, 3 monitored domains, weekly scans, downloadable PDF reports',
+      'Full recommendations on every report, 3 monitored sites, weekly scans, downloadable PDF reports',
   },
   {
     name: 'Agency',
     price: String(PLANS.agency.monthlyPrice),
     description:
-      '10 monitored domains, 1,000-page site analyses, white-label PDF reports, priority support',
+      '10 monitored sites, 1,000-page site analyses, white-label PDF reports, priority support',
   },
 ] as const;
 
