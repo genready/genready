@@ -663,6 +663,72 @@ describe('analysisWorker', () => {
       expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
     });
 
+    it('keeps the API metadata the route layer wrote, on a cache hit', async () => {
+      // apiKeyId is how a webhook finds its subscriber. A cache hit used to
+      // replace finalScores wholesale, so a scan of an unchanged page told
+      // nobody it had finished - which is every repeat scan of a stable URL.
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+      mFetchRobotsTxt.mockResolvedValue({
+        status: 'success',
+        content: 'User-agent: *\nAllow: /',
+      });
+      mFetchSitemap.mockResolvedValue({ status: 'not_found', content: null });
+
+      const routeMetadata = { apiScope: 'crawlability', source: 'api', apiKeyId: 'key-1' };
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport({ finalScores: routeMetadata }))
+        .mockResolvedValueOnce(
+          makeReport({
+            finalScores: routeMetadata,
+            deterministicData: { crawlability_analysis: { overallScore: 80 } },
+            aiPromptResults: {},
+          }),
+        );
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      const cacheWrite = mStorage.updateAnalysisReport.mock.calls.find(
+        (c: any) => c[1]?.finalScores?._fromCache === true,
+      );
+      expect(cacheWrite).toBeTruthy();
+      expect(cacheWrite[1].finalScores).toMatchObject(routeMetadata);
+      // And still writes the scores it computed.
+      expect(cacheWrite[1].finalScores.overall).toBe(72);
+    });
+
+    it('keeps the API metadata on the cloned-scores fallback too', async () => {
+      // The second cache write site, reached when the crawlability refresh
+      // throws. It had the same bug.
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mAnalyzeCrawlability.mockRejectedValue(new Error('crawlability refresh failed'));
+
+      const routeMetadata = { apiScope: 'full', source: 'api', apiKeyId: 'key-2' };
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport({ finalScores: routeMetadata }))
+        .mockResolvedValueOnce(
+          makeReport({
+            finalScores: routeMetadata,
+            deterministicData: { crawlability_analysis: { overallScore: 80 } },
+            aiPromptResults: {},
+          }),
+        );
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      const fallbackWrite = mStorage.updateAnalysisReport.mock.calls.find(
+        (c: any) =>
+          c[1]?.finalScores?._fromCache === true &&
+          c[1]?.finalScores?._crawlabilityRefreshed === undefined,
+      );
+      expect(fallbackWrite).toBeTruthy();
+      expect(fallbackWrite[1].finalScores).toMatchObject(routeMetadata);
+    });
+
     it('should persist fromCache and finalScores.snapshot on cache hit (fresh crawlability path)', async () => {
       mFindCachedAnalysis.mockResolvedValue('cached-report-id');
       mCloneCachedResult.mockResolvedValue(true);

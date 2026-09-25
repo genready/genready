@@ -597,6 +597,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
               deterministicData: patchedDeterministicData,
               fromCache: true,
               finalScores: {
+                // Same reason as the fresh-analysis path below: the route
+                // layer wrote apiScope, source and apiKeyId here before the
+                // worker started. Replacing the object instead of merging it
+                // drops them, and apiKeyId is how a webhook finds its
+                // subscriber, so a cached scan would silently notify nobody.
+                ...((report.finalScores as any) ?? {}),
                 overall: clientOverallScore,
                 content_score: clientContentScore,
                 crawlability_score: clientCrawlabilityScore,
@@ -638,6 +644,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
                 currentStage: null,
                 fromCache: true,
                 finalScores: {
+                  // As above: keep what the route layer put here.
+                  ...((report.finalScores as any) ?? {}),
                   overall: clientOverallScore,
                   content_score: clientContentScore,
                   crawlability_score: clientCrawlabilityScore,
