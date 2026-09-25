@@ -1,0 +1,257 @@
+/**
+ * Issuing, checking and revoking OAuth tokens.
+ *
+ * Tokens are opaque random strings, stored as SHA-256 hashes exactly like API
+ * keys. Opaque rather than JWT because revocation has to be immediate:
+ * somebody disconnecting an app expects it to stop working now, not when a
+ * signature happens to expire.
+ *
+ * Two rules here are load-bearing:
+ *
+ * A token is only good for the resource it was issued for. RFC 8707 exists
+ * because a token minted for one server and replayed at another is a confused
+ * deputy, and the MCP spec makes the audience check a MUST.
+ *
+ * A refresh token is single use, and reusing one revokes the whole grant. A
+ * replayed refresh token means either the client is buggy or somebody stole
+ * it, and there is no way to tell which from here, so the safe reading is
+ * theft.
+ */
+import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import { and, eq, lt, sql } from 'drizzle-orm';
+import { db } from '../../db';
+import {
+  oauthAuthorizationCodes,
+  oauthTokens,
+  type OAuthAuthorizationCodeRow,
+  type OAuthTokenRow,
+} from '@shared/schemas/oauth';
+
+/** An access token lives an hour; the refresh token is how a client goes longer. */
+const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Long enough for a browser redirect and a token call, and no longer. */
+export const AUTHORIZATION_CODE_TTL_MS = 60 * 1000;
+
+export const ACCESS_TOKEN_EXPIRES_IN_SECONDS = ACCESS_TOKEN_TTL_MS / 1000;
+
+function hash(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function newSecret(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+export interface IssuedGrant {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  scopes: string[];
+}
+
+export interface GrantInput {
+  userId: string;
+  clientId: string;
+  scopes: string[];
+  audience: string | null;
+  /** Rotating a refresh token keeps the original grant id. */
+  grantId?: string;
+}
+
+/** Mint an access and refresh token pair for one approved grant. */
+export async function issueGrant(input: GrantInput): Promise<IssuedGrant> {
+  const accessToken = newSecret();
+  const refreshToken = newSecret();
+  const now = Date.now();
+  const grantId = input.grantId ?? randomUUID();
+
+  await db.insert(oauthTokens).values([
+    {
+      tokenHash: hash(accessToken),
+      kind: 'access',
+      userId: input.userId,
+      clientId: input.clientId,
+      scopes: input.scopes,
+      audience: input.audience,
+      grantId,
+      expiresAt: new Date(now + ACCESS_TOKEN_TTL_MS),
+    },
+    {
+      tokenHash: hash(refreshToken),
+      kind: 'refresh',
+      userId: input.userId,
+      clientId: input.clientId,
+      scopes: input.scopes,
+      audience: input.audience,
+      grantId,
+      expiresAt: new Date(now + REFRESH_TOKEN_TTL_MS),
+    },
+  ]);
+
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
+    scopes: input.scopes,
+  };
+}
+
+export type TokenCheck =
+  | { ok: true; token: OAuthTokenRow; scopes: string[] }
+  | { ok: false; reason: 'unknown' | 'expired' | 'revoked' | 'wrong_audience' };
+
+/**
+ * Is this bearer token one of ours, still live, and meant for this server?
+ *
+ * `expectedAudience` is the MCP server's canonical URI. A token carrying a
+ * different audience is refused even though it is otherwise perfectly valid.
+ */
+export async function validateAccessToken(
+  presented: string,
+  expectedAudience: string,
+): Promise<TokenCheck> {
+  const [row] = await db
+    .select()
+    .from(oauthTokens)
+    .where(and(eq(oauthTokens.tokenHash, hash(presented)), eq(oauthTokens.kind, 'access')))
+    .limit(1);
+
+  if (!row) return { ok: false, reason: 'unknown' };
+  if (row.revokedAt) return { ok: false, reason: 'revoked' };
+  if (row.expiresAt.getTime() <= Date.now()) return { ok: false, reason: 'expired' };
+
+  // A null audience predates resource binding and is not trusted here.
+  if (!row.audience || row.audience !== expectedAudience) {
+    return { ok: false, reason: 'wrong_audience' };
+  }
+
+  return { ok: true, token: row, scopes: (row.scopes as string[]) ?? [] };
+}
+
+/** Best-effort: knowing when a connection was last used is worth one write. */
+export async function touchToken(id: string): Promise<void> {
+  try {
+    await db.update(oauthTokens).set({ lastUsedAt: new Date() }).where(eq(oauthTokens.id, id));
+  } catch {
+    // Never fail a request because a timestamp did not update.
+  }
+}
+
+export type RefreshResult =
+  { ok: true; row: OAuthTokenRow } | { ok: false; reason: 'unknown' | 'expired' | 'revoked' };
+
+/**
+ * Consume a refresh token.
+ *
+ * Revoking it in the same statement that claims it is what makes it single
+ * use: two concurrent calls cannot both come back with a row.
+ */
+export async function consumeRefreshToken(presented: string): Promise<RefreshResult> {
+  const tokenHash = hash(presented);
+  const [row] = await db
+    .select()
+    .from(oauthTokens)
+    .where(and(eq(oauthTokens.tokenHash, tokenHash), eq(oauthTokens.kind, 'refresh')))
+    .limit(1);
+
+  if (!row) return { ok: false, reason: 'unknown' };
+
+  if (row.revokedAt) {
+    // Already used. Either a buggy client or a stolen token, and we cannot
+    // tell which from here, so the whole grant goes.
+    await revokeGrant(row.grantId);
+    return { ok: false, reason: 'revoked' };
+  }
+  if (row.expiresAt.getTime() <= Date.now()) return { ok: false, reason: 'expired' };
+
+  const revoked = await db
+    .update(oauthTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(oauthTokens.id, row.id), sql`${oauthTokens.revokedAt} IS NULL`))
+    .returning({ id: oauthTokens.id });
+
+  // Somebody else consumed it between the read and the write.
+  if (revoked.length === 0) {
+    await revokeGrant(row.grantId);
+    return { ok: false, reason: 'revoked' };
+  }
+
+  return { ok: true, row };
+}
+
+/** Kill every token issued from one authorization. */
+export async function revokeGrant(grantId: string): Promise<void> {
+  await db
+    .update(oauthTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(oauthTokens.grantId, grantId), sql`${oauthTokens.revokedAt} IS NULL`));
+}
+
+export interface StoredCode {
+  code: string;
+  expiresAt: Date;
+}
+
+export async function storeAuthorizationCode(input: {
+  userId: string;
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  resource: string | null;
+  scopes: string[];
+}): Promise<StoredCode> {
+  const code = newSecret();
+  const expiresAt = new Date(Date.now() + AUTHORIZATION_CODE_TTL_MS);
+
+  await db.insert(oauthAuthorizationCodes).values({
+    codeHash: hash(code),
+    userId: input.userId,
+    clientId: input.clientId,
+    redirectUri: input.redirectUri,
+    codeChallenge: input.codeChallenge,
+    resource: input.resource,
+    scopes: input.scopes,
+    expiresAt,
+  });
+
+  return { code, expiresAt };
+}
+
+export type CodeCheck =
+  | { ok: true; row: OAuthAuthorizationCodeRow }
+  | { ok: false; reason: 'unknown' | 'expired' | 'already_used' };
+
+/**
+ * Claim an authorization code, exactly once.
+ *
+ * The update is the claim, so two simultaneous exchanges cannot both succeed.
+ */
+export async function consumeAuthorizationCode(code: string): Promise<CodeCheck> {
+  const [row] = await db
+    .select()
+    .from(oauthAuthorizationCodes)
+    .where(eq(oauthAuthorizationCodes.codeHash, hash(code)))
+    .limit(1);
+
+  if (!row) return { ok: false, reason: 'unknown' };
+  if (row.usedAt) return { ok: false, reason: 'already_used' };
+  if (row.expiresAt.getTime() <= Date.now()) return { ok: false, reason: 'expired' };
+
+  const claimed = await db
+    .update(oauthAuthorizationCodes)
+    .set({ usedAt: new Date() })
+    .where(
+      and(eq(oauthAuthorizationCodes.id, row.id), sql`${oauthAuthorizationCodes.usedAt} IS NULL`),
+    )
+    .returning({ id: oauthAuthorizationCodes.id });
+
+  if (claimed.length === 0) return { ok: false, reason: 'already_used' };
+  return { ok: true, row };
+}
+
+/** Housekeeping: expired rows are of no use to anyone. */
+export async function purgeExpiredOAuthRows(now: Date = new Date()): Promise<void> {
+  await db.delete(oauthAuthorizationCodes).where(lt(oauthAuthorizationCodes.expiresAt, now));
+  await db.delete(oauthTokens).where(lt(oauthTokens.expiresAt, now));
+}

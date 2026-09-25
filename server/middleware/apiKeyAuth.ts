@@ -1,5 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { validateApiKey, type ValidatedApiKey } from '../services/apiKeyService';
+import { validateAccessToken, touchToken } from '../services/oauth/tokens';
+import { mcpResourceUri } from '../routes/oauth';
 import { storage } from '../storage';
 import type { User } from '@shared/schemas/auth';
 import { getClientIp } from './securityMiddleware';
@@ -135,6 +137,37 @@ export interface ApiKeyAuthenticatedRequest extends Request {
 }
 
 /**
+ * Resolve an OAuth access token to the same shape an API key produces.
+ *
+ * The token is only accepted if it was issued for this MCP server: the
+ * audience check is what stops a token minted elsewhere being replayed here.
+ * A failure returns null rather than throwing, so the caller answers 401
+ * without leaking which part failed.
+ */
+async function authenticateOAuthToken(
+  token: string,
+): Promise<{ user: User; asApiKey: ValidatedApiKey } | null> {
+  const checked = await validateAccessToken(token, mcpResourceUri());
+  if (!checked.ok) return null;
+
+  const user = await storage.getUser(checked.token.userId);
+  if (!user) return null;
+
+  // Recording use is useful and never worth failing a request over.
+  void touchToken(checked.token.id);
+
+  return {
+    user,
+    asApiKey: {
+      id: checked.token.id,
+      userId: checked.token.userId,
+      scopes: checked.scopes,
+      name: `OAuth: ${checked.token.clientId}`,
+    } as ValidatedApiKey,
+  };
+}
+
+/**
  * Middleware that authenticates requests using API key Bearer tokens.
  * Checks Authorization: Bearer gr_live_xxx header.
  */
@@ -163,9 +196,23 @@ export async function apiKeyAuth(
 
   const key = authHeader.slice(7); // Remove "Bearer "
 
-  // Only process keys with our prefix
+  // Two kinds of credential arrive here. An API key is pasted by a person and
+  // carries our prefix; an OAuth access token was issued to an application the
+  // account holder connected, and is opaque. Both end up as a user plus a set
+  // of scopes, so everything downstream stays identical.
   if (!key.startsWith('gr_live_')) {
-    return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'Invalid API key format');
+    const oauth = await authenticateOAuthToken(key);
+    if (!oauth) {
+      return apiError(
+        res,
+        401,
+        API_ERROR_CODES.UNAUTHORIZED,
+        'Invalid credential. Send an API key, or an access token from the OAuth flow.',
+      );
+    }
+    req.user = oauth.user;
+    req.apiKey = oauth.asApiKey;
+    return next();
   }
 
   const ip = getClientIp(req);

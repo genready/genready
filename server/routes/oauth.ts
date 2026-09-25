@@ -1,0 +1,536 @@
+/**
+ * OAuth 2.1 for the MCP server: discovery, consent and token exchange.
+ *
+ *   GET  /.well-known/oauth-protected-resource   who guards /mcp (RFC 9728)
+ *   GET  /.well-known/oauth-authorization-server what this AS can do (RFC 8414)
+ *   GET  /oauth/authorize                        the consent screen
+ *   POST /oauth/authorize                        the user approving it
+ *   POST /oauth/token                            code or refresh -> tokens
+ *
+ * Two rules shape the error handling, and both follow from a redirect_uri
+ * being attacker-controlled until proven otherwise.
+ *
+ * Nothing redirects until the client and its redirect_uri have been validated
+ * against the client's own metadata document. Before that point an error is
+ * rendered on our own page, because redirecting to an unvalidated URI is how
+ * an authorization code ends up somewhere it should not.
+ *
+ * After that point errors DO redirect, carrying `error` and `iss`, because a
+ * client that never hears back cannot tell a refusal from a hang.
+ */
+import { Router, type Request, type Response } from 'express';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+import jwt from 'jsonwebtoken';
+import { storage } from '../storage';
+import { csrfProtection } from '../middleware/csrf';
+import { escapeHtml } from '../utils/sanitization';
+import {
+  ADVERTISED_SCOPES,
+  ALL_OAUTH_SCOPES,
+  SCOPE_CONSENT_TEXT,
+  resolveRequestedScopes,
+} from '@shared/oauthScopes';
+import {
+  fetchClientMetadata,
+  redirectUriAllowed,
+  type ClientMetadata,
+} from '../services/oauth/clientMetadata';
+import {
+  SUPPORTED_CODE_CHALLENGE_METHODS,
+  isValidCodeChallenge,
+  verifyCodeChallenge,
+} from '../services/oauth/pkce';
+import {
+  ACCESS_TOKEN_EXPIRES_IN_SECONDS,
+  consumeAuthorizationCode,
+  consumeRefreshToken,
+  issueGrant,
+  storeAuthorizationCode,
+} from '../services/oauth/tokens';
+
+const router = Router();
+
+/** Where we live. Everything in the metadata documents hangs off this. */
+export function issuerUrl(): string {
+  return (process.env.PUBLIC_ORIGIN || 'https://genready.ai').replace(/\/+$/, '');
+}
+
+/**
+ * The canonical URI of the MCP server, and therefore the audience every token
+ * is bound to. RFC 8707 wants the most specific URI that identifies it.
+ */
+export function mcpResourceUri(): string {
+  return `${issuerUrl()}/mcp`;
+}
+
+function consentSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET must be set to sign OAuth consent requests');
+  return secret;
+}
+
+// ── The consent request ───────────────────────────────────────────────────
+
+/**
+ * The approved request, signed and handed to the browser as a hidden field.
+ *
+ * The POST re-reads its parameters from here rather than from the form, so a
+ * user cannot be talked into approving one thing and submitting another, and
+ * a forged cross-site POST has nothing valid to send. It is bound to the user
+ * who was shown the page.
+ */
+interface ConsentPayload {
+  userId: string;
+  clientId: string;
+  redirectUri: string;
+  codeChallenge: string;
+  resource: string | null;
+  scopes: string[];
+  state: string | null;
+  exp: number;
+}
+
+export function signConsent(payload: ConsentPayload, secret = consentSecret()): string {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const mac = createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${mac}`;
+}
+
+export function verifyConsent(token: string, secret = consentSecret()): ConsentPayload | null {
+  const [body, mac] = token.split('.');
+  if (!body || !mac) return null;
+
+  const expected = createHmac('sha256', secret).update(body).digest('base64url');
+  const a = Buffer.from(mac);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+
+  try {
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString()) as ConsentPayload;
+    if (typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+// ── Discovery ─────────────────────────────────────────────────────────────
+
+router.get('/.well-known/oauth-protected-resource', (_req: Request, res: Response) => {
+  res.set('Cache-Control', 'public, max-age=3600').json({
+    resource: mcpResourceUri(),
+    authorization_servers: [issuerUrl()],
+    scopes_supported: ADVERTISED_SCOPES,
+    bearer_methods_supported: ['header'],
+    resource_documentation: `${issuerUrl()}/docs/mcp`,
+  });
+});
+
+router.get('/.well-known/oauth-authorization-server', (_req: Request, res: Response) => {
+  res.set('Cache-Control', 'public, max-age=3600').json({
+    issuer: issuerUrl(),
+    authorization_endpoint: `${issuerUrl()}/oauth/authorize`,
+    token_endpoint: `${issuerUrl()}/oauth/token`,
+    scopes_supported: ALL_OAUTH_SCOPES,
+    response_types_supported: ['code'],
+    grant_types_supported: ['authorization_code', 'refresh_token'],
+    code_challenge_methods_supported: [...SUPPORTED_CODE_CHALLENGE_METHODS],
+    token_endpoint_auth_methods_supported: ['none'],
+    // A client_id may be the URL of its own metadata document, so no
+    // registration step is needed. See the CIMD draft.
+    client_id_metadata_document_supported: true,
+    // We emit `iss` on every authorization response, so a client can detect a
+    // mix-up attack. RFC 9207 requires advertising it when we do.
+    authorization_response_iss_parameter_supported: true,
+    service_documentation: `${issuerUrl()}/docs/mcp`,
+  });
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+/** An error we cannot safely redirect, so the user sees it on our page. */
+function renderError(res: Response, status: number, title: string, detail: string): void {
+  res
+    .status(status)
+    .type('html')
+    .send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+        `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+        `<title>${escapeHtml(title)}</title></head>` +
+        `<body style="font-family:system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;color:#0f172a">` +
+        `<h1 style="font-size:1.25rem">${escapeHtml(title)}</h1>` +
+        `<p style="color:#475569;line-height:1.6">${escapeHtml(detail)}</p>` +
+        `<p style="color:#475569;line-height:1.6">Nothing has been shared, and no application was connected.</p>` +
+        `</body></html>`,
+    );
+}
+
+/** After the redirect_uri is trusted, failures go back to the client. */
+function redirectError(
+  res: Response,
+  redirectUri: string,
+  error: string,
+  description: string,
+  state: string | null,
+): void {
+  const url = new URL(redirectUri);
+  url.searchParams.set('error', error);
+  url.searchParams.set('error_description', description);
+  if (state) url.searchParams.set('state', state);
+  // RFC 9207: present on error responses too, so a client can tell which
+  // authorization server actually answered.
+  url.searchParams.set('iss', issuerUrl());
+  res.redirect(302, url.toString());
+}
+
+/** The logged-in user, or null. Mirrors authenticateToken without its JSON 401. */
+async function currentUser(req: Request): Promise<{ id: string; email: string } | null> {
+  const token = (req as Request & { cookies?: Record<string, string> }).cookies?.['auth-token'];
+  if (!token) return null;
+
+  try {
+    const decoded = jwt.verify(token, consentSecret()) as { userId: string };
+    const session = await storage.getSession(token);
+    if (!session || new Date() > session.expiresAt) return null;
+    const user = await storage.getUser(decoded.userId);
+    return user ? { id: user.id, email: user.email } : null;
+  } catch {
+    return null;
+  }
+}
+
+const authorizeSchema = z.object({
+  response_type: z.string(),
+  client_id: z.string(),
+  redirect_uri: z.string(),
+  code_challenge: z.string(),
+  code_challenge_method: z.string().optional(),
+  scope: z.string().optional(),
+  state: z.string().max(2048).optional(),
+  resource: z.string().optional(),
+});
+
+function consentPage(params: {
+  client: ClientMetadata;
+  scopes: string[];
+  consent: string;
+  userEmail: string;
+  csrfToken: string;
+}): string {
+  const rows = params.scopes
+    .map(
+      (scope) =>
+        `<li style="margin:0 0 .75rem"><strong style="font-family:ui-monospace,monospace;font-size:.8rem">${escapeHtml(scope)}</strong><br>` +
+        `<span style="color:#475569">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}</span></li>`,
+    )
+    .join('');
+
+  // The client's name and id come from a document it hosts, so both are
+  // escaped and neither is made clickable.
+  return (
+    `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<title>Connect ${escapeHtml(params.client.clientName)}</title></head>` +
+    `<body style="font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color:#0f172a">` +
+    `<h1 style="font-size:1.35rem;margin-bottom:.25rem">Connect ${escapeHtml(params.client.clientName)} to GenReady?</h1>` +
+    `<p style="color:#475569">Signed in as ${escapeHtml(params.userEmail)}.</p>` +
+    `<p style="color:#475569;line-height:1.6">This application is asking to:</p>` +
+    `<ul style="line-height:1.5;padding-left:1.1rem">${rows}</ul>` +
+    `<p style="color:#64748b;font-size:.85rem;line-height:1.6">It identifies itself as ` +
+    `<span style="font-family:ui-monospace,monospace">${escapeHtml(params.client.clientId)}</span>. ` +
+    `Only continue if you started this.</p>` +
+    `<form method="post" action="/oauth/authorize" style="display:flex;gap:.75rem;margin-top:1.5rem">` +
+    `<input type="hidden" name="consent" value="${escapeHtml(params.consent)}">` +
+    // This POST is cookie-authenticated, so it keeps the app's CSRF
+    // protection rather than relying on the signed consent alone.
+    `<input type="hidden" name="_csrf" value="${escapeHtml(params.csrfToken)}">` +
+    `<button type="submit" name="approve" value="yes" style="background:#1d4ed8;color:#fff;border:0;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer">Allow</button>` +
+    `<button type="submit" name="approve" value="no" style="background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer">Cancel</button>` +
+    `</form></body></html>`
+  );
+}
+
+// ── Authorization ─────────────────────────────────────────────────────────
+
+router.get('/oauth/authorize', async (req: Request, res: Response) => {
+  const parsed = authorizeSchema.safeParse(req.query);
+  if (!parsed.success) {
+    return renderError(
+      res,
+      400,
+      'That request was incomplete',
+      'Some required details were missing, so nothing was connected.',
+    );
+  }
+  const q = parsed.data;
+
+  // Everything up to here is unvalidated, so no redirect can happen yet.
+  const client = await fetchClientMetadata(q.client_id);
+  if (!client.ok) {
+    return renderError(
+      res,
+      400,
+      'That application could not be identified',
+      `Its client_id did not check out: ${client.reason}.`,
+    );
+  }
+  if (!redirectUriAllowed(q.redirect_uri, client.metadata.redirectUris)) {
+    return renderError(
+      res,
+      400,
+      'That application asked to be sent somewhere it has not registered',
+      'The redirect address is not listed in the application own metadata, so the request was refused.',
+    );
+  }
+
+  // The redirect_uri is trusted from here on, so errors can go back to it.
+  const state = q.state ?? null;
+  if (q.response_type !== 'code') {
+    return redirectError(
+      res,
+      q.redirect_uri,
+      'unsupported_response_type',
+      'Only the authorization code flow is supported.',
+      state,
+    );
+  }
+  if ((q.code_challenge_method ?? 'plain') !== 'S256' || !isValidCodeChallenge(q.code_challenge)) {
+    return redirectError(
+      res,
+      q.redirect_uri,
+      'invalid_request',
+      'A PKCE code_challenge using S256 is required.',
+      state,
+    );
+  }
+
+  const resource = q.resource ?? null;
+  if (resource && resource !== mcpResourceUri()) {
+    return redirectError(
+      res,
+      q.redirect_uri,
+      'invalid_target',
+      'This authorization server issues tokens for its own MCP server only.',
+      state,
+    );
+  }
+
+  const scopes = resolveRequestedScopes(q.scope);
+  if (scopes.length === 0) {
+    return redirectError(
+      res,
+      q.redirect_uri,
+      'invalid_scope',
+      'None of the requested scopes can be granted.',
+      state,
+    );
+  }
+
+  const user = await currentUser(req);
+  if (!user) {
+    // Come back here once they are signed in.
+    const next = encodeURIComponent(req.originalUrl);
+    return res.redirect(302, `/login?next=${next}`);
+  }
+
+  const consent = signConsent({
+    userId: user.id,
+    clientId: client.metadata.clientId,
+    redirectUri: q.redirect_uri,
+    codeChallenge: q.code_challenge,
+    resource,
+    scopes,
+    state,
+    exp: Math.floor(Date.now() / 1000) + 600,
+  });
+
+  res
+    .status(200)
+    .type('html')
+    .set('Cache-Control', 'no-store')
+    .send(
+      consentPage({
+        client: client.metadata,
+        scopes,
+        consent,
+        userEmail: user.email,
+        csrfToken: csrfProtection.generateCsrfToken(req, res),
+      }),
+    );
+});
+
+router.post('/oauth/authorize', async (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const payload = typeof body.consent === 'string' ? verifyConsent(body.consent) : null;
+  if (!payload) {
+    return renderError(
+      res,
+      400,
+      'That approval has expired',
+      'Start the connection again from the application.',
+    );
+  }
+
+  // The signature proves we issued it, but the session still has to be the
+  // same person it was issued to.
+  const user = await currentUser(req);
+  if (!user || user.id !== payload.userId) {
+    return renderError(
+      res,
+      401,
+      'Please sign in again',
+      'This approval belongs to a different session.',
+    );
+  }
+
+  if (body.approve !== 'yes') {
+    return redirectError(
+      res,
+      payload.redirectUri,
+      'access_denied',
+      'The request was declined.',
+      payload.state,
+    );
+  }
+
+  const { code } = await storeAuthorizationCode({
+    userId: payload.userId,
+    clientId: payload.clientId,
+    redirectUri: payload.redirectUri,
+    codeChallenge: payload.codeChallenge,
+    resource: payload.resource,
+    scopes: payload.scopes,
+  });
+
+  const url = new URL(payload.redirectUri);
+  url.searchParams.set('code', code);
+  if (payload.state) url.searchParams.set('state', payload.state);
+  url.searchParams.set('iss', issuerUrl());
+  res.redirect(302, url.toString());
+});
+
+// ── Token ─────────────────────────────────────────────────────────────────
+
+function tokenError(res: Response, status: number, error: string, description: string): void {
+  res
+    .status(status)
+    .set('Cache-Control', 'no-store')
+    .json({ error, error_description: description });
+}
+
+router.post('/oauth/token', async (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const grantType = typeof body.grant_type === 'string' ? body.grant_type : '';
+
+  if (grantType === 'authorization_code') {
+    const code = typeof body.code === 'string' ? body.code : '';
+    const verifier = typeof body.code_verifier === 'string' ? body.code_verifier : '';
+    const clientId = typeof body.client_id === 'string' ? body.client_id : '';
+    const redirectUri = typeof body.redirect_uri === 'string' ? body.redirect_uri : '';
+
+    if (!code || !verifier || !clientId) {
+      return tokenError(
+        res,
+        400,
+        'invalid_request',
+        'code, code_verifier and client_id are required.',
+      );
+    }
+
+    const claimed = await consumeAuthorizationCode(code);
+    if (!claimed.ok) {
+      return tokenError(res, 400, 'invalid_grant', 'That authorization code is not usable.');
+    }
+    const row = claimed.row;
+
+    // Every one of these was fixed when the user approved. A mismatch means
+    // the exchange is not the request that was approved.
+    if (row.clientId !== clientId) {
+      return tokenError(res, 400, 'invalid_grant', 'That code was issued to a different client.');
+    }
+    if (redirectUri && redirectUri !== row.redirectUri) {
+      return tokenError(
+        res,
+        400,
+        'invalid_grant',
+        'The redirect_uri does not match the one the code was issued for.',
+      );
+    }
+    if (!verifyCodeChallenge(verifier, row.codeChallenge)) {
+      return tokenError(res, 400, 'invalid_grant', 'The code_verifier does not match.');
+    }
+
+    const requestedResource = typeof body.resource === 'string' ? body.resource : null;
+    if (requestedResource && row.resource && requestedResource !== row.resource) {
+      return tokenError(
+        res,
+        400,
+        'invalid_target',
+        'The resource does not match the one authorized.',
+      );
+    }
+
+    const grant = await issueGrant({
+      userId: row.userId,
+      clientId: row.clientId,
+      scopes: (row.scopes as string[]) ?? [],
+      audience: row.resource ?? mcpResourceUri(),
+    });
+
+    return res
+      .status(200)
+      .set('Cache-Control', 'no-store')
+      .json({
+        access_token: grant.accessToken,
+        token_type: 'Bearer',
+        expires_in: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
+        refresh_token: grant.refreshToken,
+        scope: grant.scopes.join(' '),
+      });
+  }
+
+  if (grantType === 'refresh_token') {
+    const presented = typeof body.refresh_token === 'string' ? body.refresh_token : '';
+    const clientId = typeof body.client_id === 'string' ? body.client_id : '';
+    if (!presented || !clientId) {
+      return tokenError(res, 400, 'invalid_request', 'refresh_token and client_id are required.');
+    }
+
+    const consumed = await consumeRefreshToken(presented);
+    if (!consumed.ok) {
+      return tokenError(res, 400, 'invalid_grant', 'That refresh token is not usable.');
+    }
+    if (consumed.row.clientId !== clientId) {
+      return tokenError(
+        res,
+        400,
+        'invalid_grant',
+        'That refresh token was issued to a different client.',
+      );
+    }
+
+    const grant = await issueGrant({
+      userId: consumed.row.userId,
+      clientId: consumed.row.clientId,
+      scopes: (consumed.row.scopes as string[]) ?? [],
+      audience: consumed.row.audience,
+      grantId: consumed.row.grantId,
+    });
+
+    return res
+      .status(200)
+      .set('Cache-Control', 'no-store')
+      .json({
+        access_token: grant.accessToken,
+        token_type: 'Bearer',
+        expires_in: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
+        refresh_token: grant.refreshToken,
+        scope: grant.scopes.join(' '),
+      });
+  }
+
+  return tokenError(res, 400, 'unsupported_grant_type', 'Use authorization_code or refresh_token.');
+});
+
+export default router;

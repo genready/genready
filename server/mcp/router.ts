@@ -16,6 +16,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { validateApiKey } from '../services/apiKeyService';
+import { validateAccessToken } from '../services/oauth/tokens';
+import { issuerUrl, mcpResourceUri } from '../routes/oauth';
+import { ADVERTISED_SCOPES } from '@shared/oauthScopes';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
 import { registerGenReadyTools } from './tools';
@@ -70,6 +73,21 @@ function jsonRpcError(res: Response, status: number, code: number, message: stri
   res.status(status).json({ jsonrpc: '2.0', error: { code, message }, id: null });
 }
 
+/**
+ * Tell an unauthorized client how to become authorized.
+ *
+ * Without this header a client has no way to discover that OAuth is even an
+ * option here. RFC 9728 makes the pointer to the protected resource metadata
+ * the entry point to the whole flow, and the MCP spec requires it.
+ */
+function challenge(res: Response): void {
+  res.setHeader(
+    'WWW-Authenticate',
+    `Bearer resource_metadata="${issuerUrl()}/.well-known/oauth-protected-resource", ` +
+      `scope="${ADVERTISED_SCOPES.join(' ')}"`,
+  );
+}
+
 // ── Streamable HTTP (stateless) ────────────────────────────────────────────
 
 // The SDK accepts JSON-RPC batches of any length, and the rate limiter counts
@@ -80,7 +98,13 @@ export const MAX_BATCH_MESSAGES = 5;
 mcpRouter.post('/', perKeyLimiter(bearerKey), async (req: Request, res: Response) => {
   const apiKey = bearerKey(req);
   if (!apiKey) {
-    jsonRpcError(res, 401, -32001, 'API key required. Send it as Authorization: Bearer <key>.');
+    challenge(res);
+    jsonRpcError(
+      res,
+      401,
+      -32001,
+      'Authorization required. Send an API key as Authorization: Bearer <key>, or authorize this client over OAuth.',
+    );
     return;
   }
   if (Array.isArray(req.body) && req.body.length > MAX_BATCH_MESSAGES) {
@@ -92,12 +116,20 @@ mcpRouter.post('/', perKeyLimiter(bearerKey), async (req: Request, res: Response
     );
     return;
   }
-  const validated = await validateApiKey(apiKey, getClientIp(req));
-  if (!validated) {
-    jsonRpcError(res, 401, -32001, 'Invalid or revoked API key.');
+  // An API key carries our prefix. Anything else is either an OAuth access
+  // token this account authorized, or not a credential at all.
+  const authorized = apiKey.startsWith('gr_live_')
+    ? Boolean(await validateApiKey(apiKey, getClientIp(req)))
+    : (await validateAccessToken(apiKey, mcpResourceUri())).ok;
+
+  if (!authorized) {
+    challenge(res);
+    jsonRpcError(res, 401, -32001, 'That credential is not valid for this server.');
     return;
   }
 
+  // The tools forward this same credential to /api/v1 over loopback, where
+  // apiKeyAuth accepts either kind, so scopes and metering apply unchanged.
   const server = createMcpServer(apiKey);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

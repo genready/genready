@@ -72,6 +72,12 @@ const CSRF_SKIP_PATHS = [
   '/api/polar/webhooks', // Polar webhook (server-to-server, signature-verified)
   '/api/v1/', // External API uses API key auth, not CSRF
   '/mcp/', // MCP endpoints use their own bearer-token auth
+  // The OAuth token endpoint is called server-to-server by the client, with
+  // no cookie and no way to carry a token. It is authenticated by the
+  // authorization code and its PKCE verifier instead. POST /oauth/authorize is
+  // deliberately NOT here: that one is a cookie-authenticated form submission
+  // and needs the same protection as any other.
+  '/oauth/token',
   '/api/health', // Health checks
   '/api/status', // Status checks
   '/api/events', // Fire-and-forget analytics beacon: a forged event gains an

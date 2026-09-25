@@ -2,12 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 
-const { mockValidateApiKey, stubApi } = vi.hoisted(() => ({
+const { mockValidateApiKey, mockValidateAccessToken, stubApi } = vi.hoisted(() => ({
   mockValidateApiKey: vi.fn(),
+  mockValidateAccessToken: vi.fn(),
   stubApi: vi.fn(),
 }));
 
 vi.mock('../services/apiKeyService', () => ({ validateApiKey: mockValidateApiKey }));
+// The router now also accepts OAuth tokens, and that path opens a database
+// handle at import time.
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../services/oauth/tokens', () => ({
+  validateAccessToken: mockValidateAccessToken,
+  touchToken: vi.fn(),
+}));
 vi.mock('../middleware/securityMiddleware', () => ({ getClientIp: () => '203.0.113.7' }));
 // Production listens on localhost:5000 on the same host: tool calls must never reach it.
 vi.mock('../mcp/apiClient', async (importOriginal) => ({
@@ -247,8 +255,50 @@ describe('POST /mcp end to end with the SDK client', () => {
     try {
       const err = await client.connect(transport).catch((e: unknown) => e);
       expect(err).toMatchObject({ code: 401 });
-      expect((err as Error).message).toContain('Invalid or revoked API key');
+      expect((err as Error).message).toContain('not valid for this server');
     } finally {
+      await server.close();
+    }
+  });
+
+  it('tells an unauthorized caller where to go and authorize', async () => {
+    const server = await listen();
+    try {
+      // No credential at all: the response has to carry the pointer to the
+      // protected resource metadata, or a client cannot discover OAuth exists.
+      const res = await fetch(server.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'initialize', id: 1 }),
+      });
+
+      expect(res.status).toBe(401);
+      const header = res.headers.get('www-authenticate') ?? '';
+      expect(header).toContain('Bearer');
+      expect(header).toContain('/.well-known/oauth-protected-resource');
+      expect(header).toContain('scope=');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('accepts an OAuth access token in place of an API key', async () => {
+    mockValidateApiKey.mockResolvedValue(null);
+    mockValidateAccessToken.mockResolvedValue({
+      ok: true,
+      token: { id: 't1', userId: 'user-1', clientId: 'https://app.example.com/client.json' },
+      scopes: ['analyze', 'report:read'],
+    });
+
+    const server = await listen();
+    const { client, transport } = httpClient(server.url, 'oauth-access-token-value');
+    try {
+      await client.connect(transport);
+      expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+      // An opaque token must not be run through the API key validator.
+      expect(mockValidateApiKey).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
       await server.close();
     }
   });
