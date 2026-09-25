@@ -33,7 +33,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { trackEvent } from '@/lib/analytics';
 import type { SiteChecks } from '@shared/siteChecks';
-import { ShieldCheck, Download } from 'lucide-react';
+import { ShieldCheck, Download, Loader2 } from 'lucide-react';
 
 export default function DomainDashboardPage() {
   const { id } = useParams<{ id: string }>();
@@ -182,28 +182,6 @@ export default function DomainDashboardPage() {
           onRerun={handleStartAnalysis}
           rerunLabel={runLabel}
           rerunDisabled={starting || !!latestIsRunning}
-          actions={
-            isComplete ? (
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={isDownloadingPdf}
-                // Icon only, so it needs a name for screen readers and a
-                // tooltip for everyone else: the icon alone says "download",
-                // not "download this report as a PDF".
-                aria-label="Download PDF"
-                title="Download PDF"
-                className="shrink-0 inline-flex items-center justify-center p-1.5 text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors"
-                data-testid="button-download-site-pdf"
-              >
-                {isDownloadingPdf ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-slate-500" />
-                ) : (
-                  <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
-                )}
-              </button>
-            ) : null
-          }
         />
 
         {isUnverified && (
@@ -263,6 +241,23 @@ export default function DomainDashboardPage() {
               scores={latest.aggregateScores ?? {}}
               siteChecks={siteChecks}
               homepageReportId={homepageReportId}
+              extraActions={
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  disabled={isDownloadingPdf}
+                  className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                  title="Download PDF"
+                  aria-label="Download PDF"
+                  data-testid="button-download-site-pdf"
+                >
+                  {isDownloadingPdf ? (
+                    <Loader2 className="w-[22px] h-[22px] animate-spin" aria-hidden />
+                  ) : (
+                    <Download className="w-[22px] h-[22px]" strokeWidth={2} aria-hidden />
+                  )}
+                </button>
+              }
             />
 
             {id && (
@@ -348,9 +343,8 @@ export default function DomainDashboardPage() {
           </div>
         )}
 
-        <div className="mt-8">
-          <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
-        </div>
+        {/* PDF branding setting: rarely changed, so it sits below the report. */}
+        <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
 
         {verifyOpen && (
           <DomainVerificationModal

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { getReadinessDescription } from '@shared/scoring';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
@@ -18,6 +19,8 @@ interface ReportHeaderProps {
   homepageReportId: string | null;
   /** Screenshot already stored on that report, if the run captured one. */
   homepageScreenshotUrl?: string | null;
+  /** Icon actions rendered before Share in the screenshot panel (e.g. PDF export). */
+  extraActions?: ReactNode;
 }
 
 function agentDetected(siteChecks: SiteChecks | null): { count: number; total: number } | null {
@@ -76,7 +79,12 @@ export function ReportHeader(props: ReportHeaderProps) {
             screenshotUrl={screenshotUrl}
             url={props.hostname}
             heading="Homepage Screenshot"
-            actions={<ShareLinkButton title="Share site health report" />}
+            actions={
+              <>
+                {props.extraActions}
+                <ShareLinkButton title="Share site health report" />
+              </>
+            }
             emptyHint={props.homepageReportId ? undefined : 'This run did not include the homepage'}
           />
         </div>
