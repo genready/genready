@@ -170,7 +170,7 @@ export default function DomainDashboardPage() {
       <main className="flex-1 w-full max-w-5xl mx-auto p-6">
         <div className="mb-4">
           <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
-            &larr; Domains
+            &larr; Sites
           </Link>
         </div>
 
