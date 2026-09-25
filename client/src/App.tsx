@@ -45,6 +45,7 @@ import { useLocation } from 'wouter';
 // synchronous renderToString path.
 const Admin = lazy(() => import('@/pages/admin'));
 const ApiKeys = lazy(() => import('@/pages/api-keys'));
+const ConnectedApps = lazy(() => import('@/pages/connected-apps'));
 const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
 const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
 
@@ -126,6 +127,13 @@ function Routes() {
         {() => (
           <Suspense fallback={<div />}>
             <ApiKeys />
+          </Suspense>
+        )}
+      </Route>
+      <Route path="/connected-apps">
+        {() => (
+          <Suspense fallback={<div />}>
+            <ConnectedApps />
           </Suspense>
         )}
       </Route>

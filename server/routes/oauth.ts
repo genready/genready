@@ -83,6 +83,7 @@ function consentSecret(): string {
 interface ConsentPayload {
   userId: string;
   clientId: string;
+  clientName: string;
   redirectUri: string;
   codeChallenge: string;
   resource: string | null;
@@ -337,6 +338,7 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
   const consent = signConsent({
     userId: user.id,
     clientId: client.metadata.clientId,
+    clientName: client.metadata.clientName,
     redirectUri: q.redirect_uri,
     codeChallenge: q.code_challenge,
     resource,
@@ -397,6 +399,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
   const { code } = await storeAuthorizationCode({
     userId: payload.userId,
     clientId: payload.clientId,
+    clientName: payload.clientName,
     redirectUri: payload.redirectUri,
     codeChallenge: payload.codeChallenge,
     resource: payload.resource,
@@ -474,6 +477,7 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
     const grant = await issueGrant({
       userId: row.userId,
       clientId: row.clientId,
+      clientName: row.clientName,
       scopes: (row.scopes as string[]) ?? [],
       audience: row.resource ?? mcpResourceUri(),
     });
@@ -513,6 +517,7 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
     const grant = await issueGrant({
       userId: consumed.row.userId,
       clientId: consumed.row.clientId,
+      clientName: consumed.row.clientName,
       scopes: (consumed.row.scopes as string[]) ?? [],
       audience: consumed.row.audience,
       grantId: consumed.row.grantId,

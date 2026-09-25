@@ -53,6 +53,7 @@ export interface IssuedGrant {
 export interface GrantInput {
   userId: string;
   clientId: string;
+  clientName?: string | null;
   scopes: string[];
   audience: string | null;
   /** Rotating a refresh token keeps the original grant id. */
@@ -72,6 +73,7 @@ export async function issueGrant(input: GrantInput): Promise<IssuedGrant> {
       kind: 'access',
       userId: input.userId,
       clientId: input.clientId,
+      clientName: input.clientName ?? null,
       scopes: input.scopes,
       audience: input.audience,
       grantId,
@@ -82,6 +84,7 @@ export async function issueGrant(input: GrantInput): Promise<IssuedGrant> {
       kind: 'refresh',
       userId: input.userId,
       clientId: input.clientId,
+      clientName: input.clientName ?? null,
       scopes: input.scopes,
       audience: input.audience,
       grantId,
@@ -196,6 +199,7 @@ export interface StoredCode {
 export async function storeAuthorizationCode(input: {
   userId: string;
   clientId: string;
+  clientName?: string | null;
   redirectUri: string;
   codeChallenge: string;
   resource: string | null;
@@ -208,6 +212,7 @@ export async function storeAuthorizationCode(input: {
     codeHash: hash(code),
     userId: input.userId,
     clientId: input.clientId,
+    clientName: input.clientName ?? null,
     redirectUri: input.redirectUri,
     codeChallenge: input.codeChallenge,
     resource: input.resource,
@@ -248,6 +253,89 @@ export async function consumeAuthorizationCode(code: string): Promise<CodeCheck>
 
   if (claimed.length === 0) return { ok: false, reason: 'already_used' };
   return { ok: true, row };
+}
+
+export interface Connection {
+  grantId: string;
+  clientId: string;
+  clientName: string | null;
+  scopes: string[];
+  connectedAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string;
+}
+
+/**
+ * The applications this account has connected, one row per authorization.
+ *
+ * A grant is two token rows (access and refresh), and rotation adds more over
+ * time, so they are folded back into the thing a person actually agreed to.
+ * Revoked and expired grants are left out: this is a list to act on, not an
+ * audit log.
+ */
+export async function listConnections(userId: string): Promise<Connection[]> {
+  const rows = await db
+    .select()
+    .from(oauthTokens)
+    .where(and(eq(oauthTokens.userId, userId), sql`${oauthTokens.revokedAt} IS NULL`));
+
+  const now = Date.now();
+  const byGrant = new Map<string, Connection>();
+
+  for (const row of rows) {
+    if (row.expiresAt.getTime() <= now) continue;
+
+    const existing = byGrant.get(row.grantId);
+    const connectedAt = row.createdAt.toISOString();
+    const lastUsedAt = row.lastUsedAt?.toISOString() ?? null;
+
+    if (!existing) {
+      byGrant.set(row.grantId, {
+        grantId: row.grantId,
+        clientId: row.clientId,
+        clientName: row.clientName ?? null,
+        scopes: (row.scopes as string[]) ?? [],
+        connectedAt,
+        lastUsedAt,
+        expiresAt: row.expiresAt.toISOString(),
+      });
+      continue;
+    }
+
+    // The grant started when its earliest surviving token did, and was last
+    // used whenever its most recently used token was.
+    if (connectedAt < existing.connectedAt) existing.connectedAt = connectedAt;
+    if (lastUsedAt && (!existing.lastUsedAt || lastUsedAt > existing.lastUsedAt)) {
+      existing.lastUsedAt = lastUsedAt;
+    }
+    if (row.expiresAt.toISOString() > existing.expiresAt) {
+      existing.expiresAt = row.expiresAt.toISOString();
+    }
+  }
+
+  return Array.from(byGrant.values()).sort((a, b) => b.connectedAt.localeCompare(a.connectedAt));
+}
+
+/**
+ * Disconnect an application.
+ *
+ * Scoped to the owner, so knowing a grant id is not enough to revoke somebody
+ * else's connection. Returns false when there was nothing of theirs to revoke.
+ */
+export async function revokeConnection(userId: string, grantId: string): Promise<boolean> {
+  const revoked = await db
+    .update(oauthTokens)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(
+        eq(oauthTokens.userId, userId),
+        eq(oauthTokens.grantId, grantId),
+        sql`${oauthTokens.revokedAt} IS NULL`,
+      ),
+    )
+    .returning({ id: oauthTokens.id });
+
+  return revoked.length > 0;
 }
 
 /** Housekeeping: expired rows are of no use to anyone. */

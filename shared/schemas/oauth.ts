@@ -27,6 +27,12 @@ export const oauthAuthorizationCodes = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** The client's metadata document URL, which is its identity. */
     clientId: text('client_id').notNull(),
+    /**
+     * The name shown on the consent screen, kept as it was when approved.
+     * Re-fetching it later would show whatever the client says today, and
+     * would break the list whenever the client's own server is down.
+     */
+    clientName: varchar('client_name', { length: 120 }),
     redirectUri: text('redirect_uri').notNull(),
     /** base64url SHA-256. Only S256 is accepted, so the method is not stored. */
     codeChallenge: varchar('code_challenge', { length: 128 }).notNull(),
@@ -64,6 +70,8 @@ export const oauthTokens = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     clientId: text('client_id').notNull(),
+    /** As shown on the consent screen. See the note on the codes table. */
+    clientName: varchar('client_name', { length: 120 }),
     scopes: jsonb('scopes').notNull(),
     /**
      * Who this token is for. The MCP server must refuse a token minted for

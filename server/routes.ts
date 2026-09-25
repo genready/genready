@@ -22,6 +22,7 @@ import analyticsRouter from './routes/analytics';
 import polarRouter from './routes/polar';
 import mcpRouter from './mcp/router';
 import oauthRouter from './routes/oauth';
+import oauthConnectionsRouter from './routes/oauthConnections';
 import { setupAuth } from './auth';
 import { createRequestValidationStack } from './middleware/requestLimits';
 import { REQUEST_TIMEOUT_OVERRIDES } from './config/requestTimeouts';
@@ -106,6 +107,8 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   // RFC 9728 and RFC 8414 fix the .well-known paths, and before the SPA
   // fallback so they are not answered with the app shell.
   app.use(oauthRouter);
+  // Managing those connections is a signed-in, browser-side concern.
+  app.use(oauthConnectionsRouter);
 
   // Mount modular route files (define their own full paths)
   app.use(reportsRouter);

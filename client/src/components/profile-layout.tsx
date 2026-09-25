@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { cn } from '@/lib/utils';
 import {
+  Plug,
   LayoutDashboard,
   UserCircle,
   CreditCard,
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { href: '/profile/password', label: 'Password', icon: Key },
   { href: '/help', label: 'Help', icon: HelpCircle },
   { href: '/api-keys', label: 'API Keys', icon: KeyRound },
+  { href: '/connected-apps', label: 'Connected Apps', icon: Plug },
 ];
 
 interface ProfileLayoutProps {
