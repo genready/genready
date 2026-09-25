@@ -1,12 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
+import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 
 /**
  * The picker is the only route by which anyone can grant a key site-wide
- * access, so what it must not do is offer that grant quietly, or pre-select
- * it. Default scopes are not offered at all: every key already has them, and
- * a checkbox that cannot be unchecked is noise.
+ * access or the ability to spend a plan's credits, so what it must not do is
+ * offer either quietly or pre-select them.
+ *
+ * Every scope is listed, including the ones a key used to receive silently: a
+ * permission you cannot see is one you cannot reason about. Which of them
+ * start ticked is the caller's decision, not this component's, so these tests
+ * render both an empty selection and the real defaults.
  */
 
 async function render(selected: string[]) {
@@ -16,28 +21,57 @@ async function render(selected: string[]) {
   ).replace(/<!-- -->/g, '');
 }
 
+/** How many checkboxes came back ticked. */
+function checkedCount(html: string): number {
+  return html.split('checked=""').length - 1;
+}
+
 describe('ApiKeyScopes', () => {
-  it('offers site data as an opt-in, unchecked by default', async () => {
+  it('lists every permission, including the ones a key used to get silently', async () => {
     const html = await render([]);
-    expect(html).toContain('Read site data');
-    expect(html).not.toContain('checked=""');
+
+    expect(html).toContain('analyze');
+    expect(html).toContain('report:read');
+    expect(html).toContain('report:list');
+    expect(html).toContain('usage:read');
+    expect(html).toContain('domain:read');
+    expect(html).toContain('site:analyze');
   });
 
-  it('explains what the scope covers rather than only naming it', async () => {
+  it('ticks exactly what it was given, and nothing else', async () => {
+    const html = await render([...DEFAULT_SCOPE_IDS]);
+
+    expect(checkedCount(html)).toBe(DEFAULT_SCOPE_IDS.length);
+  });
+
+  it('leaves the two costly permissions unticked unless asked for', async () => {
+    const html = await render([...DEFAULT_SCOPE_IDS]);
+
+    // Both are rendered, both carry the warning, neither is selected.
+    expect(html).toContain('site:analyze');
+    expect(html).toContain('off by default');
+    expect(checkedCount(html)).toBe(DEFAULT_SCOPE_IDS.length);
+  });
+
+  it('marks the opt-in scopes so they are not mistaken for the usual set', async () => {
     const html = await render([]);
-    expect(html).toContain('site-wide fix plans');
-    expect(html).toContain('domain:read');
+    // Exactly the two non-default scopes carry the badge.
+    expect(html.split('off by default').length - 1).toBe(2);
   });
 
   it('checks a scope that is already selected', async () => {
     const html = await render(['domain:read']);
-    expect(html).toContain('checked=""');
+    expect(checkedCount(html)).toBe(1);
   });
 
-  it('does not list the scopes every key already carries', async () => {
+  it('explains what a scope covers rather than only naming it', async () => {
     const html = await render([]);
-    // 'analyze', 'report:read' and friends are granted unconditionally.
-    expect(html).not.toContain('report:read');
-    expect(html).not.toContain('Run analyses');
+    expect(html).toContain('site-wide fix plans');
+    expect(html).toContain('one credit');
+  });
+
+  it('says so when a key would be granted nothing at all', async () => {
+    const html = await render([]);
+    expect(html).toContain('Tick at least one');
   });
 });

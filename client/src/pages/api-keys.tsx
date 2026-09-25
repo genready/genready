@@ -164,7 +164,9 @@ function ApiKeysContent() {
   // Scopes beyond the defaults. Kept separate so a key created without
   // touching this control sends no `scopes` at all and takes the server's
   // defaults, exactly as before.
-  const [extraScopes, setExtraScopes] = useState<string[]>([]);
+  // The full grant, not just the extras: the dialog now shows every scope
+  // and seeds the ones a key used to get silently.
+  const [scopeSelection, setScopeSelection] = useState<string[]>([...DEFAULT_SCOPE_IDS]);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -174,15 +176,16 @@ function ApiKeysContent() {
 
   const createMutation = useMutation({
     mutationFn: async ({ name, scopes }: { name: string; scopes: string[] }) => {
-      const body =
-        scopes.length > 0 ? { name, scopes: [...DEFAULT_SCOPE_IDS, ...scopes] } : { name };
+      // Send exactly what was ticked. Omitting scopes makes the server fall
+      // back to its defaults, which would silently re-grant anything unticked.
+      const body = { name, scopes };
       const res = await apiRequest('/api/keys', 'POST', body);
       return (await res.json()) as CreateKeyResponse;
     },
     onSuccess: (data) => {
       setCreatedKey(data.key);
       setNewKeyName('');
-      setExtraScopes([]);
+      setScopeSelection([...DEFAULT_SCOPE_IDS]);
       queryClient.invalidateQueries({ queryKey: ['/api/keys'] });
       toast({ title: 'API key created', description: "Copy it now - it won't be shown again." });
     },
@@ -205,8 +208,8 @@ function ApiKeysContent() {
   });
 
   const handleCreate = () => {
-    if (!newKeyName.trim()) return;
-    createMutation.mutate({ name: newKeyName.trim(), scopes: extraScopes });
+    if (!newKeyName.trim() || scopeSelection.length === 0) return;
+    createMutation.mutate({ name: newKeyName.trim(), scopes: scopeSelection });
   };
 
   const handleCopy = async () => {
@@ -371,9 +374,9 @@ function ApiKeysContent() {
                           />
                         </div>
                         <ApiKeyScopes
-                          selected={extraScopes}
+                          selected={scopeSelection}
                           onToggle={(id, next) =>
-                            setExtraScopes((prev) =>
+                            setScopeSelection((prev) =>
                               next ? [...prev, id] : prev.filter((s) => s !== id),
                             )
                           }
@@ -385,7 +388,11 @@ function ApiKeysContent() {
                         </Button>
                         <Button
                           onClick={handleCreate}
-                          disabled={!newKeyName.trim() || createMutation.isPending}
+                          disabled={
+                            !newKeyName.trim() ||
+                            scopeSelection.length === 0 ||
+                            createMutation.isPending
+                          }
                         >
                           {createMutation.isPending ? 'Creating...' : 'Create Key'}
                         </Button>

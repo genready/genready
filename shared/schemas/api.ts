@@ -60,7 +60,13 @@ export const createApiKeyRequestSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name cannot exceed 100 characters'),
   // Validated against the shared list: an unknown scope would be stored,
   // authenticate normally, and then 403 on every call it was meant to allow.
-  scopes: z.array(z.string().refine(isApiScope, 'Unknown scope')).optional(),
+  // An omitted `scopes` means "use the defaults". An empty array used to mean
+  // the same thing, which silently granted four scopes to a caller who had
+  // explicitly asked for none.
+  scopes: z
+    .array(z.string().refine(isApiScope, 'Unknown scope'))
+    .min(1, 'Pick at least one permission')
+    .optional(),
 });
 
 export type InsertApiKey = z.infer<typeof insertApiKeySchema>;
