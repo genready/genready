@@ -158,6 +158,12 @@
 }
 
 @layer utilities {
+  /* Fades single-line text out at its right edge instead of an ellipsis. */
+  .fade-end {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  }
+
   .text-link {
     color: var(--link);
   }

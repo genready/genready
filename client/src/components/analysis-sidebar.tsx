@@ -5,6 +5,7 @@ import { AddDomainModal } from './add-domain-modal';
 import { DomainUpgradePrompt } from './domain-upgrade-prompt';
 import { SidebarDomainsSection } from './sidebar-domains-section';
 import { hostnameOf } from '@/lib/sidebar-domains';
+import { reportRowLabel } from '@/lib/sidebar-report-label';
 import { getScoreColor } from '@/lib/score-color';
 import { useUsage } from '@/hooks/use-usage';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -79,6 +80,28 @@ function formatUrl(url: string): string {
   }
 }
 
+// Radix wraps the viewport content in `display: table; min-width: 100%`,
+// which grows to fit its widest row, so `truncate` never engages and long
+// rows run past the sidebar edge. Forcing it to a block keeps rows inside.
+const reportScrollAreaClass = 'flex-1 min-h-0 [&_[data-radix-scroll-area-viewport]>div]:!block';
+
+function ReportRowText({ url, isActive }: { url: string; isActive: boolean }) {
+  const { path, domain } = reportRowLabel(url);
+  return (
+    <div className="flex-1 min-w-0 overflow-hidden whitespace-nowrap fade-end">
+      <span
+        className={cn(
+          'text-sm',
+          isActive ? 'font-semibold text-primary' : 'font-medium text-slate-700',
+        )}
+      >
+        {path ?? domain}
+      </span>
+      {path && <span className="ml-1.5 text-xs text-slate-400">{domain}</span>}
+    </div>
+  );
+}
+
 interface StatusBadgeProps {
   status: string;
   score: number | null;
@@ -128,17 +151,6 @@ function ReportStatusBadge({ status, score, initial, isActive, size = 'md' }: St
   );
 }
 
-function subpathOrEmpty(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const path = parsed.pathname + parsed.search;
-    if (!path || path === '/') return '';
-    return path.length > 32 ? path.substring(0, 29) + '...' : path;
-  } catch {
-    return '';
-  }
-}
-
 function getOverallScore(report: AnalysisReport): number | null {
   if (report.status !== 'complete') return null;
   const scores = report.finalScores as any;
@@ -163,15 +175,6 @@ function getDomainInitial(url: string): string {
     return parsed.hostname.charAt(0).toUpperCase();
   } catch {
     return '?';
-  }
-}
-
-function getDomainName(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.hostname.replace(/^www\./, '');
-  } catch {
-    return url;
   }
 }
 
@@ -467,7 +470,7 @@ export function AnalysisSidebar({
             />
           </div>
 
-          <ScrollArea className="flex-1 min-h-0">
+          <ScrollArea className={reportScrollAreaClass}>
             <div className="px-2 pb-2">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
@@ -505,7 +508,6 @@ export function AnalysisSidebar({
                             const score = getOverallScore(report);
                             const isActive = report.id === jobId;
                             const initial = getDomainInitial(report.url);
-                            const domain = getDomainName(report.url);
 
                             return (
                               <Link
@@ -533,23 +535,7 @@ export function AnalysisSidebar({
                                       initial={initial}
                                       isActive={isActive}
                                     />
-                                    <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
-                                      <span
-                                        className={cn(
-                                          'text-sm truncate',
-                                          isActive
-                                            ? 'font-semibold text-primary'
-                                            : 'font-medium text-slate-700',
-                                        )}
-                                      >
-                                        {domain}
-                                      </span>
-                                      {subpathOrEmpty(report.url) && (
-                                        <span className="text-xs text-slate-400 truncate">
-                                          {subpathOrEmpty(report.url)}
-                                        </span>
-                                      )}
-                                    </div>
+                                    <ReportRowText url={report.url} isActive={isActive} />
                                   </div>
                                 </div>
                               </Link>
@@ -723,7 +709,7 @@ export function AnalysisSidebar({
               />
             </div>
 
-            <ScrollArea className="flex-1 min-h-0">
+            <ScrollArea className={reportScrollAreaClass}>
               <div className="px-2 pb-2 pr-3">
                 {isLoading ? (
                   <div className="flex items-center justify-center py-8">
@@ -761,53 +747,52 @@ export function AnalysisSidebar({
                               const score = getOverallScore(report);
                               const isActive = report.id === jobId;
                               const initial = getDomainInitial(report.url);
-                              const domain = getDomainName(report.url);
 
                               return (
                                 <div
                                   key={report.id}
                                   className={cn(
-                                    'group rounded-lg transition-all duration-200 p-2.5 overflow-hidden',
+                                    'group relative rounded-lg transition-all duration-200 p-2.5 overflow-hidden',
                                     isActive ? 'bg-slate-100' : 'hover:bg-slate-50',
                                   )}
                                   data-testid={`sidebar-report-${report.id}`}
                                 >
                                   <div className="flex items-center gap-2">
-                                    <Link
-                                      href={`/report/${report.id}`}
-                                      className="flex items-center gap-2 flex-1 min-w-0"
-                                      title={
-                                        report.status === 'failed'
-                                          ? `${report.url} - Analysis failed`
-                                          : report.url
-                                      }
-                                    >
-                                      <ReportStatusBadge
-                                        status={report.status}
-                                        score={score}
-                                        initial={initial}
-                                        isActive={isActive}
-                                        size="sm"
-                                      />
-                                      <div className="flex-1 min-w-0 flex items-baseline gap-1.5">
-                                        <span
-                                          className={cn(
-                                            'text-sm truncate',
-                                            isActive
-                                              ? 'font-semibold text-primary'
-                                              : 'font-medium text-slate-700',
-                                          )}
+                                    <Tooltip delayDuration={400}>
+                                      <TooltipTrigger asChild>
+                                        <Link
+                                          href={`/report/${report.id}`}
+                                          className="flex items-center gap-2 flex-1 min-w-0"
                                         >
-                                          {domain}
-                                        </span>
-                                        {subpathOrEmpty(report.url) && (
-                                          <span className="text-xs text-slate-400 truncate">
-                                            {subpathOrEmpty(report.url)}
-                                          </span>
+                                          <ReportStatusBadge
+                                            status={report.status}
+                                            score={score}
+                                            initial={initial}
+                                            isActive={isActive}
+                                            size="sm"
+                                          />
+                                          <ReportRowText url={report.url} isActive={isActive} />
+                                        </Link>
+                                      </TooltipTrigger>
+                                      <TooltipContent
+                                        side="right"
+                                        sideOffset={12}
+                                        className="max-w-sm break-all"
+                                      >
+                                        <p>{report.url}</p>
+                                        {report.status === 'failed' && (
+                                          <p className="text-red-500">Analysis failed</p>
                                         )}
-                                      </div>
-                                    </Link>
-                                    <div className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-auto">
+                                      </TooltipContent>
+                                    </Tooltip>
+                                    {/* Overlays the faded end of the label instead of reserving width, so
+                                        the text runs the full row. Stays up while its menu is open or focused. */}
+                                    <div
+                                      className={cn(
+                                        'absolute right-1.5 top-1/2 -translate-y-1/2 pl-6 rounded-r-md bg-gradient-to-l from-55% to-transparent opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
+                                        isActive ? 'from-slate-100' : 'from-slate-50',
+                                      )}
+                                    >
                                       <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                           <Button
