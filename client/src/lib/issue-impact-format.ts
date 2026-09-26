@@ -55,10 +55,40 @@ export function hasEvidenceLine(issue: AggregatedIssue): boolean {
 export function formatEvidenceLine(issue: AggregatedIssue): string {
   const { bySection, confidence } = issue;
   if (bySection.length === 0) return '';
+  // The clusterer suffixes colliding labels ("Blog posts (2)") site-wide. Once
+  // most sections are named by path that suffix usually guards nothing here,
+  // so it is dropped unless two names on this line would otherwise match.
+  const names = bySection.map((s) => urlPattern(s.signature) ?? baseLabel(s.label));
   const perSection = bySection
-    .map((s) => `${s.label} - ${s.prevalence.flagged} of ${s.prevalence.sampled} sampled`)
+    .map((s, i) => {
+      const shared = names.filter((n) => n === names[i]).length > 1;
+      const pattern = urlPattern(s.signature);
+      const name = !shared ? names[i] : pattern ? `${pattern} (${baseLabel(s.label)})` : s.label;
+      return `${name}: ${s.prevalence.flagged} of ${s.prevalence.sampled} sampled`;
+    })
     .join('; ');
   return confidence === 'exact' ? perSection : `${perSection} (${confidence} confidence)`;
+}
+
+/**
+ * The section's URL pattern ("/c/*") from its `pageType:skeleton` signature.
+ *
+ * Section labels are derived from a page-type guess, so one site can show
+ * "Blog posts - C", "Blog posts" and "Blog posts - Blog" side by side; the
+ * path is what actually tells them apart. Returns null when the skeleton has
+ * no fixed segment to show ("/", "/{slug}", the "__other__" catch-all), where
+ * the label ("Homepage", "Top-level pages") says more than the pattern would.
+ */
+function urlPattern(signature: string): string | null {
+  const skeleton = signature.slice(signature.indexOf(':') + 1);
+  if (!skeleton.startsWith('/')) return null;
+  const segments = skeleton.split('/').filter(Boolean);
+  if (!segments.some((seg) => !seg.startsWith('{'))) return null;
+  return '/' + segments.map((seg) => (seg.startsWith('{') ? '*' : seg)).join('/');
+}
+
+function baseLabel(label: string): string {
+  return label.replace(/ \(\d+\)$/, '');
 }
 
 /**

@@ -32,3 +32,13 @@ describe('Content Repetition checklist item', () => {
     }
   });
 });
+
+describe('Content Repetition problem text', () => {
+  it('reads as a sentence, starting with a capital', () => {
+    const [item] = generateContentItems(
+      { deterministicData: { uniqueness_signals: { uniqueTokens: 55, totalTokens: 100 } } },
+      { breakdown: { 'Content Repetition': 4 } } as any,
+    ).filter((i) => i.metric === 'Content Repetition');
+    expect(item.problem).toBe('Only 55% of the words are distinct.');
+  });
+});

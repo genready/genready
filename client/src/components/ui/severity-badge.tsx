@@ -2,22 +2,25 @@
  * Severity indicator for domain issues, built to read as the same system as
  * the single-URL report's Pass / Warn / Fail statuses.
  *
- * Same construction on purpose: the same three lucide icons at w-4 h-4 with
+ * Same construction on purpose: lucide icons at w-4 h-4 with
  * strokeWidth 2.5, tinted rather than pilled, label carried by the tooltip
  * and the screen-reader text instead of set beside the icon. The pill went
  * because a tinted block spelling out "Critical" outweighed the metric name
  * it was qualifying, and a list of ten of them read as a wall of colour
  * rather than a ranked list.
  *
- * Four tiers still map onto three icons: critical and high both fail, medium
- * warns, low passes. That is the tradeoff of borrowing the report's icon set,
- * and it costs something real - the list is sorted by severity, and a
- * critical row no longer looks different from a high one. The `severity`
+ * Four tiers map onto three icons: critical and high both fail, medium warns,
+ * and low gets a muted info mark. Low used to borrow the report's green Pass
+ * check, but everything in an issues list is by definition not passing, and
+ * a green tick on a row that says "672 pages affected" read as a
+ * contradiction. Grey keeps it last in the colour ranking without claiming
+ * anything is fine. The list is sorted by severity, and a critical row still
+ * does not look different from a high one. The `severity`
  * data-testid still carries the exact tier, and the tooltip and
  * screen-reader label still name it, so the distinction is available on
  * inspection rather than at a glance.
  */
-import { Check, AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type IssueSeverity = 'critical' | 'high' | 'medium' | 'low';
@@ -47,10 +50,10 @@ const SEVERITY_CONFIG: Record<
     icon: AlertTriangle,
   },
   low: {
-    className: 'text-emerald-600',
-    dotClassName: 'bg-emerald-500',
+    className: 'text-slate-500',
+    dotClassName: 'bg-slate-400',
     label: 'Low',
-    icon: Check,
+    icon: Info,
   },
 };
 

@@ -83,7 +83,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: con
     "category": "content",
     "fix": "Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.",
     "metric": "Content Repetition",
-    "problem": "only 55% of the words are distinct, 35% of sentences repeat another sentence.",
+    "problem": "Only 55% of the words are distinct, 35% of sentences repeat another sentence.",
     "severity": "low",
   },
   {
@@ -179,7 +179,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: con
     "category": "content",
     "fix": "Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.",
     "metric": "Content Repetition",
-    "problem": "only 55% of the words are distinct, 35% of sentences repeat another sentence.",
+    "problem": "Only 55% of the words are distinct, 35% of sentences repeat another sentence.",
     "severity": "low",
   },
   {

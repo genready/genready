@@ -125,6 +125,8 @@ function tieredSeverity(
   return matrix[tier][scoreRange];
 }
 
+const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 // ── Content checklist generation ──────────────────────────────────────────
 
 export function generateContentItems(
@@ -419,7 +421,7 @@ export function generateContentItems(
       metric: 'Content Repetition',
       problem:
         parts.length > 0
-          ? parts.join(', ') + '.'
+          ? capitalize(parts.join(', ')) + '.'
           : `Content repetition score is ${contentRepScore.toFixed(1)}/10.`,
       fix: 'Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.',
     });

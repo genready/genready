@@ -133,24 +133,105 @@ describe('formatEvidenceLine', () => {
 
   it('builds a single-section line and appends confidence when not exact', () => {
     const issue = makeIssue({ bySection: [blogImpact], confidence: 'high' });
-    expect(formatEvidenceLine(issue)).toBe('Blog posts - 12 of 12 sampled (high confidence)');
+    expect(formatEvidenceLine(issue)).toBe('/blog/*: 12 of 12 sampled (high confidence)');
   });
 
   it('omits the confidence tier when the count is exact', () => {
     const issue = makeIssue({ bySection: [blogImpact], confidence: 'exact' });
-    expect(formatEvidenceLine(issue)).toBe('Blog posts - 12 of 12 sampled');
+    expect(formatEvidenceLine(issue)).toBe('/blog/*: 12 of 12 sampled');
   });
 
   it('joins evidence across two sections for a metric that spans both', () => {
     const issue = makeIssue({ bySection: [blogImpact, docsImpact], confidence: 'medium' });
     expect(formatEvidenceLine(issue)).toBe(
-      'Blog posts - 12 of 12 sampled; Docs - 3 of 5 sampled (medium confidence)',
+      '/blog/*: 12 of 12 sampled; /docs/*: 3 of 5 sampled (medium confidence)',
     );
   });
 
   it('renders low confidence the same way as the other estimated tiers', () => {
     const issue = makeIssue({ bySection: [docsImpact], confidence: 'low' });
-    expect(formatEvidenceLine(issue)).toBe('Docs - 3 of 5 sampled (low confidence)');
+    expect(formatEvidenceLine(issue)).toBe('/docs/*: 3 of 5 sampled (low confidence)');
+  });
+
+  // Section labels come from a page-type guess, so one site can yield
+  // "Blog posts - C", "Blog posts" and "Blog posts - Blog" side by side.
+  // The URL pattern is what actually tells the sections apart.
+  it('names each section by its URL pattern, not its page-type label', () => {
+    const at = (signature: string, label: string): SectionImpact => ({
+      ...blogImpact,
+      signature,
+      label,
+    });
+    const issue = makeIssue({
+      bySection: [
+        at('blog_post:/c/{slug}', 'Blog posts - C'),
+        at('blog_post:/blog/{slug}/{slug}', 'Blog posts - Blog'),
+      ],
+      confidence: 'exact',
+    });
+    expect(formatEvidenceLine(issue)).toBe('/c/*: 12 of 12 sampled; /blog/*/*: 12 of 12 sampled');
+  });
+
+  it('keeps the label when the pattern has no fixed path to show', () => {
+    const at = (signature: string, label: string): SectionImpact => ({
+      ...blogImpact,
+      signature,
+      label,
+    });
+    const issue = makeIssue({
+      bySection: [
+        at('informational:/{slug}', 'Top-level pages'),
+        at('homepage:/', 'Homepage'),
+        at('blog_post:__other__', 'Other blog posts'),
+      ],
+      confidence: 'exact',
+    });
+    expect(formatEvidenceLine(issue)).toBe(
+      'Top-level pages: 12 of 12 sampled; Homepage: 12 of 12 sampled; Other blog posts: 12 of 12 sampled',
+    );
+  });
+
+  it('drops the clusterer dedupe suffix unless it is still needed', () => {
+    const at = (signature: string, label: string): SectionImpact => ({
+      ...blogImpact,
+      signature,
+      label,
+    });
+    expect(
+      formatEvidenceLine(
+        makeIssue({
+          bySection: [
+            at('blog_post:/{slug}', 'Blog posts (2)'),
+            at('blog_post:/c/{slug}', 'Blog posts'),
+          ],
+          confidence: 'exact',
+        }),
+      ),
+    ).toBe('Blog posts: 12 of 12 sampled; /c/*: 12 of 12 sampled');
+    expect(
+      formatEvidenceLine(
+        makeIssue({
+          bySection: [
+            at('blog_post:/{slug}', 'Blog posts (2)'),
+            at('blog_post:__other__', 'Blog posts'),
+          ],
+          confidence: 'exact',
+        }),
+      ),
+    ).toBe('Blog posts (2): 12 of 12 sampled; Blog posts: 12 of 12 sampled');
+  });
+
+  it('adds the label when two sections share a URL pattern', () => {
+    const issue = makeIssue({
+      bySection: [
+        { ...blogImpact, signature: 'blog_post:/c/{slug}', label: 'Blog posts' },
+        { ...blogImpact, signature: 'product:/c/{slug}', label: 'Products' },
+      ],
+      confidence: 'exact',
+    });
+    expect(formatEvidenceLine(issue)).toBe(
+      '/c/* (Blog posts): 12 of 12 sampled; /c/* (Products): 12 of 12 sampled',
+    );
   });
 });
 
