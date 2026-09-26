@@ -15,6 +15,7 @@
  */
 import type { Assertion, Finding } from '@shared/findings/contract';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
+import { computeContentHash } from '../../workers/analysis/contentHash';
 import {
   evaluateAssertion,
   resourceRequests,
@@ -45,6 +46,22 @@ export interface VerifyOptions {
   /** Hard ceiling on fetches per call, so one request cannot crawl a site. */
   maxResources?: number;
   timeoutMs?: number;
+  /**
+   * The content hash of the scan these findings came from.
+   *
+   * With it, a `rescore` finding can be answered without a model: if the page
+   * still hashes to this, the content has not changed, so a score derived from
+   * that content cannot have changed either.
+   */
+  baselineHash?: string | null;
+  /**
+   * Has this exact content already been scored? Returns the rule ids still
+   * failing in that analysis, or null when nothing has scored it.
+   *
+   * Injected so this module keeps its distance from the database and stays
+   * testable without one.
+   */
+  lookupScoredContent?: (url: string, contentHash: string) => Promise<Set<string> | null>;
 }
 
 const DEFAULT_MAX_RESOURCES = 20;
@@ -69,6 +86,69 @@ export const defaultFetcher: ResourceFetcher = async (url) => {
 
 function assertionsOf(finding: Finding): Assertion[] {
   return finding.verify.mode === 'assert' ? finding.verify.assertions : [];
+}
+
+/** The page a rescore finding is about, when it names exactly one. */
+function rescoreUrl(finding: Finding): string | null {
+  if (finding.verify.mode !== 'rescore') return null;
+  return finding.scope.urls[0] ?? null;
+}
+
+/**
+ * Answer a scored finding without paying for a model.
+ *
+ * Two cases are free and definite. If the page still hashes to what it hashed
+ * when the finding was raised, nothing a score depends on has changed, so the
+ * problem is still there. If the content HAS changed and something has already
+ * scored that exact content, reuse it.
+ *
+ * Anything else is honestly unverifiable: the page moved and nobody has scored
+ * it, and guessing would be worse than saying so.
+ */
+async function verifyByRescore(
+  finding: Finding,
+  page: { status: number; html: string } | undefined,
+  options: VerifyOptions,
+): Promise<{ status: FindingVerification['status']; reason?: string }> {
+  // An error page is not the page. Hashing it would say the content changed,
+  // and a stale cache entry could then call a finding fixed on the strength of
+  // a 404 body.
+  if (!page || page.status < 200 || page.status >= 300) {
+    return {
+      status: 'unverifiable',
+      reason: page
+        ? `The page answered ${page.status}, so there was nothing to compare. Check the URL is still live.`
+        : 'Could not fetch the page to compare it. Try again once the site responds.',
+    };
+  }
+
+  const current = computeContentHash(page.html);
+
+  if (options.baselineHash && current === options.baselineHash) {
+    return {
+      status: 'still_failing',
+      reason:
+        'The page content has not changed since the scan that raised this, so its score cannot have changed either. Edit the page, then check again.',
+    };
+  }
+
+  const stillFailing = options.lookupScoredContent
+    ? await options.lookupScoredContent(finding.scope.urls[0] ?? '', current)
+    : null;
+
+  if (!stillFailing) {
+    return {
+      status: 'unverifiable',
+      reason: `The page has changed, but ${finding.metric} is scored by analysis rather than a single fetch and this version has not been scored yet. Run analyze_website on this URL to confirm the fix (that uses one credit).`,
+    };
+  }
+
+  return stillFailing.has(finding.ruleId)
+    ? {
+        status: 'still_failing',
+        reason: `This version of the page has been scored and ${finding.metric} is still flagged.`,
+      }
+    : { status: 'verified' };
 }
 
 function unverifiableReason(finding: Finding): string {
@@ -124,6 +204,17 @@ export async function verifyFindings(
   for (const url of needs.sitemapUrls) wanted.push({ kind: 'sitemap', url });
   for (const url of needs.pageUrls) wanted.push({ kind: 'page', url });
 
+  // Scored findings carry no assertions, so nothing above asks for their page.
+  // They still need it: comparing its hash is what makes them answerable.
+  const alreadyWanted = new Set(wanted.map((w) => w.url));
+  for (const finding of findings) {
+    const url = rescoreUrl(finding);
+    if (url && !alreadyWanted.has(url)) {
+      alreadyWanted.add(url);
+      wanted.push({ kind: 'page', url });
+    }
+  }
+
   const resources: VerifyResources = { pages: {}, sitemaps: {} };
   for (const request of wanted.slice(0, maxResources)) {
     try {
@@ -146,30 +237,44 @@ export async function verifyFindings(
 
   const verifiedAt = new Date().toISOString();
 
-  return findings.map((finding) => {
-    const assertions = assertionsOf(finding);
-    if (assertions.length === 0) {
+  return Promise.all(
+    findings.map(async (finding) => {
+      const assertions = assertionsOf(finding);
+      if (assertions.length === 0) {
+        const url = rescoreUrl(finding);
+        if (url) {
+          const { status, reason } = await verifyByRescore(finding, resources.pages[url], options);
+          return {
+            findingId: finding.id,
+            ruleId: finding.ruleId,
+            status,
+            checks: [],
+            verifiedAt,
+            ...(reason ? { reason } : {}),
+          };
+        }
+        return {
+          findingId: finding.id,
+          ruleId: finding.ruleId,
+          status: 'unverifiable' as const,
+          checks: [],
+          verifiedAt,
+          reason: unverifiableReason(finding),
+        };
+      }
+
+      const checks = assertions.map((assertion) => evaluateAssertion(assertion, resources));
+      const status = statusOf(checks);
       return {
         findingId: finding.id,
         ruleId: finding.ruleId,
-        status: 'unverifiable' as const,
-        checks: [],
+        status,
+        checks,
         verifiedAt,
-        reason: unverifiableReason(finding),
+        ...(status === 'unverifiable'
+          ? { reason: 'Could not fetch what this check needs. Try again once the site responds.' }
+          : {}),
       };
-    }
-
-    const checks = assertions.map((assertion) => evaluateAssertion(assertion, resources));
-    const status = statusOf(checks);
-    return {
-      findingId: finding.id,
-      ruleId: finding.ruleId,
-      status,
-      checks,
-      verifiedAt,
-      ...(status === 'unverifiable'
-        ? { reason: 'Could not fetch what this check needs. Try again once the site responds.' }
-        : {}),
-    };
-  });
+    }),
+  );
 }

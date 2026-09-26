@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { db } from '../../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { eq, and, gt, desc, sql } from 'drizzle-orm';
@@ -10,42 +9,11 @@ import { getTableColumns } from 'drizzle-orm';
 /** How long a cached result is considered valid */
 const CACHE_TTL_HOURS = parseInt(process.env.ANALYSIS_CACHE_TTL_HOURS || '24', 10);
 
-/**
- * Compute a SHA-256 hash of the static HTML after stripping volatile parts
- * (scripts, styles, nonce/csrf/session attributes, timestamps in meta tags).
- * Two fetches of an unchanged page should produce the same hash.
- */
-export function computeContentHash(html: string): string {
-  const stripped = html
-    // Remove script and style blocks entirely (they contain build hashes, nonces, etc.)
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    // Remove HTML comments
-    .replace(/<!--[\s\S]*?-->/g, '')
-    // Remove nonce, csrf, session, token attributes
-    .replace(/\s(?:nonce|csrf|data-csrf|data-token|data-session[-\w]*)="[^"]*"/gi, '')
-    .replace(/\s(?:nonce|csrf|data-csrf|data-token|data-session[-\w]*)='[^']*'/gi, '')
-    // Remove all inline style attributes (dynamic injection frameworks vary these)
-    .replace(/\sstyle="[^"]*"/gi, '')
-    .replace(/\sstyle='[^']*'/gi, '')
-    // Normalize dynamic numeric values (counters, stats, prices, etc.)
-    // Replace standalone numbers/metrics that vary per request
-    .replace(/>\s*[\d,.]+[KkMmBbTt]?\s*</g, '>0<')
-    .replace(/>\s*\$[\d,.]+\s*</g, '>$0<')
-    .replace(/>\s*[\d,.]+%\s*</g, '>0%<')
-    // Normalize data attributes with numeric or timestamp values
-    .replace(/data-[\w-]+="[\d.,:T\-Z+]+"/gi, 'data-x="0"')
-    // Collapse whitespace so minor formatting differences don't affect the hash
-    .replace(/\s+/g, ' ')
-    .trim();
+// The hash itself lives in contentHash.ts, which has no database import so
+// the fix verifier can use it too. Re-exported here so existing callers are
+// unaffected.
+export { computeContentHash } from './contentHash';
 
-  return crypto.createHash('sha256').update(stripped).digest('hex');
-}
-
-/**
- * Look for a recent completed analysis of the same URL with the same content hash.
- * Returns the report ID if found, null otherwise.
- */
 export async function findCachedAnalysis(url: string, contentHash: string): Promise<string | null> {
   try {
     const cacheAfter = new Date(Date.now() - CACHE_TTL_HOURS * 3600 * 1000);

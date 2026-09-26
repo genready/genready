@@ -26,6 +26,7 @@ import {
 import { projectFixPlan } from '../services/findings/project';
 import { verifyFindings, type FindingVerification } from '../services/findings/verifyService';
 import { applyVerification, setFindingStatus } from '../services/findings/store';
+import { findScoredContent } from '../services/findings/scoredContent';
 import { countVerifyChecksToday, resolveEffectivePlan } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
@@ -62,7 +63,7 @@ const verifyRequestSchema = z
 async function findingsForReport(
   req: ApiKeyAuthenticatedRequest,
   reportId: string,
-): Promise<Finding[] | null> {
+): Promise<{ findings: Finding[]; baselineHash: string | null } | null> {
   const report = await storage.getAnalysisReport(reportId, {
     userId: req.user!.id,
     role: req.user!.role,
@@ -74,7 +75,9 @@ async function findingsForReport(
   const scope = ((report.finalScores as any)?.apiScope ?? 'full') as
     'full' | 'content' | 'crawlability';
   const transformed = transformReportForApi(report, scope) as { findings?: Finding[] };
-  return transformed.findings ?? [];
+  // The hash of the content this scan scored. A scored finding is answered by
+  // comparing the page against it, with no model and no credit.
+  return { findings: transformed.findings ?? [], baselineHash: report.contentHash ?? null };
 }
 
 async function findingsForSite(
@@ -143,8 +146,9 @@ router.post(
       }
 
       const { reportId, domainId, siteAnalysisId, findingIds } = parsed.data;
+      const fromReport = reportId ? await findingsForReport(req, reportId) : null;
       const all = reportId
-        ? await findingsForReport(req, reportId)
+        ? (fromReport?.findings ?? null)
         : await findingsForSite(req, { domainId, siteAnalysisId });
 
       if (all === null) {
@@ -155,7 +159,11 @@ router.post(
         ? all.filter((finding) => findingIds.includes(finding.id))
         : all;
 
-      const results = await verifyFindings(wanted, {});
+      const results = await verifyFindings(wanted, {
+        baselineHash: fromReport?.baselineHash ?? null,
+        lookupScoredContent: (url, contentHash) =>
+          findScoredContent(req.user!.id, url, contentHash),
+      });
       const summary = {
         verified: results.filter((r) => r.status === 'verified').length,
         stillFailing: results.filter((r) => r.status === 'still_failing').length,

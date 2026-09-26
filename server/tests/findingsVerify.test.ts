@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { verifyFindings, type ResourceFetcher } from '../services/findings/verifyService';
 import { projectChecklist } from '../services/findings/project';
+import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
 import type { Finding } from '@shared/findings/contract';
 
@@ -85,14 +86,91 @@ describe('verifyFindings', () => {
     expect(fetchResource.calls.filter((u) => u === PAGE)).toHaveLength(1);
   });
 
-  it('does not claim a judgment finding is fixed: it needs a fresh scan', async () => {
-    const fetchResource = fetcher({});
+  it('does not claim a scored finding is fixed when nothing has scored the new page', async () => {
+    const fetchResource = fetcher({ [PAGE]: { body: '<html><body>changed</body></html>' } });
 
-    const [result] = await verifyFindings(findingsFrom([cohesionItem]), { fetchResource });
+    const [result] = await verifyFindings(findingsFrom([cohesionItem]), {
+      fetchResource,
+      baselineHash: 'a-different-hash',
+    });
 
     expect(result.status).toBe('unverifiable');
-    expect(result.reason).toMatch(/analyze_website|fresh scan/i);
-    expect(fetchResource).not.toHaveBeenCalled();
+    expect(result.reason).toMatch(/analyze_website/i);
+  });
+
+  it('says a scored finding still fails when the page has not changed', async () => {
+    // The cheap, certain half of rescore: identical content cannot have a
+    // different score, so no model is needed to answer this.
+    const html = '<html><body><h1>Untouched</h1></body></html>';
+    const fetchResource = fetcher({ [PAGE]: { body: html } });
+
+    const [result] = await verifyFindings(findingsFrom([cohesionItem]), {
+      fetchResource,
+      baselineHash: computeContentHash(html),
+    });
+
+    expect(result.status).toBe('still_failing');
+    expect(result.reason).toMatch(/has not changed/i);
+  });
+
+  it('ignores noise that does not change what a reader sees', async () => {
+    // A different nonce is not an edit. Treating it as one would tell an agent
+    // its untouched page had changed.
+    const before = '<html><body><h1>Hi</h1><script nonce="a1">x()</script></body></html>';
+    const after = '<html><body><h1>Hi</h1><script nonce="b2">x()</script></body></html>';
+    const fetchResource = fetcher({ [PAGE]: { body: after } });
+
+    const [result] = await verifyFindings(findingsFrom([cohesionItem]), {
+      fetchResource,
+      baselineHash: computeContentHash(before),
+    });
+
+    expect(result.status).toBe('still_failing');
+  });
+
+  it('reuses a score somebody already paid for, rather than asking again', async () => {
+    const html = '<html><body><h1>Rewritten, properly this time</h1></body></html>';
+    const fetchResource = fetcher({ [PAGE]: { body: html } });
+    const lookupScoredContent = vi.fn(async () => new Set<string>()); // nothing still failing
+
+    const [result] = await verifyFindings(findingsFrom([cohesionItem]), {
+      fetchResource,
+      baselineHash: 'the-old-hash',
+      lookupScoredContent,
+    });
+
+    expect(result.status).toBe('verified');
+    // Looked up by the hash of what was actually fetched, not the old one.
+    expect(lookupScoredContent).toHaveBeenCalledWith(PAGE, computeContentHash(html));
+  });
+
+  it('still fails when the rescored content has the same problem', async () => {
+    const html = '<html><body><h1>Reworded, same problem</h1></body></html>';
+    const fetchResource = fetcher({ [PAGE]: { body: html } });
+
+    const [result] = await verifyFindings(findingsFrom([cohesionItem]), {
+      fetchResource,
+      baselineHash: 'the-old-hash',
+      lookupScoredContent: async () => new Set(['content.cohesion.low']),
+    });
+
+    expect(result.status).toBe('still_failing');
+  });
+
+  it('will not read an error page as a changed page', async () => {
+    // The fetcher answers 404 with an empty body. Hashing that would say the
+    // content changed, and a cache hit on it could then call a finding fixed
+    // on the strength of a missing page.
+    const fetchResource = fetcher({});
+
+    const [result] = await verifyFindings(findingsFrom([cohesionItem]), {
+      fetchResource,
+      baselineHash: 'the-old-hash',
+      lookupScoredContent: async () => new Set<string>(),
+    });
+
+    expect(result.status).toBe('unverifiable');
+    expect(result.reason).toMatch(/404/);
   });
 
   it('treats an unreachable site as unproven, never as fixed', async () => {
