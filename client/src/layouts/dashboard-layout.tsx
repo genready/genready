@@ -76,7 +76,12 @@ export default function DashboardLayout() {
         ) : (
           <AnalysisSidebar isCollapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
         )}
-        <main className="flex-1 overflow-y-auto">
+        {/* `relative` makes <main> the containing block for absolutely
+            positioned descendants (sr-only labels, Radix hidden inputs).
+            Without it they resolve against the page, escape this scroll box,
+            and stretch the window: a second scrollbar and a blank strip once
+            the report is scrolled to the bottom. */}
+        <main className="relative flex-1 overflow-y-auto">
           {isMobile && (
             <div className="sticky top-0 z-30 flex items-center gap-2 bg-white border-b border-gray-200 px-3 py-2">
               <button
