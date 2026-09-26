@@ -391,9 +391,16 @@ export function generateContentItems(
   }
 
   // 9. Content Repetition
+  // Tier 3 has no severity for an "okay" score (above 6), so a 6-7.5 score
+  // clears the rounded gate yet is not an issue. Emitting it anyway put a
+  // severity-less item in the domain issues list, which crashed the card.
   const contentRepScore = getScore('Content Repetition');
-  if (contentRepScore != null && Math.round(contentRepScore) < 8) {
-    const sev = tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)!;
+  const contentRepSev =
+    contentRepScore != null && Math.round(contentRepScore) < 8
+      ? tieredSeverity(contentRepScore, CONTENT_METRIC_TIER['Content Repetition'] ?? 3)
+      : null;
+  if (contentRepScore != null && contentRepSev) {
+    const sev = contentRepSev;
     const dup = det?.duplicate_signals || det?.sentence_redundancy;
     const dupPct = dup?.duplicatePct ?? dup?.redundantPct ?? null;
     const usData = det?.uniqueness_signals;
