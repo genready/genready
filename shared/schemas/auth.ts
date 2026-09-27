@@ -92,9 +92,11 @@ export function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
 }
 
-// Schema for login
+// Schema for login. `username` holds either a username or an email: usernames
+// can't contain "@", so an "@" means email. Both are stored lowercase, so the
+// same normalization serves either.
 export const loginUserSchema = z.object({
-  username: z.string().min(1, 'Username is required').transform(normalizeUsername),
+  username: z.string().min(1, 'Email or username is required').transform(normalizeUsername),
   password: z.string().min(1, 'Password is required'),
   turnstileToken: z.string().optional(), // Optional CAPTCHA token - required in production for non-admin users
 });

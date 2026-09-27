@@ -126,7 +126,7 @@ describe('POST /api/auth/login CAPTCHA ordering', () => {
       .send({ username: 'kris', password: 'Wrong-Password-1', turnstileToken: 'valid-token' });
 
     expect(res.status).toBe(401);
-    expect(res.body.message).toBe('Invalid username or password');
+    expect(res.body.message).toBe('Invalid email/username or password');
   });
 
   it('still skips the CAPTCHA in development', async () => {
@@ -183,5 +183,78 @@ describe('case-insensitive usernames', () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('Username or email already exists');
     expect(storageMock.createUserWithPassword).not.toHaveBeenCalled();
+  });
+});
+
+describe('login with email or username', () => {
+  beforeEach(() => {
+    storageMock.getUserByEmail.mockImplementation(async (email: string) => {
+      if (email === 'kris@example.com') return storedUser();
+      if (email === 'google-only@example.com') {
+        return storedUser({ username: null, password: null, email });
+      }
+      return undefined;
+    });
+  });
+
+  it.each(['kris@example.com', 'Kris@Example.COM', ' kris@example.com '])(
+    'logs in by email when the user types %j',
+    async (typed) => {
+      const app = await makeApp();
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ username: typed, password: PASSWORD, turnstileToken: 'valid-token' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.user.email).toBe('kris@example.com');
+      expect(storageMock.getUserByEmail).toHaveBeenCalledWith('kris@example.com');
+      expect(storageMock.getUserByUsername).not.toHaveBeenCalled();
+    },
+  );
+
+  it('looks up by username, not email, when there is no @', async () => {
+    const app = await makeApp();
+    await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'kris', password: PASSWORD, turnstileToken: 'valid-token' });
+
+    expect(storageMock.getUserByUsername).toHaveBeenCalledWith('kris');
+    expect(storageMock.getUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it('gives the generic error for an unknown email', async () => {
+    const app = await makeApp();
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'nobody@example.com', password: PASSWORD, turnstileToken: 'valid-token' });
+
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe('Invalid email/username or password');
+  });
+
+  it('gives the generic error for a wrong password by email', async () => {
+    const app = await makeApp();
+    const res = await request(app).post('/api/auth/login').send({
+      username: 'kris@example.com',
+      password: 'Wrong-Password-1',
+      turnstileToken: 'valid-token',
+    });
+
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe('Invalid email/username or password');
+  });
+
+  it('points a Google-only account to Google sign-in', async () => {
+    const app = await makeApp();
+    const res = await request(app).post('/api/auth/login').send({
+      username: 'google-only@example.com',
+      password: PASSWORD,
+      turnstileToken: 'valid-token',
+    });
+
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe(
+      'This account uses Google sign-in. Use "Sign in with Google" instead.',
+    );
   });
 });

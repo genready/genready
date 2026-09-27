@@ -17,6 +17,8 @@ import { verifyTurnstileToken } from './turnstile';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 
+const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
+
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
 
@@ -470,17 +472,28 @@ export function setupAuth(app: Express) {
 
       const loginData = loginUserSchema.parse(req.body);
 
-      const user = await storage.getUserByUsername(loginData.username);
+      const identifier = loginData.username;
+      const user = identifier.includes('@')
+        ? await storage.getUserByEmail(identifier)
+        : await storage.getUserByUsername(identifier);
 
-      if (!user || !user.password) {
-        return res.status(401).json({ message: 'Invalid username or password' });
+      if (!user) {
+        return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
+      }
+
+      // Google-only accounts have no password to check. Saying so reveals the
+      // account exists, which /api/auth/register already does for any email.
+      if (!user.password) {
+        return res.status(401).json({
+          message: 'This account uses Google sign-in. Use "Sign in with Google" instead.',
+        });
       }
 
       // Verify password
       const isValidPassword = await bcrypt.compare(loginData.password, user.password);
 
       if (!isValidPassword) {
-        return res.status(401).json({ message: 'Invalid username or password' });
+        return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
       }
 
       // Create JWT token

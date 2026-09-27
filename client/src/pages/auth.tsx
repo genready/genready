@@ -235,7 +235,7 @@ export default function AuthPage() {
 
     const errors: FieldErrors = {};
     if (!loginData.username) {
-      errors.username = 'Username is required';
+      errors.username = 'Email or username is required';
     }
     if (!loginData.password) {
       errors.password = 'Password is required';
@@ -333,18 +333,19 @@ export default function AuthPage() {
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
                     <span className="bg-background px-2 text-muted-foreground">
-                      Or sign in with username
+                      Or sign in with email or username
                     </span>
                   </div>
                 </div>
 
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="login-username">Username</Label>
+                    <Label htmlFor="login-username">Email or username</Label>
                     <Input
                       id="login-username"
                       type="text"
-                      placeholder="Enter your username"
+                      autoComplete="username"
+                      placeholder="you@company.com or your username"
                       value={loginData.username}
                       onChange={(e) => {
                         setLoginData({ ...loginData, username: e.target.value });
