@@ -640,6 +640,50 @@ describe('polar routes', () => {
       expect(mockUpdateUser).toHaveBeenCalledWith('user-2', { plan: 'free' });
     });
 
+    it('alerts the operator when a subscription activates for a deleted account', async () => {
+      mockUpdateUser.mockResolvedValueOnce(undefined);
+      mockValidateEvent.mockReturnValue({
+        type: 'subscription.active',
+        data: {
+          customer: { externalId: 'deleted-user' },
+          product: { id: 'prod_pro_123' },
+          status: 'active',
+        },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'subscription.active' }));
+
+      expect(res.status).toBe(200);
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'payment_for_missing_account',
+        expect.any(String),
+        expect.stringContaining('deleted-user'),
+      );
+    });
+
+    it('alerts the operator when an order is paid for a deleted account', async () => {
+      mockUpdateUser.mockResolvedValueOnce(undefined);
+      mockValidateEvent.mockReturnValue({
+        type: 'order.paid',
+        data: { customer: { externalId: 'deleted-user' }, product: { id: 'prod_agency_123' } },
+      });
+
+      const res = await request(app)
+        .post('/api/polar/webhooks')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ type: 'order.paid' }));
+
+      expect(res.status).toBe(200);
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'payment_for_missing_account',
+        expect.any(String),
+        expect.stringContaining('deleted-user'),
+      );
+    });
+
     it('activates plan on order.paid', async () => {
       mockValidateEvent.mockReturnValue({
         type: 'order.paid',

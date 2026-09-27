@@ -3,16 +3,19 @@ import express from 'express';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
 
-const { mockGetUser, mockCheckRenewing, mockDeleteAccount } = vi.hoisted(() => ({
+const { mockGetUser, mockCheckRenewing, mockDeleteAccount, session } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockCheckRenewing: vi.fn(),
   mockDeleteAccount: vi.fn(),
+  // A fresh signed-in id per test keeps the per-account rate limiter from
+  // carrying attempts over between tests.
+  session: { userId: 'user-1', n: 0 },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'user-1' };
+    req.user = { id: session.userId };
     next();
   },
   CLEAR_AUTH_COOKIE_OPTIONS: { path: '/' },
@@ -56,6 +59,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  session.n += 1;
+  session.userId = `session-user-${session.n}`;
   vi.clearAllMocks();
   mockGetUser.mockResolvedValue(accountUser());
   mockCheckRenewing.mockResolvedValue('none');
@@ -145,6 +150,17 @@ describe('DELETE /api/account', () => {
     const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
     expect(res.status).toBe(500);
     expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('stops password guessing after five tries on one account', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const res = await del({ confirmEmail: 'kris@example.com', password: `Guess-${i}-x` });
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 5)).toEqual([400, 400, 400, 400, 400]);
+    expect(statuses[5]).toBe(429);
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 
   it('answers 404 when the account is already gone', async () => {
