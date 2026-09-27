@@ -258,3 +258,60 @@ describe('login with email or username', () => {
     );
   });
 });
+
+describe('failed-login rate limit', () => {
+  const wrong = { username: 'kris', password: 'Wrong-Password-1', turnstileToken: 'valid-token' };
+  const right = { username: 'kris', password: PASSWORD, turnstileToken: 'valid-token' };
+
+  async function failTimes(app: express.Express, n: number) {
+    for (let i = 0; i < n; i++) {
+      const res = await request(app).post('/api/auth/login').send(wrong);
+      expect(res.status).toBe(401);
+    }
+  }
+
+  it('blocks the 6th attempt after 5 wrong passwords with a readable JSON message', async () => {
+    const app = await makeApp();
+    await failTimes(app, 5);
+
+    const res = await request(app).post('/api/auth/login').send(wrong);
+
+    expect(res.status).toBe(429);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.body.message).toBe('Too many failed login attempts. Try again in 15 minutes.');
+    expect(res.headers['retry-after']).toBeDefined();
+  });
+
+  it('keeps blocking even when the 6th attempt has the right password', async () => {
+    const app = await makeApp();
+    await failTimes(app, 5);
+
+    const res = await request(app).post('/api/auth/login').send(right);
+
+    expect(res.status).toBe(429);
+    expect(storageMock.createSession).not.toHaveBeenCalled();
+  });
+
+  it('does not count successful logins', async () => {
+    const app = await makeApp();
+    for (let i = 0; i < 6; i++) {
+      expect((await request(app).post('/api/auth/login').send(right)).status).toBe(200);
+    }
+
+    const res = await request(app).post('/api/auth/login').send(wrong);
+    expect(res.status).toBe(401);
+  });
+
+  it('does not count CAPTCHA failures (authLimiter covers those)', async () => {
+    const app = await makeApp();
+    for (let i = 0; i < 6; i++) {
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'kris', password: 'x' });
+      expect(res.status).toBe(400);
+    }
+
+    const res = await request(app).post('/api/auth/login').send(wrong);
+    expect(res.status).toBe(401);
+  });
+});
