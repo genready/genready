@@ -157,6 +157,7 @@ const navItems = [
   { id: 'base-url', label: 'Base URL' },
   { id: 'endpoints', label: 'Endpoints' },
   { id: 'fix-scopes', label: 'Fix Lists' },
+  { id: 'fix-loop', label: 'Verify and Fix' },
   { id: 'webhook-endpoints', label: 'Webhooks' },
   { id: 'rate-limits', label: 'Rate Limits' },
   { id: 'errors', label: 'Error Handling' },
@@ -1083,8 +1084,11 @@ export default function ApiDocs() {
                   <p className="text-sm text-slate-500">
                     A domain with no completed analysis returns{' '}
                     <InlineCode>404 NOT_FOUND</InlineCode>, as does a domain owned by another
-                    account. Start a site analysis from the dashboard first; the API cannot start
-                    one yet, because discovery has a curation step that needs a person.
+                    account. Run one from the dashboard, or start one over the API with{' '}
+                    <a href="#fix-loop" className="text-blue-600 hover:underline">
+                      POST /domains/:id/site-analyses
+                    </a>
+                    .
                   </p>
                 </Endpoint>
 
@@ -1108,6 +1112,108 @@ export default function ApiDocs() {
               </div>
             </Section>
 
+            {/* Verify and Fix: the agent fix loop */}
+            <Section id="fix-loop" title="Verify and Fix" icon={Code2}>
+              <p className="text-slate-600 mb-6">
+                These endpoints close the loop an agent runs: scan, fix, then prove the fix against
+                the live site. Every finding has a stable <InlineCode>id</InlineCode>, so the same
+                problem keeps the same id from one scan to the next. The same operations are
+                available as MCP tools; see the{' '}
+                <a href="/docs/mcp" className="text-blue-600 hover:underline">
+                  MCP docs
+                </a>
+                .
+              </p>
+              <div className="space-y-6">
+                <Endpoint
+                  method="POST"
+                  path="/api/v1/domains/:id/site-analyses"
+                  description="Scan a whole verified site without a person in the loop."
+                >
+                  <p className="text-sm text-slate-600">
+                    Discovers pages, picks the highest-impact ones (homepage first, utility pages
+                    last) and scans them. <strong>Each page scanned uses one API credit</strong>, so
+                    cap the run with <InlineCode>curation.maxPages</InlineCode>. Needs the{' '}
+                    <InlineCode>site:analyze</InlineCode> scope, which is off by default. Returns{' '}
+                    <InlineCode>202</InlineCode> with a <InlineCode>siteAnalysisId</InlineCode>;
+                    read the result from <InlineCode>GET /site-analyses/:id/fix-plan</InlineCode>.
+                  </p>
+                  <CodeBlock
+                    language="bash"
+                    code={`curl -X POST https://genready.ai/api/v1/domains/11111111-.../site-analyses \\
+  -H "Authorization: Bearer $GENREADY_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"curation": {"mode": "auto", "maxPages": 25}}'`}
+                  />
+                </Endpoint>
+
+                <Endpoint
+                  method="POST"
+                  path="/api/v1/findings/verify"
+                  description="Check whether fixes landed, with one fetch per finding instead of a paid re-scan."
+                >
+                  <p className="text-sm text-slate-600">
+                    Name exactly one of <InlineCode>reportId</InlineCode>,{' '}
+                    <InlineCode>domainId</InlineCode> or <InlineCode>siteAnalysisId</InlineCode>,
+                    and optionally the <InlineCode>findingIds</InlineCode> to check. Each result is{' '}
+                    <InlineCode>verified</InlineCode>, <InlineCode>still_failing</InlineCode> or{' '}
+                    <InlineCode>unverifiable</InlineCode> (with a <InlineCode>reason</InlineCode>{' '}
+                    saying what would prove it). Included with Pro and Agency, up to 500 checks a
+                    day, and it uses no credits.
+                  </p>
+                  <CodeBlock
+                    language="bash"
+                    code={`curl -X POST https://genready.ai/api/v1/findings/verify \\
+  -H "Authorization: Bearer $GENREADY_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"reportId": "acae9782-..."}'`}
+                  />
+                </Endpoint>
+
+                <Endpoint
+                  method="PATCH"
+                  path="/api/v1/findings/:id"
+                  description="Record what you did about a finding."
+                >
+                  <p className="text-sm text-slate-600">
+                    Set <InlineCode>status</InlineCode> to <InlineCode>fixed_pending</InlineCode>{' '}
+                    after shipping a fix, <InlineCode>ignored</InlineCode> with a{' '}
+                    <InlineCode>reason</InlineCode>, or back to <InlineCode>open</InlineCode>.{' '}
+                    <InlineCode>verified</InlineCode> can't be set here: it is earned by calling{' '}
+                    <InlineCode>POST /findings/verify</InlineCode> after deploying.
+                  </p>
+                  <CodeBlock
+                    language="bash"
+                    code={`curl -X PATCH https://genready.ai/api/v1/findings/robots.gptbot_blocked~a1b2c3d4e5f6a7b8 \\
+  -H "Authorization: Bearer $GENREADY_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"status": "fixed_pending"}'`}
+                  />
+                </Endpoint>
+
+                <Endpoint
+                  method="GET"
+                  path="/api/v1/artifacts/:kind"
+                  description="Get a robots.txt, llms.txt or JSON-LD block to commit."
+                >
+                  <p className="text-sm text-slate-600">
+                    <InlineCode>kind</InlineCode> is <InlineCode>robots_txt</InlineCode>,{' '}
+                    <InlineCode>llms_txt</InlineCode> or <InlineCode>jsonld</InlineCode>. Pass{' '}
+                    <InlineCode>reportId</InlineCode> for a page, or{' '}
+                    <InlineCode>domainId</InlineCode> for a site (JSON-LD is per page). Anything
+                    GenReady didn't measure comes back as a TODO for a person, never a guess, and a
+                    generated robots.txt never widens crawler access. Included with Pro and Agency,
+                    no credits.
+                  </p>
+                  <CodeBlock
+                    language="bash"
+                    code={`curl "https://genready.ai/api/v1/artifacts/robots_txt?domainId=11111111-..." \\
+  -H "Authorization: Bearer $GENREADY_API_KEY"`}
+                  />
+                </Endpoint>
+              </div>
+            </Section>
+
             {/* Webhook Endpoints */}
             <Section id="webhook-endpoints" title="Webhooks" icon={Webhook}>
               <div className="space-y-6">
@@ -1117,6 +1223,20 @@ export default function ApiDocs() {
                     polling required. Manage webhooks via the CRUD endpoints below, and verify
                     payloads with the signing secret returned at creation.
                   </p>
+                  <SimpleTable
+                    headers={['Event', 'When it fires']}
+                    rows={[
+                      [
+                        'report.completed',
+                        'An analysis finished. The default when you name no events.',
+                      ],
+                      ['report.failed', 'An analysis could not complete.'],
+                      [
+                        'finding.regressed',
+                        'A finding that verification proved fixed is failing again. Never fires on a first scan.',
+                      ],
+                    ]}
+                  />
                   <div>
                     <p className="text-sm text-slate-600 font-medium mb-2">
                       Webhook payload format:
