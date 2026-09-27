@@ -42,7 +42,13 @@ export function createSsrMiddleware(deps: {
 
     try {
       const loaded = await matched.route.load(matched.params);
-      if (!loaded) return next();
+      if (!loaded) {
+        // The route exists but its resource does not (a missing or unpublished
+        // article). Still fall through, never render, but tell the static
+        // fallback to answer 404 instead of a soft 200.
+        (res.locals as { ssrNotFound?: boolean }).ssrNotFound = true;
+        return next();
+      }
 
       const queryClient = createQueryClient();
       for (const entry of loaded.entries) {

@@ -56,7 +56,9 @@ app.set('trust proxy', trustProxy);
 
 // Health check endpoint - must be before all security middleware
 // Required for Replit autoscale deployments to verify the app is alive
-app.get('/health', (_req, res) => {
+// `/api/health` is an alias so a monitor pointed there gets a real answer now
+// that unknown /api paths return 404 instead of the SPA shell.
+app.get(['/health', '/api/health'], (_req, res) => {
   res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 app.get('/_health', (_req, res) => {

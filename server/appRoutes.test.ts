@@ -1,0 +1,67 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+
+import { APP_ROUTE_PATTERNS, isKnownAppPath } from './appRoutes';
+
+const ROOT = path.resolve(__dirname, '..');
+
+function routePaths(file: string): string[] {
+  const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
+  return [...source.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
+}
+
+function dashboardPaths(): string[] {
+  return routePaths('client/src/layouts/dashboard-layout.tsx').map((p) =>
+    p === '/' ? '/dashboard' : `/dashboard${p}`,
+  );
+}
+
+describe('APP_ROUTE_PATTERNS', () => {
+  // A client route missing here would render fine but answer HTTP 404, so
+  // crawlers would drop the page. This is the guard against that drift.
+  it('covers every top-level client route', () => {
+    const missing = routePaths('client/src/App.tsx').filter((p) => !APP_ROUTE_PATTERNS.includes(p));
+    expect(missing).toEqual([]);
+  });
+
+  it('covers every route nested under /dashboard', () => {
+    expect(dashboardPaths().filter((p) => !APP_ROUTE_PATTERNS.includes(p))).toEqual([]);
+  });
+
+  it('lists no route the client does not have', () => {
+    const client = new Set([...routePaths('client/src/App.tsx'), ...dashboardPaths()]);
+    expect(APP_ROUTE_PATTERNS.filter((p) => !client.has(p))).toEqual([]);
+  });
+});
+
+describe('isKnownAppPath', () => {
+  it('matches params, trailing slashes, case, query and hash', () => {
+    for (const p of [
+      '/',
+      '/report/abc-123',
+      '/domains/7/analyze',
+      '/dashboard/report/abc',
+      '/Pricing',
+      '/pricing/',
+      '/docs/mcp?client=cursor',
+      '/help/getting-started#top',
+    ]) {
+      expect(isKnownAppPath(p), p).toBe(true);
+    }
+  });
+
+  it('rejects unknown paths and extra segments', () => {
+    for (const p of [
+      '/nope',
+      '/pricing/extra',
+      '/blog/a/b',
+      '/report',
+      '/r/abc',
+      '/admin-guide',
+      '//',
+    ]) {
+      expect(isKnownAppPath(p), p).toBe(false);
+    }
+  });
+});

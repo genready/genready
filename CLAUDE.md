@@ -34,7 +34,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 
 - Runs on this host under **PM2, fork mode, single instance**, behind Caddy → `localhost:5000`. Config: `ecosystem.config.cjs`.
 - **Never scale to cluster/multiple instances**: startup jobs (scheduled scans, cleanup, verification recheck) are not cluster-safe and would double-execute.
-- Health check is **`/health`** (real JSON route). `/api/health` and any unknown path return the SPA shell with HTTP 200 — **a 200 is never proof a route/page exists**.
+- Health check is **`/health`** (real JSON route; `/api/health` is an alias). Unknown paths return **404**: an unknown `/api/*` path gets a JSON `NOT_FOUND` envelope, and any other path the client router has no page for gets the SPA shell with status 404. The list of client routes lives in `server/appRoutes.ts`; `server/appRoutes.test.ts` fails if it drifts from `App.tsx` or `dashboard-layout.tsx`. A missing or unpublished article also answers 404 (SSR sets `res.locals.ssrNotFound`).
 - A per-minute watchdog cron (petko's crontab, not in repo) curls `/health` and restarts PM2 on failure. `wait_ready: true` in ecosystem guards against silent boot hangs.
 - Article publication check: the slug must appear in `GET /api/articles`. The den blog repo (`~/den`) is a separate content store — publishing there does NOT reach production.
 

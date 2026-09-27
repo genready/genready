@@ -89,6 +89,8 @@ describe('ssr middleware', () => {
     await mw(get('/privacy'), res, next);
     expect(res.statusCode).not.toBe(500);
     expect(next).toHaveBeenCalled();
+    // A crash is not a missing page: the fallback must still answer 200.
+    expect(res.locals.ssrNotFound).toBeUndefined();
   });
 
   it('serves the second request from cache without re-rendering', async () => {
@@ -137,6 +139,8 @@ describe('ssr middleware', () => {
     expect(next).toHaveBeenCalled();
     expect(renderApp).not.toHaveBeenCalled();
     expect(res.body).toBe('');
+    // Tells the static fallback to answer 404 rather than a soft 200.
+    expect(res.locals.ssrNotFound).toBe(true);
   });
 });
 

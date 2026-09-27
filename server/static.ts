@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { isKnownAppPath } from './appRoutes';
+import { apiError, API_ERROR_CODES } from './utils/apiResponse';
 
 /**
  * Authenticated app routes that must never be indexed - the "Explicitly not
@@ -95,7 +97,26 @@ export function serveStatic(app: Express, rootDir: string = import.meta.dirname)
     // Strip query string and hash, normalize trailing slash
     const rawPath = req.originalUrl.split('?')[0].split('#')[0];
 
-    if (prerenderIndex.size > 0) {
+    // Every real API route is registered before this handler, so an /api path
+    // that reaches it does not exist. Answer in the API's own envelope rather
+    // than handing a JSON client the app shell with a 200.
+    if (/^\/api(\/|$)/i.test(rawPath)) {
+      return apiError(
+        res,
+        404,
+        API_ERROR_CODES.NOT_FOUND,
+        'There is no API endpoint at this path.',
+      );
+    }
+
+    // A path the client router has no page for, or a route SSR matched whose
+    // resource is missing (an unpublished or deleted article), is a 404. The
+    // shell still goes out so the client renders its not-found view, but the
+    // status stops crawlers indexing it. A stale prerendered copy of a
+    // missing article must not be served either.
+    const notFound = res.locals.ssrNotFound === true || !isKnownAppPath(rawPath);
+
+    if (!notFound && prerenderIndex.size > 0) {
       const cleanPath = (rawPath === '/' ? '/index' : rawPath).replace(/\/$/, '') || '/index';
 
       if (prerenderIndex.has(cleanPath)) {
@@ -115,6 +136,6 @@ export function serveStatic(app: Express, rootDir: string = import.meta.dirname)
     if (isNoIndexPath(rawPath)) {
       res.set('X-Robots-Tag', 'noindex, nofollow');
     }
-    res.sendFile(spaFallback);
+    res.status(notFound ? 404 : 200).sendFile(spaFallback);
   });
 }
