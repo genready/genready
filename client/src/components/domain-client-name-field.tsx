@@ -36,7 +36,7 @@ export function DomainClientNameField({ domainId, clientName }: DomainClientName
       }}
       data-testid="domain-client-name-field"
     >
-      <label htmlFor="client-name" className="text-xs font-medium text-slate-500">
+      <label htmlFor="client-name" className="text-xs font-medium text-slate-600">
         PDF client name
       </label>
       <input
@@ -47,7 +47,7 @@ export function DomainClientNameField({ domainId, clientName }: DomainClientName
         placeholder="Northwind Ltd"
         onChange={(e) => setValue(e.target.value)}
         aria-describedby="client-name-hint"
-        className="w-56 max-w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="w-56 max-w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
         data-testid="input-client-name"
       />
       {changed && (
@@ -60,7 +60,7 @@ export function DomainClientNameField({ domainId, clientName }: DomainClientName
           {update.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Save'}
         </button>
       )}
-      <span id="client-name-hint" className="text-xs text-slate-400">
+      <span id="client-name-hint" className="text-xs text-slate-600">
         Shown on the PDF cover as &quot;Prepared by ... for [client]&quot;. Leave blank to omit.
       </span>
     </form>
