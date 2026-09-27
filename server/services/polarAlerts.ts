@@ -19,7 +19,8 @@ export type PolarAlertKind =
   | 'webhook_handler_failed'
   | 'checkout_failed'
   | 'portal_failed'
-  | 'sync_failed';
+  | 'sync_failed'
+  | 'payment_for_missing_account';
 
 /**
  * One email per kind per window. Two reasons this has to exist: the
@@ -48,6 +49,7 @@ const SUBJECTS: Record<PolarAlertKind, string> = {
   checkout_failed: 'Polar checkout could not be created',
   portal_failed: 'Polar billing portal could not be opened',
   sync_failed: 'Polar plan reconciliation failed',
+  payment_for_missing_account: 'Polar payment for a GenReady account that no longer exists',
 };
 
 const GUIDANCE: Record<PolarAlertKind, string> = {
@@ -63,6 +65,8 @@ const GUIDANCE: Record<PolarAlertKind, string> = {
     'A customer tried to manage their subscription and could not. Check POLAR_ACCESS_TOKEN permissions.',
   sync_failed:
     'The safety net that re-syncs a plan from Polar when a webhook is missed could not reach Polar. Plans still update by webhook, but a missed event will no longer self-correct. Check POLAR_ACCESS_TOKEN and Polar API availability.',
+  payment_for_missing_account:
+    'A subscription became active, or an order was paid, for a GenReady user ID that is not in the database. The likeliest cause is someone deleting their account while a checkout was still open in another tab. Nobody receives access for this payment. Find the customer in Polar by external ID, then cancel and refund the subscription.',
 };
 
 function escapeHtml(value: string): string {

@@ -1,0 +1,113 @@
+import fs from 'fs/promises';
+import path from 'path';
+import { storage } from '../storage';
+import { getCustomerState } from './polarService';
+import { removeCachedPdfsForUser } from '../utils/pdfCache';
+
+/**
+ * Self-serve account deletion (Profile > Account > Delete account).
+ *
+ * Terms, Privacy and Refund all promise that a person can delete their account
+ * and its data from settings. This is that promise: one row delete that
+ * cascades through every table holding their data (verified against the
+ * production catalog, 2026-09-27), then their uploaded files and cached PDFs.
+ *
+ * A subscription that will renew blocks deletion. Deleting the account would
+ * leave Polar charging a card for an account that no longer exists, so the
+ * person cancels in the billing portal first (Kris's call, 2026-09-27).
+ */
+
+export type SubscriptionCheck = 'none' | 'renewing';
+
+interface BillingSubscription {
+  status?: string;
+  cancelAtPeriodEnd?: boolean;
+}
+
+export type BillingLookup = (
+  userId: string,
+) => Promise<{ activeSubscriptions?: BillingSubscription[] | null }>;
+
+function isNotFound(error: unknown): boolean {
+  const e = error as { statusCode?: number; status?: number } | null;
+  return e?.statusCode === 404 || e?.status === 404;
+}
+
+async function polarLookup(userId: string): Promise<{
+  activeSubscriptions?: BillingSubscription[] | null;
+}> {
+  // Without a token there is no billing to check in development. Production
+  // always has one; if it ever goes missing there, fail closed instead.
+  if (!process.env.POLAR_ACCESS_TOKEN && process.env.NODE_ENV !== 'production') {
+    return { activeSubscriptions: [] };
+  }
+  return getCustomerState(userId);
+}
+
+/**
+ * Whether the person has a subscription that will charge them again.
+ * A customer Polar has never seen has none. Any other lookup failure throws,
+ * so the caller refuses to delete rather than guessing.
+ */
+export async function checkRenewingSubscription(
+  userId: string,
+  lookup: BillingLookup = polarLookup,
+): Promise<SubscriptionCheck> {
+  try {
+    const state = await lookup(userId);
+    const renewing = (state.activeSubscriptions ?? []).some(
+      (subscription) => !subscription.cancelAtPeriodEnd && subscription.status !== 'canceled',
+    );
+    return renewing ? 'renewing' : 'none';
+  } catch (error) {
+    if (isNotFound(error)) return 'none';
+    throw error;
+  }
+}
+
+const UPLOAD_PREFIXES = ['/attached_assets/uploads/avatars/', '/attached_assets/uploads/logos/'];
+
+/**
+ * The repo-relative file behind an avatar or brand-logo URL we stored, or null
+ * for anything else (a Google profile photo, a path that tries to escape).
+ */
+export function uploadedFilePath(url: string | null | undefined): string | null {
+  const clean = (url ?? '').split('?')[0];
+  const prefix = UPLOAD_PREFIXES.find((p) => clean.startsWith(p));
+  if (!prefix) return null;
+  const name = clean.slice(prefix.length);
+  if (!name || name.includes('/') || name.includes('\\') || name.startsWith('.')) return null;
+  return clean.slice(1);
+}
+
+export interface AccountDeletionDeps {
+  deleteUserRows(userId: string): Promise<boolean>;
+  removeFile(relativePath: string): Promise<void>;
+  removeCachedPdfs(userId: string): Promise<void>;
+}
+
+const defaultDeps: AccountDeletionDeps = {
+  deleteUserRows: (userId) => storage.deleteUser(userId),
+  removeFile: (relativePath) => fs.unlink(path.join(process.cwd(), relativePath)),
+  removeCachedPdfs: (userId) => removeCachedPdfsForUser(userId),
+};
+
+/**
+ * Delete the account. Rows go first: if that fails nothing else is touched and
+ * the person still has a working account. Leftover files are cleaned up
+ * best-effort, since a stray avatar must not turn a completed deletion into
+ * an error the person cannot act on.
+ */
+export async function deleteAccount(
+  user: { id: string; avatar?: string | null; brandLogo?: string | null },
+  deps: AccountDeletionDeps = defaultDeps,
+): Promise<void> {
+  const deleted = await deps.deleteUserRows(user.id);
+  if (!deleted) throw new Error(`Account ${user.id} was not deleted`);
+
+  for (const url of [user.avatar, user.brandLogo]) {
+    const file = uploadedFilePath(url);
+    if (file) await deps.removeFile(file).catch(() => {});
+  }
+  await deps.removeCachedPdfs(user.id).catch(() => {});
+}

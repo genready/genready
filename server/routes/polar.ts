@@ -20,6 +20,21 @@ import express from 'express';
 
 const router = Router();
 
+/**
+ * A paid subscription or order for a user ID we no longer have. Account
+ * deletion refuses while a subscription renews, but a checkout left open in
+ * another tab can still complete afterwards. Nobody gets access for that
+ * payment, so the operator must cancel and refund it in Polar.
+ */
+async function alertMissingAccount(externalId: string, what: string): Promise<void> {
+  console.warn(`[Polar] ${what} for unknown user ${externalId}; nothing was granted`);
+  await alertPolarIssue(
+    'payment_for_missing_account',
+    'Polar charged a customer whose GenReady account no longer exists.',
+    `Event: ${what}. Polar customer external ID: ${externalId}.`,
+  );
+}
+
 // ── POST /checkout — create a Polar checkout session ─────────
 
 router.post(
@@ -143,7 +158,11 @@ router.post(
           // subscription is revoked), and that is when access should stop.
           const status = subscription.status;
           if (status === 'active' || status === 'trialing') {
-            await storage.updateUser(externalId, { plan: planName });
+            const updated = await storage.updateUser(externalId, { plan: planName });
+            if (!updated) {
+              await alertMissingAccount(externalId, `${eventType} (${status}, ${planName})`);
+              break;
+            }
             console.log(`[Polar] Updated user ${externalId} to plan: ${planName}`);
           } else if (status === 'canceled' || status === 'unpaid') {
             await storage.updateUser(externalId, { plan: 'free' });
@@ -216,7 +235,11 @@ router.post(
           if (externalId && productId) {
             const planName = getPlanForProductId(productId);
             if (planName) {
-              await storage.updateUser(externalId, { plan: planName });
+              const updated = await storage.updateUser(externalId, { plan: planName });
+              if (!updated) {
+                await alertMissingAccount(externalId, `order.paid (${planName})`);
+                break;
+              }
               console.log(`[Polar] Order paid: activated ${planName} for user ${externalId}`);
             }
           }

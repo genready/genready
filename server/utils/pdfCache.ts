@@ -95,3 +95,27 @@ export async function sweepPdfCache(nowMs: number = Date.now()): Promise<void> {
     // Cache dir may not exist yet.
   }
 }
+
+/**
+ * Remove every cached PDF rendered for one user, across all cache versions.
+ * Used when an account is deleted: white-label PDFs carry the agency's brand
+ * and client names, so they must not outlive the account. The user id is the
+ * third dot-separated segment of every cache filename (see pdfCacheFilename).
+ */
+export async function removeCachedPdfsForUser(
+  userId: string,
+  dir: string = CACHE_DIR,
+): Promise<void> {
+  const owner = sanitizeSegment(userId);
+  let entries: string[];
+  try {
+    entries = await fs.promises.readdir(dir);
+  } catch {
+    return; // No cache yet, so nothing to remove.
+  }
+  await Promise.all(
+    entries
+      .filter((name) => name.split('.')[2] === owner)
+      .map((name) => fs.promises.unlink(path.join(dir, name)).catch(() => {})),
+  );
+}

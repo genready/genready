@@ -34,6 +34,7 @@ import {
   type UpdateBlogSubcategory,
 } from '@shared/schemas/articles';
 import { securityLogs } from '@shared/schemas/security';
+import { appEvents } from '@shared/schemas/analytics';
 import { db, pool } from './db';
 import { appSettingsStore } from './services/appSettingsStore';
 import type { PoolClient } from '@neondatabase/serverless';
@@ -69,6 +70,8 @@ export interface UserContext {
 export interface IStorage {
   // User methods
   getUser(id: string): Promise<User | undefined>;
+  /** Permanently delete a user and everything that cascades from them. */
+  deleteUser(id: string): Promise<boolean>;
   getUserByEmail(email: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByGoogleId(googleId: string): Promise<User | undefined>;
@@ -237,6 +240,18 @@ export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user || undefined;
+  }
+
+  async deleteUser(id: string): Promise<boolean> {
+    return db.transaction(async (tx) => {
+      // app_events only nulls its user_id on delete, which would keep the
+      // person's activity trail. Remove it outright. Every other table that
+      // holds their data cascades from users (verified against production).
+      // security_logs keeps its documented 90-day retention and nulls instead.
+      await tx.delete(appEvents).where(eq(appEvents.userId, id));
+      const deleted = await tx.delete(users).where(eq(users.id, id)).returning({ id: users.id });
+      return deleted.length === 1;
+    });
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
