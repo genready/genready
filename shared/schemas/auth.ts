@@ -86,9 +86,15 @@ export const registerUserSchema = z.object({
   turnstileToken: z.string().optional(), // Optional CAPTCHA token - required in production for non-admin users
 });
 
+// Usernames are case-insensitive: always stored and looked up in this form,
+// so the plain unique index on users.username also rejects case variants.
+export function normalizeUsername(username: string): string {
+  return username.trim().toLowerCase();
+}
+
 // Schema for login
 export const loginUserSchema = z.object({
-  username: z.string().min(1, 'Username is required'),
+  username: z.string().min(1, 'Username is required').transform(normalizeUsername),
   password: z.string().min(1, 'Password is required'),
   turnstileToken: z.string().optional(), // Optional CAPTCHA token - required in production for non-admin users
 });
