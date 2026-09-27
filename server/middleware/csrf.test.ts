@@ -31,6 +31,8 @@ describe('shouldSkipCsrf', () => {
     // with it - a substring check (rather than startsWith) would wrongly
     // wave these through.
     expect(shouldSkipCsrf('/api/admin/api/health/override')).toBe(false);
+    // Account deletion is cookie-authenticated and destructive: never exempt.
+    expect(shouldSkipCsrf('/api/account')).toBe(false);
     expect(shouldSkipCsrf('/api/mirror/api/v1/proxy')).toBe(false);
     expect(shouldSkipCsrf('/api/not-a-webhook/api/events')).toBe(false);
   });

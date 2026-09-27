@@ -1,0 +1,155 @@
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import bcrypt from 'bcrypt';
+
+const { mockGetUser, mockCheckRenewing, mockDeleteAccount } = vi.hoisted(() => ({
+  mockGetUser: vi.fn(),
+  mockCheckRenewing: vi.fn(),
+  mockDeleteAccount: vi.fn(),
+}));
+
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../auth', () => ({
+  authenticateToken: (req: any, _res: any, next: any) => {
+    req.user = { id: 'user-1' };
+    next();
+  },
+  CLEAR_AUTH_COOKIE_OPTIONS: { path: '/' },
+}));
+vi.mock('../storage', () => ({ storage: { getUser: mockGetUser } }));
+vi.mock('../services/accountDeletion', () => ({
+  checkRenewingSubscription: mockCheckRenewing,
+  deleteAccount: mockDeleteAccount,
+}));
+
+import accountRouter from '../routes/account';
+
+const PASSWORD = 'Correct-horse-9';
+let passwordHash = '';
+
+function app() {
+  const server = express();
+  server.use(express.json());
+  server.use(accountRouter);
+  return server;
+}
+
+function accountUser(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'user-1',
+    email: 'kris@example.com',
+    password: passwordHash,
+    role: 'user',
+    avatar: null,
+    brandLogo: null,
+    ...overrides,
+  };
+}
+
+function del(body: Record<string, unknown>) {
+  return request(app()).delete('/api/account').send(body);
+}
+
+beforeAll(async () => {
+  passwordHash = await bcrypt.hash(PASSWORD, 4);
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockGetUser.mockResolvedValue(accountUser());
+  mockCheckRenewing.mockResolvedValue('none');
+  mockDeleteAccount.mockResolvedValue(undefined);
+});
+
+describe('DELETE /api/account', () => {
+  it('deletes the account and signs the browser out', async () => {
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+
+    expect(res.status).toBe(200);
+    expect(mockDeleteAccount).toHaveBeenCalledWith(expect.objectContaining({ id: 'user-1' }));
+    expect(String(res.headers['set-cookie'])).toMatch(/auth-token=;/);
+  });
+
+  it('accepts the email with different case and stray spaces', async () => {
+    const res = await del({ confirmEmail: '  Kris@Example.COM ', password: PASSWORD });
+    expect(res.status).toBe(200);
+  });
+
+  it('asks for the email when it is missing', async () => {
+    const res = await del({ password: PASSWORD });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('CONFIRMATION_REQUIRED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the typed email is not this account', async () => {
+    const res = await del({ confirmEmail: 'someone@example.com', password: PASSWORD });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('EMAIL_MISMATCH');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('requires the password on a password account', async () => {
+    const res = await del({ confirmEmail: 'kris@example.com' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PASSWORD_REQUIRED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('refuses a wrong password', async () => {
+    const res = await del({ confirmEmail: 'kris@example.com', password: 'Wrong-password-1' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PASSWORD_INCORRECT');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('lets a Google account confirm with its email alone', async () => {
+    mockGetUser.mockResolvedValue(accountUser({ password: null }));
+    const res = await del({ confirmEmail: 'kris@example.com' });
+    expect(res.status).toBe(200);
+    expect(mockDeleteAccount).toHaveBeenCalled();
+  });
+
+  it('will not delete an admin account from settings', async () => {
+    mockGetUser.mockResolvedValue(accountUser({ role: 'admin' }));
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('ADMIN_ACCOUNT');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('sends a paying user to cancel first, and deletes nothing', async () => {
+    mockCheckRenewing.mockResolvedValue('renewing');
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SUBSCRIPTION_ACTIVE');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('deletes nothing when billing cannot be checked', async () => {
+    mockCheckRenewing.mockRejectedValue(new Error('Polar is down'));
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('BILLING_CHECK_FAILED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('checks billing only after the confirmation passes', async () => {
+    await del({ confirmEmail: 'someone@example.com', password: PASSWORD });
+    expect(mockCheckRenewing).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed delete without signing the browser out', async () => {
+    mockDeleteAccount.mockRejectedValue(new Error('connection reset'));
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(500);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('answers 404 when the account is already gone', async () => {
+    mockGetUser.mockResolvedValue(undefined);
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(404);
+  });
+});
