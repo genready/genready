@@ -18,7 +18,7 @@ of a value conversation.
 As of this pivot, **measurement is free and unlimited** (behind abuse guardrails,
 not pricing tiers) and **remediation and monitoring are what's paid for**. Anyone —
 signed in or anonymous — can scan a URL and see every score: overall, category, and
-sub-metric. What's gated is *why* a score is low and *what to do about it*, plus the
+sub-metric. What's gated is _why_ a score is low and _what to do about it_, plus the
 ongoing relationship with a domain: recurring scans, trends, alerts, and fix
 verification. That recurring-monitoring product is the retention engine; a
 one-time unlocked report is not, which is why paid plans buy monitored domains, not
@@ -29,21 +29,20 @@ a bigger scan bucket.
 Four plans exist in `shared/plans.ts`: `free`, `pro`, `agency`, and `internal`
 (staff/whitelisted-IP only, not sold, not shown on the pricing page).
 
-| | Free | Pro — $29/mo | Agency — $99/mo |
-|---|---|---|---|
-| Scans (scores) | Unlimited* | Unlimited* | Unlimited* |
-| Recommendations & fixes | First full report per domain (3/mo) | ✓ | ✓ |
-| Monitored domains | 0 | 3 | 10 |
-| Seats | 1 | 1 | 5 |
-| Recurring analysis | — | Weekly per domain | Weekly per domain |
-| Scheduled scan slots | 0 | 10 | 30 |
-| Trends, alerts, fix verification | — | ✓ | ✓ |
-| PDF export | — (403) | ✓ | ✓ (white-label) |
-| Competitive benchmarking, AI bot analytics, citation tracking | — | — | ✓ |
-| API/MCP calls/month | 25 (score-only) | 500 (full) | 3,000 (full) |
-| Site analysis page cap | 10 | 200 | 1,000 |
-| Report history | 30 days | Unlimited (while subscribed) | Unlimited (while subscribed) |
-| Support | Community | Priority email | Priority email |
+|                                  | Free                                | Pro — $29/mo                 | Agency — $99/mo              |
+| -------------------------------- | ----------------------------------- | ---------------------------- | ---------------------------- |
+| Scans (scores)                   | Unlimited*                          | Unlimited*                   | Unlimited*                   |
+| Recommendations & fixes          | First full report per domain (3/mo) | ✓                            | ✓                            |
+| Monitored domains                | 0                                   | 3                            | 10                           |
+| Seats                            | 1                                   | 1                            | 1 (team accounts not built)  |
+| Recurring analysis               | —                                   | Weekly per domain            | Weekly per domain            |
+| Scheduled scan slots             | 0                                   | 10                           | 30                           |
+| Trends, alerts, fix verification | —                                   | ✓                            | ✓                            |
+| PDF export                       | — (403)                             | ✓                            | ✓ (white-label)              |
+| API/MCP calls/month              | 25 (score-only)                     | 500 (full)                   | 3,000 (full)                 |
+| Site analysis page cap           | 10                                  | 1,000                        | 5,000                        |
+| Report history                   | 30 days                             | Unlimited (while subscribed) | Unlimited (while subscribed) |
+| Support                          | Community                           | Priority email               | Priority email               |
 
 \* Guardrails, not selling points — see **Guardrails** below.
 
@@ -57,6 +56,12 @@ SKUs.
 
 **Add-ons — designed, not built (post-Phase-1):** extra monitored domains,
 API overage packs, citation tracking. None of these exist yet; don't sell them.
+
+**Roadmap features — not built:** team seats, AI bot analytics, citation
+tracking and competitive benchmarking. Their feature keys exist in
+`shared/plans.ts` but no plan grants them, and every plan has 1 seat.
+`client/src/lib/no-unbuilt-feature-claims.test.ts` fails the build if
+customer-facing copy promises any of them.
 
 ## The Paywall Line
 
@@ -100,11 +105,11 @@ Locked data never reaches the client on any surface.
 "Unlimited free scans" stays economically safe because of abuse guardrails, tuned
 from real usage rather than sold as plan features:
 
-| Guardrail | Value | Source |
-|---|---|---|
-| Anonymous scans/day/IP | 5 | `ANON_SCANS_PER_DAY_PER_IP` in `shared/plans.ts` |
-| Signed-in free scans/day/user | 30 | `PLANS.free.scansPerDayPerUser` |
-| Paid plans (pro/agency/internal) | No daily guardrail | `scansPerDayPerUser: null` |
+| Guardrail                        | Value              | Source                                           |
+| -------------------------------- | ------------------ | ------------------------------------------------ |
+| Anonymous scans/day/IP           | 5                  | `ANON_SCANS_PER_DAY_PER_IP` in `shared/plans.ts` |
+| Signed-in free scans/day/user    | 30                 | `PLANS.free.scansPerDayPerUser`                  |
+| Paid plans (pro/agency/internal) | No daily guardrail | `scansPerDayPerUser: null`                       |
 
 Both guardrails return `429` when exceeded. **Content-hash cache exclusion:** a
 re-scan of a URL whose fetched content hasn't changed within the cache TTL serves

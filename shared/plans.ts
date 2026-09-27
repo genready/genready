@@ -19,6 +19,9 @@ export type FeatureKey =
   | 'monitoring.trends' // Phase 3
   | 'monitoring.alerts' // Phase 3
   | 'monitoring.fixVerification' // Phase 3
+  // Reserved for features that are not built. No plan may grant these until
+  // they ship (server/tests/plans.test.ts enforces it), or entitlement checks
+  // and anything derived from them would promise what the product cannot do.
   | 'analytics.aiBots' // Phase 4
   | 'tracking.citations' // Phase 4
   | 'benchmark.competitive' // Phase 5
@@ -35,18 +38,15 @@ const PRO_FEATURES: readonly FeatureKey[] = [
   'api.fullResponse',
 ];
 
-const AGENCY_FEATURES: readonly FeatureKey[] = [
-  ...PRO_FEATURES,
-  'report.whiteLabel',
-  'analytics.aiBots',
-  'tracking.citations',
-  'benchmark.competitive',
-];
+const AGENCY_FEATURES: readonly FeatureKey[] = [...PRO_FEATURES, 'report.whiteLabel'];
 
 export interface PlanLimits {
   /** Number of monitored (verified) domains allowed. 0 = none, null = unlimited */
   monitoredDomains: number | null;
-  /** Seats included with the plan. Config-only in Phase 1 (not yet enforced). */
+  /**
+   * Seats included with the plan. Every plan is 1 because there is no team,
+   * organization or invite entity yet; raise it only when team accounts ship.
+   */
   seats: number;
   /** Monthly API call allowance (API v1 /analyze calls). null = unlimited */
   apiCallsPerMonth: number | null;
@@ -137,7 +137,7 @@ export const PLANS = {
     label: 'Agency',
     description: 'For agencies and studios running client sites.',
     monitoredDomains: 10,
-    seats: 5,
+    seats: 1,
     apiCallsPerMonth: 3000,
     scheduledScans: 30,
     siteAnalysesPerMonth: 'weekly',

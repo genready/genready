@@ -36,10 +36,10 @@ describe('plan structure after pivot', () => {
     expect(l.fullReportGrantsPerMonth).toBe(0);
   });
 
-  it('agency: 10 domains, 5 seats, 30 scheduled scans, 3000 API', () => {
+  it('agency: 10 domains, 1 seat, 30 scheduled scans, 3000 API', () => {
     const l = getPlanLimits('agency');
     expect(l.monitoredDomains).toBe(10);
-    expect(l.seats).toBe(5);
+    expect(l.seats).toBe(1);
     expect(l.scheduledScans).toBe(30);
     expect(l.apiCallsPerMonth).toBe(3000);
     expect(l.siteAnalysisPageCap).toBe(5000);
@@ -150,11 +150,13 @@ describe('API allowances', () => {
   });
 });
 
-describe('seats (config-only in Phase 1)', () => {
-  it('free/pro get 1 seat, agency gets 5', () => {
-    expect(getPlanLimits('free').seats).toBe(1);
-    expect(getPlanLimits('pro').seats).toBe(1);
-    expect(getPlanLimits('agency').seats).toBe(5);
+describe('seats', () => {
+  // There is no team, organization or invite entity yet, so no plan can
+  // honestly carry more than one seat. Raise these when team accounts ship.
+  it('every plan has exactly 1 seat until team accounts exist', () => {
+    for (const plan of ['free', 'pro', 'agency', 'internal'] as const) {
+      expect(getPlanLimits(plan).seats).toBe(1);
+    }
   });
 });
 
@@ -186,12 +188,27 @@ describe('feature entitlements', () => {
       expect(hasFeature('agency', key)).toBe(true);
     }
     expect(hasFeature('agency', 'report.whiteLabel')).toBe(true);
-    expect(hasFeature('agency', 'benchmark.competitive')).toBe(true);
   });
 
-  it('internal plan has every feature', () => {
-    expect(hasFeature('internal', 'report.recommendations')).toBe(true);
-    expect(hasFeature('internal', 'benchmark.competitive')).toBe(true);
+  it('internal plan has every feature a customer can buy', () => {
+    for (const key of getEntitlements('agency')) {
+      expect(hasFeature('internal', key)).toBe(true);
+    }
+  });
+
+  // These keys are reserved for features that are not built. Granting one
+  // would let an entitlement check (or a pricing row derived from it) promise
+  // something the product cannot do.
+  it('no plan grants a feature that is not built yet', () => {
+    for (const plan of ['free', 'pro', 'agency', 'internal'] as const) {
+      for (const key of [
+        'analytics.aiBots',
+        'tracking.citations',
+        'benchmark.competitive',
+      ] as const) {
+        expect(hasFeature(plan, key)).toBe(false);
+      }
+    }
   });
 
   it('unknown plan falls back to free (no features)', () => {
