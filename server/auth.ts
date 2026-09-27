@@ -14,7 +14,12 @@ import {
 } from '@shared/schemas/auth';
 import { authLimiter } from './index';
 import { verifyTurnstileToken } from './turnstile';
-import { createLoginFailureLimiter } from './middleware/loginRateLimit';
+import {
+  LoginLockout,
+  lockoutKey,
+  lockedOutMessage,
+  BASE_LOCKOUT_MS,
+} from './middleware/loginLockout';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 
@@ -450,112 +455,128 @@ export function setupAuth(app: Express) {
     }
   });
 
-  // Username/password login. Created per setupAuth call so each app (and
-  // each test) gets its own counters.
-  const loginFailureLimiter = createLoginFailureLimiter();
-  app.post(
-    '/api/auth/login',
-    authLimiter,
-    loginFailureLimiter,
-    async (req: Request, res: Response) => {
-      try {
-        // Verify Turnstile CAPTCHA before touching credentials (skip only in
-        // development mode). Checking the password first made the CAPTCHA
-        // error itself reveal a correct password, so scripts could test
-        // passwords without ever solving a CAPTCHA.
-        if (process.env.NODE_ENV !== 'development') {
-          const turnstileToken = req.body.turnstileToken;
-          if (!turnstileToken) {
-            return res.status(400).json({ message: 'CAPTCHA verification required' });
-          }
+  // Escalating per IP + account lockout (server/middleware/loginLockout.ts).
+  // Created per setupAuth call so each app (and each test) gets its own
+  // state; the reset-password route below clears it.
+  const loginLockout = new LoginLockout();
 
-          const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
-          if (!isTurnstileValid) {
-            return res
-              .status(400)
-              .json({ message: 'CAPTCHA verification failed. Please try again.' });
-          }
+  const sendLockedOut = (res: Response, retryAfterMs: number) =>
+    res
+      .status(429)
+      .set('Retry-After', String(Math.ceil(retryAfterMs / 1000)))
+      .json({ message: lockedOutMessage(retryAfterMs) });
+
+  const rejectFailedLogin = (res: Response, key: string) => {
+    const { lockedForMs, attemptsLeft } = loginLockout.recordFailure(key);
+    if (lockedForMs > 0) return sendLockedOut(res, lockedForMs);
+    const warning =
+      attemptsLeft > 0 && attemptsLeft <= 3
+        ? `. ${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left before a ${BASE_LOCKOUT_MS / 60_000}-minute lockout.`
+        : '';
+    return res.status(401).json({ message: INVALID_LOGIN_MESSAGE + warning });
+  };
+
+  app.post('/api/auth/login', authLimiter, async (req: Request, res: Response) => {
+    try {
+      // Verify Turnstile CAPTCHA before touching credentials (skip only in
+      // development mode). Checking the password first made the CAPTCHA
+      // error itself reveal a correct password, so scripts could test
+      // passwords without ever solving a CAPTCHA.
+      if (process.env.NODE_ENV !== 'development') {
+        const turnstileToken = req.body.turnstileToken;
+        if (!turnstileToken) {
+          return res.status(400).json({ message: 'CAPTCHA verification required' });
         }
 
-        const loginData = loginUserSchema.parse(req.body);
-
-        const identifier = loginData.username;
-        const user = identifier.includes('@')
-          ? await storage.getUserByEmail(identifier)
-          : await storage.getUserByUsername(identifier);
-
-        if (!user) {
-          return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
+        const isTurnstileValid = await verifyTurnstileToken(turnstileToken);
+        if (!isTurnstileValid) {
+          return res
+            .status(400)
+            .json({ message: 'CAPTCHA verification failed. Please try again.' });
         }
-
-        // Google-only accounts have no password to check. Saying so reveals the
-        // account exists, which /api/auth/register already does for any email.
-        if (!user.password) {
-          return res.status(401).json({
-            message: 'This account uses Google sign-in. Use "Sign in with Google" instead.',
-          });
-        }
-
-        // Verify password
-        const isValidPassword = await bcrypt.compare(loginData.password, user.password);
-
-        if (!isValidPassword) {
-          return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
-        }
-
-        // Create JWT token
-        const token = jwt.sign(
-          { userId: user.id, email: user.email, role: user.role },
-          JWT_SECRET,
-          {
-            expiresIn: '7d',
-          },
-        );
-
-        // Create session
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 7);
-
-        await storage.createSession({
-          userId: user.id,
-          token,
-          expiresAt,
-        });
-
-        // Transfer session reports to the logged-in user if sessionId is provided
-        const browserSessionId = req.headers['x-session-id'] as string | undefined;
-        let transferredReports = 0;
-        if (browserSessionId) {
-          transferredReports = await storage.transferSessionReportsToUser(
-            browserSessionId,
-            user.id,
-          );
-          if (transferredReports > 0) {
-            console.log(
-              `Transferred ${transferredReports} session reports to user ${user.id} on login`,
-            );
-          }
-        }
-
-        res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
-
-        // Rotate session ID to prevent session fixation
-        const newSessionId = randomBytes(32).toString('hex');
-        res.cookie('sessionId', newSessionId, SESSION_COOKIE_OPTIONS);
-
-        // Return user without password
-        const { password, ...userResponse } = user;
-        res.json({ user: userResponse, message: 'Login successful', transferredReports });
-      } catch (error) {
-        console.error('Login error:', error);
-        if (error instanceof z.ZodError) {
-          const firstError = error.errors[0];
-          return res.status(400).json({ message: firstError?.message || 'Validation failed' });
-        }
-        res.status(500).json({ message: 'Login failed' });
       }
-    },
-  );
+
+      const loginData = loginUserSchema.parse(req.body);
+
+      const identifier = loginData.username;
+      const user = identifier.includes('@')
+        ? await storage.getUserByEmail(identifier)
+        : await storage.getUserByUsername(identifier);
+
+      // Unknown identifiers get locked the same way, so a lockout response
+      // never reveals whether an account exists.
+      const key = lockoutKey(req.ip ?? 'unknown', user ? { userId: user.id } : { identifier });
+      const lock = loginLockout.check(key);
+      if (lock.locked) {
+        return sendLockedOut(res, lock.retryAfterMs);
+      }
+
+      if (!user) {
+        return rejectFailedLogin(res, key);
+      }
+
+      // Google-only accounts have no password to check. Saying so reveals the
+      // account exists, which /api/auth/register already does for any email.
+      if (!user.password) {
+        return res.status(401).json({
+          message: 'This account uses Google sign-in. Use "Sign in with Google" instead.',
+        });
+      }
+
+      // Verify password
+      const isValidPassword = await bcrypt.compare(loginData.password, user.password);
+
+      if (!isValidPassword) {
+        return rejectFailedLogin(res, key);
+      }
+
+      loginLockout.clear(key);
+
+      // Create JWT token
+      const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+        expiresIn: '7d',
+      });
+
+      // Create session
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+
+      await storage.createSession({
+        userId: user.id,
+        token,
+        expiresAt,
+      });
+
+      // Transfer session reports to the logged-in user if sessionId is provided
+      const browserSessionId = req.headers['x-session-id'] as string | undefined;
+      let transferredReports = 0;
+      if (browserSessionId) {
+        transferredReports = await storage.transferSessionReportsToUser(browserSessionId, user.id);
+        if (transferredReports > 0) {
+          console.log(
+            `Transferred ${transferredReports} session reports to user ${user.id} on login`,
+          );
+        }
+      }
+
+      res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
+
+      // Rotate session ID to prevent session fixation
+      const newSessionId = randomBytes(32).toString('hex');
+      res.cookie('sessionId', newSessionId, SESSION_COOKIE_OPTIONS);
+
+      // Return user without password
+      const { password, ...userResponse } = user;
+      res.json({ user: userResponse, message: 'Login successful', transferredReports });
+    } catch (error) {
+      console.error('Login error:', error);
+      if (error instanceof z.ZodError) {
+        const firstError = error.errors[0];
+        return res.status(400).json({ message: firstError?.message || 'Validation failed' });
+      }
+      res.status(500).json({ message: 'Login failed' });
+    }
+  });
 
   // Get current user route
   app.get('/api/auth/user', authenticateToken as any, async (req: any, res: Response) => {
@@ -667,6 +688,10 @@ export function setupAuth(app: Express) {
 
       // Invalidate all existing sessions for this user
       await storage.deleteSessionsByUserId(resetToken.userId);
+
+      // Resetting proves ownership of the email: lift any login lockout on
+      // this account so "Forgot password?" is the way back in.
+      loginLockout.clearAccount(resetToken.userId);
 
       res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       res.json({
