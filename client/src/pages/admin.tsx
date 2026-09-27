@@ -1872,6 +1872,14 @@ function UsersCreditsTab() {
   }>({ open: false, userId: '', email: '', currentLimit: null });
   const [newLimit, setNewLimit] = useState('');
 
+  // Delete user dialog state
+  const [deleteDialog, setDeleteDialog] = useState<{
+    open: boolean;
+    userId: string;
+    email: string;
+  }>({ open: false, userId: '', email: '' });
+  const [confirmEmail, setConfirmEmail] = useState('');
+
   const searchUsers = async () => {
     if (!searchEmail.trim()) return;
     setSearching(true);
@@ -1905,6 +1913,27 @@ function UsersCreditsTab() {
     },
     onError: () => {
       toast({ variant: 'destructive', description: 'Failed to set scan limit' });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest(`/api/admin/users/${deleteDialog.userId}`, 'DELETE', {
+        confirmEmail,
+      });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ description: data.message });
+      setSearchResults((prev) => prev.filter((u) => u.id !== deleteDialog.userId));
+      setDeleteDialog({ open: false, userId: '', email: '' });
+      setConfirmEmail('');
+    },
+    onError: (error: any) => {
+      toast({
+        variant: 'destructive',
+        description: error?.message || 'Failed to delete user',
+      });
     },
   });
 
@@ -1973,6 +2002,21 @@ function UsersCreditsTab() {
                         >
                           Set Limit
                         </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-red-600 hover:text-red-700"
+                          disabled={u.role === 'admin'}
+                          title={
+                            u.role === 'admin' ? "Admin accounts can't be deleted here" : undefined
+                          }
+                          onClick={() => {
+                            setDeleteDialog({ open: true, userId: u.id, email: u.email });
+                            setConfirmEmail('');
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -2014,6 +2058,55 @@ function UsersCreditsTab() {
                 disabled={newLimit === '' || limitMutation.isPending}
               >
                 {limitMutation.isPending ? 'Saving...' : 'Save'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Delete User Dialog */}
+        <AlertDialog
+          open={deleteDialog.open}
+          onOpenChange={(open) => {
+            if (deleteMutation.isPending) return;
+            if (!open) {
+              setDeleteDialog({ open: false, userId: '', email: '' });
+              setConfirmEmail('');
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this user for good?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Permanently deletes {deleteDialog.email}'s profile, every page and site report,
+                monitored sites and their history, scheduled scans, API keys, webhooks and connected
+                apps. This can't be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-2 py-2">
+              <Label htmlFor="admin-delete-confirm-email">
+                Type <span className="font-medium text-slate-900">{deleteDialog.email}</span> to
+                confirm
+              </Label>
+              <Input
+                id="admin-delete-confirm-email"
+                type="email"
+                autoComplete="off"
+                value={confirmEmail}
+                onChange={(e) => setConfirmEmail(e.target.value)}
+              />
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => deleteMutation.mutate()}
+                disabled={
+                  confirmEmail.trim().toLowerCase() !== deleteDialog.email.trim().toLowerCase() ||
+                  deleteMutation.isPending
+                }
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {deleteMutation.isPending ? 'Deleting...' : 'Delete user'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

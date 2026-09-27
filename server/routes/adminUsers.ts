@@ -1,9 +1,15 @@
 import { Router, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { authenticateToken, requireAdmin, type AuthenticatedRequest } from '../auth';
 import { storage } from '../storage';
+import { checkRenewingSubscription, deleteAccount } from '../services/accountDeletion';
 import { z } from 'zod';
 
 const router = Router();
+
+function refuse(res: Response, status: number, code: string, message: string) {
+  return res.status(status).json({ code, message });
+}
 
 // ── Admin: set per-user daily scan-cap override ──────────────────────────────
 // Support tool: overrides the plan's `scansPerDayPerUser` fair-use guardrail
@@ -61,6 +67,103 @@ router.get(
     } catch (error) {
       console.error('Error searching users:', error);
       res.status(500).json({ message: 'Failed to search users' });
+    }
+  },
+);
+
+// ── Admin: delete a user and everything they own ──────────────────────────────
+
+const deleteUserSchema = z.object({
+  confirmEmail: z.string().trim().min(1).max(255),
+});
+
+/**
+ * Keyed on the admin's own id (not IP) so this survives shared office/VPN
+ * egress; caps how many users one admin session can delete in a burst.
+ */
+const deleteUserLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  validate: { trustProxy: false },
+  handler: (_req, res) =>
+    refuse(res, 429, 'TOO_MANY_ATTEMPTS', 'Too many deletions. Wait 15 minutes and try again.'),
+});
+
+/**
+ * Permanently delete a user and everything they own. Reuses the same
+ * cascading delete as self-serve account deletion (Profile > Account) - see
+ * services/accountDeletion.ts - so it covers every table, uploaded file, and
+ * cached PDF that route already covers.
+ *
+ * The admin confirms by typing the target's email, mirroring the self-serve
+ * confirmation and guarding against a misclick. Admin accounts can't be
+ * deleted here, same rule self-serve enforces - since the caller is always an
+ * admin, this also rules out deleting yourself through this route. A
+ * subscription still set to renew blocks deletion so Polar doesn't keep
+ * charging a card for an account that no longer exists.
+ */
+router.delete(
+  '/api/admin/users/:id',
+  authenticateToken as any,
+  requireAdmin as any,
+  deleteUserLimiter,
+  async (req, res: Response) => {
+    const { id } = req.params;
+    try {
+      const parsed = deleteUserSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return refuse(res, 400, 'CONFIRMATION_REQUIRED', "Type the user's email to confirm.");
+      }
+
+      const user = await storage.getUser(id);
+      if (!user) {
+        return refuse(res, 404, 'NOT_FOUND', 'This user no longer exists.');
+      }
+
+      if (user.role === 'admin') {
+        return refuse(
+          res,
+          403,
+          'ADMIN_ACCOUNT',
+          "Admin accounts can't be deleted here. Remove the admin role first.",
+        );
+      }
+
+      if (parsed.data.confirmEmail.toLowerCase() !== user.email.trim().toLowerCase()) {
+        return refuse(res, 400, 'EMAIL_MISMATCH', "That email doesn't match this user.");
+      }
+
+      let billing;
+      try {
+        billing = await checkRenewingSubscription(user.id);
+      } catch (error) {
+        console.error('[admin] Billing check failed before user deletion:', error);
+        return refuse(
+          res,
+          503,
+          'BILLING_CHECK_FAILED',
+          "Couldn't check this user's subscription with our payment provider, so nothing was deleted. Try again in a few minutes.",
+        );
+      }
+      if (billing === 'renewing') {
+        return refuse(
+          res,
+          409,
+          'SUBSCRIPTION_ACTIVE',
+          'This user has a subscription still set to renew. Cancel it in the billing portal first, then delete the account.',
+        );
+      }
+
+      await deleteAccount(user);
+      console.log(`[admin] Deleted user ${user.id} (${user.email})`);
+
+      return res.json({ message: `${user.email} and all their data has been deleted.` });
+    } catch (error) {
+      console.error('Error deleting user:', error);
+      res.status(500).json({ message: 'Failed to delete user' });
     }
   },
 );

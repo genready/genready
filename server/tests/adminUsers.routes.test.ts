@@ -1,0 +1,180 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+// Mirrors adminDomains.routes.test.ts: mock '../auth' directly rather than
+// pulling in the real module, which re-exports pieces of server/index.ts and
+// boots the live app (app.listen collides with the PM2 process on :5000).
+const { mockAuthFn, mockGetUser, mockCheckRenewing, mockDeleteAccount, session } = vi.hoisted(
+  () => ({
+    mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
+      req.user = { id: 'admin-1', role: 'admin' };
+      next();
+    }),
+    mockGetUser: vi.fn(),
+    mockCheckRenewing: vi.fn(),
+    mockDeleteAccount: vi.fn(),
+    // A fresh admin id per test keeps the per-admin rate limiter (a module-
+    // level singleton, since the router is imported once) from carrying
+    // attempts over between tests.
+    session: { adminId: 'admin-1', n: 0 },
+  }),
+);
+
+vi.mock('../auth', () => ({
+  authenticateToken: mockAuthFn,
+  requireAdmin: (req: any, res: any, next: any) => {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'Admin access required' });
+    }
+    next();
+  },
+}));
+
+vi.mock('../storage', () => ({
+  storage: {
+    getUser: mockGetUser,
+    setUserScanLimit: vi.fn(),
+    searchUsersByEmail: vi.fn(),
+  },
+}));
+
+vi.mock('../services/accountDeletion', () => ({
+  checkRenewingSubscription: mockCheckRenewing,
+  deleteAccount: mockDeleteAccount,
+}));
+
+import adminUsersRouter from '../routes/adminUsers';
+
+function makeApp() {
+  const app = express();
+  app.use(express.json());
+  app.use(adminUsersRouter);
+  return app;
+}
+
+function targetUser(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'user-1',
+    email: 'target@example.com',
+    role: 'user',
+    avatar: null,
+    brandLogo: null,
+    ...overrides,
+  };
+}
+
+function del(body: Record<string, unknown>) {
+  return request(makeApp()).delete('/api/admin/users/user-1').send(body);
+}
+
+beforeEach(() => {
+  session.n += 1;
+  session.adminId = `admin-${session.n}`;
+  vi.clearAllMocks();
+  mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
+    req.user = { id: session.adminId, role: 'admin' };
+    next();
+  });
+  mockGetUser.mockResolvedValue(targetUser());
+  mockCheckRenewing.mockResolvedValue('none');
+  mockDeleteAccount.mockResolvedValue(undefined);
+});
+
+describe('DELETE /api/admin/users/:id', () => {
+  it('deletes the user and their data', async () => {
+    const res = await del({ confirmEmail: 'target@example.com' });
+
+    expect(res.status).toBe(200);
+    expect(mockDeleteAccount).toHaveBeenCalledWith(expect.objectContaining({ id: 'user-1' }));
+  });
+
+  it('accepts the email with different case and stray spaces', async () => {
+    const res = await del({ confirmEmail: '  Target@Example.COM ' });
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects an unauthenticated request', async () => {
+    mockAuthFn.mockImplementation((_req: any, res: any) => {
+      res.status(401).json({ message: 'No authentication token provided' });
+    });
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(401);
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('rejects a non-admin caller', async () => {
+    mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
+      req.user = { id: 'user-2', role: 'user' };
+      next();
+    });
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(403);
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('asks for the email when it is missing', async () => {
+    const res = await del({});
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('CONFIRMATION_REQUIRED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the typed email does not match the target user', async () => {
+    const res = await del({ confirmEmail: 'someone-else@example.com' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('EMAIL_MISMATCH');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the user is already gone', async () => {
+    mockGetUser.mockResolvedValue(undefined);
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(404);
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('will not delete an admin account through this route', async () => {
+    mockGetUser.mockResolvedValue(targetUser({ role: 'admin' }));
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('ADMIN_ACCOUNT');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('blocks deletion while a subscription is still set to renew', async () => {
+    mockCheckRenewing.mockResolvedValue('renewing');
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SUBSCRIPTION_ACTIVE');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('deletes nothing when billing cannot be checked', async () => {
+    mockCheckRenewing.mockRejectedValue(new Error('Polar is down'));
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('BILLING_CHECK_FAILED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed delete with 500', async () => {
+    mockDeleteAccount.mockRejectedValue(new Error('connection reset'));
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(500);
+  });
+
+  it('rate-limits repeated attempts against the same admin', async () => {
+    mockGetUser.mockResolvedValue(undefined); // cheapest path to a fast 404
+    const statuses: number[] = [];
+    for (let i = 0; i < 21; i++) {
+      const res = await del({ confirmEmail: 'target@example.com' });
+      statuses.push(res.status);
+    }
+    expect(statuses.slice(0, 20)).not.toContain(429);
+    expect(statuses[20]).toBe(429);
+  });
+});
