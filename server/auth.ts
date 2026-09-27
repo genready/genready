@@ -8,6 +8,7 @@ import type { User, RegisterUser, LoginUser } from '@shared/schemas/auth';
 import {
   registerUserSchema,
   loginUserSchema,
+  normalizeUsername,
   requestPasswordResetSchema,
   resetPasswordSchema,
 } from '@shared/schemas/auth';
@@ -15,6 +16,8 @@ import { authLimiter } from './index';
 import { verifyTurnstileToken } from './turnstile';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
+
+const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
@@ -368,10 +371,11 @@ export function setupAuth(app: Express) {
       }
 
       const userData = registerUserSchema.parse(req.body);
+      const username = normalizeUsername(userData.username);
 
       // Check if username or email already exists
       const existingUser =
-        (await storage.getUserByUsername(userData.username)) ||
+        (await storage.getUserByUsername(username)) ||
         (await storage.getUserByEmail(userData.email));
 
       if (existingUser) {
@@ -387,9 +391,9 @@ export function setupAuth(app: Express) {
       // This prevents security issues from accidental admin access
       const role = 'user';
 
-      // Create user with username as display name
+      // Create user with username as display name, keeping the typed casing
       const user = await storage.createUserWithPassword({
-        username: userData.username,
+        username,
         password: hashedPassword,
         email: userData.email,
         name: userData.username, // Use username as display name
@@ -448,23 +452,10 @@ export function setupAuth(app: Express) {
   // Username/password login
   app.post('/api/auth/login', authLimiter, async (req: Request, res: Response) => {
     try {
-      const loginData = loginUserSchema.parse(req.body);
-
-      // Find user first to check if they're admin
-      const user = await storage.getUserByUsername(loginData.username);
-
-      if (!user || !user.password) {
-        return res.status(401).json({ message: 'Invalid username or password' });
-      }
-
-      // Verify password
-      const isValidPassword = await bcrypt.compare(loginData.password, user.password);
-
-      if (!isValidPassword) {
-        return res.status(401).json({ message: 'Invalid username or password' });
-      }
-
-      // Verify Turnstile CAPTCHA (skip only in development mode)
+      // Verify Turnstile CAPTCHA before touching credentials (skip only in
+      // development mode). Checking the password first made the CAPTCHA
+      // error itself reveal a correct password, so scripts could test
+      // passwords without ever solving a CAPTCHA.
       if (process.env.NODE_ENV !== 'development') {
         const turnstileToken = req.body.turnstileToken;
         if (!turnstileToken) {
@@ -477,6 +468,32 @@ export function setupAuth(app: Express) {
             .status(400)
             .json({ message: 'CAPTCHA verification failed. Please try again.' });
         }
+      }
+
+      const loginData = loginUserSchema.parse(req.body);
+
+      const identifier = loginData.username;
+      const user = identifier.includes('@')
+        ? await storage.getUserByEmail(identifier)
+        : await storage.getUserByUsername(identifier);
+
+      if (!user) {
+        return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
+      }
+
+      // Google-only accounts have no password to check. Saying so reveals the
+      // account exists, which /api/auth/register already does for any email.
+      if (!user.password) {
+        return res.status(401).json({
+          message: 'This account uses Google sign-in. Use "Sign in with Google" instead.',
+        });
+      }
+
+      // Verify password
+      const isValidPassword = await bcrypt.compare(loginData.password, user.password);
+
+      if (!isValidPassword) {
+        return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
       }
 
       // Create JWT token
