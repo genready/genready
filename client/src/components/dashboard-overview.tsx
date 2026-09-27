@@ -6,6 +6,9 @@ import { useUsage } from '@/hooks/use-usage';
 import { useDomainsList } from '@/hooks/use-domains';
 import { analyzeUrl } from '@/lib/api';
 import { UrlInputForm } from '@/components/url-input-form';
+import { AddDomainModal } from '@/components/add-domain-modal';
+import { DomainUpgradePrompt } from '@/components/domain-upgrade-prompt';
+import { getPlanLabel } from '@shared/plans';
 
 interface RecentReport {
   id: string;
@@ -47,11 +50,32 @@ export function DashboardOverview() {
 
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
 
   const domains = domainsData?.domains ?? [];
   const recent = recentData?.reports ?? [];
+  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+
+  function handleAddSiteClick() {
+    if (!canAddDomain) {
+      setUpgradePromptOpen(true);
+      return;
+    }
+    setAddOpen(true);
+  }
+
+  function handleDomainAdded(domainId: string, siteAnalysisId: string | null) {
+    setAddOpen(false);
+    queryClient.invalidateQueries({ queryKey: ['domains'] });
+    if (siteAnalysisId) {
+      navigate(`/domains/${domainId}/analyze?sa=${siteAnalysisId}`);
+    } else {
+      navigate(`/domains/${domainId}`);
+    }
+  }
 
   async function handleQuickScan(url: string) {
     setScanning(true);
@@ -93,7 +117,7 @@ export function DashboardOverview() {
         <section className="border border-slate-200 bg-white rounded-2xl px-5 py-4 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="text-xs font-semibold uppercase tracking-wide bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100">
-              {usage.plan?.charAt(0).toUpperCase() + usage.plan?.slice(1)} plan
+              {getPlanLabel(usage.plan)} plan
             </span>
             <span className="text-sm text-slate-600">
               {usage.dailyCap != null
@@ -119,11 +143,19 @@ export function DashboardOverview() {
       <section>
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-lg font-semibold text-slate-900">Your sites</h2>
-          {domains.length > 0 && (
-            <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
-              View all
-            </Link>
-          )}
+          <div className="flex items-center gap-4">
+            {domains.length > 0 && (
+              <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
+                View all
+              </Link>
+            )}
+            <button
+              onClick={handleAddSiteClick}
+              className="text-sm font-medium px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              Analyze a full site
+            </button>
+          </div>
         </div>
         {domains.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -207,6 +239,13 @@ export function DashboardOverview() {
           </div>
         </section>
       )}
+
+      <AddDomainModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onAdded={handleDomainAdded}
+      />
+      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
     </div>
   );
 }

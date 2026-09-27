@@ -209,6 +209,13 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
   };
 }
 
+/** Canonical display label for a plan (e.g. dashboard plan badges). Single source of truth. */
+export function getPlanLabel(plan: string | undefined | null): string {
+  const key = (plan ?? 'free') as PlanName;
+  const config = PLANS[key];
+  return (config ?? PLANS.free).label;
+}
+
 export type DomainLimits = Pick<PlanLimits, 'monitoredDomains' | 'siteAnalysesPerMonth'>;
 
 /** Hard per-run page cap for a site analysis, by plan. */

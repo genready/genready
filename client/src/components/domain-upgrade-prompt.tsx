@@ -25,7 +25,7 @@ export function DomainUpgradePrompt({ open, onOpenChange }: Props) {
           <DialogTitle className="text-xl">Site-wide analysis is a paid feature</DialogTitle>
           <DialogDescription className="text-base mt-2">
             Registered domains unlock full site crawls, aggregate scores, issue tracking, and re-run
-            comparisons. Upgrade to Starter or above to add your first domain.
+            comparisons. Upgrade to Pro or above to add your first domain.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 mt-4">
