@@ -28,6 +28,7 @@ import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
 import { hasFeature, PLANS } from '@shared/plans';
+import { getScanCounterState } from '@/lib/scan-counter-text';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -812,7 +813,7 @@ export default function Report() {
                 )}
 
                 {/* Signup prompt banner for anonymous users */}
-                {!isAuthenticated && (
+                {!isAuthenticated && usage && (
                   <div className="print-hide mt-10 mb-4">
                     <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-2xl shadow-sm">
                       <CardContent className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-8">
@@ -821,8 +822,8 @@ export default function Report() {
                             Want to keep going?
                           </h3>
                           <p className="text-sm text-slate-500">
-                            Create a free account and get {PLANS.free.scansPerDayPerUser} more free
-                            scans.
+                            {getScanCounterState(usage).label}. Create a free account to unlock{' '}
+                            {PLANS.free.scansPerDayPerUser} scans a day instead.
                           </p>
                         </div>
                         <Button
