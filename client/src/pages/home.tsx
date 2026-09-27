@@ -130,7 +130,7 @@ function HomeJsonLd() {
           name: 'Can you analyze my whole site, not just one page?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Yes. The Site Health Report discovers a domain from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A domain run also covers checks a single page cannot answer: which of eight AI crawlers robots.txt admits, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. It reruns weekly on paid plans and diffs each run against the previous one.',
+            text: 'Yes. The Site Health Report discovers a domain from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A domain run also covers checks a single page cannot answer: which of eight AI crawlers robots.txt admits, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. On paid plans you can rerun it once a week per site, and each run is diffed against the previous one.',
           },
         },
         {
@@ -454,7 +454,7 @@ export default function Home() {
                       The Site Health Report crawls your site, groups it into sections, and adds
                       checks a single page cannot answer: which AI crawlers robots.txt admits,
                       whether llms.txt covers your key pages, and which templates lost their
-                      structured data. It reruns weekly and diffs itself against the last run.
+                      structured data. Rerun it each week and every run is diffed against the last.
                     </p>
                   </div>
                 </div>
@@ -962,8 +962,8 @@ export default function Home() {
                       quoting, and which page templates are missing their structured data.
                     </p>
                     <p data-testid="faq-answer-summary-13">
-                      It reruns weekly on paid plans and diffs each run against the last, so you see
-                      what moved rather than just where you stand.
+                      On paid plans you can rerun it once a week per site, and each run is diffed
+                      against the last, so you see what moved rather than just where you stand.
                     </p>
                   </AccordionContent>
                 </AccordionItem>

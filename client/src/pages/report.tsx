@@ -802,8 +802,8 @@ export default function Report() {
                       <div className="mt-10">
                         <LockedSection
                           testId="locked-section-monitoring"
-                          title="Monitor this site automatically"
-                          teaser="Get weekly re-scans, score history over time, and alerts when your AI readiness drifts."
+                          title="Monitor this page automatically"
+                          teaser="Schedule daily, weekly or monthly re-scans, get an email with the new score after each one, and keep your full score history."
                           isAuthenticated={Boolean(isAuthenticated)}
                         />
                       </div>

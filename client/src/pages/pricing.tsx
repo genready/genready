@@ -75,7 +75,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Everything in Free',
     `${PLANS.pro.monitoredDomains} monitored sites`,
     'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
-    `Weekly Site Health Report, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    `Site Health Report once a week per site, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
     'Score changes between scans, so you can prove a fix landed',
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
@@ -85,7 +85,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Everything in Pro',
     `${PLANS.agency.monitoredDomains} monitored sites`,
     `Site Health Reports up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
-    `${PLANS.agency.seats} seats for your team`,
+    `${PLANS.agency.scheduledScans} scheduled page scans`,
     `${PLANS.agency.apiCallsPerMonth?.toLocaleString()} API/MCP calls a month`,
     'White-label PDF reports - your branding, not ours',
     'Priority support',
@@ -178,7 +178,11 @@ const comparisonData: FeatureGroup[] = [
           PLANS.agency.siteAnalysisPageCap.toLocaleString(),
         ],
       },
-      { label: 'Weekly site analysis + scheduled scans', values: [false, true, true] },
+      { label: 'Site analysis once a week per site', values: [false, true, true] },
+      {
+        label: 'Scheduled page scans',
+        values: ['None', String(PLANS.pro.scheduledScans), String(PLANS.agency.scheduledScans)],
+      },
       { label: 'Score changes between scans', values: [false, true, true] },
     ],
   },
@@ -235,7 +239,7 @@ const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free: Pro runs up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a week, Agency up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}.`,
+    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free. You start a run from the site's dashboard or through the API, once a week per site: up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run on Pro, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} on Agency. Each run is compared with the previous one, so you can see what changed.`,
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
@@ -276,14 +280,14 @@ const PAID_OFFER_TIERS = [
   {
     name: 'Pro',
     price: String(PLANS.pro.monthlyPrice),
-    description:
-      'Full recommendations on every report, 3 monitored sites, weekly scans, downloadable PDF reports',
+    // Derived from PLANS so the structured data search engines quote can't
+    // drift from the plan config (it once said 1,000-page Agency runs at 5,000).
+    description: `Fix checklist on every report, ${PLANS.pro.monitoredDomains} monitored sites, ${PLANS.pro.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.pro.scheduledScans} scheduled page scans, downloadable PDF reports`,
   },
   {
     name: 'Agency',
     price: String(PLANS.agency.monthlyPrice),
-    description:
-      '10 monitored sites, 1,000-page site analyses, white-label PDF reports, priority support',
+    description: `${PLANS.agency.monitoredDomains} monitored sites, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.agency.scheduledScans} scheduled page scans, white-label PDF reports, priority support`,
   },
 ] as const;
 
@@ -456,7 +460,7 @@ export default function Pricing() {
           </h1>
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
             Scanning and scores are free and unlimited, forever. Paid plans add the fix checklist
-            and weekly monitoring, for the one app you shipped or the ten client sites you run.
+            and scheduled monitoring, for the one app you shipped or the ten client sites you run.
           </p>
         </div>
       </div>

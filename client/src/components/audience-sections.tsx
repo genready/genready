@@ -157,8 +157,8 @@ const CLIENT_WORK_POINTS = [
     tail: 'AI crawler access, llms.txt coverage, schema gaps by template',
   },
   {
-    lead: 'Weekly, with a diff',
-    tail: 'each run compared to the last, so you can show what moved',
+    lead: 'Rerun weekly, with a diff',
+    tail: 'run it once a week per site and each run is compared to the last, so you can show what moved',
   },
   {
     lead: 'Your name on the PDF',
@@ -189,7 +189,7 @@ export function ClientWorkSection() {
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-3">
               <span className="text-sm font-semibold text-slate-900">Site Health Report</span>
               <span className="rounded-md bg-violet-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-700">
-                Weekly
+                Latest run
               </span>
             </div>
 

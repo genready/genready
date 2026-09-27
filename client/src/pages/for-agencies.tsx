@@ -46,7 +46,7 @@ const SITE_CHECKS = [
   },
   {
     title: 'Run-over-run deltas',
-    body: 'Each weekly run is diffed against the last: score movement, pages that got better or worse, and issue counts per metric. That diff is the client email.',
+    body: 'Each run is diffed against the last: score movement, pages that got better or worse, and issue counts per metric. That diff is the client email.',
   },
 ] as const;
 
@@ -58,8 +58,8 @@ const WORKFLOW = [
   },
   {
     n: '02',
-    t: 'Let the weekly run do the work',
-    d: `Site analysis runs every week on its own, up to ${AGENCY.siteAnalysisPageCap.toLocaleString()} pages per run on Agency. You do not schedule anything.`,
+    t: 'Rerun it every week',
+    d: `Start a site analysis from the domain dashboard, or trigger it through the API or MCP to fit your own schedule. Each domain can run once a week, up to ${AGENCY.siteAnalysisPageCap.toLocaleString()} pages per run on Agency.`,
   },
   {
     n: '03',
@@ -88,11 +88,11 @@ const FAQS = [
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan: ${PRO.monitoredDomains} monitored domains, weekly site analysis, full recommendations, PDF export, ${PRO.apiCallsPerMonth} API calls. Agency exists for the point where you are running ${AGENCY.monitoredDomains} domains and want your own branding on the output.`,
+    a: `Then Pro is the right plan: ${PRO.monitoredDomains} monitored domains, a site analysis per domain every week, full recommendations, PDF export, ${PRO.apiCallsPerMonth} API calls. Agency exists for the point where you are running ${AGENCY.monitoredDomains} domains and want your own branding on the output.`,
   },
   {
     q: 'Do scans count against a quota?',
-    a: 'No. Scanning and scoring are unlimited on every plan, free included. What the paid plans buy is the ongoing relationship with a domain: recurring runs, trends, alerts, fix verification, and the recommendations that say what to do.',
+    a: 'No. Scanning and scoring are unlimited on every plan, free included. What the paid plans buy is the ongoing relationship with a domain: whole-site runs, scheduled page scans, score history, fix verification, and the fix checklist that says what to do.',
   },
 ];
 
@@ -138,7 +138,7 @@ export default function ForAgencies() {
     setPageSEO({
       title: 'AI Readiness for Agencies | Multi-Domain Monitoring & White-Label Reports',
       description:
-        'Monitor every client domain for AI search readiness. Weekly Site Health Reports, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
+        'Monitor every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
       path: '/for-agencies',
     });
   }, []);
@@ -174,8 +174,8 @@ export default function ForAgencies() {
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
                 Clients are starting to ask why ChatGPT does not mention them. Answer it with a
-                measured report instead of an opinion, on every domain you run, every week, with
-                your name on the PDF.
+                measured report instead of an opinion, on every domain you run, as often as weekly,
+                with your name on the PDF.
               </p>
             </motion.div>
 
@@ -209,7 +209,7 @@ export default function ForAgencies() {
                 { v: AGENCY.monitoredDomains, l: 'monitored domains' },
                 { v: AGENCY.siteAnalysisPageCap.toLocaleString(), l: 'pages per run' },
                 { v: AGENCY.apiCallsPerMonth?.toLocaleString(), l: 'API calls a month' },
-                { v: AGENCY.seats, l: 'seats included' },
+                { v: AGENCY.scheduledScans, l: 'scheduled page scans' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-violet-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
@@ -317,7 +317,7 @@ export default function ForAgencies() {
                   <li className="font-medium">
                     {AGENCY.apiCallsPerMonth?.toLocaleString()} full API and MCP calls a month
                   </li>
-                  <li className="font-medium">{AGENCY.seats} seats</li>
+                  <li className="font-medium">{AGENCY.scheduledScans} scheduled page scans</li>
                 </ul>
                 <Link
                   href="/pricing"
