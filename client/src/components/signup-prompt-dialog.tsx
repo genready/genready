@@ -8,7 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Link } from 'wouter';
 import { Sparkles } from 'lucide-react';
-import { PLANS } from '@shared/plans';
+import { PLANS, ANON_SCANS_PER_DAY_PER_IP } from '@shared/plans';
 
 interface SignupPromptDialogProps {
   open: boolean;
@@ -17,7 +17,9 @@ interface SignupPromptDialogProps {
 
 export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogProps) {
   // Free accounts get unlimited scans (subject to a generous daily fair-use
-  // cap), so we advertise the daily allowance the signup unlocks.
+  // cap), so we advertise the daily allowance the signup unlocks - framed
+  // against the anonymous daily cap that just got hit, for a concrete
+  // before/after incentive.
   const moreScans = PLANS.free.scansPerDayPerUser ?? 30;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -28,9 +30,9 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
           </div>
           <DialogTitle className="text-xl">Get {moreScans} more free scans</DialogTitle>
           <DialogDescription className="text-base mt-2">
-            Create a free account to unlock{' '}
-            <span className="font-semibold text-slate-900">{moreScans} more scans</span> this month.{' '}
-            Need more?{' '}
+            Anonymous scans are capped at {ANON_SCANS_PER_DAY_PER_IP} a day. Create a free account
+            to unlock <span className="font-semibold text-slate-900">{moreScans} scans a day</span>{' '}
+            instead. Need more?{' '}
             <Link href="/pricing" className="text-blue-600 hover:underline">
               See plans
             </Link>

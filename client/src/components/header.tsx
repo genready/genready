@@ -17,7 +17,6 @@ import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen, Clock, ArrowUp } f
 import { useUsage } from '@/hooks/use-usage';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { useState } from 'react';
-import { PLANS } from '@shared/plans';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
@@ -44,7 +43,6 @@ export function Header({
     plan: usage?.plan,
   });
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
-  const freeScansQuota = PLANS.free.scansPerDayPerUser ?? 30;
 
   const handleLogout = () => {
     logout.mutate();
@@ -171,16 +169,24 @@ export function Header({
             {usage &&
               usage.plan === 'anonymous' &&
               usage.used > 0 &&
-              location.startsWith('/report/') && (
-                <button
-                  type="button"
-                  onClick={() => setShowSignupPrompt(true)}
-                  className="text-sm font-medium text-blue-600 hover:text-blue-700 transition-colors"
-                  data-testid="scans-left-indicator-anon"
-                >
-                  Get {freeScansQuota} more free scans
-                </button>
-              )}
+              location.startsWith('/report/') &&
+              (() => {
+                const state = getScanCounterState(usage);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setShowSignupPrompt(true)}
+                    className={`text-sm font-medium transition-colors ${
+                      state.warning
+                        ? 'text-red-600 hover:text-red-700'
+                        : 'text-blue-600 hover:text-blue-700'
+                    }`}
+                    data-testid="scans-left-indicator-anon"
+                  >
+                    {state.label}
+                  </button>
+                );
+              })()}
             {showUpgrade && (
               <Link
                 href="/pricing"
@@ -295,16 +301,24 @@ export function Header({
                 {usage &&
                   usage.plan === 'anonymous' &&
                   usage.used > 0 &&
-                  location.startsWith('/report/') && (
-                    <>
-                      <DropdownMenuItem onClick={() => setShowSignupPrompt(true)}>
-                        <span className="text-sm font-medium text-blue-600">
-                          Get {freeScansQuota} more free scans
-                        </span>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
-                  )}
+                  location.startsWith('/report/') &&
+                  (() => {
+                    const state = getScanCounterState(usage);
+                    return (
+                      <>
+                        <DropdownMenuItem onClick={() => setShowSignupPrompt(true)}>
+                          <span
+                            className={`text-sm font-medium ${
+                              state.warning ? 'text-red-600' : 'text-blue-600'
+                            }`}
+                          >
+                            {state.label}
+                          </span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    );
+                  })()}
 
                 {/* Nav links */}
                 <DropdownMenuItem onClick={() => (window.location.href = '/blog')}>

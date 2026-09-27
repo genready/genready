@@ -27,7 +27,7 @@ import { useUsage } from '@/hooks/use-usage';
 import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
-import { hasFeature } from '@shared/plans';
+import { hasFeature, PLANS } from '@shared/plans';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -821,7 +821,8 @@ export default function Report() {
                             Want to keep going?
                           </h3>
                           <p className="text-sm text-slate-500">
-                            Create a free account and get 4 more scans.
+                            Create a free account and get {PLANS.free.scansPerDayPerUser} more free
+                            scans.
                           </p>
                         </div>
                         <Button
