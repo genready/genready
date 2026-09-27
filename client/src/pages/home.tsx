@@ -321,9 +321,8 @@ export default function Home() {
             >
               <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">How it works?</h2>
               <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                We crawl your page the same way AI bots like Perplexity and ChatGPT do - same access
-                methods, same content extraction, same evaluation criteria. Then we probe the eight
-                standards that decide whether an AI agent can navigate and act on your site at all.
+                We crawl your site the way AI bots like Perplexity and ChatGPT do, then check it
+                against the 8 agentic standards that decide whether AI agents can find and use it.
               </p>
             </motion.div>
 
