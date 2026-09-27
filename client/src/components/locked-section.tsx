@@ -45,7 +45,10 @@ export function LockedSection({
       data-testid={testId ?? (sectionId ? `locked-section-${sectionId}` : 'locked-section')}
       className="relative mb-10 overflow-hidden rounded-2xl border-0 bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
     >
-      <div aria-hidden className="pointer-events-none select-none blur-sm opacity-40">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 select-none p-8 opacity-40 blur-sm md:p-10"
+      >
         {children ?? (
           <div className="space-y-3">
             <div className="h-4 w-3/4 rounded bg-slate-200" />
@@ -55,7 +58,7 @@ export function LockedSection({
           </div>
         )}
       </div>
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+      <div className="relative flex flex-col items-center justify-center gap-2 px-6 text-center">
         <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100">
           <Lock className="h-5 w-5 text-slate-500" aria-hidden />
         </div>
