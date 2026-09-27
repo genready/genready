@@ -63,8 +63,8 @@ export interface BrandingInput {
 
 /**
  * The entity branding belongs to. Today a customer is exactly one user row:
- * the schema has no organization, team or seat entity, and `seats: 5` in
- * shared/plans.ts is config only. When seats land this returns the
+ * the schema has no organization, team or seat entity, which is why every
+ * plan in shared/plans.ts has 1 seat. When seats land this returns the
  * organization id and every seat inherits the company's branding, with no
  * change to the print layer, the cache, or either PDF route.
  */
