@@ -823,7 +823,7 @@ export default function Report() {
                           </h3>
                           <p className="text-sm text-slate-500">
                             {getScanCounterState(usage).label}. Create a free account to unlock{' '}
-                            {PLANS.free.scansPerDayPerUser} scans a day instead.
+                            {PLANS.free.scansPerDayPerUser} scans a day.
                           </p>
                         </div>
                         <Button
