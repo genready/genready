@@ -203,7 +203,10 @@ export default function McpDocs() {
                         <Step number={1} title="Get your API key">
                           <p className="text-sm text-slate-600">
                             Create an API key at{' '}
-                            <Link href="/api-keys" className="text-blue-600 hover:underline">
+                            <Link
+                              href="/api-keys"
+                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                            >
                               genready.ai/api-keys
                             </Link>
                             . To read site-wide fix plans, enable <strong>Read site data</strong>{' '}
@@ -259,7 +262,10 @@ export default function McpDocs() {
                         <Step number={1} title="Get your API key">
                           <p className="text-sm text-slate-600">
                             Create an API key at{' '}
-                            <Link href="/api-keys" className="text-blue-600 hover:underline">
+                            <Link
+                              href="/api-keys"
+                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                            >
                               genready.ai/api-keys
                             </Link>
                             . Copy it - you'll need it in step 3.
@@ -315,7 +321,10 @@ export default function McpDocs() {
                         <Step number={1} title="Get your API key">
                           <p className="text-sm text-slate-600">
                             Create an API key at{' '}
-                            <Link href="/api-keys" className="text-blue-600 hover:underline">
+                            <Link
+                              href="/api-keys"
+                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                            >
                               genready.ai/api-keys
                             </Link>
                             .
@@ -359,7 +368,10 @@ export default function McpDocs() {
                         <Step number={1} title="Get your API key">
                           <p className="text-sm text-slate-600">
                             Create an API key at{' '}
-                            <Link href="/api-keys" className="text-blue-600 hover:underline">
+                            <Link
+                              href="/api-keys"
+                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                            >
                               genready.ai/api-keys
                             </Link>
                             .
@@ -551,7 +563,10 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                     fix: (
                       <>
                         Verify your API key is active at{' '}
-                        <Link href="/api-keys" className="text-blue-600 hover:underline">
+                        <Link
+                          href="/api-keys"
+                          className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                        >
                           genready.ai/api-keys
                         </Link>
                         . Keys may have been revoked or expired. Generate a new key if needed -
@@ -576,7 +591,10 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                         <InlineCode>list_domains</InlineCode> and{' '}
                         <InlineCode>get_fix_plan</InlineCode> read site-wide data, which is off by
                         default. Create a new key at{' '}
-                        <Link href="/api-keys" className="text-blue-600 hover:underline">
+                        <Link
+                          href="/api-keys"
+                          className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                        >
                           genready.ai/api-keys
                         </Link>{' '}
                         with <strong>Read site data</strong> enabled and update your MCP config.

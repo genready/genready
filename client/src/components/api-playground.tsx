@@ -1,26 +1,26 @@
-import { useState, useCallback, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Copy, Check, Play, Loader2 } from "lucide-react";
+import { useState, useCallback, useEffect } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Copy, Check, Play, Loader2 } from 'lucide-react';
 
-type Scope = "full" | "content" | "crawlability";
+type Scope = 'full' | 'content' | 'crawlability';
 
-const API_BASE = "https://genready.ai/api/v1";
+const API_BASE = 'https://genready.ai/api/v1';
 
 export function ApiPlayground() {
   // Starts empty and fills in after mount rather than reading storage during
   // render. The server renders this component and has no localStorage, so a
   // render-time read throws; and even guarded, a server-rendered empty field
   // against a browser-rendered stored key is a hydration mismatch.
-  const [apiKey, setApiKey] = useState("");
+  const [apiKey, setApiKey] = useState('');
 
   useEffect(() => {
-    const stored = localStorage.getItem("genready_playground_key");
+    const stored = localStorage.getItem('genready_playground_key');
     if (stored) setApiKey(stored);
   }, []);
-  const [url, setUrl] = useState("");
-  const [scope, setScope] = useState<Scope>("full");
+  const [url, setUrl] = useState('');
+  const [scope, setScope] = useState<Scope>('full');
   const [response, setResponse] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,16 +30,16 @@ export function ApiPlayground() {
   const handleApiKeyChange = useCallback((value: string) => {
     setApiKey(value);
     if (value) {
-      localStorage.setItem("genready_playground_key", value);
+      localStorage.setItem('genready_playground_key', value);
     } else {
-      localStorage.removeItem("genready_playground_key");
+      localStorage.removeItem('genready_playground_key');
     }
   }, []);
 
   const curlCommand = `curl -X POST ${API_BASE}/analyze \\
-  -H "Authorization: Bearer ${apiKey || "YOUR_API_KEY"}" \\
+  -H "Authorization: Bearer ${apiKey || 'YOUR_API_KEY'}" \\
   -H "Content-Type: application/json" \\
-  -d '${JSON.stringify({ url: url || "https://example.com", scope, options: { waitForCompletion: true } })}'`;
+  -d '${JSON.stringify({ url: url || 'https://example.com', scope, options: { waitForCompletion: true } })}'`;
 
   const handleSend = async () => {
     if (!apiKey || !url) return;
@@ -49,10 +49,10 @@ export function ApiPlayground() {
 
     try {
       const resp = await fetch(`${API_BASE}/analyze`, {
-        method: "POST",
+        method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
+          'Content-Type': 'application/json',
         },
         body: JSON.stringify({ url, scope, options: { waitForCompletion: true } }),
       });
@@ -63,7 +63,7 @@ export function ApiPlayground() {
         setError(`HTTP ${resp.status}: ${data?.error?.message || resp.statusText}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
+      setError(err instanceof Error ? err.message : 'Request failed');
     } finally {
       setLoading(false);
     }
@@ -86,7 +86,9 @@ export function ApiPlayground() {
     <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
       <div>
         <h3 className="text-lg font-semibold text-slate-900 mb-1">Try the API</h3>
-        <p className="text-sm text-slate-500">Test the analyze endpoint directly from your browser.</p>
+        <p className="text-sm text-slate-500">
+          Test the analyze endpoint directly from your browser.
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -100,7 +102,9 @@ export function ApiPlayground() {
             onChange={(e) => handleApiKeyChange(e.target.value)}
             className="font-mono text-sm"
           />
-          <p className="text-xs text-slate-400 mt-1">Stored in localStorage only - never sent to our server.</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Stored in localStorage only - never sent to our server.
+          </p>
         </div>
         <div>
           <Label htmlFor="pg-url">URL to analyze</Label>
@@ -117,14 +121,14 @@ export function ApiPlayground() {
         <div>
           <Label>Scope</Label>
           <div className="flex gap-2 mt-1">
-            {(["full", "content", "crawlability"] as Scope[]).map((s) => (
+            {(['full', 'content', 'crawlability'] as Scope[]).map((s) => (
               <button
                 key={s}
                 onClick={() => setScope(s)}
                 className={`px-3 py-1.5 text-sm rounded-md border transition-colors ${
                   scope === s
-                    ? "bg-blue-50 border-blue-300 text-blue-700 font-medium"
-                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                    ? 'bg-blue-50 border-blue-300 text-blue-700 font-medium'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 {s}
@@ -134,11 +138,7 @@ export function ApiPlayground() {
         </div>
 
         <div className="ml-auto pt-5">
-          <Button
-            onClick={handleSend}
-            disabled={!apiKey || !url || loading}
-            className="gap-2"
-          >
+          <Button onClick={handleSend} disabled={!apiKey || !url || loading} className="gap-2">
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -163,10 +163,14 @@ export function ApiPlayground() {
             className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"
           >
             {curlCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-            {curlCopied ? "Copied" : "Copy"}
+            {curlCopied ? 'Copied' : 'Copy'}
           </button>
         </div>
-        <pre className="bg-slate-900 text-slate-300 rounded-lg p-3 text-xs overflow-x-auto font-mono">
+        <pre
+          className="bg-slate-900 text-slate-300 rounded-lg p-3 text-xs overflow-x-auto font-mono"
+          tabIndex={0}
+          aria-label="cURL command"
+        >
           {curlCommand}
         </pre>
       </div>
@@ -175,8 +179,8 @@ export function ApiPlayground() {
       {(response || error) && (
         <div>
           <div className="flex items-center justify-between mb-1">
-            <Label className={error && !response ? "text-red-500" : "text-slate-500"}>
-              {error ? "Error" : "Response"}
+            <Label className={error && !response ? 'text-red-500' : 'text-slate-500'}>
+              {error ? 'Error' : 'Response'}
             </Label>
             {response && (
               <button
@@ -184,7 +188,7 @@ export function ApiPlayground() {
                 className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"
               >
                 {responseCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                {responseCopied ? "Copied" : "Copy"}
+                {responseCopied ? 'Copied' : 'Copy'}
               </button>
             )}
           </div>
@@ -194,9 +198,13 @@ export function ApiPlayground() {
             </div>
           )}
           {response && (
-            <pre className={`rounded-lg p-3 text-xs overflow-x-auto font-mono max-h-96 overflow-y-auto ${
-              error ? "bg-red-950 text-red-200" : "bg-slate-900 text-green-300"
-            }`}>
+            <pre
+              tabIndex={0}
+              aria-label="API response"
+              className={`rounded-lg p-3 text-xs overflow-x-auto font-mono max-h-96 overflow-y-auto ${
+                error ? 'bg-red-950 text-red-200' : 'bg-slate-900 text-green-300'
+              }`}
+            >
               {response}
             </pre>
           )}
