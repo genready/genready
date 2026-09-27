@@ -1,8 +1,8 @@
-import { useAuth } from "@/hooks/use-auth";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, LogIn } from "lucide-react";
+import { useAuth } from '@/hooks/use-auth';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Shield, LogIn } from 'lucide-react';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -11,7 +11,12 @@ interface AuthGuardProps {
   fallback?: React.ReactNode;
 }
 
-export function AuthGuard({ children, requireAdmin = false, requireCmsAccess = false, fallback }: AuthGuardProps) {
+export function AuthGuard({
+  children,
+  requireAdmin = false,
+  requireCmsAccess = false,
+  fallback,
+}: AuthGuardProps) {
   const { user, isLoading, isAuthenticated, isAdmin, hasCmsAccess } = useAuth();
 
   if (isLoading) {
@@ -27,9 +32,15 @@ export function AuthGuard({ children, requireAdmin = false, requireCmsAccess = f
       return <>{fallback}</>;
     }
 
-    // Redirect to login page, preserving the current URL as returnTo
-    window.location.href = `/auth/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`;
-    
+    // Redirect to login page, preserving the current URL as returnTo.
+    // Use replace(), not `.href =`, so this auth-gated page doesn't sit in
+    // browser history as its own entry - otherwise Back from /auth/login
+    // lands back on this page, which immediately redirects to /auth/login
+    // again, trapping the back button in a loop.
+    window.location.replace(
+      `/auth/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+    );
+
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-slate-600">Redirecting to login...</div>
@@ -46,20 +57,19 @@ export function AuthGuard({ children, requireAdmin = false, requireCmsAccess = f
               <Shield className="w-6 h-6 text-red-600" />
             </div>
             <CardTitle>Admin Access Required</CardTitle>
-            <CardDescription>
-              You don't have permission to access this page
-            </CardDescription>
+            <CardDescription>You don't have permission to access this page</CardDescription>
           </CardHeader>
           <CardContent>
             <Alert>
               <AlertDescription>
-                This page requires administrator privileges. Contact your administrator if you need access.
+                This page requires administrator privileges. Contact your administrator if you need
+                access.
               </AlertDescription>
             </Alert>
-            <Button 
-              variant="outline" 
-              className="w-full mt-4" 
-              onClick={() => window.location.href = '/'}
+            <Button
+              variant="outline"
+              className="w-full mt-4"
+              onClick={() => (window.location.href = '/')}
             >
               Return to Home
             </Button>
@@ -85,13 +95,14 @@ export function AuthGuard({ children, requireAdmin = false, requireCmsAccess = f
           <CardContent>
             <Alert>
               <AlertDescription>
-                This page requires editor or administrator privileges. Contact your administrator if you need access.
+                This page requires editor or administrator privileges. Contact your administrator if
+                you need access.
               </AlertDescription>
             </Alert>
-            <Button 
-              variant="outline" 
-              className="w-full mt-4" 
-              onClick={() => window.location.href = '/'}
+            <Button
+              variant="outline"
+              className="w-full mt-4"
+              onClick={() => (window.location.href = '/')}
             >
               Return to Home
             </Button>
