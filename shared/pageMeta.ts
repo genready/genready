@@ -14,7 +14,7 @@ export interface PageMeta {
 const INDEXABLE = 'index, follow';
 
 /** Branded fallback card for pages without their own artwork. */
-export const DEFAULT_OG_IMAGE = '/og-default.png';
+export const DEFAULT_OG_IMAGE = '/og-default-v2.png';
 
 /**
  * Social crawlers (X, LinkedIn, Facebook, Slack) do not rasterize SVG, so an
