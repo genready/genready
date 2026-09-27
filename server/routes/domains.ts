@@ -684,7 +684,7 @@ router.get(
       // Gated on report.pdfExport (Pro + Agency), never report.whiteLabel -
       // white-label only selects which branding variant resolveBranding
       // returns below. A Pro user gets the full report, GenReady-branded.
-      const pdfPlan = resolveEffectivePlan(req.user!.plan, req.user!.role, getClientIp(req));
+      const pdfPlan = resolveEffectivePlan(req.user!.plan, req.user!.role);
       if (!hasFeature(pdfPlan, 'report.pdfExport')) {
         return res.status(403).json({
           message: 'PDF export is available on Pro and Agency plans.',

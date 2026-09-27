@@ -23,11 +23,7 @@ const router = Router();
  */
 function requireWhiteLabel(req: any, res: Response, next: NextFunction) {
   const authReq = req as AuthenticatedRequest;
-  const plan = resolveEffectivePlan(
-    (authReq.user as any)?.plan,
-    authReq.user?.role,
-    getClientIp(req),
-  );
+  const plan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
   if (!hasFeature(plan, 'report.whiteLabel')) {
     return res.status(403).json({
       message: 'White-label branding is available on the Agency plan.',

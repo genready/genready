@@ -164,11 +164,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
     }
 
     const clientIp = getClientIp(req);
-    const effectivePlan = resolveEffectivePlan(
-      (authReq.user as any)?.plan,
-      authReq.user?.role,
-      clientIp,
-    );
+    const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
     const limits = getPlanLimits(effectivePlan);
 
     // NOTE: the per-user monthly_scan_limit override (admin support tool,
@@ -316,11 +312,7 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
 
     const { cleanedHtml, ...lightReport } = report as any;
 
-    const effectivePlan = resolveEffectivePlan(
-      (authReq.user as any)?.plan,
-      authReq.user?.role,
-      getClientIp(req),
-    );
+    const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
     const unlocked = authReq.user?.id
       ? await isUnlockedForUser(authReq.user.id, report.url)
       : false;
@@ -398,11 +390,7 @@ router.get(
         return res.status(400).json({ message: 'Report is not complete yet' });
       }
 
-      const pdfPlan = resolveEffectivePlan(
-        (authReq.user as any)?.plan,
-        authReq.user?.role,
-        getClientIp(req),
-      );
+      const pdfPlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
       if (!hasFeature(pdfPlan, 'report.pdfExport')) {
         return res.status(403).json({
           message: 'PDF export is available on Pro and Agency plans.',
@@ -499,7 +487,7 @@ router.get('/api/my-reports', optionalAuthenticateToken as any, async (req, res)
       limit,
       offset,
       createdAfter: historyRetentionCutoff(
-        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role, getClientIp(req)),
+        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role),
       ),
     });
 
@@ -529,9 +517,7 @@ router.get('/api/history', optionalAuthenticateToken as any, async (req, res) =>
       url,
       authReq.user?.id,
       sessionId,
-      historyRetentionCutoff(
-        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role, getClientIp(req)),
-      ),
+      historyRetentionCutoff(resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role)),
     );
     res.json(reports);
   } catch (error) {
@@ -547,11 +533,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     const sessionId = req.headers['x-session-id'] as string | undefined;
     const clientIp = getClientIp(req);
 
-    const effectivePlan = resolveEffectivePlan(
-      (authReq.user as any)?.plan,
-      authReq.user?.role,
-      clientIp,
-    );
+    const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
 
     const usage = await getFullUsage(
       effectivePlan,

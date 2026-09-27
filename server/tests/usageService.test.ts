@@ -6,7 +6,7 @@ vi.mock('../db', () => ({
   db: { select: vi.fn(), execute: vi.fn(), update: vi.fn(), insert: vi.fn() },
 }));
 
-import { billableApiCallConditions } from '../services/usageService';
+import { billableApiCallConditions, resolveEffectivePlan } from '../services/usageService';
 import { apiUsageLog } from '@shared/schemas/api';
 
 // PgDialect builds the parameterized SQL string without needing a live DB
@@ -28,6 +28,23 @@ function countColumnRefs(node: unknown, column: unknown, seen = new Set<unknown>
   }
   return total;
 }
+
+describe('resolveEffectivePlan', () => {
+  it('grants the internal plan to admins regardless of their stored plan', () => {
+    expect(resolveEffectivePlan('free', 'admin')).toBe('internal');
+    expect(resolveEffectivePlan(undefined, 'admin')).toBe('internal');
+  });
+
+  it('returns the stored plan for non-admins', () => {
+    expect(resolveEffectivePlan('pro', 'member')).toBe('pro');
+    expect(resolveEffectivePlan('agency', undefined)).toBe('agency');
+  });
+
+  it('defaults non-admins with no stored plan to free', () => {
+    expect(resolveEffectivePlan(null, 'member')).toBe('free');
+    expect(resolveEffectivePlan(undefined, undefined)).toBe('free');
+  });
+});
 
 describe('billableApiCallConditions', () => {
   it('filters on status_code so failed/rejected calls are not billed', () => {

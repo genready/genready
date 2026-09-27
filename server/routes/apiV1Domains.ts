@@ -134,7 +134,7 @@ router.post(
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
       }
 
-      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role, getClientIp(req));
+      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       const gate = await canStartSiteAnalysis({ userId: req.user!.id, plan, domainId: domain.id });
       if (!gate.allowed) {
         return apiError(

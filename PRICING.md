@@ -27,7 +27,7 @@ a bigger scan bucket.
 ## Plans
 
 Four plans exist in `shared/plans.ts`: `free`, `pro`, `agency`, and `internal`
-(staff/whitelisted-IP only, not sold, not shown on the pricing page).
+(staff/admin only, not sold, not shown on the pricing page).
 
 |                                  | Free                                | Pro — $29/mo                 | Agency — $99/mo              |
 | -------------------------------- | ----------------------------------- | ---------------------------- | ---------------------------- |

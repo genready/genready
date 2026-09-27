@@ -125,7 +125,7 @@ router.post(
     }
 
     try {
-      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role, getClientIp(req));
+      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       if (!getEntitlements(plan).has(VERIFY_FEATURE)) {
         return apiError(
           res,

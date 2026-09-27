@@ -9,14 +9,6 @@ import { storage } from '../storage';
 import { getAnniversaryMonthBounds, getCalendarMonthBounds } from './billingWindow';
 import { getNextUtcMidnight } from './scanGuardrails';
 
-const WHITELISTED_IPS: Set<string> = new Set(
-  process.env.USAGE_WHITELISTED_IPS
-    ? process.env.USAGE_WHITELISTED_IPS.split(',')
-        .map((ip) => ip.trim())
-        .filter(Boolean)
-    : [],
-);
-
 export interface UsageInfo {
   used: number;
   limit: number | null;
@@ -49,21 +41,11 @@ async function resolveMonthBounds(userId?: string): Promise<{ start: Date; end: 
   return getCalendarMonthBounds();
 }
 
-export function isWhitelistedIp(ip: string): boolean {
-  return WHITELISTED_IPS.has(ip);
-}
-
 /**
  * Resolve effective plan for a user. Admin role → internal plan.
- * Whitelisted IP → internal plan.
  */
-export function resolveEffectivePlan(
-  userPlan?: string | null,
-  userRole?: string,
-  clientIp?: string,
-): PlanName {
+export function resolveEffectivePlan(userPlan?: string | null, userRole?: string): PlanName {
   if (userRole === 'admin') return 'internal';
-  if (clientIp && isWhitelistedIp(clientIp)) return 'internal';
   return (userPlan || 'free') as PlanName;
 }
 

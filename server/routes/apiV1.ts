@@ -90,11 +90,7 @@ const apiRateLimiter = rateLimit({
   max: (req) => {
     const apiReq = req as ApiKeyAuthenticatedRequest;
     if (!apiReq.user) return 60;
-    const plan = resolveEffectivePlan(
-      (apiReq.user as any)?.plan,
-      apiReq.user.role,
-      getClientIp(req),
-    );
+    const plan = resolveEffectivePlan((apiReq.user as any)?.plan, apiReq.user.role);
     return apiRateLimitPerMinute(plan);
   },
   standardHeaders: true,
@@ -205,11 +201,7 @@ router.post(
       }
 
       // Check API credit limits
-      const effectivePlan = resolveEffectivePlan(
-        (req.user as any)?.plan,
-        req.user!.role,
-        getClientIp(req),
-      );
+      const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       const usageLimitCheck = await isApiCreditOverLimit(effectivePlan, req.user!.id);
 
       if (usageLimitCheck.overLimit) {
@@ -494,11 +486,7 @@ router.get(
 
       const scope = (report.finalScores as any)?.apiScope || 'full';
       const transformed = transformReportForApi(report, scope);
-      const effectivePlan = resolveEffectivePlan(
-        (req.user as any)?.plan,
-        req.user!.role,
-        getClientIp(req),
-      );
+      const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       const gated = gateApiReport(report, transformed, effectivePlan);
       return apiResponse(res, 200, await withFindingState(req.user!.id, gated));
     } catch (error: any) {
@@ -671,11 +659,7 @@ router.get(
   requireScope('usage:read'),
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
-      const effectivePlan = resolveEffectivePlan(
-        (req.user as any)?.plan,
-        req.user!.role,
-        getClientIp(req),
-      );
+      const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       const usage = await getFullUsage(effectivePlan, req.user!.id);
       const period = await getMonthPeriod(req.user!.id);
 
