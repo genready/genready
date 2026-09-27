@@ -38,7 +38,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/pricing': {
     title: 'Pricing | GenReady',
     description:
-      'Free unlimited AI readiness scans. Paid plans add recurring monitoring, trend tracking, alerts, and fix verification for the domains you care about.',
+      'Free unlimited AI readiness scans. Paid plans add scheduled monitoring, score history, whole-site reports, and fix verification for the domains you care about.',
   },
   '/js-rendering': {
     title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',
@@ -48,7 +48,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/for-agencies': {
     title: 'AI Readiness for Agencies | Multi-Domain Monitoring & White-Label Reports',
     description:
-      'Monitor every client domain for AI search readiness. Weekly Site Health Reports, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
+      'Monitor every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
   },
   '/blog': {
     title: 'Blog | GenReady',
