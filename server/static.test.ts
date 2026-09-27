@@ -145,3 +145,82 @@ describe('serveStatic SPA fallback headers', () => {
     expect(res.headers['cache-control']).toContain('no-cache');
   });
 });
+
+// Soft-404 regression coverage. The fallback used to answer every unknown path
+// with the SPA shell and HTTP 200, so crawlers could index junk URLs and a typo
+// in an API path looked like success.
+describe('serveStatic not-found status', () => {
+  let root: string;
+  let app: express.Express;
+
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'genready-static-404-'));
+    fs.mkdirSync(path.join(root, 'public'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'public', 'index.html'), '<!doctype html><div id="root">');
+    fs.mkdirSync(path.join(root, 'prerendered', 'blog'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'prerendered', 'blog', 'unpublished.html'),
+      '<!doctype html>stale',
+    );
+
+    app = express();
+    // Stands in for the SSR middleware reporting a missing article.
+    app.use((req, res, next) => {
+      if (req.path === '/blog/unpublished' || req.path === '/blog/gone')
+        res.locals.ssrNotFound = true;
+      next();
+    });
+    serveStatic(app, root);
+  });
+
+  afterAll(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('answers an unknown page with 404 and the SPA shell, so the client can render its not-found view', async () => {
+    for (const p of ['/this-does-not-exist', '/blog/a/b', '/pricing/extra', '/r/abc']) {
+      const res = await request(app).get(p);
+      expect(res.status, p).toBe(404);
+      expect(res.text).toContain('<div id="root">');
+      expect(res.headers['cache-control']).toContain('no-cache');
+    }
+  });
+
+  it('answers an unknown API path with a JSON 404, not the app shell', async () => {
+    for (const p of ['/api/nope', '/api', '/api/v1/nope']) {
+      const res = await request(app).get(p);
+      expect(res.status, p).toBe(404);
+      expect(res.headers['content-type']).toContain('application/json');
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    }
+  });
+
+  it('keeps 200 for every client route, whatever its spelling', async () => {
+    for (const p of [
+      '/',
+      '/auth/login',
+      '/report/0b7e0a5e-1c1f-4b7e-9a11-3f0c8f1d2a44',
+      '/print/site-analysis/42',
+      '/profile/billing',
+      '/blog/some-post',
+      '/help/getting-started',
+      '/domains/7/analyze',
+      '/connected-apps',
+      '/dashboard/domains/7',
+      '/Pricing',
+      '/pricing/',
+      '/docs/mcp?client=cursor',
+    ]) {
+      const res = await request(app).get(p);
+      expect(res.status, p).toBe(200);
+    }
+  });
+
+  it('answers 404 for an article SSR could not find, even over a stale prerendered copy', async () => {
+    for (const p of ['/blog/gone', '/blog/unpublished']) {
+      const res = await request(app).get(p);
+      expect(res.status, p).toBe(404);
+      expect(res.text).not.toContain('stale');
+    }
+  });
+});

@@ -1,0 +1,74 @@
+/**
+ * Every path the client router renders a real page for, mirrored from the
+ * <Route path> declarations in client/src/App.tsx and, under /dashboard, from
+ * client/src/layouts/dashboard-layout.tsx.
+ *
+ * The SPA fallback in server/static.ts answers any other path with HTTP 404
+ * (the client still renders its not-found view from the same shell). Without
+ * this list every unknown URL was a soft 404: a 200 that crawlers can index.
+ *
+ * server/appRoutes.test.ts parses both client files and fails when a route is
+ * added there but not here, so a new page can never ship answering 404.
+ */
+export const APP_ROUTE_PATTERNS: readonly string[] = [
+  '/',
+  '/auth',
+  '/auth/login',
+  '/auth/register',
+  '/forgot-password',
+  '/reset-password',
+  '/report/:jobId',
+  '/print/report/:jobId',
+  '/print/site-analysis/:analysisId',
+  '/settings',
+  '/admin',
+  '/profile',
+  '/profile/:section',
+  '/blog',
+  '/blog/:slug',
+  '/help',
+  '/help/:slug',
+  '/support',
+  '/privacy',
+  '/terms',
+  '/pricing',
+  '/js-rendering',
+  '/for-agencies',
+  '/docs/api',
+  '/api-keys',
+  '/connected-apps',
+  '/scheduled-scans',
+  '/docs/mcp',
+  '/refund',
+  '/domains',
+  '/domains/:id/analyze',
+  '/domains/:id',
+  // Nested router: dashboard-layout.tsx renders these relative to /dashboard.
+  '/dashboard',
+  '/dashboard/report/:jobId',
+  '/dashboard/domains/:id/analyze',
+  '/dashboard/domains/:id',
+  '/dashboard/domains',
+];
+
+function toMatcher(pattern: string): RegExp {
+  const body = pattern
+    .split('/')
+    .filter(Boolean)
+    .map((segment) =>
+      segment.startsWith(':') ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    )
+    .join('/');
+  // Case-insensitive with an optional trailing slash, because Express serves
+  // `/Pricing` and `/pricing/` to the same handler and a false 404 on a real
+  // page is worse than the soft 200 this replaces.
+  return new RegExp(`^/${body}${body ? '/?' : ''}$`, 'i');
+}
+
+const MATCHERS = APP_ROUTE_PATTERNS.map(toMatcher);
+
+/** True when the client router has a real page for `pathname`. */
+export function isKnownAppPath(pathname: string): boolean {
+  const clean = pathname.split('?')[0].split('#')[0] || '/';
+  return MATCHERS.some((matcher) => matcher.test(clean));
+}
