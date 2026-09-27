@@ -59,9 +59,10 @@ export function Header({
                 variant="ghost"
                 onClick={onMobileMenuClick}
                 className="shrink-0 p-1 h-auto w-auto"
+                aria-label="Open navigation menu"
                 data-testid="mobile-menu-button"
               >
-                <PanelLeftOpen className="!h-8 !w-8" />
+                <PanelLeftOpen className="!h-8 !w-8" aria-hidden="true" />
               </Button>
             ) : (
               <div className="w-10" />

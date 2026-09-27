@@ -484,7 +484,7 @@ export function AnalysisSidebar({
                 <div className="text-center py-8">
                   <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
                   <p className="text-sm font-medium text-slate-500">No reports yet</p>
-                  <p className="text-xs text-slate-400 mt-1">Analyze your first page</p>
+                  <p className="text-xs text-slate-500 mt-1">Analyze your first page</p>
                 </div>
               ) : filteredReports.length === 0 ? (
                 <div className="text-center py-8">
@@ -723,7 +723,7 @@ export function AnalysisSidebar({
                   <div className="text-center py-8">
                     <Globe className="h-10 w-10 mx-auto text-slate-200 mb-3" />
                     <p className="text-sm font-medium text-slate-500">No reports yet</p>
-                    <p className="text-xs text-slate-400 mt-1">Analyze your first page</p>
+                    <p className="text-xs text-slate-500 mt-1">Analyze your first page</p>
                   </div>
                 ) : filteredReports.length === 0 ? (
                   <div className="text-center py-8">

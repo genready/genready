@@ -601,7 +601,12 @@ Contact us today to get started...`;
             </div>
 
             <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 h-48">
-              <div className="h-full overflow-y-auto p-3">
+              <div
+                className="h-full overflow-y-auto p-3"
+                tabIndex={0}
+                role="region"
+                aria-label="What each crawler sees"
+              >
                 <pre className="whitespace-pre-wrap text-[9px] leading-relaxed font-mono text-slate-700">
                   {activeTab === 'fast' ? demoMarkdown : demoDeepContent}
                 </pre>

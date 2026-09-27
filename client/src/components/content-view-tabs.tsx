@@ -91,7 +91,7 @@ function CoverageBar({
     <div className="mt-4">
       <div className="relative h-7 bg-slate-300 rounded-full overflow-hidden">
         <div
-          className="absolute inset-y-0 left-0 bg-emerald-600 rounded-l-full transition-all duration-500"
+          className="absolute inset-y-0 left-0 bg-emerald-700 rounded-l-full transition-all duration-500"
           style={{ width: `${pct}%` }}
         />
         <div className="absolute inset-0 flex items-center justify-between">
