@@ -8,6 +8,7 @@ declare module '@asteasolutions/zod-to-openapi' {
     register(name: string, schema: ZodTypeAny): void;
     registerComponent(type: string, name: string, schema: any): any;
     registerPath(path: any): void;
+    registerWebhook(webhook: any): void;
     registerParameter(name: string, schema: any): any;
     readonly definitions: any[];
   }

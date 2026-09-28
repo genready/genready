@@ -30,8 +30,9 @@ info:
     email: support@genready.ai
   license:
     name: Proprietary
+    url: https://genready.ai/terms
 servers:
-  - url: https://genready.ai/api/v1
+  - url: https://genready.ai
     description: Production
 tags:
   - name: Analysis
@@ -42,6 +43,12 @@ tags:
     description: Billing period usage statistics
   - name: Webhooks
     description: Manage webhook endpoints for async notifications
+  - name: Findings
+    description: Verify fixes and record what was done about a finding
+  - name: Artifacts
+    description: Generated robots.txt, llms.txt and JSON-LD to commit
+  - name: Domains
+    description: Monitored domains, whole-site analyses and fix plans
   - name: Health
     description: Health check (no auth required)
 security:
@@ -141,14 +148,68 @@ components:
         - scope
         - error
         - timestamp
-    ReportId:
-      type: string
-      format: uuid
-      description: Report UUID
-    WebhookId:
-      type: string
-      format: uuid
-      description: Webhook UUID
+    WebhookFindingRegressedPayload:
+      type: object
+      properties:
+        event:
+          type: string
+          enum:
+            - finding.regressed
+        scope:
+          type: string
+          enum:
+            - report
+            - site_analysis
+        reportId:
+          type: string
+          format: uuid
+          description: Set when scope is report
+        siteAnalysisId:
+          type: string
+          format: uuid
+          description: Set when scope is site_analysis
+        reportUrl:
+          type: string
+          format: uri
+        url:
+          type: string
+          format: uri
+        count:
+          type: integer
+        findings:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              ruleId:
+                type: string
+              metric:
+                type: string
+              severity:
+                type: string
+                enum:
+                  - critical
+                  - high
+                  - medium
+                  - low
+            required:
+              - id
+              - ruleId
+              - metric
+              - severity
+        timestamp:
+          type: string
+          format: date-time
+      required:
+        - event
+        - scope
+        - reportUrl
+        - url
+        - count
+        - findings
+        - timestamp
     Meta:
       type: object
       properties:
@@ -580,6 +641,7 @@ components:
       enum:
         - report.completed
         - report.failed
+        - finding.regressed
     Webhook:
       type: object
       properties:
@@ -716,19 +778,731 @@ components:
         - attempt
         - durationMs
         - deliveredAt
-  parameters:
-    ReportId:
-      schema:
-        $ref: '#/components/schemas/ReportId'
-      required: true
-      name: id
-      in: path
-    WebhookId:
-      schema:
-        $ref: '#/components/schemas/WebhookId'
-      required: true
-      name: id
-      in: path
+    FindingVerification:
+      type: object
+      properties:
+        findingId:
+          type: string
+        ruleId:
+          type: string
+        status:
+          type: string
+          enum:
+            - verified
+            - still_failing
+            - unverifiable
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              check:
+                type: string
+              passed:
+                type: boolean
+              detail:
+                type: string
+                description: One actionable line. Never contains page markup.
+            required:
+              - check
+              - passed
+              - detail
+        verifiedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          description: Present when nothing could be proven, saying what would prove it.
+      required:
+        - findingId
+        - ruleId
+        - status
+        - checks
+        - verifiedAt
+    VerifyFindingsRequest:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        domainId:
+          type: string
+          format: uuid
+        siteAnalysisId:
+          type: string
+          format: uuid
+        findingIds:
+          type: array
+          items:
+            type: string
+          maxItems: 100
+          description: Limit the check to these finding ids. Omit to check all.
+    UpdateFindingRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - open
+            - fixed_pending
+            - ignored
+        reason:
+          type: string
+          maxLength: 500
+        ignoredUntil:
+          type: string
+          format: date-time
+      required:
+        - status
+    GeneratedArtifact:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - robots_txt
+            - llms_txt
+            - jsonld
+        filename:
+          type: string
+          example: robots.txt
+        contentType:
+          type: string
+          example: text/plain
+        content:
+          type: string
+        changed:
+          type: boolean
+          description: False when the current file already does the right thing.
+        containsSiteText:
+          type: boolean
+          description: True when the file embeds text taken from the site.
+        needsHumanInput:
+          type: boolean
+          description: True when a TODO is left for a person to fill in.
+        notes:
+          type: array
+          items:
+            type: string
+      required:
+        - kind
+        - filename
+        - contentType
+        - content
+        - changed
+        - containsSiteText
+        - needsHumanInput
+        - notes
+    Domain:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        hostname:
+          type: string
+          example: example.com
+        displayName:
+          type:
+            - string
+            - 'null'
+        verificationStatus:
+          type: string
+          example: verified
+        createdAt:
+          type: string
+          format: date-time
+        fixPlanUrl:
+          type: string
+          example: /api/v1/domains/{id}/fix-plan
+      required:
+        - id
+        - hostname
+        - displayName
+        - verificationStatus
+        - createdAt
+        - fixPlanUrl
+    StartSiteAnalysisRequest:
+      type: object
+      properties:
+        seedUrls:
+          type: array
+          items:
+            type: string
+            format: uri
+          maxItems: 200
+        curation:
+          type: object
+          properties:
+            mode:
+              type: string
+              enum:
+                - auto
+            include:
+              type: array
+              items:
+                type: string
+              maxItems: 50
+            exclude:
+              type: array
+              items:
+                type: string
+              maxItems: 50
+            maxPages:
+              type: integer
+              minimum: 1
+              maximum: 1000
+          required:
+            - mode
+    FixPlanAction:
+      type: object
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          enum:
+            - issue
+            - site_check
+        title:
+          type: string
+        metric:
+          type: string
+          example: AI Access Rules
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+        impactTier:
+          type: string
+          enum:
+            - high
+            - medium
+            - low
+        category:
+          type: string
+          example: crawlability
+        affectedPageCount:
+          type: integer
+        confidence:
+          type: string
+          enum:
+            - exact
+            - high
+            - medium
+            - low
+        problem:
+          type: string
+        fix:
+          type: string
+        verifyUrls:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - source
+        - title
+        - metric
+        - severity
+        - impactTier
+        - category
+        - affectedPageCount
+        - confidence
+        - problem
+        - fix
+        - verifyUrls
+    Finding:
+      type: object
+      properties:
+        schemaVersion:
+          type: string
+          enum:
+            - '1.0'
+        id:
+          type: string
+        ruleId:
+          type: string
+        fingerprint:
+          type: string
+        metric:
+          type: string
+        category:
+          type: string
+          enum:
+            - content
+            - crawlability
+            - discovery
+            - agent_readiness
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+        impactTier:
+          type: string
+          enum:
+            - high
+            - medium
+            - low
+        determinism:
+          type: string
+          enum:
+            - deterministic
+            - heuristic
+            - judgment
+        agentPolicy:
+          type: string
+          enum:
+            - apply
+            - propose
+            - report_only
+        fixType:
+          type: string
+          enum:
+            - config
+            - template
+            - content
+            - code
+            - infra
+            - hosting
+        scope:
+          type: object
+          properties:
+            level:
+              type: string
+              enum:
+                - page
+                - template
+                - site
+            urls:
+              type: array
+              items:
+                type: string
+            pageType:
+              type: string
+            affectedPageCount:
+              type: integer
+              minimum: 0
+            confidence:
+              type: string
+              enum:
+                - exact
+                - high
+                - medium
+                - low
+          required:
+            - level
+            - urls
+            - affectedPageCount
+            - confidence
+        locators:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                      - url
+                  url:
+                    type: string
+                required:
+                  - kind
+                  - url
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                      - file
+                  path:
+                    type: string
+                required:
+                  - kind
+                  - path
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                      - selector
+                  url:
+                    type: string
+                  css:
+                    type: string
+                required:
+                  - kind
+                  - url
+                  - css
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                      - header
+                  url:
+                    type: string
+                  name:
+                    type: string
+                required:
+                  - kind
+                  - url
+                  - name
+              - type: object
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                      - jsonld
+                  url:
+                    type: string
+                  type:
+                    type: string
+                required:
+                  - kind
+                  - url
+                  - type
+        evidence:
+          type: object
+          properties:
+            measured:
+              type: object
+              additionalProperties:
+                anyOf:
+                  - type: string
+                  - type: number
+                  - type: boolean
+              default: {}
+            excerpts:
+              type: array
+              items:
+                type: object
+                properties:
+                  source:
+                    type: string
+                    enum:
+                      - page
+                      - robots
+                      - llms_txt
+                  field:
+                    type: string
+                  text:
+                    type: string
+                    maxLength: 160
+                required:
+                  - source
+                  - field
+                  - text
+              default: []
+        problem:
+          type: string
+        fix:
+          type: object
+          properties:
+            summary:
+              type: string
+            steps:
+              type: array
+              items:
+                type: string
+              default: []
+            codebaseHints:
+              type: array
+              items:
+                type: object
+                properties:
+                  framework:
+                    type: string
+                    enum:
+                      - nextjs-app
+                      - nextjs-pages
+                      - astro
+                      - nuxt
+                      - wordpress
+                      - shopify
+                      - static
+                      - generic
+                  hint:
+                    type: string
+                  globs:
+                    type: array
+                    items:
+                      type: string
+                    default: []
+                required:
+                  - framework
+                  - hint
+              default: []
+          required:
+            - summary
+        verify:
+          oneOf:
+            - type: object
+              properties:
+                mode:
+                  type: string
+                  enum:
+                    - assert
+                assertions:
+                  type: array
+                  items:
+                    oneOf:
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - robots_allows
+                          bot:
+                            type: string
+                          path:
+                            type: string
+                        required:
+                          - check
+                          - bot
+                          - path
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - http_ok
+                          url:
+                            type: string
+                        required:
+                          - check
+                          - url
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - https_enabled
+                          url:
+                            type: string
+                        required:
+                          - check
+                          - url
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - llms_txt_present
+                          url:
+                            type: string
+                        required:
+                          - check
+                          - url
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - llms_txt_conformance
+                          url:
+                            type: string
+                          minLevel:
+                            type: string
+                        required:
+                          - check
+                          - url
+                          - minLevel
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - jsonld_present
+                          url:
+                            type: string
+                        required:
+                          - check
+                          - url
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - jsonld_has_type
+                          url:
+                            type: string
+                          type:
+                            type: string
+                          requiredProps:
+                            type: array
+                            items:
+                              type: string
+                            default: []
+                        required:
+                          - check
+                          - url
+                          - type
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - meta_robots_lacks
+                          url:
+                            type: string
+                          token:
+                            type: string
+                            enum:
+                              - noai
+                              - noimageai
+                              - noindex
+                        required:
+                          - check
+                          - url
+                          - token
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - h1_count
+                          url:
+                            type: string
+                          eq:
+                            type: integer
+                        required:
+                          - check
+                          - url
+                          - eq
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - sitemap_valid
+                          url:
+                            type: string
+                        required:
+                          - check
+                          - url
+                      - type: object
+                        properties:
+                          check:
+                            type: string
+                            enum:
+                              - alt_text_coverage
+                          url:
+                            type: string
+                          minPercent:
+                            type: number
+                            minimum: 0
+                            maximum: 100
+                        required:
+                          - check
+                          - url
+                          - minPercent
+                  minItems: 1
+              required:
+                - mode
+                - assertions
+            - type: object
+              properties:
+                mode:
+                  type: string
+                  enum:
+                    - rescore
+                metricKey:
+                  type: string
+                passAt:
+                  type: number
+              required:
+                - mode
+                - metricKey
+                - passAt
+            - type: object
+              properties:
+                mode:
+                  type: string
+                  enum:
+                    - manual
+                guidance:
+                  type: string
+              required:
+                - mode
+                - guidance
+        state:
+          type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - open
+                - fixed_pending
+                - verified
+                - regressed
+                - ignored
+            reason:
+              type: string
+            lastVerifiedAt:
+              type: string
+            firstSeenAt:
+              type: string
+          required:
+            - status
+            - firstSeenAt
+      required:
+        - schemaVersion
+        - id
+        - ruleId
+        - fingerprint
+        - metric
+        - category
+        - severity
+        - determinism
+        - agentPolicy
+        - fixType
+        - scope
+        - locators
+        - evidence
+        - problem
+        - fix
+        - verify
+      description: One problem found on a page or site, in the versioned Finding
+        contract. `id` and `fingerprint` are stable across scans, so an agent
+        can track a finding from scan to fix to verification. `state` appears
+        once the finding has been stored.
+    FixPlan:
+      type: object
+      properties:
+        domainId:
+          type: string
+          format: uuid
+        siteAnalysisId:
+          type: string
+          format: uuid
+        generatedAt:
+          type: string
+          format: date-time
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/FixPlanAction'
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+      required:
+        - domainId
+        - siteAnalysisId
+        - generatedAt
+        - actions
+        - findings
+      description: Ranked site-wide fixes from a site analysis, highest impact first,
+        plus the same fixes as Finding objects an agent can verify.
+  parameters: {}
 paths:
   /api/v1/ping:
     get:
@@ -785,7 +1559,7 @@ paths:
                 example: &a6
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.237Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: RATE_LIMITED
                     message: Too many requests. Please slow down.
@@ -920,7 +1694,7 @@ paths:
                 example: &a7
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.237Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: VALIDATION_ERROR
                     message: Invalid request body
@@ -940,7 +1714,7 @@ paths:
                 example: &a8
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.237Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: UNAUTHORIZED
                     message: Missing or invalid Authorization header
@@ -960,7 +1734,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.240Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: CREDITS_EXHAUSTED
                     message: API credit limit reached
@@ -994,7 +1768,7 @@ paths:
                 example: &a9
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.237Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: INTERNAL_ERROR
                     message: An unexpected error occurred
@@ -1080,7 +1854,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.240Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_FOUND
                     message: Report not found
@@ -1226,7 +2000,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.240Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_FOUND
                     message: Report not found
@@ -1337,7 +2111,7 @@ paths:
                 example: &a11
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.240Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_FOUND
                     message: Report not found
@@ -1358,7 +2132,7 @@ paths:
                 example: &a12
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.240Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_CANCELLABLE
                     message: Report cannot be cancelled — status is 'complete'
@@ -2032,7 +2806,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.241Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
@@ -2131,7 +2905,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.241Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
@@ -2252,7 +3026,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.241Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
@@ -2361,7 +3135,7 @@ paths:
                 example:
                   meta:
                     requestId: req_example
-                    timestamp: 2026-07-12T10:27:39.241Z
+                    timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: NOT_FOUND
                     message: Webhook not found
@@ -2393,4 +3167,1117 @@ paths:
                 required:
                   - meta
                 example: *a9
-webhooks: {}
+  /api/v1/findings/verify:
+    post:
+      operationId: verifyFindings
+      tags:
+        - Findings
+      summary: Check whether fixes landed
+      description: >-
+        Re-checks findings against the live site with one fetch each, instead of
+        a paid re-scan. Name exactly one of `reportId`, `domainId` or
+        `siteAnalysisId`. The findings and what to fetch are derived from
+        GenReady's own stored analysis; a request cannot supply URLs.
+
+
+        Included with Pro and Agency (`monitoring.fixVerification`), up to 500
+        checks per user per UTC day. Does not use API credits. Requires the
+        `report:read` scope.
+      security:
+        - BearerApiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyFindingsRequest'
+      responses:
+        '200':
+          description: Verification results
+          headers: *a10
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      checkedAt:
+                        type: string
+                        format: date-time
+                      summary:
+                        type: object
+                        properties:
+                          verified:
+                            type: integer
+                          stillFailing:
+                            type: integer
+                          unverifiable:
+                            type: integer
+                        required:
+                          - verified
+                          - stillFailing
+                          - unverifiable
+                      results:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/FindingVerification'
+                    required:
+                      - checkedAt
+                      - summary
+                      - results
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '402':
+          description: Not included with this plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: UPGRADE_REQUIRED
+                    message: Fix verification is included with Pro and Agency.
+        '403':
+          description: The API key lacks the `report:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: report:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: No such report or domain
+        '429':
+          description: Daily verification limit reached (500 per user per UTC day), or
+            rate limited
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: VERIFY_LIMIT_REACHED
+                    message: Daily verification limit reached
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/findings/{id}:
+    patch:
+      operationId: updateFinding
+      tags:
+        - Findings
+      summary: Record what you did about a finding
+      description: 'Marks a stored finding as `open`, `fixed_pending` (you shipped a
+        fix and have not verified it yet) or `ignored` (a `reason` is required).
+        `verified` cannot be set here: it is earned by calling `POST
+        /api/v1/findings/verify` after deploying. Requires the `report:read`
+        scope.'
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            example: robots.gptbot_blocked~a1b2c3d4e5f6a7b8
+          required: true
+          name: id
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFindingRequest'
+      responses:
+        '200':
+          description: The finding as stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      ruleId:
+                        type: string
+                      status:
+                        type: string
+                        enum:
+                          - open
+                          - fixed_pending
+                          - verified
+                          - regressed
+                          - ignored
+                      reason:
+                        type:
+                          - string
+                          - 'null'
+                      ignoredUntil:
+                        type:
+                          - string
+                          - 'null'
+                        format: date-time
+                      updatedAt:
+                        type: string
+                        format: date-time
+                    required:
+                      - id
+                      - ruleId
+                      - status
+                      - reason
+                      - ignoredUntil
+                      - updatedAt
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The API key lacks the `report:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: report:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: No such finding
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/artifacts/{kind}:
+    get:
+      operationId: getArtifact
+      tags:
+        - Artifacts
+      summary: Get a file to commit
+      description: >-
+        Generates a `robots.txt`, `llms.txt` or JSON-LD block from what GenReady
+        measured. Pass `reportId` (page) or `domainId` (site; not for `jsonld`,
+        which is per page). Anything that was not measured comes back as a TODO
+        for a person, never a guess (`needsHumanInput`), and a generated
+        `robots.txt` never widens crawler access.
+
+
+        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
+        credits. Requires the `report:read` scope.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - robots_txt
+              - llms_txt
+              - jsonld
+          required: true
+          name: kind
+          in: path
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: reportId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: domainId
+          in: query
+      responses:
+        '200':
+          description: The generated file
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/GeneratedArtifact'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Unknown kind, or not exactly one of reportId / domainId
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: INVALID_KIND
+                    message: 'Unknown artifact kind. Try one of: robots_txt, llms_txt, jsonld'
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '402':
+          description: Not included with this plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: UPGRADE_REQUIRED
+                    message: Generated files are included with Pro and Agency.
+        '403':
+          description: The API key lacks the `report:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: report:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Report not found
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/domains:
+    get:
+      operationId: listDomains
+      tags:
+        - Domains
+      summary: List monitored domains
+      description: The domains on your account. Requires the `domain:read` scope
+        ("Read site data"), which keys do not carry unless you enable it when
+        creating them.
+      security:
+        - BearerApiKey: []
+      responses:
+        '200':
+          description: Your domains
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      domains:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Domain'
+                    required:
+                      - domains
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The API key lacks the `domain:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: domain:read'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/domains/{id}/site-analyses:
+    post:
+      operationId: startSiteAnalysis
+      tags:
+        - Domains
+      summary: Scan a whole site
+      description: >-
+        Starts a site analysis of a verified domain. It discovers pages, curates
+        them automatically (homepage first, then the highest-impact pages,
+        utility pages last) and scans them without another call.
+
+
+        **Each page scanned uses one API credit.** Cap the run with
+        `curation.maxPages`. Requires the `site:analyze` scope, which is off by
+        default. Subscribe to `finding.regressed` or poll `GET
+        /api/v1/site-analyses/{id}/fix-plan` for results.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartSiteAnalysisRequest'
+      responses:
+        '202':
+          description: Discovery started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      siteAnalysisId:
+                        type: string
+                        format: uuid
+                      domainId:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                          - discovering
+                      pageCapForPlan:
+                        type: integer
+                      note:
+                        type: string
+                    required:
+                      - siteAnalysisId
+                      - domainId
+                      - status
+                      - pageCapForPlan
+                      - note
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The API key lacks the `site:analyze` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: site:analyze'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Domain not found
+        '429':
+          description: Plan does not include site analysis, the domain was analyzed too
+            recently, or rate limited
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: SITE_ANALYSIS_LIMIT
+                    message: This domain was analyzed too recently. Next run available later.
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/domains/{id}/fix-plan:
+    get:
+      operationId: getDomainFixPlan
+      tags:
+        - Domains
+      summary: Read a domain's site-wide fix plan
+      description: The fix plan from the latest completed site analysis of this
+        domain. Requires the `domain:read` scope. Does not use API credits.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        '200':
+          description: The fix plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/FixPlan'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The API key lacks the `domain:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: domain:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: No completed site analysis for this domain
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/site-analyses/{id}/fix-plan:
+    get:
+      operationId: getSiteAnalysisFixPlan
+      tags:
+        - Domains
+      summary: Read the fix plan of one site analysis
+      description: The fix plan from a specific site analysis run, for example one
+        started with `POST /api/v1/domains/{id}/site-analyses`. Requires the
+        `domain:read` scope. Does not use API credits.
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        '200':
+          description: The fix plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/FixPlan'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The API key lacks the `domain:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: domain:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Site analysis not found
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+webhooks:
+  report.completed:
+    post:
+      operationId: onReportCompleted
+      summary: A report finished
+      description: 'Signed with HMAC-SHA256 over the raw body using the webhook
+        secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed deliveries
+        are retried after about 5 s, 30 s and 300 s.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookReportCompletedPayload'
+      responses:
+        '200':
+          description: Any 2xx acknowledges the delivery.
+  report.failed:
+    post:
+      operationId: onReportFailed
+      summary: A report failed
+      description: 'Signed with HMAC-SHA256 over the raw body using the webhook
+        secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed deliveries
+        are retried after about 5 s, 30 s and 300 s.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookReportFailedPayload'
+      responses:
+        '200':
+          description: Any 2xx acknowledges the delivery.
+  finding.regressed:
+    post:
+      operationId: onFindingRegressed
+      summary: A finding that was verified fixed is failing again
+      description: 'Fires only for findings a previous verification proved fixed,
+        never on a first scan. Signed with HMAC-SHA256 over the raw body using
+        the webhook secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed
+        deliveries are retried after about 5 s, 30 s and 300 s.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookFindingRegressedPayload'
+      responses:
+        '200':
+          description: Any 2xx acknowledges the delivery.

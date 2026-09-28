@@ -11,6 +11,7 @@ import {
   extendZodWithOpenApi,
 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { findingSchema } from '@shared/findings/contract';
 
 extendZodWithOpenApi(z);
 
@@ -74,7 +75,7 @@ function envelope(dataSchema?: z.ZodTypeAny) {
 function errorEnvelope(code: string, message: string) {
   return envelope().openapi({
     example: {
-      meta: { requestId: 'req_example', timestamp: new Date().toISOString() },
+      meta: { requestId: 'req_example', timestamp: '2026-01-01T00:00:00.000Z' },
       error: { code, message },
     },
   });
@@ -329,8 +330,10 @@ const UsageDataSchema = z
   })
   .openapi('UsageData');
 
-// Webhooks fire for exactly two events: a report finishing successfully, or failing.
-const webhookEventEnum = z.enum(['report.completed', 'report.failed']).openapi('WebhookEvent');
+// Mirrors KNOWN_WEBHOOK_EVENTS in server/services/webhookService.ts.
+const webhookEventEnum = z
+  .enum(['report.completed', 'report.failed', 'finding.regressed'])
+  .openapi('WebhookEvent');
 
 const WebhookReportCompletedPayloadSchema = z
   .object({
@@ -359,11 +362,74 @@ const WebhookReportFailedPayloadSchema = z
   })
   .openapi('WebhookReportFailedPayload');
 
-// Explicitly registered so both payload shapes appear under components/schemas
-// even though no request/response body references them directly (they're
-// documented for reference from the webhook-create endpoint description).
+const WebhookFindingRegressedPayloadSchema = z
+  .object({
+    event: z.literal('finding.regressed'),
+    scope: z.enum(['report', 'site_analysis']),
+    reportId: z.string().uuid().optional().openapi({ description: 'Set when scope is report' }),
+    siteAnalysisId: z
+      .string()
+      .uuid()
+      .optional()
+      .openapi({ description: 'Set when scope is site_analysis' }),
+    reportUrl: z.string().url(),
+    url: z.string().url(),
+    count: z.number().int(),
+    findings: z.array(
+      z.object({
+        id: z.string(),
+        ruleId: z.string(),
+        metric: z.string(),
+        severity: z.enum(['critical', 'high', 'medium', 'low']),
+      }),
+    ),
+    timestamp: z.string().datetime(),
+  })
+  .openapi('WebhookFindingRegressedPayload');
+
+// The generator only collects components it meets in paths, so the payloads
+// that only webhooks reference must be registered explicitly.
 registry.register('WebhookReportCompletedPayload', WebhookReportCompletedPayloadSchema);
 registry.register('WebhookReportFailedPayload', WebhookReportFailedPayloadSchema);
+registry.register('WebhookFindingRegressedPayload', WebhookFindingRegressedPayloadSchema);
+
+const webhookAck = { 200: { description: 'Any 2xx acknowledges the delivery.' } };
+const signatureNote =
+  'Signed with HMAC-SHA256 over the raw body using the webhook secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed deliveries are retried after about 5 s, 30 s and 300 s.';
+
+registry.registerWebhook({
+  method: 'post',
+  path: 'report.completed',
+  operationId: 'onReportCompleted',
+  summary: 'A report finished',
+  description: signatureNote,
+  request: {
+    body: { content: { 'application/json': { schema: WebhookReportCompletedPayloadSchema } } },
+  },
+  responses: webhookAck,
+});
+registry.registerWebhook({
+  method: 'post',
+  path: 'report.failed',
+  operationId: 'onReportFailed',
+  summary: 'A report failed',
+  description: signatureNote,
+  request: {
+    body: { content: { 'application/json': { schema: WebhookReportFailedPayloadSchema } } },
+  },
+  responses: webhookAck,
+});
+registry.registerWebhook({
+  method: 'post',
+  path: 'finding.regressed',
+  operationId: 'onFindingRegressed',
+  summary: 'A finding that was verified fixed is failing again',
+  description: `Fires only for findings a previous verification proved fixed, never on a first scan. ${signatureNote}`,
+  request: {
+    body: { content: { 'application/json': { schema: WebhookFindingRegressedPayloadSchema } } },
+  },
+  responses: webhookAck,
+});
 
 const WebhookSchema = z
   .object({
@@ -442,22 +508,6 @@ const DailyUsageSchema = z
     ),
   })
   .openapi('DailyUsage');
-
-// -- Path parameters --
-const reportIdParam = registry.registerParameter(
-  'ReportId',
-  z
-    .string()
-    .uuid()
-    .openapi({ param: { name: 'id', in: 'path' }, description: 'Report UUID' }),
-);
-const webhookIdParam = registry.registerParameter(
-  'WebhookId',
-  z
-    .string()
-    .uuid()
-    .openapi({ param: { name: 'id', in: 'path' }, description: 'Webhook UUID' }),
-);
 
 // ── Register Paths ────────────────────────────────────────────────────────
 
@@ -952,6 +1002,415 @@ registry.registerPath({
   },
 });
 
+// ── Findings, artifacts and site data (the agent fix loop) ─────────────────
+
+const FindingSchema = findingSchema.openapi('Finding', {
+  description:
+    'One problem found on a page or site, in the versioned Finding contract. `id` and `fingerprint` are stable across scans, so an agent can track a finding from scan to fix to verification. `state` appears once the finding has been stored.',
+});
+
+const upgradeRequired = (message: string) => ({
+  description: 'Not included with this plan',
+  content: { 'application/json': { schema: errorEnvelope('UPGRADE_REQUIRED', message) } },
+});
+const missingScope = (scope: string) => ({
+  description: `The API key lacks the \`${scope}\` scope`,
+  content: {
+    'application/json': {
+      schema: errorEnvelope('FORBIDDEN', `API key does not have the required scope: ${scope}`),
+    },
+  },
+});
+const notFound = (message: string) => ({
+  description: 'Resource not found',
+  content: { 'application/json': { schema: errorEnvelope('NOT_FOUND', message) } },
+});
+
+const FindingVerificationSchema = z
+  .object({
+    findingId: z.string(),
+    ruleId: z.string(),
+    status: z.enum(['verified', 'still_failing', 'unverifiable']),
+    checks: z.array(
+      z.object({
+        check: z.string(),
+        passed: z.boolean(),
+        detail: z
+          .string()
+          .openapi({ description: 'One actionable line. Never contains page markup.' }),
+      }),
+    ),
+    verifiedAt: z.string().datetime(),
+    reason: z.string().optional().openapi({
+      description: 'Present when nothing could be proven, saying what would prove it.',
+    }),
+  })
+  .openapi('FindingVerification');
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/findings/verify',
+  operationId: 'verifyFindings',
+  tags: ['Findings'],
+  summary: 'Check whether fixes landed',
+  description: `Re-checks findings against the live site with one fetch each, instead of a paid re-scan. Name exactly one of \`reportId\`, \`domainId\` or \`siteAnalysisId\`. The findings and what to fetch are derived from GenReady's own stored analysis; a request cannot supply URLs.
+
+Included with Pro and Agency (\`monitoring.fixVerification\`), up to 500 checks per user per UTC day. Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              reportId: z.string().uuid().optional(),
+              domainId: z.string().uuid().optional(),
+              siteAnalysisId: z.string().uuid().optional(),
+              findingIds: z.array(z.string()).max(100).optional().openapi({
+                description: 'Limit the check to these finding ids. Omit to check all.',
+              }),
+            })
+            .openapi('VerifyFindingsRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Verification results',
+      headers: rateLimitHeaders,
+      content: {
+        'application/json': {
+          schema: envelope(
+            z.object({
+              checkedAt: z.string().datetime(),
+              summary: z.object({
+                verified: z.number().int(),
+                stillFailing: z.number().int(),
+                unverifiable: z.number().int(),
+              }),
+              results: z.array(FindingVerificationSchema),
+            }),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: upgradeRequired('Fix verification is included with Pro and Agency.'),
+    403: missingScope('report:read'),
+    404: notFound('No such report or domain'),
+    429: {
+      description: 'Daily verification limit reached (500 per user per UTC day), or rate limited',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('VERIFY_LIMIT_REACHED', 'Daily verification limit reached'),
+        },
+      },
+    },
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: '/api/v1/findings/{id}',
+  operationId: 'updateFinding',
+  tags: ['Findings'],
+  summary: 'Record what you did about a finding',
+  description: `Marks a stored finding as \`open\`, \`fixed_pending\` (you shipped a fix and have not verified it yet) or \`ignored\` (a \`reason\` is required). \`verified\` cannot be set here: it is earned by calling \`POST /api/v1/findings/verify\` after deploying. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({
+      id: z.string().openapi({ example: 'robots.gptbot_blocked~a1b2c3d4e5f6a7b8' }),
+    }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              status: z.enum(['open', 'fixed_pending', 'ignored']),
+              reason: z.string().max(500).optional(),
+              ignoredUntil: z.string().datetime().optional(),
+            })
+            .openapi('UpdateFindingRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The finding as stored',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z.object({
+              id: z.string(),
+              ruleId: z.string(),
+              status: z.enum(['open', 'fixed_pending', 'verified', 'regressed', 'ignored']),
+              reason: z.string().nullable(),
+              ignoredUntil: z.string().datetime().nullable(),
+              updatedAt: z.string().datetime(),
+            }),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('report:read'),
+    404: notFound('No such finding'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/artifacts/{kind}',
+  operationId: 'getArtifact',
+  tags: ['Artifacts'],
+  summary: 'Get a file to commit',
+  description: `Generates a \`robots.txt\`, \`llms.txt\` or JSON-LD block from what GenReady measured. Pass \`reportId\` (page) or \`domainId\` (site; not for \`jsonld\`, which is per page). Anything that was not measured comes back as a TODO for a person, never a guess (\`needsHumanInput\`), and a generated \`robots.txt\` never widens crawler access.
+
+Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ kind: z.enum(['robots_txt', 'llms_txt', 'jsonld']) }),
+    query: z.object({
+      reportId: z.string().uuid().optional(),
+      domainId: z.string().uuid().optional(),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'The generated file',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                kind: z.enum(['robots_txt', 'llms_txt', 'jsonld']),
+                filename: z.string().openapi({ example: 'robots.txt' }),
+                contentType: z.string().openapi({ example: 'text/plain' }),
+                content: z.string(),
+                changed: z.boolean().openapi({
+                  description: 'False when the current file already does the right thing.',
+                }),
+                containsSiteText: z
+                  .boolean()
+                  .openapi({ description: 'True when the file embeds text taken from the site.' }),
+                needsHumanInput: z
+                  .boolean()
+                  .openapi({ description: 'True when a TODO is left for a person to fill in.' }),
+                notes: z.array(z.string()),
+              })
+              .openapi('GeneratedArtifact'),
+          ),
+        },
+      },
+    },
+    400: {
+      description: 'Unknown kind, or not exactly one of reportId / domainId',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'INVALID_KIND',
+            'Unknown artifact kind. Try one of: robots_txt, llms_txt, jsonld',
+          ),
+        },
+      },
+    },
+    401: commonErrorResponses[401],
+    402: upgradeRequired('Generated files are included with Pro and Agency.'),
+    403: missingScope('report:read'),
+    404: notFound('Report not found'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+const DomainSchema = z
+  .object({
+    id: z.string().uuid(),
+    hostname: z.string().openapi({ example: 'example.com' }),
+    displayName: z.string().nullable(),
+    verificationStatus: z.string().openapi({ example: 'verified' }),
+    createdAt: z.string().datetime(),
+    fixPlanUrl: z.string().openapi({ example: '/api/v1/domains/{id}/fix-plan' }),
+  })
+  .openapi('Domain');
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/domains',
+  operationId: 'listDomains',
+  tags: ['Domains'],
+  summary: 'List monitored domains',
+  description:
+    'The domains on your account. Requires the `domain:read` scope ("Read site data"), which keys do not carry unless you enable it when creating them.',
+  security: [{ [bearerAuth.name]: [] }],
+  responses: {
+    200: {
+      description: 'Your domains',
+      content: {
+        'application/json': { schema: envelope(z.object({ domains: z.array(DomainSchema) })) },
+      },
+    },
+    401: commonErrorResponses[401],
+    403: missingScope('domain:read'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/domains/{id}/site-analyses',
+  operationId: 'startSiteAnalysis',
+  tags: ['Domains'],
+  summary: 'Scan a whole site',
+  description: `Starts a site analysis of a verified domain. It discovers pages, curates them automatically (homepage first, then the highest-impact pages, utility pages last) and scans them without another call.
+
+**Each page scanned uses one API credit.** Cap the run with \`curation.maxPages\`. Requires the \`site:analyze\` scope, which is off by default. Subscribe to \`finding.regressed\` or poll \`GET /api/v1/site-analyses/{id}/fix-plan\` for results.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              seedUrls: z.array(z.string().url()).max(200).optional(),
+              curation: z
+                .object({
+                  mode: z.literal('auto'),
+                  include: z.array(z.string()).max(50).optional(),
+                  exclude: z.array(z.string()).max(50).optional(),
+                  maxPages: z.number().int().min(1).max(1000).optional(),
+                })
+                .optional(),
+            })
+            .openapi('StartSiteAnalysisRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    202: {
+      description: 'Discovery started',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z.object({
+              siteAnalysisId: z.string().uuid(),
+              domainId: z.string().uuid(),
+              status: z.literal('discovering'),
+              pageCapForPlan: z.number().int(),
+              note: z.string(),
+            }),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('site:analyze'),
+    404: notFound('Domain not found'),
+    429: {
+      description:
+        'Plan does not include site analysis, the domain was analyzed too recently, or rate limited',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'SITE_ANALYSIS_LIMIT',
+            'This domain was analyzed too recently. Next run available later.',
+          ),
+        },
+      },
+    },
+    500: commonErrorResponses[500],
+  },
+});
+
+const FixPlanSchema = z
+  .object({
+    domainId: z.string().uuid(),
+    siteAnalysisId: z.string().uuid(),
+    generatedAt: z.string().datetime(),
+    actions: z.array(
+      z
+        .object({
+          id: z.string(),
+          source: z.enum(['issue', 'site_check']),
+          title: z.string(),
+          metric: z.string().openapi({ example: 'AI Access Rules' }),
+          severity: z.enum(['critical', 'high', 'medium', 'low']),
+          impactTier: z.enum(['high', 'medium', 'low']),
+          category: z.string().openapi({ example: 'crawlability' }),
+          affectedPageCount: z.number().int(),
+          confidence: z.enum(['exact', 'high', 'medium', 'low']),
+          problem: z.string(),
+          fix: z.string(),
+          verifyUrls: z.array(z.string()),
+        })
+        .openapi('FixPlanAction'),
+    ),
+    findings: z.array(FindingSchema),
+  })
+  .openapi('FixPlan', {
+    description:
+      'Ranked site-wide fixes from a site analysis, highest impact first, plus the same fixes as Finding objects an agent can verify.',
+  });
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/domains/{id}/fix-plan',
+  operationId: 'getDomainFixPlan',
+  tags: ['Domains'],
+  summary: "Read a domain's site-wide fix plan",
+  description:
+    'The fix plan from the latest completed site analysis of this domain. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: 'The fix plan',
+      content: { 'application/json': { schema: envelope(FixPlanSchema) } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('domain:read'),
+    404: notFound('No completed site analysis for this domain'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/site-analyses/{id}/fix-plan',
+  operationId: 'getSiteAnalysisFixPlan',
+  tags: ['Domains'],
+  summary: 'Read the fix plan of one site analysis',
+  description:
+    'The fix plan from a specific site analysis run, for example one started with `POST /api/v1/domains/{id}/site-analyses`. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: 'The fix plan',
+      content: { 'application/json': { schema: envelope(FixPlanSchema) } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('domain:read'),
+    404: notFound('Site analysis not found'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
 // ── Generator Function ────────────────────────────────────────────────────
 
 export function generateOpenAPIDocument() {
@@ -976,14 +1435,18 @@ for current consumption and \`PRICING.md\` in the repo for the full plan compari
         url: 'https://genready.ai',
         email: 'support@genready.ai',
       },
-      license: { name: 'Proprietary' },
+      license: { name: 'Proprietary', url: 'https://genready.ai/terms' },
     },
-    servers: [{ url: 'https://genready.ai/api/v1', description: 'Production' }],
+    // Paths carry the /api/v1 prefix themselves, so the server URL must not.
+    servers: [{ url: 'https://genready.ai', description: 'Production' }],
     tags: [
       { name: 'Analysis', description: 'Submit URLs for AI readiness analysis' },
       { name: 'Reports', description: 'Retrieve and list analysis reports' },
       { name: 'Usage', description: 'Billing period usage statistics' },
       { name: 'Webhooks', description: 'Manage webhook endpoints for async notifications' },
+      { name: 'Findings', description: 'Verify fixes and record what was done about a finding' },
+      { name: 'Artifacts', description: 'Generated robots.txt, llms.txt and JSON-LD to commit' },
+      { name: 'Domains', description: 'Monitored domains, whole-site analyses and fix plans' },
       { name: 'Health', description: 'Health check (no auth required)' },
     ],
     security: [{ BearerApiKey: [] }],
