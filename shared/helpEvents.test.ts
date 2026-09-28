@@ -1,4 +1,4 @@
-import { checkHelpEventData, redactSearchQuery } from './helpEvents';
+import { checkHelpEventData, normalizeSearchQuery, redactSearchQuery } from './helpEvents';
 
 describe('redactSearchQuery', () => {
   it('redacts email addresses and long digit runs, and normalises', () => {
@@ -48,5 +48,38 @@ describe('checkHelpEventData', () => {
       'invalid',
     );
     expect(checkHelpEventData('help_feedback', { slug: 'a', helpful: 'yes' }).kind).toBe('invalid');
+  });
+});
+
+describe('help_search_click', () => {
+  it('accepts a click and redacts its query the same way as the search', () => {
+    expect(
+      checkHelpEventData('help_search_click', {
+        query: 'Me@x.io robots',
+        slug: 'bot-access-rules',
+        position: 2,
+      }),
+    ).toEqual({
+      kind: 'valid',
+      data: { query: '[email] robots', slug: 'bot-access-rules', position: 2 },
+    });
+  });
+
+  it('rejects a bad position, slug or extra field', () => {
+    const base = { query: 'robots', slug: 'bot-access-rules', position: 1 };
+    expect(checkHelpEventData('help_search_click', { ...base, position: 0 }).kind).toBe('invalid');
+    expect(checkHelpEventData('help_search_click', { ...base, position: 1.5 }).kind).toBe(
+      'invalid',
+    );
+    expect(checkHelpEventData('help_search_click', { ...base, slug: 'Bad Slug' }).kind).toBe(
+      'invalid',
+    );
+    expect(checkHelpEventData('help_search_click', { ...base, results: 3 }).kind).toBe('invalid');
+  });
+});
+
+describe('normalizeSearchQuery', () => {
+  it('trims, lowercases and collapses whitespace, so a click pairs with its search', () => {
+    expect(normalizeSearchQuery('  Robots.TXT   blocked ')).toBe('robots.txt blocked');
   });
 });

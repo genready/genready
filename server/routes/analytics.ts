@@ -13,7 +13,12 @@ import {
 } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
 import { extractUtmParams, getHelpInsights, trackEvent } from '../services/analyticsService';
-import { HELP_FEEDBACK_EVENT, HELP_SEARCH_EVENT, checkHelpEventData } from '@shared/helpEvents';
+import {
+  HELP_FEEDBACK_EVENT,
+  HELP_SEARCH_CLICK_EVENT,
+  HELP_SEARCH_EVENT,
+  checkHelpEventData,
+} from '@shared/helpEvents';
 
 const router = Router();
 
@@ -28,6 +33,7 @@ const ALLOWED_EVENTS = new Set([
   'plan_viewed',
   'recommendation_clicked',
   HELP_SEARCH_EVENT,
+  HELP_SEARCH_CLICK_EVENT,
   HELP_FEEDBACK_EVENT,
 ]);
 
