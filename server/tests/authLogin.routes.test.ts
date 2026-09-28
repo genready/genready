@@ -19,6 +19,11 @@ const { storageMock, mockVerifyTurnstile } = vi.hoisted(() => ({
     createUserWithPassword: vi.fn(),
     createSession: vi.fn(),
     transferSessionReportsToUser: vi.fn(),
+    getPasswordResetToken: vi.fn(),
+    updateUser: vi.fn(),
+    markPasswordResetTokenAsUsed: vi.fn(),
+    invalidatePasswordResetTokensForUser: vi.fn(),
+    deleteSessionsByUserId: vi.fn(),
   },
   mockVerifyTurnstile: vi.fn(),
 }));
@@ -256,5 +261,130 @@ describe('login with email or username', () => {
     expect(res.body.message).toBe(
       'This account uses Google sign-in. Use "Sign in with Google" instead.',
     );
+  });
+});
+
+describe('failed-login lockout', () => {
+  const wrong = { username: 'kris', password: 'Wrong-Password-1', turnstileToken: 'valid-token' };
+  const right = { username: 'kris', password: PASSWORD, turnstileToken: 'valid-token' };
+  const LOCKED_MESSAGE =
+    'Too many failed login attempts. Try again in 15 minutes, or use "Forgot password?" to get back in now.';
+
+  async function failTimes(app: express.Express, n: number) {
+    for (let i = 0; i < n; i++) {
+      const res = await request(app).post('/api/auth/login').send(wrong);
+      expect(res.status).toBe(401);
+    }
+  }
+
+  it('warns when 3 or fewer attempts are left', async () => {
+    const app = await makeApp();
+    await failTimes(app, 6);
+
+    const res = await request(app).post('/api/auth/login').send(wrong);
+
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe(
+      'Invalid email/username or password. 3 attempts left before a 15-minute lockout.',
+    );
+  });
+
+  it('locks on the 10th wrong password with a readable JSON message', async () => {
+    const app = await makeApp();
+    await failTimes(app, 9);
+
+    const res = await request(app).post('/api/auth/login').send(wrong);
+
+    expect(res.status).toBe(429);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.headers['retry-after']).toBe('900');
+    expect(res.body.message).toBe(LOCKED_MESSAGE);
+  });
+
+  it('does not check the password while locked, even a correct one', async () => {
+    const app = await makeApp();
+    await failTimes(app, 9);
+    await request(app).post('/api/auth/login').send(wrong);
+    const compare = vi.spyOn(bcrypt, 'compare');
+
+    const res = await request(app).post('/api/auth/login').send(right);
+
+    expect(res.status).toBe(429);
+    expect(res.body.message).toBe(LOCKED_MESSAGE);
+    expect(compare).not.toHaveBeenCalled();
+    expect(storageMock.createSession).not.toHaveBeenCalled();
+    compare.mockRestore();
+  });
+
+  it('locks the account, whether the user types the username or the email', async () => {
+    storageMock.getUserByEmail.mockImplementation(async (email: string) =>
+      email === 'kris@example.com' ? storedUser() : undefined,
+    );
+    const app = await makeApp();
+    await failTimes(app, 9);
+    await request(app).post('/api/auth/login').send(wrong);
+
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ ...right, username: 'kris@example.com' });
+
+    expect(res.status).toBe(429);
+  });
+
+  it('does not lock other accounts from the same IP', async () => {
+    storageMock.getUserByUsername.mockImplementation(async (username: string) => {
+      if (username === 'kris') return storedUser();
+      if (username === 'other') return storedUser({ id: 'other-id', username: 'other' });
+      return undefined;
+    });
+    const app = await makeApp();
+    await failTimes(app, 9);
+    await request(app).post('/api/auth/login').send(wrong);
+
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ ...right, username: 'other' });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('resets the count after a successful login', async () => {
+    const app = await makeApp();
+    await failTimes(app, 9);
+    expect((await request(app).post('/api/auth/login').send(right)).status).toBe(200);
+
+    await failTimes(app, 9);
+  });
+
+  it('does not count CAPTCHA failures', async () => {
+    const app = await makeApp();
+    for (let i = 0; i < 12; i++) {
+      const res = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'kris', password: 'x' });
+      expect(res.status).toBe(400);
+    }
+
+    await failTimes(app, 9);
+  });
+
+  it('lifts the lockout once the password is reset', async () => {
+    storageMock.getPasswordResetToken.mockResolvedValue({
+      token: 'reset-token',
+      userId: storedUser().id,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      used: false,
+    });
+    const app = await makeApp();
+    await failTimes(app, 9);
+    await request(app).post('/api/auth/login').send(wrong);
+
+    const reset = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ token: 'reset-token', password: PASSWORD, turnstileToken: 'valid-token' });
+    expect(reset.status).toBe(200);
+
+    const res = await request(app).post('/api/auth/login').send(right);
+    expect(res.status).toBe(200);
   });
 });

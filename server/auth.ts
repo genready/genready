@@ -14,6 +14,12 @@ import {
 } from '@shared/schemas/auth';
 import { authLimiter } from './index';
 import { verifyTurnstileToken } from './turnstile';
+import {
+  LoginLockout,
+  lockoutKey,
+  lockedOutMessage,
+  BASE_LOCKOUT_MS,
+} from './middleware/loginLockout';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 
@@ -449,7 +455,27 @@ export function setupAuth(app: Express) {
     }
   });
 
-  // Username/password login
+  // Escalating per IP + account lockout (server/middleware/loginLockout.ts).
+  // Created per setupAuth call so each app (and each test) gets its own
+  // state; the reset-password route below clears it.
+  const loginLockout = new LoginLockout();
+
+  const sendLockedOut = (res: Response, retryAfterMs: number) =>
+    res
+      .status(429)
+      .set('Retry-After', String(Math.ceil(retryAfterMs / 1000)))
+      .json({ message: lockedOutMessage(retryAfterMs) });
+
+  const rejectFailedLogin = (res: Response, key: string) => {
+    const { lockedForMs, attemptsLeft } = loginLockout.recordFailure(key);
+    if (lockedForMs > 0) return sendLockedOut(res, lockedForMs);
+    const warning =
+      attemptsLeft > 0 && attemptsLeft <= 3
+        ? `. ${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left before a ${BASE_LOCKOUT_MS / 60_000}-minute lockout.`
+        : '';
+    return res.status(401).json({ message: INVALID_LOGIN_MESSAGE + warning });
+  };
+
   app.post('/api/auth/login', authLimiter, async (req: Request, res: Response) => {
     try {
       // Verify Turnstile CAPTCHA before touching credentials (skip only in
@@ -477,8 +503,16 @@ export function setupAuth(app: Express) {
         ? await storage.getUserByEmail(identifier)
         : await storage.getUserByUsername(identifier);
 
+      // Unknown identifiers get locked the same way, so a lockout response
+      // never reveals whether an account exists.
+      const key = lockoutKey(req.ip ?? 'unknown', user ? { userId: user.id } : { identifier });
+      const lock = loginLockout.check(key);
+      if (lock.locked) {
+        return sendLockedOut(res, lock.retryAfterMs);
+      }
+
       if (!user) {
-        return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
+        return rejectFailedLogin(res, key);
       }
 
       // Google-only accounts have no password to check. Saying so reveals the
@@ -493,8 +527,10 @@ export function setupAuth(app: Express) {
       const isValidPassword = await bcrypt.compare(loginData.password, user.password);
 
       if (!isValidPassword) {
-        return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
+        return rejectFailedLogin(res, key);
       }
+
+      loginLockout.clear(key);
 
       // Create JWT token
       const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
@@ -652,6 +688,10 @@ export function setupAuth(app: Express) {
 
       // Invalidate all existing sessions for this user
       await storage.deleteSessionsByUserId(resetToken.userId);
+
+      // Resetting proves ownership of the email: lift any login lockout on
+      // this account so "Forgot password?" is the way back in.
+      loginLockout.clearAccount(resetToken.userId);
 
       res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
       res.json({
