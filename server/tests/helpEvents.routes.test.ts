@@ -81,6 +81,23 @@ describe('POST /api/events help events', () => {
     );
   });
 
+  it('stores a search result click', async () => {
+    const res = await request(makeApp())
+      .post('/api/events')
+      .send({
+        event: 'help_search_click',
+        data: { query: 'robots', slug: 'bot-access-rules', position: 1 },
+      });
+
+    expect(res.status).toBe(202);
+    expect(mockTrackEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'help_search_click',
+        eventData: { query: 'robots', slug: 'bot-access-rules', position: 1 },
+      }),
+    );
+  });
+
   it('rejects malformed help event data without storing it', async () => {
     const res = await request(makeApp())
       .post('/api/events')

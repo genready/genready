@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { setPageSEO } from '@/lib/seo';
 import {
   Search,
@@ -26,6 +26,12 @@ import { groupHelpArticles, type HelpCategoryId } from '@shared/helpCategories';
 import { articleListUrl } from '@shared/articleList';
 import { queryTerms, searchHelpArticles } from '@shared/helpSearch';
 import { trackEvent } from '@/lib/analytics';
+import {
+  HELP_SEARCH_CLICK_EVENT,
+  HELP_SEARCH_EVENT,
+  MIN_LOGGED_QUERY_LENGTH,
+  normalizeSearchQuery,
+} from '@shared/helpEvents';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 
@@ -75,7 +81,6 @@ const FEATURED_CATEGORY: HelpCategoryId = 'getting-started';
 
 /** How long typing has to pause before a query counts as a search worth logging. */
 const SEARCH_LOG_DELAY_MS = 1200;
-const SEARCH_LOG_MIN_LENGTH = 3;
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -115,16 +120,33 @@ export default function HelpList() {
   // with zero results is an article nobody has written yet. Once per distinct
   // query per page view, and only after typing pauses.
   const loggedQueries = useRef(new Set<string>());
-  useEffect(() => {
-    const normalized = query.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (isLoading || normalized.length < SEARCH_LOG_MIN_LENGTH) return;
+  const logSearch = useCallback((normalized: string, results: number) => {
     if (loggedQueries.current.has(normalized)) return;
-    const timer = setTimeout(() => {
-      loggedQueries.current.add(normalized);
-      trackEvent('help_search', { query: normalized, results: searchResults.length });
-    }, SEARCH_LOG_DELAY_MS);
+    loggedQueries.current.add(normalized);
+    trackEvent(HELP_SEARCH_EVENT, { query: normalized, results });
+  }, []);
+
+  useEffect(() => {
+    const normalized = normalizeSearchQuery(query);
+    if (isLoading || normalized.length < MIN_LOGGED_QUERY_LENGTH) return;
+    if (loggedQueries.current.has(normalized)) return;
+    const timer = setTimeout(
+      () => logSearch(normalized, searchResults.length),
+      SEARCH_LOG_DELAY_MS,
+    );
     return () => clearTimeout(timer);
-  }, [query, isLoading, searchResults.length]);
+  }, [query, isLoading, searchResults.length, logSearch]);
+
+  // Which result a search led to. A query that finds articles but never gets a
+  // click is one the help center only appears to answer. A fast reader can
+  // click before the typing pause elapses, so the search is logged first:
+  // every click then has a search to pair with.
+  const logResultClick = (slug: string, position: number) => {
+    const normalized = normalizeSearchQuery(query);
+    if (normalized.length < MIN_LOGGED_QUERY_LENGTH) return;
+    logSearch(normalized, searchResults.length);
+    trackEvent(HELP_SEARCH_CLICK_EVENT, { query: normalized, slug, position });
+  };
 
   const { groups, uncategorized } = useMemo(() => groupHelpArticles(articles), [articles]);
   const featuredArticles = groups.find((g) => g.category.id === FEATURED_CATEGORY)?.articles ?? [];
@@ -185,12 +207,13 @@ export default function HelpList() {
               </div>
             ) : (
               <div className="divide-y divide-slate-100 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                {searchResults.map(({ article, snippet }) => (
+                {searchResults.map(({ article, snippet }, index) => (
                   <ArticleRow
                     key={article.id}
                     article={article}
                     highlight={highlightTerms}
                     snippet={snippet}
+                    onClick={() => logResultClick(article.slug, index + 1)}
                   />
                 ))}
               </div>
@@ -401,11 +424,12 @@ interface ArticleRowProps {
   highlight?: readonly string[];
   /** Body text around a match that is not visible in the title or excerpt. */
   snippet?: string | null;
+  onClick?: () => void;
 }
 
-function ArticleRow({ article, highlight = [], snippet = null }: ArticleRowProps) {
+function ArticleRow({ article, highlight = [], snippet = null, onClick }: ArticleRowProps) {
   return (
-    <Link href={`/help/${article.slug}`}>
+    <Link href={`/help/${article.slug}`} onClick={onClick}>
       <div className="group flex items-center justify-between px-5 py-4 hover:bg-slate-50 cursor-pointer transition-colors">
         <div className="flex-1 min-w-0 pr-4">
           <p className="font-medium text-slate-900 text-sm group-hover:text-blue-600 transition-colors">

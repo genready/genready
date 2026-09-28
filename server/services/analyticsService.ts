@@ -1,7 +1,11 @@
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
-import { HELP_FEEDBACK_EVENT, HELP_SEARCH_EVENT } from '@shared/helpEvents';
+import {
+  HELP_FEEDBACK_EVENT,
+  HELP_SEARCH_CLICK_EVENT,
+  HELP_SEARCH_EVENT,
+} from '@shared/helpEvents';
 
 export type TrackEventParams = {
   userId?: string;
@@ -44,6 +48,8 @@ export interface HelpSearchInsight {
   query: string;
   searches: number;
   zeroResults: number;
+  /** Result clicks recorded for this query. 0 with results found = unanswered. */
+  clicks: number;
   lastSearchedAt: string;
 }
 
@@ -56,7 +62,8 @@ export interface HelpFeedbackInsight {
 /**
  * Help center searches and article votes over the last `days` days, for the
  * admin insights card. Zero-result searches sort first: they are the list of
- * articles nobody has written yet.
+ * articles nobody has written yet. Each search carries its click count, so a
+ * query that found articles but was never clicked shows up too.
  */
 export async function getHelpInsights(
   days: number,
@@ -69,7 +76,9 @@ export async function getHelpInsights(
   const helpful = sql<number>`count(*) filter (where ${appEvents.eventData}->>'helpful' = 'true')::int`;
   const notHelpful = sql<number>`count(*) filter (where ${appEvents.eventData}->>'helpful' = 'false')::int`;
 
-  const [searches, feedback] = await Promise.all([
+  const clickCount = sql<number>`count(*)::int`;
+
+  const [searchRows, clickRows, feedback] = await Promise.all([
     db
       .select({
         query,
@@ -81,7 +90,15 @@ export async function getHelpInsights(
       .where(and(eq(appEvents.eventType, HELP_SEARCH_EVENT), gte(appEvents.createdAt, since)))
       .groupBy(query)
       .orderBy(sql`${zeroResults} desc`, sql`${searchCount} desc`)
-      .limit(50),
+      // Deeper than the card shows: searches that found articles sort below
+      // every zero-result one, and the "never clicked" list is drawn from them.
+      .limit(200),
+    db
+      .select({ query, clicks: clickCount })
+      .from(appEvents)
+      .where(and(eq(appEvents.eventType, HELP_SEARCH_CLICK_EVENT), gte(appEvents.createdAt, since)))
+      .groupBy(query)
+      .limit(1000),
     db
       .select({ slug, helpful, notHelpful })
       .from(appEvents)
@@ -90,6 +107,9 @@ export async function getHelpInsights(
       .orderBy(sql`${notHelpful} desc`, sql`${helpful} desc`)
       .limit(100),
   ]);
+
+  const clicksByQuery = new Map(clickRows.map((row) => [row.query, row.clicks]));
+  const searches = searchRows.map((row) => ({ ...row, clicks: clicksByQuery.get(row.query) ?? 0 }));
 
   return { searches, feedback };
 }
