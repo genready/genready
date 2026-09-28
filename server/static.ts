@@ -75,6 +75,13 @@ export function serveStatic(app: Express, rootDir: string = import.meta.dirname)
   const spaFallback = path.resolve(distPath, 'index.html');
 
   // Hashed assets (JS, CSS) — immutable, cache forever (filename changes on content change)
+  // Source maps are built ('hidden' in vite.config.ts) for debugging on this
+  // host but never served: they would publish the full client source.
+  app.use('/assets', (req, res, next) => {
+    if (req.path.endsWith('.map')) return res.status(404).end();
+    next();
+  });
+
   app.use(
     '/assets',
     express.static(path.join(distPath, 'assets'), {
