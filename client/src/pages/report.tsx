@@ -1,7 +1,7 @@
 import { useParams, useLocation, Link } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { getAnalysisReport, analyzeUrl } from '@/lib/api';
+import { getAnalysisReport, analyzeUrl, fetchReportStatus } from '@/lib/api';
 import { Header } from '@/components/header';
 import { ProgressTracker } from '@/components/progress-tracker';
 import { AnalysisResults } from '@/components/analysis-results';
@@ -79,11 +79,8 @@ export default function Report() {
   // Lightweight status polling - only fetches status + finalScores (tiny payload)
   const { data: statusData } = useQuery({
     queryKey: ['/api/report/status', jobId],
-    queryFn: async () => {
-      const res = await fetch(`/api/report/${jobId}/status`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch status');
-      return res.json();
-    },
+    // Same fetcher entry-client.tsx prefetches with (lib/report-prefetch.ts).
+    queryFn: () => fetchReportStatus(jobId!),
     enabled: !!jobId,
     refetchInterval: (data) => {
       return data && ((data as any).status === 'complete' || (data as any).status === 'failed')

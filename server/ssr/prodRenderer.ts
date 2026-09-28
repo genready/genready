@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import type { QueryClient } from '@tanstack/react-query';
+import { preloadTags, readManifest } from './assetManifest';
+import type { SsrRoute } from './routes';
 
 // Pull the built client's own hashed <script>/<link> tags out of its
 // index.html so SSR responses reference the exact same asset filenames Vite
@@ -29,8 +31,18 @@ export async function createProdRenderer() {
     path.resolve(import.meta.dirname, 'public', 'index.html'),
     'utf-8',
   );
+  // Each page is its own chunk; hint the current page's chunks so they
+  // download alongside the main bundle instead of after it.
+  const manifest = readManifest(path.resolve(import.meta.dirname, 'public'));
+  const preloadCache = new Map<string, string>();
   return {
     assetTags: extractAssetTags(indexHtml),
+    preloadTagsFor: (route: SsrRoute) => {
+      if (!preloadCache.has(route.clientModule)) {
+        preloadCache.set(route.clientModule, preloadTags(manifest, route.clientModule));
+      }
+      return preloadCache.get(route.clientModule)!;
+    },
     renderApp: (url: string, qc: QueryClient) =>
       (entry as { render(u: string, q: QueryClient): Promise<string> }).render(url, qc),
   };

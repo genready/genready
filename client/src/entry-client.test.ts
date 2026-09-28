@@ -12,12 +12,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // on merge. Only a real server render (which always writes
 // `window.__QUERY_STATE__`, see server/ssr/document.ts) may hydrate.
 
-const { mockHydrateRoot, mockCreateRoot, mockRender } = vi.hoisted(() => {
+const { mockHydrateRoot, mockCreateRoot, mockRender, mockPreloadRoute } = vi.hoisted(() => {
   const mockRender = vi.fn();
   return {
     mockRender,
     mockHydrateRoot: vi.fn(),
     mockCreateRoot: vi.fn(() => ({ render: mockRender })),
+    mockPreloadRoute: vi.fn(async () => {}),
   };
 });
 
@@ -28,7 +29,11 @@ vi.mock('react-dom/client', () => ({
 
 // The real App pulls in the whole route tree; the entry's hydrate/mount
 // decision does not depend on it.
-vi.mock('./App', () => ({ default: () => null }));
+vi.mock('./App', () => ({
+  default: () => null,
+  preloadRoute: mockPreloadRoute,
+  warmClientRoute: vi.fn(),
+}));
 vi.mock('./index.css', () => ({}));
 
 type TestWindow = Window & { __QUERY_STATE__?: unknown };
@@ -39,6 +44,8 @@ function setupDom(rootHtml: string) {
 
 async function loadEntry() {
   await import('./entry-client');
+  // Rendering waits for the route's chunk (preloadRoute); let that settle.
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 beforeEach(() => {
@@ -53,6 +60,21 @@ afterEach(() => {
 });
 
 describe('entry-client', () => {
+  it('waits for the page chunk before hydrating, so the first render matches the server', async () => {
+    let release!: () => void;
+    mockPreloadRoute.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    setupDom('<h1>Server-rendered</h1>');
+    (window as TestWindow).__QUERY_STATE__ = { queries: [], mutations: [] };
+    await loadEntry();
+    expect(mockHydrateRoot).not.toHaveBeenCalled();
+
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockHydrateRoot).toHaveBeenCalledTimes(1);
+  });
+
   it('mounts fresh on a prerendered page (populated #root, no query state)', async () => {
     setupDom('<h1>Prerendered article</h1>');
     await loadEntry();

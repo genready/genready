@@ -10,6 +10,12 @@ export interface PrefetchEntry {
 
 export interface SsrRoute {
   pattern: string;
+  /**
+   * The page module this route renders, as a Vite manifest key (relative to
+   * client/). The SSR document preloads its chunk (server/ssr/assetManifest.ts);
+   * client/src/app-lazy-routes.test.ts checks it matches App.tsx.
+   */
+  clientModule: string;
   ttlMs: number | null;
   load(
     params: Record<string, string>,
@@ -23,9 +29,10 @@ export interface SsrRoute {
 // that the public API 404s on.
 const PUBLISHED = 'published';
 
-function staticRoute(pattern: string): SsrRoute {
+function staticRoute(pattern: string, clientModule: string): SsrRoute {
   return {
     pattern,
+    clientModule,
     ttlMs: TTL.static,
     load: async () => {
       const meta = staticPageMeta(pattern);
@@ -37,6 +44,7 @@ function staticRoute(pattern: string): SsrRoute {
 function listRoute(category: 'blog' | 'help'): SsrRoute {
   return {
     pattern: `/${category}`,
+    clientModule: `src/pages/${category}-list.tsx`,
     ttlMs: TTL.content,
     load: async () => {
       const list = await storage.getArticles({
@@ -67,6 +75,7 @@ function listRoute(category: 'blog' | 'help'): SsrRoute {
 function articleRoute(category: 'blog' | 'help'): SsrRoute {
   return {
     pattern: `/${category}/:slug`,
+    clientModule: 'src/pages/article.tsx',
     ttlMs: TTL.content,
     load: async (params) => {
       // storage.getArticleBySlug(category, slug) - server/storage.ts:700.
@@ -95,16 +104,16 @@ function articleRoute(category: 'blog' | 'help'): SsrRoute {
 }
 
 export const SSR_ROUTES: SsrRoute[] = [
-  staticRoute('/'),
-  staticRoute('/pricing'),
-  staticRoute('/js-rendering'),
-  staticRoute('/for-agencies'),
-  staticRoute('/support'),
-  staticRoute('/privacy'),
-  staticRoute('/terms'),
-  staticRoute('/refund'),
-  staticRoute('/docs/api'),
-  staticRoute('/docs/mcp'),
+  staticRoute('/', 'src/pages/home.tsx'),
+  staticRoute('/pricing', 'src/pages/pricing.tsx'),
+  staticRoute('/js-rendering', 'src/pages/js-rendering.tsx'),
+  staticRoute('/for-agencies', 'src/pages/for-agencies.tsx'),
+  staticRoute('/support', 'src/pages/support.tsx'),
+  staticRoute('/privacy', 'src/pages/privacy.tsx'),
+  staticRoute('/terms', 'src/pages/terms.tsx'),
+  staticRoute('/refund', 'src/pages/refund.tsx'),
+  staticRoute('/docs/api', 'src/pages/api-docs.tsx'),
+  staticRoute('/docs/mcp', 'src/pages/mcp-docs.tsx'),
   listRoute('blog'),
   listRoute('help'),
   articleRoute('blog'),

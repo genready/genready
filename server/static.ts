@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { isKnownAppPath } from './appRoutes';
+import { preloadTags, readManifest } from './ssr/assetManifest';
 import { apiError, API_ERROR_CODES } from './utils/apiResponse';
 
 /**
@@ -74,6 +75,21 @@ export function serveStatic(app: Express, rootDir: string = import.meta.dirname)
 
   const spaFallback = path.resolve(distPath, 'index.html');
 
+  // Report pages are client-rendered from this shell. Hint their chunks so
+  // they download alongside the main bundle; entry-client.tsx fetches the
+  // report data at the same time. See server/ssr/assetManifest.ts.
+  const manifest = readManifest(distPath);
+  const shellWithHints = (...moduleKeys: string[]): string | null => {
+    const tags = preloadTags(manifest, ...moduleKeys);
+    if (!tags || !fs.existsSync(spaFallback)) return null;
+    return fs.readFileSync(spaFallback, 'utf-8').replace('</head>', `${tags}</head>`);
+  };
+  const reportShell = shellWithHints('src/pages/report.tsx');
+  const dashboardReportShell = shellWithHints(
+    'src/layouts/dashboard-layout.tsx',
+    'src/pages/report.tsx',
+  );
+
   // Hashed assets (JS, CSS) — immutable, cache forever (filename changes on content change)
   // Source maps are built ('hidden' in vite.config.ts) for debugging on this
   // host but never served: they would publish the full client source.
@@ -142,6 +158,12 @@ export function serveStatic(app: Express, rootDir: string = import.meta.dirname)
     // falls through here too - neither may be deindexed as a side effect.
     if (isNoIndexPath(rawPath)) {
       res.set('X-Robots-Tag', 'noindex, nofollow');
+    }
+    if (!notFound && reportShell && /^\/report\/[^/]+\/?$/i.test(rawPath)) {
+      return res.status(200).type('html').send(reportShell);
+    }
+    if (!notFound && dashboardReportShell && /^\/dashboard\/report\/[^/]+\/?$/i.test(rawPath)) {
+      return res.status(200).type('html').send(dashboardReportShell);
     }
     res.status(notFound ? 404 : 200).sendFile(spaFallback);
   });
