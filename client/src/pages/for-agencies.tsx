@@ -9,7 +9,7 @@ import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { PLANS } from '@shared/plans';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 
 const isPrerendered =
   typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
@@ -161,7 +161,7 @@ export default function ForAgencies() {
         <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/40 to-slate-50 py-16 md:py-24">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-violet-100/50 via-transparent to-transparent" />
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
+            <m.div
               initial={isPrerendered ? false : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
@@ -177,9 +177,9 @@ export default function ForAgencies() {
                 measured report instead of an opinion, on every domain you run, as often as weekly,
                 with your name on the PDF.
               </p>
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
               className="mt-10 flex flex-wrap gap-3"
               initial={isPrerendered ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -197,9 +197,9 @@ export default function ForAgencies() {
               >
                 Read the API docs
               </Link>
-            </motion.div>
+            </m.div>
 
-            <motion.dl
+            <m.dl
               className="mt-12 grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4"
               initial={isPrerendered ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -218,7 +218,7 @@ export default function ForAgencies() {
                   <dd className="text-sm text-slate-500 mt-0.5">{s.l}</dd>
                 </div>
               ))}
-            </motion.dl>
+            </m.dl>
           </div>
         </section>
 

@@ -630,9 +630,10 @@ export const getCriticalCrawlabilityIssues = (report: any): CriticalCrawlability
 
 // ── Readiness description ─────────────────────────────────────────────────
 
+// -700 shades: the -600 ones fall under WCAG AA on white (score-color.test.ts).
 export const getReadinessDescription = (score: number): ReadinessDescription => {
-  if (score >= 80) return { text: 'Pass', color: 'text-emerald-600' };
-  if (score >= 60) return { text: 'Fair', color: 'text-amber-600' };
-  if (score >= 40) return { text: 'Poor', color: 'text-orange-600' };
-  return { text: 'Fail', color: 'text-red-600' };
+  if (score >= 80) return { text: 'Pass', color: 'text-emerald-700' };
+  if (score >= 60) return { text: 'Fair', color: 'text-amber-700' };
+  if (score >= 40) return { text: 'Poor', color: 'text-orange-700' };
+  return { text: 'Fail', color: 'text-red-700' };
 };

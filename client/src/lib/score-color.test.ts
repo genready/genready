@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import colors from 'tailwindcss/colors';
 import { getScoreColor } from './score-color';
+import { getReadinessDescription } from '@shared/scoring';
 
 /**
  * The score badges put small text on a pale tint of the same hue, which is
@@ -32,5 +33,14 @@ describe('getScoreColor', () => {
     const text = classes.find((c) => c.startsWith('text-'))!.slice('text-'.length);
     const bg = classes.find((c) => c.startsWith('bg-'))!.slice('bg-'.length);
     expect(contrast(tailwindHex(text), tailwindHex(bg))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('getReadinessDescription', () => {
+  // Pass / Fair / Poor / Fail labels render as coloured text on white report
+  // cards. axe flagged "Fair" in amber-600 at 3.18:1 on production.
+  it.each([90, 70, 50, 20])('keeps the label for score %i readable on white', (score) => {
+    const token = getReadinessDescription(score).color.slice('text-'.length);
+    expect(contrast(tailwindHex(token), '#ffffff')).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 
 const isPrerenderedPage =
   typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
@@ -62,7 +62,7 @@ function paneOrder(mediaSide: 'left' | 'right') {
 export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
   const pane = paneOrder(mediaSide);
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -160,7 +160,7 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -180,7 +180,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
   };
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -268,7 +268,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
           </ul>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -288,7 +288,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
   };
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -369,7 +369,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -389,7 +389,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
   };
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -474,7 +474,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -526,7 +526,7 @@ in AI search results.
 Contact us today to get started...`;
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -626,6 +626,6 @@ Contact us today to get started...`;
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }

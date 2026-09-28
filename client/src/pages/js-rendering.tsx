@@ -8,7 +8,7 @@ import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 
 const isPrerendered =
   typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
@@ -183,7 +183,7 @@ export default function JsRendering() {
         <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-amber-50/40 to-slate-50 py-16 md:py-24">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-100/40 via-transparent to-transparent" />
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
+            <m.div
               initial={isPrerendered ? false : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
@@ -199,9 +199,9 @@ export default function JsRendering() {
                 there. They never run your bundle. If you shipped a single-page app, some of your
                 content never reaches them, and nothing in your analytics will tell you.
               </p>
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
               className="mt-10"
               initial={isPrerendered ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -218,7 +218,7 @@ export default function JsRendering() {
                 Free, unlimited, no card. We report the gap as a percentage and name the framework
                 behind it.
               </p>
-            </motion.div>
+            </m.div>
           </div>
         </section>
 

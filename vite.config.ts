@@ -21,7 +21,9 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
-    sourcemap: true,
+    // Maps are written for debugging on the host but not referenced from the
+    // bundles, and server/static.ts refuses to serve them.
+    sourcemap: 'hidden',
   },
   server: {
     fs: {
