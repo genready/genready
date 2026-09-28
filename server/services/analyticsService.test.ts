@@ -11,7 +11,11 @@ const { selectCalls } = vi.hoisted(() => ({
 
 vi.mock('../db', () => {
   const results = [
-    [{ query: 'x402', searches: 3, zeroResults: 3, lastSearchedAt: '2026-09-28' }],
+    [
+      { query: 'x402', searches: 3, zeroResults: 3, lastSearchedAt: '2026-09-28' },
+      { query: 'robots', searches: 5, zeroResults: 0, lastSearchedAt: '2026-09-28' },
+    ],
+    [{ query: 'robots', clicks: 2 }],
     [{ slug: 'llms-txt-file', helpful: 4, notHelpful: 1 }],
   ];
   return {
@@ -48,18 +52,21 @@ beforeEach(() => {
 });
 
 describe('getHelpInsights', () => {
-  it('returns searches and feedback in the shape the admin card reads', async () => {
+  it('returns searches with their click counts, and feedback', async () => {
     const result = await getHelpInsights(30);
     expect(result).toEqual({
-      searches: [{ query: 'x402', searches: 3, zeroResults: 3, lastSearchedAt: '2026-09-28' }],
+      searches: [
+        { query: 'x402', searches: 3, zeroResults: 3, clicks: 0, lastSearchedAt: '2026-09-28' },
+        { query: 'robots', searches: 5, zeroResults: 0, clicks: 2, lastSearchedAt: '2026-09-28' },
+      ],
       feedback: [{ slug: 'llms-txt-file', helpful: 4, notHelpful: 1 }],
     });
   });
 
-  it('runs two bounded queries, each filtered', async () => {
+  it('runs three bounded queries, each filtered', async () => {
     await getHelpInsights(7);
-    expect(selectCalls).toHaveLength(2);
-    expect(selectCalls.map((c) => c.limit)).toEqual([50, 100]);
+    expect(selectCalls).toHaveLength(3);
+    expect(selectCalls.map((c) => c.limit)).toEqual([200, 1000, 100]);
     for (const call of selectCalls) expect(call.where).toBeDefined();
   });
 });
