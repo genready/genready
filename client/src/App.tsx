@@ -5,36 +5,79 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
-import Home from '@/pages/home';
-import BlogList from '@/pages/blog-list';
-import HelpList from '@/pages/help-list';
-import ArticlePage from '@/pages/article';
-import Support from '@/pages/support';
-import Privacy from '@/pages/privacy';
-import Terms from '@/pages/terms';
-import Pricing from '@/pages/pricing';
-import ApiDocs from '@/pages/api-docs';
-import McpDocs from '@/pages/mcp-docs';
-import Refund from '@/pages/refund';
-import JsRendering from '@/pages/js-rendering';
-import ForAgencies from '@/pages/for-agencies';
+import { splitRoute, preloadMatchingRoute, type SplitRouteEntry } from '@/lib/split-route';
+import { ReportRoute } from '@/lib/report-route';
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 
-// The rule: a page on a server-rendered route (the table in
-// server/ssr/routes.ts) must be imported statically above. entry-server.tsx
-// uses synchronous renderToString, which cannot wait on a React.lazy()
-// import and silently renders an empty Suspense placeholder instead of the
-// page. client/src/app-lazy-routes.test.ts enforces this.
+// Every page lives in its own chunk, so a visitor downloads the shell plus
+// the one page they asked for.
 //
-// Every other page is lazy, so its code (and heavy libraries such as the
-// charts on report and domain pages) stays out of the bundle every public
-// visitor downloads. That includes the print documents: the PDF renderer
-// loads /print/... in a headless browser and waits for data-print-ready, so
-// they never go through renderToString.
-const Report = lazy(() => import('@/pages/report'));
+// Server-rendered pages (the table in server/ssr/routes.ts) use splitRoute
+// and are listed in SPLIT_ROUTES below: entry-server.tsx and entry-client.tsx
+// load the current route's chunk before rendering, so the server HTML and the
+// hydrating client match. A plain React.lazy() page on a server-rendered
+// route would instead send crawlers an empty Suspense placeholder, because
+// renderToString cannot wait for an import. client/src/app-lazy-routes.test.ts
+// enforces both halves.
+//
+// Pages that are never server-rendered use React.lazy. That includes the
+// print documents: the PDF renderer loads /print/... in a headless browser
+// and waits for data-print-ready, so they never go through renderToString.
+const HomePage = splitRoute(() => import('@/pages/home'));
+const Pricing = splitRoute(() => import('@/pages/pricing'));
+const ForAgencies = splitRoute(() => import('@/pages/for-agencies'));
+const JsRendering = splitRoute(() => import('@/pages/js-rendering'));
+const ApiDocs = splitRoute(() => import('@/pages/api-docs'));
+const McpDocs = splitRoute(() => import('@/pages/mcp-docs'));
+const Support = splitRoute(() => import('@/pages/support'));
+const Privacy = splitRoute(() => import('@/pages/privacy'));
+const Terms = splitRoute(() => import('@/pages/terms'));
+const Refund = splitRoute(() => import('@/pages/refund'));
+const BlogList = splitRoute(() => import('@/pages/blog-list'));
+const HelpList = splitRoute(() => import('@/pages/help-list'));
+const ArticlePage = splitRoute(() => import('@/pages/article'));
+
+/** Which chunk each server-rendered URL needs before it can render. */
+export const SPLIT_ROUTES: readonly SplitRouteEntry[] = [
+  { path: '/', route: HomePage },
+  { path: '/pricing', route: Pricing },
+  { path: '/for-agencies', route: ForAgencies },
+  { path: '/js-rendering', route: JsRendering },
+  { path: '/docs/api', route: ApiDocs },
+  { path: '/docs/mcp', route: McpDocs },
+  { path: '/support', route: Support },
+  { path: '/privacy', route: Privacy },
+  { path: '/terms', route: Terms },
+  { path: '/refund', route: Refund },
+  { path: '/blog', route: BlogList },
+  { path: '/help', route: HelpList },
+  { path: '/blog/:slug', route: ArticlePage },
+  { path: '/help/:slug', route: ArticlePage },
+];
+
+/** Load the current route's page chunk. Awaited before render and before hydration. */
+export function preloadRoute(url: string): Promise<void> {
+  return preloadMatchingRoute(SPLIT_ROUTES, url);
+}
+
+/**
+ * Start the code for a client-only report route at startup, in parallel with
+ * its data (lib/report-prefetch.ts), instead of after the app has rendered.
+ * Not awaited: these routes are never hydrated, so rendering need not wait.
+ */
+export function warmClientRoute(url: string): void {
+  const pathname = url.split('?')[0].split('#')[0];
+  if (/^\/report\/[^/]+\/?$/i.test(pathname)) {
+    ReportRoute.preload().catch(() => {});
+  } else if (/^\/dashboard\/report\/[^/]+\/?$/i.test(pathname)) {
+    import('@/layouts/dashboard-layout').catch(() => {});
+    ReportRoute.preload().catch(() => {});
+  }
+}
+
 const Settings = lazy(() => import('@/pages/settings'));
 const Auth = lazy(() => import('@/pages/auth'));
 const ForgotPassword = lazy(() => import('@/pages/forgot-password'));
@@ -62,7 +105,6 @@ function suspended<P extends object>(Page: ComponentType<P>) {
   };
 }
 
-const ReportRoute = suspended(Report);
 const SettingsRoute = suspended(Settings);
 const AuthRoute = suspended(Auth);
 const ForgotPasswordRoute = suspended(ForgotPassword);
@@ -89,7 +131,7 @@ function HomeOrDashboard() {
     }
   }, [isAuthenticated, isLoading, navigate]);
 
-  return <Home />;
+  return <HomePage />;
 }
 
 /**

@@ -252,3 +252,59 @@ describe('serveStatic source maps', () => {
     expect(map.text).not.toContain('sources');
   });
 });
+
+// Report pages are client-rendered from the SPA shell. Their chunk used to be
+// discovered only after the main bundle ran; the shell now hints it so both
+// download at once (and entry-client.tsx fetches the data alongside).
+describe('serveStatic report shell preload hints', () => {
+  let root: string;
+  let app: express.Express;
+
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'genready-static-preload-'));
+    fs.mkdirSync(path.join(root, 'public', '.vite'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'public', 'index.html'),
+      '<!doctype html><html><head><title>x</title></head><body><div id="root"></div></body></html>',
+    );
+    fs.writeFileSync(
+      path.join(root, 'public', '.vite', 'manifest.json'),
+      JSON.stringify({
+        'index.html': { file: 'assets/index.js', isEntry: true },
+        'src/pages/report.tsx': { file: 'assets/report.js', imports: ['index.html', '_charts.js'] },
+        '_charts.js': { file: 'assets/charts.js' },
+        'src/layouts/dashboard-layout.tsx': {
+          file: 'assets/dashboard-layout.js',
+          imports: ['index.html', '_charts.js'],
+          dynamicImports: ['src/pages/report.tsx'],
+        },
+      }),
+    );
+    app = express();
+    serveStatic(app, root);
+  });
+
+  afterAll(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('hints the report chunk and its imports on a report URL', async () => {
+    const res = await request(app).get('/report/0b7e0a5e-1c1f-4b7e-9a11-3f0c8f1d2a44');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('<link rel="modulepreload" crossorigin href="/assets/report.js">');
+    expect(res.text).toContain('href="/assets/charts.js"');
+    expect(res.text.indexOf('modulepreload')).toBeLessThan(res.text.indexOf('</head>'));
+  });
+
+  it('hints the dashboard layout and the report on a dashboard report URL, once each', async () => {
+    const res = await request(app).get('/dashboard/report/abc');
+    expect(res.text).toContain('href="/assets/dashboard-layout.js"');
+    expect(res.text).toContain('href="/assets/report.js"');
+    expect(res.text.match(/charts\.js/g)).toHaveLength(1);
+  });
+
+  it('adds nothing to other shell routes', async () => {
+    const res = await request(app).get('/dashboard');
+    expect(res.text).not.toContain('modulepreload');
+  });
+});

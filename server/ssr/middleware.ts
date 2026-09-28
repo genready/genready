@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express';
 import { dehydrate, type QueryClient } from '@tanstack/react-query';
 import { createQueryClient } from '@/lib/queryClient';
-import { matchRoute, enabledRoutes } from './routes';
+import { matchRoute, enabledRoutes, type SsrRoute } from './routes';
 import { buildDocument } from './document';
 import { cacheGet, cacheSet, applyNonce } from './htmlCache';
 
@@ -10,6 +10,8 @@ const CACHE_CONTROL = 'public, max-age=300, s-maxage=600, stale-while-revalidate
 export function createSsrMiddleware(deps: {
   renderApp(url: string, queryClient: QueryClient): Promise<string>;
   assetTags: string;
+  /** modulepreload hints for this route's page chunk (production only). */
+  preloadTagsFor?(route: SsrRoute): string;
 }): RequestHandler {
   return async (req, res, next) => {
     if (req.method !== 'GET') return next();
@@ -60,7 +62,7 @@ export function createSsrMiddleware(deps: {
         appHtml,
         meta: loaded.meta,
         dehydratedState: dehydrate(queryClient),
-        assetTags: deps.assetTags,
+        assetTags: deps.assetTags + (deps.preloadTagsFor?.(matched.route) ?? ''),
       });
       queryClient.clear();
 

@@ -24,6 +24,8 @@ export default defineConfig({
     // Maps are written for debugging on the host but not referenced from the
     // bundles, and server/static.ts refuses to serve them.
     sourcemap: 'hidden',
+    // .vite/manifest.json: lets the server hint each page's chunk (server/ssr/assetManifest.ts).
+    manifest: true,
   },
   server: {
     fs: {

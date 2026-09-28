@@ -14,3 +14,10 @@ export async function getAnalysisReport(jobId: string): Promise<AnalysisReport> 
   const response = await apiRequest(`/api/report/${jobId}`, 'GET');
   return response.json();
 }
+
+/** Lightweight report status (status, progress, finalScores). Polled while a scan runs. */
+export async function fetchReportStatus(jobId: string): Promise<any> {
+  const res = await fetch(`/api/report/${jobId}/status`, { credentials: 'include' });
+  if (!res.ok) throw new Error('Failed to fetch status');
+  return res.json();
+}

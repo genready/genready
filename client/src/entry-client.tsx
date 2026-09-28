@@ -1,6 +1,8 @@
 import { hydrateRoot, createRoot } from 'react-dom/client';
 import { Router } from 'wouter';
-import App from './App';
+import App, { preloadRoute, warmClientRoute } from './App';
+import { queryClient } from './lib/queryClient';
+import { prefetchReport, reportIdFromPath } from './lib/report-prefetch';
 import './index.css';
 
 const dehydratedState = (window as unknown as { __QUERY_STATE__?: unknown }).__QUERY_STATE__;
@@ -22,9 +24,21 @@ const tree = (
 // dehydrated state. Hydrating those against an empty query cache produces a
 // structural mismatch, a full client re-render, and console errors - on `/`,
 // `/blog`, `/help` and every article, with SSR_ROUTES empty.
-if (dehydratedState !== undefined) {
-  hydrateRoot(root, tree);
-} else {
-  // SPA shell or prerendered snapshot: no server state to resume, mount fresh.
-  createRoot(root).render(tree);
-}
+//
+// Report pages: start their data and their code now, together, instead of
+// chunk -> mount -> status request -> report request one after the other.
+const reportId = reportIdFromPath(window.location.pathname);
+if (reportId) void prefetchReport(queryClient, reportId);
+warmClientRoute(window.location.pathname);
+
+// Server-rendered pages are split into chunks (see lib/split-route.tsx). Load
+// the current page's chunk before hydrating, so the first client render
+// matches the server's HTML. preloadRoute never rejects.
+void preloadRoute(window.location.pathname).then(() => {
+  if (dehydratedState !== undefined) {
+    hydrateRoot(root, tree);
+  } else {
+    // SPA shell or prerendered snapshot: no server state to resume, mount fresh.
+    createRoot(root).render(tree);
+  }
+});

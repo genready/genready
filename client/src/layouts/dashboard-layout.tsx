@@ -4,7 +4,7 @@ import { DashboardContext } from '@/contexts/dashboard-context';
 import { AnalysisSidebar } from '@/components/analysis-sidebar';
 import { DashboardOverview } from '@/components/dashboard-overview';
 import { useAuth } from '@/hooks/use-auth';
-import Report from '@/pages/report';
+import { ReportRoute } from '@/lib/report-route';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
@@ -96,7 +96,7 @@ export default function DashboardLayout() {
             </div>
           )}
           <Switch>
-            <Route path="/report/:jobId" component={Report} />
+            <Route path="/report/:jobId" component={ReportRoute} />
             <Route path="/domains/:id/analyze" component={SiteAnalysisProgressPage} />
             <Route path="/domains/:id" component={DomainDashboardPage} />
             <Route path="/domains" component={DomainsPage} />

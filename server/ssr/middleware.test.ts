@@ -55,6 +55,22 @@ describe('ssr middleware', () => {
     expect(res.body).toContain('https://genready.ai/privacy');
   });
 
+  it("adds the route's own chunk preload hints to the document", async () => {
+    const preloadTagsFor = vi.fn(
+      (route: { clientModule: string }) =>
+        `<link rel="modulepreload" crossorigin href="/assets/${route.clientModule.split('/').pop()}.js">`,
+    );
+    const mw = createSsrMiddleware({
+      renderApp: async () => '<h1>Privacy</h1>',
+      assetTags: '<script type="module" src="/assets/index.js"></script>',
+      preloadTagsFor,
+    });
+    const res = fakeRes();
+    await mw(get('/privacy'), res, vi.fn());
+    expect(res.body).toContain('href="/assets/privacy.tsx.js"');
+    expect(res.body).toContain('src="/assets/index.js"');
+  });
+
   it('substitutes the per-request nonce and leaves no placeholder behind', async () => {
     const mw = createSsrMiddleware({ renderApp: async () => '', assetTags: '' });
     const res = fakeRes();

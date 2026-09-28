@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../../server/db', () => ({ db: {}, pool: {} }));
+vi.mock('../../server/storage', () => ({ storage: {} }));
 import fs from 'fs';
 import path from 'path';
 
@@ -18,7 +21,7 @@ const app = fs.readFileSync(path.join(ROOT, 'client/src/App.tsx'), 'utf8');
 const ssr = fs.readFileSync(path.join(ROOT, 'server/ssr/routes.ts'), 'utf8');
 
 function ssrPatterns(): string[] {
-  const patterns = [...ssr.matchAll(/staticRoute\('([^']+)'\)/g)].map((m) => m[1]);
+  const patterns = [...ssr.matchAll(/staticRoute\('([^']+)'/g)].map((m) => m[1]);
   for (const m of ssr.matchAll(/listRoute\('(\w+)'\)/g)) patterns.push(`/${m[1]}`);
   for (const m of ssr.matchAll(/articleRoute\('(\w+)'\)/g)) patterns.push(`/${m[1]}/:slug`);
   return patterns;
@@ -43,6 +46,40 @@ describe('App.tsx code splitting', () => {
     expect(ssrPatterns().length).toBeGreaterThanOrEqual(10);
   });
 
+  it('lists every server-rendered route in SPLIT_ROUTES, so its chunk loads before rendering', () => {
+    const table = [...app.matchAll(/\{ path: '([^']+)', route: (\w+) \}/g)].map((m) => ({
+      path: m[1],
+      route: m[2],
+    }));
+    const split = new Set([...app.matchAll(/const (\w+) = splitRoute\(/g)].map((m) => m[1]));
+    const missing = ssrPatterns().filter((p) => {
+      const entry = table.find((t) => t.path === p);
+      if (!entry || !split.has(entry.route)) return true;
+      // The route that renders the path must be the one that gets preloaded.
+      const component = componentFor(p);
+      return component !== entry.route && !(p === '/' && component === 'HomeOrDashboard');
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it("preloads each SSR route's chunk from the module App.tsx really renders", async () => {
+    vi.resetModules();
+    const { SSR_ROUTES } = await import('../../server/ssr/routes');
+    const table = new Map(
+      [...app.matchAll(/\{ path: '([^']+)', route: (\w+) \}/g)].map((m) => [m[1], m[2]]),
+    );
+    const mismatched = SSR_ROUTES.filter((route) => {
+      const name = table.get(route.pattern);
+      const imported = name
+        ? app.match(
+            new RegExp(`const ${name} = splitRoute\\(\\(\\) => import\\('@/([^']+)'\\)\\)`),
+          )?.[1]
+        : undefined;
+      return !imported || `src/${imported}.tsx` !== route.clientModule;
+    }).map((r) => `${r.pattern} -> ${r.clientModule}`);
+    expect(mismatched).toEqual([]);
+  });
+
   it('never lazy-loads a server-rendered route', () => {
     const lazy = lazyNames();
     const offenders = ssrPatterns()
@@ -55,6 +92,17 @@ describe('App.tsx code splitting', () => {
 
   it('keeps the signed-in pages out of the main bundle', () => {
     const lazy = lazyNames();
+    for (const m of app.matchAll(/const (\w+) = splitRoute\(/g)) lazy.add(m[1]);
+    // The report page is one split route shared with the dashboard layout.
+    const reportRoute = fs.readFileSync(path.join(ROOT, 'client/src/lib/report-route.ts'), 'utf8');
+    if (
+      app.includes("import { ReportRoute } from '@/lib/report-route'") &&
+      /export const ReportRoute = splitRoute\(\(\) => import\('@\/pages\/report'\)\)/.test(
+        reportRoute,
+      )
+    ) {
+      lazy.add('ReportRoute');
+    }
     for (const p of [
       '/report/:jobId',
       '/domains/:id',
