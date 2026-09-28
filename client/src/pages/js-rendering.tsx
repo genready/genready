@@ -226,7 +226,12 @@ export default function JsRendering() {
               actually ask are the ones that do not render.
             </p>
 
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-sm">
+            <div
+              className="overflow-x-auto rounded-2xl border border-slate-200 shadow-sm"
+              tabIndex={0}
+              role="region"
+              aria-label="What each crawler sees"
+            >
               <table className="w-full text-left border-collapse min-w-[520px]">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200">
@@ -304,7 +309,7 @@ export default function JsRendering() {
                   key={step.n}
                   className="flex gap-5 bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm"
                 >
-                  <span className="font-mono text-sm font-bold text-amber-600 pt-0.5">
+                  <span className="font-mono text-sm font-bold text-amber-700 pt-0.5">
                     {step.n}
                   </span>
                   <div>

@@ -278,7 +278,7 @@ export default function ForAgencies() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
                 <h3 className="text-xl font-bold text-slate-900">
-                  Pro <span className="text-slate-400 font-medium">${PRO.monthlyPrice}/mo</span>
+                  Pro <span className="text-slate-500 font-medium">${PRO.monthlyPrice}/mo</span>
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
@@ -298,7 +298,7 @@ export default function ForAgencies() {
                 </span>
                 <h3 className="text-xl font-bold text-slate-900">
                   Agency{' '}
-                  <span className="text-slate-400 font-medium">${AGENCY.monthlyPrice}/mo</span>
+                  <span className="text-slate-500 font-medium">${AGENCY.monthlyPrice}/mo</span>
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{AGENCY.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-700">
