@@ -35,7 +35,7 @@ export function TrustSection() {
 
           {/* Research sources */}
           <div className="text-center">
-            <p className="text-xs text-slate-400 uppercase tracking-wide font-medium mb-4">
+            <p className="text-xs text-slate-500 uppercase tracking-wide font-medium mb-4">
               Our methodology is based on research from
             </p>
             <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
@@ -45,7 +45,7 @@ export function TrustSection() {
                   href={source.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm font-medium text-slate-400 hover:text-slate-600 transition-colors"
+                  className="text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
                 >
                   {source.name}
                 </a>

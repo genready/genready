@@ -89,7 +89,7 @@ export function BuiltWithAiSection() {
 
             <div className="grid grid-cols-2 divide-x divide-slate-100">
               <div className="px-5 py-5">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   What GPTBot got
                 </p>
                 <div className="h-[50px] space-y-1.5" aria-hidden="true">
@@ -101,7 +101,7 @@ export function BuiltWithAiSection() {
               </div>
 
               <div className="bg-slate-50/60 px-5 py-5">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   What a browser got
                 </p>
                 <div className="h-[50px] space-y-1.5" aria-hidden="true">
@@ -131,7 +131,7 @@ export function BuiltWithAiSection() {
               </p>
             </div>
           </div>
-          <p className="mt-3 text-center text-xs text-slate-400">
+          <p className="mt-3 text-center text-xs text-slate-500">
             Illustrative reading from a client-rendered page
           </p>
         </m.div>
@@ -194,7 +194,7 @@ export function ClientWorkSection() {
               <CircularProgress value={72} label="" size="sm" showLabel={false} />
               <div>
                 <p className="text-sm text-slate-500">248 pages across 4 sections</p>
-                <p className="mt-0.5 text-sm font-semibold text-emerald-600">+6 since last run</p>
+                <p className="mt-0.5 text-sm font-semibold text-emerald-700">+6 since last run</p>
               </div>
             </div>
 
@@ -206,7 +206,7 @@ export function ClientWorkSection() {
                     <span className="font-mono text-[13px] tabular-nums text-slate-500">
                       {g.score}
                       <span
-                        className={g.delta >= 0 ? 'ml-1.5 text-emerald-600' : 'ml-1.5 text-red-500'}
+                        className={g.delta >= 0 ? 'ml-1.5 text-emerald-700' : 'ml-1.5 text-red-600'}
                       >
                         {g.delta >= 0 ? `+${g.delta}` : g.delta}
                       </span>
@@ -220,10 +220,10 @@ export function ClientWorkSection() {
                   </div>
                 </div>
               ))}
-              <p className="pt-1 text-center text-xs text-slate-400">and 1 more section</p>
+              <p className="pt-1 text-center text-xs text-slate-500">and 1 more section</p>
             </div>
           </div>
-          <p className="mt-3 text-center text-xs text-slate-400">
+          <p className="mt-3 text-center text-xs text-slate-500">
             Illustrative report for a monitored domain
           </p>
         </m.div>

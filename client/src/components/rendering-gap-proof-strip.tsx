@@ -27,7 +27,7 @@ export function RenderingGapProofStrip() {
 
   return (
     <div className="mt-14 border-t border-slate-200 pt-8">
-      <p className="mb-4 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+      <p className="mb-4 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
         From recent scans
       </p>
       <ul className="flex flex-wrap gap-2.5">
@@ -50,7 +50,7 @@ export function RenderingGapProofStrip() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-slate-400">
+      <p className="mt-3 text-xs text-slate-500">
         Measured readings from pages people scanned. No site is identified.
       </p>
     </div>

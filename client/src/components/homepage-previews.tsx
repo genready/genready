@@ -211,7 +211,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
                       {metric.name}
-                      <span className="text-slate-400 mx-1">–</span>
+                      <span className="text-slate-500 mx-1">–</span>
                       <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
@@ -354,7 +354,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
                       {metric.name}
-                      <span className="text-slate-400 mx-1">-</span>
+                      <span className="text-slate-500 mx-1">-</span>
                       <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
@@ -440,7 +440,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
               </div>
               <h4 className="text-sm font-semibold text-slate-900">Agent Readiness</h4>
             </div>
-            <p className="text-[11px] text-emerald-600 font-medium mb-3">
+            <p className="text-[11px] text-emerald-700 font-medium mb-3">
               +3 bonus added to total score
             </p>
             <div className="divide-y divide-slate-100">
@@ -459,7 +459,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
                       {metric.name}
-                      <span className="text-slate-400 mx-1">-</span>
+                      <span className="text-slate-500 mx-1">-</span>
                       <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
