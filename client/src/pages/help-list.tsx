@@ -305,7 +305,7 @@ function FeaturedCard({ article }: { article: Article }) {
         {article.excerpt && (
           <p className="text-xs text-slate-500 line-clamp-2 flex-1">{article.excerpt}</p>
         )}
-        <div className="flex items-center gap-1 text-blue-500 text-xs font-medium mt-3">
+        <div className="flex items-center gap-1 text-blue-600 text-xs font-medium mt-3">
           Read article <ChevronRight className="w-3 h-3" />
         </div>
       </div>

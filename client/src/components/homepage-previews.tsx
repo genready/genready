@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { m } from 'framer-motion';
 
-const isPrerenderedPage =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -64,7 +62,7 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
   return (
     <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -182,7 +180,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
   return (
     <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -290,7 +288,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
   return (
     <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -391,7 +389,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
   return (
     <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -528,7 +526,7 @@ Contact us today to get started...`;
   return (
     <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}

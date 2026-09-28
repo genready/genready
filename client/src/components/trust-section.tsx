@@ -1,8 +1,5 @@
 import { m } from 'framer-motion';
 
-const isPrerendered =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
-
 const RESEARCH_SOURCES = [
   { name: 'BrightEdge', url: 'https://www.brightedge.com' },
   { name: 'Semrush', url: 'https://www.semrush.com' },
@@ -21,7 +18,7 @@ export function TrustSection() {
     <section className="py-12 md:py-16 bg-gradient-to-br from-slate-50 via-white to-blue-50/30">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <m.div
-          initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+          initial={{ y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.5 }}
