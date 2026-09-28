@@ -8,10 +8,7 @@ import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import { motion } from 'framer-motion';
-
-const isPrerendered =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
+import { m } from 'framer-motion';
 
 /* ─── Data ─── */
 
@@ -183,11 +180,7 @@ export default function JsRendering() {
         <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-amber-50/40 to-slate-50 py-16 md:py-24">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-100/40 via-transparent to-transparent" />
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
-              initial={isPrerendered ? false : { opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
+            <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <span className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-800 mb-5">
                 JavaScript rendering check
               </span>
@@ -199,11 +192,11 @@ export default function JsRendering() {
                 there. They never run your bundle. If you shipped a single-page app, some of your
                 content never reaches them, and nothing in your analytics will tell you.
               </p>
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
               className="mt-10"
-              initial={isPrerendered ? false : { opacity: 0, y: 16 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.15 }}
             >
@@ -218,7 +211,7 @@ export default function JsRendering() {
                 Free, unlimited, no card. We report the gap as a percentage and name the framework
                 behind it.
               </p>
-            </motion.div>
+            </m.div>
           </div>
         </section>
 
@@ -233,7 +226,12 @@ export default function JsRendering() {
               actually ask are the ones that do not render.
             </p>
 
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-sm">
+            <div
+              className="overflow-x-auto rounded-2xl border border-slate-200 shadow-sm"
+              tabIndex={0}
+              role="region"
+              aria-label="What each crawler sees"
+            >
               <table className="w-full text-left border-collapse min-w-[520px]">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200">
@@ -311,7 +309,7 @@ export default function JsRendering() {
                   key={step.n}
                   className="flex gap-5 bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm"
                 >
-                  <span className="font-mono text-sm font-bold text-amber-600 pt-0.5">
+                  <span className="font-mono text-sm font-bold text-amber-700 pt-0.5">
                     {step.n}
                   </span>
                   <div>

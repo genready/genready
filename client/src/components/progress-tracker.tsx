@@ -1,6 +1,6 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { CheckCircle, Loader2, Globe, Code, Zap } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import type { AnalysisReport } from '@shared/schemas/reports';
 
@@ -92,14 +92,14 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
         <CardContent className="p-8 md:p-10">
           {/* Header */}
           <div className="text-center mb-10">
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.5 }}
               className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 mb-4 shadow-lg shadow-blue-500/30"
             >
               <Loader2 className="w-8 h-8 text-white animate-spin" />
-            </motion.div>
+            </m.div>
             <h2 className="text-xl font-semibold text-slate-900 mb-1">Analyzing Your Website</h2>
             <p className="text-slate-500 text-sm">{percentage}% complete</p>
           </div>
@@ -118,7 +118,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                   <div className="flex items-start gap-5">
                     {/* Icon + connector line */}
                     <div className="relative flex flex-col items-center">
-                      <motion.div
+                      <m.div
                         initial={{ scale: 0.8, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         transition={{ delay: index * 0.1, duration: 0.3 }}
@@ -133,7 +133,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                         )}
 
                         {isActive && (
-                          <motion.div
+                          <m.div
                             className="absolute inset-0 rounded-xl"
                             animate={{
                               boxShadow: [
@@ -144,11 +144,11 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                             transition={{ duration: 1.5, repeat: Infinity, ease: 'easeOut' }}
                           />
                         )}
-                      </motion.div>
+                      </m.div>
 
                       {!isLast && (
                         <div className="relative w-0.5 h-16 bg-slate-200 my-2 rounded-full overflow-hidden">
-                          <motion.div
+                          <m.div
                             className="absolute top-0 left-0 w-full bg-gradient-to-b from-emerald-500 to-emerald-400 rounded-full"
                             initial={{ height: 0 }}
                             animate={{ height: isComplete ? '100%' : isActive ? '50%' : '0%' }}
@@ -159,7 +159,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                     </div>
 
                     {/* Step text */}
-                    <motion.div
+                    <m.div
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: index * 0.1 + 0.1, duration: 0.3 }}
@@ -190,7 +190,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                         {isActive ? (
                           <div className="space-y-1">
                             <AnimatePresence mode="wait">
-                              <motion.p
+                              <m.p
                                 key={currentStage ?? status}
                                 initial={{ opacity: 0, y: 5 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -199,7 +199,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                                 className="text-sm text-blue-600 font-medium"
                               >
                                 {currentStage ?? step.description}
-                              </motion.p>
+                              </m.p>
                             </AnimatePresence>
                             <p className="text-xs text-slate-400">
                               Running for {formatTime(elapsedTime)}
@@ -215,7 +215,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                           </p>
                         )}
                       </div>
-                    </motion.div>
+                    </m.div>
                   </div>
                 </div>
               );
@@ -223,7 +223,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
           </div>
 
           {/* Footer - cache hit banner or default hint */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5, duration: 0.4 }}
@@ -240,7 +240,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
                 <span>This usually takes up to 30 seconds</span>
               </div>
             )}
-          </motion.div>
+          </m.div>
         </CardContent>
       </Card>
     </div>

@@ -15,7 +15,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   AIReadinessPreview,
   ContentAnalysisPreview,
@@ -162,12 +162,6 @@ function HomeJsonLd() {
   );
 }
 
-// When a page was prerendered, Framer Motion would flash content (reset to
-// initial state → animate) because the prerendered HTML already has elements
-// in their final visible state. Skip entrance animations in that case.
-const isPrerendered =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
-
 export default function Home() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -238,7 +232,7 @@ export default function Home() {
   };
 
   const fadeInUp = {
-    initial: { opacity: 0, y: 20 },
+    initial: { y: 20 },
     animate: { opacity: 1, y: 0 },
     transition: { duration: 0.5 },
   };
@@ -276,9 +270,9 @@ export default function Home() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-violet-100/30 via-transparent to-transparent" />
 
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
+            <m.div
               className="text-center mb-10"
-              initial={isPrerendered ? false : { opacity: 0, y: 30 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
             >
@@ -289,11 +283,11 @@ export default function Home() {
                 Find out how ChatGPT, Perplexity, and Google AI see your site, whether AI agents can
                 actually use it, and what to fix so they cite you more.
               </p>
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
               id="hero-scan-form"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.2 }}
             >
@@ -305,16 +299,16 @@ export default function Home() {
                 onErrorClear={() => setAnalyzeError(null)}
                 autoFocus
               />
-            </motion.div>
+            </m.div>
           </div>
         </section>
 
         {/* How it works Section */}
         <section className="py-20 md:py-28 bg-slate-50">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
+            <m.div
               className="text-center mb-16"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -324,7 +318,7 @@ export default function Home() {
                 We crawl your site the way AI bots like Perplexity and ChatGPT do, then check it
                 against the 8 agentic standards that decide whether AI agents can find and use it.
               </p>
-            </motion.div>
+            </m.div>
 
             <div className="space-y-12 md:space-y-16">
               <AIReadinessPreview mediaSide="right" />
@@ -345,9 +339,9 @@ export default function Home() {
         {/* Key capabilities section */}
         <section className="py-20 md:py-28 bg-gradient-to-br from-violet-50/30 via-white to-slate-50">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
+            <m.div
               className="text-center mb-14"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -359,17 +353,17 @@ export default function Home() {
                 The same full analysis on every scan - crawlability, content intelligence, and
                 prioritized fixes.
               </p>
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
               className="space-y-4"
               variants={staggerContainer}
-              initial={isPrerendered ? 'animate' : 'initial'}
+              initial="initial"
               whileInView="animate"
               viewport={{ once: true, margin: '-50px' }}
             >
               {/* JS rendering detection */}
-              <motion.div
+              <m.div
                 className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-amber-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
                 variants={fadeInUp}
               >
@@ -395,10 +389,10 @@ export default function Home() {
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
 
               {/* Content & Crawlability */}
-              <motion.div
+              <m.div
                 className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
                 variants={fadeInUp}
               >
@@ -424,10 +418,10 @@ export default function Home() {
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
 
               {/* Whole-site analysis */}
-              <motion.div
+              <m.div
                 className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-indigo-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
                 variants={fadeInUp}
               >
@@ -457,10 +451,10 @@ export default function Home() {
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
 
               {/* API */}
-              <motion.div
+              <m.div
                 className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-emerald-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
                 variants={fadeInUp}
               >
@@ -488,10 +482,10 @@ export default function Home() {
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
 
               {/* MCP */}
-              <motion.div
+              <m.div
                 className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-violet-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
                 variants={fadeInUp}
               >
@@ -521,17 +515,17 @@ export default function Home() {
                     </p>
                   </div>
                 </div>
-              </motion.div>
-            </motion.div>
+              </m.div>
+            </m.div>
           </div>
         </section>
 
         {/* FAQ Section */}
         <section className="py-20 md:py-28 bg-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
+            <m.div
               className="text-center mb-12"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -543,11 +537,11 @@ export default function Home() {
                 Everything you need to know about optimizing your website for AI search engines and
                 getting cited in AI-generated results.
               </p>
-            </motion.div>
+            </m.div>
 
-            <motion.div
+            <m.div
               className="bg-white rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.1 }}
@@ -967,7 +961,7 @@ export default function Home() {
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
-            </motion.div>
+            </m.div>
           </div>
         </section>
 

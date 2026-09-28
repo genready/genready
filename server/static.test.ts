@@ -224,3 +224,31 @@ describe('serveStatic not-found status', () => {
     }
   });
 });
+
+// Source maps are generated ('hidden' in vite.config.ts) for debugging on the
+// host, but serving them would publish the full client source.
+describe('serveStatic source maps', () => {
+  let root: string;
+  let app: express.Express;
+
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'genready-static-maps-'));
+    fs.mkdirSync(path.join(root, 'public', 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'public', 'index.html'), '<!doctype html><div id="root">');
+    fs.writeFileSync(path.join(root, 'public', 'assets', 'index-abc.js'), 'console.log(1)');
+    fs.writeFileSync(path.join(root, 'public', 'assets', 'index-abc.js.map'), '{"sources":[]}');
+    app = express();
+    serveStatic(app, root);
+  });
+
+  afterAll(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('serves the bundle but not its source map', async () => {
+    expect((await request(app).get('/assets/index-abc.js')).status).toBe(200);
+    const map = await request(app).get('/assets/index-abc.js.map');
+    expect(map.status).toBe(404);
+    expect(map.text).not.toContain('sources');
+  });
+});

@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { motion, useSpring, useTransform } from 'framer-motion';
+import { m, useSpring, useTransform } from 'framer-motion';
 import { useEffect } from 'react';
 
 /**
@@ -96,7 +96,7 @@ export function CircularProgress({
             stroke="#e2e8f0"
             strokeWidth={strokeWidth}
           />
-          <motion.circle
+          <m.circle
             cx={containerSize / 2}
             cy={containerSize / 2}
             r={radius}
@@ -114,7 +114,7 @@ export function CircularProgress({
         </svg>
 
         <div className="absolute inset-0 flex items-center justify-center">
-          <motion.span
+          <m.span
             className={cn(
               'font-bold',
               size === 'xl'
@@ -130,7 +130,7 @@ export function CircularProgress({
             )}
           >
             {Math.round(percentage)}
-          </motion.span>
+          </m.span>
         </div>
       </div>
       {showLabel && <span className="text-sm font-medium text-slate-700 text-center">{label}</span>}

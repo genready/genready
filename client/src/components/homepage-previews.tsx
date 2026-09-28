@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 
-const isPrerenderedPage =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -62,9 +60,9 @@ function paneOrder(mediaSide: 'left' | 'right') {
 export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
   const pane = paneOrder(mediaSide);
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -160,7 +158,7 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -180,9 +178,9 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
   };
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -213,7 +211,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
                       {metric.name}
-                      <span className="text-slate-400 mx-1">–</span>
+                      <span className="text-slate-500 mx-1">–</span>
                       <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
@@ -268,7 +266,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
           </ul>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -288,9 +286,9 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
   };
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -356,7 +354,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
                       {metric.name}
-                      <span className="text-slate-400 mx-1">-</span>
+                      <span className="text-slate-500 mx-1">-</span>
                       <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
@@ -369,7 +367,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -389,9 +387,9 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
   };
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -442,7 +440,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
               </div>
               <h4 className="text-sm font-semibold text-slate-900">Agent Readiness</h4>
             </div>
-            <p className="text-[11px] text-emerald-600 font-medium mb-3">
+            <p className="text-[11px] text-emerald-700 font-medium mb-3">
               +3 bonus added to total score
             </p>
             <div className="divide-y divide-slate-100">
@@ -461,7 +459,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
                     </div>
                     <span className="flex-1 text-xs text-slate-800 truncate">
                       {metric.name}
-                      <span className="text-slate-400 mx-1">-</span>
+                      <span className="text-slate-500 mx-1">-</span>
                       <span className="text-slate-800">{metric.rawValue}</span>
                     </span>
                   </div>
@@ -474,7 +472,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -526,9 +524,9 @@ in AI search results.
 Contact us today to get started...`;
 
   return (
-    <motion.div
+    <m.div
       className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-      initial={isPrerenderedPage ? false : { opacity: 0, y: 30 }}
+      initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
@@ -626,6 +624,6 @@ Contact us today to get started...`;
           </div>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
