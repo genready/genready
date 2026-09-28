@@ -7,16 +7,17 @@ import request from 'supertest';
 // search text is user input), while every other event keeps its free-form
 // data exactly as before.
 
-const { mockTrackEvent, mockExecute, authState } = vi.hoisted(() => ({
+const { mockTrackEvent, mockGetHelpInsights, authState } = vi.hoisted(() => ({
   mockTrackEvent: vi.fn(),
-  mockExecute: vi.fn(),
+  mockGetHelpInsights: vi.fn(),
   authState: { user: null as null | { id: string; role: string } },
 }));
 
-vi.mock('../db', () => ({ db: { execute: mockExecute }, pool: {} }));
+vi.mock('../db', () => ({ db: {}, pool: {} }));
 
 vi.mock('../services/analyticsService', () => ({
   trackEvent: mockTrackEvent,
+  getHelpInsights: mockGetHelpInsights,
   extractUtmParams: () => ({}),
 }));
 
@@ -107,18 +108,20 @@ describe('GET /api/admin/analytics/help', () => {
 
     authState.user = { id: 'u1', role: 'user' };
     expect((await request(makeApp()).get('/api/admin/analytics/help')).status).toBe(403);
-    expect(mockExecute).not.toHaveBeenCalled();
+    expect(mockGetHelpInsights).not.toHaveBeenCalled();
   });
 
   it('returns searches and feedback for the requested window', async () => {
     authState.user = { id: 'a1', role: 'admin' };
-    mockExecute
-      .mockResolvedValueOnce({ rows: [{ query: 'x402', searches: 3, zeroResults: 3 }] })
-      .mockResolvedValueOnce({ rows: [{ slug: 'llms-txt-file', helpful: 4, notHelpful: 1 }] });
+    mockGetHelpInsights.mockResolvedValue({
+      searches: [{ query: 'x402', searches: 3, zeroResults: 3 }],
+      feedback: [{ slug: 'llms-txt-file', helpful: 4, notHelpful: 1 }],
+    });
 
     const res = await request(makeApp()).get('/api/admin/analytics/help?days=7');
 
     expect(res.status).toBe(200);
+    expect(mockGetHelpInsights).toHaveBeenCalledWith(7);
     expect(res.body).toEqual({
       days: 7,
       searches: [{ query: 'x402', searches: 3, zeroResults: 3 }],
@@ -128,9 +131,10 @@ describe('GET /api/admin/analytics/help', () => {
 
   it('clamps the window to a year', async () => {
     authState.user = { id: 'a1', role: 'admin' };
-    mockExecute.mockResolvedValue({ rows: [] });
+    mockGetHelpInsights.mockResolvedValue({ searches: [], feedback: [] });
 
     const res = await request(makeApp()).get('/api/admin/analytics/help?days=99999');
     expect(res.body.days).toBe(365);
+    expect(mockGetHelpInsights).toHaveBeenCalledWith(365);
   });
 });

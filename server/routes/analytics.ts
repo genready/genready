@@ -12,7 +12,7 @@ import {
   type AuthenticatedRequest,
 } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
-import { extractUtmParams, trackEvent } from '../services/analyticsService';
+import { extractUtmParams, getHelpInsights, trackEvent } from '../services/analyticsService';
 import { HELP_FEEDBACK_EVENT, HELP_SEARCH_EVENT, checkHelpEventData } from '@shared/helpEvents';
 
 const router = Router();
@@ -518,36 +518,8 @@ router.get(
   async (req, res: Response) => {
     try {
       const days = Math.min(Math.max(parseInt(String(req.query.days || '30'), 10) || 30, 1), 365);
-      const [searchRows, feedbackRows] = await Promise.all([
-        db.execute(sql`
-          select event_data->>'query' as "query",
-                 count(*)::int as "searches",
-                 count(*) filter (where (event_data->>'results')::int = 0)::int as "zeroResults",
-                 max(created_at) as "lastSearchedAt"
-          from app_events
-          where event_type = ${HELP_SEARCH_EVENT}
-            and created_at >= now() - make_interval(days => ${days})
-          group by 1
-          order by "zeroResults" desc, "searches" desc
-          limit 50
-        `),
-        db.execute(sql`
-          select event_data->>'slug' as "slug",
-                 count(*) filter (where event_data->>'helpful' = 'true')::int as "helpful",
-                 count(*) filter (where event_data->>'helpful' = 'false')::int as "notHelpful"
-          from app_events
-          where event_type = ${HELP_FEEDBACK_EVENT}
-            and created_at >= now() - make_interval(days => ${days})
-          group by 1
-          order by "notHelpful" desc, "helpful" desc
-          limit 100
-        `),
-      ]);
-      return res.json({
-        days,
-        searches: (searchRows as any).rows || [],
-        feedback: (feedbackRows as any).rows || [],
-      });
+      const { searches, feedback } = await getHelpInsights(days);
+      return res.json({ days, searches, feedback });
     } catch (error) {
       console.error('Error fetching help analytics:', error);
       return res.status(500).json({ message: 'Failed to fetch help analytics' });
