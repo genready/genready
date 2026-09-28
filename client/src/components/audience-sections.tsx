@@ -12,11 +12,8 @@ import { CircularProgress } from '@/components/ui/circular-progress';
 import { PLANS } from '@shared/plans';
 import { RenderingGapProofStrip } from '@/components/rendering-gap-proof-strip';
 
-const isPrerendered =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
-
 const reveal = {
-  initial: isPrerendered ? false : ({ opacity: 0, y: 24 } as const),
+  initial: { y: 24 } as const,
   whileInView: { opacity: 1, y: 0 },
   viewport: { once: true, margin: '-80px' },
   transition: { duration: 0.5 },

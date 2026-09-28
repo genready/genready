@@ -10,9 +10,6 @@ import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { m } from 'framer-motion';
 
-const isPrerendered =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
-
 /* ─── Data ─── */
 
 interface CrawlerRow {
@@ -183,11 +180,7 @@ export default function JsRendering() {
         <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-amber-50/40 to-slate-50 py-16 md:py-24">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-100/40 via-transparent to-transparent" />
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <m.div
-              initial={isPrerendered ? false : { opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
+            <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <span className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-800 mb-5">
                 JavaScript rendering check
               </span>
@@ -203,7 +196,7 @@ export default function JsRendering() {
 
             <m.div
               className="mt-10"
-              initial={isPrerendered ? false : { opacity: 0, y: 16 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.15 }}
             >

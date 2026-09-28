@@ -162,12 +162,6 @@ function HomeJsonLd() {
   );
 }
 
-// When a page was prerendered, Framer Motion would flash content (reset to
-// initial state → animate) because the prerendered HTML already has elements
-// in their final visible state. Skip entrance animations in that case.
-const isPrerendered =
-  typeof document !== 'undefined' && !!document.querySelector('meta[name="x-prerendered"]');
-
 export default function Home() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -238,7 +232,7 @@ export default function Home() {
   };
 
   const fadeInUp = {
-    initial: { opacity: 0, y: 20 },
+    initial: { y: 20 },
     animate: { opacity: 1, y: 0 },
     transition: { duration: 0.5 },
   };
@@ -278,7 +272,7 @@ export default function Home() {
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <m.div
               className="text-center mb-10"
-              initial={isPrerendered ? false : { opacity: 0, y: 30 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
             >
@@ -293,7 +287,7 @@ export default function Home() {
 
             <m.div
               id="hero-scan-form"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.2 }}
             >
@@ -314,7 +308,7 @@ export default function Home() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <m.div
               className="text-center mb-16"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -347,7 +341,7 @@ export default function Home() {
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <m.div
               className="text-center mb-14"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -364,7 +358,7 @@ export default function Home() {
             <m.div
               className="space-y-4"
               variants={staggerContainer}
-              initial={isPrerendered ? 'animate' : 'initial'}
+              initial="initial"
               whileInView="animate"
               viewport={{ once: true, margin: '-50px' }}
             >
@@ -531,7 +525,7 @@ export default function Home() {
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <m.div
               className="text-center mb-12"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
@@ -547,7 +541,7 @@ export default function Home() {
 
             <m.div
               className="bg-white rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
-              initial={isPrerendered ? false : { opacity: 0, y: 20 }}
+              initial={{ y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.1 }}
