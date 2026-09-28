@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { timingSafeEqual } from 'crypto';
 import { storage } from '../storage';
 import { insertArticleSchema, updateArticleSchema } from '@shared/schemas/articles';
+import { parseArticleListLimit } from '@shared/articleList';
+import { isHelpCategoryId } from '@shared/helpCategories';
 import { marked } from 'marked';
 import { authenticateToken, requireCmsAccess, type AuthenticatedRequest } from '../auth';
 import { z } from 'zod';
@@ -67,6 +69,7 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
       category,
       slug: providedSlug,
       metricKey,
+      helpCategory,
     } = req.body;
 
     if (!title || !content) {
@@ -75,6 +78,12 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
 
     if (category !== undefined && category !== 'blog' && category !== 'help') {
       return res.status(400).json({ message: "category must be 'blog' or 'help'" });
+    }
+
+    // Optional: which /help section the article belongs in. Omitted leaves an
+    // existing article's section alone; a new one lands in "More articles".
+    if (helpCategory !== undefined && helpCategory !== null && !isHelpCategoryId(helpCategory)) {
+      return res.status(400).json({ message: 'helpCategory is not a known help category' });
     }
 
     // Sync article images from Den to GenReady uploads
@@ -138,6 +147,7 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
       publishedAt: new Date(),
       authorId: null,
       ...(metricKey !== undefined ? { metricKey } : {}),
+      ...(helpCategory !== undefined ? { helpCategory } : {}),
     };
 
     let article;
@@ -170,6 +180,7 @@ router.post('/api/cms/articles/publish-from-den', requireInternalKey, async (req
         ...(category !== undefined ? { category: resolvedCategory } : {}),
         ...(subcategoryProvided ? { subcategoryId } : {}),
         ...(metricKey !== undefined ? { metricKey } : {}),
+        ...(helpCategory !== undefined ? { helpCategory } : {}),
       };
 
       const normalizedProvidedSlug = providedSlug
@@ -235,7 +246,7 @@ router.get(
       const result = await storage.getArticles({
         category: typeof category === 'string' ? category : undefined,
         status: typeof status === 'string' ? status : undefined,
-        limit: limit ? parseInt(limit as string) : 20,
+        limit: parseArticleListLimit(limit),
         offset: offset ? parseInt(offset as string) : 0,
       });
 
@@ -430,7 +441,7 @@ router.get('/api/articles', async (req, res) => {
     const result = await storage.getArticles({
       category: typeof category === 'string' ? category : undefined,
       status: 'published',
-      limit: limit ? parseInt(limit as string) : 20,
+      limit: parseArticleListLimit(limit),
       offset: offset ? parseInt(offset as string) : 0,
     });
 

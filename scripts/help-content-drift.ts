@@ -16,7 +16,7 @@
  * information rather than a failure. Pass --strict to exit 1 instead, which
  * is what you want if this is ever wired into a scheduled check.
  */
-import { allArticles } from './seed-help-articles';
+import { allArticles } from './seed-data/help-articles';
 
 const BASE_URL = process.env.BASE_URL ?? 'http://localhost:5000';
 const STRICT = process.argv.includes('--strict');
@@ -28,15 +28,24 @@ interface PublishedArticle {
   excerpt: string | null;
   content: string;
   metricKey: string | null;
+  helpCategory?: string | null;
+  helpOrder?: number | null;
 }
 
 /** The fields a --force re-seed overwrites. Drift elsewhere is invisible to seeding. */
-const COMPARED_FIELDS = ['title', 'slug', 'excerpt', 'content'] as const;
+const COMPARED_FIELDS = [
+  'title',
+  'slug',
+  'excerpt',
+  'content',
+  'helpCategory',
+  'helpOrder',
+] as const;
 
-function normalise(value: string | null | undefined): string {
+function normalise(value: string | number | null | undefined): string {
   // The seeder writes content.trim(), so compare against the same shape or
   // every article reports as drifted on trailing whitespace alone.
-  return (value ?? '').trim();
+  return String(value ?? '').trim();
 }
 
 async function fetchPublished(): Promise<PublishedArticle[]> {
@@ -89,6 +98,10 @@ async function main() {
     }
   }
 
+  // Published from the CMS or the Den without a category: live, but filed
+  // under /help's catch-all "More articles" section instead of its topic.
+  const uncategorized = published.filter((a) => !a.helpCategory).map((a) => a.slug);
+
   const seedKeys = new Set(allArticles.map((a) => a.metricKey));
   const untracked = published
     .filter((a) => a.metricKey && !seedKeys.has(a.metricKey))
@@ -131,8 +144,16 @@ async function main() {
     );
   }
 
+  if (uncategorized.length > 0) {
+    console.log(`\n  PUBLISHED WITHOUT A HELP CATEGORY (${uncategorized.length}) - shown under`);
+    console.log('  "More articles" on /help. Set one in the admin editor, or in the seed data:');
+    for (const slug of uncategorized) console.log(`    - ${slug}`);
+  }
+
   console.log('');
-  if (STRICT && (drifted.length > 0 || untracked.length > 0)) process.exit(1);
+  if (STRICT && (drifted.length > 0 || untracked.length > 0 || uncategorized.length > 0)) {
+    process.exit(1);
+  }
 }
 
 main().catch((error) => {

@@ -58,6 +58,8 @@ import { Link } from 'wouter';
 import { Footer } from '@/components/footer';
 import { DomainAnalysisReset } from '@/components/admin/domain-analysis-reset';
 import { RichTextEditor } from '@/components/rich-text-editor';
+import { HELP_CATEGORIES } from '@shared/helpCategories';
+import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
 import {
   ResponsiveContainer,
   LineChart,
@@ -81,6 +83,8 @@ interface Article {
   excerpt: string | null;
   category: 'blog' | 'help';
   subcategoryId: string | null;
+  helpCategory: string | null;
+  helpOrder: number;
   status: 'draft' | 'published';
   authorId: string | null;
   featuredImage: string | null;
@@ -89,6 +93,18 @@ interface Article {
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * The editor holds "none" as '' so selects stay controlled; the API stores it
+ * as null. Only fields present in a partial update are mapped.
+ */
+function toArticlePayload<T extends { subcategoryId?: string; helpCategory?: string }>(data: T) {
+  return {
+    ...data,
+    ...('subcategoryId' in data ? { subcategoryId: data.subcategoryId || null } : {}),
+    ...('helpCategory' in data ? { helpCategory: data.helpCategory || null } : {}),
+  };
 }
 
 interface BlogSubcategory {
@@ -170,6 +186,8 @@ function AdminContent() {
     excerpt: '',
     category: 'blog' as 'blog' | 'help',
     subcategoryId: '' as string, // '' = no topic; mapped to null on submit
+    helpCategory: '' as string, // '' = none ("More articles" on /help); mapped to null on submit
+    helpOrder: 0,
     status: 'draft' as 'draft' | 'published',
     featuredImage: '',
     metaTitle: '',
@@ -220,6 +238,7 @@ function AdminContent() {
     queryFn: async () => {
       const params = new URLSearchParams();
       if (categoryFilter !== 'all') params.append('category', categoryFilter);
+      params.append('limit', String(ARTICLE_LIST_LIMIT));
       const response = await fetch(`/api/cms/articles?${params.toString()}`, {
         credentials: 'include',
       });
@@ -406,7 +425,7 @@ function AdminContent() {
 
   const createArticleMutation = useMutation({
     mutationFn: async (data: typeof articleFormData) => {
-      const payload = { ...data, subcategoryId: data.subcategoryId || null };
+      const payload = toArticlePayload(data);
       return apiRequest('/api/cms/articles', 'POST', payload);
     },
     onSuccess: () => {
@@ -429,8 +448,7 @@ function AdminContent() {
 
   const updateArticleMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<typeof articleFormData> }) => {
-      const payload =
-        'subcategoryId' in data ? { ...data, subcategoryId: data.subcategoryId || null } : data;
+      const payload = toArticlePayload(data);
       return apiRequest(`/api/cms/articles/${id}`, 'PATCH', payload);
     },
     onSuccess: () => {
@@ -631,6 +649,8 @@ function AdminContent() {
       excerpt: '',
       category: 'blog',
       subcategoryId: '',
+      helpCategory: '',
+      helpOrder: 0,
       status: 'draft',
       featuredImage: '',
       metaTitle: '',
@@ -646,6 +666,8 @@ function AdminContent() {
       excerpt: article.excerpt || '',
       category: article.category,
       subcategoryId: article.subcategoryId || '',
+      helpCategory: article.helpCategory || '',
+      helpOrder: article.helpOrder ?? 0,
       status: article.status,
       featuredImage: article.featuredImage || '',
       metaTitle: article.metaTitle || '',
@@ -2171,6 +2193,8 @@ interface ArticleEditorProps {
     excerpt: string;
     category: 'blog' | 'help';
     subcategoryId: string;
+    helpCategory: string;
+    helpOrder: number;
     status: 'draft' | 'published';
     featuredImage: string;
     metaTitle: string;
@@ -2360,6 +2384,52 @@ function ArticleEditor({
                           ))}
                         </SelectContent>
                       </Select>
+                    </div>
+                  )}
+
+                  {formData.category === 'help' && (
+                    <div className="grid grid-cols-[1fr_5rem] gap-2">
+                      <div>
+                        <Label htmlFor="help-category">Help section</Label>
+                        <Select
+                          value={formData.helpCategory || 'none'}
+                          onValueChange={(value: string) =>
+                            setFormData((prev: any) => ({
+                              ...prev,
+                              helpCategory: value === 'none' ? '' : value,
+                            }))
+                          }
+                        >
+                          <SelectTrigger id="help-category" className="mt-1">
+                            <SelectValue placeholder="More articles" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">None (More articles)</SelectItem>
+                            {HELP_CATEGORIES.map((c) => (
+                              <SelectItem key={c.id} value={c.id}>
+                                {c.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label htmlFor="help-order">Order</Label>
+                        <Input
+                          id="help-order"
+                          type="number"
+                          min={0}
+                          step={10}
+                          className="mt-1"
+                          value={formData.helpOrder}
+                          onChange={(e) =>
+                            setFormData((prev: any) => ({
+                              ...prev,
+                              helpOrder: Math.max(0, Number.parseInt(e.target.value, 10) || 0),
+                            }))
+                          }
+                        />
+                      </div>
                     </div>
                   )}
                 </CardContent>

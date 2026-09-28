@@ -10,6 +10,12 @@ export interface MetricHelp {
   howToImprove: string;
   /** Anything that follows the three sections: comparison tables, tip callouts. */
   extra?: string;
+  /**
+   * The drawer's "Read full article" target. Must be a help article defined in
+   * scripts/seed-data/help-articles.ts - shared/helpContent.test.ts fails CI
+   * otherwise. Leave it unset until the article exists: the drawer then links
+   * to /help instead of a 404.
+   */
   helpSlug?: string;
 }
 
@@ -341,7 +347,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Add Markdown content negotiation first - honoring an <code>Accept: text/markdown</code> header on your existing pages is the smallest lift of the eight and still worth a point.</p>
 </div>`,
-    helpSlug: 'what-is-agent-readiness',
   },
   'MCP Server Card': {
     title: 'MCP Server Card',
@@ -358,7 +363,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you already have an MCP server running, publishing the card is a five-minute JSON file - no new infrastructure.</p>
 </div>`,
-    helpSlug: 'mcp-server-cards-explained',
   },
   'A2A Agent Card': {
     title: 'A2A Agent Card',
@@ -375,7 +379,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you don't run an agent yet, this one doesn't apply - build the agent first, then add the card as its last step.</p>
 </div>`,
-    helpSlug: 'a2a-agent-cards-explained',
   },
   webMCP: {
     title: 'webMCP',
@@ -392,7 +395,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Start with your single most-used action - search or add-to-cart - rather than trying to cover the whole site at once.</p>
 </div>`,
-    helpSlug: 'what-is-webmcp',
   },
   NLWeb: {
     title: 'NLWeb',
@@ -409,7 +411,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If your pages already carry good schema.org markup, NLWeb mostly wraps data you've already published - the setup cost is lower than it looks.</p>
 </div>`,
-    helpSlug: 'what-is-nlweb',
   },
   'Markdown for Agents': {
     title: 'Markdown for Agents',
@@ -426,7 +427,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Check whether your CDN can already handle this content negotiation before writing any custom server code - several support it out of the box.</p>
 </div>`,
-    helpSlug: 'markdown-content-negotiation',
   },
   'Agent Skills': {
     title: 'Agent Skills',
@@ -443,7 +443,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Turn your best "how to integrate with us" doc page into a single SKILL.md and index it - that's often the entire first version.</p>
 </div>`,
-    helpSlug: 'agent-skills-for-websites',
   },
   'UCP Commerce': {
     title: 'UCP (Universal Commerce Protocol)',
@@ -460,7 +459,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you run a commerce platform, check whether it already ships a UCP manifest generator before building one from scratch.</p>
 </div>`,
-    helpSlug: 'ucp-universal-commerce-protocol',
   },
   'x402 Payments': {
     title: 'x402 Payments',
@@ -477,7 +475,6 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you already gate content behind an API key, x402 is often a thin payment layer in front of the same endpoint, not a rebuild.</p>
 </div>`,
-    helpSlug: 'x402-micropayments-for-agents',
   },
   // === Domain (site-wide) report ===
   'Site Health Score': {

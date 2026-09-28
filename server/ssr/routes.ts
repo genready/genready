@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { staticPageMeta, articlePageMeta, type PageMeta } from '@shared/pageMeta';
+import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
 import { TTL } from './htmlCache';
 
 export interface PrefetchEntry {
@@ -38,7 +39,11 @@ function listRoute(category: 'blog' | 'help'): SsrRoute {
     pattern: `/${category}`,
     ttlMs: TTL.content,
     load: async () => {
-      const list = await storage.getArticles({ category, status: PUBLISHED });
+      const list = await storage.getArticles({
+        category,
+        status: PUBLISHED,
+        limit: ARTICLE_LIST_LIMIT,
+      });
       const meta = staticPageMeta(`/${category}`);
       if (!meta) return null;
       const entries: PrefetchEntry[] = [{ queryKey: ['/api/articles', category], data: list }];
@@ -67,7 +72,11 @@ function articleRoute(category: 'blog' | 'help'): SsrRoute {
       // storage.getArticleBySlug(category, slug) - server/storage.ts:700.
       const article = await storage.getArticleBySlug(category, params.slug);
       if (!article || article.status !== PUBLISHED) return null;
-      const list = await storage.getArticles({ category, status: PUBLISHED });
+      const list = await storage.getArticles({
+        category,
+        status: PUBLISHED,
+        limit: ARTICLE_LIST_LIMIT,
+      });
       return {
         entries: [
           { queryKey: ['/api/articles', category, params.slug], data: article },

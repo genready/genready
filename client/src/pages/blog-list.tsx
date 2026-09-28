@@ -5,6 +5,7 @@ import { Calendar, BookOpen, Clock, ChevronRight, ArrowRight } from 'lucide-reac
 import { setPageSEO } from '@/lib/seo';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
+import { articleListUrl } from '@shared/articleList';
 
 interface Article {
   id: string;
@@ -223,7 +224,7 @@ export default function BlogList() {
   const { data, isLoading } = useQuery<ArticlesResponse>({
     queryKey: ['/api/articles', 'blog'],
     queryFn: async () => {
-      const res = await fetch('/api/articles?category=blog');
+      const res = await fetch(articleListUrl('blog'));
       if (!res.ok) throw new Error('Failed to fetch');
       return res.json();
     },
@@ -323,9 +324,7 @@ export default function BlogList() {
           <div className="text-center py-20 text-slate-600">
             <BookOpen className="w-10 h-10 mx-auto mb-3 text-slate-400" />
             <p className="font-medium text-slate-700">
-              {activeSlug === ALL
-                ? 'No posts published yet.'
-                : `No posts in "${activeName}" yet.`}
+              {activeSlug === ALL ? 'No posts published yet.' : `No posts in "${activeName}" yet.`}
             </p>
             {activeSlug !== ALL && (
               <button
