@@ -24,6 +24,7 @@ vi.mock('../storage', () => ({
 
 import { storage } from '../storage';
 import { matchRoute, enabledRoutes, SSR_ROUTES } from './routes';
+import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
 
 beforeEach(() => {
   vi.mocked(storage.getArticles).mockClear();
@@ -128,13 +129,25 @@ describe('route loaders', () => {
     // GET /api/articles always passes status: 'published' (server/routes/articles.ts:376).
     const m = matchRoute('/blog')!;
     await m.route.load(m.params);
-    expect(storage.getArticles).toHaveBeenCalledWith({ category: 'blog', status: 'published' });
+    expect(storage.getArticles).toHaveBeenCalledWith({
+      category: 'blog',
+      status: 'published',
+      // The whole category, same as the client's articleListUrl - the API's
+      // default page of 20 is what hid half the help center.
+      limit: ARTICLE_LIST_LIMIT,
+    });
   });
 
   it('requests only published articles for the related-list fetch on an article page', async () => {
     const m = matchRoute('/blog/known')!;
     await m.route.load(m.params);
-    expect(storage.getArticles).toHaveBeenCalledWith({ category: 'blog', status: 'published' });
+    expect(storage.getArticles).toHaveBeenCalledWith({
+      category: 'blog',
+      status: 'published',
+      // The whole category, same as the client's articleListUrl - the API's
+      // default page of 20 is what hid half the help center.
+      limit: ARTICLE_LIST_LIMIT,
+    });
   });
 
   it('prefetches blog subcategories under the exact client query key for /blog', async () => {

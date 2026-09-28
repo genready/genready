@@ -1,13 +1,31 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
-import { useState, useMemo, useEffect } from "react";
-import { setPageSEO } from "@/lib/seo";
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'wouter';
+import { useState, useMemo, useEffect } from 'react';
+import { setPageSEO } from '@/lib/seo';
 import {
-  Search, HelpCircle, ChevronRight, Globe, FileText,
-  Shield, Mail, BookOpen, Star, Radar, AlertTriangle, PenTool
-} from "lucide-react";
-import { Footer } from "@/components/footer";
-import { Header } from "@/components/header";
+  Search,
+  HelpCircle,
+  ChevronRight,
+  FileText,
+  Shield,
+  Mail,
+  BookOpen,
+  Star,
+  Radar,
+  AlertTriangle,
+  Code2,
+  FileCode,
+  Bot,
+  LayoutList,
+  Clock,
+  Settings,
+  Library,
+  type LucideIcon,
+} from 'lucide-react';
+import { groupHelpArticles, type HelpCategoryId } from '@shared/helpCategories';
+import { articleListUrl } from '@shared/articleList';
+import { Footer } from '@/components/footer';
+import { Header } from '@/components/header';
 
 interface Article {
   id: string;
@@ -15,6 +33,8 @@ interface Article {
   slug: string;
   excerpt: string | null;
   category: 'blog' | 'help';
+  helpCategory: string | null;
+  helpOrder: number;
   status: 'draft' | 'published';
   publishedAt: string | null;
   createdAt: string;
@@ -25,115 +45,29 @@ interface ArticlesResponse {
   total: number;
 }
 
-// ── Topic groupings ───────────────────────────────────────────────────────────
+// ── Category presentation ────────────────────────────────────────────────────
+// Which article sits in which category is data (articles.help_category, set in
+// the admin editor or the seed definitions). Only the look lives here.
 
-const TOPICS = [
-  {
-    id: 'crawlers',
-    icon: Globe,
-    color: 'bg-blue-50 text-blue-600 border-blue-100',
-    iconBg: 'bg-blue-100',
-    title: 'Understanding AI Crawlers',
-    description: 'How AI bots read websites, what they see, and why JavaScript is a problem',
-    slugs: [
-      'how-ai-crawlers-read-your-website',
-      'why-some-content-is-invisible-to-ai',
-      'javascript-rendering-and-ai-crawlers',
-      'fixing-javascript-rendering-for-ai-visibility',
-    ],
-  },
-  {
-    id: 'content',
-    icon: FileText,
-    color: 'bg-violet-50 text-violet-600 border-violet-100',
-    iconBg: 'bg-violet-100',
-    title: 'Content Optimisation',
-    description: 'Content quality metrics - density, structure, uniqueness, tone, and more',
-    slugs: [
-      'information-density-category',
-      'why-word-count-affects-ai-readiness',
-      'content-structure-category',
-      'content-uniqueness-category',
-      'quotes-and-statistics-ai-visibility',
-      'table-list-density',
-      'dom-heading-cleanliness',
-      'fluff-bloat-penalty',
-      'semantic-cohesion',
-      'lexical-diversity-ttr',
-    ],
-  },
-  {
-    id: 'authority',
-    icon: Shield,
-    color: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-    iconBg: 'bg-emerald-100',
-    title: 'Authority & Trust Signals',
-    description: 'Authorship, freshness, citations, factuality, and structured data for AI trust',
-    slugs: [
-      'why-authorship-matters-for-ai-visibility',
-      'content-freshness-and-ai-readiness',
-      'freshness-category-help',
-      'metadata-freshness',
-      'temporal-word-density',
-      'factuality-category',
-      'outbound-citation-density',
-      'entity-to-token-ratio',
-      'json-ld-schema',
-      'metadata-quality',
-    ],
-  },
-  {
-    id: 'tone',
-    icon: PenTool,
-    color: 'bg-pink-50 text-pink-600 border-pink-100',
-    iconBg: 'bg-pink-100',
-    title: 'Tone & Voice',
-    description: 'How your writing style affects AI perception and audience trust',
-    slugs: [
-      'tone-analysis',
-    ],
-  },
-  {
-    id: 'crawlability',
-    icon: Radar,
-    color: 'bg-orange-50 text-orange-600 border-orange-100',
-    iconBg: 'bg-orange-100',
-    title: 'Crawlability & Access',
-    description: 'How AI bots access your site - sitemaps, robots.txt, HTTPS, WAF, speed, and more',
-    slugs: [
-      'ai-content-visibility',
-      'xml-sitemap-crawlability',
-      'bot-access-rules',
-      'https-security',
-      'waf-bot-blocking',
-      'ttfb-response-time',
-      'ai-meta-directives',
-      'html-payload-size',
-      'paywall-detection',
-      'internal-links-crawlability',
-    ],
-  },
-  {
-    id: 'troubleshooting',
-    icon: AlertTriangle,
-    color: 'bg-amber-50 text-amber-600 border-amber-100',
-    iconBg: 'bg-amber-100',
-    title: 'Troubleshooting',
-    description: 'Common errors, report issues, and understanding your scores',
-    slugs: [
-      'understanding-your-scores',
-      'common-errors-explained',
-      'report-not-loading',
-    ],
-  },
-];
+const CATEGORY_STYLE: Record<
+  HelpCategoryId,
+  { icon: LucideIcon; iconBg: string; iconColor: string }
+> = {
+  'getting-started': { icon: Star, iconBg: 'bg-blue-100', iconColor: 'text-blue-600' },
+  crawlability: { icon: Radar, iconBg: 'bg-orange-100', iconColor: 'text-orange-600' },
+  'javascript-rendering': { icon: Code2, iconBg: 'bg-sky-100', iconColor: 'text-sky-600' },
+  'machine-readable': { icon: FileCode, iconBg: 'bg-indigo-100', iconColor: 'text-indigo-600' },
+  'agent-readiness': { icon: Bot, iconBg: 'bg-teal-100', iconColor: 'text-teal-600' },
+  'content-structure': { icon: LayoutList, iconBg: 'bg-violet-100', iconColor: 'text-violet-600' },
+  'content-substance': { icon: FileText, iconBg: 'bg-purple-100', iconColor: 'text-purple-600' },
+  'trust-authority': { icon: Shield, iconBg: 'bg-emerald-100', iconColor: 'text-emerald-600' },
+  freshness: { icon: Clock, iconBg: 'bg-lime-100', iconColor: 'text-lime-700' },
+  'using-genready': { icon: Settings, iconBg: 'bg-slate-100', iconColor: 'text-slate-600' },
+  troubleshooting: { icon: AlertTriangle, iconBg: 'bg-amber-100', iconColor: 'text-amber-600' },
+};
 
-// Articles pinned at the top - best starting points for new users
-const FEATURED_SLUGS = [
-  'why-some-content-is-invisible-to-ai',
-  'how-ai-crawlers-read-your-website',
-  'javascript-rendering-and-ai-crawlers',
-];
+/** Rendered as the "Start here" cards instead of a list section. */
+const FEATURED_CATEGORY: HelpCategoryId = 'getting-started';
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -143,7 +77,8 @@ export default function HelpList() {
   useEffect(() => {
     setPageSEO({
       title: 'Help Center - GenReady | AI Readiness Analyzer',
-      description: 'Get help with GenReady\'s AI readiness analysis. Learn how to interpret your scores, improve AI visibility, and optimize for AI search engines.',
+      description:
+        "Get help with GenReady's AI readiness analysis. Learn how to interpret your scores, improve AI visibility, and optimize for AI search engines.",
       path: '/help',
     });
   }, []);
@@ -151,7 +86,7 @@ export default function HelpList() {
   const { data, isLoading } = useQuery<ArticlesResponse>({
     queryKey: ['/api/articles', 'help'],
     queryFn: async () => {
-      const res = await fetch('/api/articles?category=help');
+      const res = await fetch(articleListUrl('help'));
       if (!res.ok) throw new Error('Failed to fetch articles');
       return res.json();
     },
@@ -164,20 +99,15 @@ export default function HelpList() {
     if (!query.trim()) return [];
     const q = query.toLowerCase();
     return articles.filter(
-      (a) =>
-        a.title.toLowerCase().includes(q) ||
-        (a.excerpt ?? '').toLowerCase().includes(q),
+      (a) => a.title.toLowerCase().includes(q) || (a.excerpt ?? '').toLowerCase().includes(q),
     );
   }, [query, articles]);
 
   const isSearching = query.trim().length > 0;
 
-  const bySlug = useMemo(
-    () => Object.fromEntries(articles.map((a) => [a.slug, a])),
-    [articles],
-  );
-
-  const featuredArticles = FEATURED_SLUGS.map((s) => bySlug[s]).filter(Boolean);
+  const { groups, uncategorized } = useMemo(() => groupHelpArticles(articles), [articles]);
+  const featuredArticles = groups.find((g) => g.category.id === FEATURED_CATEGORY)?.articles ?? [];
+  const sections = groups.filter((g) => g.category.id !== FEATURED_CATEGORY);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -189,12 +119,10 @@ export default function HelpList() {
           <div className="inline-flex items-center justify-center w-14 h-14 bg-blue-100 rounded-2xl mb-5">
             <HelpCircle className="w-7 h-7 text-blue-600" />
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-3">
-            Help Center
-          </h1>
+          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-3">Help Center</h1>
           <p className="text-slate-500 mb-8 max-w-xl mx-auto">
-            Learn how AI crawlers work, how to optimise your content, and how to
-            interpret your GenReady report.
+            Learn how AI crawlers work, how to optimise your content, and how to interpret your
+            GenReady report.
           </p>
 
           {/* Search */}
@@ -212,7 +140,6 @@ export default function HelpList() {
       </div>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-14">
-
         {/* ── Search results ─────────────────────────────────────────────── */}
         {isSearching && (
           <section>
@@ -255,33 +182,37 @@ export default function HelpList() {
           </section>
         )}
 
-        {/* ── Topics ───────────────────────────────────────────────────────── */}
+        {/* ── Categories ───────────────────────────────────────────────────── */}
         {!isSearching && !isLoading && (
           <section className="space-y-10">
-            {TOPICS.map((topic) => {
-              const topicArticles = topic.slugs.map((s) => bySlug[s]).filter(Boolean);
-              if (!topicArticles.length) return null;
+            {sections.map(({ category, articles: categoryArticles }) => {
+              const style = CATEGORY_STYLE[category.id];
               return (
-                <div key={topic.id}>
-                  {/* Topic header */}
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${topic.iconBg}`}>
-                      <topic.icon className={`w-5 h-5 ${topic.color.split(' ')[1]}`} />
-                    </div>
-                    <div>
-                      <h2 className="font-semibold text-slate-900">{topic.title}</h2>
-                      <p className="text-sm text-slate-500">{topic.description}</p>
-                    </div>
-                  </div>
-                  {/* Article list */}
-                  <div className="divide-y divide-slate-100 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                    {topicArticles.map((article) => (
-                      <ArticleRow key={article.id} article={article} />
-                    ))}
-                  </div>
-                </div>
+                <CategorySection
+                  key={category.id}
+                  id={category.id}
+                  icon={style.icon}
+                  iconBg={style.iconBg}
+                  iconColor={style.iconColor}
+                  title={category.title}
+                  description={category.description}
+                  articles={categoryArticles}
+                />
               );
             })}
+            {/* Articles with no category yet. Never hidden: a missing
+                category is an editorial fix, not a reason to lose the page. */}
+            {uncategorized.length > 0 && (
+              <CategorySection
+                id="more"
+                icon={Library}
+                iconBg="bg-slate-100"
+                iconColor="text-slate-600"
+                title="More articles"
+                description="Other guides from the help center"
+                articles={uncategorized}
+              />
+            )}
           </section>
         )}
 
@@ -318,6 +249,48 @@ function SectionHeader({ icon: Icon, label }: { icon: React.FC<any>; label: stri
       <Icon className="w-4 h-4 text-slate-400" />
       <span className="text-sm font-semibold text-slate-500 uppercase tracking-wide">{label}</span>
     </div>
+  );
+}
+
+interface CategorySectionProps {
+  id: string;
+  icon: LucideIcon;
+  iconBg: string;
+  iconColor: string;
+  title: string;
+  description: string;
+  articles: Article[];
+}
+
+function CategorySection({
+  id,
+  icon: Icon,
+  iconBg,
+  iconColor,
+  title,
+  description,
+  articles,
+}: CategorySectionProps) {
+  const headingId = `help-${id}`;
+  return (
+    <section id={id} aria-labelledby={headingId} className="scroll-mt-24">
+      <div className="flex items-center gap-3 mb-4">
+        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${iconBg}`}>
+          <Icon className={`w-5 h-5 ${iconColor}`} aria-hidden="true" />
+        </div>
+        <div>
+          <h2 id={headingId} className="font-semibold text-slate-900">
+            {title}
+          </h2>
+          <p className="text-sm text-slate-500">{description}</p>
+        </div>
+      </div>
+      <div className="divide-y divide-slate-100 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {articles.map((article) => (
+          <ArticleRow key={article.id} article={article} />
+        ))}
+      </div>
+    </section>
   );
 }
 

@@ -23,6 +23,7 @@ import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 import { setCanonical } from '@/lib/seo';
 import { BASE_URL } from '@shared/pageMeta';
+import { articleListUrl } from '@shared/articleList';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -407,7 +408,7 @@ export default function ArticlePage() {
   const { data: allArticlesData } = useQuery<ArticlesResponse>({
     queryKey: ['/api/articles', category],
     queryFn: async () => {
-      const res = await fetch(`/api/articles?category=${category}`);
+      const res = await fetch(articleListUrl(category));
       if (!res.ok) throw new Error('Failed to fetch');
       return res.json();
     },

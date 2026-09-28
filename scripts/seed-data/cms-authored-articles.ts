@@ -15,12 +15,14 @@
  * here and re-seed with --force rather than editing in the CMS, or the two
  * will drift apart again.
  */
-import type { SeedArticle } from '../seed-help-articles';
+import type { SeedArticle } from './help-articles';
 
 export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Common Errors Explained',
     slug: 'common-errors-explained',
+    helpCategory: 'troubleshooting',
+    helpOrder: 10,
     metricKey: 'common-errors-explained',
     excerpt:
       'What the most common GenReady analysis errors mean and how to resolve them — from timeout errors to blocked crawling.',
@@ -75,6 +77,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Content Freshness and AI Readiness',
     slug: 'content-freshness-and-ai-readiness',
+    helpCategory: 'freshness',
+    helpOrder: 20,
     metricKey: 'content-freshness-and-ai-readiness',
     excerpt:
       'How publication dates, update frequency, and content freshness affect whether AI systems consider your content current and citable.',
@@ -124,6 +128,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Fixing JavaScript Rendering for AI Visibility',
     slug: 'fixing-javascript-rendering-for-ai-visibility',
+    helpCategory: 'javascript-rendering',
+    helpOrder: 30,
     metricKey: 'fixing-javascript-rendering-for-ai-visibility',
     excerpt:
       'Step-by-step guide to making JavaScript-rendered content visible to AI crawlers using SSR, pre-rendering, and hybrid approaches.',
@@ -188,6 +194,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'How AI Crawlers Read Your Website',
     slug: 'how-ai-crawlers-read-your-website',
+    helpCategory: 'getting-started',
+    helpOrder: 20,
     metricKey: 'how-ai-crawlers-read-your-website',
     excerpt:
       'A practical guide to how GPTBot, ClaudeBot, PerplexityBot, and other AI crawlers discover, fetch, and process your web pages.',
@@ -235,6 +243,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'JavaScript Rendering and AI Crawlers',
     slug: 'javascript-rendering-and-ai-crawlers',
+    helpCategory: 'javascript-rendering',
+    helpOrder: 20,
     metricKey: 'javascript-rendering-and-ai-crawlers',
     excerpt:
       'Why JavaScript-heavy sites are invisible to AI crawlers and what rendering strategies (SSR, SSG, ISR) make your content accessible.',
@@ -283,6 +293,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Quotes and Statistics: Boosting AI Visibility',
     slug: 'quotes-and-statistics-ai-visibility',
+    helpCategory: 'content-substance',
+    helpOrder: 30,
     metricKey: 'quotes-and-statistics-ai-visibility',
     excerpt:
       'Why including expert quotes, data points, and statistics makes your content more likely to be cited by AI systems.',
@@ -328,6 +340,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Report Not Loading',
     slug: 'report-not-loading',
+    helpCategory: 'troubleshooting',
+    helpOrder: 20,
     metricKey: 'report-not-loading',
     excerpt:
       "Troubleshooting steps when your GenReady report won't load, is stuck, or shows incomplete results.",
@@ -384,6 +398,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Understanding Your Scores',
     slug: 'understanding-your-scores',
+    helpCategory: 'getting-started',
+    helpOrder: 10,
     metricKey: 'understanding-your-scores',
     excerpt:
       'A complete guide to reading your GenReady AI Readiness report — what each score means and how to prioritise improvements.',
@@ -466,6 +482,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Why Authorship Matters for AI Visibility',
     slug: 'why-authorship-matters-for-ai-visibility',
+    helpCategory: 'trust-authority',
+    helpOrder: 30,
     metricKey: 'why-authorship-matters-for-ai-visibility',
     excerpt:
       'How author information, bylines, and credentials influence whether AI systems trust and cite your content.',
@@ -514,6 +532,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
   {
     title: 'Why Some Content Is Invisible to AI',
     slug: 'why-some-content-is-invisible-to-ai',
+    helpCategory: 'getting-started',
+    helpOrder: 30,
     metricKey: 'why-some-content-is-invisible-to-ai',
     excerpt:
       'Common reasons your content might not appear in AI-generated answers — from JavaScript rendering to robots.txt blocks.',
@@ -565,6 +585,8 @@ Disallow: /</code></pre>
   {
     title: 'Why Word Count Affects AI Readiness',
     slug: 'why-word-count-affects-ai-readiness',
+    helpCategory: 'content-structure',
+    helpOrder: 40,
     metricKey: 'why-word-count-affects-ai-readiness',
     excerpt:
       'How content length influences whether AI systems can extract enough context to cite your page — and the sweet spot for different content types.',
