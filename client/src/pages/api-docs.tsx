@@ -1099,7 +1099,10 @@ export default function ApiDocs() {
                     A domain with no completed analysis returns{' '}
                     <InlineCode>404 NOT_FOUND</InlineCode>, as does a domain owned by another
                     account. Run one from the dashboard, or start one over the API with{' '}
-                    <a href="#fix-loop" className="text-blue-600 hover:underline">
+                    <a
+                      href="#fix-loop"
+                      className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                    >
                       POST /domains/:id/site-analyses
                     </a>
                     .
@@ -1133,7 +1136,10 @@ export default function ApiDocs() {
                 the live site. Every finding has a stable <InlineCode>id</InlineCode>, so the same
                 problem keeps the same id from one scan to the next. The same operations are
                 available as MCP tools; see the{' '}
-                <a href="/docs/mcp" className="text-blue-600 hover:underline">
+                <a
+                  href="/docs/mcp"
+                  className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                >
                   MCP docs
                 </a>
                 .
