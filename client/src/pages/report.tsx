@@ -99,11 +99,7 @@ export default function Report() {
     existingUrl: statusData?.screenshotUrl ?? null,
     enabled: isTerminal && statusData?.status === 'complete',
   });
-  const {
-    data: report,
-    isLoading,
-    refetch,
-  } = useQuery({
+  const { data: report, isLoading } = useQuery({
     queryKey: ['/api/report', jobId],
     queryFn: () => getAnalysisReport(jobId!),
     enabled: !!jobId && isTerminal,
@@ -271,14 +267,17 @@ export default function Report() {
     }
   };
 
+  // The full report is only fetched once the status is terminal (see the
+  // report query above), so it is already the final version: no refetch here.
+  // An earlier design polled the report itself and refetched on completion,
+  // which now just downloaded every completed report twice.
   useEffect(() => {
     if ((report as any)?.status === 'complete') {
-      refetch();
       // Refresh the usage counter so the "n free scans left" indicator
       // reflects the scan that just completed.
       queryClient.invalidateQueries({ queryKey: ['/api/usage'] });
     }
-  }, [(report as any)?.status, refetch]);
+  }, [(report as any)?.status]);
 
   // Show loading while we don't have even status data, or while waiting for full report after completion
   const currentStatus = (report as any)?.status || statusData?.status;
