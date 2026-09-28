@@ -281,7 +281,7 @@ function ToolParams({ params }: { params: ToolParam[] }) {
   return (
     <div>
       <p className="text-sm text-slate-600 font-medium mb-2">Parameters:</p>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Parameters">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200">

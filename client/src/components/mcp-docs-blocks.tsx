@@ -14,16 +14,23 @@ export function CodeBlock({ code, language = '' }: { code: string; language?: st
   };
   return (
     <div className="relative group">
-      <pre className="bg-slate-900 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm leading-relaxed font-mono">
+      <pre
+        className="bg-slate-900 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm leading-relaxed font-mono"
+        tabIndex={0}
+        aria-label={language ? `${language} example` : 'Code example'}
+      >
         {language && (
-          <span className="text-slate-500 text-xs absolute top-2 left-4">{language}</span>
+          <span className="text-slate-400 text-xs absolute top-2 left-4" aria-hidden="true">
+            {language}
+          </span>
         )}
         <code>{code}</code>
       </pre>
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute top-2 right-2 p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity"
         title="Copy to clipboard"
+        aria-label={copied ? 'Copied' : 'Copy code'}
       >
         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
       </button>

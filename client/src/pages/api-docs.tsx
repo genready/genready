@@ -35,16 +35,21 @@ function CodeBlock({ code, language = '' }: { code: string; language?: string })
     <div className="relative group">
       <pre
         className={`bg-slate-900 text-slate-100 rounded-lg p-4 ${language ? 'pt-8' : ''} overflow-x-auto text-sm leading-relaxed font-mono`}
+        tabIndex={0}
+        aria-label={language ? `${language} example` : 'Code example'}
       >
         {language && (
-          <span className="text-slate-500 text-xs absolute top-2 left-4">{language}</span>
+          <span className="text-slate-400 text-xs absolute top-2 left-4" aria-hidden="true">
+            {language}
+          </span>
         )}
         <code>{code}</code>
       </pre>
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute top-2 right-2 p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity"
         title="Copy to clipboard"
+        aria-label={copied ? 'Copied' : 'Copy code'}
       >
         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
       </button>
@@ -123,7 +128,7 @@ function Endpoint({
 /* ─── Table helper ─── */
 function SimpleTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${headers[0]} table`}>
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200">
@@ -376,7 +381,10 @@ export default function ApiDocs() {
                   <strong>Prefer async?</strong> Omit <InlineCode>waitForCompletion</InlineCode> and
                   poll <InlineCode>GET /reports/:id/status</InlineCode> until status is{' '}
                   <InlineCode>completed</InlineCode>. Or register a{' '}
-                  <a href="#webhook-endpoints" className="text-blue-600 hover:underline">
+                  <a
+                    href="#webhook-endpoints"
+                    className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                  >
                     webhook
                   </a>{' '}
                   to get notified automatically.
@@ -394,7 +402,10 @@ export default function ApiDocs() {
                 <CodeBlock code={`Authorization: Bearer gr_live_xxxxx`} />
                 <p className="text-sm text-slate-500">
                   Create and manage your API keys at{' '}
-                  <Link href="/api-keys" className="text-blue-600 hover:underline">
+                  <Link
+                    href="/api-keys"
+                    className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                  >
                     /api-keys
                   </Link>
                   . Keys are shown once at creation - store them securely.
@@ -770,7 +781,10 @@ export default function ApiDocs() {
                     </p>
                     <p className="text-sm text-slate-500">
                       <InlineCode>metric</InlineCode> is stable and shared across scopes - see{' '}
-                      <a href="#fix-scopes" className="text-blue-600 hover:underline">
+                      <a
+                        href="#fix-scopes"
+                        className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                      >
                         Fix Lists
                       </a>
                       .
@@ -920,7 +934,7 @@ export default function ApiDocs() {
                     checks in the same vocabulary, so a consumer that reads one can read the other.
                   </p>
 
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
                     <table className="w-full text-sm">
                       <thead className="bg-slate-50">
                         <tr className="text-left">
@@ -1733,7 +1747,10 @@ console.log(\`AI Readiness Score: \${report.data.scores.overall}/100\`);`}
                 </p>
                 <p className="text-sm text-slate-500">
                   In the meantime, the REST API works great with any HTTP library. See the{' '}
-                  <a href="#examples" className="text-blue-600 hover:underline">
+                  <a
+                    href="#examples"
+                    className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                  >
                     code examples
                   </a>{' '}
                   above for quick integration patterns.

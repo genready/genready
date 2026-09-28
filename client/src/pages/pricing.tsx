@@ -629,7 +629,7 @@ export default function Pricing() {
           {/* The symbol above is a guess from the browser locale; Polar picks
               the real currency at checkout. Saying so keeps the page honest
               even when the guess is wrong. */}
-          <p className="text-center text-xs text-slate-400 mt-2">
+          <p className="text-center text-xs text-slate-500 mt-2">
             Billed in euro or US dollars depending on your location. The amount is the same either
             way - you are never charged a converted price.
           </p>
@@ -646,7 +646,12 @@ export default function Pricing() {
           </p>
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              tabIndex={0}
+              role="region"
+              aria-label="Plan comparison"
+            >
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="border-b border-slate-200">
