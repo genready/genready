@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   ArrowLeft,
+  ArrowRight,
   Calendar,
   HelpCircle,
   ChevronRight,
@@ -24,6 +25,8 @@ import { Header } from '@/components/header';
 import { setCanonical } from '@/lib/seo';
 import { BASE_URL } from '@shared/pageMeta';
 import { articleListUrl } from '@shared/articleList';
+import { getHelpNeighbors } from '@shared/helpCategories';
+import { trackEvent } from '@/lib/analytics';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -34,6 +37,8 @@ interface Article {
   content: string;
   excerpt: string | null;
   category: 'blog' | 'help';
+  helpCategory?: string | null;
+  helpOrder?: number;
   status: 'draft' | 'published';
   authorId: string | null;
   featuredImage: string | null;
@@ -54,48 +59,6 @@ interface Heading {
   text: string;
   level: number;
 }
-
-// ── Related article groupings (by slug) ──────────────────────────────────────
-// Each slug maps to the slugs most related to it
-
-const RELATED: Record<string, string[]> = {
-  'how-to-fix-javascript-rendering-for-ai-crawlers': [
-    'javascript-rendering-and-ai-crawlers',
-    'why-some-content-is-invisible-to-ai',
-  ],
-  'fixing-javascript-rendering-for-ai-visibility': [
-    'javascript-rendering-and-ai-crawlers',
-    'how-to-fix-javascript-rendering-for-ai-crawlers',
-  ],
-  'why-some-content-is-invisible-to-ai': [
-    'how-ai-crawlers-read-your-website',
-    'javascript-rendering-and-ai-crawlers',
-  ],
-  'how-ai-crawlers-read-your-website': [
-    'why-some-content-is-invisible-to-ai',
-    'quotes-and-statistics-ai-visibility',
-  ],
-  'javascript-rendering-and-ai-crawlers': [
-    'how-to-fix-javascript-rendering-for-ai-crawlers',
-    'why-some-content-is-invisible-to-ai',
-  ],
-  'quotes-and-statistics-ai-visibility': [
-    'why-word-count-affects-ai-readiness',
-    'why-some-content-is-invisible-to-ai',
-  ],
-  'why-word-count-affects-ai-readiness': [
-    'quotes-and-statistics-ai-visibility',
-    'how-ai-crawlers-read-your-website',
-  ],
-  'why-authorship-matters-for-ai-visibility': [
-    'content-freshness-and-ai-readiness',
-    'quotes-and-statistics-ai-visibility',
-  ],
-  'content-freshness-and-ai-readiness': [
-    'why-authorship-matters-for-ai-visibility',
-    'how-ai-crawlers-read-your-website',
-  ],
-};
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 
@@ -303,6 +266,10 @@ function ArticleJsonLd({ article }: { article: Article }) {
   );
 }
 
+// The visible breadcrumb also shows the help category, but it links to an
+// anchor on /help. Search engines drop the fragment, so as a structured-data
+// item it would duplicate the Help Center crumb; it stays out until categories
+// have pages of their own.
 function BreadcrumbJsonLd({ article }: { article: Article }) {
   const [location] = useLocation();
   const isHelp = location.startsWith('/help');
@@ -415,18 +382,21 @@ export default function ArticlePage() {
   });
 
   const allArticles = allArticlesData?.articles ?? [];
-  const bySlug = Object.fromEntries(allArticles.map((a) => [a.slug, a]));
+  // Help articles navigate within their category: the same grouping and
+  // order as /help, so "In this section" and prev/next match the index.
+  const neighbors =
+    isHelp && slug
+      ? getHelpNeighbors(allArticles, slug)
+      : { category: null, siblings: [], previous: null, next: null };
 
   // Derived: headings + processed HTML
   const headings: Heading[] = article ? extractHeadings(article.content) : [];
   const processedHtml = article ? injectIds(article.content, headings) : '';
 
-  // Related articles
-  const relatedSlugs = slug ? (RELATED[slug] ?? []) : [];
-  const relatedArticles = relatedSlugs
-    .map((s) => bySlug[s])
-    .filter(Boolean)
-    .slice(0, 2);
+  const sendFeedback = (helpful: boolean) => {
+    setFeedback(helpful ? 'up' : 'down');
+    if (slug) trackEvent('help_feedback', { slug, helpful });
+  };
 
   // Intersection observer for ToC active state
   useEffect(() => {
@@ -494,7 +464,10 @@ export default function ArticlePage() {
 
       {/* Breadcrumb */}
       <div className="border-b border-slate-200 bg-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-1.5 text-sm text-slate-500">
+        <nav
+          aria-label="Breadcrumb"
+          className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-1.5 text-sm text-slate-500 min-w-0"
+        >
           <Link href="/" className="hover:text-slate-700 transition-colors">
             Home
           </Link>
@@ -505,9 +478,22 @@ export default function ArticlePage() {
           >
             {isHelp ? 'Help Center' : 'Blog'}
           </Link>
+          {neighbors.category && (
+            <>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
+              <a
+                href={`/help#${neighbors.category.id}`}
+                className="hover:text-slate-700 transition-colors whitespace-nowrap"
+              >
+                {neighbors.category.title}
+              </a>
+            </>
+          )}
           <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-          <span className="text-slate-800 font-medium truncate max-w-xs">{article.title}</span>
-        </div>
+          <span className="text-slate-800 font-medium truncate max-w-xs" aria-current="page">
+            {article.title}
+          </span>
+        </nav>
       </div>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
@@ -543,7 +529,9 @@ export default function ArticlePage() {
                   ) : (
                     <BookOpen className="w-3.5 h-3.5" />
                   )}
-                  <span className="capitalize font-medium">{isHelp ? 'Help Center' : 'Blog'}</span>
+                  <span className="font-medium">
+                    {isHelp ? (neighbors.category?.title ?? 'Help Center') : 'Blog'}
+                  </span>
                   <span>•</span>
                   <Calendar className="w-3.5 h-3.5" />
                   <span>
@@ -620,6 +608,32 @@ export default function ArticlePage() {
               </div>
             </article>
 
+            {/* ── Previous / next in this help section ──────────────────────── */}
+            {(neighbors.previous || neighbors.next) && (
+              <nav
+                aria-label={`More in ${neighbors.category?.title ?? 'this section'}`}
+                className="mt-6 grid gap-3 sm:grid-cols-2"
+              >
+                {neighbors.previous ? (
+                  <PrevNextLink article={neighbors.previous} direction="previous" />
+                ) : (
+                  <span className="hidden sm:block" />
+                )}
+                {neighbors.next && <PrevNextLink article={neighbors.next} direction="next" />}
+              </nav>
+            )}
+
+            {/* ── Section list on small screens (the sidebar is desktop-only) ── */}
+            {neighbors.category && neighbors.siblings.length > 1 && (
+              <div className="lg:hidden mt-6 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+                <SectionArticleList
+                  title={neighbors.category.title}
+                  articles={neighbors.siblings}
+                  currentSlug={article.slug}
+                />
+              </div>
+            )}
+
             {/* ── Feedback / Share ──────────────────────────────────────────── */}
             {isHelp ? (
               /* Help: Was this helpful? */
@@ -631,13 +645,15 @@ export default function ArticlePage() {
                     </p>
                     <div className="flex items-center justify-center gap-3">
                       <button
-                        onClick={() => setFeedback('up')}
+                        type="button"
+                        onClick={() => sendFeedback(true)}
                         className="flex items-center gap-2 px-5 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-all"
                       >
                         <ThumbsUp className="w-4 h-4" /> Yes, helpful
                       </button>
                       <button
-                        onClick={() => setFeedback('down')}
+                        type="button"
+                        onClick={() => sendFeedback(false)}
                         className="flex items-center gap-2 px-5 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 transition-all"
                       >
                         <ThumbsDown className="w-4 h-4" /> Not really
@@ -714,51 +730,57 @@ export default function ArticlePage() {
                 </div>
               )}
 
-              {/* Related Articles */}
-              {(() => {
-                const related =
-                  relatedSlugs.length > 0
-                    ? relatedSlugs
-                        .map((s) => bySlug[s])
-                        .filter(Boolean)
-                        .slice(0, 3)
-                    : allArticles.filter((a) => a.slug !== slug).slice(0, 3);
-                if (!related.length) return null;
-                const basePath = isHelp ? '/help' : '/blog';
-                return (
-                  <div>
-                    {headings.length > 1 && <div className="border-t border-slate-200 mb-6" />}
-                    <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-3 flex items-center gap-2">
-                      <BookOpen className="w-3.5 h-3.5" /> Related articles
-                    </p>
-                    <div className="divide-y divide-slate-200">
-                      {related.map((rel) => (
-                        <Link
-                          key={rel.id}
-                          href={`${basePath}/${rel.slug}`}
-                          className="group block cursor-pointer py-4 first:pt-0 last:pb-0"
-                        >
-                          {rel.featuredImage && (
-                            <div className="aspect-video rounded-lg overflow-hidden bg-slate-100 mb-2">
-                              <img
-                                src={rel.featuredImage}
-                                alt={rel.title}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              />
+              {/* Help: the rest of this article's section */}
+              {neighbors.category && neighbors.siblings.length > 1 && (
+                <div>
+                  {headings.length > 1 && <div className="border-t border-slate-200 mb-6" />}
+                  <SectionArticleList
+                    title={neighbors.category.title}
+                    articles={neighbors.siblings}
+                    currentSlug={article.slug}
+                  />
+                </div>
+              )}
+
+              {/* Blog: more posts */}
+              {!isHelp &&
+                (() => {
+                  const related = allArticles.filter((a) => a.slug !== slug).slice(0, 3);
+                  if (!related.length) return null;
+                  return (
+                    <div>
+                      {headings.length > 1 && <div className="border-t border-slate-200 mb-6" />}
+                      <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-3 flex items-center gap-2">
+                        <BookOpen className="w-3.5 h-3.5" /> Related articles
+                      </p>
+                      <div className="divide-y divide-slate-200">
+                        {related.map((rel) => (
+                          <Link
+                            key={rel.id}
+                            href={`/blog/${rel.slug}`}
+                            className="group block cursor-pointer py-4 first:pt-0 last:pb-0"
+                          >
+                            {rel.featuredImage && (
+                              <div className="aspect-video rounded-lg overflow-hidden bg-slate-100 mb-2">
+                                <img
+                                  src={rel.featuredImage}
+                                  alt={rel.title}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                />
+                              </div>
+                            )}
+                            <p className="text-xs font-medium text-slate-700 group-hover:text-blue-600 transition-colors leading-snug">
+                              {rel.title}
+                            </p>
+                            <div className="flex items-center gap-1 text-blue-700 text-xs font-medium mt-2">
+                              Read <ChevronRight className="w-3 h-3" />
                             </div>
-                          )}
-                          <p className="text-xs font-medium text-slate-700 group-hover:text-blue-600 transition-colors leading-snug">
-                            {rel.title}
-                          </p>
-                          <div className="flex items-center gap-1 text-blue-700 text-xs font-medium mt-2">
-                            Read <ChevronRight className="w-3 h-3" />
-                          </div>
-                        </Link>
-                      ))}
+                          </Link>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                );
-              })()}
+                  );
+                })()}
             </div>
           </aside>
         </div>
@@ -766,6 +788,79 @@ export default function ArticlePage() {
 
       <Footer />
     </div>
+  );
+}
+
+// ── Help section navigation ───────────────────────────────────────────────────
+
+function SectionArticleList({
+  title,
+  articles,
+  currentSlug,
+}: {
+  title: string;
+  articles: Article[];
+  currentSlug: string;
+}) {
+  return (
+    <nav aria-label={`In this section: ${title}`}>
+      <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-3 flex items-center gap-2">
+        <BookOpen className="w-3.5 h-3.5" /> In this section
+      </p>
+      <p className="text-sm font-medium text-slate-900 mb-2">{title}</p>
+      <ul className="space-y-0.5">
+        {articles.map((a) => {
+          const current = a.slug === currentSlug;
+          return (
+            <li key={a.id}>
+              <Link
+                href={`/help/${a.slug}`}
+                aria-current={current ? 'page' : undefined}
+                className={`block rounded px-2 py-1.5 -mx-2 text-xs leading-snug transition-colors ${
+                  current
+                    ? 'bg-blue-50 text-blue-700 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                {a.title}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function PrevNextLink({
+  article,
+  direction,
+}: {
+  article: Article;
+  direction: 'previous' | 'next';
+}) {
+  const isNext = direction === 'next';
+  return (
+    <Link
+      href={`/help/${article.slug}`}
+      rel={isNext ? 'next' : 'prev'}
+      className={`group flex flex-col gap-1 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        isNext ? 'sm:col-start-2 sm:text-right' : ''
+      }`}
+    >
+      <span
+        className={`flex items-center gap-1 text-xs font-medium text-slate-500 ${
+          isNext ? 'sm:justify-end' : ''
+        }`}
+      >
+        {isNext ? null : <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />}
+        {isNext ? 'Next' : 'Previous'}
+        {isNext ? <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" /> : null}
+      </span>
+      <span className="text-sm font-medium text-slate-900 group-hover:text-blue-600 transition-colors leading-snug">
+        {article.title}
+      </span>
+    </Link>
   );
 }
 

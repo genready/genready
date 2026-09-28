@@ -63,6 +63,17 @@ describe('HelpList', () => {
     expect(html).not.toContain('More articles');
   });
 
+  it('links each section from a Browse by topic bar', () => {
+    const html = render([
+      article('bot-access-rules', 'crawlability'),
+      article('report-not-loading', 'troubleshooting'),
+    ]);
+    expect(html).toContain('aria-label="Help topics"');
+    expect(html).toContain('href="#crawlability"');
+    expect(html).toContain('href="#troubleshooting"');
+    expect(html).toContain('id="crawlability"');
+  });
+
   it('shows Getting started as the Start here cards', () => {
     const html = render([article('understanding-your-scores', 'getting-started')]);
     expect(html).toContain('Start here');

@@ -1,0 +1,80 @@
+import { describe, it, expect, vi } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Router, Route } from 'wouter';
+
+vi.mock('@/components/header', () => ({ Header: () => null }));
+vi.mock('@/components/footer', () => ({ Footer: () => null }));
+
+import ArticlePage from './article';
+
+function article(slug: string, helpOrder: number, helpCategory: string | null = 'freshness') {
+  return {
+    id: slug,
+    title: `Title ${slug}`,
+    slug,
+    content: '<h2>One</h2><p>Body</p><h2>Two</h2><p>More</p>',
+    excerpt: null,
+    category: 'help' as const,
+    helpCategory,
+    helpOrder,
+    status: 'published' as const,
+    authorId: null,
+    featuredImage: null,
+    metaTitle: null,
+    metaDescription: null,
+    publishedAt: '2026-09-01T00:00:00Z',
+    createdAt: '2026-09-01T00:00:00Z',
+    updatedAt: '2026-09-01T00:00:00Z',
+  };
+}
+
+// Seeded under the same keys server/ssr/routes.ts prefetches for /help/:slug,
+// so this renders exactly what a crawler receives.
+function render(slug: string, list: ReturnType<typeof article>[]) {
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  qc.setQueryData(['/api/articles', 'help'], { articles: list, total: list.length });
+  qc.setQueryData(
+    ['/api/articles', 'help', slug],
+    list.find((a) => a.slug === slug),
+  );
+  return renderToString(
+    <QueryClientProvider client={qc}>
+      <Router ssrPath={`/help/${slug}`}>
+        <Route path="/help/:slug" component={ArticlePage} />
+      </Router>
+    </QueryClientProvider>,
+  );
+}
+
+const section = [article('first', 10), article('middle', 20), article('last', 30)];
+
+describe('ArticlePage help navigation', () => {
+  it('shows the category in the breadcrumb, but not as a fragment URL in JSON-LD', () => {
+    const html = render('middle', section);
+    expect(html).toContain('href="/help#freshness"');
+    expect(html).not.toContain('https://genready.ai/help#freshness');
+  });
+
+  it('links the previous and next articles in the section', () => {
+    const html = render('middle', section);
+    expect(html).toMatch(/href="\/help\/first"[^>]*rel="prev"|rel="prev"[^>]*href="\/help\/first"/);
+    expect(html).toMatch(/href="\/help\/last"[^>]*rel="next"|rel="next"[^>]*href="\/help\/last"/);
+  });
+
+  it('lists the section with the current article marked', () => {
+    const html = render('middle', section);
+    expect(html).toContain('In this section');
+    expect(html).toMatch(
+      /href="\/help\/middle"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/help\/middle"/,
+    );
+  });
+
+  it('omits section navigation for an article with no category', () => {
+    const loose = [article('loose', 0, null), ...section];
+    const html = render('loose', loose);
+    expect(html).not.toContain('In this section');
+    expect(html).not.toContain('rel="next"');
+    expect(html).not.toContain('help#freshness');
+  });
+});

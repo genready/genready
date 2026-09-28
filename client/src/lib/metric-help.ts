@@ -73,6 +73,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'AI search engines pull short passages out of a page and cite them, so repetition shrinks the part of your page that is usable. A page that states one idea five ways gives an engine one thing to cite where a denser page gives five, and the rest of your writing never reaches an answer. Heavy repetition also looks like low-effort or machine-generated filler, which AI search deprioritizes when better sources exist for the same query. There is no documented ranking penalty for repetition by itself, but a repetitive page competes badly against one that says more per paragraph.',
     howToImprove:
       'Cut restated paragraphs rather than rewording them. If a section makes a point an earlier section already made, delete it, or turn it into something you have not said yet. Replace a repeated claim with a specific fact or number: writing "speed matters for conversions" three times scores worse than one sentence with the figure attached. Compare your intro with your conclusion, since summaries that restate the opening paragraph are a common source of flagged pairs. Watch your section templates too. If every product or feature block follows the same sentence pattern, the embeddings see near-identical sentences even when the subjects differ. Swapping in synonyms will not move the score, because the check compares meaning rather than wording, and a rephrased duplicate still registers as a duplicate.',
+    helpSlug: 'lexical-diversity-ttr',
   },
   Originality: {
     title: 'Originality',
@@ -105,6 +106,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'AI systems extract entities to build knowledge graphs and prefer content dense with identifiable facts.',
     howToImprove:
       'Mention specific people, companies, locations, statistics, and dates throughout your content instead of using generic terms like "experts say" or "studies show."',
+    helpSlug: 'entity-to-token-ratio',
   },
   'Thin Content': {
     title: 'Thin Content',
@@ -115,6 +117,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'AI search answers by quoting passages, so a page needs enough text for a quotable passage to exist in it. Below a few hundred words there is usually not enough context to answer a question from your page rather than from a competitor covering the same ground at length. Thin pages also lose on comparison: when an engine picks between two sources it takes the one that answers the whole question, not the one that starts to.',
     howToImprove:
       'Add material that answers what a reader actually arrives wanting to know, a section per question, rather than padding the existing paragraphs. Specifics carry more weight than volume here - numbers, dates, named examples and real cases give an engine something to cite, where more adjectives give it nothing new. If the page looks thin but reads long to you, check the Crawlability section first: text rendered by JavaScript can be entirely absent from what a crawler receives, and no amount of writing fixes that.',
+    helpSlug: 'why-word-count-affects-ai-readiness',
   },
   'Filler Words': {
     title: 'Filler Words',
@@ -125,6 +128,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'A lower percentage means leaner, more focused content that AI can extract meaningful information from more efficiently. High bloat makes it harder for AI to identify your key claims.',
     howToImprove:
       'Cut unnecessary qualifiers ("very," "really," "extremely"), replace vague descriptions with specific data, and trim sentences to their essential meaning.',
+    helpSlug: 'fluff-bloat-penalty',
   },
   'Links to Sources': {
     title: 'Links to Sources',
@@ -135,6 +139,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'Outbound citations signal to AI that your content is well-researched and connected to the broader knowledge ecosystem. Pages that cite their sources are seen as more trustworthy and authoritative.',
     howToImprove:
       'Link to the original sources of any statistics you mention, reference studies and reports, and link to authoritative sources when making claims about industry trends or best practices.',
+    helpSlug: 'outbound-citation-density',
   },
   'Topic Focus': {
     title: 'Topic Focus',
@@ -145,6 +150,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'AI uses this to assess whether your page truly delivers on what it claims to cover. High cohesion means AI can confidently cite your page for the topic it addresses.',
     howToImprove:
       'Ensure every section relates back to your main topic, remove tangential content, and make sure your title accurately reflects what the article covers.',
+    helpSlug: 'semantic-cohesion',
   },
 
   'Heading Structure': {
@@ -156,7 +162,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       "AI crawlers use heading hierarchy to understand your content's outline and determine what each section covers. Skipping levels (H1→H3) or having duplicate headings confuses AI parsers.",
     howToImprove:
       'Ensure exactly one H1 tag (your page title), use H2 for main sections, H3 for subsections, and never skip heading levels.',
-    helpSlug: 'how-ai-crawlers-read-your-website',
+    helpSlug: 'dom-heading-cleanliness',
   },
   'Tables and Lists': {
     title: 'Tables and Lists',
@@ -167,7 +173,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       "AI systems love structured content because it's easy to parse and extract into direct answers. Content in tables and lists is more likely to be featured in AI-generated responses.",
     howToImprove:
       'Convert comparative information into tables, use ordered lists for step-by-step processes, use unordered lists for feature lists or key points, and add summary tables for data-heavy sections.',
-    helpSlug: 'how-ai-crawlers-read-your-website',
+    helpSlug: 'table-list-density',
   },
   'Schema Markup': {
     title: 'Schema Markup',
@@ -178,7 +184,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'Structured data gives AI systems high-confidence metadata they can use without guessing.',
     howToImprove:
       "Add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google's Structured Data Testing Tool to validate your markup.",
-    helpSlug: 'how-ai-crawlers-read-your-website',
+    helpSlug: 'json-ld-schema',
   },
 
   'Author Info': {
@@ -190,6 +196,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
       'Who made a claim is part of how AI systems judge the claim. A page with no author has no provenance: nothing connects the writing to a person, or to any reason for trusting that person on the subject. Given two pages saying much the same thing, the one with a named author who plausibly knows the topic is the easier one to quote. This is the thinking behind E-E-A-T, though nobody outside the search engines can tell you how it is weighted in practice. Treat authorship as removing a reason to doubt you rather than as a ranking lever.',
     howToImprove:
       'Put a real person\'s name on the page. "Admin" or your company name gives a reader nothing to check. Add a short bio saying why this person knows the subject: what they do, and how long they have done it. Then add the same person to your Article schema through the author property, with a sameAs link to their profile elsewhere if you have one. The visible byline and the structured-data author are two different things, and having one without the other is common. A byline in the design with nothing in the markup leaves machines guessing. An author in your JSON-LD with no visible byline means readers never see it. Pages written by several people can list several authors in the schema. Pages with no individual author, like a pricing page or a policy, are fine left as they are.',
+    helpSlug: 'why-authorship-matters-for-ai-visibility',
   },
 
   'Fast vs Deep Crawlers': {
@@ -224,6 +231,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Tip</h3>
 <p>Compare the word counts shown for Fast Crawlers and Deep Crawlers. If the Fast Crawler count is much lower, your most important content is likely invisible to most AI search engines.</p>
 </div>`,
+    helpSlug: 'how-ai-crawlers-read-your-website',
   },
 
   'Content Visibility': {
@@ -256,6 +264,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Tip</h3>
 <p>The AI-visible word count is a close approximation of what tools like Readability, Trafilatura, and other content extractors pull from your page - the same libraries used by AI search engines to process web content.</p>
 </div>`,
+    helpSlug: 'why-some-content-is-invisible-to-ai',
   },
 
   'JavaScript Rendering Gap': {
@@ -293,6 +302,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Tip</h3>
 <p>Check it yourself in about a minute. Turn off JavaScript in your browser settings and reload the page. Whatever disappears is what GPTBot, ClaudeBot and PerplexityBot get. Viewing source works too: search the raw HTML for a sentence from the middle of your article, and if it is not there, it was rendered client-side.</p>
 </div>`,
+    helpSlug: 'ai-content-visibility',
   },
 
   'Image Descriptions': {
@@ -347,6 +357,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Add Markdown content negotiation first - honoring an <code>Accept: text/markdown</code> header on your existing pages is the smallest lift of the eight and still worth a point.</p>
 </div>`,
+    helpSlug: 'what-is-agent-readiness',
   },
   'MCP Server Card': {
     title: 'MCP Server Card',
@@ -363,6 +374,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you already have an MCP server running, publishing the card is a five-minute JSON file - no new infrastructure.</p>
 </div>`,
+    helpSlug: 'mcp-server-cards-explained',
   },
   'A2A Agent Card': {
     title: 'A2A Agent Card',
@@ -379,6 +391,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you don't run an agent yet, this one doesn't apply - build the agent first, then add the card as its last step.</p>
 </div>`,
+    helpSlug: 'a2a-agent-cards-explained',
   },
   webMCP: {
     title: 'webMCP',
@@ -395,6 +408,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Start with your single most-used action - search or add-to-cart - rather than trying to cover the whole site at once.</p>
 </div>`,
+    helpSlug: 'what-is-webmcp',
   },
   NLWeb: {
     title: 'NLWeb',
@@ -411,6 +425,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If your pages already carry good schema.org markup, NLWeb mostly wraps data you've already published - the setup cost is lower than it looks.</p>
 </div>`,
+    helpSlug: 'what-is-nlweb',
   },
   'Markdown for Agents': {
     title: 'Markdown for Agents',
@@ -427,6 +442,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Check whether your CDN can already handle this content negotiation before writing any custom server code - several support it out of the box.</p>
 </div>`,
+    helpSlug: 'markdown-content-negotiation',
   },
   'Agent Skills': {
     title: 'Agent Skills',
@@ -443,6 +459,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>Turn your best "how to integrate with us" doc page into a single SKILL.md and index it - that's often the entire first version.</p>
 </div>`,
+    helpSlug: 'agent-skills-for-websites',
   },
   'UCP Commerce': {
     title: 'UCP (Universal Commerce Protocol)',
@@ -459,6 +476,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you run a commerce platform, check whether it already ships a UCP manifest generator before building one from scratch.</p>
 </div>`,
+    helpSlug: 'ucp-universal-commerce-protocol',
   },
   'x402 Payments': {
     title: 'x402 Payments',
@@ -475,6 +493,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <h3>💡 Quick win</h3>
 <p>If you already gate content behind an API key, x402 is often a thin payment layer in front of the same endpoint, not a rebuild.</p>
 </div>`,
+    helpSlug: 'x402-micropayments-for-agents',
   },
   // === Domain (site-wide) report ===
   'Site Health Score': {

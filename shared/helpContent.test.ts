@@ -18,6 +18,7 @@ import { join, relative } from 'path';
 import { allArticles } from '../scripts/seed-data/help-articles';
 import { metricHelpContent } from '../client/src/lib/metric-help';
 import { isHelpCategoryId } from './helpCategories';
+import { HELP_SEARCH_ALIASES } from './helpSearch';
 
 const ROOT = join(__dirname, '..');
 const seedSlugs = new Set(allArticles.map((a) => a.slug));
@@ -65,6 +66,11 @@ describe('links into the help center', () => {
       .filter(([, help]) => help.helpSlug && !seedSlugs.has(help.helpSlug))
       .map(([metric, help]) => `${metric} -> /help/${help.helpSlug}`);
     expect(dead).toEqual([]);
+  });
+
+  it('keys every search alias to a defined article', () => {
+    const orphaned = Object.keys(HELP_SEARCH_ALIASES).filter((slug) => !seedSlugs.has(slug));
+    expect(orphaned).toEqual([]);
   });
 
   it('points every hardcoded /help/<slug> link in the client at a defined article', () => {
