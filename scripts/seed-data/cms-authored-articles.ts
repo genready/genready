@@ -75,7 +75,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 </div>`,
   },
   {
-    title: 'Content Freshness and AI Readiness',
+    title: 'Keeping Content Fresh: A Practical Guide',
     slug: 'content-freshness-and-ai-readiness',
     helpCategory: 'freshness',
     helpOrder: 20,
@@ -126,7 +126,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 </div>`,
   },
   {
-    title: 'Fixing JavaScript Rendering for AI Visibility',
+    title: 'How to Fix JavaScript Rendering for AI Crawlers',
     slug: 'fixing-javascript-rendering-for-ai-visibility',
     helpCategory: 'javascript-rendering',
     helpOrder: 30,
@@ -241,7 +241,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <p>GenReady's AI Readiness report analyses your page from an AI crawler's perspective — checking whether your content is visible in raw HTML, properly structured, and rich enough to be cited. The Crawlability section specifically flags issues that would prevent AI bots from accessing your content.</p>`,
   },
   {
-    title: 'JavaScript Rendering and AI Crawlers',
+    title: 'JavaScript Rendering Explained: SSR, SSG and Client-Side',
     slug: 'javascript-rendering-and-ai-crawlers',
     helpCategory: 'javascript-rendering',
     helpOrder: 20,
@@ -480,7 +480,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 </div>`,
   },
   {
-    title: 'Why Authorship Matters for AI Visibility',
+    title: 'Author Info: Why Authorship Matters for AI Visibility',
     slug: 'why-authorship-matters-for-ai-visibility',
     helpCategory: 'trust-authority',
     helpOrder: 30,
@@ -583,7 +583,7 @@ Disallow: /</code></pre>
 </div>`,
   },
   {
-    title: 'Why Word Count Affects AI Readiness',
+    title: 'Thin Content: Why Word Count Affects AI Readiness',
     slug: 'why-word-count-affects-ai-readiness',
     helpCategory: 'content-structure',
     helpOrder: 40,

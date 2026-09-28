@@ -57,6 +57,7 @@ import {
 import { Link } from 'wouter';
 import { Footer } from '@/components/footer';
 import { DomainAnalysisReset } from '@/components/admin/domain-analysis-reset';
+import { HelpInsightsCard } from '@/components/admin/help-insights-card';
 import { RichTextEditor } from '@/components/rich-text-editor';
 import { HELP_CATEGORIES } from '@shared/helpCategories';
 import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
@@ -1515,6 +1516,8 @@ function AdminContent() {
                     New Article
                   </Button>
                 </div>
+
+                <HelpInsightsCard />
 
                 {/* ── Blog topics (subcategories) manager ─────────────────────── */}
                 <Card>

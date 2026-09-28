@@ -9,6 +9,8 @@
  */
 import type { HelpCategoryId } from '../../shared/helpCategories';
 import { cmsAuthoredArticles } from './cms-authored-articles';
+import { agentReadinessArticles } from './agent-readiness-articles';
+import { usingGenreadyArticles } from './using-genready-articles';
 
 export interface SeedArticle {
   title: string;
@@ -26,7 +28,7 @@ export interface SeedArticle {
 
 const contentArticles: SeedArticle[] = [
   {
-    title: 'Entity-to-Token Ratio: Packing Your Content with Citable Facts',
+    title: 'Facts & Details: Packing Your Content with Citable Facts',
     slug: 'entity-to-token-ratio',
     helpCategory: 'content-substance',
     helpOrder: 20,
@@ -34,7 +36,7 @@ const contentArticles: SeedArticle[] = [
     excerpt: 'How named entities (people, places, numbers) affect whether AI cites your content.',
     content: `
 <h2>What it measures</h2>
-<p>Entity-to-Token Ratio counts how many <strong>named entities</strong> — people, places, brands, organizations, numbers, and dates — appear relative to your total word count. A higher ratio means your content is rich in specific, citable information rather than vague statements.</p>
+<p>Facts &amp; Details (technically, the entity-to-token ratio) counts how many <strong>named entities</strong> — people, places, brands, organizations, numbers, and dates — appear relative to your total word count. A higher ratio means your content is rich in specific, citable information rather than vague statements.</p>
 
 <h2>Why it matters for AI</h2>
 <p>AI systems like ChatGPT, Claude, and Perplexity extract named entities to build knowledge graphs and generate answers. When your content is packed with specific facts, AI has concrete data points to quote and cite. Content full of vague generalities gets skipped in favour of pages with real information.</p>
@@ -63,7 +65,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Fluff/Bloat Penalty: Cutting the Filler from Your Content',
+    title: 'Filler Words: Cutting the Fluff from Your Content',
     slug: 'fluff-bloat-penalty',
     helpCategory: 'content-substance',
     helpOrder: 40,
@@ -100,7 +102,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Outbound Citation Density: Backing Up Claims with Sources',
+    title: 'Links to Sources: Backing Up Claims with Citations',
     slug: 'outbound-citation-density',
     helpCategory: 'trust-authority',
     helpOrder: 20,
@@ -136,7 +138,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Semantic Cohesion: Does Your Content Deliver on Its Title?',
+    title: 'Topic Focus: Does Your Content Deliver on Its Title?',
     slug: 'semantic-cohesion',
     helpCategory: 'content-substance',
     helpOrder: 60,
@@ -144,7 +146,7 @@ const contentArticles: SeedArticle[] = [
     excerpt: 'How well your body content aligns with what your title and headings promise.',
     content: `
 <h2>What it measures</h2>
-<p>Semantic Cohesion measures the <strong>alignment between your page title/headings and the actual body content</strong>. It uses vector similarity to check whether the content delivers on what the title promises.</p>
+<p>Topic Focus (technically, semantic cohesion) measures the <strong>alignment between your page title/headings and the actual body content</strong>. It uses vector similarity to check whether the content delivers on what the title promises.</p>
 
 <h2>Why it matters for AI</h2>
 <p>AI uses this alignment to determine whether it can confidently cite your page for a specific topic. If your title says "10 Tips for Better SEO" but the content wanders into unrelated areas, AI loses confidence. High cohesion means the AI can match your page to user queries with certainty.</p>
@@ -172,7 +174,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'DOM Heading Cleanliness: Structuring Content for AI Parsing',
+    title: 'Heading Structure: Organising Headings for AI Parsing',
     slug: 'dom-heading-cleanliness',
     helpCategory: 'content-structure',
     helpOrder: 20,
@@ -210,7 +212,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Table/List Density: Structured Content AI Can Extract',
+    title: 'Tables and Lists: Structured Content AI Can Extract',
     slug: 'table-list-density',
     helpCategory: 'content-structure',
     helpOrder: 30,
@@ -247,7 +249,7 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: "JSON-LD Schema: Speaking AI's Language",
+    title: "Schema Markup (JSON-LD): Speaking AI's Language",
     slug: 'json-ld-schema',
     helpCategory: 'machine-readable',
     helpOrder: 20,
@@ -551,7 +553,7 @@ const categoryArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Content Freshness: Why AI Prefers Up-to-Date Pages',
+    title: 'Freshness Score: Why AI Prefers Up-to-Date Pages',
     slug: 'freshness-category-help',
     helpCategory: 'freshness',
     helpOrder: 10,
@@ -1045,4 +1047,6 @@ export const allArticles: SeedArticle[] = [
   ...categoryArticles,
   ...crawlabilityArticles,
   ...cmsAuthoredArticles,
+  ...agentReadinessArticles,
+  ...usingGenreadyArticles,
 ];

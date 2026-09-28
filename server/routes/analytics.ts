@@ -12,7 +12,8 @@ import {
   type AuthenticatedRequest,
 } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
-import { extractUtmParams, trackEvent } from '../services/analyticsService';
+import { extractUtmParams, getHelpInsights, trackEvent } from '../services/analyticsService';
+import { HELP_FEEDBACK_EVENT, HELP_SEARCH_EVENT, checkHelpEventData } from '@shared/helpEvents';
 
 const router = Router();
 
@@ -26,6 +27,8 @@ const ALLOWED_EVENTS = new Set([
   'report_shared',
   'plan_viewed',
   'recommendation_clicked',
+  HELP_SEARCH_EVENT,
+  HELP_FEEDBACK_EVENT,
 ]);
 
 const eventsLimiter = rateLimit({
@@ -53,6 +56,14 @@ router.post(
       return res.status(400).json({ message: 'Invalid event type' });
     }
 
+    // Help events feed an admin report, so their data is schema-checked and
+    // the search text redacted; every other event keeps its free-form data.
+    const helpCheck = checkHelpEventData(event, data);
+    if (helpCheck.kind === 'invalid') {
+      return res.status(400).json({ message: 'Invalid event data' });
+    }
+    const eventData = helpCheck.kind === 'valid' ? helpCheck.data : data;
+
     const sessionHeader = req.headers['x-session-id'];
     const userAgent = req.headers['user-agent'];
     const utm = extractUtmParams(req.query as Record<string, any>);
@@ -62,7 +73,7 @@ router.post(
       sessionId: Array.isArray(sessionHeader) ? sessionHeader[0] : sessionHeader,
       eventType: event,
       eventData: {
-        ...(typeof data === 'object' && data ? data : {}),
+        ...(typeof eventData === 'object' && eventData ? eventData : {}),
         ...(Object.keys(utm).length ? { utm } : {}),
       },
       ipAddress: getClientIp(req),
@@ -494,6 +505,24 @@ router.get(
     } catch (error) {
       console.error('Error fetching recent reports:', error);
       return res.status(500).json({ message: 'Failed to fetch recent reports' });
+    }
+  },
+);
+
+// Help center insight: what people search for and cannot find, and which
+// articles readers vote down. Zero-result searches are the writing backlog.
+router.get(
+  '/api/admin/analytics/help',
+  authenticateToken as any,
+  requireAdmin as any,
+  async (req, res: Response) => {
+    try {
+      const days = Math.min(Math.max(parseInt(String(req.query.days || '30'), 10) || 30, 1), 365);
+      const { searches, feedback } = await getHelpInsights(days);
+      return res.json({ days, searches, feedback });
+    } catch (error) {
+      console.error('Error fetching help analytics:', error);
+      return res.status(500).json({ message: 'Failed to fetch help analytics' });
     }
   },
 );

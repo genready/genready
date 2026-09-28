@@ -1,4 +1,10 @@
-import { HELP_CATEGORIES, groupHelpArticles, isHelpCategoryId } from './helpCategories';
+import {
+  HELP_CATEGORIES,
+  getHelpCategory,
+  getHelpNeighbors,
+  groupHelpArticles,
+  isHelpCategoryId,
+} from './helpCategories';
 
 const article = (title: string, helpCategory: string | null, helpOrder = 0) => ({
   title,
@@ -58,5 +64,47 @@ describe('isHelpCategoryId', () => {
     expect(isHelpCategoryId('Getting started')).toBe(false);
     expect(isHelpCategoryId(null)).toBe(false);
     expect(isHelpCategoryId(undefined)).toBe(false);
+  });
+});
+
+describe('getHelpNeighbors', () => {
+  const articles = [
+    { slug: 'c', title: 'C', helpCategory: 'freshness', helpOrder: 30 },
+    { slug: 'a', title: 'A', helpCategory: 'freshness', helpOrder: 10 },
+    { slug: 'b', title: 'B', helpCategory: 'freshness', helpOrder: 20 },
+    { slug: 'x', title: 'X', helpCategory: 'crawlability', helpOrder: 10 },
+    { slug: 'loose', title: 'Loose', helpCategory: null, helpOrder: 0 },
+  ];
+
+  it('returns the category, its articles in display order, and the neighbours', () => {
+    const n = getHelpNeighbors(articles, 'b');
+    expect(n.category?.id).toBe('freshness');
+    expect(n.siblings.map((a) => a.slug)).toEqual(['a', 'b', 'c']);
+    expect(n.previous?.slug).toBe('a');
+    expect(n.next?.slug).toBe('c');
+  });
+
+  it('has no previous at the start and no next at the end', () => {
+    expect(getHelpNeighbors(articles, 'a').previous).toBeNull();
+    expect(getHelpNeighbors(articles, 'c').next).toBeNull();
+  });
+
+  it('returns an empty result for uncategorised or unknown articles', () => {
+    for (const slug of ['loose', 'missing']) {
+      expect(getHelpNeighbors(articles, slug)).toEqual({
+        category: null,
+        siblings: [],
+        previous: null,
+        next: null,
+      });
+    }
+  });
+});
+
+describe('getHelpCategory', () => {
+  it('finds a category by id and returns null otherwise', () => {
+    expect(getHelpCategory('freshness')?.title).toBe('Freshness');
+    expect(getHelpCategory('nope')).toBeNull();
+    expect(getHelpCategory(null)).toBeNull();
   });
 });

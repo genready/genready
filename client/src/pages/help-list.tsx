@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { setPageSEO } from '@/lib/seo';
 import {
   Search,
@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { groupHelpArticles, type HelpCategoryId } from '@shared/helpCategories';
 import { articleListUrl } from '@shared/articleList';
+import { queryTerms, searchHelpArticles } from '@shared/helpSearch';
+import { trackEvent } from '@/lib/analytics';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 
@@ -32,6 +34,8 @@ interface Article {
   title: string;
   slug: string;
   excerpt: string | null;
+  /** Full HTML. The list endpoint returns it, and search reads it. */
+  content?: string;
   category: 'blog' | 'help';
   helpCategory: string | null;
   helpOrder: number;
@@ -69,6 +73,10 @@ const CATEGORY_STYLE: Record<
 /** Rendered as the "Start here" cards instead of a list section. */
 const FEATURED_CATEGORY: HelpCategoryId = 'getting-started';
 
+/** How long typing has to pause before a query counts as a search worth logging. */
+const SEARCH_LOG_DELAY_MS = 1200;
+const SEARCH_LOG_MIN_LENGTH = 3;
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function HelpList() {
@@ -94,16 +102,29 @@ export default function HelpList() {
 
   const articles = data?.articles ?? [];
 
-  // Client-side search across title + excerpt
-  const searchResults = useMemo(() => {
-    if (!query.trim()) return [];
-    const q = query.toLowerCase();
-    return articles.filter(
-      (a) => a.title.toLowerCase().includes(q) || (a.excerpt ?? '').toLowerCase().includes(q),
-    );
-  }, [query, articles]);
+  // Client-side search over title, report-label aliases, excerpt and body
+  const searchResults = useMemo(
+    () => (query.trim() ? searchHelpArticles(articles, query) : []),
+    [query, articles],
+  );
+  const highlightTerms = useMemo(() => queryTerms(query), [query]);
 
   const isSearching = query.trim().length > 0;
+
+  // Log settled searches, so the help center's gaps show up as data: a query
+  // with zero results is an article nobody has written yet. Once per distinct
+  // query per page view, and only after typing pauses.
+  const loggedQueries = useRef(new Set<string>());
+  useEffect(() => {
+    const normalized = query.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (isLoading || normalized.length < SEARCH_LOG_MIN_LENGTH) return;
+    if (loggedQueries.current.has(normalized)) return;
+    const timer = setTimeout(() => {
+      loggedQueries.current.add(normalized);
+      trackEvent('help_search', { query: normalized, results: searchResults.length });
+    }, SEARCH_LOG_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query, isLoading, searchResults.length]);
 
   const { groups, uncategorized } = useMemo(() => groupHelpArticles(articles), [articles]);
   const featuredArticles = groups.find((g) => g.category.id === FEATURED_CATEGORY)?.articles ?? [];
@@ -130,6 +151,7 @@ export default function HelpList() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
             <input
               type="search"
+              aria-label="Search help articles"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search help articles…"
@@ -150,12 +172,26 @@ export default function HelpList() {
               <div className="text-center py-12 text-slate-500">
                 <Search className="w-10 h-10 mx-auto mb-3 text-slate-300" />
                 <p className="font-medium">No articles found</p>
-                <p className="text-sm mt-1">Try different keywords, or browse the topics below.</p>
+                <p className="text-sm mt-1">
+                  Try a term from your report, such as "Filler Words" or "robots.txt".
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="mt-4 text-sm font-medium text-blue-600 hover:text-blue-800 focus:outline-none focus-visible:underline"
+                >
+                  Clear search and browse all topics
+                </button>
               </div>
             ) : (
               <div className="divide-y divide-slate-100 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                {searchResults.map((article) => (
-                  <ArticleRow key={article.id} article={article} highlight={query} />
+                {searchResults.map(({ article, snippet }) => (
+                  <ArticleRow
+                    key={article.id}
+                    article={article}
+                    highlight={highlightTerms}
+                    snippet={snippet}
+                  />
                 ))}
               </div>
             )}
@@ -168,6 +204,33 @@ export default function HelpList() {
             <div className="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
             Loading articles…
           </div>
+        )}
+
+        {/* ── Topic jump links ────────────────────────────────────────────── */}
+        {!isSearching && !isLoading && sections.length > 0 && (
+          <nav aria-label="Help topics" className="-mt-4">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
+              Browse by topic
+            </p>
+            <ul className="flex flex-wrap gap-2">
+              {sections.map(({ category, articles: categoryArticles }) => {
+                const style = CATEGORY_STYLE[category.id];
+                const Icon = style.icon;
+                return (
+                  <li key={category.id}>
+                    <a
+                      href={`#${category.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 shadow-sm transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    >
+                      <Icon className={`w-3.5 h-3.5 ${style.iconColor}`} aria-hidden="true" />
+                      {category.title}
+                      <span className="text-xs text-slate-400">{categoryArticles.length}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
         )}
 
         {/* ── Featured (non-search) ────────────────────────────────────────── */}
@@ -313,22 +376,34 @@ function FeaturedCard({ article }: { article: Article }) {
   );
 }
 
-function highlightText(text: string, query: string): React.ReactNode {
-  if (!query) return text;
-  const idx = text.toLowerCase().indexOf(query.toLowerCase());
-  if (idx === -1) return text;
-  return (
-    <>
-      {text.slice(0, idx)}
-      <mark className="bg-yellow-100 text-yellow-900 rounded px-0.5">
-        {text.slice(idx, idx + query.length)}
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function highlightText(text: string, terms: readonly string[]): React.ReactNode {
+  if (terms.length === 0) return text;
+  const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi');
+  const parts = text.split(pattern);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) =>
+    i % 2 === 1 ? (
+      <mark key={i} className="bg-yellow-100 text-yellow-900 rounded px-0.5">
+        {part}
       </mark>
-      {text.slice(idx + query.length)}
-    </>
+    ) : (
+      part
+    ),
   );
 }
 
-function ArticleRow({ article, highlight = '' }: { article: Article; highlight?: string }) {
+interface ArticleRowProps {
+  article: Article;
+  highlight?: readonly string[];
+  /** Body text around a match that is not visible in the title or excerpt. */
+  snippet?: string | null;
+}
+
+function ArticleRow({ article, highlight = [], snippet = null }: ArticleRowProps) {
   return (
     <Link href={`/help/${article.slug}`}>
       <div className="group flex items-center justify-between px-5 py-4 hover:bg-slate-50 cursor-pointer transition-colors">
@@ -339,6 +414,11 @@ function ArticleRow({ article, highlight = '' }: { article: Article; highlight?:
           {article.excerpt && (
             <p className="text-sm text-slate-500 mt-0.5 line-clamp-1">
               {highlightText(article.excerpt, highlight)}
+            </p>
+          )}
+          {snippet && (
+            <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+              {highlightText(snippet, highlight)}
             </p>
           )}
         </div>

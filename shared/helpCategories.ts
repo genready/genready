@@ -132,3 +132,38 @@ export function groupHelpArticles<T extends GroupableHelpArticle>(
 
   return { groups, uncategorized: [...uncategorized].sort(byOrderThenTitle) };
 }
+
+export function getHelpCategory(id: string | null | undefined): HelpCategory | null {
+  return HELP_CATEGORIES.find((c) => c.id === id) ?? null;
+}
+
+export interface HelpNeighbors<T> {
+  /** Null when the article has no (known) category. */
+  category: HelpCategory | null;
+  /** Every article in the same category, in display order, including this one. */
+  siblings: T[];
+  previous: T | null;
+  next: T | null;
+}
+
+/**
+ * Where an article sits in the help center: its category and the articles
+ * before and after it. Uses the same grouping and ordering as /help, so the
+ * article page's "In this section" list and prev/next links match the index.
+ */
+export function getHelpNeighbors<T extends GroupableHelpArticle & { slug: string }>(
+  articles: readonly T[],
+  slug: string,
+): HelpNeighbors<T> {
+  const { groups } = groupHelpArticles(articles);
+  const group = groups.find((g) => g.articles.some((a) => a.slug === slug));
+  if (!group) return { category: null, siblings: [], previous: null, next: null };
+
+  const index = group.articles.findIndex((a) => a.slug === slug);
+  return {
+    category: group.category,
+    siblings: group.articles,
+    previous: group.articles[index - 1] ?? null,
+    next: group.articles[index + 1] ?? null,
+  };
+}
