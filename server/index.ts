@@ -316,7 +316,7 @@ function redactSensitive(value: unknown): unknown {
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
-  let capturedJsonResponse: Record<string, any> | undefined = undefined;
+  let capturedJsonResponse: Record<string, any> | null | undefined = undefined;
 
   const originalResJson = res.json;
   res.json = function (bodyJson, ...args) {
@@ -327,12 +327,14 @@ app.use((req, res, next) => {
   res.on('finish', () => {
     const duration = Date.now() - start;
     if (path.startsWith('/api')) {
-      const isNoisyAuthUser401 =
+      // Signed-out visitors hit this on every page; it answers 200 with null.
+      const isAnonymousAuthUserProbe =
         process.env.NODE_ENV === 'production' &&
         path === '/api/auth/user' &&
-        res.statusCode === 401;
+        res.statusCode === 200 &&
+        capturedJsonResponse === null;
 
-      if (isNoisyAuthUser401) {
+      if (isAnonymousAuthUserProbe) {
         return;
       }
 

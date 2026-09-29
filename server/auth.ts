@@ -578,9 +578,13 @@ export function setupAuth(app: Express) {
     }
   });
 
-  // Get current user route
-  app.get('/api/auth/user', authenticateToken as any, async (req: any, res: Response) => {
+  // Get current user route. Signed-out is the normal case for this probe, so it
+  // answers 200 with null instead of 401 (which browsers log as a console error).
+  app.get('/api/auth/user', optionalAuthenticateToken as any, async (req: any, res: Response) => {
     const user = req.user;
+    if (!user) {
+      return res.json(null);
+    }
     // Return user without password, but include hasPassword flag
     const { password, ...userWithoutPassword } = user;
     res.json({
