@@ -24,14 +24,18 @@ export type TrackEventParams = {
  * the session_id column so existing unique-visitor queries keep working.
  */
 export function trackEvent(params: TrackEventParams): Promise<void> {
+  // getClientIp returns 'unknown' for loopback traffic (health checks, the MCP
+  // server calling /api/v1). Only a real address counts as a visitor, or all of
+  // that traffic would pose as one extra visitor a day.
+  const ipAddress = truncateIp(params.ipAddress);
   return db
     .insert(appEvents)
     .values({
       userId: params.userId,
-      sessionId: dailyVisitorId(params.ipAddress, params.userAgent),
+      sessionId: ipAddress ? dailyVisitorId(params.ipAddress, params.userAgent) : null,
       eventType: params.eventType,
       eventData: params.eventData,
-      ipAddress: truncateIp(params.ipAddress),
+      ipAddress,
       userAgent: params.userAgent,
     })
     .then(() => undefined);
