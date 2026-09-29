@@ -82,6 +82,11 @@ describe('trackEvent', () => {
     await trackEvent({ eventType: 'page_view' });
     expect(insertedValues[0]).toMatchObject({ sessionId: null, ipAddress: null });
   });
+
+  it("does not count loopback traffic ('unknown' IP) as a visitor", async () => {
+    await trackEvent({ eventType: 'api_request', ipAddress: 'unknown', userAgent: 'node' });
+    expect(insertedValues[0]).toMatchObject({ sessionId: null, ipAddress: null });
+  });
 });
 
 describe('getHelpInsights', () => {
