@@ -3,7 +3,9 @@ import {
   LoginLockout,
   lockoutKey,
   formatLockoutDuration,
+  attemptsLeftWarning,
   LOCKOUT_THRESHOLD,
+  REPEAT_LOCKOUT_THRESHOLD,
   BASE_LOCKOUT_MS,
   MAX_LOCKOUT_MS,
 } from './loginLockout';
@@ -28,14 +30,18 @@ describe('LoginLockout', () => {
   }
 
   it('allows 9 failures and counts down the attempts left', () => {
-    expect(fail(1)).toEqual({ lockedForMs: 0, attemptsLeft: 9 });
-    expect(fail(8)).toEqual({ lockedForMs: 0, attemptsLeft: 1 });
+    expect(fail(1)).toEqual({ lockedForMs: 0, attemptsLeft: 9, nextLockoutMs: 15 * MIN });
+    expect(fail(8)).toEqual({ lockedForMs: 0, attemptsLeft: 1, nextLockoutMs: 15 * MIN });
     expect(lockout.check(key)).toEqual({ locked: false });
   });
 
   it('locks for 15 minutes on the 10th failure', () => {
     fail(LOCKOUT_THRESHOLD - 1);
-    expect(lockout.recordFailure(key)).toEqual({ lockedForMs: BASE_LOCKOUT_MS, attemptsLeft: 0 });
+    expect(lockout.recordFailure(key)).toEqual({
+      lockedForMs: BASE_LOCKOUT_MS,
+      attemptsLeft: REPEAT_LOCKOUT_THRESHOLD,
+      nextLockoutMs: 30 * MIN,
+    });
     expect(BASE_LOCKOUT_MS).toBe(15 * MIN);
     expect(lockout.check(key)).toEqual({ locked: true, retryAfterMs: 15 * MIN });
 
@@ -46,12 +52,23 @@ describe('LoginLockout', () => {
     expect(lockout.check(key)).toEqual({ locked: false });
   });
 
-  it('doubles the lockout on each failure after one expires, capped at 24 hours', () => {
+  it('gives 5 attempts after a lockout expires, then locks for twice as long', () => {
+    fail(LOCKOUT_THRESHOLD);
+    now += BASE_LOCKOUT_MS;
+    expect(REPEAT_LOCKOUT_THRESHOLD).toBe(5);
+
+    expect(fail(1)).toEqual({ lockedForMs: 0, attemptsLeft: 4, nextLockoutMs: 30 * MIN });
+    expect(fail(3)).toEqual({ lockedForMs: 0, attemptsLeft: 1, nextLockoutMs: 30 * MIN });
+    expect(lockout.check(key)).toEqual({ locked: false });
+    expect(lockout.recordFailure(key).lockedForMs).toBe(30 * MIN);
+  });
+
+  it('doubles the lockout each round after one expires, capped at 24 hours', () => {
     let lockedFor = fail(LOCKOUT_THRESHOLD).lockedForMs;
     const seen: number[] = [];
     for (let i = 0; i < 9; i++) {
-      now += lockedFor; // wait out the current lockout, then fail once
-      lockedFor = lockout.recordFailure(key).lockedForMs;
+      now += lockedFor; // wait out the current lockout, then fail 5 times
+      lockedFor = fail(REPEAT_LOCKOUT_THRESHOLD).lockedForMs;
       seen.push(lockedFor);
     }
     expect(seen).toEqual(
@@ -60,18 +77,11 @@ describe('LoginLockout', () => {
     expect(MAX_LOCKOUT_MS).toBe(24 * HOUR);
   });
 
-  it('gives only one attempt after a lockout expires', () => {
-    fail(LOCKOUT_THRESHOLD);
-    now += BASE_LOCKOUT_MS;
-    expect(lockout.check(key)).toEqual({ locked: false });
-    expect(lockout.recordFailure(key).lockedForMs).toBe(2 * BASE_LOCKOUT_MS);
-  });
-
   it('forgets everything after a successful login', () => {
     fail(LOCKOUT_THRESHOLD);
     now += BASE_LOCKOUT_MS;
     lockout.clear(key);
-    expect(fail(1)).toEqual({ lockedForMs: 0, attemptsLeft: 9 });
+    expect(fail(1)).toEqual({ lockedForMs: 0, attemptsLeft: 9, nextLockoutMs: 15 * MIN });
   });
 
   it('clears an account on every IP (password reset)', () => {
@@ -93,7 +103,11 @@ describe('LoginLockout', () => {
   it('forgets escalation 24 hours after the last lockout ends', () => {
     fail(LOCKOUT_THRESHOLD);
     now += BASE_LOCKOUT_MS + 24 * HOUR + 1;
-    expect(lockout.recordFailure(key)).toEqual({ lockedForMs: 0, attemptsLeft: 9 });
+    expect(lockout.recordFailure(key)).toEqual({
+      lockedForMs: 0,
+      attemptsLeft: 9,
+      nextLockoutMs: 15 * MIN,
+    });
   });
 
   it('keys unknown identifiers separately from real accounts', () => {
@@ -113,5 +127,17 @@ describe('formatLockoutDuration', () => {
     [24 * HOUR, '24 hours'],
   ])('formats %d ms as %j', (ms, text) => {
     expect(formatLockoutDuration(ms)).toBe(text);
+  });
+});
+
+describe('attemptsLeftWarning', () => {
+  it.each([
+    [4, 15 * MIN, ''],
+    [3, 15 * MIN, '3 attempts left before a 15-minute lockout.'],
+    [1, 30 * MIN, '1 attempt left before a 30-minute lockout.'],
+    [2, 2 * HOUR, '2 attempts left before a 2-hour lockout.'],
+    [0, 15 * MIN, ''],
+  ])('%d left, next lockout %d ms -> %j', (left, nextMs, text) => {
+    expect(attemptsLeftWarning(left, nextMs)).toBe(text);
   });
 });

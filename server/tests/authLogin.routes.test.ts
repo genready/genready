@@ -388,3 +388,34 @@ describe('failed-login lockout', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('after a lockout expires', () => {
+  const wrong = { username: 'kris', password: 'Wrong-Password-1', turnstileToken: 'valid-token' };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('allows 5 more wrong passwords, warns about the longer lockout, then locks for 30 minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 8, 29, 12, 0, 0) });
+    const app = await makeApp();
+    for (let i = 0; i < 10; i++) await request(app).post('/api/auth/login').send(wrong);
+
+    vi.setSystemTime(Date.UTC(2026, 8, 29, 12, 15, 0));
+    const first = await request(app).post('/api/auth/login').send(wrong);
+    expect(first.status).toBe(401);
+    expect(first.body.message).toBe('Invalid email/username or password');
+
+    const second = await request(app).post('/api/auth/login').send(wrong);
+    expect(second.body.message).toBe(
+      'Invalid email/username or password. 3 attempts left before a 30-minute lockout.',
+    );
+
+    await request(app).post('/api/auth/login').send(wrong);
+    await request(app).post('/api/auth/login').send(wrong);
+    const fifth = await request(app).post('/api/auth/login').send(wrong);
+    expect(fifth.status).toBe(429);
+    expect(fifth.headers['retry-after']).toBe('1800');
+    expect(fifth.body.message).toMatch(/^Too many failed login attempts\. Try again in 30 minutes/);
+  });
+});

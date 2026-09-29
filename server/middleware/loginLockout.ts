@@ -2,7 +2,7 @@
  * Escalating lockout for POST /api/auth/login, per IP + account.
  *
  * - 10 wrong passwords lock that account from that IP for 15 minutes.
- * - After a lockout ends, the next wrong password locks it again for twice
+ * - After a lockout ends, 5 more wrong passwords lock it again for twice
  *   as long (30m, 1h, 2h, ...), capped at 24 hours.
  * - While locked the password is NOT checked, not even a correct one.
  *   Checking it would still answer every guess, so the lockout would only
@@ -21,6 +21,8 @@
  */
 
 export const LOCKOUT_THRESHOLD = 10;
+/** Wrong passwords allowed after a lockout expires, before the next one. */
+export const REPEAT_LOCKOUT_THRESHOLD = 5;
 export const BASE_LOCKOUT_MS = 15 * 60 * 1000;
 export const MAX_LOCKOUT_MS = 24 * 60 * 60 * 1000;
 const MEMORY_MS = 24 * 60 * 60 * 1000;
@@ -41,6 +43,8 @@ export interface FailureResult {
   lockedForMs: number;
   /** Wrong passwords left before the next lockout. */
   attemptsLeft: number;
+  /** How long that next lockout will last. */
+  nextLockoutMs: number;
 }
 
 /** A found account is keyed by id, so its username and email share one lock. */
@@ -60,7 +64,7 @@ function lockoutDurationMs(level: number): number {
 export class LoginLockout {
   private readonly states = new Map<string, LockoutState>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(private readonly now: () => number = () => Date.now()) {}
 
   check(key: string): LockoutCheck {
     const state = this.current(key);
@@ -78,8 +82,9 @@ export class LoginLockout {
       lastFailureAt: now,
     };
     const failures = state.failures + 1;
-    // Once locked before, a single failure after it expires locks again.
-    const shouldLock = state.level > 0 || failures >= LOCKOUT_THRESHOLD;
+    // Once locked before, fewer failures are allowed before the next lock.
+    const threshold = state.level > 0 ? REPEAT_LOCKOUT_THRESHOLD : LOCKOUT_THRESHOLD;
+    const shouldLock = failures >= threshold;
     const level = shouldLock ? state.level + 1 : state.level;
     const lockedForMs = shouldLock ? lockoutDurationMs(level) : 0;
 
@@ -92,8 +97,8 @@ export class LoginLockout {
     });
     this.sweepIfLarge();
 
-    const attemptsLeft = shouldLock || level > 0 ? 0 : LOCKOUT_THRESHOLD - failures;
-    return { lockedForMs, attemptsLeft };
+    const attemptsLeft = shouldLock ? REPEAT_LOCKOUT_THRESHOLD : threshold - failures;
+    return { lockedForMs, attemptsLeft, nextLockoutMs: lockoutDurationMs(level + 1) };
   }
 
   clear(key: string): void {
@@ -132,6 +137,14 @@ export function formatLockoutDuration(ms: number): string {
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
   const hours = Math.ceil(minutes / 60);
   return `${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
+/** "3 attempts left before a 30-minute lockout." when 1-3 are left, else "". */
+export function attemptsLeftWarning(attemptsLeft: number, nextLockoutMs: number): string {
+  if (attemptsLeft < 1 || attemptsLeft > 3) return '';
+  const minutes = Math.ceil(nextLockoutMs / 60_000);
+  const length = minutes < 60 ? `${minutes}-minute` : `${Math.ceil(minutes / 60)}-hour`;
+  return `${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left before a ${length} lockout.`;
 }
 
 export function lockedOutMessage(retryAfterMs: number): string {

@@ -18,7 +18,7 @@ import {
   LoginLockout,
   lockoutKey,
   lockedOutMessage,
-  BASE_LOCKOUT_MS,
+  attemptsLeftWarning,
 } from './middleware/loginLockout';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
@@ -467,13 +467,12 @@ export function setupAuth(app: Express) {
       .json({ message: lockedOutMessage(retryAfterMs) });
 
   const rejectFailedLogin = (res: Response, key: string) => {
-    const { lockedForMs, attemptsLeft } = loginLockout.recordFailure(key);
+    const { lockedForMs, attemptsLeft, nextLockoutMs } = loginLockout.recordFailure(key);
     if (lockedForMs > 0) return sendLockedOut(res, lockedForMs);
-    const warning =
-      attemptsLeft > 0 && attemptsLeft <= 3
-        ? `. ${attemptsLeft} attempt${attemptsLeft === 1 ? '' : 's'} left before a ${BASE_LOCKOUT_MS / 60_000}-minute lockout.`
-        : '';
-    return res.status(401).json({ message: INVALID_LOGIN_MESSAGE + warning });
+    const warning = attemptsLeftWarning(attemptsLeft, nextLockoutMs);
+    return res
+      .status(401)
+      .json({ message: warning ? `${INVALID_LOGIN_MESSAGE}. ${warning}` : INVALID_LOGIN_MESSAGE });
   };
 
   app.post('/api/auth/login', authLimiter, async (req: Request, res: Response) => {
