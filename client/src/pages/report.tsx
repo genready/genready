@@ -18,6 +18,7 @@ import { ScoreRingCluster } from '@/components/score-ring-cluster';
 import { ReportScreenshotPanel, SCREENSHOT_HEIGHT } from '@/components/report-screenshot-panel';
 import { ShareLinkButton } from '@/components/share-link-button';
 import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
+import { toDisplayUrl, toDisplayHostname } from '@/lib/url-display';
 import { Download, Gift, X } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
@@ -116,7 +117,7 @@ export default function Report() {
     if (!report?.url) return;
     let domain = report.url;
     try {
-      domain = new URL(report.url).hostname;
+      domain = toDisplayHostname(new URL(report.url).hostname);
     } catch {}
     const date = report.createdAt
       ? new Date(report.createdAt).toISOString().slice(0, 10)
@@ -340,7 +341,7 @@ export default function Report() {
   const showGrantBanner = Boolean(reportMeta?.fullReportGrant) && !grantBannerDismissed;
   const grantBannerHostname = (() => {
     try {
-      return new URL(report.url).hostname;
+      return toDisplayHostname(new URL(report.url).hostname);
     } catch {
       return report.url;
     }
@@ -452,7 +453,9 @@ export default function Report() {
                   </div>
                   <div className="bg-white/50 rounded-lg p-4 mb-6">
                     <p className="text-sm text-slate-600 mb-2">Attempted URL:</p>
-                    <code className="text-sm text-slate-800 break-all">{report.url}</code>
+                    <code className="text-sm text-slate-800 break-all">
+                      {toDisplayUrl(report.url)}
+                    </code>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-3 justify-center">
                     <Button asChild variant="outline" data-testid="button-try-different">
@@ -842,7 +845,9 @@ export default function Report() {
             ) : (
               <>
                 <div className="text-center mb-8">
-                  <h2 className="text-2xl font-bold text-slate-900 mb-2">Analyzing {report.url}</h2>
+                  <h2 className="text-2xl font-bold text-slate-900 mb-2">
+                    Analyzing {toDisplayUrl(report.url)}
+                  </h2>
                   <p className="text-slate-600">
                     Job ID: <span className="font-mono text-sm">{jobId}</span>
                   </p>
