@@ -6,13 +6,19 @@ import { syncPlanWithPolar } from '@/lib/planSync';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
 import { CreditCard, ExternalLink, Loader2 } from 'lucide-react';
 import { PLANS, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
 
 export default function ProfileBilling() {
   const { user } = useAuth();
-  const { openPortal, isLoading: portalLoading } = useBillingPortal();
+  const {
+    openPortal,
+    isLoading: portalLoading,
+    noSubscription,
+    closeNoSubscriptionDialog,
+  } = useBillingPortal();
   const queryClient = useQueryClient();
   const syncedRef = useRef(false);
 
@@ -36,6 +42,8 @@ export default function ProfileBilling() {
 
   return (
     <Card>
+      <NoSubscriptionDialog open={noSubscription} onOpenChange={closeNoSubscriptionDialog} />
+
       <CardHeader>
         <CardTitle>Subscription & Billing</CardTitle>
         <CardDescription>Your current plan and billing management</CardDescription>

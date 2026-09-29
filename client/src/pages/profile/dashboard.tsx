@@ -5,13 +5,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
 import { Loader2, BarChart3, Zap, Calendar, Gift, ArrowUpRight } from 'lucide-react';
 import { PLANS, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
 
 export default function ProfileDashboard() {
   const { user } = useAuth();
-  const { openPortal, isLoading: portalLoading } = useBillingPortal();
+  const {
+    openPortal,
+    isLoading: portalLoading,
+    noSubscription,
+    closeNoSubscriptionDialog,
+  } = useBillingPortal();
 
   const { data: usage, isLoading } = useUsage();
 
@@ -40,6 +46,8 @@ export default function ProfileDashboard() {
 
   return (
     <div className="space-y-6">
+      <NoSubscriptionDialog open={noSubscription} onOpenChange={closeNoSubscriptionDialog} />
+
       {/* Plan overview */}
       <Card>
         <CardHeader className="pb-3">
