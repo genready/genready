@@ -374,10 +374,25 @@ export default function Privacy() {
 
             <h2>9. Cookies and local storage</h2>
             <p>
-              GenReady uses a single <strong>essential cookie</strong> (<code>auth-token</code>) to
-              keep you logged in. This is a strictly necessary cookie and does not require consent
-              under GDPR.
+              GenReady sets up to three cookies. All three are <strong>strictly necessary</strong>{' '}
+              for the site to work securely, so they don't require your consent:
             </p>
+            <ul>
+              <li>
+                <code>sessionId</code> - a random identifier set on your first visit. We use it to
+                protect against cross-site request forgery (CSRF) by checking that requests sent to
+                GenReady come from your browser and not from another site. It expires after 7 days.
+              </li>
+              <li>
+                <code>x-csrf-token</code> - a security token that works with <code>sessionId</code>{' '}
+                for the same CSRF protection. It's set the first time you submit something, such as
+                starting an analysis or logging in, and is deleted when you close your browser.
+              </li>
+              <li>
+                <code>auth-token</code> - keeps you logged in. It's set when you log in and removed
+                when you log out, or after 7 days.
+              </li>
+            </ul>
             <p>
               We also keep a small amount of data in your browser's local storage, only to make
               features you use work: a random identifier that lets you return to a report you ran
