@@ -1,5 +1,7 @@
 import { db } from './db';
 import { sessions, passwordResetTokens } from '@shared/schemas/auth';
+import { appEvents } from '@shared/schemas/analytics';
+import { ANALYTICS_RETENTION_DAYS } from './services/analyticsPrivacy';
 import { lt, eq, or, sql } from 'drizzle-orm';
 import { storage } from './storage';
 
@@ -25,11 +27,21 @@ async function cleanupExpiredPasswordResetTokens(): Promise<number> {
   return result.length;
 }
 
+/**
+ * Analytics events older than the retention window. The privacy policy
+ * promises this (12 months), so it runs with the rest of the hourly cleanup.
+ */
+export async function purgeOldAnalyticsEvents(now: Date = new Date()): Promise<void> {
+  const cutoff = new Date(now.getTime() - ANALYTICS_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  await db.delete(appEvents).where(lt(appEvents.createdAt, cutoff));
+}
+
 async function runCleanup() {
   try {
     const sessionsRemoved = await cleanupExpiredSessions();
     const tokensRemoved = await cleanupExpiredPasswordResetTokens();
     const securityLogsRemoved = await storage.deleteOldSecurityLogs(SECURITY_LOG_RETENTION_DAYS);
+    await purgeOldAnalyticsEvents();
 
     // Purge expired rate-limit windows (rows are worthless after reset_at)
     await db

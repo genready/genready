@@ -70,13 +70,11 @@ router.post(
     }
     const eventData = helpCheck.kind === 'valid' ? helpCheck.data : data;
 
-    const sessionHeader = req.headers['x-session-id'];
     const userAgent = req.headers['user-agent'];
     const utm = extractUtmParams(req.query as Record<string, any>);
 
     trackEvent({
       userId: authReq.user?.id,
-      sessionId: Array.isArray(sessionHeader) ? sessionHeader[0] : sessionHeader,
       eventType: event,
       eventData: {
         ...(typeof eventData === 'object' && eventData ? eventData : {}),

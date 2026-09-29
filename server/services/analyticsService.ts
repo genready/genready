@@ -6,25 +6,32 @@ import {
   HELP_SEARCH_CLICK_EVENT,
   HELP_SEARCH_EVENT,
 } from '@shared/helpEvents';
+import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
 
 export type TrackEventParams = {
   userId?: string;
-  sessionId?: string;
   eventType: string;
   eventData?: Record<string, any>;
+  /** Full client IP. Stored truncated; see ./analyticsPrivacy. */
   ipAddress?: string;
   userAgent?: string;
 };
 
+/**
+ * Record a first-party analytics event. There is deliberately no session
+ * parameter: a browser-stored identifier would make analytics need cookie
+ * consent. Unique visitors come from a daily-rotating hash instead, stored in
+ * the session_id column so existing unique-visitor queries keep working.
+ */
 export function trackEvent(params: TrackEventParams): Promise<void> {
   return db
     .insert(appEvents)
     .values({
       userId: params.userId,
-      sessionId: params.sessionId,
+      sessionId: dailyVisitorId(params.ipAddress, params.userAgent),
       eventType: params.eventType,
       eventData: params.eventData,
-      ipAddress: params.ipAddress,
+      ipAddress: truncateIp(params.ipAddress),
       userAgent: params.userAgent,
     })
     .then(() => undefined);
