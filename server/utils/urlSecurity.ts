@@ -131,8 +131,11 @@ export async function validateURL(urlString: string): Promise<URLValidationResul
       warnings.push('URL query string is unusually long');
     }
 
-    // Sanitize the URL by reconstructing it
-    const sanitizedUrl = `${urlObj.protocol}//${urlObj.host}${urlObj.pathname}${urlObj.search}${urlObj.hash}`;
+    // Sanitize the URL by reconstructing it. The fragment is deliberately
+    // dropped: it is a client-side-only construct that no HTTP client ever
+    // sends, so keeping it here would misrepresent what gets fetched and
+    // would fragment cache/unlock keys for otherwise-identical pages.
+    const sanitizedUrl = `${urlObj.protocol}//${urlObj.host}${urlObj.pathname}${urlObj.search}`;
 
     return {
       isValid: true,

@@ -46,6 +46,8 @@ export interface BrowserRenderResult {
   wordCount: number;
   timedOut: boolean;
   error?: string;
+  /** HTTP status of the navigation response, when one completed. */
+  status?: number;
 }
 
 let browserInstance: any = null;
@@ -240,7 +242,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
 
       const page = await context.newPage();
 
-      await page.goto(url, {
+      const gotoResponse = await page.goto(url, {
         waitUntil: 'networkidle',
         timeout: GOTO_TIMEOUT_MS,
       });
@@ -365,7 +367,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
         await restartBrowser();
       }
 
-      return { html, wordCount, timedOut: false };
+      return { html, wordCount, timedOut: false, status: gotoResponse?.status() };
     } catch (err: any) {
       const msg = err?.message || '';
       const isTimeout = msg.includes('Timeout') || msg.includes('timeout');

@@ -627,6 +627,53 @@ describe('analysisWorker', () => {
     });
   });
 
+  describe('bot-protection recovery via headless render', () => {
+    it('should attempt a browser render on a plain-fetch 403 even without SPA markers', async () => {
+      mFetch.mockResolvedValue(makeFetchResponse(VALID_HTML, 403));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mRenderWithBrowser).toHaveBeenCalledWith('https://example.com/article/test');
+    });
+
+    it('should classify on the browser status when a render clears a plain-fetch 403', async () => {
+      mFetch.mockResolvedValue(makeFetchResponse(VALID_HTML, 403));
+      mRenderWithBrowser.mockResolvedValue({
+        html: VALID_HTML,
+        wordCount: 120,
+        timedOut: false,
+        status: 200,
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mDetectPageErrors).toHaveBeenCalledWith(
+        200,
+        expect.any(String),
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Object),
+      );
+    });
+
+    it('should still classify as blocked when the browser render also comes back 403', async () => {
+      mFetch.mockResolvedValue(makeFetchResponse(VALID_HTML, 403));
+      mRenderWithBrowser.mockResolvedValue({
+        html: '',
+        wordCount: 0,
+        timedOut: false,
+        status: 403,
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mDetectPageErrors).toHaveBeenCalledWith(
+        403,
+        expect.any(String),
+        expect.any(Number),
+        expect.any(Number),
+        expect.any(Object),
+      );
+    });
+  });
+
   describe('content hash deduplication', () => {
     it('should compute content hash from fetched HTML', async () => {
       await startAnalysisWorker('test-job-123');

@@ -690,17 +690,26 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const detectedFramework = frameworkDetection.detectedFramework;
     const quickJsCheck = hasSPAMarkers;
 
-    // ── PASS 2: Headless browser fetch (only when JS rendering detected) ──
+    // ── PASS 2: Headless browser fetch ─────────────────────────────────────
+    // Triggered by JS rendering detection, or by a plain-fetch 403: our PASS-1
+    // request self-identifies via User-Agent, which is exactly what bot
+    // management (Cloudflare etc.) exists to block, while a real browser
+    // clears its JS challenge and gets through. Not guaranteed to help — the
+    // headless UA self-identifies too — but currently we never even try.
     let pageHtml = staticHtml;
     let renderedWordCount: number | null = null;
     let renderedWithBrowser = false;
     let browserRenderError: string | undefined;
     let rawRenderedWordCount: number = 0;
+    let effectiveStatus = response.status;
+    const plainFetchLooksBlocked = response.status === 403;
 
-    if (quickJsCheck) {
+    if (quickJsCheck || plainFetchLooksBlocked) {
       await checkCancelled(jobId);
       workerLogger.info(
-        `[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`,
+        plainFetchLooksBlocked
+          ? '[browserRenderer] Plain fetch returned 403 — retrying with a headless render in case a real browser clears the block'
+          : `[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`,
       );
       await storage.updateAnalysisReport(jobId, {
         status: 'rendering',
@@ -708,6 +717,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       });
 
       const renderResult = await renderWithBrowser(report.url);
+      if (typeof renderResult.status === 'number') {
+        effectiveStatus = renderResult.status;
+      }
 
       if (renderResult.error === 'PLAYWRIGHT_DISABLED') {
         workerLogger.info('[browserRenderer] Playwright disabled — continuing with static HTML');
@@ -794,8 +806,11 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     // ── Error detection ───────────────────────────────────────────────────
     // `response.url` is the URL the redirect chain actually ended on, which
     // is how a site that routes missing pages to /404 with a 200 is caught.
+    // `effectiveStatus` prefers the headless-browser navigation's status over
+    // the plain fetch's when a render was attempted — a blocked PASS-1 fetch
+    // shouldn't fail the whole analysis if the browser got past it.
     const errorResult = detectPageErrors(
-      response.status,
+      effectiveStatus,
       pageHtml,
       wordCount,
       safeExtractedText.trim().length,

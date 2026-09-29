@@ -198,9 +198,17 @@ describe('URL Security Validation', () => {
 
   describe('URL sanitization', () => {
     test('preserves valid URL structure', async () => {
-      const url = 'https://example.com/path?query=value#fragment';
+      const url = 'https://example.com/path?query=value';
       const result = await validateURL(url);
       expect(result.sanitizedUrl).toBe(url);
+    });
+
+    test('drops the fragment: it is never sent in an HTTP request', async () => {
+      // A fragment is a client-side-only construct - no HTTP client transmits
+      // it. Keeping it in the canonical URL misrepresents what was fetched
+      // and fragments the cache/unlock keys for otherwise-identical pages.
+      const result = await validateURL('https://example.com/path?query=value#fragment');
+      expect(result.sanitizedUrl).toBe('https://example.com/path?query=value');
     });
 
     test('trims whitespace', async () => {
