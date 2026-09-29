@@ -5,8 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // filtered and bounded, and that the rows come back unchanged in the shape the
 // admin card reads.
 
-const { selectCalls } = vi.hoisted(() => ({
+const { selectCalls, insertedValues } = vi.hoisted(() => ({
   selectCalls: [] as { where?: unknown; limit?: number; rows: unknown[] }[],
+  insertedValues: [] as Record<string, unknown>[],
 }));
 
 vi.mock('../db', () => {
@@ -21,6 +22,12 @@ vi.mock('../db', () => {
   return {
     pool: {},
     db: {
+      insert: () => ({
+        values: (v: Record<string, unknown>) => {
+          insertedValues.push(v);
+          return Promise.resolve();
+        },
+      }),
       select: () => {
         const call: { where?: unknown; limit?: number; rows: unknown[] } = {
           rows: results[selectCalls.length] ?? [],
@@ -45,10 +52,36 @@ vi.mock('../db', () => {
   };
 });
 
-import { getHelpInsights } from './analyticsService';
+import { getHelpInsights, trackEvent } from './analyticsService';
 
 beforeEach(() => {
   selectCalls.length = 0;
+  insertedValues.length = 0;
+});
+
+// No cookie banner means analytics must not identify a device. trackEvent is
+// the only writer of app_events, so the rule is enforced here.
+describe('trackEvent', () => {
+  it('stores a truncated IP and a daily visitor hash, never the raw IP', async () => {
+    await trackEvent({
+      userId: 'u1',
+      eventType: 'page_view',
+      eventData: { path: '/help' },
+      ipAddress: '203.0.113.77',
+      userAgent: 'Firefox',
+    });
+
+    const [row] = insertedValues;
+    expect(row.ipAddress).toBe('203.0.113.0');
+    expect(row.sessionId).toMatch(/^[0-9a-f]{32}$/);
+    expect(JSON.stringify(row)).not.toContain('203.0.113.77');
+    expect(row).toMatchObject({ userId: 'u1', eventType: 'page_view', userAgent: 'Firefox' });
+  });
+
+  it('stores no visitor code when there is no IP', async () => {
+    await trackEvent({ eventType: 'page_view' });
+    expect(insertedValues[0]).toMatchObject({ sessionId: null, ipAddress: null });
+  });
 });
 
 describe('getHelpInsights', () => {

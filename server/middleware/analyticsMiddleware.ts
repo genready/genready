@@ -3,20 +3,29 @@ import type { AuthenticatedRequest } from '../auth';
 import { getClientIp } from './securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
 
-const STATIC_EXTENSIONS = /\.(png|jpg|jpeg|gif|svg|webp|ico|css|js|mjs|woff|woff2|ttf|eot|map|txt|xml|webmanifest)$/i;
+const STATIC_EXTENSIONS =
+  /\.(png|jpg|jpeg|gif|svg|webp|ico|css|js|mjs|woff|woff2|ttf|eot|map|txt|xml|webmanifest)$/i;
 
 function shouldSkipPath(path: string): boolean {
   if (!path.startsWith('/api/')) return true;
   if (path === '/api/events') return true;
   if (path === '/health' || path === '/_health' || path === '/api/health') return true;
   if (STATIC_EXTENSIONS.test(path)) return true;
-  if (path.startsWith('/assets/') || path.startsWith('/uploads/') || path.startsWith('/attached_assets/')) {
+  if (
+    path.startsWith('/assets/') ||
+    path.startsWith('/uploads/') ||
+    path.startsWith('/attached_assets/')
+  ) {
     return true;
   }
   return false;
 }
 
-export function analyticsRequestMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+export function analyticsRequestMiddleware(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) {
   if (shouldSkipPath(req.path)) {
     return next();
   }
@@ -27,11 +36,12 @@ export function analyticsRequestMiddleware(req: AuthenticatedRequest, res: Respo
     const responseTimeMs = Date.now() - startedAt;
     const userAgent = req.headers['user-agent'];
     const referer = req.headers.referer;
-    const sessionHeader = req.headers['x-session-id'];
 
+    // The x-session-id header some requests carry identifies anonymous report
+    // ownership. It is deliberately not recorded here: analytics must not use a
+    // browser-stored identifier (see services/analyticsPrivacy.ts).
     trackEvent({
       userId: req.user?.id,
-      sessionId: Array.isArray(sessionHeader) ? sessionHeader[0] : sessionHeader,
       eventType: 'api_request',
       eventData: {
         method: req.method,
