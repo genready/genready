@@ -3,7 +3,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { chromium, type Browser } from 'playwright-chromium';
 import { readPageVisibleText } from '../services/browserRenderer';
 
-// innerText needs a real browser. CI installs none, so this runs wherever Chromium is available.
+// innerText needs a real browser. playwright-chromium downloads one on install
+// (CI included); skip rather than fail where that download is missing.
 const hasChromium = existsSync(chromium.executablePath());
 
 const PAGE_WITH_BANNERS = `
