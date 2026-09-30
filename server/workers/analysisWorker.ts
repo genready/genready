@@ -34,6 +34,7 @@ import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection'
 import { computeContentSignals } from './analysis/contentSignals';
 import { startPageC2paScan } from '../services/c2paService';
 import { detectFramework, calculateJsVisibilityGap } from './analysis/jsVisibilityGap';
+import { calculateVisibleTextGap, type VisibleTextGap } from './analysis/visibleTextGap';
 import { buildContentSummary } from '../services/contentSummaryService';
 import {
   sanitizeRawHtmlForExtraction,
@@ -701,6 +702,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     let renderedWithBrowser = false;
     let browserRenderError: string | undefined;
     let rawRenderedWordCount: number = 0;
+    let visibleTextGap: VisibleTextGap | null = null;
     let effectiveStatus = response.status;
     const plainFetchLooksBlocked = response.status === 403;
 
@@ -737,6 +739,27 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         rawRenderedWordCount = rawRenderedText
           .split(' ')
           .filter((w: string) => w.length > 1).length;
+
+        // Against the raw HTML a crawler gets, not pageHtml, which may become the rendered page below.
+        // Optional: if it fails, the extractor gap alone is reported, as before.
+        try {
+          visibleTextGap = calculateVisibleTextGap({
+            visibleText: renderResult.visibleText,
+            staticHtml,
+          });
+          if (visibleTextGap) {
+            workerLogger.info(
+              `[browserRenderer] Visible-text gap: ${visibleTextGap.missingPercent}% ` +
+                `(${visibleTextGap.missingWords} of ${visibleTextGap.visibleWords} visible words not in the raw HTML)`,
+            );
+          }
+        } catch (err) {
+          workerLogger.warn(
+            `[browserRenderer] Visible-text gap failed, using the extractor gap alone: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
 
         if (rawRenderedWordCount > rawStaticWordCount) {
           pageHtml = renderResult.html;
@@ -1109,6 +1132,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       rawStaticWordCount,
       rawRenderedWordCount,
       pageType: likelyPageType,
+      visibleTextGap,
     });
 
     // ── Content signals ───────────────────────────────────────────────────

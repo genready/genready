@@ -86,4 +86,61 @@ describe('calculateJsVisibilityGap', () => {
     expect(result!.rawStaticWordCount).toBe(500);
     expect(result!.rawRenderedWordCount).toBeNull();
   });
+
+  describe('with a visible-text gap', () => {
+    // A card grid the article extractor skips on both sides: 150 words either way.
+    const extractorBlind = {
+      isJavascriptRendered: true,
+      staticReadabilityWordCount: 150,
+      renderedReadabilityWordCount: 150,
+      renderedWordCount: 2933,
+      renderedWithBrowser: true,
+      rawStaticSnippet: 'Trending Ai Topics',
+      detectedFramework: 'Next.js',
+      rawStaticWordCount: 673,
+      rawRenderedWordCount: 2933,
+      pageType: 'HomePage',
+    };
+
+    it('reports the visible-text gap when the extractor misses the JavaScript-only content', () => {
+      const result = calculateJsVisibilityGap({
+        ...extractorBlind,
+        visibleTextGap: { missingPercent: 81, missingWords: 1964, visibleWords: 2424 },
+      });
+
+      expect(result).toMatchObject({
+        missingPercent: 81,
+        severity: 'critical',
+        extractorMissingPercent: 0,
+        visibleTextMissingPercent: 81,
+      });
+    });
+
+    it('keeps the extractor gap when it is the higher of the two', () => {
+      const result = calculateJsVisibilityGap({
+        ...extractorBlind,
+        staticReadabilityWordCount: 500,
+        renderedReadabilityWordCount: 1000,
+        visibleTextGap: { missingPercent: 10, missingWords: 120, visibleWords: 1200 },
+      });
+
+      expect(result).toMatchObject({
+        missingPercent: 50,
+        severity: 'medium',
+        extractorMissingPercent: 50,
+        visibleTextMissingPercent: 10,
+      });
+    });
+
+    it('uses the extractor gap alone when there is no visible-text gap', () => {
+      const result = calculateJsVisibilityGap({
+        ...extractorBlind,
+        staticReadabilityWordCount: 500,
+        renderedReadabilityWordCount: 1000,
+        visibleTextGap: null,
+      });
+
+      expect(result).toMatchObject({ missingPercent: 50, visibleTextMissingPercent: null });
+    });
+  });
 });

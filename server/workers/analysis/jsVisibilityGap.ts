@@ -6,6 +6,8 @@
  * requires JavaScript to render.
  */
 
+import type { VisibleTextGap } from './visibleTextGap';
+
 export interface FrameworkDetection {
   hasSPAMarkers: boolean;
   detectedFramework: string | null;
@@ -14,7 +16,12 @@ export interface FrameworkDetection {
 export interface JsVisibilityGap {
   staticWordCount: number;
   renderedWordCount: number | null;
+  /** The higher of `extractorMissingPercent` and `visibleTextMissingPercent`. */
   missingPercent: number | null;
+  /** Gap between the article extractor's word counts for the raw and the rendered page. */
+  extractorMissingPercent: number | null;
+  /** Share of the rendered page's visible text that is missing from the raw HTML. */
+  visibleTextMissingPercent: number | null;
   severity: 'low' | 'medium' | 'critical' | 'unknown';
   staticSnippet: string;
   renderedWithBrowser: boolean;
@@ -32,29 +39,63 @@ export interface JsVisibilityGap {
 export function detectFramework(staticHtml: string): FrameworkDetection {
   const h = staticHtml;
   // Next.js: classic markers + modern RSC/Turbopack (_next/static/chunks/ paths)
-  const hasNextJs    = h.includes('__NEXT_DATA__') || h.includes('id="__next"') || h.includes("id='__next'")
-    || /_next\/static\/chunks\//i.test(h) || h.includes('next-size-adjust');
-  const hasReact     = h.includes('data-reactroot') || h.includes('id="root"') || h.includes("id='root'");
-  const hasVue       = h.includes('id="__nuxt"') || h.includes("id='__nuxt'") || h.includes('id="app"') || h.includes("id='app'") || h.includes('data-v-app');
-  const hasAngular   = h.includes('ng-version=');
-  const hasSvelte    = h.includes('__svelte') || h.includes('data-sveltekit');
-  const hasAstro     = h.includes('astro-island') || h.includes('client:load') || h.includes('client:visible');
-  const hasRemix     = h.includes('__remix') || h.includes('data-remix-run');
-  const hasWebpack   = h.includes('__webpack_require__') || h.includes('webpackChunkName');
+  const hasNextJs =
+    h.includes('__NEXT_DATA__') ||
+    h.includes('id="__next"') ||
+    h.includes("id='__next'") ||
+    /_next\/static\/chunks\//i.test(h) ||
+    h.includes('next-size-adjust');
+  const hasReact =
+    h.includes('data-reactroot') || h.includes('id="root"') || h.includes("id='root'");
+  const hasVue =
+    h.includes('id="__nuxt"') ||
+    h.includes("id='__nuxt'") ||
+    h.includes('id="app"') ||
+    h.includes("id='app'") ||
+    h.includes('data-v-app');
+  const hasAngular = h.includes('ng-version=');
+  const hasSvelte = h.includes('__svelte') || h.includes('data-sveltekit');
+  const hasAstro =
+    h.includes('astro-island') || h.includes('client:load') || h.includes('client:visible');
+  const hasRemix = h.includes('__remix') || h.includes('data-remix-run');
+  const hasWebpack = h.includes('__webpack_require__') || h.includes('webpackChunkName');
   const hasBundleOrChunk = /src=["'][^"']*(?:chunk|bundle)\.js["']/i.test(h);
-  const hasNoscript  = /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(h);
-  const hasSPAMarkers = hasNextJs || hasReact || hasVue || hasAngular || hasSvelte || hasAstro || hasRemix || hasWebpack || hasBundleOrChunk || hasNoscript;
-  const detectedFramework: string | null = hasNextJs ? 'Next.js'
-    : hasAngular ? 'Angular'
-    : hasSvelte ? 'SvelteKit'
-    : hasRemix ? 'Remix'
-    : hasAstro ? 'Astro'
-    : hasVue ? 'Vue/Nuxt'
-    : hasReact ? 'React'
-    : hasWebpack ? 'a JavaScript framework'
-    : hasBundleOrChunk ? 'a JavaScript framework'
-    : hasNoscript ? 'a JavaScript framework'
-    : null;
+  const hasNoscript =
+    /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(
+      h,
+    );
+  const hasSPAMarkers =
+    hasNextJs ||
+    hasReact ||
+    hasVue ||
+    hasAngular ||
+    hasSvelte ||
+    hasAstro ||
+    hasRemix ||
+    hasWebpack ||
+    hasBundleOrChunk ||
+    hasNoscript;
+  const detectedFramework: string | null = hasNextJs
+    ? 'Next.js'
+    : hasAngular
+      ? 'Angular'
+      : hasSvelte
+        ? 'SvelteKit'
+        : hasRemix
+          ? 'Remix'
+          : hasAstro
+            ? 'Astro'
+            : hasVue
+              ? 'Vue/Nuxt'
+              : hasReact
+                ? 'React'
+                : hasWebpack
+                  ? 'a JavaScript framework'
+                  : hasBundleOrChunk
+                    ? 'a JavaScript framework'
+                    : hasNoscript
+                      ? 'a JavaScript framework'
+                      : null;
   return { hasSPAMarkers, detectedFramework };
 }
 
@@ -62,7 +103,11 @@ export function detectFramework(staticHtml: string): FrameworkDetection {
  * Calculate the JS visibility gap — difference between what bots see (static HTML)
  * and what browsers see (rendered HTML).
  *
- * Uses Readability-extracted word counts (main content only) for a meaningful comparison.
+ * Two measurements, and the higher one is reported:
+ * - the article extractor's main-content word counts, which size up a missing
+ *   article well but skip layouts like card grids on both sides;
+ * - the visible-text gap (see visibleTextGap.ts), which checks whether the text
+ *   a visitor sees exists in the raw HTML, whatever the layout.
  */
 export function calculateJsVisibilityGap(opts: {
   isJavascriptRendered: boolean;
@@ -76,6 +121,7 @@ export function calculateJsVisibilityGap(opts: {
   rawStaticWordCount?: number | null;
   rawRenderedWordCount?: number | null;
   pageType?: string | null;
+  visibleTextGap?: VisibleTextGap | null;
 }): JsVisibilityGap | null {
   const {
     isJavascriptRendered,
@@ -89,6 +135,7 @@ export function calculateJsVisibilityGap(opts: {
     rawStaticWordCount = null,
     rawRenderedWordCount = null,
     pageType = null,
+    visibleTextGap = null,
   } = opts;
 
   if (!isJavascriptRendered) return null;
@@ -100,6 +147,8 @@ export function calculateJsVisibilityGap(opts: {
       staticWordCount: staticReadabilityWordCount,
       renderedWordCount: null,
       missingPercent: null,
+      extractorMissingPercent: null,
+      visibleTextMissingPercent: null,
       severity: 'unknown' as const,
       staticSnippet: rawStaticSnippet.slice(0, 300),
       renderedWithBrowser: false,
@@ -114,9 +163,12 @@ export function calculateJsVisibilityGap(opts: {
 
   const effectiveRendered = renderedReadabilityWordCount;
   const effectiveStatic = staticReadabilityWordCount;
-  const missingPct = effectiveRendered > 0
-    ? Math.round(Math.max(0, 1 - effectiveStatic / effectiveRendered) * 100)
-    : 0;
+  const extractorMissingPct =
+    effectiveRendered > 0
+      ? Math.round(Math.max(0, 1 - effectiveStatic / effectiveRendered) * 100)
+      : 0;
+  const visibleTextMissingPct = visibleTextGap?.missingPercent ?? null;
+  const missingPct = Math.max(extractorMissingPct, visibleTextMissingPct ?? 0);
   const severity: 'low' | 'medium' | 'critical' =
     missingPct >= 70 ? 'critical' : missingPct >= 30 ? 'medium' : 'low';
 
@@ -124,6 +176,8 @@ export function calculateJsVisibilityGap(opts: {
     staticWordCount: effectiveStatic,
     renderedWordCount: effectiveRendered,
     missingPercent: missingPct,
+    extractorMissingPercent: extractorMissingPct,
+    visibleTextMissingPercent: visibleTextMissingPct,
     severity,
     staticSnippet: rawStaticSnippet.slice(0, 300),
     renderedWithBrowser,

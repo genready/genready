@@ -21,7 +21,56 @@
  * follows redirects internally, so a one-time pre-check on the original URL
  * alone would not have caught it.
  */
+import type { Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
+
+/**
+ * Consent banners and dialogs are page chrome, not content, and on a short page
+ * a cookie banner alone can be a tenth of the visible text. Matching by name can
+ * also catch real content (a baking site's cookie recipes), which only makes the
+ * visible-text check more lenient.
+ */
+const CONSENT_AND_DIALOG_SELECTOR = [
+  'dialog',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[aria-modal="true"]',
+  '[id*="cookie" i]',
+  '[class*="cookie" i]',
+  '[id*="consent" i]',
+  '[class*="consent" i]',
+  '[id*="gdpr" i]',
+  '[class*="gdpr" i]',
+].join(',');
+
+/** Runs inside the page: innerText with `selector` hidden by a stylesheet that is removed again. */
+function innerTextWithout(selector: string): string {
+  const style = document.createElement('style');
+  style.textContent = `${selector} { display: none !important; }`;
+  (document.head ?? document.documentElement).appendChild(style);
+  try {
+    return document.body?.innerText ?? '';
+  } finally {
+    style.remove();
+  }
+}
+
+/**
+ * What a visitor sees on the rendered page, leaving out consent banners and
+ * dialogs. Empty when the page can no longer be read (a client-side navigation
+ * or a crash), so an otherwise finished render is kept.
+ */
+export async function readPageVisibleText(page: Page): Promise<string> {
+  try {
+    return await page.evaluate(innerTextWithout, CONSENT_AND_DIALOG_SELECTOR);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[browserRenderer] Could not read the page's visible text: ${message.slice(0, 200)}`,
+    );
+    return '';
+  }
+}
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
 
@@ -44,6 +93,8 @@ async function isRequestUrlSafe(url: string): Promise<{ safe: boolean; reason?: 
 export interface BrowserRenderResult {
   html: string;
   wordCount: number;
+  /** What a visitor sees (see readPageVisibleText). Empty when rendering failed. */
+  visibleText: string;
   timedOut: boolean;
   error?: string;
   /** HTTP status of the navigation response, when one completed. */
@@ -180,7 +231,13 @@ function extractWordCount(text: string): number {
 
 export async function renderWithBrowser(url: string): Promise<BrowserRenderResult> {
   if (!isEnabled()) {
-    return { html: '', wordCount: 0, timedOut: false, error: 'PLAYWRIGHT_DISABLED' };
+    return {
+      html: '',
+      wordCount: 0,
+      visibleText: '',
+      timedOut: false,
+      error: 'PLAYWRIGHT_DISABLED',
+    };
   }
 
   // Fail fast on an obviously-unsafe target before spending a page slot or
@@ -189,7 +246,13 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
   const initialCheck = await isRequestUrlSafe(url);
   if (!initialCheck.safe) {
     console.warn(`[browserRenderer] Refusing to render unsafe URL ${url}: ${initialCheck.reason}`);
-    return { html: '', wordCount: 0, timedOut: false, error: `Unsafe URL: ${initialCheck.reason}` };
+    return {
+      html: '',
+      wordCount: 0,
+      visibleText: '',
+      timedOut: false,
+      error: `Unsafe URL: ${initialCheck.reason}`,
+    };
   }
 
   let releasePage: (() => void) | null = null;
@@ -199,7 +262,13 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
     releasePage = await acquirePage();
   } catch (err: any) {
     console.warn(`[browserRenderer] Could not acquire page slot for ${url}:`, err?.message);
-    return { html: '', wordCount: 0, timedOut: true, error: err?.message?.slice(0, 200) };
+    return {
+      html: '',
+      wordCount: 0,
+      visibleText: '',
+      timedOut: true,
+      error: err?.message?.slice(0, 200),
+    };
   }
 
   // Wrap the entire render operation in an overall timeout
@@ -354,6 +423,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       const html = await page.content();
       const textContent = await page.evaluate(() => document.body?.innerText || '');
       const wordCount = extractWordCount(textContent);
+      const visibleText = await readPageVisibleText(page);
 
       // Close context with a timeout to avoid hanging on dead browsers
       try {
@@ -367,7 +437,13 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
         await restartBrowser();
       }
 
-      return { html, wordCount, timedOut: false, status: gotoResponse?.status() };
+      return {
+        html,
+        wordCount,
+        visibleText,
+        timedOut: false,
+        status: gotoResponse?.status(),
+      };
     } catch (err: any) {
       const msg = err?.message || '';
       const isTimeout = msg.includes('Timeout') || msg.includes('timeout');
@@ -394,6 +470,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       return {
         html: '',
         wordCount: 0,
+        visibleText: '',
         timedOut: isTimeout,
         error: msg.slice(0, 200),
       };
@@ -421,6 +498,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
     return {
       html: '',
       wordCount: 0,
+      visibleText: '',
       timedOut: true,
       error: `Overall render timeout (${RENDER_TIMEOUT_MS}ms)`,
     };

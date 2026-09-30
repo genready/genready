@@ -141,6 +141,10 @@ vi.mock('../workers/analysis/jsVisibilityGap', () => ({
   calculateJsVisibilityGap: vi.fn().mockReturnValue(null),
 }));
 
+vi.mock('../workers/analysis/visibleTextGap', () => ({
+  calculateVisibleTextGap: vi.fn().mockReturnValue(null),
+}));
+
 vi.mock('../workers/analysis/htmlProcessing', () => ({
   sanitizeRawHtmlForExtraction: vi.fn((html: string) => html),
   sanitizeRawHtmlForExtractionAsCheerio: vi.fn().mockReturnValue({}),
@@ -240,7 +244,8 @@ import {
   findCachedAnalysis,
   cloneCachedResult,
 } from '../workers/analysis/contentHashService';
-import { detectFramework } from '../workers/analysis/jsVisibilityGap';
+import { detectFramework, calculateJsVisibilityGap } from '../workers/analysis/jsVisibilityGap';
+import { calculateVisibleTextGap } from '../workers/analysis/visibleTextGap';
 import { renderWithBrowser } from '../services/browserRenderer';
 import { performDeterministicAnalysis } from '../services/analysisService';
 import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
@@ -256,6 +261,8 @@ const mComputeContentHash = computeContentHash as ReturnType<typeof vi.fn>;
 const mFindCachedAnalysis = findCachedAnalysis as ReturnType<typeof vi.fn>;
 const mCloneCachedResult = cloneCachedResult as ReturnType<typeof vi.fn>;
 const mDetectFramework = detectFramework as ReturnType<typeof vi.fn>;
+const mCalculateJsVisibilityGap = calculateJsVisibilityGap as ReturnType<typeof vi.fn>;
+const mCalculateVisibleTextGap = calculateVisibleTextGap as ReturnType<typeof vi.fn>;
 const mRenderWithBrowser = renderWithBrowser as ReturnType<typeof vi.fn>;
 const mPerformDeterministicAnalysis = performDeterministicAnalysis as ReturnType<typeof vi.fn>;
 const mAnalyzeCrawlability = analyzeCrawlability as ReturnType<typeof vi.fn>;
@@ -351,6 +358,7 @@ beforeEach(() => {
 
   // Default: no SPA markers
   mDetectFramework.mockReturnValue({ hasSPAMarkers: false, detectedFramework: null });
+  mCalculateVisibleTextGap.mockReturnValue(null);
 
   // Default: error detection passes
   mDetectPageErrors.mockReturnValue({ shouldFail: false, errorMessage: '', errorDetails: [] });
@@ -880,6 +888,80 @@ describe('analysisWorker', () => {
       const calls = mStorage.updateAnalysisReport.mock.calls;
       const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
       expect(completeCall).toBeTruthy();
+    });
+
+    it('should measure what the rendered page shows against the raw HTML crawlers get', async () => {
+      const renderedHtml = VALID_HTML.replace(
+        '</body>',
+        '<p>Pricing loaded by the client bundle after hydration.</p>\n</body>',
+      );
+      const visibleText = 'Hello World\nPricing loaded by the client bundle after hydration.';
+      const gap = { missingPercent: 40, missingWords: 8, visibleWords: 20 };
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+      mRenderWithBrowser.mockResolvedValue({
+        html: renderedHtml,
+        wordCount: 60,
+        timedOut: false,
+        status: 200,
+        visibleText,
+      });
+      mCalculateVisibleTextGap.mockReturnValue(gap);
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      // The raw HTML, not the rendered HTML the worker goes on to analyse.
+      expect(mCalculateVisibleTextGap).toHaveBeenCalledWith({
+        visibleText,
+        staticHtml: VALID_HTML,
+      });
+      expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+        expect.objectContaining({ visibleTextGap: gap }),
+      );
+    });
+
+    it('should finish the analysis without a visible-text gap when measuring it throws', async () => {
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+      mRenderWithBrowser.mockResolvedValue({
+        html: VALID_HTML,
+        wordCount: 60,
+        timedOut: false,
+        status: 200,
+        visibleText: 'Hello World',
+      });
+      mCalculateVisibleTextGap.mockImplementation(() => {
+        throw new RangeError('Invalid string length');
+      });
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      const completeCall = mStorage.updateAnalysisReport.mock.calls.find(
+        ([, update]: [string, { status?: string }]) => update?.status === 'complete',
+      );
+      expect(completeCall).toBeTruthy();
+      expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+        expect.objectContaining({ visibleTextGap: null }),
+      );
+    });
+
+    it('should not measure a visible-text gap when the browser render fails', async () => {
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+      mRenderWithBrowser.mockResolvedValue({
+        html: '',
+        wordCount: 0,
+        timedOut: false,
+        visibleText: '',
+        error: 'PLAYWRIGHT_DISABLED',
+      });
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      expect(mCalculateVisibleTextGap).not.toHaveBeenCalled();
+      expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+        expect.objectContaining({ visibleTextGap: null }),
+      );
     });
 
     it('should update status to rendering when attempting browser render', async () => {
