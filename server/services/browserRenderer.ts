@@ -21,8 +21,18 @@
  * follows redirects internally, so a one-time pre-check on the original URL
  * alone would not have caught it.
  */
-import type { Page } from 'playwright-chromium';
+import type { BrowserContext, Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
+
+/**
+ * tsx (npm run dev) compiles with esbuild's keepNames, which wraps named
+ * functions in `__name(fn, "name")`. Functions passed to page.evaluate run in
+ * the page, where that helper doesn't exist, so every render failed in dev.
+ * The production bundle doesn't use keepNames; this no-op stand-in makes dev match.
+ */
+export async function defineKeepNamesHelper(context: BrowserContext): Promise<void> {
+  await context.addInitScript({ content: 'globalThis.__name ??= (target) => target;' });
+}
 
 /**
  * Consent banners and dialogs are page chrome, not content, and on a short page
@@ -279,6 +289,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
         userAgent: 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)',
         viewport: { width: 1280, height: 800 },
       });
+      await defineKeepNamesHelper(context);
 
       // SSRF guard: check every request this page makes (navigation,
       // redirects, sub-resources) against the same hostname-safety logic
