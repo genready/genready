@@ -19,8 +19,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               data={deterministicData.crawlability_analysis}
               pageType={deterministicData?.enhanced_schema_analysis?.likelyPageType}
               jsVisibilityGap={deterministicData?.jsVisibilityGap ?? null}
-              rawStaticWordCount={deterministicData?.rawStaticWordCount ?? null}
-              extractedWordCount={deterministicData?.extractedWordCount ?? null}
+              extractableContent={deterministicData?.extractableContent ?? null}
             />
           )}
 

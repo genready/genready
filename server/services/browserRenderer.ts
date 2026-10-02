@@ -23,6 +23,7 @@
  */
 import type { BrowserContext, Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
+import { CONSENT_AND_DIALOG_SELECTORS } from '../utils/pageText';
 
 /**
  * tsx (npm run dev) compiles with esbuild's keepNames, which wraps named
@@ -34,24 +35,8 @@ export async function defineKeepNamesHelper(context: BrowserContext): Promise<vo
   await context.addInitScript({ content: 'globalThis.__name ??= (target) => target;' });
 }
 
-/**
- * Consent banners and dialogs are page chrome, not content, and on a short page
- * a cookie banner alone can be a tenth of the visible text. Matching by name can
- * also catch real content (a baking site's cookie recipes), which only makes the
- * visible-text check more lenient.
- */
-const CONSENT_AND_DIALOG_SELECTOR = [
-  'dialog',
-  '[role="dialog"]',
-  '[role="alertdialog"]',
-  '[aria-modal="true"]',
-  '[id*="cookie" i]',
-  '[class*="cookie" i]',
-  '[id*="consent" i]',
-  '[class*="consent" i]',
-  '[id*="gdpr" i]',
-  '[class*="gdpr" i]',
-].join(',');
+/** Consent banners and dialogs (see utils/pageText): left out of the visible text. */
+const CONSENT_AND_DIALOG_SELECTOR = CONSENT_AND_DIALOG_SELECTORS.join(',');
 
 /** Runs inside the page: innerText with `selector` hidden by a stylesheet that is removed again. */
 function innerTextWithout(selector: string): string {
@@ -432,9 +417,8 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       // --- End scroll + DOM stabilization ---
 
       const html = await page.content();
-      const textContent = await page.evaluate(() => document.body?.innerText || '');
-      const wordCount = extractWordCount(textContent);
       const visibleText = await readPageVisibleText(page);
+      const wordCount = extractWordCount(visibleText);
 
       // Close context with a timeout to avoid hanging on dead browsers
       try {

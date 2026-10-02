@@ -12,7 +12,7 @@
  * It compares content rather than counts, so lines repeated after rendering
  * (cloned carousel slides) and the few lines of a cookie banner barely move it.
  */
-import * as cheerio from 'cheerio';
+import { decodeHtmlEntities } from '../../utils/pageText';
 
 export interface VisibleTextGap {
   /** Share of visible words that sit in lines missing from the raw HTML, 0-100. */
@@ -36,16 +36,12 @@ const INLINE_TAG =
   /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr)\b[^>]*>/gi;
 const ANY_TAG = /<[^>]+>/g;
 /** Stands in for an inline tag: a word break in one reading of the text, removed in the other. */
-const INLINE_TAG_MARK = '';
-const INLINE_TAG_MARKS = //g;
+const INLINE_TAG_MARK = String.fromCharCode(0xe000); // private-use: never a letter or digit
+const INLINE_TAG_MARKS = new RegExp(INLINE_TAG_MARK, 'g');
 const WORD = /[\p{L}\p{N}]+/gu;
 
 function words(text: string): string[] {
   return (text.normalize('NFKC').toLowerCase().match(WORD) ?? []).filter((w) => w.length > 1);
-}
-
-function decodeEntities(text: string): string {
-  return cheerio.load(text, null, false).root().text();
 }
 
 /**
@@ -57,7 +53,7 @@ function decodeEntities(text: string): string {
  * Inline tags become a marker first, so entities are decoded only once.
  */
 function staticWords(staticHtml: string): Set<string> {
-  const text = decodeEntities(
+  const text = decodeHtmlEntities(
     staticHtml
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')

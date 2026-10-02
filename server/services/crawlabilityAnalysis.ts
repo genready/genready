@@ -1,5 +1,6 @@
 import robotsParser from 'robots-parser';
 import { XMLParser } from 'fast-xml-parser';
+import { extractableContentDeduction } from '@shared/extractableContent';
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
@@ -83,6 +84,7 @@ export interface CrawlabilityReport {
   altTextScore: number; // 0-3 points
   internalLinkScore: number; // 0 or 2 points
   jsVisibilityGapPercent: number | null; // 0-100, null = unknown
+  extractableContentPercent: number | null; // 0-100 of the main text the AI extractor keeps, null = not measured
   rawScore: number;
   gate: GateResult;
   overallScore: number; // Final score after gate caps (0-100)
@@ -97,6 +99,7 @@ export interface CrawlabilityExtraData {
   altTextCoverage?: number; // 0-100 percentage
   internalLinkCount?: number;
   jsVisibilityGapPercent?: number | null; // 0-100 from jsVisibilityGap, null = unknown
+  extractableContentPercent?: number | null; // 0-100 from extractableContent, null = not measured
 }
 
 // Main orchestrator function
@@ -185,6 +188,8 @@ export async function analyzeCrawlability(
 
     // JS visibility gap (may be null if not yet computed — will be patched later)
     const jsVisibilityGapPercent = extraData?.jsVisibilityGapPercent ?? null;
+    // Likewise known only after extraction; patched in by the worker.
+    const extractableContentPercent = extraData?.extractableContentPercent ?? null;
 
     // 3. Assemble report without final score
     const reportWithoutScore = {
@@ -201,6 +206,7 @@ export async function analyzeCrawlability(
       altTextScore,
       internalLinkScore,
       jsVisibilityGapPercent,
+      extractableContentPercent,
     };
 
     // 4. Calculate raw score + gate system
@@ -274,6 +280,7 @@ export async function analyzeCrawlability(
       altTextScore: 0,
       internalLinkScore: 0,
       jsVisibilityGapPercent: null,
+      extractableContentPercent: null,
       rawScore: 0,
       gate: defaultGate,
       overallScore: 0,
@@ -294,17 +301,32 @@ export function recalculateCrawlabilityWithJsGap(
   if (jsVisibilityGapPercent === report.jsVisibilityGapPercent) {
     return report; // no change
   }
+  return rescore({ ...report, jsVisibilityGapPercent });
+}
 
-  const updated = { ...report, jsVisibilityGapPercent };
+/**
+ * Recalculate crawlability score with extractable content factored in: the
+ * share of the page's main text the AI extractor keeps. Called from the worker
+ * once extraction has run, which is after the initial crawlability analysis.
+ */
+export function recalculateCrawlabilityWithExtractableContent(
+  report: CrawlabilityReport,
+  extractableContentPercent: number | null,
+): CrawlabilityReport {
+  if (extractableContentPercent === report.extractableContentPercent) {
+    return report; // no change
+  }
+  return rescore({ ...report, extractableContentPercent });
+}
+
+function rescore(updated: CrawlabilityReport): CrawlabilityReport {
   const { rawScore, gate, finalScore } = calculateCrawlabilityScore(updated);
-  const summary = generateSummary(finalScore);
-
   return {
     ...updated,
     rawScore,
     gate,
     overallScore: finalScore,
-    summary,
+    summary: generateSummary(finalScore),
   };
 }
 
@@ -1707,6 +1729,10 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
     const deduction = Math.min(15, ((jsGap - 30) / 70) * 15);
     score -= deduction;
   }
+
+  // Extractable content: AI text extractors keep under 20% of the main text,
+  // so most of what the page says never reaches them. Up to -10 pts.
+  score -= extractableContentDeduction(report.extractableContentPercent);
 
   // NOTE: Schema Markup is NOT scored here (moving to Content pillar in Phase 2)
 

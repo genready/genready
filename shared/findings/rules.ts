@@ -248,6 +248,15 @@ export const RULES: Record<string, Rule> = {
     fixType: 'code',
     verifyMode: 'rescore',
   }),
+  'crawl.extractable_content.low': rule({
+    id: 'crawl.extractable_content.low',
+    metric: 'Extractable Content',
+    category: 'crawlability',
+    determinism: 'heuristic',
+    agentPolicy: 'propose',
+    fixType: 'code',
+    verifyMode: 'rescore',
+  }),
   'crawl.speed.slow': rule({
     id: 'crawl.speed.slow',
     metric: 'Loading Speed',
@@ -342,6 +351,7 @@ const RULE_BY_CHECKLIST_METRIC: Record<string, string> = {
   'Loading Speed': 'crawl.speed.slow',
   'Site Map': 'crawl.sitemap.invalid',
   'JavaScript Rendering Gap': 'crawl.js_gap.high',
+  'Extractable Content': 'crawl.extractable_content.low',
   'Page Size': 'crawl.page_size.large',
   'Meta Tag Restrictions': 'crawl.meta.restrictive',
   Paywall: 'crawl.paywall.detected',
