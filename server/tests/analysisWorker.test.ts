@@ -136,7 +136,9 @@ vi.mock('../workers/analysis/contentSignals', () => ({
   }),
 }));
 
-vi.mock('../workers/analysis/jsVisibilityGap', () => ({
+vi.mock('../workers/analysis/jsVisibilityGap', async (importOriginal) => ({
+  // looksLikeJsShell stays real: the render gate is what these tests exercise.
+  ...(await importOriginal<typeof import('../workers/analysis/jsVisibilityGap')>()),
   detectFramework: vi.fn().mockReturnValue({ hasSPAMarkers: false, detectedFramework: null }),
   calculateJsVisibilityGap: vi.fn().mockReturnValue(null),
 }));
@@ -220,7 +222,8 @@ vi.mock('../utils/crawlFetchers', () => ({
   fetchSitemap: vi.fn().mockResolvedValue({ status: 'not_found', content: null }),
 }));
 
-vi.mock('../workers/analysis/config', () => ({
+vi.mock('../workers/analysis/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workers/analysis/config')>()),
   MAX_CONCURRENT_JOBS: 3,
   AI_STAGE1_CHAR_LIMIT: 50000,
   AI_STAGE2_CHAR_LIMIT: 40000,
@@ -962,6 +965,60 @@ describe('analysisWorker', () => {
       expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
         expect.objectContaining({ visibleTextGap: null }),
       );
+    });
+
+    describe('a thin page that runs JavaScript, without framework markers', () => {
+      // An app root no framework marker matches, as Vite, Flutter and in-house builds ship it.
+      const SHELL_HTML =
+        '<!DOCTYPE html><html><head><title>Pokédex</title></head><body><div id="main"></div>' +
+        '<script src="/assets/main.4f2a.js"></script></body></html>';
+      const renderedShell = {
+        html: SHELL_HTML.replace(
+          '<div id="main"></div>',
+          '<div id="main"><h1>Pokédex</h1><p>Browse all 1,025 Pokémon by type and generation.</p></div>',
+        ),
+        wordCount: 12,
+        timedOut: false,
+        status: 200,
+        visibleText: 'Pokédex\nBrowse all 1,025 Pokémon by type and generation.',
+      };
+
+      beforeEach(() => {
+        mFetch.mockResolvedValue(makeFetchResponse(SHELL_HTML));
+        mRenderWithBrowser.mockResolvedValue(renderedShell);
+      });
+
+      it('should be rendered', async () => {
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(mRenderWithBrowser).toHaveBeenCalledWith('https://example.com/article/test');
+      });
+
+      it('should count as JavaScript-rendered once rendering shows what its raw HTML lacks', async () => {
+        mCalculateVisibleTextGap.mockReturnValue({
+          missingPercent: 95,
+          missingWords: 19,
+          visibleWords: 20,
+        });
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+          expect.objectContaining({ isJavascriptRendered: true }),
+        );
+      });
+
+      it('should not count as JavaScript-rendered when rendering adds nothing', async () => {
+        mCalculateVisibleTextGap.mockReturnValue({
+          missingPercent: 0,
+          missingWords: 0,
+          visibleWords: 20,
+        });
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+          expect.objectContaining({ isJavascriptRendered: false }),
+        );
+      });
     });
 
     it('should update status to rendering when attempting browser render', async () => {

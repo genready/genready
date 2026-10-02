@@ -33,7 +33,11 @@ import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
 import { computeContentSignals } from './analysis/contentSignals';
 import { startPageC2paScan } from '../services/c2paService';
-import { detectFramework, calculateJsVisibilityGap } from './analysis/jsVisibilityGap';
+import {
+  detectFramework,
+  calculateJsVisibilityGap,
+  looksLikeJsShell,
+} from './analysis/jsVisibilityGap';
 import { calculateVisibleTextGap, type VisibleTextGap } from './analysis/visibleTextGap';
 import { buildContentSummary } from '../services/contentSummaryService';
 import {
@@ -50,6 +54,7 @@ import {
   AI_STAGE1_CHAR_LIMIT,
   AI_STAGE2_CHAR_LIMIT,
   AI_STAGE2_TIMEOUT_MS,
+  JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
 
 // ── Re-exports for external consumers ─────────────────────────────────────
@@ -689,10 +694,13 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const frameworkDetection = detectFramework(staticHtml);
     const hasSPAMarkers = frameworkDetection.hasSPAMarkers;
     const detectedFramework = frameworkDetection.detectedFramework;
-    const quickJsCheck = hasSPAMarkers;
+    // No framework marker, but almost no text and code that runs: likely built in the browser anyway.
+    const looksLikeShell = !hasSPAMarkers && looksLikeJsShell(staticHtml, rawStaticWordCount);
+    const quickJsCheck = hasSPAMarkers || looksLikeShell;
 
     // ── PASS 2: Headless browser fetch ─────────────────────────────────────
-    // Triggered by JS rendering detection, or by a plain-fetch 403: our PASS-1
+    // Triggered by JS rendering detection (framework markers, or a thin page
+    // that runs JavaScript), or by a plain-fetch 403: our PASS-1
     // request self-identifies via User-Agent, which is exactly what bot
     // management (Cloudflare etc.) exists to block, while a real browser
     // clears its JS challenge and gets through. Not guaranteed to help — the
@@ -711,7 +719,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       workerLogger.info(
         plainFetchLooksBlocked
           ? '[browserRenderer] Plain fetch returned 403 — retrying with a headless render in case a real browser clears the block'
-          : `[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`,
+          : looksLikeShell
+            ? `[browserRenderer] Only ${rawStaticWordCount} words in the raw HTML and it runs JavaScript — attempting headless render`
+            : `[browserRenderer] JS-rendered page detected (${rawStaticWordCount} static words) — attempting headless render`,
       );
       await storage.updateAnalysisReport(jobId, {
         status: 'rendering',
@@ -1115,7 +1125,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const aiPromptResults = { ...aiResults, ...deterministicResults, ...vectorConsensusResult };
 
     // JS rendering detection + visibility gap
-    const isJavascriptRendered = hasSPAMarkers;
+    // Framework markers say the page is built in the browser. A thin page without
+    // them counts only once rendering showed content its raw HTML lacks, so a
+    // static page with an analytics script isn't reported as a JavaScript app.
+    const isJavascriptRendered =
+      hasSPAMarkers ||
+      (looksLikeShell && (visibleTextGap?.missingPercent ?? 0) >= JS_SHELL_CONFIRMED_GAP_PERCENT);
     // Extract page type from deterministic analysis
     const likelyPageType: string | null =
       (deterministicData as any)?.enhanced_schema_analysis?.likelyPageType ?? null;
