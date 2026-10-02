@@ -66,7 +66,7 @@ describe('Extractable Content row', () => {
     const html = render({ extractableContent: null });
 
     expect(html).toContain('Extractable Content');
-    expect(html).toContain('Could not measure');
+    expect(html).toContain('Not measured');
     expect(html).toContain('data-help="crawl-extractable-content"');
     expect(html).not.toContain('title="Fail"');
   });

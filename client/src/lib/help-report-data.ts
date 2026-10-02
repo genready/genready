@@ -190,12 +190,12 @@ export function buildHelpReportData(report: any): HelpReportData {
             value: `${extractable.percent}% of main text kept`,
             summary:
               extractable.percent < EXTRACTABLE_CONTENT_MIN_PERCENT
-                ? `AI text extractors keep ${extractable.extractorWords.toLocaleString('en-US')} of ${extractable.mainTextWords.toLocaleString('en-US')} words; the rest never reaches them.`
-                : 'AI text extractors pick up enough of the main text.',
+                ? `AI text extractors keep ${extractable.extractorWords.toLocaleString('en-US')} of ${extractable.mainTextWords.toLocaleString('en-US')} words of main text and skip the rest.`
+                : 'AI text extractors keep enough of the main text.',
           }
         : {
             value: 'Not measured',
-            summary: 'Too little main text to judge, or the report predates this check.',
+            summary: 'Too little main text to judge, or the report is older than this check.',
           };
 
     data['crawl-xml-sitemap'] = {

@@ -104,10 +104,6 @@ interface CrawlabilityAnalysisProps {
   data: CrawlabilityReport;
   pageType?: string;
   jsVisibilityGap?: JsVisibilityGapData | null;
-  /** Raw tag-stripped word count (all visible text in HTML, before extraction) */
-  rawStaticWordCount?: number | null;
-  /** Extracted/cleaned word count (what trafilatura or Readability produced) */
-  extractedWordCount?: number | null;
   /** How much of the page's main text the AI text extractor kept. */
   extractableContent?: ExtractableContent | null;
 }
@@ -151,6 +147,7 @@ const SHARE_TONES = {
   },
   critical: {
     fill: 'bg-red-500',
+    // The figure stays amber, as the original gap bar drew it; only the bar turns red.
     value: 'text-amber-700',
     hatch: 'rgba(239,68,68,0.15)',
     remainder: 'text-red-400',
@@ -231,8 +228,6 @@ export function CrawlabilityAnalysis({
   data,
   pageType = 'Unknown',
   jsVisibilityGap,
-  rawStaticWordCount,
-  extractedWordCount,
   extractableContent = null,
 }: CrawlabilityAnalysisProps) {
   const report = data;
@@ -338,13 +333,17 @@ export function CrawlabilityAnalysis({
   const extractableStatus: 'pass' | 'average' | 'fail' = extractableFails ? 'fail' : 'pass';
   const keptWords = extractableContent?.extractorWords.toLocaleString('en-US');
   const mainTextWords = extractableContent?.mainTextWords.toLocaleString('en-US');
-  const extractableMessage = !extractableContent
-    ? 'Could not measure how much of this page AI text extractors keep. Re-run the analysis to check.'
-    : extractablePercent == null
-      ? `Could not measure: this page has too little main text (${mainTextWords} words) to judge.`
-      : extractableFails
-        ? `AI text extractors keep only ${extractablePercent}% of this page's main text (${keptWords} of ${mainTextWords} words). The rest sits in markup they skip, such as card grids or link-wrapped blocks, so it never reaches AI systems that read the web this way. Your content score is based on the full main text.`
-        : `AI text extractors pick up ${extractablePercent}% of this page's main text (${keptWords} of ${mainTextWords} words), so what the page says reaches AI systems that read the web this way.`;
+  let extractableMessage: string;
+  if (!extractableContent) {
+    extractableMessage =
+      'Not measured for this report. Run the analysis again to see how much of this page AI text extractors keep.';
+  } else if (extractablePercent == null) {
+    extractableMessage = `Not measured: this page has only ${mainTextWords} words of main text, too few to judge.`;
+  } else if (extractableFails) {
+    extractableMessage = `AI text extractors keep only ${extractablePercent}% of this page's main text: ${keptWords} of ${mainTextWords} words. They skip the rest, usually because it sits in card grids or inside links, so AI systems that collect pages this way never see it. We scored your content on the full main text.`;
+  } else {
+    extractableMessage = `AI text extractors keep ${extractablePercent}% of this page's main text (${keptWords} of ${mainTextWords} words), enough for AI systems to see what the page says.`;
+  }
 
   // ── Render ──────────────────────────────────────────────────────────────
 
@@ -493,8 +492,8 @@ export function CrawlabilityAnalysis({
               <p className="text-xs text-slate-600">{extractableMessage}</p>
               {extractableFails && (
                 <Recommendation>
-                  Give each piece of content its own article or section with a heading and paragraph
-                  text, so AI extractors recognize it as the page&apos;s content.
+                  Give each item, such as a review or a card, its own article or section with a
+                  heading and paragraph text. Extractors read that as content.
                 </Recommendation>
               )}
 
@@ -502,14 +501,14 @@ export function CrawlabilityAnalysis({
                 <>
                   <SectionLabel>Details</SectionLabel>
                   <div className="space-y-0.5">
-                    <Detail label="AI extractors keep" value={`${keptWords} words`} />
+                    <Detail label="AI text extractors keep" value={`${keptWords} words`} />
                     <Detail label="Main text on the page" value={`${mainTextWords} words`} />
                     <Detail
                       label="Content score based on"
                       value={
                         extractableContent.scoredOn === 'main-text'
-                          ? "the page's main text"
-                          : 'what AI extractors keep'
+                          ? 'the full main text'
+                          : 'what AI text extractors keep'
                       }
                     />
                   </div>
@@ -519,7 +518,7 @@ export function CrawlabilityAnalysis({
                     <ShareBar
                       icon={Code}
                       label="AI text extractors"
-                      note="trafilatura, used to build AI training data"
+                      note="the kind used to build AI training data"
                       value={`${keptWords} words`}
                       percent={extractablePercent}
                       tone={extractableFails ? 'critical' : 'ok'}
@@ -529,11 +528,11 @@ export function CrawlabilityAnalysis({
                     <ShareBar
                       icon={FileText}
                       label="Main text on the page"
-                      note="minus header, navigation and footer"
+                      note="everything except header, navigation and footer"
                       value={`${mainTextWords} words`}
                       percent={100}
                       tone="ok"
-                      caption="What a reader of this page gets"
+                      caption="What a person reading the page sees"
                     />
                   </div>
                 </>
@@ -542,14 +541,13 @@ export function CrawlabilityAnalysis({
               <SectionLabel>{extractableFails ? 'How to fix' : 'How to improve'}</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
                 <Tip>
-                  Put each item in an <code>article</code> or <code>section</code> with a heading
-                  and paragraph text, inside <code>main</code>
+                  Give each item its own <code>article</code> or <code>section</code> element with a
+                  heading and paragraph text, inside <code>main</code>
                 </Tip>
-                <Tip>Link a card&apos;s title instead of wrapping the whole card in one link</Tip>
-                <Tip>Give list and category pages a short written summary of what they hold</Tip>
+                <Tip>Link the title of each card instead of wrapping the whole card in a link</Tip>
+                <Tip>Add a short written introduction to list and category pages</Tip>
                 <Tip>
-                  Compare with the &quot;How AI sees your site&quot; section to see what extractors
-                  keep
+                  See exactly what extractors keep in the &quot;How AI sees your site&quot; section
                 </Tip>
               </ul>
               <LearnMore metricKey="crawl-extractable-content" />

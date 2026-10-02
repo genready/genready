@@ -71,4 +71,14 @@ describe('extractMainText', () => {
     expect(main.text).toBe('Starter Agency Café & bistro');
     expect(main.wordCount).toBe(5);
   });
+
+  it("keeps an article's own header but drops other headers and footers, even inside <main>", () => {
+    const html = `<body><main>
+      <header><h2>Subscribe to our newsletter</h2></header>
+      <article><header><h1>Review title</h1></header><p>Card text</p></article>
+      <section><p>Section text</p><footer>Related links</footer></section>
+    </main></body>`;
+
+    expect(extractMainText(html).text).toBe('Review title Card text Section text');
+  });
 });

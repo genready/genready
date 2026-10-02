@@ -930,6 +930,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         }
       : null;
     const scoringText = scoreOnMainText && mainText ? mainText.text : safeExtractedText;
+    const scoringWordCount = scoreOnMainText && mainText ? mainText.wordCount : wordCount;
     if (scoreOnMainText && mainText) {
       workerLogger.info(
         `AI extractor kept ${wordCount} of ${mainText.wordCount} main-text words (${extractablePercent}%) — scoring the main text`,
@@ -1244,7 +1245,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       factualitySignals,
       frontLoadedDensity,
       // The scored text's length: a page whose extractor dropped most of it is not thin.
-      extractedWordCount: scoreOnMainText && mainText ? mainText.wordCount : wordCount,
+      extractedWordCount: scoringWordCount,
       rawStaticWordCount,
       pageType: likelyPageType || 'Unknown',
       aiTextSignals,

@@ -12,7 +12,7 @@
  * It compares content rather than counts, so lines repeated after rendering
  * (cloned carousel slides) and the few lines of a cookie banner barely move it.
  */
-import * as cheerio from 'cheerio';
+import { decodeHtmlEntities } from '../../utils/pageText';
 
 export interface VisibleTextGap {
   /** Share of visible words that sit in lines missing from the raw HTML, 0-100. */
@@ -44,10 +44,6 @@ function words(text: string): string[] {
   return (text.normalize('NFKC').toLowerCase().match(WORD) ?? []).filter((w) => w.length > 1);
 }
 
-function decodeEntities(text: string): string {
-  return cheerio.load(text, null, false).root().text();
-}
-
 /**
  * Every word a crawler that doesn't run JavaScript can read in the raw HTML,
  * leaving out script and style contents. The text is read twice and the words
@@ -57,7 +53,7 @@ function decodeEntities(text: string): string {
  * Inline tags become a marker first, so entities are decoded only once.
  */
 function staticWords(staticHtml: string): Set<string> {
-  const text = decodeEntities(
+  const text = decodeHtmlEntities(
     staticHtml
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
       .replace(/<style[\s\S]*?<\/style>/gi, ' ')

@@ -7,6 +7,7 @@
  * when the extractor keeps too little (see shared/extractableContent.ts).
  */
 import * as cheerio from 'cheerio';
+import { CONSENT_AND_DIALOG_SELECTORS, decodeHtmlEntities } from '../../utils/pageText';
 
 export interface MainText {
   /** HTML of the kept region, for markdown conversion. */
@@ -15,7 +16,7 @@ export interface MainText {
   wordCount: number;
 }
 
-/** Page chrome: navigation, sidebars, forms, dialogs, consent banners, and anything hidden. */
+/** Page chrome: navigation, sidebars, forms, consent banners and dialogs, and anything hidden. */
 const CHROME_SELECTOR = [
   'script',
   'style',
@@ -24,7 +25,6 @@ const CHROME_SELECTOR = [
   'svg',
   'iframe',
   'form',
-  'dialog',
   'nav',
   'aside',
   '[role="navigation"]',
@@ -32,16 +32,9 @@ const CHROME_SELECTOR = [
   '[role="contentinfo"]',
   '[role="complementary"]',
   '[role="search"]',
-  '[role="dialog"]',
-  '[aria-modal="true"]',
   '[aria-hidden="true"]',
   '[hidden]',
-  '[id*="cookie" i]',
-  '[class*="cookie" i]',
-  '[id*="consent" i]',
-  '[class*="consent" i]',
-  '[id*="gdpr" i]',
-  '[class*="gdpr" i]',
+  ...CONSENT_AND_DIALOG_SELECTORS,
 ].join(',');
 
 /** A <main> with fewer words than this is a wrapper around little, so the body is read instead. */
@@ -50,23 +43,27 @@ const MIN_MAIN_WORDS = 50;
 const countWords = (text: string) => text.split(/\s+/).filter((w) => w.length > 0).length;
 
 /** Text with every tag as a word break, entities decoded, whitespace collapsed. */
-function textOf(html: string): string {
-  const spaced = html.replace(/<[^>]+>/g, ' ');
-  return cheerio.load(spaced, null, false).root().text().replace(/\s+/g, ' ').trim();
-}
+const textOf = (html: string) =>
+  decodeHtmlEntities(html.replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export function extractMainText(html: string): MainText {
   const $ = cheerio.load(html);
   $(CHROME_SELECTOR).remove();
-  // The page's own header and footer go; an article's header, with its title, stays.
+  // Headers and footers are chrome, except an article's own: its title, byline and notes.
   $('header, footer')
-    .filter((_, el) => $(el).parents('article, main, section').length === 0)
+    .filter((_, el) => $(el).parents('article').length === 0)
     .remove();
 
-  const main = $('main, [role="main"]').first();
-  const region =
-    main.length > 0 && countWords(textOf(main.html() ?? '')) >= MIN_MAIN_WORDS ? main : $('body');
-  const regionHtml = (region.length > 0 ? region.html() : $.root().html()) ?? '';
-  const text = textOf(regionHtml);
-  return { html: regionHtml.trim(), text, wordCount: countWords(text) };
+  const mainHtml = $('main, [role="main"]').first().html();
+  if (mainHtml) {
+    const mainText = textOf(mainHtml);
+    const wordCount = countWords(mainText);
+    if (wordCount >= MIN_MAIN_WORDS) return { html: mainHtml.trim(), text: mainText, wordCount };
+  }
+
+  const bodyHtml = ($('body').html() ?? $.root().html() ?? '').trim();
+  const text = textOf(bodyHtml);
+  return { html: bodyHtml, text, wordCount: countWords(text) };
 }

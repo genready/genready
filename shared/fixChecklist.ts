@@ -668,8 +668,8 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       severity: 'high',
       category: 'crawlability',
       metric: 'Extractable Content',
-      problem: `AI text extractors keep ${kept} of this page's ${total} words (${extractable.percent}%). The rest sits in markup they skip, such as card grids or link-wrapped blocks.`,
-      fix: 'Put each piece of content in semantic markup: an <article> or <section> with a heading and <p> text, inside <main>. Avoid wrapping whole cards in links, and give list pages a short written summary.',
+      problem: `AI text extractors keep only ${kept} of this page's ${total} words of main text (${extractable.percent}%). They skip the rest, usually because it sits in card grids or inside links.`,
+      fix: "Give each item, such as a review or a card, its own <article> or <section> with a heading and <p> text, inside <main>. Link each card's title instead of wrapping the whole card in a link, and add a short written introduction to list pages.",
     });
   }
 
