@@ -36,8 +36,8 @@ const INLINE_TAG =
   /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr)\b[^>]*>/gi;
 const ANY_TAG = /<[^>]+>/g;
 /** Stands in for an inline tag: a word break in one reading of the text, removed in the other. */
-const INLINE_TAG_MARK = '';
-const INLINE_TAG_MARKS = //g;
+const INLINE_TAG_MARK = String.fromCharCode(0xe000); // private-use: never a letter or digit
+const INLINE_TAG_MARKS = new RegExp(INLINE_TAG_MARK, 'g');
 const WORD = /[\p{L}\p{N}]+/gu;
 
 function words(text: string): string[] {
