@@ -72,6 +72,10 @@ const CSRF_SKIP_PATHS = [
   '/api/polar/webhooks', // Polar webhook (server-to-server, signature-verified)
   '/api/v1/', // External API uses API key auth, not CSRF
   '/mcp/', // MCP endpoints use their own bearer-token auth
+  // Den -> GenReady publishing. Server-to-server with a Bearer INTERNAL_API_KEY
+  // and no cookie, so it cannot carry a token. Exempt this exact route only:
+  // the rest of /api/cms/articles is cookie-authenticated and stays protected.
+  '/api/cms/articles/publish-from-den',
   // The OAuth token endpoint is called server-to-server by the client, with
   // no cookie and no way to carry a token. It is authenticated by the
   // authorization code and its PKCE verifier instead. POST /oauth/authorize is

@@ -26,6 +26,16 @@ describe('shouldSkipCsrf', () => {
     expect(shouldSkipCsrf(path)).toBe(false);
   });
 
+  it('exempts only the key-authenticated Den publish route under /api/cms/articles', () => {
+    // The Den posts here with a Bearer INTERNAL_API_KEY and no cookie, so it
+    // can never carry a CSRF token. The cookie-authenticated CMS routes next
+    // to it must stay protected.
+    expect(shouldSkipCsrf('/api/cms/articles/publish-from-den')).toBe(true);
+    expect(shouldSkipCsrf('/api/cms/articles')).toBe(false);
+    expect(shouldSkipCsrf('/api/cms/articles/generate-slug')).toBe(false);
+    expect(shouldSkipCsrf('/api/cms/articles/publish-from-den-x')).toBe(false);
+  });
+
   it('requires a prefix match, not a substring match', () => {
     // Each of these contains an exempt string mid-path, but does not start
     // with it - a substring check (rather than startsWith) would wrongly
