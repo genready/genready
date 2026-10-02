@@ -17,7 +17,14 @@ import { renderWithBrowser } from '../services/browserRenderer';
 import {
   analyzeCrawlability,
   recalculateCrawlabilityWithJsGap,
+  recalculateCrawlabilityWithExtractableContent,
 } from '../services/crawlabilityAnalysis';
+import {
+  EXTRACTABLE_CONTENT_MIN_PERCENT,
+  extractableContentPercent,
+  type ExtractableContent,
+} from '@shared/extractableContent';
+import { extractMainText, type MainText } from './analysis/mainText';
 import { analyzeAgentReadiness } from '../services/agentReadinessAnalysis';
 import { hostCache } from '../utils/hostCache';
 import { emitScreenshotReady } from '../events/reportEvents';
@@ -502,6 +509,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         try {
           const clonedReport = await storage.getAnalysisReport(jobId);
           if (clonedReport) {
+            const clonedData = clonedReport.deterministicData as {
+              extractableContent?: ExtractableContent;
+            } | null;
             const freshCrawlability = await analyzeCrawlability(report.url, staticHtml, {
               ttfbMs,
               responseHeaders: response.headers,
@@ -512,6 +522,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
                 ?.link_analysis?.internal_links,
               jsVisibilityGapPercent:
                 (clonedReport.deterministicData as any)?.jsVisibilityGap?.missingPercent ?? null,
+              extractableContentPercent: clonedData?.extractableContent?.percent ?? null,
             });
             workerLogger.info(
               `[cache] Fresh crawlability score: ${freshCrawlability.overallScore} (was ${(clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 'unknown'})`,
@@ -891,6 +902,40 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       workerLogger.info({ jobId }, 'Screenshot capture skipped (bulk run)');
     }
 
+    // ── Extractable content ────────────────────────────────────────────────
+    // How much of the page's main text the AI extractor kept. When it kept too
+    // little, the content is scored on the main text instead; the stored AI
+    // view (extractedText, readabilityMarkdown) still shows what it kept.
+    let mainText: MainText | null = null;
+    try {
+      mainText = extractMainText(pageHtml);
+    } catch (err) {
+      workerLogger.warn(
+        `Main text could not be read, scoring the extractor's text: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+    const extractablePercent = mainText
+      ? extractableContentPercent(wordCount, mainText.wordCount)
+      : null;
+    const scoreOnMainText =
+      extractablePercent != null && extractablePercent < EXTRACTABLE_CONTENT_MIN_PERCENT;
+    const extractableContent: ExtractableContent | null = mainText
+      ? {
+          percent: extractablePercent,
+          extractorWords: wordCount,
+          mainTextWords: mainText.wordCount,
+          scoredOn: scoreOnMainText ? 'main-text' : 'extractor',
+        }
+      : null;
+    const scoringText = scoreOnMainText && mainText ? mainText.text : safeExtractedText;
+    if (scoreOnMainText && mainText) {
+      workerLogger.info(
+        `AI extractor kept ${wordCount} of ${mainText.wordCount} main-text words (${extractablePercent}%) — scoring the main text`,
+      );
+    }
+
     // Stage 1: Deterministic Analysis
     await checkCancelled(jobId);
     await storage.updateAnalysisReport(jobId, {
@@ -902,7 +947,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const deterministicData = await performDeterministicAnalysis(
       report.url,
       pageHtml,
-      extractedText,
+      scoringText,
       { ttfbMs, responseHeaders: response.headers, normalStatusCode: response.status },
     );
     stages['Deterministic Analysis'] = Date.now() - startDeterministic;
@@ -928,6 +973,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     } else {
       readabilityStaticMarkdown = readabilityMarkdown;
     }
+
+    // The scored text as markdown: content signals and the AI prompts read its structure.
+    const scoringMarkdown =
+      scoreOnMainText && mainText
+        ? await convertHtmlToMarkdown(await removeCSSFromHTML(mainText.html))
+        : readabilityMarkdown;
 
     // ── Parallel: Quotes/Stats + AI Prompts ───────────────────────────────
     await checkCancelled(jobId);
@@ -1086,7 +1137,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       workerLogger.info('Running AI prompts on markdown content...');
       // Non-null assertion is safe: `report` was checked for existence above,
       // before this closure is defined and invoked (same synchronous try block).
-      const result = await runAIPrompts(readabilityMarkdown || '', report!.url);
+      const result = await runAIPrompts(scoringMarkdown || '', report!.url);
       stages['AI Prompts'] = Date.now() - start;
       return result;
     };
@@ -1097,13 +1148,13 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         const pageTitle = titleMatch ? titleMatch[1].trim() : '';
         const h1Match = staticHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
         const h1Text = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : '';
-        if ((!pageTitle && !h1Text) || !extractedText || extractedText.length < 100) {
+        if ((!pageTitle && !h1Text) || !scoringText || scoringText.length < 100) {
           return { vector_consensus: null };
         }
         const { calculateVectorConsensus } = await import('../services/embeddingService');
         // Race against a 15s timeout as safety net
         const result = await Promise.race([
-          calculateVectorConsensus(pageTitle, h1Text, extractedText),
+          calculateVectorConsensus(pageTitle, h1Text, scoringText),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000)),
         ]);
         return { vector_consensus: result };
@@ -1164,10 +1215,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       aiTextSignals,
       invisibleCharSignals,
     } = computeContentSignals(
-      safeExtractedText,
+      scoringText,
       pageHtml,
       report.url,
-      readabilityMarkdown || undefined,
+      scoringMarkdown || undefined,
       likelyPageType || undefined,
     );
     stages['Content Signals'] = Date.now() - contentSignalsStart;
@@ -1192,7 +1243,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       uniquenessSignals,
       factualitySignals,
       frontLoadedDensity,
-      extractedWordCount: wordCount,
+      // The scored text's length: a page whose extractor dropped most of it is not thin.
+      extractedWordCount: scoreOnMainText && mainText ? mainText.wordCount : wordCount,
       rawStaticWordCount,
       pageType: likelyPageType || 'Unknown',
       aiTextSignals,
@@ -1208,6 +1260,17 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       (deterministicData as any).crawlability_analysis = updatedCrawl;
       workerLogger.info(
         `Crawlability score adjusted for JS gap (${jsGapPercent}%): ${updatedCrawl.overallScore}`,
+      );
+    }
+
+    // ...and for how much of the main text the AI extractor kept.
+    if (extractableContent?.percent != null && deterministicData.crawlability_analysis) {
+      deterministicData.crawlability_analysis = recalculateCrawlabilityWithExtractableContent(
+        deterministicData.crawlability_analysis,
+        extractableContent.percent,
+      );
+      workerLogger.info(
+        `Crawlability score adjusted for extractable content (${extractableContent.percent}%): ${deterministicData.crawlability_analysis.overallScore}`,
       );
     }
 
@@ -1233,6 +1296,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       rawStaticWordCount,
       rawRenderedWordCount: renderedWithBrowser ? rawRenderedWordCount : null,
       extractedWordCount: wordCount,
+      extractableContent,
       extraction_method: extractionMethod,
       extraction_source: renderedWithBrowser ? 'browser-rendered' : 'static',
       _stageTiming: { ...stages, 'Parallel Processing (Total)': parallelDuration },
@@ -1252,7 +1316,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       // Pass config per-call instead of mutating singleton (Issue #10)
       const stage2AiConfig = { provider: 'groq' as const, model: 'llama-3.3-70b-versatile' };
 
-      const stage2Content = (readabilityMarkdown || extractedText || '').substring(
+      const stage2Content = (scoringMarkdown || scoringText || '').substring(
         0,
         AI_STAGE2_CHAR_LIMIT,
       );

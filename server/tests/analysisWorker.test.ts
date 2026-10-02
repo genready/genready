@@ -101,6 +101,11 @@ vi.mock('../services/analysisService', () => ({
 
 vi.mock('../services/crawlabilityAnalysis', () => ({
   analyzeCrawlability: vi.fn().mockResolvedValue({ overallScore: 75 }),
+  recalculateCrawlabilityWithExtractableContent: vi.fn((report: unknown) => report),
+}));
+
+vi.mock('../workers/analysis/mainText', () => ({
+  extractMainText: vi.fn().mockReturnValue({ html: '<p>main</p>', text: 'main', wordCount: 50 }),
 }));
 
 vi.mock('../workers/analysis/contentHashService', () => ({
@@ -251,7 +256,13 @@ import { detectFramework, calculateJsVisibilityGap } from '../workers/analysis/j
 import { calculateVisibleTextGap } from '../workers/analysis/visibleTextGap';
 import { renderWithBrowser } from '../services/browserRenderer';
 import { performDeterministicAnalysis } from '../services/analysisService';
-import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
+import {
+  analyzeCrawlability,
+  recalculateCrawlabilityWithExtractableContent,
+} from '../services/crawlabilityAnalysis';
+import { extractMainText } from '../workers/analysis/mainText';
+import { extractReadableContent } from '../workers/analysis/htmlProcessing';
+import { computeContentSignals } from '../workers/analysis/contentSignals';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 
 // ── Typed mock accessors ──────────────────────────────────────────────────
@@ -269,6 +280,11 @@ const mCalculateVisibleTextGap = calculateVisibleTextGap as ReturnType<typeof vi
 const mRenderWithBrowser = renderWithBrowser as ReturnType<typeof vi.fn>;
 const mPerformDeterministicAnalysis = performDeterministicAnalysis as ReturnType<typeof vi.fn>;
 const mAnalyzeCrawlability = analyzeCrawlability as ReturnType<typeof vi.fn>;
+const mRecalculateCrawlabilityWithExtractableContent =
+  recalculateCrawlabilityWithExtractableContent as ReturnType<typeof vi.fn>;
+const mExtractMainText = extractMainText as ReturnType<typeof vi.fn>;
+const mExtractReadableContent = extractReadableContent as ReturnType<typeof vi.fn>;
+const mComputeContentSignals = computeContentSignals as ReturnType<typeof vi.fn>;
 const mFetchRobotsTxt = fetchRobotsTxt as ReturnType<typeof vi.fn>;
 const mFetchSitemap = fetchSitemap as ReturnType<typeof vi.fn>;
 const mAiService = aiService as any;
@@ -362,6 +378,7 @@ beforeEach(() => {
   // Default: no SPA markers
   mDetectFramework.mockReturnValue({ hasSPAMarkers: false, detectedFramework: null });
   mCalculateVisibleTextGap.mockReturnValue(null);
+  mExtractMainText.mockReturnValue({ html: '<p>main</p>', text: 'main', wordCount: 50 });
 
   // Default: error detection passes
   mDetectPageErrors.mockReturnValue({ shouldFail: false, errorMessage: '', errorDetails: [] });
@@ -1028,6 +1045,109 @@ describe('analysisWorker', () => {
       const calls = mStorage.updateAnalysisReport.mock.calls;
       const renderingCall = calls.find((c: any) => c[1]?.status === 'rendering');
       expect(renderingCall).toBeTruthy();
+    });
+  });
+
+  describe('extractable content', () => {
+    const words = (n: number, prefix: string) =>
+      Array.from({ length: n }, (_, i) => `${prefix}${i}`).join(' ');
+    const EXTRACTOR_TEXT = words(110, 'kept');
+    const MAIN_TEXT = words(1000, 'main');
+    const URL = 'https://example.com/article/test';
+    const mostlyDropped = {
+      html: '<article><p>reviews</p></article>',
+      text: MAIN_TEXT,
+      wordCount: 1000,
+    };
+
+    const completeUpdate = () =>
+      mStorage.updateAnalysisReport.mock.calls.find(
+        ([, update]: [string, { status?: string }]) => update?.status === 'complete',
+      )?.[1];
+
+    beforeEach(() => {
+      mExtractReadableContent.mockResolvedValueOnce({
+        text: EXTRACTOR_TEXT,
+        cleanedHtml: '<p>kept</p>',
+        author: null,
+        publishedDate: null,
+        lastUpdatedDate: null,
+        _extractionMethod: 'trafilatura',
+      });
+    });
+
+    it('scores the content on the main text when AI extractors keep under 20% of it', async () => {
+      mExtractMainText.mockReturnValue(mostlyDropped);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis).toHaveBeenCalledWith(
+        URL,
+        expect.any(String),
+        MAIN_TEXT,
+        expect.any(Object),
+      );
+      expect(mComputeContentSignals.mock.calls[0][0]).toBe(MAIN_TEXT);
+    });
+
+    it("keeps the extractor's text as the AI view and records the coverage", async () => {
+      mExtractMainText.mockReturnValue(mostlyDropped);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const update = completeUpdate();
+      expect(update.extractedText).toBe(EXTRACTOR_TEXT);
+      expect(update.deterministicData.extractableContent).toEqual({
+        percent: 11,
+        extractorWords: 110,
+        mainTextWords: 1000,
+        scoredOn: 'main-text',
+      });
+    });
+
+    it('takes the extractable-content deduction off the crawlability score', async () => {
+      mExtractMainText.mockReturnValue(mostlyDropped);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mRecalculateCrawlabilityWithExtractableContent).toHaveBeenCalledWith(
+        { overallScore: 75 },
+        11,
+      );
+    });
+
+    it("scores the extractor's text when it keeps enough of the main text", async () => {
+      mExtractMainText.mockReturnValue({
+        html: '<p>main</p>',
+        text: words(200, 'm'),
+        wordCount: 200,
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis).toHaveBeenCalledWith(
+        URL,
+        expect.any(String),
+        EXTRACTOR_TEXT,
+        expect.any(Object),
+      );
+      expect(completeUpdate().deterministicData.extractableContent).toEqual({
+        percent: 55,
+        extractorWords: 110,
+        mainTextWords: 200,
+        scoredOn: 'extractor',
+      });
+    });
+
+    it("scores the extractor's text when the main text can't be read", async () => {
+      mExtractMainText.mockImplementation(() => {
+        throw new Error('parse failed');
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis).toHaveBeenCalledWith(
+        URL,
+        expect.any(String),
+        EXTRACTOR_TEXT,
+        expect.any(Object),
+      );
+      expect(completeUpdate().deterministicData.extractableContent).toBeNull();
     });
   });
 
