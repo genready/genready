@@ -6,6 +6,7 @@
  * requires JavaScript to render.
  */
 
+import { SUBSTANTIAL_WORD_COUNT } from './config';
 import type { VisibleTextGap } from './visibleTextGap';
 
 export interface FrameworkDetection {
@@ -97,6 +98,26 @@ export function detectFramework(staticHtml: string): FrameworkDetection {
                       ? 'a JavaScript framework'
                       : null;
   return { hasSPAMarkers, detectedFramework };
+}
+
+const SCRIPT_TAG = /<script\b[^>]*>/gi;
+const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
+
+/** A <script> that runs code: no type, or a JavaScript or module type. JSON-LD and other data blocks don't run. */
+function isCodeScript(tag: string): boolean {
+  const type = SCRIPT_TYPE.exec(tag)?.[1]?.toLowerCase();
+  return !type || type === 'module' || type.includes('javascript') || type.includes('ecmascript');
+}
+
+/**
+ * A page that ships almost no text but runs JavaScript is probably built in the
+ * browser, whatever it is built with. detectFramework only knows the markers of
+ * popular frameworks; this catches the rest (custom app roots, Flutter, no-code
+ * builders, in-house bundles), so they get rendered instead of failing as empty.
+ */
+export function looksLikeJsShell(staticHtml: string, rawWordCount: number): boolean {
+  if (rawWordCount >= SUBSTANTIAL_WORD_COUNT) return false;
+  return (staticHtml.match(SCRIPT_TAG) ?? []).some(isCodeScript);
 }
 
 /**

@@ -4,6 +4,10 @@
  */
 import type { HelpReportData } from '@/components/ui/help-panel';
 import { describeDiversity } from '@shared/contentRepetition';
+import {
+  EXTRACTABLE_CONTENT_MIN_PERCENT,
+  type ExtractableContent,
+} from '@shared/extractableContent';
 
 export function buildHelpReportData(report: any): HelpReportData {
   if (!report) return {};
@@ -173,11 +177,26 @@ export function buildHelpReportData(report: any): HelpReportData {
       summary: !gap
         ? 'Content served directly in HTML.'
         : isListingType && gapIsSmall
-          ? 'This is a listing page - individual content pages matter more for AI citations.'
+          ? 'Listing page served in the initial HTML - AI crawlers can read it.'
           : gap.missingPercent >= 30
             ? `${gap.missingPercent}% of content is invisible to AI crawlers.`
             : 'Most content visible.',
     };
+
+    const extractable = det?.extractableContent as ExtractableContent | null | undefined;
+    data['crawl-extractable-content'] =
+      extractable?.percent != null
+        ? {
+            value: `${extractable.percent}% of main text kept`,
+            summary:
+              extractable.percent < EXTRACTABLE_CONTENT_MIN_PERCENT
+                ? `AI text extractors keep ${extractable.extractorWords.toLocaleString('en-US')} of ${extractable.mainTextWords.toLocaleString('en-US')} words of main text and skip the rest.`
+                : 'AI text extractors keep enough of the main text.',
+          }
+        : {
+            value: 'Not measured',
+            summary: 'Too little main text to judge, or the report is older than this check.',
+          };
 
     data['crawl-xml-sitemap'] = {
       value: crawl.sitemapAnalysis?.isAccessibleAndValid

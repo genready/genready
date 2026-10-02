@@ -17,6 +17,7 @@
  */
 export const HELP_KEY_ALIASES: Record<string, string> = {
   'AI Access Rules': 'crawl-bot-access-rules',
+  'Extractable Content': 'crawl-extractable-content',
   Firewall: 'crawl-waf-bot-blocking',
   HTTPS: 'crawl-https-security',
   'Internal Links': 'crawl-internal-links',

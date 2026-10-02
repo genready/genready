@@ -1,7 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { chromium, type Browser } from 'playwright-chromium';
-import { readPageVisibleText } from '../services/browserRenderer';
+import { defineKeepNamesHelper, readPageVisibleText } from '../services/browserRenderer';
+
+// esbuild's keepNames helper, which tsx (npm run dev) wraps named functions in.
+declare const __name: <T>(fn: T, name: string) => T;
 
 // innerText needs a real browser. playwright-chromium downloads one on install
 // (CI included); skip rather than fail where that download is missing.
@@ -44,6 +47,22 @@ describe.skipIf(!hasChromium)('readPageVisibleText', () => {
     await page.close();
 
     await expect(readPageVisibleText(page)).resolves.toBe('');
+  });
+
+  it('runs page functions the way tsx compiles them', async () => {
+    const context = await browser.newContext();
+    await defineKeepNamesHelper(context);
+    const page = await context.newPage();
+    await page.goto('data:text/html,<p>ready</p>');
+
+    // tsx turns `const check = () => 'ran'` inside a page function into this.
+    const result = await page.evaluate(() => {
+      const check = __name(() => 'ran', 'check');
+      return check();
+    });
+
+    expect(result).toBe('ran');
+    await context.close();
   });
 
   it('leaves the page showing its banners afterwards', async () => {
