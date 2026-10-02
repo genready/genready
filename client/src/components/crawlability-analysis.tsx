@@ -1,8 +1,12 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { CollapsibleMetric, SortedMetrics } from '@/components/ui/collapsible-metric';
-import { AlertTriangle, Code, Monitor, EyeOff, FileText } from 'lucide-react';
+import { AlertTriangle, Code, Monitor, EyeOff, FileText, type LucideIcon } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
+import {
+  EXTRACTABLE_CONTENT_MIN_PERCENT,
+  type ExtractableContent,
+} from '@shared/extractableContent';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
@@ -104,6 +108,8 @@ interface CrawlabilityAnalysisProps {
   rawStaticWordCount?: number | null;
   /** Extracted/cleaned word count (what trafilatura or Readability produced) */
   extractedWordCount?: number | null;
+  /** How much of the page's main text the AI text extractor kept. */
+  extractableContent?: ExtractableContent | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -135,6 +141,90 @@ const Recommendation = ({ children }: { children: React.ReactNode }) => (
   <p className="text-sm text-blue-700 bg-blue-50 p-2 rounded mt-2">💡 {children}</p>
 );
 
+const SHARE_TONES = {
+  ok: { fill: 'bg-emerald-500', value: 'text-emerald-700', hatch: null, remainder: '' },
+  warn: {
+    fill: 'bg-amber-500',
+    value: 'text-amber-700',
+    hatch: 'rgba(245,158,11,0.15)',
+    remainder: 'text-amber-400',
+  },
+  critical: {
+    fill: 'bg-red-500',
+    value: 'text-amber-700',
+    hatch: 'rgba(239,68,68,0.15)',
+    remainder: 'text-red-400',
+  },
+} as const;
+
+interface ShareBarProps {
+  icon: LucideIcon;
+  label: string;
+  /** Grey aside next to the label, e.g. which crawlers or tools. */
+  note: string;
+  /** Right-aligned figure, e.g. "1,303 words". */
+  value: string;
+  /** Filled share, 0-100. */
+  percent: number;
+  tone: keyof typeof SHARE_TONES;
+  /** Names the unfilled share ("hidden" reads "40% hidden"); hatched when the tone is not ok. */
+  remainderLabel?: string;
+  caption: string;
+}
+
+/** One labelled share bar: the "who sees what" comparisons in the rows below. */
+function ShareBar({
+  icon: Icon,
+  label,
+  note,
+  value,
+  percent,
+  tone,
+  remainderLabel,
+  caption,
+}: ShareBarProps) {
+  const t = SHARE_TONES[tone];
+  const remainder = 100 - percent;
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <span className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+          <Icon className="w-3.5 h-3.5" /> {label}
+          <span className="text-[10px] text-slate-400 font-normal">{note}</span>
+        </span>
+        <span className={`text-xs font-bold ${t.value}`}>{value}</span>
+      </div>
+      <div className="h-5 rounded-md bg-slate-100 overflow-hidden relative">
+        <div
+          className={`h-full rounded-md transition-all duration-700 ${t.fill}`}
+          style={{ width: `${percent}%` }}
+        />
+        {remainderLabel && remainder > 0 && t.hatch && (
+          <div
+            className="absolute top-0 right-0 h-full flex items-center justify-center"
+            style={{
+              width: `${remainder}%`,
+              backgroundImage: `repeating-linear-gradient(135deg, transparent, transparent 3px, ${t.hatch} 3px, ${t.hatch} 6px)`,
+            }}
+          >
+            {remainder >= 10 && (
+              <span className={`text-xs font-bold ${t.remainder}`}>
+                {remainder}% {remainderLabel}
+              </span>
+            )}
+          </div>
+        )}
+        <span
+          className={`absolute left-2 inset-y-0 flex items-center text-xs font-bold ${percent >= 15 ? 'text-white' : 'text-slate-700'}`}
+        >
+          {percent}%
+        </span>
+      </div>
+      <p className="text-[10px] text-slate-400 mt-0.5">{caption}</p>
+    </div>
+  );
+}
+
 // ── Main Component ────────────────────────────────────────────────────────
 
 export function CrawlabilityAnalysis({
@@ -143,6 +233,7 @@ export function CrawlabilityAnalysis({
   jsVisibilityGap,
   rawStaticWordCount,
   extractedWordCount,
+  extractableContent = null,
 }: CrawlabilityAnalysisProps) {
   const report = data;
 
@@ -183,7 +274,7 @@ export function CrawlabilityAnalysis({
       'Re-run the analysis or ensure your site responds to our test crawler.';
   } else if (isListingPage && missingPercent != null && missingPercent < 10) {
     visibilityStatus = 'pass';
-    visibilityMessage = `Your site is built with ${framework} and serves content via server-side rendering. This is a listing page - AI crawlers can read the page structure, but the indexable content is naturally limited since most text consists of short labels and navigation items rather than prose. This is expected behavior. Your individual content pages are what matter most for AI citations.`;
+    visibilityMessage = `Your site is built with ${framework} and serves this listing page through server-side rendering, so its content is in the initial HTML and AI crawlers can read it without running JavaScript.`;
   } else if (missingPercent < 10) {
     visibilityStatus = 'pass';
     visibilityMessage = `Your site is built with ${framework}, which typically poses a risk for AI visibility - most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript and can only read the raw HTML. However, your site handles this well. ${visiblePercent}% of your content is available in the initial HTML, meaning AI crawlers can see virtually all of it without needing to run JavaScript. This is likely thanks to server-side rendering (SSR) or static generation.`;
@@ -239,6 +330,21 @@ export function CrawlabilityAnalysis({
   // 10. Internal Links
   const linkScore = report.internalLinkScore ?? 3;
   const linkStatus: 'pass' | 'average' | 'fail' = linkScore >= 2 ? 'pass' : 'average';
+
+  // 2. Extractable Content
+  const extractablePercent = extractableContent?.percent ?? null;
+  const extractableFails =
+    extractablePercent != null && extractablePercent < EXTRACTABLE_CONTENT_MIN_PERCENT;
+  const extractableStatus: 'pass' | 'average' | 'fail' = extractableFails ? 'fail' : 'pass';
+  const keptWords = extractableContent?.extractorWords.toLocaleString('en-US');
+  const mainTextWords = extractableContent?.mainTextWords.toLocaleString('en-US');
+  const extractableMessage = !extractableContent
+    ? 'Could not measure how much of this page AI text extractors keep. Re-run the analysis to check.'
+    : extractablePercent == null
+      ? `Could not measure: this page has too little main text (${mainTextWords} words) to judge.`
+      : extractableFails
+        ? `AI text extractors keep only ${extractablePercent}% of this page's main text (${keptWords} of ${mainTextWords} words). The rest sits in markup they skip, such as card grids or link-wrapped blocks, so it never reaches AI systems that read the web this way. Your content score is based on the full main text.`
+        : `AI text extractors pick up ${extractablePercent}% of this page's main text (${keptWords} of ${mainTextWords} words), so what the page says reaches AI systems that read the web this way.`;
 
   // ── Render ──────────────────────────────────────────────────────────────
 
@@ -329,83 +435,26 @@ export function CrawlabilityAnalysis({
                   {/* Crawler comparison */}
                   <SectionLabel>Who sees what</SectionLabel>
                   <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
-                    {/* Fast AI crawlers bar */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                          <EyeOff className="w-3.5 h-3.5" /> Fast AI crawlers
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            GPTBot, ClaudeBot, PerplexityBot
-                          </span>
-                        </span>
-                        <span
-                          className={`text-xs font-bold ${hasAnyGap ? 'text-amber-700' : 'text-emerald-700'}`}
-                        >
-                          {jsVisibilityGap.staticWordCount.toLocaleString()} words
-                        </span>
-                      </div>
-                      <div className="h-5 rounded-md bg-slate-100 overflow-hidden relative">
-                        <div
-                          className={`h-full rounded-md transition-all duration-700 ${isCritical ? 'bg-red-500' : hasAnyGap ? 'bg-amber-500' : 'bg-emerald-500'}`}
-                          style={{ width: `${visiblePercent}%` }}
-                        />
-                        {hasAnyGap && missingPercent != null && (
-                          <div
-                            className="absolute top-0 right-0 h-full flex items-center justify-center"
-                            style={{
-                              width: `${missingPercent}%`,
-                              backgroundImage: isCritical
-                                ? 'repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(239,68,68,0.15) 3px, rgba(239,68,68,0.15) 6px)'
-                                : 'repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(245,158,11,0.15) 3px, rgba(245,158,11,0.15) 6px)',
-                            }}
-                          >
-                            {missingPercent >= 10 && (
-                              <span
-                                className={`text-xs font-bold ${isCritical ? 'text-red-400' : 'text-amber-400'}`}
-                              >
-                                {missingPercent}% hidden
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        <span
-                          className={`absolute left-2 inset-y-0 flex items-center text-xs font-bold ${visiblePercent >= 15 ? 'text-white' : 'text-slate-700'}`}
-                        >
-                          {visiblePercent}%
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">
-                        Read HTML directly - no JavaScript execution
-                      </p>
-                    </div>
-
-                    {/* Deep crawlers bar */}
+                    <ShareBar
+                      icon={EyeOff}
+                      label="Fast AI crawlers"
+                      note="GPTBot, ClaudeBot, PerplexityBot"
+                      value={`${jsVisibilityGap.staticWordCount.toLocaleString()} words`}
+                      percent={visiblePercent}
+                      tone={isCritical ? 'critical' : hasAnyGap ? 'warn' : 'ok'}
+                      remainderLabel="hidden"
+                      caption="Read HTML directly - no JavaScript execution"
+                    />
                     {jsVisibilityGap.renderedWordCount != null && (
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                            <Monitor className="w-3.5 h-3.5" /> Deep crawlers
-                            <span className="text-[10px] text-slate-400 font-normal">
-                              Googlebot, browsers
-                            </span>
-                          </span>
-                          <span className="text-xs font-bold text-emerald-700">
-                            {jsVisibilityGap.renderedWordCount.toLocaleString()} words
-                          </span>
-                        </div>
-                        <div className="h-5 rounded-md bg-emerald-100 overflow-hidden relative">
-                          <div
-                            className="h-full bg-emerald-500 rounded-md"
-                            style={{ width: '100%' }}
-                          />
-                          <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white">
-                            100%
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-slate-400 mt-0.5">
-                          Run JavaScript in a headless browser - slower, more expensive
-                        </p>
-                      </div>
+                      <ShareBar
+                        icon={Monitor}
+                        label="Deep crawlers"
+                        note="Googlebot, browsers"
+                        value={`${jsVisibilityGap.renderedWordCount.toLocaleString()} words`}
+                        percent={100}
+                        tone="ok"
+                        caption="Run JavaScript in a headless browser - slower, more expensive"
+                      />
                     )}
                   </div>
                 </>
@@ -434,7 +483,79 @@ export function CrawlabilityAnalysis({
               <LearnMore metricKey="crawl-ai-content-visibility" />
             </CollapsibleMetric>
 
-            {/* 2. XML Sitemap */}
+            {/* 2. Extractable Content */}
+            <CollapsibleMetric
+              status={extractableStatus}
+              name="Extractable Content"
+              rawValue={extractablePercent != null ? `${extractablePercent}%` : undefined}
+            >
+              <SectionLabel>What we found</SectionLabel>
+              <p className="text-xs text-slate-600">{extractableMessage}</p>
+              {extractableFails && (
+                <Recommendation>
+                  Give each piece of content its own article or section with a heading and paragraph
+                  text, so AI extractors recognize it as the page&apos;s content.
+                </Recommendation>
+              )}
+
+              {extractableContent && extractablePercent != null && (
+                <>
+                  <SectionLabel>Details</SectionLabel>
+                  <div className="space-y-0.5">
+                    <Detail label="AI extractors keep" value={`${keptWords} words`} />
+                    <Detail label="Main text on the page" value={`${mainTextWords} words`} />
+                    <Detail
+                      label="Content score based on"
+                      value={
+                        extractableContent.scoredOn === 'main-text'
+                          ? "the page's main text"
+                          : 'what AI extractors keep'
+                      }
+                    />
+                  </div>
+
+                  <SectionLabel>Who keeps what</SectionLabel>
+                  <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                    <ShareBar
+                      icon={Code}
+                      label="AI text extractors"
+                      note="trafilatura, used to build AI training data"
+                      value={`${keptWords} words`}
+                      percent={extractablePercent}
+                      tone={extractableFails ? 'critical' : 'ok'}
+                      remainderLabel="dropped"
+                      caption="Keep only what they judge to be the main content"
+                    />
+                    <ShareBar
+                      icon={FileText}
+                      label="Main text on the page"
+                      note="minus header, navigation and footer"
+                      value={`${mainTextWords} words`}
+                      percent={100}
+                      tone="ok"
+                      caption="What a reader of this page gets"
+                    />
+                  </div>
+                </>
+              )}
+
+              <SectionLabel>{extractableFails ? 'How to fix' : 'How to improve'}</SectionLabel>
+              <ul className="list-disc list-inside space-y-1">
+                <Tip>
+                  Put each item in an <code>article</code> or <code>section</code> with a heading
+                  and paragraph text, inside <code>main</code>
+                </Tip>
+                <Tip>Link a card&apos;s title instead of wrapping the whole card in one link</Tip>
+                <Tip>Give list and category pages a short written summary of what they hold</Tip>
+                <Tip>
+                  Compare with the &quot;How AI sees your site&quot; section to see what extractors
+                  keep
+                </Tip>
+              </ul>
+              <LearnMore metricKey="crawl-extractable-content" />
+            </CollapsibleMetric>
+
+            {/* 3. XML Sitemap */}
             <CollapsibleMetric
               status={toBadge(report.sitemapAnalysis.status)}
               name="Site Map"

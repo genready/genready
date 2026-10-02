@@ -153,3 +153,36 @@ describe('the response-time item describes what was measured', () => {
     expect(sev(2500)).toBe('high');
   });
 });
+
+// ── Extractable content ─────────────────────────────────────────────────────
+
+describe('extractable content', () => {
+  const extractable = (percent: number | null) => ({
+    extractableContent: {
+      percent,
+      extractorWords: 115,
+      mainTextWords: 1303,
+      scoredOn: 'main-text',
+    },
+  });
+  const item = (percent: number | null) =>
+    items({}, extractable(percent)).find((i) => i.metric === 'Extractable Content');
+
+  it('raises a high crawlability item when AI extractors keep under 20% of the main text', () => {
+    const found = item(9);
+    expect(found).toMatchObject({ severity: 'high', category: 'crawlability' });
+    // The numbers the reader needs: how much was kept, out of how much.
+    expect(found?.problem).toContain('115');
+    expect(found?.problem).toContain('1,303');
+    expect(found?.problem).toContain('9%');
+  });
+
+  it('raises nothing at 20% or more', () => {
+    expect(item(20)).toBeUndefined();
+  });
+
+  it('raises nothing when it was not measured', () => {
+    expect(item(null)).toBeUndefined();
+    expect(metrics({})).not.toContain('Extractable Content');
+  });
+});

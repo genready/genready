@@ -21,6 +21,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               jsVisibilityGap={deterministicData?.jsVisibilityGap ?? null}
               rawStaticWordCount={deterministicData?.rawStaticWordCount ?? null}
               extractedWordCount={deterministicData?.extractedWordCount ?? null}
+              extractableContent={deterministicData?.extractableContent ?? null}
             />
           )}
 
