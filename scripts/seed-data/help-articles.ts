@@ -665,6 +665,37 @@ const crawlabilityArticles: SeedArticle[] = [
   },
 
   {
+    title: 'Extractable Content: How Much of Your Page AI Extractors Keep',
+    slug: 'extractable-content',
+    helpCategory: 'content-structure',
+    helpOrder: 50,
+    metricKey: 'crawl-extractable-content',
+    excerpt:
+      "How much of your page's main text survives the extraction step AI systems use to read the web, and how to fix markup that gets dropped.",
+    content: `
+<h2>What it measures</h2>
+<p>Before an AI system learns from a page or quotes it, a text extractor strips the page down to what it judges to be the main content. Navigation, footers and ads go. Sometimes the content goes with them.</p>
+<p>This check runs the same kind of extractor on your page. It's trafilatura, the tool large AI training datasets such as FineWeb were built with. It then compares what the extractor keeps with your page's main text: everything on the page except the header, navigation, footer, sidebars, forms and cookie banners. The result is the share of your main text that survives.</p>
+
+<h2>Why it matters for AI</h2>
+<p>Extractors are tuned for articles. They look for paragraphs inside a recognizable content container, and they often skip layouts built from repeated blocks: topic and product cards, listicle entries, image captions. On one top-10 list we tested, the extractor kept the 115-word introduction and dropped all ten reviews, about 1,200 words. Text that doesn't make it through extraction can't be learned from or quoted, however good it is.</p>
+<p>When extractors keep less than 20% of your main text, GenReady flags the page and scores your content on the full main text instead, so the content score reflects what you wrote. It also takes up to 10 points off the crawlability score, because most of what the page says never reaches these systems.</p>
+
+<h2>How to improve</h2>
+<ol>
+<li>Put each item (a review, a card, a product) in its own <code>&lt;article&gt;</code> or <code>&lt;section&gt;</code> with a heading and real <code>&lt;p&gt;</code> paragraphs, all inside <code>&lt;main&gt;</code>.</li>
+<li>Link a card's title instead of wrapping the whole card in one link. Extractors treat text that sits mostly inside links as navigation.</li>
+<li>Give list and category pages a short written introduction that says what the page holds.</li>
+<li>Re-run the analysis after a change and compare the "How AI sees your site" section, which shows exactly what the extractor kept.</li>
+</ol>
+
+<div class="tip">
+<h3>💡 Quick win</h3>
+<p>Open the "How AI sees your site" section of your report. Whatever you can see on your page but not there is the markup to restructure first.</p>
+</div>`,
+  },
+
+  {
     title: "XML Sitemap: Your Site's Roadmap for AI Crawlers",
     slug: 'xml-sitemap-crawlability',
     helpCategory: 'crawlability',

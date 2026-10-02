@@ -1,5 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { calculateJsVisibilityGap } from '../workers/analysis/jsVisibilityGap';
+import { calculateJsVisibilityGap, looksLikeJsShell } from '../workers/analysis/jsVisibilityGap';
+
+describe('looksLikeJsShell', () => {
+  // An app root with no known framework id, as Vite, Flutter and in-house builds ship it.
+  const shell =
+    '<html><body><div id="main"></div><script src="/assets/main.4f2a.js"></script></body></html>';
+
+  it('flags a page with almost no text that loads a script', () => {
+    expect(looksLikeJsShell(shell, 1)).toBe(true);
+  });
+
+  it('flags a page whose only code is an inline or module script', () => {
+    const moduleScript = '<div id="main"></div><script type="module">boot()</script>';
+    const inlineScript = '<div id="main"></div><script>boot()</script>';
+    expect(looksLikeJsShell(moduleScript, 1)).toBe(true);
+    expect(looksLikeJsShell(inlineScript, 1)).toBe(true);
+  });
+
+  it('does not flag a thin page whose scripts are only data', () => {
+    const jsonLd =
+      '<p>Coming soon</p><script type="application/ld+json">{"@type":"Thing"}</script>';
+    expect(looksLikeJsShell(jsonLd, 2)).toBe(false);
+  });
+
+  it('does not flag a thin page with no scripts at all', () => {
+    expect(looksLikeJsShell('<p>Coming soon</p>', 2)).toBe(false);
+  });
+
+  it('does not flag a page with substantial text in its raw HTML', () => {
+    expect(looksLikeJsShell(shell, 200)).toBe(false);
+  });
+});
 
 describe('calculateJsVisibilityGap', () => {
   it('returns correct gap for article page with real gap', () => {
@@ -85,5 +116,62 @@ describe('calculateJsVisibilityGap', () => {
     expect(result!.playwrightDisabled).toBe(true);
     expect(result!.rawStaticWordCount).toBe(500);
     expect(result!.rawRenderedWordCount).toBeNull();
+  });
+
+  describe('with a visible-text gap', () => {
+    // A card grid the article extractor skips on both sides: 150 words either way.
+    const extractorBlind = {
+      isJavascriptRendered: true,
+      staticReadabilityWordCount: 150,
+      renderedReadabilityWordCount: 150,
+      renderedWordCount: 2933,
+      renderedWithBrowser: true,
+      rawStaticSnippet: 'Trending Ai Topics',
+      detectedFramework: 'Next.js',
+      rawStaticWordCount: 673,
+      rawRenderedWordCount: 2933,
+      pageType: 'HomePage',
+    };
+
+    it('reports the visible-text gap when the extractor misses the JavaScript-only content', () => {
+      const result = calculateJsVisibilityGap({
+        ...extractorBlind,
+        visibleTextGap: { missingPercent: 81, missingWords: 1964, visibleWords: 2424 },
+      });
+
+      expect(result).toMatchObject({
+        missingPercent: 81,
+        severity: 'critical',
+        extractorMissingPercent: 0,
+        visibleTextMissingPercent: 81,
+      });
+    });
+
+    it('keeps the extractor gap when it is the higher of the two', () => {
+      const result = calculateJsVisibilityGap({
+        ...extractorBlind,
+        staticReadabilityWordCount: 500,
+        renderedReadabilityWordCount: 1000,
+        visibleTextGap: { missingPercent: 10, missingWords: 120, visibleWords: 1200 },
+      });
+
+      expect(result).toMatchObject({
+        missingPercent: 50,
+        severity: 'medium',
+        extractorMissingPercent: 50,
+        visibleTextMissingPercent: 10,
+      });
+    });
+
+    it('uses the extractor gap alone when there is no visible-text gap', () => {
+      const result = calculateJsVisibilityGap({
+        ...extractorBlind,
+        staticReadabilityWordCount: 500,
+        renderedReadabilityWordCount: 1000,
+        visibleTextGap: null,
+      });
+
+      expect(result).toMatchObject({ missingPercent: 50, visibleTextMissingPercent: null });
+    });
   });
 });

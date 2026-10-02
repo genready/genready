@@ -30,6 +30,7 @@ const CHECKLIST_METRICS = [
   'Loading Speed',
   'Site Map',
   'JavaScript Rendering Gap',
+  'Extractable Content',
   'Page Size',
   'Meta Tag Restrictions',
   'Paywall',

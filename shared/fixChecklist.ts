@@ -25,6 +25,7 @@
  */
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
+import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
@@ -655,6 +656,20 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       metric: 'JavaScript Rendering Gap',
       problem: `${Math.round(jsGap.missingPercent)}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ''}.`,
       fix: 'Implement server-side rendering (SSR) or static generation so content is available without JavaScript.',
+    });
+  }
+
+  // Extractable Content: AI text extractors keep too little of the main text
+  const extractable = det?.extractableContent as ExtractableContent | null | undefined;
+  if (extractable?.percent != null && extractable.percent < EXTRACTABLE_CONTENT_MIN_PERCENT) {
+    const kept = extractable.extractorWords.toLocaleString('en-US');
+    const total = extractable.mainTextWords.toLocaleString('en-US');
+    items.push({
+      severity: 'high',
+      category: 'crawlability',
+      metric: 'Extractable Content',
+      problem: `AI text extractors keep only ${kept} of this page's ${total} words of main text (${extractable.percent}%). They skip the rest, usually because it sits in card grids or inside links.`,
+      fix: "Give each item, such as a review or a card, its own <article> or <section> with a heading and <p> text, inside <main>. Link each card's title instead of wrapping the whole card in a link, and add a short written introduction to list pages.",
     });
   }
 
