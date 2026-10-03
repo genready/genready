@@ -44,7 +44,7 @@ export function FixFileRowView({ row, viewer }: { row: FixFileRow; viewer: FixFi
     >
       <div className="flex flex-wrap items-center gap-2">
         <code className="font-mono text-sm font-semibold text-slate-900">{row.filename}</code>
-        {!row.changed && (
+        {!row.changed && !row.unreadable && (
           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
             Nothing to change
           </span>

@@ -10,6 +10,8 @@ export interface FixFileRow {
   filename: string;
   contentType: string;
   changed: boolean;
+  /** True when we could not read the site's file, so there is nothing to show. */
+  unreadable: boolean;
   needsHumanInput: boolean;
   /** Safe to show anyone: never contains text read from the site. */
   summary: string[];

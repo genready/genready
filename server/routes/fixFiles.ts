@@ -59,6 +59,7 @@ export function toFixFileRow(artifact: GeneratedArtifact, unlocked: boolean): Fi
     filename: artifact.filename,
     contentType: artifact.contentType,
     changed: artifact.changed,
+    unreadable: artifact.unreadable === true,
     needsHumanInput: artifact.needsHumanInput,
     summary: artifact.summary,
     notes: showFile ? artifact.notes : null,
@@ -72,6 +73,16 @@ async function matchingDomainId(userId: string, url: string): Promise<string | n
   const domains = await listDomainsForUser(userId);
   const match = domains.find((d) => normalizeDomain(`https://${d.hostname}`) === target);
   return match?.id ?? null;
+}
+
+/** The site link is a convenience: a failed lookup must not cost the viewer their files. */
+async function matchingDomainIdOrNull(userId: string, url: string): Promise<string | null> {
+  try {
+    return await matchingDomainId(userId, url);
+  } catch (error) {
+    console.error('Error matching fix-files domain:', error);
+    return null;
+  }
 }
 
 export function createFixFilesRouter(): Router {
@@ -98,8 +109,10 @@ export function createFixFilesRouter(): Router {
         }
 
         const unlocked = canDownload(authReq);
-        const { robots, jsonld } = await buildReportArtifacts(report, 'web');
-        const domainId = authReq.user ? await matchingDomainId(authReq.user.id, report.url) : null;
+        const [{ robots, jsonld }, domainId] = await Promise.all([
+          buildReportArtifacts(report, 'web'),
+          authReq.user ? matchingDomainIdOrNull(authReq.user.id, report.url) : null,
+        ]);
 
         const body: FixFilesResponse = {
           locked: !unlocked,

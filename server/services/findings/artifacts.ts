@@ -43,6 +43,8 @@ export interface GeneratedArtifact {
    * field names and our own wording only, never text read from the site.
    */
   summary: string[];
+  /** Set only when robots.txt could not be read, so nothing was generated. */
+  unreadable?: true;
 }
 
 // ── robots.txt ─────────────────────────────────────────────────────────────

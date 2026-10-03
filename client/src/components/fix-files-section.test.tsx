@@ -19,6 +19,7 @@ function response(overrides: Partial<FixFilesResponse> = {}): FixFilesResponse {
         filename: 'robots.txt',
         contentType: 'text/plain',
         changed: true,
+        unreadable: false,
         needsHumanInput: false,
         summary: ['Unblocks GPTBot'],
         notes: null,
@@ -29,6 +30,7 @@ function response(overrides: Partial<FixFilesResponse> = {}): FixFilesResponse {
         filename: 'jsonld.html',
         contentType: 'text/html',
         changed: false,
+        unreadable: false,
         needsHumanInput: false,
         summary: ['This page already has complete Article markup. Nothing to change.'],
         notes: null,
@@ -118,6 +120,30 @@ describe('FixFilesSection', () => {
     );
     expect(html).toContain('Nothing to change');
     expect(html).not.toContain('data-testid="fix-file-blur-jsonld"');
+  });
+
+  it('shows an unreadable robots.txt as its message alone, with no pill', () => {
+    const base = proResponse();
+    const message = "We couldn't read your robots.txt just now. Try again in a minute.";
+    const data: FixFilesResponse = {
+      ...base,
+      files: [
+        {
+          ...base.files[0],
+          changed: false,
+          unreadable: true,
+          summary: [message],
+          notes: null,
+          content: null,
+        },
+      ],
+    };
+    const html = render(
+      <FixFilesSection data={data} isLoading={false} isError={false} isAuthenticated />,
+    );
+    expect(html).toContain('We couldn&#x27;t read your robots.txt just now.');
+    expect(html).not.toContain('Nothing to change');
+    expect(html).not.toContain('data-testid="fix-file-content-robots_txt"');
   });
 
   it('points a Pro viewer at their site report for llms.txt, from inside the dashboard too', () => {

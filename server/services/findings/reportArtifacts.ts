@@ -148,6 +148,7 @@ function unreadableRobotsArtifact(): GeneratedArtifact {
     needsHumanInput: false,
     notes: [ROBOTS_UNREADABLE_MESSAGE],
     summary: [ROBOTS_UNREADABLE_MESSAGE],
+    unreadable: true,
   };
 }
 
