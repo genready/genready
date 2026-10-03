@@ -299,9 +299,10 @@ export function CrawlabilityAnalysis({
   const ttfbStatus: 'pass' | 'average' | 'fail' =
     !ttfb || ttfb <= 0 ? 'pass' : ttfb < 500 ? 'pass' : ttfb < 1500 ? 'average' : 'fail';
 
-  // 5. WAF (also account for WAF-related gate triggers, but not paywall)
-  const isWafGate =
-    report.gate?.triggered && report.gate.reason && /waf|block|firewall/i.test(report.gate.reason);
+  // 5. WAF. Only the firewall gate counts here: its reason is the one that
+  // starts with "WAF". Matching any reason with "block" in it also caught
+  // "robots.txt blocks some AI agents" and failed this row for robots rules.
+  const isWafGate = Boolean(report.gate?.triggered && /^WAF\b/.test(report.gate.reason ?? ''));
   const wafStatus: 'pass' | 'average' | 'fail' = isWafGate
     ? 'fail'
     : report.wafAnalysis

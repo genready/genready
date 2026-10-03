@@ -12,6 +12,8 @@ interface ContentViewTabsProps {
   staticWordCount?: number;
   hasJsGap?: boolean;
   rawStaticWordCount?: number;
+  /** Raw word count of the browser-rendered page; null when it was not rendered. */
+  rawRenderedWordCount?: number | null;
   extractedWordCount?: number;
 }
 
@@ -78,15 +80,16 @@ function countWords(text: string): number {
   return text.split(/\s+/).filter((word) => word.length > 0).length;
 }
 
-/** Renders the AI-visible vs Filtered content coverage bar */
-function CoverageBar({
-  rawStaticWordCount,
-  extractedWordCount,
-}: {
-  rawStaticWordCount: number;
-  extractedWordCount: number;
-}) {
-  const pct = Math.min(100, Math.round((extractedWordCount / rawStaticWordCount) * 100));
+/**
+ * Renders the AI-visible vs Filtered content coverage bar. Both counts must
+ * come from the same page (the raw HTML, or the rendered page). The raw count
+ * skips one-letter tokens and the extractor does not, so on a near-empty page
+ * the extractor can come out a word or two higher; the total is floored at the
+ * visible count so the bar never reads "9 of 8" or a negative filtered count.
+ */
+function CoverageBar({ rawWordCount, aiVisibleWordCount }: CoverageCounts) {
+  const totalWordCount = Math.max(rawWordCount, aiVisibleWordCount);
+  const pct = Math.round((aiVisibleWordCount / totalWordCount) * 100);
   return (
     <div className="mt-4">
       <div className="relative h-7 bg-slate-300 rounded-full overflow-hidden">
@@ -96,16 +99,16 @@ function CoverageBar({
         />
         <div className="absolute inset-0 flex items-center justify-between">
           <span className="text-xs font-semibold text-white px-3 truncate">
-            AI-visible: {extractedWordCount.toLocaleString()} words
+            AI-visible: {aiVisibleWordCount.toLocaleString()} words
           </span>
           <span className="text-xs font-semibold text-slate-800 px-3 truncate text-right">
-            Filtered: {(rawStaticWordCount - extractedWordCount).toLocaleString()} words
+            Filtered: {(totalWordCount - aiVisibleWordCount).toLocaleString()} words
           </span>
         </div>
       </div>
       <div className="flex items-center justify-between mt-1.5">
         <p className="text-xs text-slate-500">
-          Total: {rawStaticWordCount.toLocaleString()} words{' '}
+          Total: {totalWordCount.toLocaleString()} words{' '}
           <span className="text-slate-600">(includes headers, navigation, footer, everything)</span>
         </p>
         <LearnMore
@@ -119,21 +122,35 @@ function CoverageBar({
   );
 }
 
+interface CoverageCounts {
+  /** Every word in the page's text, header, navigation and footer included */
+  rawWordCount: number;
+  /** Words the extractor kept from that same page */
+  aiVisibleWordCount: number;
+}
+
+/** Pairs two counts for the coverage bar, or null when either is missing. */
+function coverageCounts(
+  rawWordCount: number | null | undefined,
+  aiVisibleWordCount: number | null | undefined,
+): CoverageCounts | null {
+  if (!rawWordCount || !aiVisibleWordCount) return null;
+  return { rawWordCount, aiVisibleWordCount };
+}
+
 /** Renders a single markdown view as formatted content */
 function MarkdownPane({
   markdown,
   cleanedHtml,
   wordCount,
   paneId,
-  rawStaticWordCount,
-  extractedWordCount,
+  coverage,
 }: {
   markdown: string;
   cleanedHtml?: string | null;
   wordCount?: number;
   paneId: string;
-  rawStaticWordCount?: number;
-  extractedWordCount?: number;
+  coverage: CoverageCounts | null;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -173,12 +190,7 @@ function MarkdownPane({
         </div>
       </div>
 
-      {rawStaticWordCount && extractedWordCount && rawStaticWordCount > 0 && (
-        <CoverageBar
-          rawStaticWordCount={rawStaticWordCount}
-          extractedWordCount={extractedWordCount}
-        />
-      )}
+      {coverage && <CoverageBar {...coverage} />}
     </div>
   );
 }
@@ -191,8 +203,18 @@ export function ContentViewTabs({
   staticWordCount,
   hasJsGap,
   rawStaticWordCount,
+  rawRenderedWordCount,
   extractedWordCount,
 }: ContentViewTabsProps) {
+  // extractedWordCount comes from the page the report scored: the rendered
+  // page when the browser render found more words than the raw HTML, the raw
+  // HTML otherwise (analysisWorker). Its total has to come from the same page.
+  const scoredRawWordCount =
+    rawRenderedWordCount && rawRenderedWordCount > (rawStaticWordCount ?? 0)
+      ? rawRenderedWordCount
+      : rawStaticWordCount;
+  const scoredCoverage = coverageCounts(scoredRawWordCount, extractedWordCount);
+
   // Determine if we have two distinct views
   const hasStaticMarkdown =
     !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
@@ -206,8 +228,7 @@ export function ContentViewTabs({
         cleanedHtml={cleanedHtml}
         wordCount={serverWordCount}
         paneId="single"
-        rawStaticWordCount={rawStaticWordCount}
-        extractedWordCount={extractedWordCount}
+        coverage={scoredCoverage}
       />
     );
   }
@@ -253,8 +274,7 @@ export function ContentViewTabs({
           markdown={readabilityStaticMarkdown!}
           wordCount={staticWc}
           paneId="fast"
-          rawStaticWordCount={rawStaticWordCount}
-          extractedWordCount={extractedWordCount}
+          coverage={coverageCounts(rawStaticWordCount, staticWc)}
         />
       </TabsContent>
 
@@ -268,8 +288,7 @@ export function ContentViewTabs({
           markdown={readabilityMarkdown}
           wordCount={renderedWc}
           paneId="deep"
-          rawStaticWordCount={rawStaticWordCount}
-          extractedWordCount={extractedWordCount}
+          coverage={scoredCoverage}
         />
       </TabsContent>
     </Tabs>

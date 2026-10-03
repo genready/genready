@@ -98,3 +98,50 @@ describe('JavaScript Rendering Gap row', () => {
     expect(html).toContain('40% hidden');
   });
 });
+
+describe('Firewall row', () => {
+  const BOTS = ['GPTBot', 'ClaudeBot'];
+
+  it('does not blame the firewall when robots.txt is what blocks AI agents', () => {
+    const data = {
+      ...REPORT,
+      robotsAnalysis: {
+        status: 'Warn',
+        message: 'Some generative AI agents are blocked.',
+        recommendation: null,
+        isAccessible: true,
+        blockedGenerativeAgents: BOTS,
+        robotsUrl: '',
+      },
+      gate: {
+        triggered: true,
+        level: 'major',
+        cap: 50,
+        reason: `robots.txt blocks some AI agents: ${BOTS.join(', ')}`,
+      },
+    } as unknown as Props['data'];
+    const html = render({ data });
+
+    expect(html).not.toContain('Blocking detected');
+    expect(html).not.toContain('Configure your WAF');
+    expect(html).toContain('No WAF or bot blocking detected');
+  });
+
+  it('fails when the firewall blocks AI bots', () => {
+    const data = {
+      ...REPORT,
+      wafAnalysis: {
+        status: 'Fail',
+        message: 'Cloudflare challenge served to AI bots.',
+        blockedUserAgents: BOTS,
+        responseCode: 403,
+      },
+      gate: { triggered: true, level: 'fatal', cap: 10, reason: 'WAF blocks all tested AI bots' },
+    } as unknown as Props['data'];
+    const html = render({ data });
+
+    expect(html).toContain('Blocking detected');
+    expect(html).toContain('WAF blocks all tested AI bots');
+    expect(html).toContain('Configure your WAF');
+  });
+});
