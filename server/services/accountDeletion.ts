@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { storage } from '../storage';
-import { getCustomerState } from './polarService';
+import { getCustomerState, revokeSubscription } from './polarService';
 import { removeCachedPdfsForUser } from '../utils/pdfCache';
 
 /**
@@ -15,13 +15,22 @@ import { removeCachedPdfsForUser } from '../utils/pdfCache';
  * A subscription that will renew blocks deletion. Deleting the account would
  * leave Polar charging a card for an account that no longer exists, so the
  * person cancels in the billing portal first (Kris's call, 2026-09-27).
+ *
+ * A €0 Free-plan subscription can't charge, so both routes ignore it in the
+ * check (ignoreFree) and revoke whatever is left before the rows go, so
+ * nothing keeps renewing in Polar for a deleted account. Only an admin can
+ * also cancel a paid subscription as part of the delete (Kris's call,
+ * 2026-10-03).
  */
 
 export type SubscriptionCheck = 'none' | 'renewing';
 
 interface BillingSubscription {
+  id?: string;
   status?: string;
   cancelAtPeriodEnd?: boolean;
+  /** Price per period in minor units. Missing is treated as chargeable. */
+  amount?: number;
 }
 
 export type BillingLookup = (
@@ -52,17 +61,51 @@ async function polarLookup(userId: string): Promise<{
 export async function checkRenewingSubscription(
   userId: string,
   lookup: BillingLookup = polarLookup,
+  { ignoreFree = false }: { ignoreFree?: boolean } = {},
 ): Promise<SubscriptionCheck> {
   try {
     const state = await lookup(userId);
     const renewing = (state.activeSubscriptions ?? []).some(
-      (subscription) => !subscription.cancelAtPeriodEnd && subscription.status !== 'canceled',
+      (subscription) =>
+        !subscription.cancelAtPeriodEnd &&
+        subscription.status !== 'canceled' &&
+        !(ignoreFree && subscription.amount === 0),
     );
     return renewing ? 'renewing' : 'none';
   } catch (error) {
     if (isNotFound(error)) return 'none';
     throw error;
   }
+}
+
+export type SubscriptionRevoker = (subscriptionId: string) => Promise<unknown>;
+
+async function polarRevoke(subscriptionId: string): Promise<unknown> {
+  if (!process.env.POLAR_ACCESS_TOKEN && process.env.NODE_ENV !== 'production') return;
+  return revokeSubscription(subscriptionId);
+}
+
+/**
+ * Revoke every subscription the person still has, so nothing renews once the
+ * account is gone. Returns how many were revoked. A customer Polar has never
+ * seen has none; any other failure throws, so the caller can refuse to delete
+ * instead of leaving a subscription billing a deleted account.
+ */
+export async function revokeAllSubscriptions(
+  userId: string,
+  lookup: BillingLookup = polarLookup,
+  revoke: SubscriptionRevoker = polarRevoke,
+): Promise<number> {
+  let subscriptions: BillingSubscription[];
+  try {
+    subscriptions = (await lookup(userId)).activeSubscriptions ?? [];
+  } catch (error) {
+    if (isNotFound(error)) return 0;
+    throw error;
+  }
+  const ids = subscriptions.flatMap((subscription) => (subscription.id ? [subscription.id] : []));
+  for (const id of ids) await revoke(id);
+  return ids.length;
 }
 
 const UPLOAD_PREFIXES = ['/attached_assets/uploads/avatars/', '/attached_assets/uploads/logos/'];

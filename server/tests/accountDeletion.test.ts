@@ -5,11 +5,15 @@ import path from 'path';
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({ storage: {} }));
-vi.mock('../services/polarService', () => ({ getCustomerState: vi.fn() }));
+vi.mock('../services/polarService', () => ({
+  getCustomerState: vi.fn(),
+  revokeSubscription: vi.fn(),
+}));
 
 import {
   checkRenewingSubscription,
   deleteAccount,
+  revokeAllSubscriptions,
   uploadedFilePath,
 } from '../services/accountDeletion';
 import { removeCachedPdfsForUser, pdfCacheFilename } from '../utils/pdfCache';
@@ -52,11 +56,85 @@ describe('checkRenewingSubscription', () => {
     ).resolves.toBe('renewing');
   });
 
+  it('counts a €0 Free-plan subscription by default (self-serve rule)', async () => {
+    await expect(
+      checkRenewingSubscription(USER_ID, async () => ({
+        activeSubscriptions: [{ status: 'active', cancelAtPeriodEnd: false, amount: 0 }],
+      })),
+    ).resolves.toBe('renewing');
+  });
+
+  it('ignores a €0 Free-plan subscription when asked (admin rule)', async () => {
+    await expect(
+      checkRenewingSubscription(
+        USER_ID,
+        async () => ({
+          activeSubscriptions: [{ status: 'active', cancelAtPeriodEnd: false, amount: 0 }],
+        }),
+        { ignoreFree: true },
+      ),
+    ).resolves.toBe('none');
+  });
+
+  it('treats a subscription with no amount as chargeable even when ignoring free', async () => {
+    await expect(
+      checkRenewingSubscription(
+        USER_ID,
+        async () => ({ activeSubscriptions: [{ status: 'active', cancelAtPeriodEnd: false }] }),
+        { ignoreFree: true },
+      ),
+    ).resolves.toBe('renewing');
+  });
+
   it('fails closed on any other billing error, so a paying account is never deleted blind', async () => {
     const outage = Object.assign(new Error('Service unavailable'), { statusCode: 503 });
     await expect(
       checkRenewingSubscription(USER_ID, async () => Promise.reject(outage)),
     ).rejects.toThrow('Service unavailable');
+  });
+});
+
+describe('revokeAllSubscriptions', () => {
+  it('revokes every active subscription, paid or free', async () => {
+    const revoke = vi.fn().mockResolvedValue(undefined);
+    const count = await revokeAllSubscriptions(
+      USER_ID,
+      async () => ({
+        activeSubscriptions: [
+          { id: 'sub-free', status: 'active', amount: 0 },
+          { id: 'sub-pro', status: 'active', amount: 2900, cancelAtPeriodEnd: true },
+        ],
+      }),
+      revoke,
+    );
+    expect(count).toBe(2);
+    expect(revoke.mock.calls.map((c) => c[0])).toEqual(['sub-free', 'sub-pro']);
+  });
+
+  it('does nothing for a customer Polar has never seen', async () => {
+    const revoke = vi.fn();
+    await expect(
+      revokeAllSubscriptions(USER_ID, async () => Promise.reject(notFound()), revoke),
+    ).resolves.toBe(0);
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it('throws when the lookup fails for any other reason', async () => {
+    const outage = Object.assign(new Error('Service unavailable'), { statusCode: 503 });
+    await expect(
+      revokeAllSubscriptions(USER_ID, async () => Promise.reject(outage), vi.fn()),
+    ).rejects.toThrow('Service unavailable');
+  });
+
+  it('throws when a revoke fails, so the caller can refuse to delete', async () => {
+    const revoke = vi.fn().mockRejectedValue(new Error('Forbidden'));
+    await expect(
+      revokeAllSubscriptions(
+        USER_ID,
+        async () => ({ activeSubscriptions: [{ id: 'sub-pro', status: 'active', amount: 2900 }] }),
+        revoke,
+      ),
+    ).rejects.toThrow('Forbidden');
   });
 });
 

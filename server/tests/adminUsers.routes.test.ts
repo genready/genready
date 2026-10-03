@@ -5,8 +5,8 @@ import request from 'supertest';
 // Mirrors adminDomains.routes.test.ts: mock '../auth' directly rather than
 // pulling in the real module, which re-exports pieces of server/index.ts and
 // boots the live app (app.listen collides with the PM2 process on :5000).
-const { mockAuthFn, mockGetUser, mockCheckRenewing, mockDeleteAccount, session } = vi.hoisted(
-  () => ({
+const { mockAuthFn, mockGetUser, mockCheckRenewing, mockDeleteAccount, mockRevokeAll, session } =
+  vi.hoisted(() => ({
     mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
       req.user = { id: 'admin-1', role: 'admin' };
       next();
@@ -14,12 +14,12 @@ const { mockAuthFn, mockGetUser, mockCheckRenewing, mockDeleteAccount, session }
     mockGetUser: vi.fn(),
     mockCheckRenewing: vi.fn(),
     mockDeleteAccount: vi.fn(),
+    mockRevokeAll: vi.fn(),
     // A fresh admin id per test keeps the per-admin rate limiter (a module-
     // level singleton, since the router is imported once) from carrying
     // attempts over between tests.
     session: { adminId: 'admin-1', n: 0 },
-  }),
-);
+  }));
 
 vi.mock('../auth', () => ({
   authenticateToken: mockAuthFn,
@@ -45,6 +45,7 @@ vi.mock('../storage', () => ({
 vi.mock('../services/accountDeletion', () => ({
   checkRenewingSubscription: mockCheckRenewing,
   deleteAccount: mockDeleteAccount,
+  revokeAllSubscriptions: mockRevokeAll,
 }));
 
 import adminUsersRouter from '../routes/adminUsers';
@@ -81,6 +82,7 @@ beforeEach(() => {
   });
   mockGetUser.mockResolvedValue(targetUser());
   mockCheckRenewing.mockResolvedValue('none');
+  mockRevokeAll.mockResolvedValue(0);
   mockDeleteAccount.mockResolvedValue(undefined);
 });
 
@@ -151,6 +153,43 @@ describe('DELETE /api/admin/users/:id', () => {
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('SUBSCRIPTION_ACTIVE');
     expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('cancels a renewing subscription and deletes when the admin asks for both', async () => {
+    mockCheckRenewing.mockResolvedValue('renewing');
+    mockRevokeAll.mockResolvedValue(1);
+    const res = await del({ confirmEmail: 'target@example.com', cancelSubscription: true });
+    expect(res.status).toBe(200);
+    expect(mockRevokeAll).toHaveBeenCalledWith('user-1');
+    expect(mockRevokeAll.mock.invocationCallOrder[0]).toBeLessThan(
+      mockDeleteAccount.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('revokes leftover subscriptions even when nothing paid renews', async () => {
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(200);
+    expect(mockRevokeAll).toHaveBeenCalledWith('user-1');
+  });
+
+  it('deletes nothing when cancelling the subscription fails', async () => {
+    mockCheckRenewing.mockResolvedValue('renewing');
+    mockRevokeAll.mockRejectedValue(new Error('Forbidden'));
+    const res = await del({ confirmEmail: 'target@example.com', cancelSubscription: true });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('SUBSCRIPTION_CANCEL_FAILED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('does not cancel anything when the subscription blocks deletion', async () => {
+    mockCheckRenewing.mockResolvedValue('renewing');
+    await del({ confirmEmail: 'target@example.com' });
+    expect(mockRevokeAll).not.toHaveBeenCalled();
+  });
+
+  it('ignores €0 Free-plan subscriptions in the billing check', async () => {
+    await del({ confirmEmail: 'target@example.com' });
+    expect(mockCheckRenewing).toHaveBeenCalledWith('user-1', undefined, { ignoreFree: true });
   });
 
   it('deletes nothing when billing cannot be checked', async () => {

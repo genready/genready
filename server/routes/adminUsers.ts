@@ -2,7 +2,11 @@ import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticateToken, requireAdmin, type AuthenticatedRequest } from '../auth';
 import { storage } from '../storage';
-import { checkRenewingSubscription, deleteAccount } from '../services/accountDeletion';
+import {
+  checkRenewingSubscription,
+  deleteAccount,
+  revokeAllSubscriptions,
+} from '../services/accountDeletion';
 import { z } from 'zod';
 
 const router = Router();
@@ -75,6 +79,8 @@ router.get(
 
 const deleteUserSchema = z.object({
   confirmEmail: z.string().trim().min(1).max(255),
+  // Set once the admin has seen SUBSCRIPTION_ACTIVE and chosen to end it.
+  cancelSubscription: z.boolean().optional(),
 });
 
 /**
@@ -101,9 +107,11 @@ const deleteUserLimiter = rateLimit({
  * The admin confirms by typing the target's email, mirroring the self-serve
  * confirmation and guarding against a misclick. Admin accounts can't be
  * deleted here, same rule self-serve enforces - since the caller is always an
- * admin, this also rules out deleting yourself through this route. A
- * subscription still set to renew blocks deletion so Polar doesn't keep
- * charging a card for an account that no longer exists.
+ * admin, this also rules out deleting yourself through this route. A paid
+ * subscription still set to renew blocks deletion until the admin explicitly
+ * asks for it to be cancelled too (cancelSubscription). Either way, every
+ * remaining subscription is revoked before the rows go, so Polar never keeps
+ * billing an account that no longer exists. Revoking issues no refund.
  */
 router.delete(
   '/api/admin/users/:id',
@@ -138,7 +146,8 @@ router.delete(
 
       let billing;
       try {
-        billing = await checkRenewingSubscription(user.id);
+        // A €0 Free-plan subscription can't charge, so it doesn't count here.
+        billing = await checkRenewingSubscription(user.id, undefined, { ignoreFree: true });
       } catch (error) {
         console.error('[admin] Billing check failed before user deletion:', error);
         return refuse(
@@ -148,17 +157,32 @@ router.delete(
           "Couldn't check this user's subscription with our payment provider, so nothing was deleted. Try again in a few minutes.",
         );
       }
-      if (billing === 'renewing') {
+      if (billing === 'renewing' && !parsed.data.cancelSubscription) {
         return refuse(
           res,
           409,
           'SUBSCRIPTION_ACTIVE',
-          'This user has a subscription still set to renew. Cancel it in the billing portal first, then delete the account.',
+          'This user has a paid subscription still set to renew.',
+        );
+      }
+
+      let revoked;
+      try {
+        revoked = await revokeAllSubscriptions(user.id);
+      } catch (error) {
+        console.error('[admin] Revoking subscriptions failed before user deletion:', error);
+        return refuse(
+          res,
+          503,
+          'SUBSCRIPTION_CANCEL_FAILED',
+          "Couldn't cancel this user's subscription with our payment provider, so nothing was deleted. Try again in a few minutes.",
         );
       }
 
       await deleteAccount(user);
-      console.log(`[admin] Deleted user ${user.id} (${user.email})`);
+      console.log(
+        `[admin] Deleted user ${user.id} (${user.email}); revoked ${revoked} subscription(s)`,
+      );
 
       return res.json({ message: `${user.email} and all their data has been deleted.` });
     } catch (error) {

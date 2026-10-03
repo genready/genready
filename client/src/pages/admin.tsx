@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
 import { useAuth, useLogout } from '@/hooks/use-auth';
-import { apiRequest, fetchWithCsrf } from '@/lib/queryClient';
+import { ApiError, apiRequest, fetchWithCsrf } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -1904,6 +1904,9 @@ function UsersCreditsTab() {
     email: string;
   }>({ open: false, userId: '', email: '' });
   const [confirmEmail, setConfirmEmail] = useState('');
+  // Set when the server refused because a paid subscription still renews; the
+  // dialog then offers to cancel it as part of the delete.
+  const [paidSubscription, setPaidSubscription] = useState(false);
 
   const searchUsers = async () => {
     if (!searchEmail.trim()) return;
@@ -1945,9 +1948,14 @@ function UsersCreditsTab() {
   // the dialog's state is reset when it closes, which can happen before the
   // request goes out, and that used to send DELETE /api/admin/users/ (no id).
   const deleteMutation = useMutation({
-    mutationFn: async (vars: { userId: string; confirmEmail: string }) => {
+    mutationFn: async (vars: {
+      userId: string;
+      confirmEmail: string;
+      cancelSubscription: boolean;
+    }) => {
       const res = await apiRequest(`/api/admin/users/${vars.userId}`, 'DELETE', {
         confirmEmail: vars.confirmEmail,
+        cancelSubscription: vars.cancelSubscription,
       });
       return res.json();
     },
@@ -1956,8 +1964,13 @@ function UsersCreditsTab() {
       setSearchResults((prev) => prev.filter((u) => u.id !== vars.userId));
       setDeleteDialog({ open: false, userId: '', email: '' });
       setConfirmEmail('');
+      setPaidSubscription(false);
     },
     onError: (error: any) => {
+      if (error instanceof ApiError && error.body.code === 'SUBSCRIPTION_ACTIVE') {
+        setPaidSubscription(true);
+        return;
+      }
       toast({
         variant: 'destructive',
         description: error?.message || 'Failed to delete user',
@@ -2041,6 +2054,7 @@ function UsersCreditsTab() {
                           onClick={() => {
                             setDeleteDialog({ open: true, userId: u.id, email: u.email });
                             setConfirmEmail('');
+                            setPaidSubscription(false);
                           }}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -2099,6 +2113,7 @@ function UsersCreditsTab() {
             if (!open) {
               setDeleteDialog({ open: false, userId: '', email: '' });
               setConfirmEmail('');
+              setPaidSubscription(false);
             }
           }}
         >
@@ -2124,13 +2139,29 @@ function UsersCreditsTab() {
                 onChange={(e) => setConfirmEmail(e.target.value)}
               />
             </div>
+            {paidSubscription && (
+              <div
+                role="alert"
+                className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+              >
+                <p className="font-medium">This user has a paid subscription that still renews.</p>
+                <p className="mt-1">
+                  Deleting will cancel it in Polar right away, so they won't be charged again. No
+                  refund is issued. If one is owed, refund the last order in Polar.
+                </p>
+              </div>
+            )}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 onClick={(e) => {
                   // Keep the dialog open while deleting; onSuccess closes it.
                   e.preventDefault();
-                  deleteMutation.mutate({ userId: deleteDialog.userId, confirmEmail });
+                  deleteMutation.mutate({
+                    userId: deleteDialog.userId,
+                    confirmEmail,
+                    cancelSubscription: paidSubscription,
+                  });
                 }}
                 disabled={
                   confirmEmail.trim().toLowerCase() !== deleteDialog.email.trim().toLowerCase() ||
@@ -2138,7 +2169,11 @@ function UsersCreditsTab() {
                 }
                 className="bg-red-600 hover:bg-red-700"
               >
-                {deleteMutation.isPending ? 'Deleting...' : 'Delete user'}
+                {deleteMutation.isPending
+                  ? 'Deleting...'
+                  : paidSubscription
+                    ? 'Cancel subscription & delete'
+                    : 'Delete user'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
