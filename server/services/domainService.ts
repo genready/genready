@@ -168,6 +168,26 @@ export async function getDomain(id: string): Promise<Domain | null> {
   return rows[0] ?? null;
 }
 
+/**
+ * The caller's site analysis, provided its site still exists. Deleting a site
+ * archives the domain row but leaves its runs, so run routes look them up
+ * through the domain: a deleted site's runs, issues, fix plan and PDF stop
+ * resolving along with the site.
+ */
+export async function getOwnedSiteAnalysis(
+  id: string,
+  userId: string,
+): Promise<typeof siteAnalyses.$inferSelect | null> {
+  const rows = await db
+    .select({ run: siteAnalyses })
+    .from(siteAnalyses)
+    .innerJoin(domains, eq(domains.id, siteAnalyses.domainId))
+    .where(
+      and(eq(siteAnalyses.id, id), eq(siteAnalyses.userId, userId), isNull(domains.archivedAt)),
+    );
+  return rows[0]?.run ?? null;
+}
+
 export async function archiveDomain(id: string, userId: string): Promise<void> {
   await db
     .update(domains)
