@@ -16,6 +16,7 @@ import {
 } from '../utils/apiResponse';
 import { transformReportForApi, transformReportSummary } from '../utils/apiResponseTransformer';
 import { storage } from '../storage';
+import { cancelReport } from '../services/reportCancel';
 import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
 import {
@@ -513,38 +514,20 @@ const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Respons
       return apiError(res, 400, 'INVALID_ID', 'Invalid report ID format');
     }
 
-    const report = await storage.getAnalysisReport(id, {
-      userId: req.user!.id,
-      role: req.user!.role,
-    });
-
-    if (!report) {
+    // Ownership and the conditional update live in cancelReport: reports are
+    // readable by link, so the RLS-scoped read alone let any key holder reach
+    // another user's report here.
+    const outcome = await cancelReport(id, { id: req.user!.id, role: req.user!.role });
+    if (outcome.kind === 'not_found') {
       return apiError(res, 404, 'NOT_FOUND', 'Report not found');
     }
-
-    // Only allow cancellation of in-progress analyses
-    const cancellableStatuses = ['queued', 'processing', 'fetching', 'rendering', 'analyzing_ai'];
-    if (!cancellableStatuses.includes(report.status)) {
+    if (outcome.kind === 'not_cancellable') {
       return apiError(
         res,
         409,
         'NOT_CANCELLABLE',
-        `Report cannot be cancelled — status is '${report.status}'`,
+        `Report cannot be cancelled — status is '${outcome.status}'`,
       );
-    }
-
-    // Atomic conditional update — prevents TOCTOU race where two concurrent
-    // cancellations both pass the status check and both report success.
-    const { db: database } = await import('../db');
-    const cancelResult = await database.execute(
-      sql`UPDATE analysis_reports
-          SET status = 'cancelled', error_message = 'Cancelled by user via API', updated_at = NOW()
-          WHERE id = ${id} AND status = ANY(${cancellableStatuses})
-          RETURNING id`,
-    );
-
-    if (!cancelResult.rows.length) {
-      return apiError(res, 409, 'NOT_CANCELLABLE', 'Report was already cancelled or completed');
     }
 
     return apiResponse(res, 200, {
