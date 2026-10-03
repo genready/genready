@@ -118,6 +118,31 @@ describe('GET /artifacts/:kind', () => {
     expect(res.body.data.content).toContain('https://example.com/pricing');
   });
 
+  it('unblocks every crawler the scan flagged, not just the default list', async () => {
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'user-1',
+      url: 'https://example.com/post',
+      deterministicData: {
+        crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['anthropic-ai'] } },
+      },
+    });
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: 'https://example.com/robots.txt',
+      body: 'User-agent: anthropic-ai\nDisallow: /',
+    });
+
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.summary).toEqual([
+      'Unblocks anthropic-ai',
+      'Adds your sitemap',
+      'Your other rules stay exactly as written',
+    ]);
+  });
+
   it('rejects an unknown artifact kind', async () => {
     const res = await request(makeApp()).get(`/artifacts/favicon?reportId=${REPORT_ID}`);
     expect(res.status).toBe(400);

@@ -1,0 +1,244 @@
+/**
+ * Turns a report or a site analysis into generator inputs, so the API and
+ * the web report always produce the same file for the same input.
+ *
+ * The two modes differ only in how robots.txt is fetched:
+ *   - 'api': no cache; a file we cannot read is treated as "no file" (the
+ *     behaviour API callers have relied on since 2026-09-18).
+ *   - 'web': cached per origin for ten minutes; a file we cannot read is
+ *     reported as unreadable rather than replaced, because writing a fresh
+ *     allow-all file over one we never saw could widen access.
+ */
+import {
+  AI_CRAWLERS,
+  generateJsonLd,
+  generateLlmsTxt,
+  generateRobotsTxt,
+  type GeneratedArtifact,
+  type LlmsTxtSectionInput,
+} from './artifacts';
+import { defaultFetcher } from './verifyService';
+
+export type ArtifactMode = 'api' | 'web';
+
+export type RobotsFetchResult =
+  { kind: 'ok'; body: string } | { kind: 'missing' } | { kind: 'unreadable' };
+
+export const ROBOTS_UNREADABLE_MESSAGE =
+  "We couldn't read your robots.txt just now. Try again in a minute.";
+
+const LLMS_DISCOVERY_NOTE =
+  'Add <link rel="describedby" href="/llms.txt"> to your page <head>, or send it as an HTTP Link header, so agents can find this file.';
+
+const ROBOTS_CACHE_TTL_MS = 10 * 60 * 1000;
+const ROBOTS_CACHE_MAX_ENTRIES = 500;
+/** A robots.txt product token: letters, digits, dot, underscore, hyphen. */
+const BOT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/** Required properties per schema.org type, so a generated block is useful rather than bare. */
+const REQUIRED_PROPS: Record<string, string[]> = {
+  Article: ['headline', 'author', 'datePublished', 'dateModified'],
+  BlogPosting: ['headline', 'author', 'datePublished', 'dateModified'],
+  Product: ['name', 'description', 'offers'],
+  FAQPage: ['mainEntity'],
+  Organization: ['name', 'logo'],
+  WebPage: ['name', 'description'],
+};
+
+const robotsCache = new Map<string, { at: number; result: RobotsFetchResult }>();
+
+export function clearRobotsCache(): void {
+  robotsCache.clear();
+}
+
+export function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchRobots(origin: string): Promise<RobotsFetchResult> {
+  try {
+    const fetched = await defaultFetcher(`${origin}/robots.txt`);
+    if (fetched.status >= 200 && fetched.status < 300) return { kind: 'ok', body: fetched.body };
+    if (fetched.status === 404 || fetched.status === 410) return { kind: 'missing' };
+    return { kind: 'unreadable' };
+  } catch {
+    return { kind: 'unreadable' };
+  }
+}
+
+export async function fetchRobotsCached(
+  origin: string,
+  now: number = Date.now(),
+): Promise<RobotsFetchResult> {
+  const hit = robotsCache.get(origin);
+  if (hit && now - hit.at <= ROBOTS_CACHE_TTL_MS) return hit.result;
+
+  const result = await fetchRobots(origin);
+  if (result.kind !== 'unreadable') {
+    robotsCache.delete(origin);
+    if (robotsCache.size >= ROBOTS_CACHE_MAX_ENTRIES) {
+      const oldest = robotsCache.keys().next().value;
+      if (oldest !== undefined) robotsCache.delete(oldest);
+    }
+    robotsCache.set(origin, { at: now, result });
+  }
+  return result;
+}
+
+function unreadableRobotsArtifact(): GeneratedArtifact {
+  return {
+    kind: 'robots_txt',
+    filename: 'robots.txt',
+    contentType: 'text/plain',
+    content: '',
+    changed: false,
+    containsSiteText: false,
+    needsHumanInput: false,
+    notes: [ROBOTS_UNREADABLE_MESSAGE],
+    summary: [ROBOTS_UNREADABLE_MESSAGE],
+  };
+}
+
+export async function buildRobotsArtifact(
+  origin: string,
+  bots: readonly string[],
+  mode: ArtifactMode,
+): Promise<GeneratedArtifact> {
+  const fetched = mode === 'web' ? await fetchRobotsCached(origin) : await fetchRobots(origin);
+  if (fetched.kind === 'unreadable' && mode === 'web') return unreadableRobotsArtifact();
+  const current = fetched.kind === 'ok' ? fetched.body : null;
+  return generateRobotsTxt({ current, sitemapUrl: `${origin}/sitemap.xml`, bots });
+}
+
+/** The default AI crawlers plus every crawler this scan found blocked. */
+export function botsForReport(report: any): string[] {
+  const flagged =
+    report?.deterministicData?.crawlability_analysis?.robotsAnalysis?.blockedGenerativeAgents;
+  const bots: string[] = [...AI_CRAWLERS];
+  const seen = new Set(bots.map((b) => b.toLowerCase()));
+  if (!Array.isArray(flagged)) return bots;
+  for (const name of flagged) {
+    if (typeof name !== 'string') continue;
+    const token = name.trim();
+    if (!BOT_TOKEN.test(token) || seen.has(token.toLowerCase())) continue;
+    seen.add(token.toLowerCase());
+    bots.push(token);
+  }
+  return bots;
+}
+
+function firstH1(report: any): string | undefined {
+  const headings = report?.deterministicData?.structural_signals?.heading_details;
+  if (!Array.isArray(headings)) return undefined;
+  const h1 = headings.find((h: any) => h?.level === 1 && typeof h.text === 'string');
+  return h1?.text?.trim() || undefined;
+}
+
+function isoDate(value: unknown): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value as string);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+function existingSchema(report: any): { types: string[]; missingProps: string[] } {
+  const det = report?.deterministicData;
+  const rawTypes = det?.schema_analysis?.detected_types;
+  const types = Array.isArray(rawTypes)
+    ? rawTypes
+        .map((s: any) => (typeof s === 'string' ? s : s?.type))
+        .filter((t: unknown): t is string => typeof t === 'string')
+    : [];
+  const rawMissing = det?.enhanced_schema_analysis?.richResultEligibility?.missingForEligibility;
+  const missingProps = Array.isArray(rawMissing)
+    ? rawMissing.filter((m: unknown): m is string => typeof m === 'string')
+    : [];
+  return { types, missingProps };
+}
+
+export function buildJsonLdArtifact(report: any): GeneratedArtifact {
+  const type = report?.deterministicData?.enhanced_schema_analysis?.likelyPageType || 'WebPage';
+  return generateJsonLd({
+    type,
+    url: report.url,
+    fields: {
+      headline: firstH1(report),
+      name: firstH1(report),
+      author: report.contentAuthor || undefined,
+      datePublished: isoDate(report.contentPublishedDate),
+      dateModified: isoDate(report.contentLastUpdatedDate),
+    },
+    requiredProps: REQUIRED_PROPS[type] ?? REQUIRED_PROPS.WebPage,
+    existing: existingSchema(report),
+  });
+}
+
+/** A readable name for a page we have no measured title for. */
+function nameFromUrl(url: string): string {
+  try {
+    const path = new URL(url).pathname.replace(/\/$/, '');
+    const last = path.split('/').filter(Boolean).pop();
+    if (!last) return 'Home';
+    return last.replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
+  } catch {
+    return url;
+  }
+}
+
+function llmsSectionsFromPages(
+  pages: { url: string; pageType: string; title: string | null }[],
+): LlmsTxtSectionInput[] {
+  const byType = new Map<string, LlmsTxtSectionInput>();
+  for (const page of pages) {
+    const title = page.pageType || 'Pages';
+    const section = byType.get(title) ?? { title, links: [] };
+    section.links.push({
+      name: page.title?.trim() || nameFromUrl(page.url),
+      url: page.url,
+      notes: null,
+    });
+    byType.set(title, section);
+  }
+  return Array.from(byType.values());
+}
+
+/** One page is not a site map. Say so rather than shipping a stub. */
+export function buildSinglePageLlmsArtifact(origin: string): GeneratedArtifact {
+  const artifact = generateLlmsTxt({
+    siteName: new URL(origin).hostname,
+    summary: null,
+    sections: [],
+  });
+  return {
+    ...artifact,
+    notes: [
+      'This was generated from a single page. Run a site analysis and ask again with domainId to list your real pages.',
+      ...artifact.notes,
+    ],
+  };
+}
+
+export function buildSiteLlmsArtifact(
+  hostname: string,
+  pages: { url: string; pageType: string; title: string | null }[],
+): GeneratedArtifact {
+  const artifact = generateLlmsTxt({
+    siteName: hostname,
+    summary: null,
+    sections: llmsSectionsFromPages(pages),
+  });
+  return { ...artifact, notes: [...artifact.notes, LLMS_DISCOVERY_NOTE] };
+}
+
+export async function buildReportArtifacts(
+  report: any,
+  mode: ArtifactMode,
+): Promise<{ robots: GeneratedArtifact; jsonld: GeneratedArtifact }> {
+  const origin = originOf(report.url);
+  if (!origin) throw new Error('Report has no usable URL');
+  const robots = await buildRobotsArtifact(origin, botsForReport(report), mode);
+  return { robots, jsonld: buildJsonLdArtifact(report) };
+}
