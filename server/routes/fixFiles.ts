@@ -12,13 +12,14 @@
 import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
+import { authenticateToken, optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
 import { storage } from '../storage';
-import { listDomainsForUser } from '../services/domainService';
+import { getDomain, listDomainsForUser } from '../services/domainService';
 import { resolveEffectivePlan } from '../services/usageService';
 import { normalizeDomain } from '../services/unlockService';
 import { getClientIp } from '../middleware/securityMiddleware';
-import { buildReportArtifacts } from '../services/findings/reportArtifacts';
+import { buildDomainArtifacts, buildReportArtifacts } from '../services/findings/reportArtifacts';
+import { findLatestCompleteRun, loadRunPages } from '../services/siteFixPlanLoader';
 import type { GeneratedArtifact } from '../services/findings/artifacts';
 import { getEntitlements } from '@shared/plans';
 import type { FixFileRow, FixFilesResponse } from '@shared/fixFiles';
@@ -108,6 +109,44 @@ export function createFixFilesRouter(): Router {
         return res.json(body);
       } catch (error) {
         console.error('Error building fix files:', error);
+        return res.status(500).json({ message: 'Failed to build fix files' });
+      }
+    },
+  );
+
+  router.get(
+    '/api/domains/:id/fix-files',
+    authenticateToken as any,
+    limiter,
+    async (req: Request, res: Response) => {
+      const authReq = req as AuthenticatedRequest;
+      if (!uuid.safeParse(req.params.id).success) {
+        return res.status(400).json({ message: 'Invalid domain ID format' });
+      }
+      try {
+        const domain = await getDomain(req.params.id);
+        if (!domain || domain.userId !== authReq.user!.id) {
+          return res.status(404).json({ error: 'not found' });
+        }
+
+        const unlocked = canDownload(authReq);
+        const run = await findLatestCompleteRun(domain.id);
+        const pages = run ? await loadRunPages(run.id) : null;
+        const { robots, llms } = await buildDomainArtifacts(domain.hostname, pages, 'web');
+
+        const files = [toFixFileRow(robots, unlocked)];
+        if (llms) files.push(toFixFileRow(llms, unlocked));
+
+        const body: FixFilesResponse = {
+          locked: !unlocked,
+          files,
+          llms: llms
+            ? { available: true, reason: null, domainId: domain.id }
+            : { available: false, reason: 'no_run', domainId: domain.id },
+        };
+        return res.json(body);
+      } catch (error) {
+        console.error('Error building domain fix files:', error);
         return res.status(500).json({ message: 'Failed to build fix files' });
       }
     },

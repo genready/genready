@@ -242,3 +242,12 @@ export async function buildReportArtifacts(
   const robots = await buildRobotsArtifact(origin, botsForReport(report), mode);
   return { robots, jsonld: buildJsonLdArtifact(report) };
 }
+
+export async function buildDomainArtifacts(
+  hostname: string,
+  pages: { url: string; pageType: string; title: string | null }[] | null,
+  mode: ArtifactMode,
+): Promise<{ robots: GeneratedArtifact; llms: GeneratedArtifact | null }> {
+  const robots = await buildRobotsArtifact(`https://${hostname}`, AI_CRAWLERS, mode);
+  return { robots, llms: pages ? buildSiteLlmsArtifact(hostname, pages) : null };
+}

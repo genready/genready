@@ -195,3 +195,57 @@ describe('GET /api/report/:jobId/fix-files', () => {
     expect(blocked.body.message).toMatch(/too many requests/i);
   });
 });
+
+describe('GET /api/domains/:id/fix-files', () => {
+  const DOMAIN = { id: DOMAIN_ID, userId: 'user-1', hostname: 'example.com' };
+
+  beforeEach(() => {
+    mockGetDomain.mockResolvedValue(DOMAIN);
+    mockFindLatestCompleteRun.mockResolvedValue({ id: 'run-1', domainId: DOMAIN_ID });
+    mockLoadRunPages.mockResolvedValue([
+      {
+        url: 'https://example.com/docs/start',
+        pageType: 'documentation',
+        title: 'Getting started',
+      },
+    ]);
+  });
+
+  it('needs a signed-in user', async () => {
+    expect((await request(makeApp()).get(`/api/domains/${DOMAIN_ID}/fix-files`)).status).toBe(401);
+  });
+
+  it('hides another user’s domain', async () => {
+    viewer.user = { ...PRO, id: 'someone-else' };
+    expect((await request(makeApp()).get(`/api/domains/${DOMAIN_ID}/fix-files`)).status).toBe(404);
+  });
+
+  it('builds llms.txt from the latest site analysis for Pro', async () => {
+    viewer.user = PRO;
+    const res = await request(makeApp()).get(`/api/domains/${DOMAIN_ID}/fix-files`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.files.map((f: any) => f.kind)).toEqual(['robots_txt', 'llms_txt']);
+    const llms = res.body.files[1];
+    expect(llms.content).toContain('https://example.com/docs/start');
+    expect(llms.notes.join(' ')).toContain('rel="describedby"');
+    expect(res.body.llms).toEqual({ available: true, reason: null, domainId: DOMAIN_ID });
+  });
+
+  it('says when there is no site analysis yet', async () => {
+    viewer.user = PRO;
+    mockFindLatestCompleteRun.mockResolvedValue(null);
+    const res = await request(makeApp()).get(`/api/domains/${DOMAIN_ID}/fix-files`);
+
+    expect(res.body.files.map((f: any) => f.kind)).toEqual(['robots_txt']);
+    expect(res.body.llms).toEqual({ available: false, reason: 'no_run', domainId: DOMAIN_ID });
+    expect(mockLoadRunPages).not.toHaveBeenCalled();
+  });
+
+  it('locks files for an owner whose plan no longer includes them', async () => {
+    viewer.user = { ...FREE, id: 'user-1' };
+    const res = await request(makeApp()).get(`/api/domains/${DOMAIN_ID}/fix-files`);
+    expect(res.body.locked).toBe(true);
+    expect(res.body.files.every((f: any) => f.content === null)).toBe(true);
+  });
+});
