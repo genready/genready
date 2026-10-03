@@ -149,6 +149,14 @@ export async function getCustomerState(externalId: string) {
 // ── Customer portal ───────────────────────────────────────────
 
 /**
+ * End a subscription now rather than at period end. Polar stops billing it
+ * and fires subscription.revoked. No refund is issued.
+ */
+export async function revokeSubscription(subscriptionId: string) {
+  return polar.subscriptions.revoke({ id: subscriptionId });
+}
+
+/**
  * Get Polar customer by external ID.
  */
 export async function getCustomerByExternalId(externalId: string) {

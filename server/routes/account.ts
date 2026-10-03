@@ -3,7 +3,11 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { storage } from '../storage';
 import { authenticateToken, CLEAR_AUTH_COOKIE_OPTIONS, type AuthenticatedRequest } from '../auth';
-import { checkRenewingSubscription, deleteAccount } from '../services/accountDeletion';
+import {
+  checkRenewingSubscription,
+  deleteAccount,
+  revokeAllSubscriptions,
+} from '../services/accountDeletion';
 
 const router = Router();
 
@@ -85,7 +89,9 @@ router.delete(
 
       let billing;
       try {
-        billing = await checkRenewingSubscription(user.id);
+        // A €0 Free-plan subscription can't charge, so it doesn't block. Only a
+        // paid one that renews has to be cancelled under Billing first.
+        billing = await checkRenewingSubscription(user.id, undefined, { ignoreFree: true });
       } catch (error) {
         console.error('[account] Billing check failed before deletion:', error);
         return refuse(
@@ -101,6 +107,20 @@ router.delete(
           409,
           'SUBSCRIPTION_ACTIVE',
           'Your subscription is still set to renew. Cancel it under Billing first, then delete your account.',
+        );
+      }
+
+      // Only free or already-ending subscriptions get this far. Revoke them so
+      // nothing keeps renewing in Polar for a deleted account.
+      try {
+        await revokeAllSubscriptions(user.id);
+      } catch (error) {
+        console.error('[account] Revoking subscriptions failed before deletion:', error);
+        return refuse(
+          res,
+          503,
+          'SUBSCRIPTION_CANCEL_FAILED',
+          "We couldn't cancel your plan with our payment provider, so nothing was deleted. Try again in a few minutes.",
         );
       }
 
