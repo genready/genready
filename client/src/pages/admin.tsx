@@ -1941,16 +1941,19 @@ function UsersCreditsTab() {
     },
   });
 
+  // The target is passed as mutation variables, not read from deleteDialog:
+  // the dialog's state is reset when it closes, which can happen before the
+  // request goes out, and that used to send DELETE /api/admin/users/ (no id).
   const deleteMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest(`/api/admin/users/${deleteDialog.userId}`, 'DELETE', {
-        confirmEmail,
+    mutationFn: async (vars: { userId: string; confirmEmail: string }) => {
+      const res = await apiRequest(`/api/admin/users/${vars.userId}`, 'DELETE', {
+        confirmEmail: vars.confirmEmail,
       });
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data, vars) => {
       toast({ description: data.message });
-      setSearchResults((prev) => prev.filter((u) => u.id !== deleteDialog.userId));
+      setSearchResults((prev) => prev.filter((u) => u.id !== vars.userId));
       setDeleteDialog({ open: false, userId: '', email: '' });
       setConfirmEmail('');
     },
@@ -2124,7 +2127,11 @@ function UsersCreditsTab() {
             <AlertDialogFooter>
               <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                onClick={() => deleteMutation.mutate()}
+                onClick={(e) => {
+                  // Keep the dialog open while deleting; onSuccess closes it.
+                  e.preventDefault();
+                  deleteMutation.mutate({ userId: deleteDialog.userId, confirmEmail });
+                }}
                 disabled={
                   confirmEmail.trim().toLowerCase() !== deleteDialog.email.trim().toLowerCase() ||
                   deleteMutation.isPending
