@@ -38,6 +38,11 @@ export interface GeneratedArtifact {
   needsHumanInput: boolean;
   /** What was changed, and what is left to do. */
   notes: string[];
+  /**
+   * Short lines safe to show someone who cannot see the file: bot names,
+   * field names and our own wording only, never text read from the site.
+   */
+  summary: string[];
 }
 
 // ── robots.txt ─────────────────────────────────────────────────────────────
@@ -73,6 +78,15 @@ function blocksEverything(value: string): boolean {
   return value === '/' || value === '/*';
 }
 
+const MAX_NAMED_BOTS = 5;
+
+/** "A, B and 3 more AI crawlers" keeps a summary line readable. */
+function nameBots(names: readonly string[]): string {
+  if (names.length <= MAX_NAMED_BOTS) return names.join(', ');
+  const rest = names.length - MAX_NAMED_BOTS;
+  return `${names.slice(0, MAX_NAMED_BOTS).join(', ')} and ${rest} more AI crawlers`;
+}
+
 export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const bots = input.bots ?? AI_CRAWLERS;
   const notes: string[] = [];
@@ -96,12 +110,17 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
       containsSiteText: false,
       needsHumanInput: false,
       notes,
+      summary: [
+        'Creates a robots.txt that lets every crawler in',
+        ...(input.sitemapUrl ? ['Adds your sitemap'] : []),
+      ],
     };
   }
 
   const lines = parseLines(input.current);
   const output: string[] = [];
   const unblocked: string[] = [];
+  let sitemapAdded = false;
   const botSet = new Set(bots.map((b) => b.toLowerCase()));
 
   // Which group each line belongs to, so a Disallow can be judged by the
@@ -160,10 +179,19 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   if (input.sitemapUrl && !hasSitemap) {
     content = `${content.trimEnd()}\n\nSitemap: ${input.sitemapUrl}\n`;
     notes.push('Added the sitemap line.');
+    sitemapAdded = true;
   }
 
   const changed = notes.length > 0;
   if (!changed) notes.push('AI crawlers are already allowed. Nothing to change.');
+
+  const summary = changed
+    ? [
+        ...(unblocked.length > 0 ? [`Unblocks ${nameBots(unblocked)}`] : []),
+        ...(sitemapAdded ? ['Adds your sitemap'] : []),
+        'Your other rules stay exactly as written',
+      ]
+    : ['Already allows every AI crawler. Nothing to change.'];
 
   return {
     kind: 'robots_txt',
@@ -174,6 +202,7 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     containsSiteText: false,
     needsHumanInput: false,
     notes,
+    summary,
   };
 }
 
@@ -248,6 +277,7 @@ export function generateLlmsTxt(input: LlmsTxtInput): GeneratedArtifact {
     containsSiteText: Boolean(summary) || usableSections.length > 0,
     needsHumanInput,
     notes,
+    summary: [],
   };
 }
 
@@ -310,5 +340,6 @@ export function generateJsonLd(input: JsonLdInput): GeneratedArtifact {
     containsSiteText,
     needsHumanInput: missing.length > 0,
     notes,
+    summary: [],
   };
 }

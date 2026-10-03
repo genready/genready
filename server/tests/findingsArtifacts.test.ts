@@ -84,6 +84,58 @@ describe('generateRobotsTxt', () => {
     expect(withSitemap.content.match(/Sitemap:/g)).toHaveLength(1);
     expect(withoutSitemap.content).toContain(`Sitemap: ${SITEMAP}`);
   });
+
+  it('summarises what it changed without quoting the file', () => {
+    const current = [
+      'User-agent: GPTBot',
+      'Disallow: /',
+      '',
+      'User-agent: *',
+      'Disallow: /secret-path-123',
+    ].join('\n');
+
+    const artifact = generateRobotsTxt({ current, sitemapUrl: SITEMAP });
+
+    expect(artifact.summary).toEqual([
+      'Unblocks GPTBot',
+      'Adds your sitemap',
+      'Your other rules stay exactly as written',
+    ]);
+    expect(artifact.summary.join(' ')).not.toContain('secret-path-123');
+  });
+
+  it('summarises a brand new file', () => {
+    const artifact = generateRobotsTxt({ current: null, sitemapUrl: SITEMAP });
+    expect(artifact.summary).toEqual([
+      'Creates a robots.txt that lets every crawler in',
+      'Adds your sitemap',
+    ]);
+  });
+
+  it('summarises a file that needs nothing', () => {
+    const artifact = generateRobotsTxt({
+      current: `User-agent: *\nAllow: /\n\nSitemap: ${SITEMAP}`,
+      sitemapUrl: SITEMAP,
+    });
+    expect(artifact.changed).toBe(false);
+    expect(artifact.summary).toEqual(['Already allows every AI crawler. Nothing to change.']);
+  });
+
+  it('names at most five crawlers and counts the rest', () => {
+    const artifact = generateRobotsTxt({ current: 'User-agent: *\nDisallow: /' });
+    expect(artifact.summary[0]).toBe(
+      'Unblocks GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User and 2 more AI crawlers',
+    );
+  });
+
+  it('unblocks extra crawlers passed in by the caller', () => {
+    const artifact = generateRobotsTxt({
+      current: 'User-agent: anthropic-ai\nDisallow: /',
+      bots: ['GPTBot', 'anthropic-ai'],
+    });
+    expect(isAllowed(parseRobots(artifact.content), 'anthropic-ai', '/')).toBe(true);
+    expect(artifact.summary[0]).toBe('Unblocks anthropic-ai');
+  });
 });
 
 describe('generateLlmsTxt', () => {
