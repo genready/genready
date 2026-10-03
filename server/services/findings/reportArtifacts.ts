@@ -32,6 +32,8 @@ const LLMS_DISCOVERY_NOTE =
 
 const ROBOTS_CACHE_TTL_MS = 10 * 60 * 1000;
 const ROBOTS_CACHE_MAX_ENTRIES = 500;
+/** Google reads the first 500 KiB of a robots.txt; anything bigger we do not try to edit. */
+const ROBOTS_MAX_BYTES = 512 * 1024;
 /** A robots.txt product token: letters, digits, dot, underscore, hyphen. */
 const BOT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -59,10 +61,29 @@ export function originOf(url: string): string | null {
   }
 }
 
+/**
+ * Many single-page-app hosts answer /robots.txt with their index.html. Crawlers
+ * treat a body that is not robots rules as allow-all, so we treat it as no file
+ * rather than editing the site's HTML.
+ */
+function looksLikeMarkup(body: string): boolean {
+  return body.replace(/^[\s\uFEFF]+/, '').startsWith('<');
+}
+
 export async function fetchRobots(origin: string): Promise<RobotsFetchResult> {
   try {
     const fetched = await defaultFetcher(`${origin}/robots.txt`);
-    if (fetched.status >= 200 && fetched.status < 300) return { kind: 'ok', body: fetched.body };
+    if (fetched.status >= 200 && fetched.status < 300) {
+      // Part of a file is not the file: editing it would drop the rules we never saw.
+      if (
+        fetched.truncated === true ||
+        Buffer.byteLength(fetched.body, 'utf8') > ROBOTS_MAX_BYTES
+      ) {
+        return { kind: 'unreadable' };
+      }
+      if (looksLikeMarkup(fetched.body)) return { kind: 'missing' };
+      return { kind: 'ok', body: fetched.body };
+    }
     if (fetched.status === 404 || fetched.status === 410) return { kind: 'missing' };
     return { kind: 'unreadable' };
   } catch {

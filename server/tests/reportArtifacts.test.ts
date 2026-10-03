@@ -41,6 +41,35 @@ describe('fetchRobots', () => {
     expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'unreadable' });
     expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'unreadable' });
   });
+
+  it('treats a body over 512 KiB as unreadable', async () => {
+    // Two bytes per character: under 512k characters, but about 800 KiB in UTF-8.
+    const body = `User-agent: *\n# ${'é'.repeat(400 * 1024)}`;
+    expect(body.length).toBeLessThan(512 * 1024);
+    mockFetcher.mockResolvedValueOnce({ status: 200, finalUrl: '', body });
+    expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'unreadable' });
+  });
+
+  it('treats a body cut off at the fetch cap as unreadable', async () => {
+    mockFetcher.mockResolvedValueOnce({
+      status: 200,
+      finalUrl: '',
+      body: 'User-agent: *\nDisallow: /a',
+      truncated: true,
+    });
+    expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'unreadable' });
+  });
+
+  it('treats an HTML page served as robots.txt as no file', async () => {
+    for (const body of [
+      '<!doctype html><html><body>App</body></html>',
+      '\uFEFF\n  <html lang="en"></html>',
+      '<?xml version="1.0"?><error/>',
+    ]) {
+      mockFetcher.mockResolvedValueOnce({ status: 200, finalUrl: '', body });
+      expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'missing' });
+    }
+  });
 });
 
 describe('fetchRobotsCached', () => {
@@ -68,6 +97,17 @@ describe('buildRobotsArtifact', () => {
     expect(artifact.changed).toBe(false);
     expect(artifact.content).toBe('');
     expect(artifact.summary).toEqual([ROBOTS_UNREADABLE_MESSAGE]);
+  });
+
+  it('never hands back the site HTML as a robots.txt', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: '<!DOCTYPE html>\n<html><head><title>Shop</title></head></html>',
+    });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web');
+    expect(artifact.content).not.toContain('<html');
+    expect(artifact.content).toContain('User-agent: *');
   });
 
   it('api mode keeps its old behaviour and writes a fresh file', async () => {

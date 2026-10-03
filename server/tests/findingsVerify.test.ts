@@ -1,5 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
-import { verifyFindings, type ResourceFetcher } from '../services/findings/verifyService';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+
+const { mockFetchWithTimeout } = vi.hoisted(() => ({ mockFetchWithTimeout: vi.fn() }));
+vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: mockFetchWithTimeout }));
+
+import {
+  defaultFetcher,
+  verifyFindings,
+  type ResourceFetcher,
+} from '../services/findings/verifyService';
 import { projectChecklist } from '../services/findings/project';
 import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
@@ -206,5 +214,109 @@ describe('verifyFindings', () => {
     const [result] = await verifyFindings(findingsFrom([robotsItem]), { fetchResource });
 
     expect(new Date(result.verifiedAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
+  });
+});
+
+describe('defaultFetcher', () => {
+  const URL_ = 'https://example.com/robots.txt';
+  const CAP = 2 * 1024 * 1024;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    mockFetchWithTimeout.mockReset();
+  });
+
+  /** A body served in chunks, `chunks` times (Infinity never ends), recording a cancel. */
+  function streamed(chunk: Uint8Array, chunks: number) {
+    const state = { cancelled: false, sent: 0 };
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (state.sent >= chunks) {
+          controller.close();
+          return;
+        }
+        state.sent++;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    });
+    return { response: new Response(stream, { status: 200 }), state };
+  }
+
+  it('goes through the SSRF-guarded fetch helper with its timeout', async () => {
+    mockFetchWithTimeout.mockResolvedValue(new Response('User-agent: *', { status: 200 }));
+    const fetched = await defaultFetcher(URL_);
+    expect(mockFetchWithTimeout).toHaveBeenCalledWith(URL_, expect.any(Object), 8_000);
+    expect(fetched).toEqual({
+      status: 200,
+      finalUrl: URL_,
+      body: 'User-agent: *',
+      truncated: false,
+    });
+  });
+
+  it('decodes UTF-8 split across chunks', async () => {
+    const bytes = new TextEncoder().encode('# café');
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, bytes.length - 1));
+        controller.enqueue(bytes.subarray(bytes.length - 1));
+        controller.close();
+      },
+    });
+    mockFetchWithTimeout.mockResolvedValue(new Response(stream, { status: 200 }));
+    expect((await defaultFetcher(URL_)).body).toBe('# café');
+  });
+
+  it('stops reading at the size cap and cancels the rest of the body', async () => {
+    const { response, state } = streamed(new Uint8Array(64 * 1024).fill(0x61), Infinity);
+    mockFetchWithTimeout.mockResolvedValue(response);
+
+    const fetched = await defaultFetcher(URL_);
+
+    expect(fetched.truncated).toBe(true);
+    expect(fetched.body.length).toBeLessThanOrEqual(CAP);
+    expect(fetched.body.length).toBe(CAP);
+    expect(state.cancelled).toBe(true);
+    expect(state.sent).toBeLessThan(40);
+  });
+
+  it('does not flag a body that ends exactly at the cap', async () => {
+    const { response } = streamed(new Uint8Array(1024 * 1024).fill(0x61), 2);
+    mockFetchWithTimeout.mockResolvedValue(response);
+    const fetched = await defaultFetcher(URL_);
+    expect(fetched.truncated).toBe(false);
+    expect(fetched.body.length).toBe(CAP);
+  });
+
+  it('gives up on a body that never finishes, measured from the start of the call', async () => {
+    vi.useFakeTimers();
+    const state = { cancelled: false };
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('User-agent: *\n'));
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    });
+    mockFetchWithTimeout.mockImplementation(async () => {
+      // Headers took most of the budget.
+      await new Promise((resolve) => setTimeout(resolve, 7_000));
+      return new Response(stream, { status: 200 });
+    });
+
+    const pending = defaultFetcher(URL_);
+    const outcome = pending.then(
+      () => 'resolved',
+      (error: Error) => error.message,
+    );
+    await vi.advanceTimersByTimeAsync(7_000);
+    await vi.advanceTimersByTimeAsync(1_001);
+
+    expect(await outcome).toMatch(/timeout/i);
+    expect(state.cancelled).toBe(true);
   });
 });
