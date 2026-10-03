@@ -42,9 +42,9 @@ describe('serializeReportForViewer', () => {
     expect(out.aiPromptResults).toEqual({ q: 'a' });
   });
 
-  it('anonymous/free viewer is only locked out of the fix checklist and pdf', () => {
+  it('anonymous/free viewer is locked out of the checklist, fix files and pdf', () => {
     const out = serializeReportForViewer(rawReport, new Set());
-    expect([...out.meta.locked].sort()).toEqual(['fixChecklist', 'pdfExport']);
+    expect([...out.meta.locked].sort()).toEqual(['fixChecklist', 'fixFiles', 'pdfExport']);
     expect(out.meta.fullReportGrant).toBe(false);
   });
 

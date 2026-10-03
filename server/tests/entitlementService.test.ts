@@ -14,9 +14,10 @@ describe('combineEntitlements', () => {
   it('free + no unlock → empty', () => {
     expect(combineEntitlements('free', false).size).toBe(0);
   });
-  it('free + unlock → fix artifacts only (report is otherwise open)', () => {
+  it('free + unlock → the fix checklist only, never fix files', () => {
     const e = combineEntitlements('free', true);
-    expect(e.has('report.fixArtifacts')).toBe(true);
+    expect(e.has('report.fixChecklist')).toBe(true);
+    expect(e.has('report.fixArtifacts')).toBe(false);
     expect(e.has('report.recommendations')).toBe(false);
     expect(e.has('report.pdfExport')).toBe(false);
     expect(e.has('api.fullResponse')).toBe(false);
@@ -32,14 +33,15 @@ describe('resolveViewerEntitlements', () => {
     vi.clearAllMocks();
   });
 
-  it('userId + reportUrl + unlock → free plan gets the fix-artifacts grant', async () => {
+  it('userId + reportUrl + unlock → free plan gets the checklist grant, not fix files', async () => {
     mockedIsUnlocked.mockResolvedValue(true);
     const result = await resolveViewerEntitlements({
       plan: 'free',
       userId: 'user-1',
       reportUrl: 'https://example.com/page',
     });
-    expect(result.has('report.fixArtifacts')).toBe(true);
+    expect(result.has('report.fixChecklist')).toBe(true);
+    expect(result.has('report.fixArtifacts')).toBe(false);
     expect(result.has('report.recommendations')).toBe(false);
     expect(mockedIsUnlocked).toHaveBeenCalledWith('user-1', 'https://example.com/page');
   });

@@ -10,20 +10,22 @@ describe('report section gating', () => {
     expect(SECTION_FEATURES.checkStatuses).toBe('open');
   });
 
-  it('the whole one-off report is open — only fix checklist and pdf are gated', () => {
+  it('the whole one-off report is open - only the checklist, fix files and pdf are gated', () => {
     expect(SECTION_FEATURES.recommendations).toBe('open');
     expect(SECTION_FEATURES.contentDetail).toBe('open');
-    expect(SECTION_FEATURES.fixChecklist).toBe('report.fixArtifacts');
+    expect(SECTION_FEATURES.fixChecklist).toBe('report.fixChecklist');
+    expect(SECTION_FEATURES.fixFiles).toBe('report.fixArtifacts');
   });
 
-  it('a viewer with no entitlements only loses the fix checklist and pdf export', () => {
+  it('a viewer with no entitlements loses the checklist, fix files and pdf export', () => {
     const locked = getLockedSections(new Set());
-    expect([...locked].sort()).toEqual(['fixChecklist', 'pdfExport']);
+    expect([...locked].sort()).toEqual(['fixChecklist', 'fixFiles', 'pdfExport']);
   });
 
-  it('a free viewer holding the fix-artifacts grant unlocks the fix checklist', () => {
-    const locked = getLockedSections(new Set(['report.fixArtifacts'] as const));
+  it('a free viewer holding the checklist grant unlocks the checklist but not fix files', () => {
+    const locked = getLockedSections(new Set(['report.fixChecklist'] as const));
     expect(locked).not.toContain('fixChecklist');
+    expect(locked).toContain('fixFiles');
     expect(locked).toContain('pdfExport');
   });
 
@@ -32,5 +34,6 @@ describe('report section gating', () => {
     expect(locked).not.toContain('recommendations');
     expect(locked).not.toContain('fixChecklist');
     expect(locked).not.toContain('contentDetail');
+    expect(locked).not.toContain('fixFiles');
   });
 });

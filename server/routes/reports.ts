@@ -318,7 +318,7 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
       ? await isUnlockedForUser(authReq.user.id, report.url)
       : false;
     const entitlements = combineEntitlements(effectivePlan, unlocked);
-    const fullReportGrant = unlocked && !getEntitlements(effectivePlan).has('report.fixArtifacts');
+    const fullReportGrant = unlocked && !getEntitlements(effectivePlan).has('report.fixChecklist');
 
     return res.json(serializeReportForViewer(lightReport, entitlements, { fullReportGrant }));
   } catch (error) {
