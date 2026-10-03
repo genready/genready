@@ -245,4 +245,75 @@ describe('generateJsonLd', () => {
       .replace('</script>', '');
     expect(() => JSON.parse(json)).not.toThrow();
   });
+
+  it('summarises by field name and never quotes the page', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: { headline: 'Unmistakable Widget Headline', author: 'Zelda Quixote-Marsh' },
+      requiredProps: ['headline', 'author', 'dateModified'],
+    });
+
+    expect(artifact.summary).toEqual([
+      'Adds Article markup with headline, author',
+      '1 field left for you: dateModified',
+    ]);
+    const text = artifact.summary.join(' ');
+    expect(text).not.toContain('Unmistakable');
+    expect(text).not.toContain('Zelda');
+  });
+
+  it('says there is nothing to change when the page already has complete markup', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: { headline: 'How widgets work' },
+      requiredProps: ['headline', 'author'],
+      existing: { types: ['Article', 'BreadcrumbList'], missingProps: [] },
+    });
+
+    expect(artifact.changed).toBe(false);
+    expect(artifact.needsHumanInput).toBe(false);
+    expect(artifact.summary).toEqual([
+      'This page already has complete Article markup. Nothing to change.',
+    ]);
+  });
+
+  it('still changes when the page has the type but is missing properties', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: {},
+      requiredProps: ['headline'],
+      existing: { types: ['Article'], missingProps: ['image'] },
+    });
+    expect(artifact.changed).toBe(true);
+    expect(artifact.summary[0]).toBe('Adds Article markup');
+  });
+});
+
+describe('generateLlmsTxt - summaries', () => {
+  it('summarises page and section counts without quoting titles', () => {
+    const artifact = generateLlmsTxt({
+      siteName: 'example.com',
+      summary: null,
+      sections: [
+        {
+          title: 'documentation',
+          links: [{ name: 'Secret Title 42', url: 'https://example.com/a' }],
+        },
+        { title: 'commercial', links: [{ name: 'Pricing', url: 'https://example.com/p' }] },
+      ],
+    });
+    expect(artifact.summary).toEqual([
+      'Lists 2 pages in 2 sections',
+      'One line left for you: a sentence about what the site is',
+    ]);
+    expect(artifact.summary.join(' ')).not.toContain('Secret Title 42');
+  });
+
+  it('summarises an empty site honestly', () => {
+    const artifact = generateLlmsTxt({ siteName: 'example.com', summary: 'A site.', sections: [] });
+    expect(artifact.summary).toEqual(['No pages yet. Run a site analysis to list them.']);
+  });
 });
