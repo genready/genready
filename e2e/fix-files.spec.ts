@@ -23,6 +23,7 @@ test.describe('fix files', () => {
     const section = page.getByTestId('fix-files-section');
     await expect(section).toBeVisible({ timeout: 30_000 });
     await expect(section.getByText('Sign up to unlock')).toBeVisible();
+    await expect(page.getByTestId('fix-file-robots_txt').locator('li').first()).toBeVisible();
     await expect(page.locator('[data-testid^="fix-file-content-"]')).toHaveCount(0);
     await context.close();
   });

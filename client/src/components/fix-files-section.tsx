@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { FixFileRowView } from '@/components/fix-file-row';
+import { useAuth } from '@/hooks/use-auth';
 import { getReportFixFiles, viewerFor, type FixFilesViewer } from '@/lib/api-fix-files';
 import type { FixFilesLlms, FixFilesResponse } from '@shared/fixFiles';
 
@@ -78,7 +79,8 @@ export function FixFilesSection({
 
       <div className="mt-6">
         {isLoading && (
-          <div className="space-y-4" aria-busy>
+          <div className="space-y-4" role="status" aria-busy>
+            <span className="sr-only">Building your fix files</span>
             <div className="h-16 animate-pulse rounded-lg bg-slate-100" />
             <div className="h-16 animate-pulse rounded-lg bg-slate-100" />
           </div>
@@ -110,8 +112,10 @@ export function ReportFixFiles({
   jobId: string;
   isAuthenticated: boolean;
 }) {
+  const { user } = useAuth();
+  // Keyed by viewer: after signing in, the locked copy must not be reused.
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['/api/report', jobId, 'fix-files'],
+    queryKey: ['/api/report', jobId, 'fix-files', user?.id ?? 'anon'],
     queryFn: () => getReportFixFiles(jobId),
     enabled: Boolean(jobId),
     refetchOnWindowFocus: false,

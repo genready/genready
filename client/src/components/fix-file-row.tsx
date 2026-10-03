@@ -68,6 +68,8 @@ export function FixFileRowView({ row, viewer }: { row: FixFileRow; viewer: FixFi
         <>
           <pre
             data-testid={`fix-file-content-${row.kind}`}
+            tabIndex={0}
+            aria-label={`${row.filename} contents`}
             className="mt-3 max-h-80 overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-relaxed text-slate-100"
           >
             <code>{content}</code>
@@ -80,11 +82,12 @@ export function FixFileRowView({ row, viewer }: { row: FixFileRow; viewer: FixFi
             </ul>
           )}
           <div className="mt-3 flex gap-2">
-            <Button size="sm" variant="outline" onClick={copy}>
+            <Button size="sm" variant="outline" onClick={copy} aria-label={`Copy ${row.filename}`}>
               Copy
             </Button>
             <Button
               size="sm"
+              aria-label={`Download ${row.filename}`}
               onClick={() =>
                 downloadFixFile({ filename: row.filename, contentType: row.contentType, content })
               }

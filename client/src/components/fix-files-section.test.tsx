@@ -1,12 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Router, Route } from 'wouter';
 import type { FixFilesResponse } from '@shared/fixFiles';
-import { FixFilesSection } from './fix-files-section';
-import { DomainFixFilesView } from './domain-fix-files-card';
+import { FixFilesSection, ReportFixFiles } from './fix-files-section';
+import { DomainFixFilesCard, DomainFixFilesView } from './domain-fix-files-card';
+
+const { auth } = vi.hoisted(() => ({ auth: { user: null as null | { id: string } } }));
 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: auth.user }) }));
 
 const ROBOTS_FILE = 'User-agent: GPTBot\nAllow: /';
 
@@ -186,6 +190,22 @@ describe('FixFilesSection', () => {
     expect(html).toContain('llms.txt lists your most important pages');
   });
 
+  it('labels the actions and makes the file reachable by keyboard', () => {
+    const html = render(
+      <FixFilesSection data={proResponse()} isLoading={false} isError={false} isAuthenticated />,
+    );
+    expect(html).toContain('aria-label="Copy robots.txt"');
+    expect(html).toContain('aria-label="Download robots.txt"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('aria-label="robots.txt contents"');
+  });
+
+  it('announces loading to screen readers', () => {
+    const html = render(<FixFilesSection isLoading isError={false} isAuthenticated={false} />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('Building your fix files');
+  });
+
   it('keeps an error to one line', () => {
     const html = render(<FixFilesSection isLoading={false} isError isAuthenticated={false} />);
     // React escapes the apostrophe in server output.
@@ -204,5 +224,50 @@ describe('DomainFixFilesView', () => {
     const html = render(<DomainFixFilesView data={data} isLoading={false} isError={false} />);
     expect(html).toContain('Run a site analysis to build your llms.txt.');
     expect(html).toContain('data-testid="fix-file-content-robots_txt"');
+  });
+});
+
+describe('DomainFixFilesView loading', () => {
+  it('announces loading to screen readers', () => {
+    const html = render(<DomainFixFilesView isLoading isError={false} />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('Building your fix files');
+  });
+});
+
+describe('fix files query keys', () => {
+  /** Renders a container and returns the keys of the queries it registered. */
+  function keysAfterRender(node: ReactNode): unknown[][] {
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+    return client
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.queryKey as unknown[]);
+  }
+
+  it('keys the report files by viewer, so signing in does not show the locked copy', () => {
+    auth.user = null;
+    expect(
+      keysAfterRender(<ReportFixFiles jobId="job-1" isAuthenticated={false} />),
+    ).toContainEqual(['/api/report', 'job-1', 'fix-files', 'anon']);
+    auth.user = { id: 'user-1' };
+    expect(keysAfterRender(<ReportFixFiles jobId="job-1" isAuthenticated />)).toContainEqual([
+      '/api/report',
+      'job-1',
+      'fix-files',
+      'user-1',
+    ]);
+  });
+
+  it('keys the domain files by viewer', () => {
+    auth.user = { id: 'user-1' };
+    expect(keysAfterRender(<DomainFixFilesCard domainId="d1" />)).toContainEqual([
+      '/api/domains',
+      'd1',
+      'fix-files',
+      'user-1',
+    ]);
+    auth.user = null;
   });
 });

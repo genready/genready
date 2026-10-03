@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { FixFileRowView } from '@/components/fix-file-row';
+import { useAuth } from '@/hooks/use-auth';
 import { getDomainFixFiles } from '@/lib/api-fix-files';
 import type { FixFilesResponse } from '@shared/fixFiles';
 
@@ -23,7 +24,11 @@ export function DomainFixFilesView({
       <h2 id="domain-fix-files-heading" className="mb-3 text-lg font-semibold">
         Fix files
       </h2>
-      {isLoading && <div className="h-16 animate-pulse rounded-lg bg-slate-100" aria-busy />}
+      {isLoading && (
+        <div className="h-16 animate-pulse rounded-lg bg-slate-100" role="status" aria-busy>
+          <span className="sr-only">Building your fix files</span>
+        </div>
+      )}
       {!isLoading && (isError || !data) && (
         <p className="text-sm text-slate-500">
           We couldn&apos;t build your fix files. Refresh to try again.
@@ -46,8 +51,10 @@ export function DomainFixFilesView({
 }
 
 export function DomainFixFilesCard({ domainId }: { domainId: string }) {
+  const { user } = useAuth();
+  // Keyed by viewer, so a plan change after signing in is not hidden by the cache.
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['/api/domains', domainId, 'fix-files'],
+    queryKey: ['/api/domains', domainId, 'fix-files', user?.id ?? 'anon'],
     queryFn: () => getDomainFixFiles(domainId),
     refetchOnWindowFocus: false,
   });
