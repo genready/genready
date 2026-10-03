@@ -1,0 +1,197 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+const {
+  mockGetAnalysisReport,
+  mockGetDomain,
+  mockListDomainsForUser,
+  mockFindLatestCompleteRun,
+  mockLoadRunPages,
+  mockFetcher,
+  viewer,
+} = vi.hoisted(() => ({
+  mockGetAnalysisReport: vi.fn(),
+  mockGetDomain: vi.fn(),
+  mockListDomainsForUser: vi.fn(),
+  mockFindLatestCompleteRun: vi.fn(),
+  mockLoadRunPages: vi.fn(),
+  mockFetcher: vi.fn(),
+  viewer: { user: null as null | { id: string; role: string; plan: string } },
+}));
+
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../storage', () => ({ storage: { getAnalysisReport: mockGetAnalysisReport } }));
+vi.mock('../services/domainService', () => ({
+  getDomain: mockGetDomain,
+  listDomainsForUser: mockListDomainsForUser,
+}));
+vi.mock('../services/siteFixPlanLoader', () => ({
+  findLatestCompleteRun: mockFindLatestCompleteRun,
+  loadRunPages: mockLoadRunPages,
+}));
+vi.mock('../services/findings/verifyService', () => ({ defaultFetcher: mockFetcher }));
+vi.mock('../services/usageService', () => ({
+  resolveEffectivePlan: (plan?: string | null) => plan || 'free',
+}));
+vi.mock('../middleware/securityMiddleware', () => ({ getClientIp: () => '203.0.113.7' }));
+vi.mock('../auth', () => ({
+  optionalAuthenticateToken: (req: any, _res: any, next: any) => {
+    if (viewer.user) req.user = viewer.user;
+    next();
+  },
+  authenticateToken: (req: any, res: any, next: any) => {
+    if (!viewer.user) return res.status(401).json({ message: 'Authentication required' });
+    req.user = viewer.user;
+    next();
+  },
+}));
+
+import { createFixFilesRouter } from '../routes/fixFiles';
+import { clearRobotsCache } from '../services/findings/reportArtifacts';
+
+const REPORT_ID = '11111111-1111-1111-1111-111111111111';
+const DOMAIN_ID = '22222222-2222-2222-2222-222222222222';
+const SITE_HEADLINE = 'Unmistakable Widget Headline';
+const SITE_AUTHOR = 'Zelda Quixote-Marsh';
+const SITE_RULE = '/private-zone-7781';
+
+const REPORT = {
+  id: REPORT_ID,
+  userId: null,
+  status: 'complete',
+  url: 'https://www.example.com/post',
+  contentAuthor: SITE_AUTHOR,
+  deterministicData: {
+    enhanced_schema_analysis: { likelyPageType: 'Article' },
+    structural_signals: { heading_details: [{ level: 1, text: SITE_HEADLINE }] },
+    crawlability_analysis: {
+      robotsAnalysis: { blockedGenerativeAgents: ['GPTBot', 'anthropic-ai'] },
+    },
+  },
+};
+
+const ROBOTS = [
+  'User-agent: GPTBot',
+  'Disallow: /',
+  '',
+  'User-agent: anthropic-ai',
+  'Disallow: /',
+  '',
+  'User-agent: *',
+  `Disallow: ${SITE_RULE}`,
+].join('\n');
+
+const PRO = { id: 'user-1', role: 'user', plan: 'pro' };
+const FREE = { id: 'user-2', role: 'user', plan: 'free' };
+
+function makeApp() {
+  const app = express();
+  app.use(createFixFilesRouter());
+  return app;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearRobotsCache();
+  viewer.user = null;
+  mockGetAnalysisReport.mockResolvedValue(REPORT);
+  mockListDomainsForUser.mockResolvedValue([]);
+  mockFetcher.mockResolvedValue({ status: 200, finalUrl: '', body: ROBOTS });
+});
+
+describe('GET /api/report/:jobId/fix-files', () => {
+  it('shows an anonymous viewer what would change, and nothing from the site', async () => {
+    const res = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.locked).toBe(true);
+    expect(res.body.files.map((f: any) => f.kind)).toEqual(['robots_txt', 'jsonld']);
+    for (const file of res.body.files) {
+      expect(file.content).toBeNull();
+      expect(file.notes).toBeNull();
+      expect(file.summary.length).toBeGreaterThan(0);
+    }
+    expect(res.body.files[0].summary[0]).toBe('Unblocks GPTBot, anthropic-ai');
+    expect(res.body.llms).toEqual({ available: false, reason: 'site_analysis', domainId: null });
+
+    const body = JSON.stringify(res.body);
+    expect(body).not.toContain(SITE_HEADLINE);
+    expect(body).not.toContain(SITE_AUTHOR);
+    expect(body).not.toContain(SITE_RULE);
+  });
+
+  it('keeps files locked for a signed-in free viewer', async () => {
+    viewer.user = FREE;
+    const res = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+    expect(res.body.locked).toBe(true);
+    expect(res.body.files.every((f: any) => f.content === null)).toBe(true);
+  });
+
+  it('gives a Pro viewer the files and the notes', async () => {
+    viewer.user = PRO;
+    const res = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+
+    expect(res.body.locked).toBe(false);
+    const [robots, jsonld] = res.body.files;
+    expect(robots.content).toContain('User-agent: anthropic-ai');
+    expect(robots.content).toContain(`Disallow: ${SITE_RULE}`);
+    expect(robots.notes.length).toBeGreaterThan(0);
+    expect(jsonld.content).toContain(SITE_HEADLINE);
+    expect(jsonld.contentType).toBe('text/html');
+  });
+
+  it('links a Pro viewer to their site even when one side has www.', async () => {
+    viewer.user = PRO;
+    mockListDomainsForUser.mockResolvedValue([{ id: DOMAIN_ID, hostname: 'example.com' }]);
+    const res = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+    expect(res.body.llms.domainId).toBe(DOMAIN_ID);
+  });
+
+  it('rejects a malformed id, a missing report and an unfinished one, without fetching', async () => {
+    expect((await request(makeApp()).get('/api/report/not-a-uuid/fix-files')).status).toBe(400);
+
+    mockGetAnalysisReport.mockResolvedValueOnce(undefined);
+    expect((await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`)).status).toBe(404);
+
+    mockGetAnalysisReport.mockResolvedValueOnce({ ...REPORT, status: 'processing' });
+    expect((await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`)).status).toBe(409);
+
+    expect(mockFetcher).not.toHaveBeenCalled();
+  });
+
+  it('never writes a robots.txt it could not read', async () => {
+    viewer.user = PRO;
+    mockFetcher.mockResolvedValue({ status: 503, finalUrl: '', body: '' });
+    const res = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+
+    const robots = res.body.files[0];
+    expect(robots.changed).toBe(false);
+    expect(robots.content).toBeNull();
+    expect(robots.summary[0]).toMatch(/couldn't read your robots\.txt/);
+  });
+
+  it('writes a fresh robots.txt for Pro when the site has none', async () => {
+    viewer.user = PRO;
+    mockFetcher.mockResolvedValue({ status: 404, finalUrl: '', body: '' });
+    const res = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+    expect(res.body.files[0].content).toContain('User-agent: *');
+  });
+
+  it('fetches robots.txt once for repeated views of one site', async () => {
+    const app = makeApp();
+    await request(app).get(`/api/report/${REPORT_ID}/fix-files`);
+    await request(app).get(`/api/report/${REPORT_ID}/fix-files`);
+    expect(mockFetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('rate limits anonymous viewers at 30 requests per 10 minutes', async () => {
+    const app = makeApp();
+    for (let i = 0; i < 30; i++) {
+      expect((await request(app).get(`/api/report/${REPORT_ID}/fix-files`)).status).toBe(200);
+    }
+    const blocked = await request(app).get(`/api/report/${REPORT_ID}/fix-files`);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.message).toMatch(/too many requests/i);
+  });
+});
