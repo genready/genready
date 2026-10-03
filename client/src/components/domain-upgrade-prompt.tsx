@@ -30,7 +30,7 @@ export function DomainUpgradePrompt({ open, onOpenChange }: Props) {
         </DialogHeader>
         <div className="flex flex-col gap-3 mt-4">
           <Button asChild className="w-full" size="lg">
-            <Link href="/pricing">See plans</Link>
+            <Link href="~/pricing">See plans</Link>
           </Button>
           <Button variant="ghost" className="w-full" onClick={() => onOpenChange(false)}>
             Maybe later
