@@ -199,3 +199,39 @@ describe('CSRF failure detection', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });
+
+describe('apiRequest error messages', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    vi.resetModules();
+    global.fetch = vi.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('reads the message out of the { error: { code, message } } envelope', async () => {
+    const { apiRequest } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(404, {
+        error: { code: 'NOT_FOUND', message: 'There is no API endpoint at this path.' },
+        meta: { requestId: 'req_1' },
+      }),
+    );
+
+    await expect(apiRequest('/api/nowhere', 'GET')).rejects.toThrow(
+      'There is no API endpoint at this path.',
+    );
+  });
+
+  it('still reads a plain string error', async () => {
+    const { apiRequest } = await import('./queryClient');
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce(jsonResponse(400, { error: 'Bad thing' }));
+
+    await expect(apiRequest('/api/x', 'GET')).rejects.toThrow('Bad thing');
+  });
+});

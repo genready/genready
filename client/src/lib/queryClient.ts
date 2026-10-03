@@ -4,7 +4,8 @@ import { CSRF_ERROR_CODE } from '@shared/csrf';
 
 interface ApiErrorBody {
   message?: string;
-  error?: string;
+  /** A plain string, or the `{ code, message }` envelope apiError() sends. */
+  error?: string | { code?: string; message?: string };
   code?: string;
   reason?: string;
   resetAt?: string | null;
@@ -36,8 +37,10 @@ async function throwIfResNotOk(res: Response) {
       body = JSON.parse(text) as ApiErrorBody;
       if (body.message) {
         errorMessage = body.message;
-      } else if (body.error) {
+      } else if (typeof body.error === 'string') {
         errorMessage = body.error;
+      } else if (body.error?.message) {
+        errorMessage = body.error.message;
       }
     } catch {
       errorMessage = text || res.statusText;
