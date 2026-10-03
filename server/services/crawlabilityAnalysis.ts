@@ -53,6 +53,12 @@ export interface CrawlabilityReport {
     isAccessible: boolean;
     blockedGenerativeAgents: string[];
     robotsUrl: string;
+    /**
+     * On a Fail: whether `*` is blocked too (true), or only the AI agents are
+     * while search engines still get in (false). Absent on reports from before
+     * the AI-only case existed, when every Fail meant all crawlers.
+     */
+    genericCrawlersBlocked?: boolean;
   };
   llmTxtAnalysis: AnalysisResult & {
     isPresent: boolean;
@@ -646,6 +652,27 @@ async function analyzeRobotsTxt(
           isAccessible: true,
           blockedGenerativeAgents: [...AI_BOTS],
           robotsUrl,
+          genericCrawlersBlocked: true,
+        },
+        content: robotsContent,
+      };
+    }
+
+    const where = atRoot ? '' : ` from ${analysedPath}`;
+    const total = AI_BOTS.length;
+
+    // Every AI agent blocked, search engines still allowed. No AI crawler can
+    // read the page, so this fails (and gates at 10) like a full block.
+    if (blockedAgents.length === total) {
+      return {
+        analysis: {
+          status: 'Fail',
+          message: `${total} of ${total} generative AI agents are blocked${where}. Search engines can still crawl this page, but no AI crawler we check can read it.`,
+          recommendation: `Your robots.txt blocks every AI agent we check${where}: ${blockedAgents.join(', ')}. To be cited by AI search and assistants, remove or narrow the "Disallow" rules for at least the agents you want to reach you, such as OAI-SearchBot, PerplexityBot and ClaudeBot.`,
+          isAccessible: true,
+          blockedGenerativeAgents: blockedAgents,
+          robotsUrl,
+          genericCrawlersBlocked: false,
         },
         content: robotsContent,
       };
@@ -655,9 +682,7 @@ async function analyzeRobotsTxt(
       return {
         analysis: {
           status: 'Warn',
-          message: atRoot
-            ? 'Some generative AI agents are blocked.'
-            : `Some generative AI agents are blocked from ${analysedPath}.`,
+          message: `${blockedAgents.length} of ${total} generative AI agents ${blockedAgents.length === 1 ? 'is' : 'are'} blocked${where}.`,
           recommendation: `Your robots.txt file is blocking specific AI agents${atRoot ? '' : ` from ${analysedPath}`}. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
           isAccessible: true,
           blockedGenerativeAgents: blockedAgents,
@@ -1755,7 +1780,11 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
     if (lowestCap > 10) {
       lowestCap = 10;
       gateLevel = 'fatal';
-      gateReason = 'robots.txt blocks all crawlers';
+      const blocked = report.robotsAnalysis.blockedGenerativeAgents;
+      gateReason =
+        report.robotsAnalysis.genericCrawlersBlocked === false
+          ? `robots.txt blocks all ${blocked.length} AI agents: ${blocked.join(', ')}`
+          : 'robots.txt blocks all crawlers';
     }
   }
 
@@ -1810,7 +1839,8 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
     if (lowestCap > 50) {
       lowestCap = 50;
       gateLevel = 'major';
-      gateReason = `robots.txt blocks some AI agents: ${report.robotsAnalysis.blockedGenerativeAgents.join(', ')}`;
+      const blocked = report.robotsAnalysis.blockedGenerativeAgents;
+      gateReason = `robots.txt blocks ${blocked.length} of ${AI_BOTS.length} AI agents: ${blocked.join(', ')}`;
     }
   }
 

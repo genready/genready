@@ -26,6 +26,7 @@
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
+import { AI_BOTS } from './siteChecks';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
@@ -576,14 +577,15 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
     });
   }
 
-  // AI Access Rules (robots.txt)
-  const blockedAgents = crawl.robotsAnalysis?.blockedGenerativeAgents ?? [];
+  // AI Access Rules (robots.txt). A Fail (every AI agent blocked, or every
+  // crawler) caps the page at 10, so it is critical like the other gates at 10.
+  const blockedAgents: string[] = crawl.robotsAnalysis?.blockedGenerativeAgents ?? [];
   if (blockedAgents.length > 0) {
     items.push({
-      severity: 'high',
+      severity: crawl.robotsAnalysis?.status === 'Fail' ? 'critical' : 'high',
       category: 'crawlability',
       metric: 'AI Access Rules',
-      problem: `${blockedAgents.join(', ')} ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt.`,
+      problem: `${blockedAgents.length} of ${AI_BOTS.length} AI agents we check ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt: ${blockedAgents.join(', ')}.`,
       fix: 'Review your robots.txt and consider allowing AI crawlers access to your content.',
     });
   }

@@ -203,6 +203,13 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
   },
   {
     "category": "crawlability",
+    "fix": "Review your robots.txt and consider allowing AI crawlers access to your content.",
+    "metric": "AI Access Rules",
+    "problem": "1 of 8 AI agents we check is blocked in robots.txt: PerplexityBot.",
+    "severity": "critical",
+  },
+  {
+    "category": "crawlability",
     "fix": "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt.",
     "metric": "HTTPS",
     "problem": "No SSL certificate detected.",
@@ -228,13 +235,6 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
     "metric": "Paywall",
     "problem": "Paywall detected. AI crawlers cannot access gated content.",
     "severity": "critical",
-  },
-  {
-    "category": "crawlability",
-    "fix": "Review your robots.txt and consider allowing AI crawlers access to your content.",
-    "metric": "AI Access Rules",
-    "problem": "PerplexityBot is blocked in robots.txt.",
-    "severity": "high",
   },
   {
     "category": "crawlability",
@@ -278,6 +278,13 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
   },
   {
     "category": "crawlability",
+    "fix": "Review your robots.txt and consider allowing AI crawlers access to your content.",
+    "metric": "AI Access Rules",
+    "problem": "1 of 8 AI agents we check is blocked in robots.txt: PerplexityBot.",
+    "severity": "critical",
+  },
+  {
+    "category": "crawlability",
     "fix": "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt.",
     "metric": "HTTPS",
     "problem": "No SSL certificate detected.",
@@ -303,13 +310,6 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: cra
     "metric": "Paywall",
     "problem": "Paywall detected. AI crawlers cannot access gated content.",
     "severity": "critical",
-  },
-  {
-    "category": "crawlability",
-    "fix": "Review your robots.txt and consider allowing AI crawlers access to your content.",
-    "metric": "AI Access Rules",
-    "problem": "PerplexityBot is blocked in robots.txt.",
-    "severity": "high",
   },
   {
     "category": "crawlability",

@@ -84,6 +84,21 @@ export interface LlmsTxtCoverageResult {
   discovery?: LlmsTxtDiscoverySummary;
 }
 
+/**
+ * The AI crawlers every robots.txt check evaluates. Shared so the client can
+ * say "3 of 8 blocked" against the same list the server checked.
+ */
+export const AI_BOTS = [
+  'GPTBot',
+  'ChatGPT-User',
+  'OAI-SearchBot',
+  'ClaudeBot',
+  'anthropic-ai',
+  'PerplexityBot',
+  'Google-Extended',
+  'CCBot',
+] as const;
+
 export interface BotAccess {
   bot: string;
   fullyBlocked: boolean;
