@@ -5,6 +5,7 @@ import { storage } from '../storage';
 import {
   checkRenewingSubscription,
   deleteAccount,
+  deleteBillingCustomer,
   revokeAllSubscriptions,
 } from '../services/accountDeletion';
 import { z } from 'zod';
@@ -169,6 +170,7 @@ router.delete(
       let revoked;
       try {
         revoked = await revokeAllSubscriptions(user.id);
+        await deleteBillingCustomer(user.id);
       } catch (error) {
         console.error('[admin] Revoking subscriptions failed before user deletion:', error);
         return refuse(

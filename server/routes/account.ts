@@ -6,6 +6,7 @@ import { authenticateToken, CLEAR_AUTH_COOKIE_OPTIONS, type AuthenticatedRequest
 import {
   checkRenewingSubscription,
   deleteAccount,
+  deleteBillingCustomer,
   revokeAllSubscriptions,
 } from '../services/accountDeletion';
 
@@ -111,9 +112,11 @@ router.delete(
       }
 
       // Only free or already-ending subscriptions get this far. Revoke them so
-      // nothing keeps renewing in Polar for a deleted account.
+      // nothing keeps renewing in Polar for a deleted account, then delete the
+      // Polar customer so a new account with this email gets a clean one.
       try {
         await revokeAllSubscriptions(user.id);
+        await deleteBillingCustomer(user.id);
       } catch (error) {
         console.error('[account] Revoking subscriptions failed before deletion:', error);
         return refuse(

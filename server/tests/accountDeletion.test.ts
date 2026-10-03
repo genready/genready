@@ -8,11 +8,13 @@ vi.mock('../storage', () => ({ storage: {} }));
 vi.mock('../services/polarService', () => ({
   getCustomerState: vi.fn(),
   revokeSubscription: vi.fn(),
+  deleteCustomerByExternalId: vi.fn(),
 }));
 
 import {
   checkRenewingSubscription,
   deleteAccount,
+  deleteBillingCustomer,
   revokeAllSubscriptions,
   uploadedFilePath,
 } from '../services/accountDeletion';
@@ -135,6 +137,30 @@ describe('revokeAllSubscriptions', () => {
         revoke,
       ),
     ).rejects.toThrow('Forbidden');
+  });
+});
+
+// Polar matches checkout customers by email and never lets an external_id
+// change once set. A customer left behind by a deleted account keeps the old
+// user id, so the next account registered with that email pays into a
+// subscription whose webhooks point at nobody and is never upgraded.
+describe('deleteBillingCustomer', () => {
+  it('deletes the Polar customer linked to the user', async () => {
+    const remove = vi.fn().mockResolvedValue(undefined);
+    await expect(deleteBillingCustomer(USER_ID, remove)).resolves.toBe(true);
+    expect(remove).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('does nothing for a customer Polar has never seen', async () => {
+    const remove = vi.fn().mockRejectedValue(notFound());
+    await expect(deleteBillingCustomer(USER_ID, remove)).resolves.toBe(false);
+  });
+
+  it('throws on any other failure, so the caller can refuse to delete', async () => {
+    const outage = Object.assign(new Error('Service unavailable'), { statusCode: 503 });
+    await expect(deleteBillingCustomer(USER_ID, vi.fn().mockRejectedValue(outage))).rejects.toThrow(
+      'Service unavailable',
+    );
   });
 });
 

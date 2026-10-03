@@ -3,17 +3,23 @@ import express from 'express';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
 
-const { mockGetUser, mockCheckRenewing, mockDeleteAccount, mockRevokeAll, session } = vi.hoisted(
-  () => ({
-    mockGetUser: vi.fn(),
-    mockCheckRenewing: vi.fn(),
-    mockDeleteAccount: vi.fn(),
-    mockRevokeAll: vi.fn(),
-    // A fresh signed-in id per test keeps the per-account rate limiter from
-    // carrying attempts over between tests.
-    session: { userId: 'user-1', n: 0 },
-  }),
-);
+const {
+  mockGetUser,
+  mockCheckRenewing,
+  mockDeleteAccount,
+  mockRevokeAll,
+  mockDeleteCustomer,
+  session,
+} = vi.hoisted(() => ({
+  mockGetUser: vi.fn(),
+  mockCheckRenewing: vi.fn(),
+  mockDeleteAccount: vi.fn(),
+  mockRevokeAll: vi.fn(),
+  mockDeleteCustomer: vi.fn(),
+  // A fresh signed-in id per test keeps the per-account rate limiter from
+  // carrying attempts over between tests.
+  session: { userId: 'user-1', n: 0 },
+}));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../auth', () => ({
@@ -28,6 +34,7 @@ vi.mock('../services/accountDeletion', () => ({
   checkRenewingSubscription: mockCheckRenewing,
   deleteAccount: mockDeleteAccount,
   revokeAllSubscriptions: mockRevokeAll,
+  deleteBillingCustomer: mockDeleteCustomer,
 }));
 
 import accountRouter from '../routes/account';
@@ -69,6 +76,7 @@ beforeEach(() => {
   mockGetUser.mockResolvedValue(accountUser());
   mockCheckRenewing.mockResolvedValue('none');
   mockRevokeAll.mockResolvedValue(0);
+  mockDeleteCustomer.mockResolvedValue(true);
   mockDeleteAccount.mockResolvedValue(undefined);
 });
 
@@ -151,6 +159,23 @@ describe('DELETE /api/account', () => {
     expect(mockRevokeAll.mock.invocationCallOrder[0]).toBeLessThan(
       mockDeleteAccount.mock.invocationCallOrder[0],
     );
+  });
+
+  it('deletes the Polar customer before deleting, so the email can sign up again', async () => {
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(200);
+    expect(mockDeleteCustomer).toHaveBeenCalledWith('user-1');
+    expect(mockDeleteCustomer.mock.invocationCallOrder[0]).toBeLessThan(
+      mockDeleteAccount.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('deletes nothing when the Polar customer cannot be deleted', async () => {
+    mockDeleteCustomer.mockRejectedValue(new Error('Polar is down'));
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('SUBSCRIPTION_CANCEL_FAILED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 
   it('deletes nothing when leftover subscriptions cannot be revoked', async () => {
