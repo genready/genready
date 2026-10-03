@@ -24,8 +24,8 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
         </p>
       ) : (
         <p className="mt-2 text-sm text-slate-600">
-          llms.txt lists your most important pages, so we build it from a site analysis, part of
-          Pro.
+          llms.txt lists your most important pages, so it&apos;s built from a site analysis, which
+          comes with Pro.
         </p>
       )}
     </div>
@@ -72,8 +72,8 @@ export function FixFilesSection({
         Your fix files
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-slate-500">
-        Ready-to-commit files built from your scan. Nothing is guessed: anything we didn&apos;t
-        measure is left for you to fill in.
+        Ready-to-commit files built from your scan. We don&apos;t guess: anything we didn&apos;t
+        measure is marked for you to fill in.
       </p>
 
       <div className="mt-6">

@@ -489,7 +489,7 @@ export default function Report() {
                     <Gift className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 sm:mt-0" aria-hidden />
                     <p className="flex-1 text-sm text-blue-900">
                       You've unlocked the fix checklist for{' '}
-                      <span className="font-semibold">{grantBannerHostname}</span> - you get{' '}
+                      <span className="font-semibold">{grantBannerHostname}</span>. You get{' '}
                       {fullReportGrantCap} free per month.{' '}
                       <Link href="/pricing" className="font-medium underline hover:no-underline">
                         Subscribe
