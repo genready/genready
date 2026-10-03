@@ -10,6 +10,7 @@ import {
   archiveDomain,
   runVerification,
   updateDomainClientName,
+  getOwnedSiteAnalysis,
 } from '../services/domainService';
 import { clientNameSchema } from '../utils/brandingValidation';
 import {
@@ -268,7 +269,7 @@ router.get(
   '/api/site-analyses/:id',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
     if (!sa || sa.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
@@ -447,7 +448,7 @@ router.get(
   '/api/site-analyses/:id/delta',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
     if (!sa || sa.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
@@ -500,7 +501,7 @@ router.get(
   '/api/site-analyses/:id/issues',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
     if (!sa || sa.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
@@ -538,7 +539,7 @@ router.get(
   '/api/site-analyses/:id/fix-plan',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
     if (!sa || sa.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
@@ -571,6 +572,11 @@ router.post(
   '/api/site-analyses/:id/curate',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
+    // submitCuration checks ownership itself, but not whether the site was deleted.
+    if (!(await getOwnedSiteAnalysis(req.params.id, req.user!.id))) {
+      return res.status(404).json({ error: 'not found' });
+    }
+
     const plan = req.user!.plan ?? 'free';
     const planCap = getSiteAnalysisPageCap(plan);
 
@@ -606,7 +612,7 @@ router.post(
   '/api/site-analyses/:id/pause',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
     if (!sa || sa.userId !== req.user!.id) return res.status(404).json({ error: 'not found' });
     if (sa.status !== 'analyzing' && sa.status !== 'queued') {
       return res.status(400).json({ error: `cannot pause in status ${sa.status}` });
@@ -620,7 +626,7 @@ router.post(
   '/api/site-analyses/:id/resume',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
     if (!sa || sa.userId !== req.user!.id) return res.status(404).json({ error: 'not found' });
     if (sa.status !== 'paused') {
       return res.status(400).json({ error: `cannot resume in status ${sa.status}` });
@@ -636,7 +642,7 @@ router.get(
   '/api/site-analyses/:id/stream',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, req.params.id));
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
     if (!sa || sa.userId !== req.user!.id) return res.status(404).end();
 
     res.setHeader('Content-Type', 'text/event-stream');
@@ -672,7 +678,7 @@ router.get(
       // this file uses (see e.g. the /delta and /issues routes above): a
       // missing row and someone else's row both fall through to the same
       // 404 body, so existence is not leaked through a differing shape.
-      const [sa] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, id));
+      const sa = await getOwnedSiteAnalysis(id, req.user!.id);
       if (!sa || sa.userId !== req.user!.id) {
         return res.status(404).json({ error: 'not found' });
       }

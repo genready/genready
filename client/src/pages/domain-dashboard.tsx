@@ -40,7 +40,7 @@ export default function DomainDashboardPage() {
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const { data: domainData, isLoading } = useDomain(id);
+  const { data: domainData, isLoading, isError } = useDomain(id);
   const { mutate: startAnalysis, isPending: starting } = useStartSiteAnalysis(id ?? '');
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -94,6 +94,11 @@ export default function DomainDashboardPage() {
   // brings its own chrome - same split the single-URL report makes.
   const { insideDashboard } = useDashboardContext();
 
+  // A deleted site, or someone else's, answers 404. Without this branch the
+  // page sat on "Loading..." forever.
+  if (isError) {
+    return <DomainNotFound />;
+  }
   if (isLoading || !domainData) {
     return <div className="max-w-5xl mx-auto p-6 text-slate-500">Loading...</div>;
   }
@@ -357,6 +362,21 @@ export default function DomainDashboardPage() {
         )}
       </main>
       {!insideDashboard && <Footer />}
+    </div>
+  );
+}
+
+/** Shown when a site can't be loaded: deleted, or not on this account. */
+export function DomainNotFound() {
+  return (
+    <div className="max-w-5xl mx-auto p-6" data-testid="domain-not-found">
+      <h1 className="text-lg font-semibold text-slate-900">Site not found</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        This site may have been deleted, or it belongs to a different account.
+      </p>
+      <Link href="/domains" className="mt-4 inline-block text-sm text-blue-700 hover:underline">
+        &larr; Back to your sites
+      </Link>
     </div>
   );
 }
