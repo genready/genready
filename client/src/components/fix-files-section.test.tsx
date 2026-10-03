@@ -1,0 +1,167 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
+import { Router, Route } from 'wouter';
+import type { FixFilesResponse } from '@shared/fixFiles';
+import { FixFilesSection } from './fix-files-section';
+
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }));
+
+const ROBOTS_FILE = 'User-agent: GPTBot\nAllow: /';
+
+function response(overrides: Partial<FixFilesResponse> = {}): FixFilesResponse {
+  return {
+    locked: true,
+    files: [
+      {
+        kind: 'robots_txt',
+        filename: 'robots.txt',
+        contentType: 'text/plain',
+        changed: true,
+        needsHumanInput: false,
+        summary: ['Unblocks GPTBot'],
+        notes: null,
+        content: null,
+      },
+      {
+        kind: 'jsonld',
+        filename: 'jsonld.html',
+        contentType: 'text/html',
+        changed: false,
+        needsHumanInput: false,
+        summary: ['This page already has complete Article markup. Nothing to change.'],
+        notes: null,
+        content: null,
+      },
+    ],
+    llms: { available: false, reason: 'site_analysis', domainId: null },
+    ...overrides,
+  };
+}
+
+function proResponse(domainId: string | null = null): FixFilesResponse {
+  const base = response();
+  return {
+    ...base,
+    locked: false,
+    files: [
+      { ...base.files[0], content: ROBOTS_FILE, notes: ['Unblocked GPTBot.'] },
+      base.files[1],
+    ],
+    llms: { ...base.llms, domainId },
+  };
+}
+
+/** Renders at `path`, either top-level or inside the /dashboard nest. */
+function render(node: ReactNode, path = '/report/abc'): string {
+  return renderToString(
+    <Router ssrPath={path}>
+      <Route path="/dashboard" nest>
+        {node}
+      </Route>
+      <Route path="/report/:id">{node}</Route>
+    </Router>,
+  );
+}
+
+function hrefsOf(html: string): string[] {
+  return [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1]);
+}
+
+describe('FixFilesSection', () => {
+  it('shows an anonymous viewer the summary, a blurred file and a sign-up link', () => {
+    const html = render(
+      <FixFilesSection
+        data={response()}
+        isLoading={false}
+        isError={false}
+        isAuthenticated={false}
+      />,
+    );
+    expect(html).toContain('Your fix files');
+    expect(html).toContain('Unblocks GPTBot');
+    expect(html).toContain('data-testid="fix-file-blur-robots_txt"');
+    expect(html).toContain('Sign up to unlock');
+    expect(hrefsOf(html).some((h) => h.startsWith('/auth/register'))).toBe(true);
+    expect(html).not.toContain('data-testid="fix-file-content-robots_txt"');
+  });
+
+  it('asks a signed-in free viewer to upgrade', () => {
+    const html = render(
+      <FixFilesSection data={response()} isLoading={false} isError={false} isAuthenticated />,
+    );
+    expect(html).toContain('Upgrade to download');
+    expect(hrefsOf(html)).toContain('/pricing');
+  });
+
+  it('gives a Pro viewer the file, notes and actions, and no call to action', () => {
+    const html = render(
+      <FixFilesSection data={proResponse()} isLoading={false} isError={false} isAuthenticated />,
+    );
+    expect(html).toContain('data-testid="fix-file-content-robots_txt"');
+    expect(html).toContain('User-agent: GPTBot');
+    expect(html).toContain('Download');
+    expect(html).toContain('Copy');
+    expect(html).not.toContain('Upgrade to download');
+    expect(html).not.toContain('Sign up to unlock');
+  });
+
+  it('shows a file with nothing to change as a pill, with no blur and no buttons', () => {
+    const html = render(
+      <FixFilesSection
+        data={response()}
+        isLoading={false}
+        isError={false}
+        isAuthenticated={false}
+      />,
+    );
+    expect(html).toContain('Nothing to change');
+    expect(html).not.toContain('data-testid="fix-file-blur-jsonld"');
+  });
+
+  it('points a Pro viewer at their site report for llms.txt, from inside the dashboard too', () => {
+    const DOMAIN = '22222222-2222-2222-2222-222222222222';
+    const node = (
+      <FixFilesSection
+        data={proResponse(DOMAIN)}
+        isLoading={false}
+        isError={false}
+        isAuthenticated
+      />
+    );
+    expect(hrefsOf(render(node))).toContain(`/domains/${DOMAIN}`);
+    const nested = hrefsOf(render(node, '/dashboard/report/abc'));
+    expect(nested).toContain(`/domains/${DOMAIN}`);
+    expect(nested).not.toContain(`/dashboard/domains/${DOMAIN}`);
+  });
+
+  it('sends a Pro viewer without that site to the domains page', () => {
+    const html = render(
+      <FixFilesSection
+        data={proResponse(null)}
+        isLoading={false}
+        isError={false}
+        isAuthenticated
+      />,
+    );
+    expect(hrefsOf(html)).toContain('/domains');
+  });
+
+  it('explains to everyone else that llms.txt needs a site analysis', () => {
+    const html = render(
+      <FixFilesSection
+        data={response()}
+        isLoading={false}
+        isError={false}
+        isAuthenticated={false}
+      />,
+    );
+    expect(html).toContain('llms.txt lists your most important pages');
+  });
+
+  it('keeps an error to one line', () => {
+    const html = render(<FixFilesSection isLoading={false} isError isAuthenticated={false} />);
+    // React escapes the apostrophe in server output.
+    expect(html).toContain('We couldn&#x27;t build your fix files. Refresh to try again.');
+  });
+});
