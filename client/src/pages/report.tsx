@@ -741,6 +741,9 @@ export default function Report() {
                               rawStaticWordCount={
                                 (report.deterministicData as any)?.rawStaticWordCount
                               }
+                              rawRenderedWordCount={
+                                (report.deterministicData as any)?.rawRenderedWordCount
+                              }
                               extractedWordCount={
                                 (report.deterministicData as any)?.extractedWordCount
                               }

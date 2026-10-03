@@ -1,0 +1,42 @@
+import { describe, it, expect, vi } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { Router } from 'wouter';
+import Privacy from './privacy';
+
+vi.mock('@/components/header', () => ({ Header: () => null }));
+vi.mock('@/components/footer', () => ({ Footer: () => null }));
+
+const html = renderToString(
+  <Router ssrPath="/privacy">
+    <Privacy />
+  </Router>,
+).replace(/<!-- -->/g, '');
+const thirdParties = html.slice(
+  html.indexOf('5. Third-party services'),
+  html.indexOf('6. International'),
+);
+
+describe('Privacy policy', () => {
+  // Every outside service the server sends personal data to. When code starts
+  // calling a new one, add it here and to section 5 in the same change.
+  it.each([
+    ['Hetzner', 'hosting'],
+    ['Neon', 'DATABASE_URL'],
+    ['Google OAuth', 'passport-google-oauth20'],
+    ['Cloudflare', 'Turnstile, and the Umami script on analytics.hdrobots.com'],
+    ['Resend', 'RESEND_API_KEY'],
+    ['OpenAI', 'OPENAI_API_KEY'],
+    ['Anthropic', 'ANTHROPIC_API_KEY'],
+    ['Google', 'GEMINI_API_KEY'],
+    ['Groq', 'GROQ_API_KEY'],
+    ['OpenRouter', 'embeddingService.ts, page text for embeddings'],
+    ['Site-shot', 'analysisWorker.ts captureScreenshot, scanned URLs'],
+    ['Polar', 'POLAR_ACCESS_TOKEN'],
+  ])('lists %s in section 5 (%s)', (name) => {
+    expect(thirdParties).toContain(name);
+  });
+
+  it('does not say the analytics share nothing, since Cloudflare delivers the script', () => {
+    expect(html).not.toContain('no data is shared with third parties');
+  });
+});

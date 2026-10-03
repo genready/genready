@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: September 29, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: October 3, 2026</p>
         </div>
       </div>
 
@@ -135,8 +135,10 @@ export default function Privacy() {
               We use <strong>Umami</strong>, a privacy-focused, cookie-less analytics tool that we
               self-host. It collects anonymous, aggregated usage data such as page views, referral
               sources, and device types. <strong>No cookies are set</strong>, no personal data is
-              collected, and no data is shared with third parties. Individual visitors cannot be
-              identified.
+              stored, and we do not share the analytics data with anyone. Individual visitors cannot
+              be identified. The analytics script and its page-view requests travel through
+              Cloudflare&apos;s network, so Cloudflare handles your IP address and browser details
+              to deliver them (see section 5).
             </p>
 
             <h3>2.5 Product analytics</h3>
@@ -266,10 +268,13 @@ export default function Privacy() {
                 </tr>
                 <tr>
                   <td>
-                    <strong>Cloudflare Turnstile</strong>
+                    <strong>Cloudflare</strong>
                   </td>
-                  <td>Bot protection (CAPTCHA)</td>
-                  <td>Browser signals for verification</td>
+                  <td>Bot protection (Turnstile CAPTCHA) and delivery of our analytics script</td>
+                  <td>
+                    Browser signals for Turnstile verification; your IP address and browser details
+                    when the analytics script loads
+                  </td>
                 </tr>
                 <tr>
                   <td>
@@ -286,6 +291,20 @@ export default function Privacy() {
                   <td>
                     Extracted page text (for analysis only, not stored by providers for training)
                   </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>OpenRouter</strong>
+                  </td>
+                  <td>Text embeddings for content analysis</td>
+                  <td>Extracted page text from the pages you scan</td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>Site-shot</strong> (site-shot.com)
+                  </td>
+                  <td>Page screenshots shown in reports</td>
+                  <td>The URL of each page you scan</td>
                 </tr>
                 <tr>
                   <td>
