@@ -145,3 +145,21 @@ describe('Firewall row', () => {
     expect(html).toContain('Configure your WAF');
   });
 });
+
+describe('AI Access Rules row', () => {
+  it('shows how many of the AI agents we check are blocked', () => {
+    const data = {
+      ...REPORT,
+      robotsAnalysis: {
+        status: 'Warn',
+        message: '3 of 8 generative AI agents are blocked.',
+        recommendation: null,
+        isAccessible: true,
+        blockedGenerativeAgents: ['GPTBot', 'ClaudeBot', 'CCBot'],
+        robotsUrl: '',
+      },
+    } as unknown as Props['data'];
+
+    expect(render({ data })).toContain('3 of 8 blocked');
+  });
+});

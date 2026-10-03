@@ -1,16 +1,7 @@
 import { parseRobots, isAllowed } from './robotsEval';
-import type { AiAccessMapResult, BotAccess } from '@shared/siteChecks';
+import { AI_BOTS, type AiAccessMapResult, type BotAccess } from '@shared/siteChecks';
 
-export const AI_BOTS = [
-  'GPTBot',
-  'ChatGPT-User',
-  'OAI-SearchBot',
-  'ClaudeBot',
-  'anthropic-ai',
-  'PerplexityBot',
-  'Google-Extended',
-  'CCBot',
-] as const;
+export { AI_BOTS };
 
 export interface AiAccessMapInput {
   robotsTxt: string | null;

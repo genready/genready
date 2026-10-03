@@ -742,8 +742,9 @@ const crawlabilityArticles: SeedArticle[] = [
 <thead><tr><th>Status</th><th>Meaning</th><th>Impact</th></tr></thead>
 <tbody>
 <tr><td>All agents allowed</td><td>No rule in robots.txt blocks a known AI crawler</td><td>AI crawlers can reach your content</td></tr>
-<tr><td>Some agents blocked</td><td>Specific AI bots are disallowed by name</td><td>Those bots skip your site</td></tr>
-<tr><td>All blocked</td><td>A blanket Disallow: / applies to every agent</td><td>No AI crawler reads your site</td></tr>
+<tr><td>Some agents blocked (for example, 3 of 8)</td><td>Some of the AI bots we check are disallowed by name</td><td>Those bots skip your site. Crawlability is capped at 50</td></tr>
+<tr><td>Every AI agent blocked (8 of 8)</td><td>Every AI bot we check is disallowed, even though search engines are still allowed</td><td>No AI crawler reads the page. Crawlability is capped at 10</td></tr>
+<tr><td>All crawlers blocked</td><td>A blanket Disallow: / under User-agent: * with no exceptions for AI bots</td><td>No crawler reads the page. Crawlability is capped at 10</td></tr>
 </tbody>
 </table>
 

@@ -3,6 +3,7 @@ import { CircularProgress } from '@/components/ui/circular-progress';
 import { CollapsibleMetric, SortedMetrics } from '@/components/ui/collapsible-metric';
 import { AlertTriangle, Code, Monitor, EyeOff, FileText, type LucideIcon } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
+import { AI_BOTS } from '@shared/siteChecks';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   type ExtractableContent,
@@ -599,7 +600,7 @@ export function CrawlabilityAnalysis({
               name="AI Access Rules"
               rawValue={
                 report.robotsAnalysis.blockedGenerativeAgents.length > 0
-                  ? `${report.robotsAnalysis.blockedGenerativeAgents.length} blocked`
+                  ? `${report.robotsAnalysis.blockedGenerativeAgents.length} of ${AI_BOTS.length} blocked`
                   : 'All allowed'
               }
             >

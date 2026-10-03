@@ -186,3 +186,40 @@ describe('extractable content', () => {
     expect(metrics({})).not.toContain('Extractable Content');
   });
 });
+
+// ── How bad a robots.txt block is ───────────────────────────────────────────
+
+describe('the robots.txt item', () => {
+  const ALL = [
+    'GPTBot',
+    'ChatGPT-User',
+    'OAI-SearchBot',
+    'ClaudeBot',
+    'anthropic-ai',
+    'PerplexityBot',
+    'Google-Extended',
+    'CCBot',
+  ];
+
+  it('is critical and says so when every AI agent is blocked (the page is capped at 10)', () => {
+    const [item] = items({
+      robotsAnalysis: { status: 'Fail', blockedGenerativeAgents: ALL },
+    }).filter((i) => i.metric === 'AI Access Rules');
+
+    expect(item.severity).toBe('critical');
+    expect(item.problem).toBe(
+      `8 of 8 AI agents we check are blocked in robots.txt: ${ALL.join(', ')}.`,
+    );
+  });
+
+  it('stays high, with the count, when only some are blocked', () => {
+    const [item] = items({
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['GPTBot', 'CCBot'] },
+    }).filter((i) => i.metric === 'AI Access Rules');
+
+    expect(item.severity).toBe('high');
+    expect(item.problem).toBe(
+      '2 of 8 AI agents we check are blocked in robots.txt: GPTBot, CCBot.',
+    );
+  });
+});

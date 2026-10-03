@@ -4,6 +4,7 @@
  */
 import type { HelpReportData } from '@/components/ui/help-panel';
 import { describeDiversity } from '@shared/contentRepetition';
+import { AI_BOTS } from '@shared/siteChecks';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   type ExtractableContent,
@@ -209,7 +210,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     data['crawl-bot-access-rules'] = {
       value:
         blocked.length > 0
-          ? `${blocked.length} AI agent${blocked.length !== 1 ? 's' : ''} blocked`
+          ? `${blocked.length} of ${AI_BOTS.length} AI agents blocked`
           : 'All AI agents allowed',
       summary: blocked.length > 0 ? `Blocked: ${blocked.join(', ')}` : 'No blocks detected.',
     };
