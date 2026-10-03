@@ -576,6 +576,7 @@ process.on('SIGINT', () => {
 
   // SSR for allowlisted public routes. Any miss or failure calls next(), so
   // this can never make a page worse than it is today.
+  let reportShellMarkup: string | undefined;
   try {
     const { createSsrMiddleware } = await import('./ssr/middleware');
     const isDev = app.get('env') === 'development';
@@ -583,6 +584,8 @@ process.on('SIGINT', () => {
       ? await (await import('./ssr/devRenderer')).createDevRenderer()
       : await (await import('./ssr/prodRenderer')).createProdRenderer();
     app.use(createSsrMiddleware(renderer));
+    // Production only: the dev server serves Vite's own index.html.
+    reportShellMarkup = (renderer as { reportShellMarkup?: string }).reportShellMarkup;
     console.log(`SSR middleware mounted (SSR_ROUTES=${process.env.SSR_ROUTES || 'off'})`);
   } catch (error) {
     console.error('SSR setup failed, continuing with SPA only:', error);
@@ -596,7 +599,7 @@ process.on('SIGINT', () => {
       console.log('Vite development server configured');
     } else {
       const { serveStatic } = await import('./static');
-      serveStatic(app);
+      serveStatic(app, undefined, { reportShellMarkup });
       console.log('Static file serving configured');
     }
   } catch (error) {

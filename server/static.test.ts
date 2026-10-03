@@ -308,3 +308,63 @@ describe('serveStatic report shell preload hints', () => {
     expect(res.text).not.toContain('modulepreload');
   });
 });
+
+// The report page is client-rendered, so its shell used to paint nothing
+// until the JavaScript and the data had both arrived. With the placeholder
+// (the SSR bundle's renderReportShell) the browser paints the page's outline
+// straight from the HTML.
+describe('serveStatic report shell placeholder', () => {
+  let root: string;
+
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'genready-static-placeholder-'));
+    fs.mkdirSync(path.join(root, 'public', '.vite'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'public', 'index.html'),
+      '<!doctype html><html><head><title>x</title></head><body><div id="root"></div></body></html>',
+    );
+    fs.writeFileSync(
+      path.join(root, 'public', '.vite', 'manifest.json'),
+      JSON.stringify({
+        'index.html': { file: 'assets/index.js', isEntry: true },
+        'src/pages/report.tsx': { file: 'assets/report.js', imports: ['index.html'] },
+        'src/layouts/dashboard-layout.tsx': {
+          file: 'assets/dashboard-layout.js',
+          imports: ['index.html'],
+        },
+      }),
+    );
+  });
+
+  afterAll(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const PLACEHOLDER = '<div class="skeleton">Loading report...</div>';
+
+  it('puts the placeholder inside #root of a report page', async () => {
+    const app = express();
+    serveStatic(app, root, { reportShellMarkup: PLACEHOLDER });
+    const res = await request(app).get('/report/0b7e0a5e-1c1f-4b7e-9a11-3f0c8f1d2a44');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(`<div id="root">${PLACEHOLDER}</div>`);
+    expect(res.text).toContain('href="/assets/report.js"');
+  });
+
+  it('leaves the dashboard report and other shells empty', async () => {
+    const app = express();
+    serveStatic(app, root, { reportShellMarkup: PLACEHOLDER });
+    for (const url of ['/dashboard/report/abc', '/dashboard']) {
+      const res = await request(app).get(url);
+      expect(res.text).toContain('<div id="root"></div>');
+      expect(res.text).not.toContain('Loading report');
+    }
+  });
+
+  it('serves the empty shell when no placeholder was rendered', async () => {
+    const app = express();
+    serveStatic(app, root);
+    const res = await request(app).get('/report/abc');
+    expect(res.text).toContain('<div id="root"></div>');
+  });
+});

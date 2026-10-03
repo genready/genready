@@ -35,7 +35,16 @@ export async function createProdRenderer() {
   // download alongside the main bundle instead of after it.
   const manifest = readManifest(path.resolve(import.meta.dirname, 'public'));
   const preloadCache = new Map<string, string>();
+  // Optional extra: a failure here costs only the report page's placeholder,
+  // never SSR itself.
+  let reportShellMarkup: string | undefined;
+  try {
+    reportShellMarkup = (entry as { renderReportShell?: () => string }).renderReportShell?.();
+  } catch (error) {
+    console.error('[ssr] report shell placeholder failed to render:', error);
+  }
   return {
+    reportShellMarkup,
     assetTags: extractAssetTags(indexHtml),
     preloadTagsFor: (route: SsrRoute) => {
       if (!preloadCache.has(route.clientModule)) {

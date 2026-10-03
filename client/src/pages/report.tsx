@@ -1,6 +1,6 @@
 import { useParams, useLocation, Link } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { getAnalysisReport, analyzeUrl, fetchReportStatus } from '@/lib/api';
 import { Header } from '@/components/header';
 import { ProgressTracker } from '@/components/progress-tracker';
@@ -36,13 +36,21 @@ import { apiRequest, queryClient } from '@/lib/queryClient';
 import { classifyScanError } from '@/lib/scan-error';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useDebugTiming } from '@/hooks/use-debug-timing';
-import { ScoreHistoryChart } from '@/components/score-history-chart';
+import { useAfterFirstPaint } from '@/hooks/use-after-first-paint';
+import { ReportSkeletonBody } from '@/components/report-skeleton';
 import { ScheduleSection } from '@/components/schedule-section';
 import { FixChecklist } from '@/components/fix-checklist';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
 import { trackEvent } from '@/lib/analytics';
 import { useDashboardContext } from '@/contexts/dashboard-context';
+
+// The score history chart (recharts, ~110KB gzipped) sits at the very bottom
+// of the report. Imported statically it was downloaded and run before the
+// report could render at all.
+const ScoreHistoryChart = lazy(() =>
+  import('@/components/score-history-chart').then((m) => ({ default: m.ScoreHistoryChart })),
+);
 
 export default function Report() {
   const { jobId } = useParams();
@@ -282,16 +290,15 @@ export default function Report() {
 
   // Show loading while we don't have even status data, or while waiting for full report after completion
   const currentStatus = (report as any)?.status || statusData?.status;
+  const showBelowScores = useAfterFirstPaint((report as any)?.status === 'complete');
+
+  // Same placeholder the server already painted from the report shell
+  // (server/static.ts), so mounting before the data arrives changes nothing.
   if (!currentStatus || (isTerminal && !report)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
         {!insideDashboard && <Header />}
-        <div className="flex-1 flex items-center justify-center px-4 py-12">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-            <p className="text-slate-600">Loading analysis report...</p>
-          </div>
-        </div>
+        <ReportSkeletonBody />
       </div>
     );
   }
@@ -652,194 +659,207 @@ export default function Report() {
                   </CardContent>
                 </Card>
 
-                {renderAIPromptResults('after-scores')}
+                {/* Everything below the score card renders one frame after it,
+                    so the top of the report paints without waiting for it. */}
+                {showBelowScores && (
+                  <>
+                    {renderAIPromptResults('after-scores')}
 
-                {renderAIPromptResults('after-ai-view')}
+                    {renderAIPromptResults('after-ai-view')}
 
-                <div>
-                  <ContentSection
-                    report={report}
-                    contentScoreData={scores.contentScore}
-                    contentVerdict={
-                      (report.deterministicData as any)?.content_insights?.pageSummary?.verdict ??
-                      null
-                    }
-                  />
-                </div>
-
-                {renderAIPromptResults('before-analysis')}
-
-                {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
-                  <Card className="mb-10 mt-10 border-0 rounded-2xl overflow-hidden shadow-lg shadow-slate-200/50">
-                    <CardContent className="p-8 md:p-10">
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
-                          How AI sees your site
-                        </h3>
-                        <button
-                          onClick={async () => {
-                            const md = report.readabilityMarkdown || '';
-                            const text = md
-                              .replace(/^#{1,6}\s+/gm, '')
-                              .replace(/\*\*(.+?)\*\*/g, '$1')
-                              .replace(/\*(.+?)\*/g, '$1')
-                              .replace(/\[(.+?)\]\(.+?\)/g, '$1')
-                              .replace(/^>\s+/gm, '')
-                              .replace(/^[\*\-]\s+/gm, '')
-                              .replace(/^\d+\.\s+/gm, '')
-                              .replace(/`(.+?)`/g, '$1')
-                              .replace(/```[\s\S]*?```/g, '')
-                              .trim();
-                            try {
-                              await navigator.clipboard.writeText(text);
-                              setAiViewCopied(true);
-                              setTimeout(() => setAiViewCopied(false), 2000);
-                            } catch {}
-                          }}
-                          className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
-                        >
-                          {aiViewCopied ? (
-                            <span className="text-emerald-600">Copied!</span>
-                          ) : (
-                            <span>Copy</span>
-                          )}
-                        </button>
-                      </div>
-                      <p className="text-sm text-slate-500 mb-6">
-                        This is how AI crawlers likely filter and index your page. By stripping away
-                        visual styling and complex layouts, we can see exactly what content is
-                        visible to large language models.
-                      </p>
-
-                      {report.readabilityMarkdown ? (
-                        <ContentViewTabs
-                          readabilityMarkdown={report.readabilityMarkdown}
-                          readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
-                          cleanedHtml={report.cleanedHtml}
-                          serverWordCount={
-                            (report.deterministicData as any)?.helpful_content_signals?.word_count
-                          }
-                          staticWordCount={
-                            (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
-                          }
-                          hasJsGap={
-                            ((report.deterministicData as any)?.jsVisibilityGap?.missingPercent ??
-                              0) >= 10
-                          }
-                          rawStaticWordCount={(report.deterministicData as any)?.rawStaticWordCount}
-                          extractedWordCount={(report.deterministicData as any)?.extractedWordCount}
-                        />
-                      ) : (
-                        <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
-                          Markdown content not available
-                        </div>
-                      )}
-
-                      {(report.aiPromptResults as any)?.page_description?.result && (
-                        <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
-                          <p className="text-xs font-medium text-slate-500 mb-1">
-                            How AI understands your page
-                          </p>
-                          <p className="text-sm text-slate-700 leading-relaxed">
-                            {(report.aiPromptResults as any).page_description.result}
-                          </p>
-                        </div>
-                      )}
-
-                      <DeterministicOptimizationPrompt
-                        readabilityMarkdown={report.readabilityMarkdown}
-                        sentences={null}
-                        pageType={
-                          (report.deterministicData as any)?.enhanced_schema_analysis
-                            ?.likelyPageType ?? 'Unknown'
+                    <div>
+                      <ContentSection
+                        report={report}
+                        contentScoreData={scores.contentScore}
+                        contentVerdict={
+                          (report.deterministicData as any)?.content_insights?.pageSummary
+                            ?.verdict ?? null
                         }
-                        highPct={0}
-                        mediumPct={0}
-                        lowPct={0}
-                        issues={[]}
-                        userPlan={(user as any)?.plan ?? null}
-                        isAdmin={isAdmin}
                       />
-                    </CardContent>
-                  </Card>
-                )}
+                    </div>
 
-                <div>
-                  <AnalysisResults report={report} />
-                </div>
+                    {renderAIPromptResults('before-analysis')}
 
-                {renderAIPromptResults('after-analysis')}
+                    {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
+                      <Card className="mb-10 mt-10 border-0 rounded-2xl overflow-hidden shadow-lg shadow-slate-200/50">
+                        <CardContent className="p-8 md:p-10">
+                          <div className="flex items-center justify-between mb-2">
+                            <h3 className="text-lg sm:text-xl font-semibold text-slate-900">
+                              How AI sees your site
+                            </h3>
+                            <button
+                              onClick={async () => {
+                                const md = report.readabilityMarkdown || '';
+                                const text = md
+                                  .replace(/^#{1,6}\s+/gm, '')
+                                  .replace(/\*\*(.+?)\*\*/g, '$1')
+                                  .replace(/\*(.+?)\*/g, '$1')
+                                  .replace(/\[(.+?)\]\(.+?\)/g, '$1')
+                                  .replace(/^>\s+/gm, '')
+                                  .replace(/^[\*\-]\s+/gm, '')
+                                  .replace(/^\d+\.\s+/gm, '')
+                                  .replace(/`(.+?)`/g, '$1')
+                                  .replace(/```[\s\S]*?```/g, '')
+                                  .trim();
+                                try {
+                                  await navigator.clipboard.writeText(text);
+                                  setAiViewCopied(true);
+                                  setTimeout(() => setAiViewCopied(false), 2000);
+                                } catch {}
+                              }}
+                              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
+                            >
+                              {aiViewCopied ? (
+                                <span className="text-emerald-600">Copied!</span>
+                              ) : (
+                                <span>Copy</span>
+                              )}
+                            </button>
+                          </div>
+                          <p className="text-sm text-slate-500 mb-6">
+                            This is how AI crawlers likely filter and index your page. By stripping
+                            away visual styling and complex layouts, we can see exactly what content
+                            is visible to large language models.
+                          </p>
 
-                {renderAIPromptResults('bottom')}
+                          {report.readabilityMarkdown ? (
+                            <ContentViewTabs
+                              readabilityMarkdown={report.readabilityMarkdown}
+                              readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
+                              cleanedHtml={report.cleanedHtml}
+                              serverWordCount={
+                                (report.deterministicData as any)?.helpful_content_signals
+                                  ?.word_count
+                              }
+                              staticWordCount={
+                                (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
+                              }
+                              hasJsGap={
+                                ((report.deterministicData as any)?.jsVisibilityGap
+                                  ?.missingPercent ?? 0) >= 10
+                              }
+                              rawStaticWordCount={
+                                (report.deterministicData as any)?.rawStaticWordCount
+                              }
+                              extractedWordCount={
+                                (report.deterministicData as any)?.extractedWordCount
+                              }
+                            />
+                          ) : (
+                            <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
+                              Markdown content not available
+                            </div>
+                          )}
 
-                {locked.has('fixChecklist') ? (
-                  <div className="mt-10">
-                    <LockedSection
-                      sectionId="fixChecklist"
-                      title="Fix checklist"
-                      teaser="Get a copy-paste checklist of every fix, ready to hand to your AI coding assistant."
-                      isAuthenticated={Boolean(isAuthenticated)}
-                    />
-                  </div>
-                ) : (
-                  <div className="mt-10">
-                    <FixChecklist
-                      report={report}
-                      contentScoreData={scores.contentScore}
-                      crawlabilityReport={
-                        (report.deterministicData as any)?.crawlability_analysis ?? null
-                      }
-                    />
-                  </div>
-                )}
+                          {(report.aiPromptResults as any)?.page_description?.result && (
+                            <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
+                              <p className="text-xs font-medium text-slate-500 mb-1">
+                                How AI understands your page
+                              </p>
+                              <p className="text-sm text-slate-700 leading-relaxed">
+                                {(report.aiPromptResults as any).page_description.result}
+                              </p>
+                            </div>
+                          )}
 
-                {report.url && jobId && (
-                  <div className="mt-12">
-                    <ScoreHistoryChart url={report.url} currentReportId={jobId} />
-                    {isAuthenticated && hasFeature(user?.plan, 'monitoring.recurring') ? (
-                      <ScheduleSection url={report.url} />
-                    ) : (
+                          <DeterministicOptimizationPrompt
+                            readabilityMarkdown={report.readabilityMarkdown}
+                            sentences={null}
+                            pageType={
+                              (report.deterministicData as any)?.enhanced_schema_analysis
+                                ?.likelyPageType ?? 'Unknown'
+                            }
+                            highPct={0}
+                            mediumPct={0}
+                            lowPct={0}
+                            issues={[]}
+                            userPlan={(user as any)?.plan ?? null}
+                            isAdmin={isAdmin}
+                          />
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    <div>
+                      <AnalysisResults report={report} />
+                    </div>
+
+                    {renderAIPromptResults('after-analysis')}
+
+                    {renderAIPromptResults('bottom')}
+
+                    {locked.has('fixChecklist') ? (
                       <div className="mt-10">
                         <LockedSection
-                          testId="locked-section-monitoring"
-                          title="Monitor this page automatically"
-                          teaser="Schedule daily, weekly or monthly re-scans, get an email with the new score after each one, and keep your full score history."
+                          sectionId="fixChecklist"
+                          title="Fix checklist"
+                          teaser="Get a copy-paste checklist of every fix, ready to hand to your AI coding assistant."
                           isAuthenticated={Boolean(isAuthenticated)}
                         />
                       </div>
+                    ) : (
+                      <div className="mt-10">
+                        <FixChecklist
+                          report={report}
+                          contentScoreData={scores.contentScore}
+                          crawlabilityReport={
+                            (report.deterministicData as any)?.crawlability_analysis ?? null
+                          }
+                        />
+                      </div>
                     )}
-                  </div>
-                )}
 
-                {/* Signup prompt banner for anonymous users */}
-                {!isAuthenticated && usage && (
-                  <div className="print-hide mt-10 mb-4">
-                    <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-2xl shadow-sm">
-                      <CardContent className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-8">
-                        <div className="text-center sm:text-left">
-                          <h3 className="text-lg font-semibold text-slate-900 mb-1">
-                            Want to keep going?
-                          </h3>
-                          <p className="text-sm text-slate-500">
-                            {getScanCounterState(usage).label}. Create a free account to unlock{' '}
-                            {PLANS.free.scansPerDayPerUser} scans a day.
-                          </p>
-                        </div>
-                        <Button
-                          variant="primary"
-                          className="shrink-0 px-6"
-                          onClick={() => {
-                            const returnUrl = encodeURIComponent(
-                              window.location.pathname + window.location.search,
-                            );
-                            window.location.href = `/auth/register?returnTo=${returnUrl}`;
-                          }}
-                        >
-                          Create free account
-                        </Button>
-                      </CardContent>
-                    </Card>
-                  </div>
+                    {report.url && jobId && (
+                      <div className="mt-12">
+                        <Suspense fallback={null}>
+                          <ScoreHistoryChart url={report.url} currentReportId={jobId} />
+                        </Suspense>
+                        {isAuthenticated && hasFeature(user?.plan, 'monitoring.recurring') ? (
+                          <ScheduleSection url={report.url} />
+                        ) : (
+                          <div className="mt-10">
+                            <LockedSection
+                              testId="locked-section-monitoring"
+                              title="Monitor this page automatically"
+                              teaser="Schedule daily, weekly or monthly re-scans, get an email with the new score after each one, and keep your full score history."
+                              isAuthenticated={Boolean(isAuthenticated)}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Signup prompt banner for anonymous users */}
+                    {!isAuthenticated && usage && (
+                      <div className="print-hide mt-10 mb-4">
+                        <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-2xl shadow-sm">
+                          <CardContent className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-8">
+                            <div className="text-center sm:text-left">
+                              <h3 className="text-lg font-semibold text-slate-900 mb-1">
+                                Want to keep going?
+                              </h3>
+                              <p className="text-sm text-slate-500">
+                                {getScanCounterState(usage).label}. Create a free account to unlock{' '}
+                                {PLANS.free.scansPerDayPerUser} scans a day.
+                              </p>
+                            </div>
+                            <Button
+                              variant="primary"
+                              className="shrink-0 px-6"
+                              onClick={() => {
+                                const returnUrl = encodeURIComponent(
+                                  window.location.pathname + window.location.search,
+                                );
+                                window.location.href = `/auth/register?returnTo=${returnUrl}`;
+                              }}
+                            >
+                              Create free account
+                            </Button>
+                          </CardContent>
+                        </Card>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             ) : (

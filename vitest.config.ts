@@ -15,6 +15,7 @@ export default defineConfig({
     include: [
       'server/**/*.test.ts',
       'shared/**/*.test.ts',
+      'build-plugins/**/*.test.ts',
       'client/src/**/*.test.ts',
       'client/src/**/*.test.tsx',
     ],
