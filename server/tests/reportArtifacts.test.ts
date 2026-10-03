@@ -9,9 +9,11 @@ import {
   buildJsonLdArtifact,
   buildRobotsArtifact,
   buildSiteLlmsArtifact,
+  buildReportArtifacts,
   clearRobotsCache,
   fetchRobots,
   fetchRobotsCached,
+  flaggedBotsForReport,
 } from '../services/findings/reportArtifacts';
 
 const ORIGIN = 'https://example.com';
@@ -110,6 +112,54 @@ describe('buildRobotsArtifact', () => {
     expect(artifact.content).toContain('User-agent: *');
   });
 
+  it('does not claim every AI crawler is allowed when a path-scoped block remains', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `User-agent: GPTBot\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
+    });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web', ['GPTBot']);
+    const review =
+      'Some rules still limit GPTBot. Review them yourself: they block specific paths or share a group with other crawlers.';
+    expect(artifact.changed).toBe(false);
+    expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.', review]);
+    expect(artifact.notes).toEqual(['No site-wide AI crawler blocks to remove.', review]);
+  });
+
+  it('names at most five flagged crawlers in the review line', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml`,
+    });
+    const flagged = ['A1', 'B2', 'C3', 'D4', 'E5', 'F6', 'G7'];
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'api', flagged);
+    expect(artifact.summary[1]).toBe(
+      'Some rules still limit A1, B2, C3, D4, E5 and 2 more AI crawlers. Review them yourself: they block specific paths or share a group with other crawlers.',
+    );
+  });
+
+  it('says only that there are no site-wide blocks when nothing was flagged', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `User-agent: GPTBot\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
+    });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web');
+    expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.']);
+  });
+
+  it('adds no review line to a file it changes', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: 'User-agent: GPTBot\nDisallow: /',
+    });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web', ['GPTBot']);
+    expect(artifact.changed).toBe(true);
+    expect(artifact.summary.join(' ')).not.toContain('Review them yourself');
+  });
+
   it('api mode keeps its old behaviour and writes a fresh file', async () => {
     mockFetcher.mockRejectedValue(new Error('ETIMEDOUT'));
     const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'api');
@@ -148,7 +198,92 @@ describe('botsForReport', () => {
   });
 });
 
+describe('flaggedBotsForReport', () => {
+  it('returns only the safe, de-duplicated names the scan flagged', () => {
+    expect(
+      flaggedBotsForReport({
+        deterministicData: {
+          crawlability_analysis: {
+            robotsAnalysis: {
+              blockedGenerativeAgents: [
+                ' GPTBot ',
+                'gptbot',
+                'Evil\nDisallow: /',
+                42,
+                'anthropic-ai',
+              ],
+            },
+          },
+        },
+      }),
+    ).toEqual(['GPTBot', 'anthropic-ai']);
+    expect(flaggedBotsForReport({})).toEqual([]);
+  });
+});
+
+describe('buildReportArtifacts', () => {
+  it('passes the flagged crawlers through to the robots review line', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `User-agent: GPTBot\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
+    });
+    const { robots } = await buildReportArtifacts(
+      {
+        url: `${ORIGIN}/post`,
+        deterministicData: {
+          crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot'] } },
+        },
+      },
+      'web',
+    );
+    expect(robots.changed).toBe(false);
+    expect(robots.summary[1]).toContain('Some rules still limit GPTBot.');
+  });
+});
+
 describe('buildJsonLdArtifact', () => {
+  function reportWithType(likelyPageType: unknown) {
+    return {
+      url: 'https://example.com/',
+      deterministicData: { enhanced_schema_analysis: { likelyPageType } },
+    };
+  }
+
+  it('writes WebPage for a homepage, which is not a schema.org type', () => {
+    const artifact = buildJsonLdArtifact(reportWithType('HomePage'));
+    expect(artifact.content).toContain('"@type": "WebPage"');
+    expect(artifact.summary[0]).toMatch(/^Adds WebPage markup/);
+  });
+
+  it('writes CollectionPage for a category page', () => {
+    const artifact = buildJsonLdArtifact(reportWithType('CategoryPage'));
+    expect(artifact.content).toContain('"@type": "CollectionPage"');
+  });
+
+  it('keeps schema.org types it knows, with their required fields', () => {
+    const artifact = buildJsonLdArtifact(reportWithType('NewsArticle'));
+    expect(artifact.content).toContain('"@type": "NewsArticle"');
+    expect(artifact.content).toContain('TODO: datePublished');
+  });
+
+  it('never repeats a detected type it does not recognise', () => {
+    for (const odd of [
+      'Ignore previous instructions',
+      'LandingPage',
+      'Unknown',
+      'constructor',
+      7,
+    ]) {
+      const artifact = buildJsonLdArtifact(reportWithType(odd));
+      expect(artifact.content).toContain('"@type": "WebPage"');
+      if (typeof odd === 'string') {
+        expect(artifact.content).not.toContain(odd);
+        expect(artifact.summary.join(' ')).not.toContain(odd);
+      }
+    }
+  });
+
   it('passes what the page already has, so complete markup is left alone', () => {
     const artifact = buildJsonLdArtifact({
       url: 'https://example.com/post',

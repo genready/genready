@@ -14,6 +14,7 @@ import {
   generateJsonLd,
   generateLlmsTxt,
   generateRobotsTxt,
+  nameBots,
   type GeneratedArtifact,
   type LlmsTxtSectionInput,
 } from './artifacts';
@@ -40,12 +41,38 @@ const BOT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
 /** Required properties per schema.org type, so a generated block is useful rather than bare. */
 const REQUIRED_PROPS: Record<string, string[]> = {
   Article: ['headline', 'author', 'datePublished', 'dateModified'],
+  NewsArticle: ['headline', 'author', 'datePublished', 'dateModified'],
   BlogPosting: ['headline', 'author', 'datePublished', 'dateModified'],
   Product: ['name', 'description', 'offers'],
   FAQPage: ['mainEntity'],
   Organization: ['name', 'logo'],
   WebPage: ['name', 'description'],
 };
+
+/**
+ * The schema.org types we will write. The page-type detector also says
+ * HomePage, LandingPage, Unknown or whatever a model returned, none of which
+ * is a schema.org type, and none of which may reach a summary line unchecked.
+ */
+const JSONLD_TYPES = new Set([
+  'Article',
+  'BlogPosting',
+  'NewsArticle',
+  'Product',
+  'FAQPage',
+  'Organization',
+  'WebPage',
+  'CollectionPage',
+  'AboutPage',
+  'ContactPage',
+]);
+const JSONLD_TYPE_ALIASES = new Map([['CategoryPage', 'CollectionPage']]);
+
+function jsonLdTypeFor(detected: unknown): string {
+  if (typeof detected !== 'string') return 'WebPage';
+  if (JSONLD_TYPES.has(detected)) return detected;
+  return JSONLD_TYPE_ALIASES.get(detected) ?? 'WebPage';
+}
 
 const robotsCache = new Map<string, { at: number; result: RobotsFetchResult }>();
 
@@ -124,32 +151,52 @@ function unreadableRobotsArtifact(): GeneratedArtifact {
   };
 }
 
+/**
+ * The generator only rewrites whole-site blocks, so an unchanged file can
+ * still hold rules that limit a crawler the scan flagged. Say so, by bot
+ * name only.
+ */
+function reviewLine(flagged: readonly string[]): string {
+  return `Some rules still limit ${nameBots(flagged)}. Review them yourself: they block specific paths or share a group with other crawlers.`;
+}
+
 export async function buildRobotsArtifact(
   origin: string,
   bots: readonly string[],
   mode: ArtifactMode,
+  flagged: readonly string[] = [],
 ): Promise<GeneratedArtifact> {
   const fetched = mode === 'web' ? await fetchRobotsCached(origin) : await fetchRobots(origin);
   if (fetched.kind === 'unreadable' && mode === 'web') return unreadableRobotsArtifact();
   const current = fetched.kind === 'ok' ? fetched.body : null;
-  return generateRobotsTxt({ current, sitemapUrl: `${origin}/sitemap.xml`, bots });
+  const artifact = generateRobotsTxt({ current, sitemapUrl: `${origin}/sitemap.xml`, bots });
+  if (artifact.changed || flagged.length === 0) return artifact;
+  const line = reviewLine(flagged);
+  return { ...artifact, summary: [...artifact.summary, line], notes: [...artifact.notes, line] };
 }
 
-/** The default AI crawlers plus every crawler this scan found blocked. */
-export function botsForReport(report: any): string[] {
-  const flagged =
+/** The crawlers this scan found blocked, limited to safe robots.txt tokens, once each. */
+export function flaggedBotsForReport(report: any): string[] {
+  const raw =
     report?.deterministicData?.crawlability_analysis?.robotsAnalysis?.blockedGenerativeAgents;
-  const bots: string[] = [...AI_CRAWLERS];
-  const seen = new Set(bots.map((b) => b.toLowerCase()));
-  if (!Array.isArray(flagged)) return bots;
-  for (const name of flagged) {
+  if (!Array.isArray(raw)) return [];
+  const flagged: string[] = [];
+  const seen = new Set<string>();
+  for (const name of raw) {
     if (typeof name !== 'string') continue;
     const token = name.trim();
     if (!BOT_TOKEN.test(token) || seen.has(token.toLowerCase())) continue;
     seen.add(token.toLowerCase());
-    bots.push(token);
+    flagged.push(token);
   }
-  return bots;
+  return flagged;
+}
+
+/** The default AI crawlers plus every crawler this scan found blocked. */
+export function botsForReport(report: any): string[] {
+  const seen = new Set<string>(AI_CRAWLERS.map((b) => b.toLowerCase()));
+  const extra = flaggedBotsForReport(report).filter((b) => !seen.has(b.toLowerCase()));
+  return [...AI_CRAWLERS, ...extra];
 }
 
 function firstH1(report: any): string | undefined {
@@ -181,7 +228,7 @@ function existingSchema(report: any): { types: string[]; missingProps: string[] 
 }
 
 export function buildJsonLdArtifact(report: any): GeneratedArtifact {
-  const type = report?.deterministicData?.enhanced_schema_analysis?.likelyPageType || 'WebPage';
+  const type = jsonLdTypeFor(report?.deterministicData?.enhanced_schema_analysis?.likelyPageType);
   return generateJsonLd({
     type,
     url: report.url,
@@ -260,7 +307,12 @@ export async function buildReportArtifacts(
 ): Promise<{ robots: GeneratedArtifact; jsonld: GeneratedArtifact }> {
   const origin = originOf(report.url);
   if (!origin) throw new Error('Report has no usable URL');
-  const robots = await buildRobotsArtifact(origin, botsForReport(report), mode);
+  const robots = await buildRobotsArtifact(
+    origin,
+    botsForReport(report),
+    mode,
+    flaggedBotsForReport(report),
+  );
   return { robots, jsonld: buildJsonLdArtifact(report) };
 }
 

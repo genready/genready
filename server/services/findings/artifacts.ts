@@ -81,11 +81,13 @@ function blocksEverything(value: string): boolean {
 const MAX_NAMED_BOTS = 5;
 
 /** "A, B and 3 more AI crawlers" keeps a summary line readable. */
-function nameBots(names: readonly string[]): string {
+export function nameBots(names: readonly string[]): string {
   if (names.length <= MAX_NAMED_BOTS) return names.join(', ');
   const rest = names.length - MAX_NAMED_BOTS;
   return `${names.slice(0, MAX_NAMED_BOTS).join(', ')} and ${rest} more AI crawlers`;
 }
+
+const NO_SITE_WIDE_BLOCKS = 'No site-wide AI crawler blocks to remove.';
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
@@ -187,7 +189,9 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   }
 
   const changed = notes.length > 0;
-  if (!changed) notes.push('AI crawlers are already allowed. Nothing to change.');
+  // Only whole-site blocks are rewritten, so this is all an unchanged file
+  // can honestly claim: path-scoped or shared-group rules may still apply.
+  if (!changed) notes.push(NO_SITE_WIDE_BLOCKS);
 
   const summary = changed
     ? [
@@ -195,7 +199,7 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
         ...(sitemapAdded ? ['Adds your sitemap'] : []),
         'Your other rules stay exactly as written',
       ]
-    : ['Already allows every AI crawler. Nothing to change.'];
+    : [NO_SITE_WIDE_BLOCKS];
 
   return {
     kind: 'robots_txt',

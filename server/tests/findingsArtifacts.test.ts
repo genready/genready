@@ -68,7 +68,7 @@ describe('generateRobotsTxt', () => {
     const artifact = generateRobotsTxt({ current, sitemapUrl: SITEMAP });
 
     expect(artifact.changed).toBe(false);
-    expect(artifact.notes.join(' ')).toMatch(/already/i);
+    expect(artifact.notes.join(' ')).toMatch(/no site-wide ai crawler blocks/i);
   });
 
   it('adds the sitemap line only when it is missing', () => {
@@ -118,7 +118,8 @@ describe('generateRobotsTxt', () => {
       sitemapUrl: SITEMAP,
     });
     expect(artifact.changed).toBe(false);
-    expect(artifact.summary).toEqual(['Already allows every AI crawler. Nothing to change.']);
+    expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.']);
+    expect(artifact.notes).toEqual(['No site-wide AI crawler blocks to remove.']);
   });
 
   it('names at most five crawlers and counts the rest', () => {
