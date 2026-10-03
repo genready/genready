@@ -157,6 +157,15 @@ export async function revokeSubscription(subscriptionId: string) {
 }
 
 /**
+ * Delete the Polar customer linked to a GenReady user. Polar cancels their
+ * subscriptions, revokes benefits and clears the external_id, which it
+ * otherwise never lets change. Meant for account deletion only.
+ */
+export async function deleteCustomerByExternalId(externalId: string) {
+  return polar.customers.deleteExternal({ externalId });
+}
+
+/**
  * Get Polar customer by external ID.
  */
 export async function getCustomerByExternalId(externalId: string) {

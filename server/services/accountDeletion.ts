@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { storage } from '../storage';
-import { getCustomerState, revokeSubscription } from './polarService';
+import { deleteCustomerByExternalId, getCustomerState, revokeSubscription } from './polarService';
 import { removeCachedPdfsForUser } from '../utils/pdfCache';
 
 /**
@@ -106,6 +106,34 @@ export async function revokeAllSubscriptions(
   const ids = subscriptions.flatMap((subscription) => (subscription.id ? [subscription.id] : []));
   for (const id of ids) await revoke(id);
   return ids.length;
+}
+
+export type CustomerRemover = (userId: string) => Promise<unknown>;
+
+async function polarDeleteCustomer(userId: string): Promise<unknown> {
+  if (!process.env.POLAR_ACCESS_TOKEN && process.env.NODE_ENV !== 'production') return;
+  return deleteCustomerByExternalId(userId);
+}
+
+/**
+ * Delete the person's Polar customer. Polar matches checkout customers by
+ * email and never lets an external_id change, so a customer left behind keeps
+ * the deleted user's id: the next account registered with that email pays into
+ * a subscription whose webhooks name nobody, and is never upgraded (2026-10-03).
+ * Returns whether there was a customer. Any failure other than "never seen"
+ * throws, so the caller can refuse to delete.
+ */
+export async function deleteBillingCustomer(
+  userId: string,
+  remove: CustomerRemover = polarDeleteCustomer,
+): Promise<boolean> {
+  try {
+    await remove(userId);
+    return true;
+  } catch (error) {
+    if (isNotFound(error)) return false;
+    throw error;
+  }
 }
 
 const UPLOAD_PREFIXES = ['/attached_assets/uploads/avatars/', '/attached_assets/uploads/logos/'];

@@ -5,21 +5,29 @@ import request from 'supertest';
 // Mirrors adminDomains.routes.test.ts: mock '../auth' directly rather than
 // pulling in the real module, which re-exports pieces of server/index.ts and
 // boots the live app (app.listen collides with the PM2 process on :5000).
-const { mockAuthFn, mockGetUser, mockCheckRenewing, mockDeleteAccount, mockRevokeAll, session } =
-  vi.hoisted(() => ({
-    mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
-      req.user = { id: 'admin-1', role: 'admin' };
-      next();
-    }),
-    mockGetUser: vi.fn(),
-    mockCheckRenewing: vi.fn(),
-    mockDeleteAccount: vi.fn(),
-    mockRevokeAll: vi.fn(),
-    // A fresh admin id per test keeps the per-admin rate limiter (a module-
-    // level singleton, since the router is imported once) from carrying
-    // attempts over between tests.
-    session: { adminId: 'admin-1', n: 0 },
-  }));
+const {
+  mockAuthFn,
+  mockGetUser,
+  mockCheckRenewing,
+  mockDeleteAccount,
+  mockRevokeAll,
+  mockDeleteCustomer,
+  session,
+} = vi.hoisted(() => ({
+  mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
+    req.user = { id: 'admin-1', role: 'admin' };
+    next();
+  }),
+  mockGetUser: vi.fn(),
+  mockCheckRenewing: vi.fn(),
+  mockDeleteAccount: vi.fn(),
+  mockRevokeAll: vi.fn(),
+  mockDeleteCustomer: vi.fn(),
+  // A fresh admin id per test keeps the per-admin rate limiter (a module-
+  // level singleton, since the router is imported once) from carrying
+  // attempts over between tests.
+  session: { adminId: 'admin-1', n: 0 },
+}));
 
 vi.mock('../auth', () => ({
   authenticateToken: mockAuthFn,
@@ -46,6 +54,7 @@ vi.mock('../services/accountDeletion', () => ({
   checkRenewingSubscription: mockCheckRenewing,
   deleteAccount: mockDeleteAccount,
   revokeAllSubscriptions: mockRevokeAll,
+  deleteBillingCustomer: mockDeleteCustomer,
 }));
 
 import adminUsersRouter from '../routes/adminUsers';
@@ -83,6 +92,7 @@ beforeEach(() => {
   mockGetUser.mockResolvedValue(targetUser());
   mockCheckRenewing.mockResolvedValue('none');
   mockRevokeAll.mockResolvedValue(0);
+  mockDeleteCustomer.mockResolvedValue(true);
   mockDeleteAccount.mockResolvedValue(undefined);
 });
 
@@ -170,6 +180,23 @@ describe('DELETE /api/admin/users/:id', () => {
     const res = await del({ confirmEmail: 'target@example.com' });
     expect(res.status).toBe(200);
     expect(mockRevokeAll).toHaveBeenCalledWith('user-1');
+  });
+
+  it('deletes the Polar customer before deleting, so the email can sign up again', async () => {
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(200);
+    expect(mockDeleteCustomer).toHaveBeenCalledWith('user-1');
+    expect(mockDeleteCustomer.mock.invocationCallOrder[0]).toBeLessThan(
+      mockDeleteAccount.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('deletes nothing when the Polar customer cannot be deleted', async () => {
+    mockDeleteCustomer.mockRejectedValue(new Error('Polar is down'));
+    const res = await del({ confirmEmail: 'target@example.com' });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('SUBSCRIPTION_CANCEL_FAILED');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 
   it('deletes nothing when cancelling the subscription fails', async () => {
