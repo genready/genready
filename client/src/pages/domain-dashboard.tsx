@@ -17,6 +17,7 @@ import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-pane
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainIdentityBar } from '../components/domain-identity-bar';
 import { DomainClientNameField } from '../components/domain-client-name-field';
+import { DomainDeleteSection } from '../components/domain-delete-section';
 import { ReportHeader } from '../components/report-header';
 import { DomainScoreHistoryChart } from '../components/domain-score-history-chart';
 import { AiAccessMap } from '../components/ai-access-map';
@@ -345,6 +346,7 @@ export default function DomainDashboardPage() {
 
         {/* PDF branding setting: rarely changed, so it sits below the report. */}
         <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
+        <DomainDeleteSection domainId={domain.id} hostname={domain.hostname} />
 
         {verifyOpen && (
           <DomainVerificationModal

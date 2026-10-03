@@ -155,8 +155,16 @@ export async function listLatestSiteRunsForUser(userId: string): Promise<LatestS
     .orderBy(siteAnalyses.domainId, sql`${siteAnalyses.completedAt} DESC NULLS LAST`);
 }
 
+/**
+ * A live (not deleted) domain by id. Deleting a site archives the row, and
+ * every route resolves domains through here, so archived rows read as missing:
+ * a deleted site can't be opened, verified or analysed by its old URL.
+ */
 export async function getDomain(id: string): Promise<Domain | null> {
-  const rows = await db.select().from(domains).where(eq(domains.id, id));
+  const rows = await db
+    .select()
+    .from(domains)
+    .where(and(eq(domains.id, id), isNull(domains.archivedAt)));
   return rows[0] ?? null;
 }
 

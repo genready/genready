@@ -25,6 +25,18 @@ export function useCreateDomain() {
   });
 }
 
+/** Delete (archive) a site: it leaves the sites list and frees its plan slot. */
+export function useDeleteDomain(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => domainsApi.archive(id),
+    onSuccess: () => {
+      qc.removeQueries({ queryKey: ['domain', id] });
+      qc.invalidateQueries({ queryKey: ['domains'] });
+    },
+  });
+}
+
 export function useUpdateDomainClientName(id: string) {
   const qc = useQueryClient();
   return useMutation({
