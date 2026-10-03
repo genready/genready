@@ -132,7 +132,10 @@ export function DashboardOverview() {
             )}
           </div>
           {usage.dailyCap != null && (
-            <Link href="/pricing" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+            <Link
+              href="~/pricing"
+              className="text-sm font-medium text-blue-600 hover:text-blue-700"
+            >
               Upgrade →
             </Link>
           )}
