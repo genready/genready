@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { Router, Route } from 'wouter';
 import type { FixFilesResponse } from '@shared/fixFiles';
 import { FixFilesSection } from './fix-files-section';
+import { DomainFixFilesView } from './domain-fix-files-card';
 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }));
 
@@ -163,5 +164,19 @@ describe('FixFilesSection', () => {
     const html = render(<FixFilesSection isLoading={false} isError isAuthenticated={false} />);
     // React escapes the apostrophe in server output.
     expect(html).toContain('We couldn&#x27;t build your fix files. Refresh to try again.');
+  });
+});
+
+describe('DomainFixFilesView', () => {
+  it('shows the robots file and asks for a site analysis when there is no run yet', () => {
+    const pro = proResponse();
+    const data: FixFilesResponse = {
+      ...pro,
+      files: [pro.files[0]],
+      llms: { available: false, reason: 'no_run', domainId: 'd1' },
+    };
+    const html = render(<DomainFixFilesView data={data} isLoading={false} isError={false} />);
+    expect(html).toContain('Run a site analysis to build your llms.txt.');
+    expect(html).toContain('data-testid="fix-file-content-robots_txt"');
   });
 });

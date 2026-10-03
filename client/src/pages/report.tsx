@@ -40,6 +40,7 @@ import { useAfterFirstPaint } from '@/hooks/use-after-first-paint';
 import { ReportSkeletonBody } from '@/components/report-skeleton';
 import { ScheduleSection } from '@/components/schedule-section';
 import { FixChecklist } from '@/components/fix-checklist';
+import { ReportFixFiles } from '@/components/fix-files-section';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
 import { trackEvent } from '@/lib/analytics';
@@ -493,7 +494,8 @@ export default function Report() {
                       <Link href="/pricing" className="font-medium underline hover:no-underline">
                         Subscribe
                       </Link>{' '}
-                      for unlimited fix checklists and automatic monitoring.
+                      for unlimited fix checklists, ready-to-commit fix files and automatic
+                      monitoring.
                     </p>
                     <button
                       type="button"
@@ -809,6 +811,12 @@ export default function Report() {
                             (report.deterministicData as any)?.crawlability_analysis ?? null
                           }
                         />
+                      </div>
+                    )}
+
+                    {jobId && (
+                      <div className="mt-10">
+                        <ReportFixFiles jobId={jobId} isAuthenticated={Boolean(isAuthenticated)} />
                       </div>
                     )}
 
