@@ -45,7 +45,20 @@ export function isNoIndexPath(pathname: string): boolean {
   );
 }
 
-export function serveStatic(app: Express, rootDir: string = import.meta.dirname) {
+interface ServeStaticOptions {
+  /**
+   * Placeholder HTML for the client-rendered report page (the SSR bundle's
+   * renderReportShell). Put inside #root so the browser paints the report's
+   * outline before any JavaScript runs; the client's createRoot replaces it.
+   */
+  reportShellMarkup?: string;
+}
+
+export function serveStatic(
+  app: Express,
+  rootDir: string = import.meta.dirname,
+  { reportShellMarkup }: ServeStaticOptions = {},
+) {
   const distPath = path.resolve(rootDir, 'public');
   const prerenderPath = path.resolve(rootDir, 'prerendered');
 
@@ -84,7 +97,13 @@ export function serveStatic(app: Express, rootDir: string = import.meta.dirname)
     if (!tags || !fs.existsSync(spaFallback)) return null;
     return fs.readFileSync(spaFallback, 'utf-8').replace('</head>', `${tags}</head>`);
   };
-  const reportShell = shellWithHints('src/pages/report.tsx');
+  // Only the standalone report gets the placeholder: inside the dashboard the
+  // report sits in the dashboard's own layout, which it does not resemble.
+  const withPlaceholder = (html: string | null): string | null =>
+    html && reportShellMarkup
+      ? html.replace('<div id="root"></div>', `<div id="root">${reportShellMarkup}</div>`)
+      : html;
+  const reportShell = withPlaceholder(shellWithHints('src/pages/report.tsx'));
   const dashboardReportShell = shellWithHints(
     'src/layouts/dashboard-layout.tsx',
     'src/pages/report.tsx',

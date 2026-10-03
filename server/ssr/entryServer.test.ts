@@ -78,4 +78,14 @@ describe('entry-server render', () => {
     expect(html).toContain('Mutation Check Canary Article');
     expect(html).not.toContain('Something went wrong');
   });
+
+  it('renders the report placeholder without touching browser globals', async () => {
+    const { renderReportShell } = await import('@/entry-server');
+    const html = renderReportShell();
+    expect(html).toContain('Loading report...');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toMatch(/<img src="[^"]+\.png"/);
+    // Static markup: no React hydration comments for the client to trip over.
+    expect(html).not.toContain('<!--');
+  });
 });

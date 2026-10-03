@@ -2,10 +2,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { compression } from 'vite-plugin-compression2';
 import path from 'path';
+import { compileHints } from './build-plugins/compile-hints';
 
 export default defineConfig({
   plugins: [
     react(),
+    // Before compression: the .gz/.br copies must carry the hint too.
+    compileHints(),
     // Pre-compress assets at build time (gzip + brotli)
     compression({ algorithms: ['gzip'], exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
     compression({ algorithms: ['brotliCompress'], exclude: [/\.(png|jpg|jpeg|gif|webp)$/i] }),
