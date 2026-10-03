@@ -1,5 +1,5 @@
-import { Router, type Response } from "express";
-import { authenticateToken, type AuthenticatedRequest } from "../auth";
+import { Router, type Response } from 'express';
+import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import {
   createWebhook,
   updateWebhook,
@@ -7,17 +7,17 @@ import {
   listWebhooks,
   getWebhookDeliveries,
   sendTestWebhook,
-} from "../services/webhookService";
-import { z } from "zod";
+} from '../services/webhookService';
+import { z } from 'zod';
 
 const router = Router();
 
 // All routes require session auth (cookie-based login)
 
 const webhookCreateSchema = z.object({
-  apiKeyId: z.string().uuid("Invalid API key ID"),
-  url: z.string().min(1, "URL is required").max(2048),
-  events: z.array(z.string()).default(["report.completed"]),
+  apiKeyId: z.string().uuid('Invalid API key ID'),
+  url: z.string().min(1, 'URL is required').max(2048),
+  events: z.array(z.string()).default(['report.completed']),
 });
 
 const webhookUpdateSchema = z.object({
@@ -29,11 +29,11 @@ const webhookUpdateSchema = z.object({
 /**
  * POST /api/webhooks — Create a webhook for an API key
  */
-router.post("/", authenticateToken as any, async (req: any, res: Response) => {
+router.post('/', authenticateToken as any, async (req: any, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
     if (!authReq.user) {
-      return res.status(401).json({ message: "Authentication required" });
+      return res.status(401).json({ message: 'Authentication required' });
     }
 
     const body = webhookCreateSchema.parse(req.body);
@@ -41,7 +41,7 @@ router.post("/", authenticateToken as any, async (req: any, res: Response) => {
       body.apiKeyId,
       authReq.user.id,
       body.url,
-      body.events
+      body.events,
     );
 
     res.status(201).json({
@@ -55,10 +55,15 @@ router.post("/", authenticateToken as any, async (req: any, res: Response) => {
     });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ message: err.errors[0]?.message || "Validation failed" });
+      return res.status(400).json({ message: err.errors[0]?.message || 'Validation failed' });
     }
-    const message = err instanceof Error ? err.message : "Failed to create webhook";
-    const status = message.includes("already exists") || message.includes("HTTPS") ? 400 : 500;
+    const message = err instanceof Error ? err.message : 'Failed to create webhook';
+    const status =
+      message === 'API key not found'
+        ? 404
+        : message.includes('already exists') || message.includes('HTTPS')
+          ? 400
+          : 500;
     res.status(status).json({ message });
   }
 });
@@ -66,11 +71,11 @@ router.post("/", authenticateToken as any, async (req: any, res: Response) => {
 /**
  * GET /api/webhooks — List user's webhooks
  */
-router.get("/", authenticateToken as any, async (req: any, res: Response) => {
+router.get('/', authenticateToken as any, async (req: any, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
     if (!authReq.user) {
-      return res.status(401).json({ message: "Authentication required" });
+      return res.status(401).json({ message: 'Authentication required' });
     }
 
     const webhooks = await listWebhooks(authReq.user.id);
@@ -79,7 +84,7 @@ router.get("/", authenticateToken as any, async (req: any, res: Response) => {
         id: w.id,
         apiKeyId: w.apiKeyId,
         url: w.url,
-        secret: "whsec_****", // Fully masked — secret is shown only at creation
+        secret: 'whsec_****', // Fully masked — secret is shown only at creation
         events: w.events,
         active: w.active,
         failCount: w.failCount,
@@ -90,19 +95,19 @@ router.get("/", authenticateToken as any, async (req: any, res: Response) => {
       })),
     });
   } catch (err) {
-    console.error("List webhooks error:", err);
-    res.status(500).json({ message: "Failed to list webhooks" });
+    console.error('List webhooks error:', err);
+    res.status(500).json({ message: 'Failed to list webhooks' });
   }
 });
 
 /**
  * PATCH /api/webhooks/:id — Update a webhook
  */
-router.patch("/:id", authenticateToken as any, async (req: any, res: Response) => {
+router.patch('/:id', authenticateToken as any, async (req: any, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
     if (!authReq.user) {
-      return res.status(401).json({ message: "Authentication required" });
+      return res.status(401).json({ message: 'Authentication required' });
     }
 
     const body = webhookUpdateSchema.parse(req.body);
@@ -119,11 +124,11 @@ router.patch("/:id", authenticateToken as any, async (req: any, res: Response) =
     });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ message: err.errors[0]?.message || "Validation failed" });
+      return res.status(400).json({ message: err.errors[0]?.message || 'Validation failed' });
     }
-    const message = err instanceof Error ? err.message : "Failed to update webhook";
-    if (message.includes("not found")) return res.status(404).json({ message });
-    if (message.includes("HTTPS")) return res.status(400).json({ message });
+    const message = err instanceof Error ? err.message : 'Failed to update webhook';
+    if (message.includes('not found')) return res.status(404).json({ message });
+    if (message.includes('HTTPS')) return res.status(400).json({ message });
     res.status(500).json({ message });
   }
 });
@@ -131,31 +136,31 @@ router.patch("/:id", authenticateToken as any, async (req: any, res: Response) =
 /**
  * DELETE /api/webhooks/:id — Delete a webhook
  */
-router.delete("/:id", authenticateToken as any, async (req: any, res: Response) => {
+router.delete('/:id', authenticateToken as any, async (req: any, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
     if (!authReq.user) {
-      return res.status(401).json({ message: "Authentication required" });
+      return res.status(401).json({ message: 'Authentication required' });
     }
 
     const deleted = await deleteWebhook(req.params.id, authReq.user.id);
-    if (!deleted) return res.status(404).json({ message: "Webhook not found" });
+    if (!deleted) return res.status(404).json({ message: 'Webhook not found' });
 
-    res.json({ message: "Webhook deleted" });
+    res.json({ message: 'Webhook deleted' });
   } catch (err) {
-    console.error("Delete webhook error:", err);
-    res.status(500).json({ message: "Failed to delete webhook" });
+    console.error('Delete webhook error:', err);
+    res.status(500).json({ message: 'Failed to delete webhook' });
   }
 });
 
 /**
  * GET /api/webhooks/:id/deliveries — Delivery log
  */
-router.get("/:id/deliveries", authenticateToken as any, async (req: any, res: Response) => {
+router.get('/:id/deliveries', authenticateToken as any, async (req: any, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
     if (!authReq.user) {
-      return res.status(401).json({ message: "Authentication required" });
+      return res.status(401).json({ message: 'Authentication required' });
     }
 
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
@@ -166,13 +171,13 @@ router.get("/:id/deliveries", authenticateToken as any, async (req: any, res: Re
       req.params.id,
       authReq.user.id,
       limit,
-      offset
+      offset,
     );
 
     res.json({ deliveries, total, page, totalPages: Math.ceil(total / limit) });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to fetch deliveries";
-    if (message.includes("not found")) return res.status(404).json({ message });
+    const message = err instanceof Error ? err.message : 'Failed to fetch deliveries';
+    if (message.includes('not found')) return res.status(404).json({ message });
     res.status(500).json({ message });
   }
 });
@@ -180,18 +185,18 @@ router.get("/:id/deliveries", authenticateToken as any, async (req: any, res: Re
 /**
  * POST /api/webhooks/:id/test — Send test delivery
  */
-router.post("/:id/test", authenticateToken as any, async (req: any, res: Response) => {
+router.post('/:id/test', authenticateToken as any, async (req: any, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
     if (!authReq.user) {
-      return res.status(401).json({ message: "Authentication required" });
+      return res.status(401).json({ message: 'Authentication required' });
     }
 
     const result = await sendTestWebhook(req.params.id, authReq.user.id);
     res.json(result);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to send test webhook";
-    if (message.includes("not found")) return res.status(404).json({ message });
+    const message = err instanceof Error ? err.message : 'Failed to send test webhook';
+    if (message.includes('not found')) return res.status(404).json({ message });
     res.status(500).json({ message });
   }
 });

@@ -119,6 +119,7 @@ vi.mock('drizzle-orm', () => ({
   eq: vi.fn((a, b) => ({ op: 'eq', a, b })),
   and: vi.fn((...args: any[]) => ({ op: 'and', args })),
   desc: vi.fn((col: any) => ({ op: 'desc', col })),
+  isNull: vi.fn((col: any) => ({ op: 'isNull', col })),
   sql: vi.fn((strings: TemplateStringsArray, ...values: any[]) => ({
     op: 'sql',
     raw: strings.join('?'),
@@ -186,6 +187,11 @@ function makeWebhook(overrides: Record<string, any> = {}) {
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
+/** The ownership lookup in createWebhook finds the API key under this user. */
+function ownKey() {
+  mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([{ id: 'ak-owned' }]) });
+}
+
 describe('webhookService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -201,6 +207,7 @@ describe('webhookService', () => {
   describe('Secret Management', () => {
     it('generates a 64-char hex secret (32 bytes entropy)', async () => {
       // Mock DB to allow insert
+      ownKey();
       mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([]) }); // no existing
       const insertValues = vi.fn(() => ({
         returning: vi.fn().mockResolvedValue([{ id: 'wh-new', secret: 'encrypted' }]),
@@ -214,6 +221,7 @@ describe('webhookService', () => {
     it('generates unique secrets per webhook', async () => {
       const secrets = new Set<string>();
       for (let i = 0; i < 20; i++) {
+        ownKey();
         mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([]) });
         const insertValues = vi.fn(() => ({
           returning: vi.fn().mockResolvedValue([{ id: `wh-${i}` }]),
@@ -229,6 +237,7 @@ describe('webhookService', () => {
 
     it('stores encrypted secret in DB, never plaintext', async () => {
       let storedValues: any = null;
+      ownKey();
       mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([]) });
       const insertValues = vi.fn((vals: any) => {
         storedValues = vals;
@@ -485,7 +494,18 @@ describe('webhookService', () => {
       );
     });
 
+    it("rejects a webhook on another user's API key, before anything is written", async () => {
+      // The key lookup is scoped to the caller, so someone else's key is not found.
+      mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([]) });
+
+      await expect(
+        createWebhook('ak-someone-else', 'user-001', 'https://example.com/hook'),
+      ).rejects.toThrow('API key not found');
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
     it('rejects duplicate webhook for same API key', async () => {
+      ownKey();
       mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([{ id: 'existing' }]) });
       await expect(createWebhook('ak-001', 'user-001', 'https://example.com/hook')).rejects.toThrow(
         'already exists',
@@ -494,6 +514,7 @@ describe('webhookService', () => {
 
     it('uses default events when none specified', async () => {
       let storedValues: any = null;
+      ownKey();
       mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([]) });
       const insertValues = vi.fn((vals: any) => {
         storedValues = vals;

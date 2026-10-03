@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import { storage } from '../storage';
+import { aiPromptPositionsSchema, canEditReport } from '../services/reportPositions';
 import { insertAnalysisReportSchema } from '@shared/schemas/reports';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
 import { startAnalysisWorker, captureScreenshot } from '../workers/analysisWorker';
@@ -781,28 +782,25 @@ router.patch('/api/report/:jobId/positions', authenticateToken as any, async (re
     if (!isValidUUID(jobId)) {
       return res.status(400).json({ message: 'Invalid report ID format' });
     }
-    const positions = req.body;
+    const parsed = aiPromptPositionsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: 'Invalid positions' });
+    }
 
-    const userContext = authReq.user
-      ? {
-          userId: authReq.user.id,
-          role: authReq.user.role,
-        }
-      : undefined;
+    const report = await storage.getAnalysisReport(jobId, {
+      userId: authReq.user!.id,
+      role: authReq.user!.role,
+    });
 
-    const report = await storage.getAnalysisReport(jobId, userContext);
-
-    if (!report) {
+    // Reports are readable by link, so loading one is not ownership.
+    if (!report || !canEditReport(report, authReq.user!)) {
       return res.status(404).json({ message: 'Analysis report not found' });
     }
 
-    await storage.updateAnalysisReport(
-      jobId,
-      {
-        aiPromptPositions: positions,
-      },
-      userContext,
-    );
+    // Ownership is settled above. The RLS-context update path only writes an
+    // allowlist of columns that never included aiPromptPositions, so it built
+    // "SET , updated_at" and every save failed with a syntax error.
+    await storage.updateAnalysisReport(jobId, { aiPromptPositions: parsed.data });
 
     res.json({ message: 'Positions updated successfully' });
   } catch (error) {

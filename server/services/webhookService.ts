@@ -1,7 +1,8 @@
 import { randomBytes, createHmac } from 'crypto';
 import { db } from '../db';
 import { apiWebhooks, webhookDeliveries } from '@shared/schemas/webhooks';
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { apiKeys } from '@shared/schemas/api';
+import { eq, and, desc, sql, isNull } from 'drizzle-orm';
 import { validateURL } from '../utils/urlSecurity';
 import { workerLogger } from '../utils/logger';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
@@ -44,6 +45,20 @@ export async function createWebhook(
   }
 
   assertKnownEvents(events);
+
+  // The key must belong to the caller and still be live. Without this, anyone
+  // who learned another user's key id could subscribe to that user's report
+  // events, and the one-webhook-per-key rule below would lock the owner out.
+  // Checked before the duplicate lookup so "already exists" never confirms
+  // that someone else's key id is real.
+  const [ownedKey] = await db
+    .select({ id: apiKeys.id })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.id, apiKeyId), eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt)))
+    .limit(1);
+  if (!ownedKey) {
+    throw new Error('API key not found');
+  }
 
   // Check for existing webhook on this API key
   const existing = await db
