@@ -1,0 +1,375 @@
+/**
+ * Turns a report or a site analysis into generator inputs, so the API and
+ * the web report always produce the same file for the same input.
+ *
+ * The two modes differ only in how robots.txt is fetched:
+ *   - 'api': no cache; a file we cannot read is treated as "no file" (the
+ *     behaviour API callers have relied on since 2026-09-18).
+ *   - 'web': cached per origin for ten minutes; a file we cannot read is
+ *     reported as unreadable rather than replaced, because writing a fresh
+ *     allow-all file over one we never saw could widen access.
+ */
+import {
+  AI_CRAWLERS,
+  generateJsonLd,
+  generateLlmsTxt,
+  generateRobotsTxt,
+  nameBots,
+  type GeneratedArtifact,
+  type LlmsTxtSectionInput,
+} from './artifacts';
+import { defaultFetcher } from './verifyService';
+
+export type ArtifactMode = 'api' | 'web';
+
+export type RobotsFetchResult =
+  | { kind: 'ok'; body: string }
+  | { kind: 'missing' }
+  | { kind: 'oversize' }
+  | { kind: 'unreadable' };
+
+export const ROBOTS_UNREADABLE_MESSAGE =
+  "We couldn't read your robots.txt just now. Try again in a minute.";
+
+const ROBOTS_OVERSIZE_WARNING =
+  'Your robots.txt is over 500 KiB. Google and most other crawlers and AI agents stop reading at 500 KiB, so rules past that point are ignored.';
+const ROBOTS_OVERSIZE_ADVICE =
+  'Use this short allow-all robots.txt instead, then add back the rules you still need. Keep it under 500 KiB.';
+
+const LLMS_DISCOVERY_NOTE =
+  'Add <link rel="describedby" href="/llms.txt"> to your page <head>, or send it as an HTTP Link header, so agents can find this file.';
+
+const ROBOTS_CACHE_TTL_MS = 10 * 60 * 1000;
+const ROBOTS_CACHE_MAX_ENTRIES = 500;
+/** Total size of the cached robots.txt bodies, so the cache can't crowd the single PM2 process. */
+const ROBOTS_CACHE_MAX_BYTES = 20 * 1024 * 1024;
+/** Google reads the first 500 KiB of a robots.txt; anything bigger we do not try to edit. */
+const ROBOTS_MAX_BYTES = 500 * 1024;
+/** A robots.txt product token: letters, digits, dot, underscore, hyphen. */
+const BOT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/** Required properties per schema.org type, so a generated block is useful rather than bare. */
+const REQUIRED_PROPS: Record<string, string[]> = {
+  Article: ['headline', 'author', 'datePublished', 'dateModified'],
+  NewsArticle: ['headline', 'author', 'datePublished', 'dateModified'],
+  BlogPosting: ['headline', 'author', 'datePublished', 'dateModified'],
+  Product: ['name', 'description', 'offers'],
+  FAQPage: ['mainEntity'],
+  Organization: ['name', 'logo'],
+  WebPage: ['name', 'description'],
+};
+
+/**
+ * The schema.org types we will write. The page-type detector also says
+ * HomePage, LandingPage, Unknown or whatever a model returned, none of which
+ * is a schema.org type, and none of which may reach a summary line unchecked.
+ */
+const JSONLD_TYPES = new Set([
+  'Article',
+  'BlogPosting',
+  'NewsArticle',
+  'Product',
+  'FAQPage',
+  'Organization',
+  'WebPage',
+  'CollectionPage',
+  'AboutPage',
+  'ContactPage',
+]);
+const JSONLD_TYPE_ALIASES = new Map([['CategoryPage', 'CollectionPage']]);
+
+function jsonLdTypeFor(detected: unknown): string {
+  if (typeof detected !== 'string') return 'WebPage';
+  if (JSONLD_TYPES.has(detected)) return detected;
+  return JSONLD_TYPE_ALIASES.get(detected) ?? 'WebPage';
+}
+
+const robotsCache = new Map<string, { at: number; result: RobotsFetchResult; bytes: number }>();
+let robotsCacheBytes = 0;
+
+export function clearRobotsCache(): void {
+  robotsCache.clear();
+  robotsCacheBytes = 0;
+}
+
+function forgetRobots(origin: string): void {
+  const entry = robotsCache.get(origin);
+  if (!entry) return;
+  robotsCacheBytes -= entry.bytes;
+  robotsCache.delete(origin);
+}
+
+export function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Many single-page-app hosts answer /robots.txt with their index.html. Crawlers
+ * treat a body that is not robots rules as allow-all, so we treat it as no file
+ * rather than editing the site's HTML.
+ */
+function looksLikeMarkup(body: string): boolean {
+  return body.replace(/^[\s\uFEFF]+/, '').startsWith('<');
+}
+
+export async function fetchRobots(origin: string): Promise<RobotsFetchResult> {
+  try {
+    const fetched = await defaultFetcher(`${origin}/robots.txt`);
+    if (fetched.status >= 200 && fetched.status < 300) {
+      // Crawlers ignore everything past 500 KiB, so we don't edit a file that big either.
+      if (
+        fetched.truncated === true ||
+        Buffer.byteLength(fetched.body, 'utf8') > ROBOTS_MAX_BYTES
+      ) {
+        return { kind: 'oversize' };
+      }
+      if (looksLikeMarkup(fetched.body)) return { kind: 'missing' };
+      return { kind: 'ok', body: fetched.body };
+    }
+    if (fetched.status === 404 || fetched.status === 410) return { kind: 'missing' };
+    return { kind: 'unreadable' };
+  } catch {
+    return { kind: 'unreadable' };
+  }
+}
+
+export async function fetchRobotsCached(
+  origin: string,
+  now: number = Date.now(),
+): Promise<RobotsFetchResult> {
+  const hit = robotsCache.get(origin);
+  if (hit && now - hit.at <= ROBOTS_CACHE_TTL_MS) return hit.result;
+
+  const result = await fetchRobots(origin);
+  if (result.kind !== 'unreadable') {
+    forgetRobots(origin);
+    const bytes = result.kind === 'ok' ? Buffer.byteLength(result.body, 'utf8') : 0;
+    // Map iteration is insertion order, so the first key is the oldest entry.
+    while (
+      robotsCache.size > 0 &&
+      (robotsCache.size >= ROBOTS_CACHE_MAX_ENTRIES ||
+        robotsCacheBytes + bytes > ROBOTS_CACHE_MAX_BYTES)
+    ) {
+      const oldest = robotsCache.keys().next().value;
+      if (oldest === undefined) break;
+      forgetRobots(oldest);
+    }
+    robotsCache.set(origin, { at: now, result, bytes });
+    robotsCacheBytes += bytes;
+  }
+  return result;
+}
+
+function unreadableRobotsArtifact(): GeneratedArtifact {
+  return {
+    kind: 'robots_txt',
+    filename: 'robots.txt',
+    contentType: 'text/plain',
+    content: '',
+    changed: false,
+    containsSiteText: false,
+    needsHumanInput: false,
+    notes: [ROBOTS_UNREADABLE_MESSAGE],
+    summary: [ROBOTS_UNREADABLE_MESSAGE],
+    unreadable: true,
+  };
+}
+
+/**
+ * The generator only rewrites whole-site blocks, so an unchanged file can
+ * still hold rules that limit a crawler the scan flagged. Say so, by bot
+ * name only.
+ */
+function reviewLine(flagged: readonly string[]): string {
+  return `Some rules still limit ${nameBots(flagged)}. Review them yourself: they block specific paths or share a group with other crawlers.`;
+}
+
+export async function buildRobotsArtifact(
+  origin: string,
+  bots: readonly string[],
+  mode: ArtifactMode,
+  flagged: readonly string[] = [],
+): Promise<GeneratedArtifact> {
+  const fetched = mode === 'web' ? await fetchRobotsCached(origin) : await fetchRobots(origin);
+  if (fetched.kind === 'unreadable' && mode === 'web') return unreadableRobotsArtifact();
+  const sitemapUrl = `${origin}/sitemap.xml`;
+  if (fetched.kind === 'oversize') return oversizeRobotsArtifact(sitemapUrl, bots);
+  const current = fetched.kind === 'ok' ? fetched.body : null;
+  const artifact = generateRobotsTxt({ current, sitemapUrl, bots });
+  if (artifact.changed || flagged.length === 0) return artifact;
+  const line = reviewLine(flagged);
+  return {
+    ...artifact,
+    needsHumanInput: true,
+    summary: [...artifact.summary, line],
+    notes: [...artifact.notes, line],
+  };
+}
+
+/**
+ * Past 500 KiB crawlers ignore the rest of the file, so a short allow-all file
+ * serves the site better than an edit. The owner decides which rules to keep.
+ */
+function oversizeRobotsArtifact(sitemapUrl: string, bots: readonly string[]): GeneratedArtifact {
+  const fresh = generateRobotsTxt({ current: null, sitemapUrl, bots });
+  return {
+    ...fresh,
+    needsHumanInput: true,
+    summary: [ROBOTS_OVERSIZE_WARNING, ROBOTS_OVERSIZE_ADVICE],
+    notes: [ROBOTS_OVERSIZE_WARNING, ROBOTS_OVERSIZE_ADVICE, 'Added the sitemap line.'],
+  };
+}
+
+/** The crawlers this scan found blocked, limited to safe robots.txt tokens, once each. */
+export function flaggedBotsForReport(report: any): string[] {
+  const raw =
+    report?.deterministicData?.crawlability_analysis?.robotsAnalysis?.blockedGenerativeAgents;
+  if (!Array.isArray(raw)) return [];
+  const flagged: string[] = [];
+  const seen = new Set<string>();
+  for (const name of raw) {
+    if (typeof name !== 'string') continue;
+    const token = name.trim();
+    if (!BOT_TOKEN.test(token) || seen.has(token.toLowerCase())) continue;
+    seen.add(token.toLowerCase());
+    flagged.push(token);
+  }
+  return flagged;
+}
+
+/** The default AI crawlers plus every crawler this scan found blocked. */
+export function botsForReport(report: any): string[] {
+  const seen = new Set<string>(AI_CRAWLERS.map((b) => b.toLowerCase()));
+  const extra = flaggedBotsForReport(report).filter((b) => !seen.has(b.toLowerCase()));
+  return [...AI_CRAWLERS, ...extra];
+}
+
+function firstH1(report: any): string | undefined {
+  const headings = report?.deterministicData?.structural_signals?.heading_details;
+  if (!Array.isArray(headings)) return undefined;
+  const h1 = headings.find((h: any) => h?.level === 1 && typeof h.text === 'string');
+  return h1?.text?.trim() || undefined;
+}
+
+function isoDate(value: unknown): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value as string);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+function existingSchema(report: any): { types: string[]; missingProps: string[] } {
+  const det = report?.deterministicData;
+  const rawTypes = det?.schema_analysis?.detected_types;
+  const types = Array.isArray(rawTypes)
+    ? rawTypes
+        .map((s: any) => (typeof s === 'string' ? s : s?.type))
+        .filter((t: unknown): t is string => typeof t === 'string')
+    : [];
+  const rawMissing = det?.enhanced_schema_analysis?.richResultEligibility?.missingForEligibility;
+  const missingProps = Array.isArray(rawMissing)
+    ? rawMissing.filter((m: unknown): m is string => typeof m === 'string')
+    : [];
+  return { types, missingProps };
+}
+
+export function buildJsonLdArtifact(report: any): GeneratedArtifact {
+  const type = jsonLdTypeFor(report?.deterministicData?.enhanced_schema_analysis?.likelyPageType);
+  return generateJsonLd({
+    type,
+    url: report.url,
+    fields: {
+      headline: firstH1(report),
+      name: firstH1(report),
+      author: report.contentAuthor || undefined,
+      datePublished: isoDate(report.contentPublishedDate),
+      dateModified: isoDate(report.contentLastUpdatedDate),
+    },
+    requiredProps: REQUIRED_PROPS[type] ?? REQUIRED_PROPS.WebPage,
+    existing: existingSchema(report),
+  });
+}
+
+/** A readable name for a page we have no measured title for. */
+function nameFromUrl(url: string): string {
+  try {
+    const path = new URL(url).pathname.replace(/\/$/, '');
+    const last = path.split('/').filter(Boolean).pop();
+    if (!last) return 'Home';
+    return last.replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
+  } catch {
+    return url;
+  }
+}
+
+function llmsSectionsFromPages(
+  pages: { url: string; pageType: string; title: string | null }[],
+): LlmsTxtSectionInput[] {
+  const byType = new Map<string, LlmsTxtSectionInput>();
+  for (const page of pages) {
+    const title = page.pageType || 'Pages';
+    const section = byType.get(title) ?? { title, links: [] };
+    section.links.push({
+      name: page.title?.trim() || nameFromUrl(page.url),
+      url: page.url,
+      notes: null,
+    });
+    byType.set(title, section);
+  }
+  return Array.from(byType.values());
+}
+
+/** One page is not a site map. Say so rather than shipping a stub. */
+export function buildSinglePageLlmsArtifact(origin: string): GeneratedArtifact {
+  const artifact = generateLlmsTxt({
+    siteName: new URL(origin).hostname,
+    summary: null,
+    sections: [],
+  });
+  return {
+    ...artifact,
+    notes: [
+      'This was generated from a single page. Run a site analysis and ask again with domainId to list your real pages.',
+      ...artifact.notes,
+    ],
+  };
+}
+
+export function buildSiteLlmsArtifact(
+  hostname: string,
+  pages: { url: string; pageType: string; title: string | null }[],
+): GeneratedArtifact {
+  const artifact = generateLlmsTxt({
+    siteName: hostname,
+    summary: null,
+    sections: llmsSectionsFromPages(pages),
+  });
+  return { ...artifact, notes: [...artifact.notes, LLMS_DISCOVERY_NOTE] };
+}
+
+export async function buildReportArtifacts(
+  report: any,
+  mode: ArtifactMode,
+): Promise<{ robots: GeneratedArtifact; jsonld: GeneratedArtifact }> {
+  const origin = originOf(report.url);
+  if (!origin) throw new Error('Report has no usable URL');
+  const robots = await buildRobotsArtifact(
+    origin,
+    botsForReport(report),
+    mode,
+    flaggedBotsForReport(report),
+  );
+  return { robots, jsonld: buildJsonLdArtifact(report) };
+}
+
+export async function buildDomainArtifacts(
+  hostname: string,
+  pages: { url: string; pageType: string; title: string | null }[] | null,
+  mode: ArtifactMode,
+): Promise<{ robots: GeneratedArtifact; llms: GeneratedArtifact | null }> {
+  const robots = await buildRobotsArtifact(`https://${hostname}`, AI_CRAWLERS, mode);
+  return { robots, llms: pages ? buildSiteLlmsArtifact(hostname, pages) : null };
+}

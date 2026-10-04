@@ -169,6 +169,7 @@ describe('feature entitlements', () => {
   it('pro plan unlocks recommendations, pdf export, monitoring, full API', () => {
     for (const key of [
       'report.recommendations',
+      'report.fixChecklist',
       'report.fixArtifacts',
       'report.pdfExport',
       'monitoring.recurring',

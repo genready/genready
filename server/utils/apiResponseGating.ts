@@ -17,7 +17,7 @@ const API_FEATURE_BY_SECTION: Record<
 > = {
   recommendations: 'report.recommendations',
   contentDetail: 'report.recommendations',
-  fixChecklist: 'report.fixArtifacts',
+  fixChecklist: 'report.fixChecklist',
 };
 
 export function gateApiReport<

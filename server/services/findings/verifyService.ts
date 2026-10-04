@@ -27,6 +27,8 @@ export interface FetchedResource {
   status: number;
   finalUrl: string;
   body: string;
+  /** True when the body was cut off at the size cap. Missing means false. */
+  truncated?: boolean;
 }
 
 export type ResourceFetcher = (url: string) => Promise<FetchedResource>;
@@ -69,18 +71,75 @@ const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const USER_AGENT = 'GenReady-Verifier/1.0 (+https://genready.ai/docs/api)';
 
+/** One read from the body, or a rejection once the call's deadline passes. */
+function readBefore(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  deadline: number,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  const remaining = deadline - Date.now();
+  const expired = new Error(`Body read timeout after ${DEFAULT_TIMEOUT_MS}ms`);
+  if (remaining <= 0) return Promise.reject(expired);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(expired), remaining);
+  });
+  return Promise.race([reader.read(), timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Reads at most `maxBytes` of the body, decoded as UTF-8, before `deadline`.
+ *
+ * fetchWithTimeout's timer stops once the headers arrive, so a body that is
+ * huge or drips in slowly would otherwise hold the request and its memory
+ * open for as long as the remote side likes.
+ */
+async function readBoundedBody(
+  response: Response,
+  maxBytes: number,
+  deadline: number,
+): Promise<{ body: string; truncated: boolean }> {
+  if (!response.body) return { body: '', truncated: false };
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let received = 0;
+  let body = '';
+  try {
+    for (;;) {
+      const { done, value } = await readBefore(reader, deadline);
+      if (done) break;
+      const room = maxBytes - received;
+      if (value.byteLength > room) {
+        body += decoder.decode(value.subarray(0, room), { stream: true });
+        // Not awaited, same as the error path: a stalled body may never settle its
+        // cancel, and the deadline must still hold.
+        void reader.cancel().catch(() => undefined);
+        return { body: body + decoder.decode(), truncated: true };
+      }
+      received += value.byteLength;
+      body += decoder.decode(value, { stream: true });
+    }
+  } catch (error) {
+    // Not awaited: a stalled body may never settle its cancel either.
+    reader.cancel().catch(() => undefined);
+    throw error;
+  }
+  return { body: body + decoder.decode(), truncated: false };
+}
+
 /** Fetches through the SSRF-guarded, IP-pinned helper the analyzer uses. */
 export const defaultFetcher: ResourceFetcher = async (url) => {
+  const deadline = Date.now() + DEFAULT_TIMEOUT_MS;
   const response = await fetchWithTimeout(
     url,
     { headers: { 'User-Agent': USER_AGENT, Accept: '*/*' } },
     DEFAULT_TIMEOUT_MS,
   );
-  const text = await response.text();
+  const { body, truncated } = await readBoundedBody(response, MAX_BODY_BYTES, deadline);
   return {
     status: response.status,
     finalUrl: response.url || url,
-    body: text.slice(0, MAX_BODY_BYTES),
+    body,
+    truncated,
   };
 };
 

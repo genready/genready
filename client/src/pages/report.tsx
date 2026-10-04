@@ -40,6 +40,7 @@ import { useAfterFirstPaint } from '@/hooks/use-after-first-paint';
 import { ReportSkeletonBody } from '@/components/report-skeleton';
 import { ScheduleSection } from '@/components/schedule-section';
 import { FixChecklist } from '@/components/fix-checklist';
+import { ReportFixFiles } from '@/components/fix-files-section';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
 import { trackEvent } from '@/lib/analytics';
@@ -488,12 +489,13 @@ export default function Report() {
                     <Gift className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 sm:mt-0" aria-hidden />
                     <p className="flex-1 text-sm text-blue-900">
                       You've unlocked the fix checklist for{' '}
-                      <span className="font-semibold">{grantBannerHostname}</span> - you get{' '}
+                      <span className="font-semibold">{grantBannerHostname}</span>. You get{' '}
                       {fullReportGrantCap} free per month.{' '}
                       <Link href="/pricing" className="font-medium underline hover:no-underline">
                         Subscribe
                       </Link>{' '}
-                      for unlimited fix checklists and automatic monitoring.
+                      for unlimited fix checklists, ready-to-commit fix files and automatic
+                      monitoring.
                     </p>
                     <button
                       type="button"
@@ -809,6 +811,12 @@ export default function Report() {
                             (report.deterministicData as any)?.crawlability_analysis ?? null
                           }
                         />
+                      </div>
+                    )}
+
+                    {jobId && (
+                      <div className="mt-10">
+                        <ReportFixFiles jobId={jobId} isAuthenticated={Boolean(isAuthenticated)} />
                       </div>
                     )}
 

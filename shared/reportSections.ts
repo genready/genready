@@ -12,14 +12,16 @@ export type ReportSectionId =
   | 'checkStatuses'
   | 'recommendations' // prioritized issues + action items ("why" detail)
   | 'fixChecklist' // fix-checklist view
+  | 'fixFiles' // ready-to-commit robots.txt / JSON-LD / llms.txt
   | 'contentDetail' // extracted content, markdown views, AI prompt detail
   | 'pdfExport';
 
 /**
  * THE PAYWALL LINE. Edit this map (or plan `features` arrays) to move it.
  * 'open' sections are visible to everyone including anonymous users.
- * The full one-off report (recommendations, contentDetail) is now open.
- * Only the fix checklist and pdf export remain paid artifacts.
+ * The full one-off report (recommendations, contentDetail) is open. The fix
+ * checklist (also reachable through free unlock grants), the fix files
+ * (Pro only) and pdf export are paid.
  */
 export const SECTION_FEATURES: Record<ReportSectionId, FeatureKey | 'open'> = {
   overallScore: 'open',
@@ -27,7 +29,8 @@ export const SECTION_FEATURES: Record<ReportSectionId, FeatureKey | 'open'> = {
   subMetricScores: 'open',
   checkStatuses: 'open',
   recommendations: 'open',
-  fixChecklist: 'report.fixArtifacts',
+  fixChecklist: 'report.fixChecklist',
+  fixFiles: 'report.fixArtifacts',
   contentDetail: 'open',
   pdfExport: 'report.pdfExport',
 };

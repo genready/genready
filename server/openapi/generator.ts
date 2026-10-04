@@ -1204,6 +1204,10 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
                   .boolean()
                   .openapi({ description: 'True when a TODO is left for a person to fill in.' }),
                 notes: z.array(z.string()),
+                summary: z.array(z.string()).openapi({
+                  description:
+                    'Short lines describing the change, safe to show without the file. Never contains text read from the site.',
+                }),
               })
               .openapi('GeneratedArtifact'),
           ),

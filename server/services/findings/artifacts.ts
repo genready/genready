@@ -38,6 +38,13 @@ export interface GeneratedArtifact {
   needsHumanInput: boolean;
   /** What was changed, and what is left to do. */
   notes: string[];
+  /**
+   * Short lines safe to show someone who cannot see the file: bot names,
+   * field names and our own wording only, never text read from the site.
+   */
+  summary: string[];
+  /** Set only when robots.txt could not be read, so nothing was generated. */
+  unreadable?: true;
 }
 
 // ── robots.txt ─────────────────────────────────────────────────────────────
@@ -73,6 +80,21 @@ function blocksEverything(value: string): boolean {
   return value === '/' || value === '/*';
 }
 
+const MAX_NAMED_BOTS = 5;
+
+/** "A, B and 3 more AI crawlers" keeps a summary line readable. */
+export function nameBots(names: readonly string[]): string {
+  if (names.length <= MAX_NAMED_BOTS) return names.join(', ');
+  const rest = names.length - MAX_NAMED_BOTS;
+  return `${names.slice(0, MAX_NAMED_BOTS).join(', ')} and ${rest} more AI crawlers`;
+}
+
+const NO_SITE_WIDE_BLOCKS = 'No site-wide AI crawler blocks to remove.';
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const bots = input.bots ?? AI_CRAWLERS;
   const notes: string[] = [];
@@ -96,12 +118,17 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
       containsSiteText: false,
       needsHumanInput: false,
       notes,
+      summary: [
+        'Creates a robots.txt that lets every crawler in',
+        ...(input.sitemapUrl ? ['Adds your sitemap'] : []),
+      ],
     };
   }
 
   const lines = parseLines(input.current);
   const output: string[] = [];
   const unblocked: string[] = [];
+  let sitemapAdded = false;
   const botSet = new Set(bots.map((b) => b.toLowerCase()));
 
   // Which group each line belongs to, so a Disallow can be judged by the
@@ -160,10 +187,21 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   if (input.sitemapUrl && !hasSitemap) {
     content = `${content.trimEnd()}\n\nSitemap: ${input.sitemapUrl}\n`;
     notes.push('Added the sitemap line.');
+    sitemapAdded = true;
   }
 
   const changed = notes.length > 0;
-  if (!changed) notes.push('AI crawlers are already allowed. Nothing to change.');
+  // Only whole-site blocks are rewritten, so this is all an unchanged file
+  // can honestly claim: path-scoped or shared-group rules may still apply.
+  if (!changed) notes.push(NO_SITE_WIDE_BLOCKS);
+
+  const summary = changed
+    ? [
+        ...(unblocked.length > 0 ? [`Unblocks ${nameBots(unblocked)}`] : []),
+        ...(sitemapAdded ? ['Adds your sitemap'] : []),
+        'Your other rules stay exactly as written',
+      ]
+    : [NO_SITE_WIDE_BLOCKS];
 
   return {
     kind: 'robots_txt',
@@ -174,6 +212,7 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     containsSiteText: false,
     needsHumanInput: false,
     notes,
+    summary,
   };
 }
 
@@ -239,6 +278,17 @@ export function generateLlmsTxt(input: LlmsTxtInput): GeneratedArtifact {
 
   const needsHumanInput = !summary || usableSections.length === 0;
 
+  const pageCount = usableSections.reduce((n, s) => n + s.links.length, 0);
+  const summaryLines =
+    usableSections.length > 0
+      ? [
+          `Lists ${plural(pageCount, 'page', 'pages')} in ${plural(usableSections.length, 'section', 'sections')}`,
+        ]
+      : ['No pages yet. Run a site analysis to list them.'];
+  if (!summary && usableSections.length > 0) {
+    summaryLines.push('One line left for you: a sentence about what the site is');
+  }
+
   return {
     kind: 'llms_txt',
     filename: 'llms.txt',
@@ -248,6 +298,7 @@ export function generateLlmsTxt(input: LlmsTxtInput): GeneratedArtifact {
     containsSiteText: Boolean(summary) || usableSections.length > 0,
     needsHumanInput,
     notes,
+    summary: summaryLines,
   };
 }
 
@@ -259,6 +310,11 @@ interface JsonLdInput {
   /** Only values actually measured on the page. Anything absent becomes TODO. */
   fields: Record<string, string | undefined>;
   requiredProps: string[];
+  /**
+   * What the scan found already on the page. When it has the target type and
+   * nothing is missing, there is nothing to change.
+   */
+  existing?: { types: string[]; missingProps: string[] };
 }
 
 /**
@@ -300,15 +356,51 @@ export function generateJsonLd(input: JsonLdInput): GeneratedArtifact {
   notes.push(`Paste this into the <head> of ${input.url}, or into the template that renders it.`);
 
   const json = escapeForScript(JSON.stringify(node, null, 2));
+  const content = `<script type="application/ld+json">\n${json}\n</script>`;
+  const alreadyComplete =
+    input.existing !== undefined &&
+    input.existing.types.includes(input.type) &&
+    input.existing.missingProps.length === 0;
+
+  if (alreadyComplete) {
+    const line = `This page already has complete ${input.type} markup. Nothing to change.`;
+    return {
+      kind: 'jsonld',
+      filename: 'jsonld.html',
+      contentType: 'text/html',
+      content,
+      changed: false,
+      containsSiteText,
+      needsHumanInput: false,
+      notes: [line],
+      summary: [line],
+    };
+  }
+
+  const measured = Object.keys(input.fields).filter((key) => {
+    const value = input.fields[key];
+    return value !== undefined && value !== null && value !== '';
+  });
+  const summary = [
+    measured.length > 0
+      ? `Adds ${input.type} markup with ${measured.join(', ')}`
+      : `Adds ${input.type} markup`,
+  ];
+  if (missing.length > 0) {
+    summary.push(
+      `${plural(missing.length, 'field', 'fields')} left for you: ${missing.join(', ')}`,
+    );
+  }
 
   return {
     kind: 'jsonld',
     filename: 'jsonld.html',
     contentType: 'text/html',
-    content: `<script type="application/ld+json">\n${json}\n</script>`,
+    content,
     changed: true,
     containsSiteText,
     needsHumanInput: missing.length > 0,
     notes,
+    summary,
   };
 }

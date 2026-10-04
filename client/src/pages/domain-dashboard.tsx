@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { getSiteAnalysisPageCap, hasFeature } from '@shared/plans';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
+import { DomainFixFilesCard } from '../components/domain-fix-files-card';
 import { DomainIssuesTrend } from '../components/domain-issues-trend';
 import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-panel';
@@ -269,6 +270,12 @@ export default function DomainDashboardPage() {
             {id && (
               <div className="mt-8">
                 <DomainIssuesSection issues={issues} isLoading={issuesLoading} domainId={id} />
+              </div>
+            )}
+
+            {id && (
+              <div className="mt-8">
+                <DomainFixFilesCard domainId={id} />
               </div>
             )}
 

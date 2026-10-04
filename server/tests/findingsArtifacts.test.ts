@@ -68,7 +68,7 @@ describe('generateRobotsTxt', () => {
     const artifact = generateRobotsTxt({ current, sitemapUrl: SITEMAP });
 
     expect(artifact.changed).toBe(false);
-    expect(artifact.notes.join(' ')).toMatch(/already/i);
+    expect(artifact.notes.join(' ')).toMatch(/no site-wide ai crawler blocks/i);
   });
 
   it('adds the sitemap line only when it is missing', () => {
@@ -83,6 +83,59 @@ describe('generateRobotsTxt', () => {
 
     expect(withSitemap.content.match(/Sitemap:/g)).toHaveLength(1);
     expect(withoutSitemap.content).toContain(`Sitemap: ${SITEMAP}`);
+  });
+
+  it('summarises what it changed without quoting the file', () => {
+    const current = [
+      'User-agent: GPTBot',
+      'Disallow: /',
+      '',
+      'User-agent: *',
+      'Disallow: /secret-path-123',
+    ].join('\n');
+
+    const artifact = generateRobotsTxt({ current, sitemapUrl: SITEMAP });
+
+    expect(artifact.summary).toEqual([
+      'Unblocks GPTBot',
+      'Adds your sitemap',
+      'Your other rules stay exactly as written',
+    ]);
+    expect(artifact.summary.join(' ')).not.toContain('secret-path-123');
+  });
+
+  it('summarises a brand new file', () => {
+    const artifact = generateRobotsTxt({ current: null, sitemapUrl: SITEMAP });
+    expect(artifact.summary).toEqual([
+      'Creates a robots.txt that lets every crawler in',
+      'Adds your sitemap',
+    ]);
+  });
+
+  it('summarises a file that needs nothing', () => {
+    const artifact = generateRobotsTxt({
+      current: `User-agent: *\nAllow: /\n\nSitemap: ${SITEMAP}`,
+      sitemapUrl: SITEMAP,
+    });
+    expect(artifact.changed).toBe(false);
+    expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.']);
+    expect(artifact.notes).toEqual(['No site-wide AI crawler blocks to remove.']);
+  });
+
+  it('names at most five crawlers and counts the rest', () => {
+    const artifact = generateRobotsTxt({ current: 'User-agent: *\nDisallow: /' });
+    expect(artifact.summary[0]).toBe(
+      'Unblocks GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User and 2 more AI crawlers',
+    );
+  });
+
+  it('unblocks extra crawlers passed in by the caller', () => {
+    const artifact = generateRobotsTxt({
+      current: 'User-agent: anthropic-ai\nDisallow: /',
+      bots: ['GPTBot', 'anthropic-ai'],
+    });
+    expect(isAllowed(parseRobots(artifact.content), 'anthropic-ai', '/')).toBe(true);
+    expect(artifact.summary[0]).toBe('Unblocks anthropic-ai');
   });
 });
 
@@ -192,5 +245,76 @@ describe('generateJsonLd', () => {
       .replace('<script type="application/ld+json">', '')
       .replace('</script>', '');
     expect(() => JSON.parse(json)).not.toThrow();
+  });
+
+  it('summarises by field name and never quotes the page', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: { headline: 'Unmistakable Widget Headline', author: 'Zelda Quixote-Marsh' },
+      requiredProps: ['headline', 'author', 'dateModified'],
+    });
+
+    expect(artifact.summary).toEqual([
+      'Adds Article markup with headline, author',
+      '1 field left for you: dateModified',
+    ]);
+    const text = artifact.summary.join(' ');
+    expect(text).not.toContain('Unmistakable');
+    expect(text).not.toContain('Zelda');
+  });
+
+  it('says there is nothing to change when the page already has complete markup', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: { headline: 'How widgets work' },
+      requiredProps: ['headline', 'author'],
+      existing: { types: ['Article', 'BreadcrumbList'], missingProps: [] },
+    });
+
+    expect(artifact.changed).toBe(false);
+    expect(artifact.needsHumanInput).toBe(false);
+    expect(artifact.summary).toEqual([
+      'This page already has complete Article markup. Nothing to change.',
+    ]);
+  });
+
+  it('still changes when the page has the type but is missing properties', () => {
+    const artifact = generateJsonLd({
+      type: 'Article',
+      url: 'https://example.com/post',
+      fields: {},
+      requiredProps: ['headline'],
+      existing: { types: ['Article'], missingProps: ['image'] },
+    });
+    expect(artifact.changed).toBe(true);
+    expect(artifact.summary[0]).toBe('Adds Article markup');
+  });
+});
+
+describe('generateLlmsTxt - summaries', () => {
+  it('summarises page and section counts without quoting titles', () => {
+    const artifact = generateLlmsTxt({
+      siteName: 'example.com',
+      summary: null,
+      sections: [
+        {
+          title: 'documentation',
+          links: [{ name: 'Secret Title 42', url: 'https://example.com/a' }],
+        },
+        { title: 'commercial', links: [{ name: 'Pricing', url: 'https://example.com/p' }] },
+      ],
+    });
+    expect(artifact.summary).toEqual([
+      'Lists 2 pages in 2 sections',
+      'One line left for you: a sentence about what the site is',
+    ]);
+    expect(artifact.summary.join(' ')).not.toContain('Secret Title 42');
+  });
+
+  it('summarises an empty site honestly', () => {
+    const artifact = generateLlmsTxt({ siteName: 'example.com', summary: 'A site.', sections: [] });
+    expect(artifact.summary).toEqual(['No pages yet. Run a site analysis to list them.']);
   });
 });

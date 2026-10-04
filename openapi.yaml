@@ -884,6 +884,12 @@ components:
           type: array
           items:
             type: string
+        summary:
+          type: array
+          items:
+            type: string
+          description: Short lines describing the change, safe to show without the file.
+            Never contains text read from the site.
       required:
         - kind
         - filename
@@ -893,6 +899,7 @@ components:
         - containsSiteText
         - needsHumanInput
         - notes
+        - summary
     Domain:
       type: object
       properties:
