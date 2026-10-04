@@ -75,6 +75,11 @@ export interface CrawlabilityReport {
     findings?: string[];
   };
   sitemapAnalysis: AnalysisResult & {
+    /**
+     * The URL came from a Sitemap: line in robots.txt, so the file exists and
+     * a failure means crawlers can't load it - not that there is no sitemap.
+     */
+    declared?: boolean;
     sitemapUrl: string | null;
     isAccessibleAndValid: boolean;
   };
@@ -722,9 +727,26 @@ async function analyzeRobotsTxt(
 }
 
 // C. Sitemap Availability Analysis (with caching by full URL)
+function declaredSitemapUrl(robotsContent?: string): string | null {
+  for (const line of (robotsContent ?? '').split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed.toLowerCase().startsWith('sitemap:')) return trimmed.substring(8).trim() || null;
+  }
+  return null;
+}
+
 async function analyzeSitemap(
   domainUrl: URL,
   robotsContent?: string,
+): Promise<CrawlabilityReport['sitemapAnalysis']> {
+  const declared = declaredSitemapUrl(robotsContent) !== null;
+  return { ...(await analyzeSitemapAt(domainUrl, robotsContent, declared)), declared };
+}
+
+async function analyzeSitemapAt(
+  domainUrl: URL,
+  robotsContent: string | undefined,
+  declared: boolean,
 ): Promise<CrawlabilityReport['sitemapAnalysis']> {
   let sitemapUrl: string | null = null;
 
@@ -775,6 +797,16 @@ async function analyzeSitemap(
     }
 
     if (status === 'not_found') {
+      if (declared) {
+        return {
+          status: 'Fail',
+          message: `Your robots.txt points to a sitemap at ${sitemapUrl}, but it did not load for our crawler.`,
+          recommendation:
+            'Make sure the declared sitemap URL loads for crawlers: check that it exists and that bot protection or access rules do not block it.',
+          sitemapUrl,
+          isAccessibleAndValid: false,
+        };
+      }
       return {
         status: 'Fail',
         message: 'Sitemap found but could not be accessed (404 or other error).',

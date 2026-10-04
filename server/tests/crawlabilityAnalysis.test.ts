@@ -823,3 +823,31 @@ describe('Error Handling', () => {
     expect(report.ttfbMs).toBe(350);
   });
 });
+
+// en.wikipedia.org, 2026-10-03: robots.txt declares a sitemap that answers our
+// crawler with 403. The file exists; telling the owner to create one at
+// /sitemap.xml is wrong advice.
+describe('a declared sitemap that does not load', () => {
+  it('says the declared sitemap did not load, not that none exists', async () => {
+    setupDefaultMocks({
+      robotsTxt: {
+        content: 'User-agent: *\nAllow: /\nSitemap: https://example.com/w/sitemap/0\n',
+        status: 'success',
+      },
+      sitemapContent: { content: null, status: 'not_found' },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+
+    expect(report.sitemapAnalysis.declared).toBe(true);
+    expect(report.sitemapAnalysis.message).toBe(
+      'Your robots.txt points to a sitemap at https://example.com/w/sitemap/0, but it did not load for our crawler.',
+    );
+  });
+
+  it('keeps "not found" for the default /sitemap.xml guess', async () => {
+    setupDefaultMocks({ sitemapContent: { content: null, status: 'not_found' } });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+
+    expect(report.sitemapAnalysis.declared).toBe(false);
+  });
+});

@@ -97,7 +97,7 @@ export function Header({
                   className="h-10 w-10 object-contain"
                   data-testid="img-logo"
                 />
-                <h1 className="text-xl font-bold text-slate-900">Gen Ready</h1>
+                <span className="text-xl font-bold text-slate-900">Gen Ready</span>
               </Link>
             )}
 

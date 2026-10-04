@@ -77,7 +77,7 @@ export function PrintFixPlan({ actions }: PrintFixPlanProps) {
                 >
                   {IMPACT_LABEL[action.impactTier]}
                 </td>
-                <td style={{ padding: '8px', color: '#1e293b' }}>
+                <td style={{ padding: '8px', color: '#1e293b', whiteSpace: 'nowrap' }}>
                   {action.siteWide && !action.affectedPageCount
                     ? 'Site-wide'
                     : action.affectedPageCount}

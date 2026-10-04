@@ -171,6 +171,7 @@ describe('HTTP status is authoritative', () => {
   it.each([
     [404, 'This page was not found.'],
     [403, 'Access to this page is forbidden.'],
+    [402, 'This site charges AI crawlers to read this page (HTTP 402 Payment Required).'],
     [401, 'This page requires authentication to view.'],
     [410, 'This page has been removed.'],
     [500, 'The website returned a server error.'],

@@ -723,7 +723,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     let rawRenderedWordCount: number = 0;
     let visibleTextGap: VisibleTextGap | null = null;
     let effectiveStatus = response.status;
-    const plainFetchLooksBlocked = response.status === 403;
+    // 402 is pay-per-crawl (Cloudflare charges unpaid bots); treat it like a block.
+    const plainFetchLooksBlocked = response.status === 403 || response.status === 402;
 
     if (quickJsCheck || plainFetchLooksBlocked) {
       await checkCancelled(jobId);
@@ -1430,6 +1431,11 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     if (error instanceof Error) {
       if (error.name === 'UnsafeRedirectError') {
         errorMessage = error.message;
+      } else if (/ECONNRESET|socket hang up|other side closed|terminated/i.test(error.message)) {
+        // A site that resets the connection on our user agent is refusing us,
+        // not being slow, so don't tell the user to wait and retry.
+        errorMessage =
+          'The website closed the connection before sending the page. It may block automated requests like ours.';
       } else if (error.message.includes('timeout')) {
         errorMessage = 'The website took too long to respond. Please try again later.';
       } else if (error.message.includes('ECONNREFUSED') || error.message.includes('connect')) {

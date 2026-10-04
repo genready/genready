@@ -1,5 +1,6 @@
 import QRCode from 'react-qr-code';
 import { usePrintBranding } from '../branding-context';
+import { getReadinessDescription } from '@shared/scoring';
 
 interface PrintCoverProps {
   url: string;
@@ -48,7 +49,8 @@ export function PrintCover({
   // Score color
   const scoreColor = score >= 85 ? '#10b981' : score >= 50 ? '#f59e0b' : '#ef4444';
   const scoreBg = score >= 85 ? '#ecfdf5' : score >= 50 ? '#fffbeb' : '#fef2f2';
-  const scoreLabel = score >= 85 ? 'Excellent' : score >= 50 ? 'Needs Work' : 'Poor';
+  // Same verdict words as the web report, so a score never reads two ways.
+  const scoreLabel = getReadinessDescription(score).text;
 
   let domain = url;
   try {
