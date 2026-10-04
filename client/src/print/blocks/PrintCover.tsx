@@ -16,9 +16,18 @@ interface PrintCoverProps {
    * explicitly rather than pointing the QR at a route that 404s.
    */
   reportPath?: string;
+  /** The cover heading. The site report passes "Site Health Report". */
+  title?: string;
 }
 
-export function PrintCover({ url, jobId, score, createdAt, reportPath }: PrintCoverProps) {
+export function PrintCover({
+  url,
+  jobId,
+  score,
+  createdAt,
+  reportPath,
+  title = 'AI Readiness Report',
+}: PrintCoverProps) {
   const branding = usePrintBranding();
 
   const dateStr = createdAt
@@ -131,7 +140,7 @@ export function PrintCover({ url, jobId, score, createdAt, reportPath }: PrintCo
           textAlign: 'center',
         }}
       >
-        AI Readiness Report
+        {title}
       </h1>
 
       {/* URL */}

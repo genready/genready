@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { usePrintBranding } from '@/print/branding-context';
 import type { ContentScoreResult } from '@shared/scoring';
 import {
   type ChecklistItem,
@@ -20,6 +21,7 @@ export function PrintFixChecklistPage({
   contentScoreData,
   crawlabilityReport,
 }: PrintFixChecklistPageProps) {
+  const branding = usePrintBranding();
   const items = useMemo(() => {
     const content = generateContentItems(report, contentScoreData);
     const crawl = generateCrawlabilityItems(report, crawlabilityReport);
@@ -67,7 +69,12 @@ export function PrintFixChecklistPage({
           left: 0,
           right: 0,
           height: '4px',
-          background: 'linear-gradient(90deg, #3b82f6, #8b5cf6, #3b82f6)',
+          // GenReady's gradient on its own reports; the agency's accent on
+          // white-label ones, like the cover rule.
+          background:
+            branding.variant === 'whitelabel'
+              ? branding.accent
+              : 'linear-gradient(90deg, #3b82f6, #8b5cf6, #3b82f6)',
         }}
       />
 
