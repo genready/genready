@@ -378,7 +378,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
     { status: 'detected' as const, name: 'NLWeb', rawValue: '/ask endpoint' },
     { status: 'none' as const, name: 'A2A Agent Card', rawValue: 'Not found' },
     { status: 'none' as const, name: 'UCP Commerce', rawValue: 'Not found' },
-    { status: 'detected' as const, name: 'Markdown for Agents', rawValue: 'Supported' },
+    { status: 'detected' as const, name: 'Markdown for agents', rawValue: 'Served as markdown' },
   ];
 
   const statusConfig = {

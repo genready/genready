@@ -1,0 +1,133 @@
+import { describe, it, expect, vi } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { AgentReadiness, type AgentReadinessData } from './agent-readiness';
+import type { MarkdownForAgentsDetails } from '@shared/agentReadiness';
+
+vi.mock('@/components/ui/learn-more-button', () => ({
+  LearnMore: ({ metricKey }: { metricKey: string }) => <span data-help={metricKey} />,
+}));
+
+const off = { status: 'not_detected' as const, message: '' };
+const details = (over: Partial<MarkdownForAgentsDetails>): MarkdownForAgentsDetails => ({
+  source: 'negotiation',
+  reason: null,
+  warnings: [],
+  requestAccept: 'text/markdown, text/html;q=0.9, */*;q=0.8',
+  status: 200,
+  contentType: 'text/markdown; charset=utf-8',
+  vary: 'Accept',
+  alternateUrl: null,
+  htmlBytes: 84 * 1024,
+  markdownBytes: 9 * 1024,
+  markdownBytesCapped: false,
+  savingsPct: 89,
+  markdownTokens: null,
+  originalTokens: null,
+  preview: '# Pricing',
+  ...over,
+});
+
+const data = (md: AgentReadinessData['markdownNegotiation']): AgentReadinessData => ({
+  mcpServerCard: off,
+  a2aAgentCard: off,
+  webmcp: off,
+  nlweb: off,
+  markdownNegotiation: md,
+  agentSkillsIndex: off,
+  ucp: off,
+  x402: off,
+  detectedCount: md.status === 'detected' ? 1 : 0,
+  bonusPoints: md.status === 'detected' ? 1 : 0,
+  summary: '',
+});
+
+const render = (md: AgentReadinessData['markdownNegotiation']) =>
+  renderToString(<AgentReadiness data={data(md)} pageUrl="https://example.com/pricing" />).replace(
+    /<!-- -->/g,
+    '',
+  );
+
+/** Only the Markdown for agents row: the other seven rows have their own "How to improve". */
+const mdRow = (html: string) => {
+  const start = html.indexOf('Markdown for agents');
+  return html.slice(start, html.indexOf('Agent Skills', start));
+};
+
+describe('Markdown for agents row', () => {
+  it('shows the row value, savings and the request we sent', () => {
+    const html = render({ status: 'detected', message: 'm', details: { ...details({}) } });
+    expect(html).toContain('Markdown for agents');
+    expect(html).toContain('Served as markdown');
+    expect(html).toContain('Show what we checked');
+    expect(html).toContain('89% smaller');
+    expect(html).toContain('GET https://example.com/pricing');
+    expect(html).toContain('curl -sS -D -');
+  });
+
+  it('shows the Vary note and fix steps on a detected row with a warning', () => {
+    const html = render({
+      status: 'detected',
+      message: 'm',
+      details: { ...details({ vary: null, warnings: ['vary_missing'] }) },
+    });
+    expect(html).toContain('Vary header missing');
+    expect(mdRow(html)).toContain('How to improve');
+    expect(html).toContain('Add Vary: Accept to the markdown response.');
+  });
+
+  it('shows no fix steps on a clean pass', () => {
+    const html = render({ status: 'detected', message: 'm', details: { ...details({}) } });
+    expect(mdRow(html)).not.toContain('How to improve');
+  });
+
+  it('escapes the preview', () => {
+    const html = render({
+      status: 'not_detected',
+      message: 'm',
+      details: {
+        ...details({
+          source: null,
+          reason: 'html_labelled_markdown',
+          preview: '<script>alert(1)</script>',
+        }),
+      },
+    });
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+  });
+
+  it('uses the STE message for the reason and links the setup guide', () => {
+    const html = render({
+      status: 'not_detected',
+      message: 'old server text',
+      details: {
+        ...details({
+          source: null,
+          reason: 'html_returned',
+          contentType: 'text/html',
+          preview: null,
+        }),
+      },
+    });
+    expect(html).toContain('Not served');
+    expect(html).toContain('Your server sent HTML.');
+    expect(html).toContain('href="/help/markdown-content-negotiation"');
+  });
+
+  it('renders an old report without details with its own message and the setup steps', () => {
+    const html = render({ status: 'not_detected', message: 'Server does not offer Markdown.' });
+    expect(html).toContain('Not served');
+    expect(html).toContain('Server does not offer Markdown.');
+    expect(html).not.toContain('Show what we checked');
+    expect(html).toContain('Find your platform in the setup guide.');
+  });
+
+  it('says when the markdown is not smaller', () => {
+    const html = render({
+      status: 'detected',
+      message: 'm',
+      details: { ...details({ savingsPct: -5 }) },
+    });
+    expect(html).toContain('The markdown version is not smaller than the HTML.');
+  });
+});

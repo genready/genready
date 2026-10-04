@@ -3,6 +3,17 @@ import { Badge } from '@/components/ui/badge';
 import { CollapsibleMetric, type MetricStatus } from '@/components/ui/collapsible-metric';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { Bot, Check, X, AlertTriangle } from 'lucide-react';
+import { asMarkdownDetails } from '@shared/agentReadiness';
+import {
+  MD_HELP_PATH,
+  MD_ROW_VALUES,
+  MD_SETUP_LINK_TEXT,
+  MD_VARY_NOTE,
+  MD_WARNING_MESSAGES,
+  mdFixSteps,
+  mdResultMessage,
+} from '@shared/content/markdownForAgents';
+import { MarkdownEvidence } from './markdown-evidence';
 
 // Mirrors server/services/agentReadinessAnalysis.ts (client copy, like crawlability-analysis.tsx does)
 interface AgentDetectorResult {
@@ -27,6 +38,8 @@ export interface AgentReadinessData {
 
 interface AgentReadinessProps {
   data: AgentReadinessData;
+  /** The page that was scanned. The Markdown for agents evidence panel needs it. */
+  pageUrl?: string;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -99,11 +112,6 @@ const rawValueByStandard: Record<string, Record<AgentDetectorResult['status'], s
     not_detected: 'No /ask endpoint',
     unknown: 'Check failed',
   },
-  markdownNegotiation: {
-    detected: 'Markdown served',
-    not_detected: 'Not offered',
-    unknown: 'Check failed',
-  },
   agentSkillsIndex: {
     detected: 'Skills index found',
     not_detected: 'No skills index',
@@ -127,7 +135,7 @@ const STANDARDS: { field: keyof AgentReadinessData; name: string; helpKey: strin
   { field: 'a2aAgentCard', name: 'A2A Agent Card', helpKey: 'A2A Agent Card' },
   { field: 'webmcp', name: 'webMCP', helpKey: 'webMCP' },
   { field: 'nlweb', name: 'NLWeb', helpKey: 'NLWeb' },
-  { field: 'markdownNegotiation', name: 'Markdown for Agents', helpKey: 'Markdown for Agents' },
+  { field: 'markdownNegotiation', name: 'Markdown for agents', helpKey: 'Markdown for Agents' },
   { field: 'agentSkillsIndex', name: 'Agent Skills', helpKey: 'Agent Skills' },
   { field: 'ucp', name: 'UCP Commerce', helpKey: 'UCP Commerce' },
   { field: 'x402', name: 'x402 Payments', helpKey: 'x402 Payments' },
@@ -154,11 +162,6 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Publish clean schema.org markup first - NLWeb answers are built from your structured data',
     'Expose the /ask endpoint at your site root; every NLWeb instance also doubles as an MCP server',
   ],
-  markdownNegotiation: [
-    'On Cloudflare (Pro and up), enable "Markdown for Agents" - it converts pages on the fly, no origin changes',
-    'Otherwise, return a text/markdown response when the Accept header asks for it',
-    'Markdown cuts agent token costs roughly 5x versus HTML - agents prefer sites that offer it',
-  ],
   agentSkillsIndex: [
     "Publish a skills index at /.well-known/skills/index.json listing each skill's name and description",
     'Write each skill as a SKILL.md - step-by-step instructions an agent can follow to use your product',
@@ -176,7 +179,25 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
   ],
 };
 
-export function AgentReadiness({ data }: AgentReadinessProps) {
+/** Everything the Markdown for agents row shows, from the stored result. */
+function markdownRow(result: AgentDetectorResult | undefined) {
+  const status = result?.status ?? 'unknown';
+  const details = asMarkdownDetails(result?.details);
+  const rawValue =
+    status === 'detected'
+      ? MD_ROW_VALUES[details?.source === 'alternate' ? 'alternate' : 'negotiation']
+      : MD_ROW_VALUES[status];
+  // Reports from before 2026-10 have no details: keep their stored message.
+  const message = details ? mdResultMessage(status, details) : (result?.message ?? '');
+  const warning = details?.warnings.includes('vary_missing')
+    ? MD_WARNING_MESSAGES.vary_missing
+    : null;
+  // Without details, only a not_detected row has steps we can trust (the setup steps).
+  const steps = details || status === 'not_detected' ? mdFixSteps(details) : [];
+  return { rawValue, message, warning, steps, details };
+}
+
+export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
   return (
     <Card
       id="agent-readiness"
@@ -233,6 +254,44 @@ export function AgentReadiness({ data }: AgentReadinessProps) {
             const badge = badgeByStatus[status];
             const rawValue = rawValueByStandard[field as string]?.[status];
             const tips = TIPS_BY_STANDARD[field as string] ?? [];
+
+            if (field === 'markdownNegotiation') {
+              const row = markdownRow(result);
+              return (
+                <CollapsibleMetric
+                  key={field}
+                  status={toCollapsibleStatus(status)}
+                  name={name}
+                  rawValue={row.rawValue}
+                  rawValueNote={row.warning ? MD_VARY_NOTE : undefined}
+                  badgeOverride={badge}
+                >
+                  <SectionLabel>What we found</SectionLabel>
+                  <p className="text-xs text-slate-600">{row.message}</p>
+                  {row.warning && <p className="text-xs text-amber-700 mt-1">{row.warning}</p>}
+                  {row.steps.length > 0 && (
+                    <>
+                      <SectionLabel>How to improve</SectionLabel>
+                      <ul className="list-disc list-inside space-y-1">
+                        {row.steps.map((step) => (
+                          <Tip key={step}>{step}</Tip>
+                        ))}
+                      </ul>
+                      <a
+                        href={MD_HELP_PATH}
+                        className="text-xs font-medium text-violet-700 underline mt-2 inline-block"
+                      >
+                        {MD_SETUP_LINK_TEXT}
+                      </a>
+                    </>
+                  )}
+                  {row.details && pageUrl && (
+                    <MarkdownEvidence url={pageUrl} details={row.details} />
+                  )}
+                  <LearnMore metricKey={helpKey} />
+                </CollapsibleMetric>
+              );
+            }
 
             return (
               <CollapsibleMetric
