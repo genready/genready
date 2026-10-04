@@ -85,7 +85,7 @@ const FAQS = [
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan: ${PRO.monitoredDomains} monitored domains, a site analysis per domain every week, full recommendations, PDF export, ${PRO.apiCallsPerMonth} API calls. Agency exists for the point where you are running ${AGENCY.monitoredDomains} domains and want your own branding on the output.`,
+    a: `Then Pro is the right plan: ${PRO.monitoredDomains} domains you can run a site analysis on once a week each, full recommendations, PDF export, ${PRO.apiCallsPerMonth} API calls. Agency exists for the point where you are running ${AGENCY.monitoredDomains} domains and want your own branding on the output.`,
   },
   {
     q: 'Do scans count against a quota?',
@@ -133,9 +133,9 @@ export default function ForAgencies() {
       path: window.location.pathname,
     });
     setPageSEO({
-      title: 'AI Readiness for Agencies | Multi-Domain Monitoring & White-Label Reports',
+      title: 'AI Readiness for Agencies | Multi-Domain Site Reports & White-Label PDFs',
       description:
-        'Monitor every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
+        'Check every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
       path: '/for-agencies',
     });
   }, []);
@@ -199,7 +199,7 @@ export default function ForAgencies() {
               transition={{ duration: 0.6, delay: 0.3 }}
             >
               {[
-                { v: AGENCY.monitoredDomains, l: 'monitored domains' },
+                { v: AGENCY.monitoredDomains, l: 'client domains' },
                 { v: AGENCY.siteAnalysisPageCap.toLocaleString(), l: 'pages per run' },
                 { v: AGENCY.apiCallsPerMonth?.toLocaleString(), l: 'API calls a month' },
                 { v: AGENCY.scheduledScans, l: 'scheduled page scans' },
@@ -282,7 +282,7 @@ export default function ForAgencies() {
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
-                  <li>{PRO.monitoredDomains} monitored domains</li>
+                  <li>{PRO.monitoredDomains} domains for full-site analysis</li>
                   <li>
                     Site analysis up to {PRO.siteAnalysisPageCap.toLocaleString()} pages a run
                   </li>
@@ -302,7 +302,9 @@ export default function ForAgencies() {
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{AGENCY.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-700">
-                  <li className="font-medium">{AGENCY.monitoredDomains} monitored domains</li>
+                  <li className="font-medium">
+                    {AGENCY.monitoredDomains} domains for full-site analysis
+                  </li>
                   <li className="font-medium">
                     Site analysis up to {AGENCY.siteAnalysisPageCap.toLocaleString()} pages a run
                   </li>

@@ -54,6 +54,8 @@ import {
 import { Link } from 'wouter';
 import { Switch } from '@/components/ui/switch';
 import { ApiKeyScopes } from '@/components/api-key-scopes';
+import { ApiKeyScopeList } from '@/components/api-key-scope-list';
+import { getPlanLabel } from '@shared/plans';
 import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 
 interface ApiKeyItem {
@@ -100,6 +102,7 @@ interface WebhooksResponse {
 }
 
 interface UsageData {
+  plan?: string;
   used: number;
   limit: number | null;
   remaining: number | null;
@@ -168,6 +171,7 @@ function ApiKeysContent() {
   // and seeds the ones a key used to get silently.
   const [scopeSelection, setScopeSelection] = useState<string[]>([...DEFAULT_SCOPE_IDS]);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
+  const [createdScopes, setCreatedScopes] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
 
   const { data, isLoading } = useQuery<ApiKeysResponse>({
@@ -184,6 +188,7 @@ function ApiKeysContent() {
     },
     onSuccess: (data) => {
       setCreatedKey(data.key);
+      setCreatedScopes(data.scopes ?? []);
       setNewKeyName('');
       setScopeSelection([...DEFAULT_SCOPE_IDS]);
       queryClient.invalidateQueries({ queryKey: ['/api/keys'] });
@@ -224,6 +229,7 @@ function ApiKeysContent() {
       setCreatedKey(null);
       setNewKeyName('');
       setCopied(false);
+      setCreatedScopes([]);
     }
     setCreateDialogOpen(open);
   };
@@ -334,6 +340,8 @@ function ApiKeysContent() {
                             variant="ghost"
                             className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
                             onClick={handleCopy}
+                            aria-label={copied ? 'API key copied' : 'Copy API key'}
+                            title="Copy API key"
                           >
                             {copied ? (
                               <Check className="h-4 w-4 text-green-500" />
@@ -341,6 +349,10 @@ function ApiKeysContent() {
                               <Copy className="h-4 w-4" />
                             )}
                           </Button>
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium text-slate-600 mb-1.5">This key can:</p>
+                          <ApiKeyScopeList scopes={createdScopes} />
                         </div>
                         <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
                           <strong>Warning:</strong> This key won't be shown again. Make sure to copy
@@ -439,7 +451,7 @@ function ApiKeysContent() {
                     Usage Overview
                   </CardTitle>
                   <Badge variant="outline" className="text-xs">
-                    Free Plan
+                    {getPlanLabel(usageData.plan)} plan
                   </Badge>
                 </div>
                 <CardDescription>
@@ -543,6 +555,8 @@ function ApiKeysContent() {
                       variant="ghost"
                       className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
                       onClick={handleCopyRotatedKey}
+                      aria-label={rotatedKeyCopied ? 'New API key copied' : 'Copy new API key'}
+                      title="Copy new API key"
                     >
                       {rotatedKeyCopied ? (
                         <Check className="h-4 w-4 text-green-500" />
@@ -843,6 +857,10 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                           variant="ghost"
                           className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
                           onClick={handleCopySecret}
+                          aria-label={
+                            secretCopied ? 'Webhook secret copied' : 'Copy webhook secret'
+                          }
+                          title="Copy webhook secret"
                         >
                           {secretCopied ? (
                             <Check className="h-4 w-4 text-green-500" />
@@ -972,6 +990,8 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                             variant="ghost"
                             size="sm"
                             className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                            aria-label="Delete webhook"
+                            title="Delete webhook"
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -1117,6 +1137,7 @@ function KeyRow({
             </span>
           )}
         </div>
+        <ApiKeyScopeList scopes={apiKey.scopes ?? []} />
       </div>
 
       {!isRevoked && (
@@ -1124,7 +1145,13 @@ function KeyRow({
           {!isExpiring && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="sm" title="Rotate key" disabled={isRotating}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Rotate key"
+                  aria-label={`Rotate ${apiKey.name}`}
+                  disabled={isRotating}
+                >
                   <RefreshCw className={`h-4 w-4 ${isRotating ? 'animate-spin' : ''}`} />
                 </Button>
               </AlertDialogTrigger>
@@ -1152,6 +1179,8 @@ function KeyRow({
                 variant="ghost"
                 size="sm"
                 className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                aria-label={`Revoke ${apiKey.name}`}
+                title="Revoke key"
               >
                 <Trash2 className="h-4 w-4" />
               </Button>

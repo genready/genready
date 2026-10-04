@@ -1,0 +1,41 @@
+import { describe, it, expect } from 'vitest';
+import { describeAddDomainError } from './add-domain-errors';
+
+describe('describeAddDomainError', () => {
+  it('turns the Pro site limit into an upgrade prompt that names the limit', () => {
+    const view = describeAddDomainError('domain_limit_reached', 'pro');
+    expect(view.text).toBe(
+      'Your Pro plan includes 3 sites. Delete a site to add this one, or upgrade for more.',
+    );
+    expect(view.upgrade).toBe(true);
+  });
+
+  it('tells a Free user that site analysis needs a paid plan', () => {
+    const view = describeAddDomainError('domain_limit_reached', 'free');
+    expect(view.text).toBe('Full-site analysis is part of the Pro and Agency plans.');
+    expect(view.upgrade).toBe(true);
+  });
+
+  it('explains the weekly limit instead of showing a code', () => {
+    const view = describeAddDomainError('weekly_cap_reached', 'pro');
+    expect(view.text).toContain('one analysis per site each week');
+    expect(view.upgrade).toBe(false);
+  });
+
+  it('asks for a valid hostname on bad input', () => {
+    expect(describeAddDomainError('invalid input', 'pro').text).toBe(
+      'Enter a domain such as example.com.',
+    );
+  });
+
+  it('passes through a readable message it does not know', () => {
+    expect(describeAddDomainError('Network down', 'pro')).toEqual({
+      text: 'Network down',
+      upgrade: false,
+    });
+  });
+
+  it('never shows a raw snake_case code', () => {
+    expect(describeAddDomainError('some_new_code', 'pro').text).not.toMatch(/_/);
+  });
+});
