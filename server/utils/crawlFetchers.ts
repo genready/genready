@@ -53,6 +53,12 @@ const ROBOTS_MAX_BYTES = 500 * 1024;
 /** The sitemap protocol's own limit (sitemaps.org): any valid sitemap fits. */
 const SITEMAP_MAX_BYTES = 50 * 1024 * 1024;
 
+/**
+ * Larger sitemaps are read but not kept: the host cache has 100 slots and no
+ * byte budget, and 100 large sitemaps would not fit in the 900 MB process.
+ */
+const SITEMAP_CACHE_MAX_CHARS = 2 * 1024 * 1024;
+
 /** Attempts per resource: the first, plus one retry on a transient failure. */
 const MAX_ATTEMPTS = 2;
 
@@ -103,13 +109,14 @@ export async function fetchRobotsTxt(hostname: string, baseUrl: string): Promise
   const fetched = await fetchTextResource(robotsUrl, ROBOTS_MAX_BYTES);
   // Past 500 KiB we keep what Google keeps, minus the cut line: a partial
   // `Disallow: /tmp/` could otherwise read as `Disallow: /`.
-  const result: FetchResult =
-    fetched.truncated && fetched.content !== null
-      ? {
-          content: fetched.content.slice(0, fetched.content.lastIndexOf('\n') + 1),
-          status: 'success',
-        }
-      : { content: fetched.content, status: fetched.status };
+  // With no line break at all there is no whole line to keep, and an empty
+  // file would read as allow-all, so say we could not check it.
+  const cut = fetched.content?.lastIndexOf('\n') ?? -1;
+  const result: FetchResult = !fetched.truncated
+    ? { content: fetched.content, status: fetched.status }
+    : cut >= 0
+      ? { content: fetched.content!.slice(0, cut + 1), status: 'success' }
+      : { content: null, status: 'error' };
 
   // Only cache an answer. See the note at the top of this file.
   if (result.status !== 'error') {
@@ -137,7 +144,8 @@ export async function fetchSitemap(hostname: string, sitemapUrl: string): Promis
   if (fetched.truncated) return { content: null, status: 'error', truncated: true };
   const result: FetchResult = { content: fetched.content, status: fetched.status };
 
-  if (result.status !== 'error') {
+  const small = (result.content?.length ?? 0) <= SITEMAP_CACHE_MAX_CHARS;
+  if (result.status !== 'error' && small) {
     hostCache.set(hostname, cacheKey, result.content, result.status);
   }
   return result;

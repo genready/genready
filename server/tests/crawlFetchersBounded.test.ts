@@ -66,7 +66,7 @@ describe('scan reads are bounded', () => {
     expect(mockCache.set).toHaveBeenCalledWith('example.com', 'robots.txt', r.content, 'success');
   });
 
-  it('reads a large but valid sitemap whole', async () => {
+  it('reads a large but valid sitemap whole, without keeping it in the host cache', async () => {
     const { response } = streamed(12 * 1024 * 1024);
     mockFetch.mockResolvedValue(response);
 
@@ -74,6 +74,24 @@ describe('scan reads are bounded', () => {
 
     expect(r.status).toBe('success');
     expect(r.content).toHaveLength(12 * 1024 * 1024);
+    // 100 cache slots of up to 50 MB each would not fit in the 900 MB process.
+    expect(mockCache.set).not.toHaveBeenCalled();
+  });
+
+  it('still caches an ordinary sitemap', async () => {
+    mockFetch.mockResolvedValue(new Response('<urlset></urlset>', { status: 200 }));
+    await fetchSitemap('example.com', 'https://example.com/sitemap.xml');
+    expect(mockCache.set).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a cut-off robots.txt with no line break as unverified, not as allow-all', async () => {
+    const { response } = streamed(2 * 1024 * 1024);
+    mockFetch.mockResolvedValue(response);
+
+    const r = await fetchRobotsTxt('example.com', 'https://example.com');
+
+    expect(r).toEqual({ content: null, status: 'error' });
+    expect(mockCache.set).not.toHaveBeenCalled();
   });
 
   it('stops at 50 MB, the sitemap protocol limit, and says so without caching it', async () => {

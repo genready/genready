@@ -123,6 +123,46 @@ function groupText(lines: ParsedLine[], group: RobotsGroup): string {
   return [...group.agentLines, ...group.ruleLines].map((i) => lines[i].raw).join('\n');
 }
 
+/** Records we read the same way every common parser does. */
+const KNOWN_FIELDS = new Set([
+  'user-agent',
+  'allow',
+  'disallow',
+  'sitemap',
+  'crawl-delay',
+  'host',
+  'clean-param',
+]);
+
+function isCommentOrBlank(line: ParsedLine): boolean {
+  const text = line.raw.trim();
+  return text === '' || text.startsWith('#');
+}
+
+/**
+ * Splitting removes user-agent lines from a group, which is only safe when
+ * every parser agrees where that group starts and ends. Google reads
+ * misspelled and colon-less rules (`Dissallow:`, `Disallow /x`) as rules,
+ * and npm robots-parser ends a run of user-agent lines at a blank line or any
+ * other record. In either case, removing a line could hand the group's rules
+ * to a different crawler, so the group is left as written.
+ */
+function splitIsSafe(lines: ParsedLine[], group: RobotsGroup): boolean {
+  const first = group.agentLines[0];
+  const last = group.agentLines[group.agentLines.length - 1];
+  for (let i = first; i <= last; i++) {
+    if (lines[i].field === 'user-agent') continue;
+    if (lines[i].raw.trim().startsWith('#')) continue;
+    return false;
+  }
+  for (let i = first; i <= group.lastLine; i++) {
+    if (isCommentOrBlank(lines[i])) continue;
+    const field = lines[i].field;
+    if (field === null || !KNOWN_FIELDS.has(field)) return false;
+  }
+  return true;
+}
+
 function canonicalBot(bots: readonly string[], value: string): string {
   return bots.find((b) => b.toLowerCase() === value.toLowerCase()) ?? value;
 }
@@ -149,6 +189,7 @@ function splitSharedGroups(
   for (const group of findGroups(lines)) {
     const ai = group.agentLines.filter((i) => botSet.has(lines[i].value.toLowerCase()));
     if (ai.length === 0 || ai.length === group.agentLines.length) continue;
+    if (!splitIsSafe(lines, group)) continue;
 
     const blocksSite = group.ruleLines.some(
       (i) => lines[i].field === 'disallow' && blocksEverything(lines[i].value),

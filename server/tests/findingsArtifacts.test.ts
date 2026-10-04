@@ -218,14 +218,15 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
     const current =
       'User-agent: Googlebot\nSitemap: https://example.com/sitemap.xml\nUser-agent: GPTBot\nDisallow: /';
     const artifact = generateRobotsTxt({ current });
-    expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/')).toBe(true);
+    // Parsers disagree on this group's edges, so it is left for the owner.
+    expect(artifact.content).toBe(current);
     expectSameAccess(current, artifact.content, ['Googlebot', 'Bingbot']);
   });
 
   it('never opens the page to a crawler listed above a Crawl-delay line', () => {
     const current = 'User-agent: bingbot\nCrawl-delay: 10\n\nUser-agent: GPTBot\nDisallow: /blog/';
     const artifact = generateRobotsTxt({ current, pagePath: '/blog/' });
-    expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/blog/')).toBe(true);
+    expect(artifact.content).toBe(current);
     expectSameAccess(current, artifact.content, ['bingbot', 'Googlebot']);
   });
 
@@ -238,6 +239,31 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
       expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/page')).toBe(true);
       expectSameAccess(current, artifact.content, ['Googlebot']);
     }
+  });
+
+  // Parsers disagree on where these groups end. Google reads `Dissallow:` and
+  // a colon-less `Disallow /x` as rules; npm robots-parser ends a run of
+  // user-agent lines at a blank line or any other record. Moving a user-agent
+  // line out of such a group could hand its rules to another crawler, so the
+  // file is left as written for the owner to review.
+  it('leaves a shared group alone when parsers could read its edges differently', () => {
+    for (const current of [
+      'User-agent: Googlebot\nDissallow: /private\nUser-agent: GPTBot\nDisallow: /',
+      'User-agent: Googlebot\nDisallow /private\nUser-agent: GPTBot\nDisallow: /',
+      'User-agent: bingbot\nCrawl-delay: 10\n\nUser-agent: GPTBot\nDisallow: /',
+      'User-agent: bingbot\nDisallow: /private\n\nUser-agent: bingbot\nCrawl-delay: 1\nUser-agent: GPTBot\nAllow: /private/page\nDisallow: /secret',
+    ]) {
+      const artifact = generateRobotsTxt({ current, pagePath: '/secret' });
+      expect(artifact.content, current).toBe(current);
+      expect(artifact.changed, current).toBe(false);
+    }
+  });
+
+  it('still splits a group whose user-agent lines are separated only by comments', () => {
+    const current = 'User-agent: Googlebot\n# AI\nUser-agent: GPTBot\nDisallow: /';
+    const artifact = generateRobotsTxt({ current });
+    expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/')).toBe(true);
+    expectSameAccess(current, artifact.content, ['Googlebot']);
   });
 
   it('names a crawler moved out of two shared groups once', () => {
