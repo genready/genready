@@ -50,33 +50,42 @@ afterEach(() => {
 });
 
 describe('scan reads are bounded', () => {
-  it('reads robots.txt only up to 500 KiB, the part Google reads', async () => {
-    const { response, state } = streamed(2 * 1024 * 1024);
-    mockFetch.mockResolvedValue(response);
+  it('reads robots.txt only up to 500 KiB, the part Google reads, and keeps whole lines', async () => {
+    // 19-byte lines don't divide 500 KiB, so the cut lands mid-line. A partial
+    // `Disallow: /tmp/abc` could read as `Disallow: /`, so it must be dropped.
+    const line = 'Disallow: /tmp/abc\n';
+    const body = line.repeat(Math.ceil((2 * 1024 * 1024) / line.length));
+    mockFetch.mockResolvedValue(new Response(body, { status: 200 }));
 
     const r = await fetchRobotsTxt('example.com', 'https://example.com');
 
     expect(r.status).toBe('success');
-    expect(r.content).toHaveLength(500 * 1024);
-    expect(state.cancelled).toBe(true);
-    expect(mockCache.set).toHaveBeenCalledWith(
-      'example.com',
-      'robots.txt',
-      expect.any(String),
-      'success',
-    );
-    expect((mockCache.set.mock.calls[0][2] as string).length).toBe(500 * 1024);
+    expect(r.content!.length).toBeLessThanOrEqual(500 * 1024);
+    expect(r.content!.length).toBe(Math.floor((500 * 1024) / line.length) * line.length);
+    expect(r.content!.endsWith('\n')).toBe(true);
+    expect(mockCache.set).toHaveBeenCalledWith('example.com', 'robots.txt', r.content, 'success');
   });
 
-  it('reads a sitemap only up to 10 MB', async () => {
-    const { response, state } = streamed(12 * 1024 * 1024);
+  it('reads a large but valid sitemap whole', async () => {
+    const { response } = streamed(12 * 1024 * 1024);
     mockFetch.mockResolvedValue(response);
 
     const r = await fetchSitemap('example.com', 'https://example.com/sitemap.xml');
 
     expect(r.status).toBe('success');
-    expect(r.content).toHaveLength(10 * 1024 * 1024);
+    expect(r.content).toHaveLength(12 * 1024 * 1024);
+  });
+
+  it('stops at 50 MB, the sitemap protocol limit, and says so without caching it', async () => {
+    const { response, state } = streamed(51 * 1024 * 1024);
+    mockFetch.mockResolvedValue(response);
+
+    const r = await fetchSitemap('example.com', 'https://example.com/sitemap.xml');
+
+    expect(r).toEqual({ content: null, status: 'error', truncated: true });
     expect(state.cancelled).toBe(true);
+    expect(mockCache.set).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it('reads a small file whole', async () => {

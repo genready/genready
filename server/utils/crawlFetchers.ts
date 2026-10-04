@@ -29,6 +29,8 @@ import { readBoundedBody } from './boundedBody';
 export interface FetchResult {
   content: string | null;
   status: 'success' | 'not_found' | 'error';
+  /** The body went past our size limit. For a sitemap that means it breaks the protocol's 50 MB cap. */
+  truncated?: boolean;
 }
 
 /**
@@ -48,8 +50,8 @@ const BODY_DEADLINE_MS = 15_000;
 /** Google reads the first 500 KiB of a robots.txt and ignores the rest, so we read the same part. */
 const ROBOTS_MAX_BYTES = 500 * 1024;
 
-/** Far above any sitemap we act on, and still small enough for the single production process. */
-const SITEMAP_MAX_BYTES = 10 * 1024 * 1024;
+/** The sitemap protocol's own limit (sitemaps.org): any valid sitemap fits. */
+const SITEMAP_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Attempts per resource: the first, plus one retry on a transient failure. */
 const MAX_ATTEMPTS = 2;
@@ -69,7 +71,7 @@ async function fetchTextResource(url: string, maxBytes: number): Promise<FetchRe
       if (!response.ok) return { content: null, status: 'not_found' };
       const { body, truncated } = await readBoundedBody(response, maxBytes, deadline);
       if (truncated) console.warn(`Read only the first ${maxBytes} bytes of ${url}`);
-      return { content: body, status: 'success' };
+      return { content: body, status: 'success', truncated };
     } catch (error) {
       lastError = error;
     }
@@ -98,7 +100,16 @@ export async function fetchRobotsTxt(hostname: string, baseUrl: string): Promise
     return { content: null, status: 'error' };
   }
 
-  const result = await fetchTextResource(robotsUrl, ROBOTS_MAX_BYTES);
+  const fetched = await fetchTextResource(robotsUrl, ROBOTS_MAX_BYTES);
+  // Past 500 KiB we keep what Google keeps, minus the cut line: a partial
+  // `Disallow: /tmp/` could otherwise read as `Disallow: /`.
+  const result: FetchResult =
+    fetched.truncated && fetched.content !== null
+      ? {
+          content: fetched.content.slice(0, fetched.content.lastIndexOf('\n') + 1),
+          status: 'success',
+        }
+      : { content: fetched.content, status: fetched.status };
 
   // Only cache an answer. See the note at the top of this file.
   if (result.status !== 'error') {
@@ -120,7 +131,11 @@ export async function fetchSitemap(hostname: string, sitemapUrl: string): Promis
     return { content: cached.content, status: cached.status };
   }
 
-  const result = await fetchTextResource(sitemapUrl, SITEMAP_MAX_BYTES);
+  const fetched = await fetchTextResource(sitemapUrl, SITEMAP_MAX_BYTES);
+  // Over 50 MB breaks the protocol and a cut-off XML file can't be judged, so
+  // report it as its own case rather than "malformed", and don't cache it.
+  if (fetched.truncated) return { content: null, status: 'error', truncated: true };
+  const result: FetchResult = { content: fetched.content, status: fetched.status };
 
   if (result.status !== 'error') {
     hostCache.set(hostname, cacheKey, result.content, result.status);
