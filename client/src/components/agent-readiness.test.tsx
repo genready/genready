@@ -130,4 +130,20 @@ describe('Markdown for agents row', () => {
     });
     expect(html).toContain('The markdown version is not smaller than the HTML.');
   });
+
+  it('single-quotes the URL in the copy-paste curl command', () => {
+    const html = render({
+      status: 'detected',
+      message: 'm',
+      details: {
+        ...details({ source: 'alternate', alternateUrl: "https://x.com/a;touch /tmp/p'$(id)" }),
+      },
+    });
+    const curl = /curl -sS[^<]*/.exec(html)?.[0] ?? '';
+    // renderToString escapes ' as &#x27;
+    expect(curl).toContain(
+      '-H &quot;Accept: text/markdown, text/html;q=0.9, */*;q=0.8&quot; &#x27;https://x.com/a;touch /tmp/p&#x27;\\&#x27;&#x27;$(id)&#x27; | head -n 30',
+    );
+    expect(curl).not.toContain('&quot; https://x.com/a;touch');
+  });
 });

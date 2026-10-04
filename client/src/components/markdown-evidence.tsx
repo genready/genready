@@ -5,6 +5,11 @@ function kb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+/** POSIX single-quote escaping: the URL comes from a scanned site, so it must not reach a shell as code. */
+function shellQuote(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
 function HeaderLine({
   name,
   value,
@@ -40,7 +45,7 @@ export function MarkdownEvidence({
       ? MD_REASON_SHORT[d.reason]
       : undefined;
   const varyProblem = d.warnings.includes('vary_missing') ? 'Accept is missing' : undefined;
-  const curl = `curl -sS -D - -H "Accept: ${MD_ACCEPT_HEADER}" ${checkedUrl} | head -n 30`;
+  const curl = `curl -sS -D - -H "Accept: ${MD_ACCEPT_HEADER}" ${shellQuote(checkedUrl)} | head -n 30`;
 
   return (
     <details
