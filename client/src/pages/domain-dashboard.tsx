@@ -34,6 +34,7 @@ import { useDashboardContext } from '@/contexts/dashboard-context';
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { trackEvent } from '@/lib/analytics';
+import { ApiError } from '@/lib/queryClient';
 import type { SiteChecks } from '@shared/siteChecks';
 import { ShieldCheck, Download, Loader2 } from 'lucide-react';
 
@@ -41,7 +42,7 @@ export default function DomainDashboardPage() {
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const { data: domainData, isLoading, isError } = useDomain(id);
+  const { data: domainData, isLoading, isError, error } = useDomain(id);
   const { mutate: startAnalysis, isPending: starting } = useStartSiteAnalysis(id ?? '');
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -98,7 +99,8 @@ export default function DomainDashboardPage() {
   // A deleted site, or someone else's, answers 404. Without this branch the
   // page sat on "Loading..." forever.
   if (isError) {
-    return <DomainNotFound />;
+    const signedOut = error instanceof ApiError && error.status === 401;
+    return <DomainNotFound signedOut={signedOut} returnTo={`/domains/${id}`} />;
   }
   if (isLoading || !domainData) {
     return <div className="max-w-5xl mx-auto p-6 text-slate-500">Loading...</div>;
@@ -197,9 +199,8 @@ export default function DomainDashboardPage() {
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-amber-900">Unverified domain</div>
               <div className="text-sm text-amber-800 mt-0.5">
-                Site analyses are capped while this domain is unverified. Verify ownership via DNS,
-                meta tag, or a file upload to unlock unlimited single-page scans and higher
-                frequency.
+                Verify that you own this site with a DNS record, a meta tag or a file. Then page
+                scans of this site join its history here, and no other account can claim it.
               </div>
             </div>
             <button
@@ -373,8 +374,32 @@ export default function DomainDashboardPage() {
   );
 }
 
-/** Shown when a site can't be loaded: deleted, or not on this account. */
-export function DomainNotFound() {
+/**
+ * Shown when a site can't be loaded. Signed out, the owner is asked to sign in
+ * and brought back here, rather than told the site does not exist. Otherwise
+ * the site was deleted or belongs to another account.
+ */
+export function DomainNotFound({
+  signedOut = false,
+  returnTo = '/domains',
+}: {
+  signedOut?: boolean;
+  returnTo?: string;
+}) {
+  if (signedOut) {
+    return (
+      <div className="max-w-5xl mx-auto p-6" data-testid="domain-sign-in">
+        <h1 className="text-lg font-semibold text-slate-900">Sign in to see this site</h1>
+        <p className="mt-1 text-sm text-slate-600">Site reports are private to your account.</p>
+        <a
+          href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`}
+          className="mt-4 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+        >
+          Sign in
+        </a>
+      </div>
+    );
+  }
   return (
     <div className="max-w-5xl mx-auto p-6" data-testid="domain-not-found">
       <h1 className="text-lg font-semibold text-slate-900">Site not found</h1>

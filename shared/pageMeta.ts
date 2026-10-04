@@ -46,9 +46,9 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
       'GPTBot, ClaudeBot and PerplexityBot do not run JavaScript. Measure exactly how much of your React, Next.js, Vue or Angular site they never receive, and how to fix it.',
   },
   '/for-agencies': {
-    title: 'AI Readiness for Agencies | Multi-Domain Monitoring & White-Label Reports',
+    title: 'AI Readiness for Agencies | Multi-Domain Site Reports & White-Label PDFs',
     description:
-      'Monitor every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
+      'Check every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
   },
   '/blog': {
     title: 'Blog | GenReady',

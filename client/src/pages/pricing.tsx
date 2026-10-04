@@ -73,10 +73,10 @@ const PLAN_BULLETS: Record<string, string[]> = {
   ],
   pro: [
     'Everything in Free',
-    `${PLANS.pro.monitoredDomains} monitored sites`,
+    `${PLANS.pro.monitoredDomains} sites for full-site analysis`,
     'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
     'Ready-to-commit robots.txt, llms.txt and JSON-LD for your site',
-    `Site Health Report once a week per site, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    `Run a Site Health Report on each site once a week, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
     'Score changes between scans, so you can prove a fix landed',
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
@@ -84,8 +84,8 @@ const PLAN_BULLETS: Record<string, string[]> = {
   ],
   agency: [
     'Everything in Pro',
-    `${PLANS.agency.monitoredDomains} monitored sites`,
-    `Site Health Reports up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    `${PLANS.agency.monitoredDomains} sites for full-site analysis`,
+    `Run a Site Health Report on each site once a week, up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
     `${PLANS.agency.scheduledScans} scheduled page scans`,
     `${PLANS.agency.apiCallsPerMonth?.toLocaleString()} API/MCP calls a month`,
     'White-label PDF reports - your branding, not ours',
@@ -179,7 +179,12 @@ const comparisonData: FeatureGroup[] = [
           PLANS.agency.siteAnalysisPageCap.toLocaleString(),
         ],
       },
-      { label: 'Site analysis once a week per site', values: [false, true, true] },
+      {
+        // Runs start when the user starts them (dashboard, API or MCP). Nothing
+        // reruns a site on its own, so the row says how often you may run one.
+        label: 'Site analysis runs you start',
+        values: ['Not included', '1 per site a week', '1 per site a week'],
+      },
       {
         label: 'Scheduled page scans',
         values: ['None', String(PLANS.pro.scheduledScans), String(PLANS.agency.scheduledScans)],
@@ -287,12 +292,12 @@ const PAID_OFFER_TIERS = [
     price: String(PLANS.pro.monthlyPrice),
     // Derived from PLANS so the structured data search engines quote can't
     // drift from the plan config (it once said 1,000-page Agency runs at 5,000).
-    description: `Fix checklist and ready-to-commit fix files on every report, ${PLANS.pro.monitoredDomains} monitored sites, ${PLANS.pro.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.pro.scheduledScans} scheduled page scans, downloadable PDF reports`,
+    description: `Fix checklist and ready-to-commit fix files on every report, ${PLANS.pro.monitoredDomains} sites for full-site analysis, ${PLANS.pro.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.pro.scheduledScans} scheduled page scans, downloadable PDF reports`,
   },
   {
     name: 'Agency',
     price: String(PLANS.agency.monthlyPrice),
-    description: `${PLANS.agency.monitoredDomains} monitored sites, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.agency.scheduledScans} scheduled page scans, white-label PDF reports, priority support`,
+    description: `${PLANS.agency.monitoredDomains} sites for full-site analysis, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.agency.scheduledScans} scheduled page scans, white-label PDF reports, priority support`,
   },
 ] as const;
 
