@@ -19,6 +19,7 @@ import {
   type LlmsTxtSectionInput,
 } from './artifacts';
 import { defaultFetcher } from './verifyService';
+import { isAllowed, parseRobots } from '../siteChecks/robotsEval';
 
 export type ArtifactMode = 'api' | 'web';
 
@@ -184,8 +185,32 @@ function unreadableRobotsArtifact(): GeneratedArtifact {
  * still hold rules that limit a crawler the scan flagged. Say so, by bot
  * name only.
  */
-function reviewLine(flagged: readonly string[]): string {
-  return `Some rules still limit ${nameBots(flagged)}. Review them yourself: they block specific paths or share a group with other crawlers.`;
+function reviewLine(blocked: readonly string[], content: string, pagePath?: string): string {
+  const names = nameBots(blocked);
+  if (pagePath === undefined) {
+    return `Some rules still limit ${names}. Review them yourself: they block specific paths or share a group with other crawlers.`;
+  }
+  // The generator lets AI crawlers in through their own groups; whatever still
+  // blocks a crawler with no group of its own is a `User-agent: *` rule.
+  const rules = parseRobots(content);
+  const everyone = blocked.every((bot) => !rules.groups.has(bot.toLowerCase()));
+  return everyone
+    ? `Some rules still keep ${names} off this page. They cover every crawler, so review them yourself.`
+    : `Some rules still keep ${names} off this page. Review them yourself.`;
+}
+
+/**
+ * The flagged crawlers the generated file still blocks. With the scanned page
+ * we can check exactly; without it, an unchanged file may still hold rules.
+ */
+function stillBlocked(
+  artifact: GeneratedArtifact,
+  flagged: readonly string[],
+  pagePath?: string,
+): string[] {
+  if (pagePath === undefined) return artifact.changed ? [] : [...flagged];
+  const rules = parseRobots(artifact.content);
+  return flagged.filter((bot) => !isAllowed(rules, bot, pagePath));
 }
 
 export async function buildRobotsArtifact(
@@ -193,15 +218,17 @@ export async function buildRobotsArtifact(
   bots: readonly string[],
   mode: ArtifactMode,
   flagged: readonly string[] = [],
+  pagePath?: string,
 ): Promise<GeneratedArtifact> {
   const fetched = mode === 'web' ? await fetchRobotsCached(origin) : await fetchRobots(origin);
   if (fetched.kind === 'unreadable' && mode === 'web') return unreadableRobotsArtifact();
   const sitemapUrl = `${origin}/sitemap.xml`;
   if (fetched.kind === 'oversize') return oversizeRobotsArtifact(sitemapUrl, bots);
   const current = fetched.kind === 'ok' ? fetched.body : null;
-  const artifact = generateRobotsTxt({ current, sitemapUrl, bots });
-  if (artifact.changed || flagged.length === 0) return artifact;
-  const line = reviewLine(flagged);
+  const artifact = generateRobotsTxt({ current, sitemapUrl, bots, pagePath });
+  const blocked = stillBlocked(artifact, flagged, pagePath);
+  if (blocked.length === 0) return artifact;
+  const line = reviewLine(blocked, artifact.content, pagePath);
   return {
     ...artifact,
     needsHumanInput: true,
@@ -361,6 +388,8 @@ export async function buildReportArtifacts(
     botsForReport(report),
     mode,
     flaggedBotsForReport(report),
+    // The scan judges blocking by pathname, so the fix targets the same path.
+    new URL(report.url).pathname || '/',
   );
   return { robots, jsonld: buildJsonLdArtifact(report) };
 }
