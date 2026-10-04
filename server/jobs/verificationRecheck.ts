@@ -14,11 +14,8 @@ export async function recheckVerifications(): Promise<void> {
         eq(domains.verificationStatus, 'verified'),
         isNull(domains.archivedAt),
         isNotNull(domains.verificationMethod),
-        or(
-          isNull(domains.lastVerificationCheck),
-          lt(domains.lastVerificationCheck, sevenDaysAgo)
-        )
-      )
+        or(isNull(domains.lastVerificationCheck), lt(domains.lastVerificationCheck, sevenDaysAgo)),
+      ),
     );
 
   console.log(`[verification-recheck] checking ${toCheck.length} domain(s)`);
@@ -27,8 +24,8 @@ export async function recheckVerifications(): Promise<void> {
     if (!d.verificationMethod) continue;
     try {
       const result = await runVerification(d, d.verificationMethod as VerificationMethod);
-      if (result === 'failed') {
-        console.warn(`[verification-recheck] ${d.hostname} failed recheck`);
+      if (result.status === 'failed') {
+        console.warn(`[verification-recheck] ${d.hostname} failed recheck: ${result.detail}`);
       }
     } catch (err) {
       console.error(`[verification-recheck] error checking ${d.hostname}:`, err);
@@ -39,11 +36,11 @@ export async function recheckVerifications(): Promise<void> {
 export function startVerificationRecheckSchedule(): NodeJS.Timeout {
   const ONE_HOUR = 60 * 60 * 1000;
   void recheckVerifications().catch((err) =>
-    console.error('[verification-recheck] startup run failed:', err)
+    console.error('[verification-recheck] startup run failed:', err),
   );
   return setInterval(() => {
     void recheckVerifications().catch((err) =>
-      console.error('[verification-recheck] scheduled run failed:', err)
+      console.error('[verification-recheck] scheduled run failed:', err),
     );
   }, ONE_HOUR);
 }

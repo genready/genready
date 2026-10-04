@@ -216,7 +216,7 @@ export const domainsApi = {
   },
   verify: async (id: string, method: 'dns' | 'meta' | 'file') => {
     const res = await apiRequest(`/api/domains/${id}/verify`, 'POST', { method });
-    return (await res.json()) as { status: 'verified' | 'failed' };
+    return (await res.json()) as { status: 'verified' | 'failed'; detail?: string };
   },
   archive: async (id: string) => {
     await apiRequest(`/api/domains/${id}`, 'DELETE');

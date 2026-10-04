@@ -9,6 +9,7 @@
  * Entries older than PDF_CACHE_TTL_MS are swept once at module init.
  */
 import fs from 'fs';
+import { createHash } from 'crypto';
 import path from 'path';
 
 export const PDF_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -24,6 +25,38 @@ export const PDF_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const PDF_CACHE_VERSION = 3;
 
 const CACHE_DIR = path.join(process.cwd(), 'cache', 'pdfs');
+
+/**
+ * A short hash of the client build's Vite manifest. PDFs are rendered from the
+ * built print pages, so a deploy that changes them changes the manifest and
+ * this tag, and old cache entries simply stop matching (the TTL sweep removes
+ * them). PDF_CACHE_VERSION alone relied on someone remembering to bump it.
+ */
+export function buildTagFor(manifest: string | null): string {
+  return manifest ? createHash('sha256').update(manifest).digest('hex').slice(0, 8) : 'dev';
+}
+
+let buildTag: string | null = null;
+function currentBuildTag(): string {
+  if (buildTag === null) {
+    try {
+      buildTag = buildTagFor(
+        fs.readFileSync(
+          path.join(process.cwd(), 'dist', 'public', '.vite', 'manifest.json'),
+          'utf8',
+        ),
+      );
+    } catch {
+      buildTag = buildTagFor(null);
+    }
+  }
+  return buildTag;
+}
+
+/** The layout part of a cache filename: manual version plus build tag. */
+export function pdfCacheVersionTag(): string {
+  return `v${PDF_CACHE_VERSION}-${currentBuildTag()}`;
+}
 
 function sanitizeSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -44,7 +77,7 @@ export function pdfCacheFilename(key: PdfCacheKey): string {
   const variant = key.whiteLabel
     ? `wl${key.brandTag ? `-${sanitizeSegment(key.brandTag)}` : ''}`
     : 'std';
-  return `${key.kind}.${sanitizeSegment(key.id)}.${user}.${variant}.v${PDF_CACHE_VERSION}.pdf`;
+  return `${key.kind}.${sanitizeSegment(key.id)}.${user}.${variant}.${pdfCacheVersionTag()}.pdf`;
 }
 
 export function isExpiredCacheEntry(mtimeMs: number, nowMs: number): boolean {

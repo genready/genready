@@ -40,7 +40,9 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
             <button
               key={m}
               className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
-                method === m ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 hover:border-gray-400'
+                method === m
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'border-gray-300 hover:border-gray-400'
               }`}
               onClick={() => setMethod(m)}
             >
@@ -50,11 +52,18 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
         </div>
         <div className="bg-gray-50 rounded-lg p-4 mb-4">
           <h3 className="font-medium mb-2">{instructions[method].title}</h3>
-          <pre className="text-sm whitespace-pre-wrap text-gray-700 font-mono">{instructions[method].body}</pre>
+          <pre className="text-sm whitespace-pre-wrap text-gray-700 font-mono">
+            {instructions[method].body}
+          </pre>
         </div>
-        {data?.status === 'verified' && <div className="text-green-600 font-medium mb-3">Domain verified!</div>}
+        {data?.status === 'verified' && (
+          <div className="text-green-600 font-medium mb-3">Domain verified!</div>
+        )}
         {data?.status === 'failed' && (
-          <div className="text-red-600 text-sm mb-3">Could not verify. Double-check placement and try again.</div>
+          <div className="text-red-600 text-sm mb-3" role="alert">
+            {/* What the check actually saw, so a typo, a cache and a DNS delay look different. */}
+            {data.detail ?? 'Could not verify. Double-check placement and try again.'}
+          </div>
         )}
         <div className="flex justify-end gap-2">
           <button className="px-4 py-2 text-gray-600" onClick={onClose}>
