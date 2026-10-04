@@ -223,3 +223,21 @@ describe('the robots.txt item', () => {
     );
   });
 });
+
+describe('a sitemap declared in robots.txt that does not load', () => {
+  it('points at the declared URL instead of telling the owner to create one', () => {
+    const [item] = items({
+      sitemapAnalysis: {
+        status: 'Fail',
+        isAccessibleAndValid: false,
+        declared: true,
+        sitemapUrl: 'https://en.wikipedia.org/w/rest.php/site/v1/sitemap/0',
+      },
+    }).filter((i) => i.metric === 'Site Map');
+
+    expect(item.problem).toBe(
+      'Your robots.txt points to a sitemap at https://en.wikipedia.org/w/rest.php/site/v1/sitemap/0, but it did not load for our crawler.',
+    );
+    expect(item.fix).not.toMatch(/create/i);
+  });
+});

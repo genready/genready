@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, Children, isValidElement } from 'react';
 import { ChevronDown, Check, AlertTriangle, X } from 'lucide-react';
+import { usePrintMode } from './print-mode';
 import { cn } from '@/lib/utils';
 
 export type MetricStatus = 'pass' | 'average' | 'fail';
@@ -74,7 +75,10 @@ export function CollapsibleMetric({
   defaultOpen = false,
   badgeOverride,
 }: CollapsibleMetricProps) {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const printMode = usePrintMode();
+  const [open, setIsOpen] = useState(defaultOpen);
+  // A PDF can't be clicked, so every row prints open.
+  const isOpen = printMode || open;
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState(0);
 
@@ -114,18 +118,20 @@ export function CollapsibleMetric({
         </span>
 
         {/* Chevron - down when collapsed, up when expanded */}
-        <ChevronDown
-          className={cn(
-            'w-4 h-4 flex-shrink-0 text-slate-400 transition-transform duration-200',
-            isOpen && 'rotate-180',
-          )}
-        />
+        {!printMode && (
+          <ChevronDown
+            className={cn(
+              'w-4 h-4 flex-shrink-0 text-slate-400 transition-transform duration-200',
+              isOpen && 'rotate-180',
+            )}
+          />
+        )}
       </button>
 
       {/* Expandable content */}
       <div
         className="overflow-hidden transition-[max-height] duration-300 ease-in-out"
-        style={{ maxHeight: isOpen ? `${contentHeight + 16}px` : '0px' }}
+        style={{ maxHeight: printMode ? 'none' : isOpen ? `${contentHeight + 16}px` : '0px' }}
       >
         <div ref={contentRef} className="pl-[48px] pr-5 sm:pr-6 pb-4">
           {children}

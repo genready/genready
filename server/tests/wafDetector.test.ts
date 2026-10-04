@@ -93,6 +93,15 @@ describe('real bot walls are still caught', () => {
     expect(r.blockedUserAgents.length).toBe(3);
   });
 
+  it('flags a 402 pay-per-crawl response, the status Cloudflare returns to unpaid AI bots', async () => {
+    mocked.mockResolvedValue(reply(402, 'Payment required'));
+    const r = await detectWafBlocking('https://example.com/', 200, {
+      normalHtmlLength: REAL_PAGE.length,
+    });
+    expect(r.status).toBe('Fail');
+    expect(r.blockedUserAgents.length).toBe(3);
+  });
+
   it('flags a 429 rate-limit response', async () => {
     mocked.mockResolvedValue(reply(429, 'Too many requests'));
     const r = await detectWafBlocking('https://example.com/', 200, {

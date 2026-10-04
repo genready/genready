@@ -27,7 +27,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: con
     "category": "content",
     "fix": "Ensure all sections directly support your main topic. Consider moving unrelated content to separate pages.",
     "metric": "Topic Focus",
-    "problem": "Your page title is "Best Widgets Guide", topic coherence score is 4.0/10. Sections: "History", "Pricing", "Deep Dive".",
+    "problem": "Your main heading is "Best Widgets Guide", topic coherence score is 4.0/10. Sections: "History", "Pricing", "Deep Dive".",
     "severity": "high",
   },
   {
@@ -123,7 +123,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: con
     "category": "content",
     "fix": "Ensure all sections directly support your main topic. Consider moving unrelated content to separate pages.",
     "metric": "Topic Focus",
-    "problem": "Your page title is "Best Widgets Guide", topic coherence score is 4.0/10. Sections: "History", "Pricing", "Deep Dive".",
+    "problem": "Your main heading is "Best Widgets Guide", topic coherence score is 4.0/10. Sections: "History", "Pricing", "Deep Dive".",
     "severity": "high",
   },
   {

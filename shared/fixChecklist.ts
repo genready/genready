@@ -28,6 +28,10 @@ import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
 import { AI_BOTS } from './siteChecks';
 
+/** Headings that belong to page chrome, not to the content's sections. */
+const PAGE_CHROME_HEADING =
+  /^(contents|table of contents|on this page|navigation( menu)?|menu|search|page version status|related( articles| posts)?|share( this)?|footer)$/i;
+
 // ── Interfaces ────────────────────────────────────────────────────────────
 
 /**
@@ -225,6 +229,11 @@ export function generateContentItems(
   }
 
   // 4. Topic Focus (Semantic Cohesion)
+  //
+  // The H1 is the main heading, not the page title (<title> is a different
+  // element and often reads differently). Page chrome headings - a table of
+  // contents, a navigation box, a version banner - are not sections of the
+  // content, so they are left out of the list the owner is asked to review.
   const cohesionScore = getScore('Semantic Cohesion');
   if (cohesionScore != null && Math.round(cohesionScore) < 8) {
     const sev = tieredSeverity(cohesionScore, CONTENT_METRIC_TIER['Semantic Cohesion'] ?? 2)!;
@@ -235,8 +244,10 @@ export function generateContentItems(
       : null;
     let topicProblem: string;
     if (h1Entry) {
-      const otherHeadings = headingDetails!.filter((h) => h.level > 1).map((h) => h.text);
-      topicProblem = `Your page title is "${h1Entry.text}", topic coherence score is ${cohesionScore.toFixed(1)}/10.${
+      const otherHeadings = headingDetails!
+        .filter((h) => h.level > 1 && !PAGE_CHROME_HEADING.test(h.text.trim()))
+        .map((h) => h.text);
+      topicProblem = `Your main heading is "${h1Entry.text}", topic coherence score is ${cohesionScore.toFixed(1)}/10.${
         otherHeadings.length > 0
           ? ` Sections: ${otherHeadings
               .slice(0, 5)
@@ -333,7 +344,9 @@ export function generateContentItems(
     const sev = tieredSeverity(schemaScore, CONTENT_METRIC_TIER['JSON-LD Schema'] ?? 2)!;
     const enhancedSchema = det?.enhanced_schema_analysis;
     const detectedSchemas = enhancedSchema?.detectedSchemas as { type: string }[] | undefined;
-    const likelyType = enhancedSchema?.likelyPageType as string | undefined;
+    // "Unknown" is the classifier saying it could not tell, not a schema type.
+    const rawType = enhancedSchema?.likelyPageType as string | undefined;
+    const likelyType = rawType && rawType.toLowerCase() !== 'unknown' ? rawType : undefined;
     const missingForEligibility = enhancedSchema?.richResultEligibility?.missingForEligibility as
       string[] | undefined;
     const schemas = det?.schema_analysis?.detected_types ?? detectedSchemas ?? [];
@@ -355,13 +368,18 @@ export function generateContentItems(
       schemaProblem += ` Missing for rich results: ${missingForEligibility.slice(0, 5).join(', ')}.`;
     }
 
-    const schemaType = likelyType || 'Article';
+    const include =
+      Array.isArray(missingForEligibility) && missingForEligibility.length > 0
+        ? ` Include: ${missingForEligibility.slice(0, 5).join(', ')}.`
+        : '';
     items.push({
       severity: sev,
       category: 'content',
       metric: 'Schema Markup',
       problem: schemaProblem,
-      fix: `Add ${schemaType} JSON-LD with these fields: headline, author, datePublished, dateModified.${Array.isArray(missingForEligibility) && missingForEligibility.length > 0 ? ` Include: ${missingForEligibility.slice(0, 5).join(', ')}.` : ''}`,
+      fix: likelyType
+        ? `Add ${likelyType} JSON-LD with these fields: headline, author, datePublished, dateModified.${include}`
+        : `Add JSON-LD that describes the page: WebPage, or a more specific type such as Article or Product if the page is one, with name, description and dateModified.${include}`,
     });
   }
 
@@ -629,17 +647,29 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
   // them to build a file they already have.
   if (crawl.sitemapAnalysis && !crawl.sitemapAnalysis.isAccessibleAndValid) {
     const unreachable = crawl.sitemapAnalysis.status === 'Warn';
-    items.push({
-      severity: 'low',
-      category: 'crawlability',
-      metric: 'Site Map',
-      problem: unreachable
-        ? 'Could not reach your sitemap to check it, so this one is unverified.'
-        : 'No valid XML sitemap found.',
-      fix: unreachable
-        ? 'Check that your sitemap responds quickly and reliably. Large sitemaps that are slow to generate can time out for crawlers too.'
-        : 'Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.',
-    });
+    // Declared in robots.txt but not loading: the file exists, so "create
+    // one at /sitemap.xml" is the wrong advice (en.wikipedia.org answers our
+    // crawler with 403 on its declared sitemap).
+    if (crawl.sitemapAnalysis.declared && !unreachable) {
+      items.push({
+        severity: 'low',
+        category: 'crawlability',
+        metric: 'Site Map',
+        problem: `Your robots.txt points to a sitemap at ${crawl.sitemapAnalysis.sitemapUrl}, but it did not load for our crawler.`,
+        fix: 'Make sure the declared sitemap URL loads for crawlers: check that it exists and that bot protection or access rules do not block it.',
+      });
+    } else
+      items.push({
+        severity: 'low',
+        category: 'crawlability',
+        metric: 'Site Map',
+        problem: unreachable
+          ? 'Could not reach your sitemap to check it, so this one is unverified.'
+          : 'No valid XML sitemap found.',
+        fix: unreachable
+          ? 'Check that your sitemap responds quickly and reliably. Large sitemaps that are slow to generate can time out for crawlers too.'
+          : 'Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.',
+      });
   }
 
   // JavaScript Rendering Gap (JS gap)

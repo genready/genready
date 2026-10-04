@@ -66,6 +66,16 @@ const FORBIDDEN: ErrorDetectionResult = {
   ],
 };
 
+const PAYMENT_REQUIRED: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'This site charges AI crawlers to read this page (HTTP 402 Payment Required).',
+  errorDetails: [
+    'The site uses pay-per-crawl (for example Cloudflare pay per crawl), so crawlers that do not pay get a short notice instead of the page',
+    'AI assistants and search engines that do not pay cannot read or cite this page',
+    'To analyze it, allow GenReady in your pay-per-crawl settings, or try a page that is not charged for',
+  ],
+};
+
 const GONE: ErrorDetectionResult = {
   shouldFail: true,
   errorMessage: 'This page has been removed.',
@@ -300,6 +310,7 @@ export function detectPageErrors(
   // ── 1. The HTTP status line ───────────────────────────────────────────────
   // The server's own verdict on the resource. Nothing in the HTML overrides it.
   if (responseStatus === 403) return FORBIDDEN;
+  if (responseStatus === 402) return PAYMENT_REQUIRED;
   if (responseStatus === 404) return NOT_FOUND;
   if (responseStatus === 410) return GONE;
   if (responseStatus === 401) return NEEDS_AUTH;

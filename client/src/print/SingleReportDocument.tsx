@@ -17,6 +17,8 @@ import { useReportScores } from '@/hooks/use-report-scores';
 import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { getSessionId } from '@/lib/session';
 import { AnalysisResults } from '@/components/analysis-results';
+import { ContentSection } from '@/components/content-section';
+import { PrintModeProvider } from '@/components/ui/print-mode';
 import { ReportScreenshotPanel, SCREENSHOT_HEIGHT } from '@/components/report-screenshot-panel';
 import { PrintFixChecklistPage } from '@/components/print-fix-checklist-page';
 import { ScoreHistoryChart } from '@/components/score-history-chart';
@@ -88,7 +90,7 @@ export default function SingleReportDocument() {
   return (
     <PrintDocumentFrame branding={branding} ready={ready} title={`AI Readiness Report - ${domain}`}>
       {isComplete && report && jobId && (
-        <>
+        <PrintModeProvider>
           <PrintCover
             url={report.url}
             jobId={jobId}
@@ -124,12 +126,22 @@ export default function SingleReportDocument() {
             height={SCREENSHOT_HEIGHT}
           />
 
+          {/* Same order as the web report: content, then crawlability and agents.
+              The content section was missing, so the PDF had no content score. */}
+          <ContentSection
+            report={report}
+            contentScoreData={scores.contentScore}
+            contentVerdict={
+              (report.deterministicData as any)?.content_insights?.pageSummary?.verdict ?? null
+            }
+          />
+
           <AnalysisResults report={report} />
 
           {report.url && jobId && (
             <ScoreHistoryChart url={report.url} currentReportId={jobId} printMode />
           )}
-        </>
+        </PrintModeProvider>
       )}
     </PrintDocumentFrame>
   );
