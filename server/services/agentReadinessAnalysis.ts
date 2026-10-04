@@ -7,6 +7,8 @@ import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
 import { detectMarkdownForAgents } from './agentChecks/markdownForAgents';
+import { fetchRobotsTxt } from '../utils/crawlFetchers';
+import { analyzeAiUsagePreferences } from './siteChecks/aiUsagePreferences';
 
 const PROBE_TIMEOUT_MS = 3000;
 const USER_AGENT =
@@ -27,6 +29,8 @@ export interface AgentReadinessReport {
   agentSkillsIndex: AgentDetectorResult;
   ucp: AgentDetectorResult;
   x402: AgentDetectorResult;
+  /** Content-Signal lines in robots.txt. Informational: adds no bonus point. */
+  aiUsagePreferences: AgentDetectorResult;
   detectedCount: number;
   bonusPoints: number;
   summary: string;
@@ -408,6 +412,44 @@ async function detectNlweb(base: URL): Promise<AgentDetectorResult> {
   }
 }
 
+// ── AI usage preferences (Content Signals) ────────────────────────────────
+
+const MAX_PREFERENCE_ITEMS = 20;
+const ROBOTS_UNREADABLE = 'Could not read robots.txt to check AI usage preferences.';
+
+export async function detectAiUsagePreferences(base: URL): Promise<AgentDetectorResult> {
+  try {
+    const fetched = await fetchRobotsTxt(base.hostname, base.href);
+    if (fetched.status === 'error') return { status: 'unknown', message: ROBOTS_UNREADABLE };
+    const prefs = analyzeAiUsagePreferences(fetched.content ?? '');
+    return {
+      status: prefs.detected ? 'detected' : 'not_detected',
+      message: prefs.detected
+        ? 'robots.txt declares AI usage preferences (Content Signals).'
+        : 'robots.txt does not declare AI usage preferences (Content Signals).',
+      details: {
+        ...prefs,
+        groups: prefs.groups.slice(0, MAX_PREFERENCE_ITEMS),
+        issues: prefs.issues.slice(0, MAX_PREFERENCE_ITEMS),
+      },
+    };
+  } catch {
+    return { status: 'unknown', message: ROBOTS_UNREADABLE };
+  }
+}
+
+/** The detectors that earn a bonus point. AI usage preferences is informational. */
+const BONUS_KEYS = [
+  'mcpServerCard',
+  'a2aAgentCard',
+  'webmcp',
+  'nlweb',
+  'markdownNegotiation',
+  'agentSkillsIndex',
+  'ucp',
+  'x402',
+] as const;
+
 // ── Assembly ──────────────────────────────────────────────────────────────
 
 const UNKNOWN_RESULT: AgentDetectorResult = {
@@ -418,7 +460,7 @@ const UNKNOWN_RESULT: AgentDetectorResult = {
 function buildReport(
   results: Omit<AgentReadinessReport, 'detectedCount' | 'bonusPoints' | 'summary'>,
 ): AgentReadinessReport {
-  const detectedCount = Object.values(results).filter((r) => r.status === 'detected').length;
+  const detectedCount = BONUS_KEYS.filter((key) => results[key].status === 'detected').length;
   const bonusPoints = Math.min(4, detectedCount);
   const summary =
     detectedCount === 0
@@ -437,16 +479,25 @@ export async function analyzeAgentReadiness(
 ): Promise<AgentReadinessReport> {
   try {
     const base = new URL(rawUrl);
-    const [mcpServerCard, a2aAgentCard, nlweb, markdownNegotiation, agentSkillsIndex, ucp, x402] =
-      await Promise.all([
-        detectMcpServerCard(base),
-        detectA2aAgentCard(base),
-        detectNlweb(base),
-        detectMarkdownForAgents(base, html, { userAgent: USER_AGENT, timeoutMs: PROBE_TIMEOUT_MS }),
-        detectAgentSkillsIndex(base),
-        detectUcp(base),
-        detectX402(base),
-      ]);
+    const [
+      mcpServerCard,
+      a2aAgentCard,
+      nlweb,
+      markdownNegotiation,
+      agentSkillsIndex,
+      ucp,
+      x402,
+      aiUsagePreferences,
+    ] = await Promise.all([
+      detectMcpServerCard(base),
+      detectA2aAgentCard(base),
+      detectNlweb(base),
+      detectMarkdownForAgents(base, html, { userAgent: USER_AGENT, timeoutMs: PROBE_TIMEOUT_MS }),
+      detectAgentSkillsIndex(base),
+      detectUcp(base),
+      detectX402(base),
+      detectAiUsagePreferences(base),
+    ]);
     const webmcp = detectWebmcp(html);
     return buildReport({
       mcpServerCard,
@@ -457,6 +508,7 @@ export async function analyzeAgentReadiness(
       agentSkillsIndex,
       ucp,
       x402,
+      aiUsagePreferences,
     });
   } catch (error) {
     console.error('Error in analyzeAgentReadiness:', error);
@@ -469,6 +521,7 @@ export async function analyzeAgentReadiness(
       agentSkillsIndex: UNKNOWN_RESULT,
       ucp: UNKNOWN_RESULT,
       x402: UNKNOWN_RESULT,
+      aiUsagePreferences: UNKNOWN_RESULT,
     });
   }
 }

@@ -305,3 +305,41 @@ describe('bonus math and summary', () => {
     expect(report.summary).toContain('+4 bonus');
   });
 });
+
+const robotsFile = (body: string) =>
+  new Response(body, { status: 200, headers: { 'content-type': 'text/plain' } });
+
+describe('AI usage preferences detector', () => {
+  it('detects a Content-Signal line in robots.txt', async () => {
+    routeFetch({
+      '/robots.txt': () => robotsFile('User-agent: *\nContent-Signal: ai-train=no\nAllow: /\n'),
+    });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.aiUsagePreferences.status).toBe('detected');
+  });
+
+  it('reports not_detected with the missing issue when there is no robots.txt', async () => {
+    routeFetch({});
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.aiUsagePreferences.status).toBe('not_detected');
+    const details = report.aiUsagePreferences.details as { issues: Array<{ code: string }> };
+    expect(details.issues[0].code).toBe('missing');
+  });
+
+  it('adds no bonus point and does not count toward the 8 standards', async () => {
+    routeFetch({ '/robots.txt': () => robotsFile('User-agent: *\nContent-Signal: ai-train=no\n') });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.aiUsagePreferences.status).toBe('detected');
+    expect(report.detectedCount).toBe(0);
+    expect(report.bonusPoints).toBe(0);
+  });
+
+  it('says unknown when robots.txt cannot be fetched', async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.includes('/robots.txt')) throw new Error('ECONNRESET');
+      return notFound();
+    });
+    const report = await analyzeAgentReadiness(URL_UNDER_TEST, PLAIN_HTML);
+    expect(report.aiUsagePreferences.status).toBe('unknown');
+  });
+});

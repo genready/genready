@@ -297,6 +297,13 @@ const METRICS: MetricDefinition[] = [
       'Checks for an x402 discovery manifest at /.well-known/x402.json, which advertises pay-per-use resources AI agents can purchase via HTTP 402 micropayments. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
+  {
+    key: 'ai_usage_preferences',
+    displayName: 'AI Usage Preferences',
+    description:
+      'Reads the Content-Signal (and IETF Content-Usage) lines in robots.txt that say whether AI systems may use your content for search, AI answers and training. Informational: does not change your score.',
+    category: 'agent_readiness',
+  },
 ];
 
 const metricMap = new Map<string, MetricDefinition>(METRICS.map((m) => [m.key, m]));
