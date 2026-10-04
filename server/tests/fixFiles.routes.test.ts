@@ -222,6 +222,29 @@ describe('GET /api/report/:jobId/fix-files', () => {
     expect(res.body.files[0].content).toContain('User-agent: *');
   });
 
+  it('warns everyone about an oversize robots.txt, and gives only Pro the allow-all file', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `${ROBOTS}\n# ${'a'.repeat(600 * 1024)}`,
+    });
+
+    const anon = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+    const anonRobots = anon.body.files[0];
+    expect(anonRobots.summary[0]).toMatch(/over 500 KiB/);
+    expect(anonRobots.content).toBeNull();
+    expect(JSON.stringify(anon.body)).not.toContain(SITE_RULE);
+
+    clearRobotsCache();
+    viewer.user = PRO;
+    const pro = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
+    const proRobots = pro.body.files[0];
+    expect(proRobots.changed).toBe(true);
+    expect(proRobots.needsHumanInput).toBe(true);
+    expect(proRobots.content).toContain('User-agent: *\nAllow: /');
+    expect(proRobots.content).not.toContain(SITE_RULE);
+  });
+
   it('fetches robots.txt once for repeated views of one site', async () => {
     const app = makeApp();
     await request(app).get(`/api/report/${REPORT_ID}/fix-files`);

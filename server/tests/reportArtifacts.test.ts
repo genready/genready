@@ -44,22 +44,29 @@ describe('fetchRobots', () => {
     expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'unreadable' });
   });
 
-  it('treats a body over 512 KiB as unreadable', async () => {
-    // Two bytes per character: under 512k characters, but about 800 KiB in UTF-8.
+  it('treats a body over 500 KiB as oversize, counting bytes not characters', async () => {
+    // Two bytes per character: under 500k characters, but about 800 KiB in UTF-8.
     const body = `User-agent: *\n# ${'é'.repeat(400 * 1024)}`;
-    expect(body.length).toBeLessThan(512 * 1024);
+    expect(body.length).toBeLessThan(500 * 1024);
     mockFetcher.mockResolvedValueOnce({ status: 200, finalUrl: '', body });
-    expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'unreadable' });
+    expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'oversize' });
   });
 
-  it('treats a body cut off at the fetch cap as unreadable', async () => {
+  it('reads a body of exactly 500 KiB as a normal file', async () => {
+    const head = 'User-agent: *\n# ';
+    const body = head + 'a'.repeat(500 * 1024 - head.length);
+    mockFetcher.mockResolvedValueOnce({ status: 200, finalUrl: '', body });
+    expect((await fetchRobots(ORIGIN)).kind).toBe('ok');
+  });
+
+  it('treats a body cut off at the fetch cap as oversize', async () => {
     mockFetcher.mockResolvedValueOnce({
       status: 200,
       finalUrl: '',
       body: 'User-agent: *\nDisallow: /a',
       truncated: true,
     });
-    expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'unreadable' });
+    expect(await fetchRobots(ORIGIN)).toEqual({ kind: 'oversize' });
   });
 
   it('treats an HTML page served as robots.txt as no file', async () => {
@@ -89,6 +96,21 @@ describe('fetchRobotsCached', () => {
     mockFetcher.mockResolvedValueOnce({ status: 200, finalUrl: '', body: 'User-agent: *' });
     expect((await fetchRobotsCached(ORIGIN, 0)).kind).toBe('unreadable');
     expect((await fetchRobotsCached(ORIGIN, 60_000)).kind).toBe('ok');
+  });
+
+  it('keeps the cached bodies under 20 MB in total, dropping the oldest first', async () => {
+    // 45 files just under the 500 KiB limit are about 22 MB together.
+    const body = `User-agent: *\n# ${'a'.repeat(499 * 1024)}`;
+    mockFetcher.mockResolvedValue({ status: 200, finalUrl: '', body });
+    const origins = Array.from({ length: 45 }, (_, i) => `https://site${i}.example`);
+    for (const origin of origins) await fetchRobotsCached(origin, 0);
+    expect(mockFetcher).toHaveBeenCalledTimes(45);
+
+    await fetchRobotsCached(origins[44], 1000);
+    expect(mockFetcher).toHaveBeenCalledTimes(45);
+
+    await fetchRobotsCached(origins[0], 1000);
+    expect(mockFetcher).toHaveBeenCalledTimes(46);
   });
 });
 
@@ -122,9 +144,34 @@ describe('buildRobotsArtifact', () => {
     const review =
       'Some rules still limit GPTBot. Review them yourself: they block specific paths or share a group with other crawlers.';
     expect(artifact.changed).toBe(false);
+    expect(artifact.needsHumanInput).toBe(true);
     expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.', review]);
     expect(artifact.notes).toEqual(['No site-wide AI crawler blocks to remove.', review]);
   });
+
+  for (const mode of ['web', 'api'] as const) {
+    it(`${mode} mode warns about an oversize robots.txt and suggests an allow-all file`, async () => {
+      mockFetcher.mockResolvedValue({
+        status: 200,
+        finalUrl: '',
+        body: `User-agent: *\nDisallow: /private-zone-7781\n# ${'a'.repeat(600 * 1024)}`,
+      });
+      const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], mode, ['GPTBot']);
+
+      expect(artifact.changed).toBe(true);
+      expect(artifact.needsHumanInput).toBe(true);
+      expect(artifact.unreadable).toBeUndefined();
+      expect(artifact.content).toContain('User-agent: *\nAllow: /');
+      expect(artifact.content).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
+      expect(artifact.content).not.toContain('private-zone-7781');
+      expect(artifact.summary[0]).toMatch(/over 500 KiB/);
+      expect(artifact.summary.join(' ')).toMatch(/Google/);
+      expect(artifact.summary.join(' ')).toMatch(/allow-all/);
+      // The site did have a robots.txt; never say it did not.
+      expect(artifact.notes.join(' ')).not.toMatch(/There was no robots\.txt/);
+      expect(artifact.summary.join(' ')).not.toContain('Review them yourself');
+    });
+  }
 
   it('names at most five flagged crawlers in the review line', async () => {
     mockFetcher.mockResolvedValue({

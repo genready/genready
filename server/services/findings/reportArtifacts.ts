@@ -23,18 +23,28 @@ import { defaultFetcher } from './verifyService';
 export type ArtifactMode = 'api' | 'web';
 
 export type RobotsFetchResult =
-  { kind: 'ok'; body: string } | { kind: 'missing' } | { kind: 'unreadable' };
+  | { kind: 'ok'; body: string }
+  | { kind: 'missing' }
+  | { kind: 'oversize' }
+  | { kind: 'unreadable' };
 
 export const ROBOTS_UNREADABLE_MESSAGE =
   "We couldn't read your robots.txt just now. Try again in a minute.";
+
+const ROBOTS_OVERSIZE_WARNING =
+  'Your robots.txt is over 500 KiB. Google and most other crawlers and AI agents stop reading at 500 KiB, so rules past that point are ignored.';
+const ROBOTS_OVERSIZE_ADVICE =
+  'Use this short allow-all robots.txt instead, then add back the rules you still need. Keep it under 500 KiB.';
 
 const LLMS_DISCOVERY_NOTE =
   'Add <link rel="describedby" href="/llms.txt"> to your page <head>, or send it as an HTTP Link header, so agents can find this file.';
 
 const ROBOTS_CACHE_TTL_MS = 10 * 60 * 1000;
 const ROBOTS_CACHE_MAX_ENTRIES = 500;
+/** Total size of the cached robots.txt bodies, so the cache can't crowd the single PM2 process. */
+const ROBOTS_CACHE_MAX_BYTES = 20 * 1024 * 1024;
 /** Google reads the first 500 KiB of a robots.txt; anything bigger we do not try to edit. */
-const ROBOTS_MAX_BYTES = 512 * 1024;
+const ROBOTS_MAX_BYTES = 500 * 1024;
 /** A robots.txt product token: letters, digits, dot, underscore, hyphen. */
 const BOT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -74,10 +84,19 @@ function jsonLdTypeFor(detected: unknown): string {
   return JSONLD_TYPE_ALIASES.get(detected) ?? 'WebPage';
 }
 
-const robotsCache = new Map<string, { at: number; result: RobotsFetchResult }>();
+const robotsCache = new Map<string, { at: number; result: RobotsFetchResult; bytes: number }>();
+let robotsCacheBytes = 0;
 
 export function clearRobotsCache(): void {
   robotsCache.clear();
+  robotsCacheBytes = 0;
+}
+
+function forgetRobots(origin: string): void {
+  const entry = robotsCache.get(origin);
+  if (!entry) return;
+  robotsCacheBytes -= entry.bytes;
+  robotsCache.delete(origin);
 }
 
 export function originOf(url: string): string | null {
@@ -101,12 +120,12 @@ export async function fetchRobots(origin: string): Promise<RobotsFetchResult> {
   try {
     const fetched = await defaultFetcher(`${origin}/robots.txt`);
     if (fetched.status >= 200 && fetched.status < 300) {
-      // Part of a file is not the file: editing it would drop the rules we never saw.
+      // Crawlers ignore everything past 500 KiB, so we don't edit a file that big either.
       if (
         fetched.truncated === true ||
         Buffer.byteLength(fetched.body, 'utf8') > ROBOTS_MAX_BYTES
       ) {
-        return { kind: 'unreadable' };
+        return { kind: 'oversize' };
       }
       if (looksLikeMarkup(fetched.body)) return { kind: 'missing' };
       return { kind: 'ok', body: fetched.body };
@@ -127,12 +146,20 @@ export async function fetchRobotsCached(
 
   const result = await fetchRobots(origin);
   if (result.kind !== 'unreadable') {
-    robotsCache.delete(origin);
-    if (robotsCache.size >= ROBOTS_CACHE_MAX_ENTRIES) {
+    forgetRobots(origin);
+    const bytes = result.kind === 'ok' ? Buffer.byteLength(result.body, 'utf8') : 0;
+    // Map iteration is insertion order, so the first key is the oldest entry.
+    while (
+      robotsCache.size > 0 &&
+      (robotsCache.size >= ROBOTS_CACHE_MAX_ENTRIES ||
+        robotsCacheBytes + bytes > ROBOTS_CACHE_MAX_BYTES)
+    ) {
       const oldest = robotsCache.keys().next().value;
-      if (oldest !== undefined) robotsCache.delete(oldest);
+      if (oldest === undefined) break;
+      forgetRobots(oldest);
     }
-    robotsCache.set(origin, { at: now, result });
+    robotsCache.set(origin, { at: now, result, bytes });
+    robotsCacheBytes += bytes;
   }
   return result;
 }
@@ -169,11 +196,32 @@ export async function buildRobotsArtifact(
 ): Promise<GeneratedArtifact> {
   const fetched = mode === 'web' ? await fetchRobotsCached(origin) : await fetchRobots(origin);
   if (fetched.kind === 'unreadable' && mode === 'web') return unreadableRobotsArtifact();
+  const sitemapUrl = `${origin}/sitemap.xml`;
+  if (fetched.kind === 'oversize') return oversizeRobotsArtifact(sitemapUrl, bots);
   const current = fetched.kind === 'ok' ? fetched.body : null;
-  const artifact = generateRobotsTxt({ current, sitemapUrl: `${origin}/sitemap.xml`, bots });
+  const artifact = generateRobotsTxt({ current, sitemapUrl, bots });
   if (artifact.changed || flagged.length === 0) return artifact;
   const line = reviewLine(flagged);
-  return { ...artifact, summary: [...artifact.summary, line], notes: [...artifact.notes, line] };
+  return {
+    ...artifact,
+    needsHumanInput: true,
+    summary: [...artifact.summary, line],
+    notes: [...artifact.notes, line],
+  };
+}
+
+/**
+ * Past 500 KiB crawlers ignore the rest of the file, so a short allow-all file
+ * serves the site better than an edit. The owner decides which rules to keep.
+ */
+function oversizeRobotsArtifact(sitemapUrl: string, bots: readonly string[]): GeneratedArtifact {
+  const fresh = generateRobotsTxt({ current: null, sitemapUrl, bots });
+  return {
+    ...fresh,
+    needsHumanInput: true,
+    summary: [ROBOTS_OVERSIZE_WARNING, ROBOTS_OVERSIZE_ADVICE],
+    notes: [ROBOTS_OVERSIZE_WARNING, ROBOTS_OVERSIZE_ADVICE, 'Added the sitemap line.'],
+  };
 }
 
 /** The crawlers this scan found blocked, limited to safe robots.txt tokens, once each. */

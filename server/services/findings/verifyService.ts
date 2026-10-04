@@ -110,7 +110,9 @@ async function readBoundedBody(
       const room = maxBytes - received;
       if (value.byteLength > room) {
         body += decoder.decode(value.subarray(0, room), { stream: true });
-        await reader.cancel().catch(() => undefined);
+        // Not awaited, same as the error path: a stalled body may never settle its
+        // cancel, and the deadline must still hold.
+        void reader.cancel().catch(() => undefined);
         return { body: body + decoder.decode(), truncated: true };
       }
       received += value.byteLength;
