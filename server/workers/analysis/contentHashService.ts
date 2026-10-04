@@ -14,9 +14,31 @@ const CACHE_TTL_HOURS = parseInt(process.env.ANALYSIS_CACHE_TTL_HOURS || '24', 1
 // unaffected.
 export { computeContentHash } from './contentHash';
 
+/** When this server process started. A deploy restarts it. */
+const PROCESS_STARTED_AT = new Date();
+
+/**
+ * The oldest report the cache may reuse: within the TTL, and never from before
+ * this process started. Results computed by an earlier build don't carry the
+ * fixes deployed since, so an unchanged page is analysed again after a deploy.
+ */
+export function cacheCutoff(now: Date, processStartedAt: Date, ttlHours: number): Date {
+  const ttlCutoff = new Date(now.getTime() - ttlHours * 3600 * 1000);
+  return ttlCutoff > processStartedAt ? ttlCutoff : processStartedAt;
+}
+
+/**
+ * Only a successful response can stand in for a fresh analysis. An error page
+ * (a 402 pay-per-crawl notice, a 403 block) must reach error detection, which
+ * runs after the cache lookup.
+ */
+export function shouldReuseCachedAnalysis(status: number): boolean {
+  return status >= 200 && status < 300;
+}
+
 export async function findCachedAnalysis(url: string, contentHash: string): Promise<string | null> {
   try {
-    const cacheAfter = new Date(Date.now() - CACHE_TTL_HOURS * 3600 * 1000);
+    const cacheAfter = cacheCutoff(new Date(), PROCESS_STARTED_AT, CACHE_TTL_HOURS);
     const result = await db
       .select({ id: analysisReports.id })
       .from(analysisReports)

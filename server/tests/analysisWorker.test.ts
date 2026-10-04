@@ -111,6 +111,7 @@ vi.mock('../workers/analysis/mainText', () => ({
 vi.mock('../workers/analysis/contentHashService', () => ({
   computeContentHash: vi.fn().mockReturnValue('abc123hash'),
   findCachedAnalysis: vi.fn().mockResolvedValue(null),
+  shouldReuseCachedAnalysis: (status: number) => status >= 200 && status < 300,
   cloneCachedResult: vi.fn().mockResolvedValue(false),
 }));
 
