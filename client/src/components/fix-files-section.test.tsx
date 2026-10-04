@@ -7,10 +7,14 @@ import type { FixFilesResponse } from '@shared/fixFiles';
 import { FixFilesSection, ReportFixFiles } from './fix-files-section';
 import { DomainFixFilesCard, DomainFixFilesView } from './domain-fix-files-card';
 
-const { auth } = vi.hoisted(() => ({ auth: { user: null as null | { id: string } } }));
+const { auth } = vi.hoisted(() => ({
+  auth: { user: null as null | { id: string }, isLoading: false },
+}));
 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => undefined }) }));
-vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: auth.user }) }));
+vi.mock('@/hooks/use-auth', () => ({
+  useAuth: () => ({ user: auth.user, isLoading: auth.isLoading }),
+}));
 
 const ROBOTS_FILE = 'User-agent: GPTBot\nAllow: /';
 
@@ -150,6 +154,29 @@ describe('FixFilesSection', () => {
     expect(html).not.toContain('data-testid="fix-file-content-robots_txt"');
   });
 
+  it('marks an unchanged file that still needs a look as "Review needed", not "Nothing to change"', () => {
+    const base = response();
+    const data: FixFilesResponse = {
+      ...base,
+      files: [
+        {
+          ...base.files[0],
+          changed: false,
+          needsHumanInput: true,
+          summary: [
+            'No site-wide AI crawler blocks to remove.',
+            'Some rules still limit GPTBot. Review them yourself: they block specific paths or share a group with other crawlers.',
+          ],
+        },
+      ],
+    };
+    const html = render(
+      <FixFilesSection data={data} isLoading={false} isError={false} isAuthenticated={false} />,
+    );
+    expect(html).toContain('Review needed');
+    expect(html).not.toContain('Nothing to change');
+  });
+
   it('points a Pro viewer at their site report for llms.txt, from inside the dashboard too', () => {
     const DOMAIN = '22222222-2222-2222-2222-222222222222';
     const node = (
@@ -269,5 +296,29 @@ describe('fix files query keys', () => {
       'user-1',
     ]);
     auth.user = null;
+  });
+
+  /** The `enabled` option each registered query was built with. */
+  function enabledAfterRender(node: ReactNode): unknown[] {
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+    return client
+      .getQueryCache()
+      .getAll()
+      .map((q) => (q.options as { enabled?: unknown }).enabled);
+  }
+
+  it('waits for sign-in status before asking for files, so a page load fetches once', () => {
+    auth.isLoading = true;
+    expect(enabledAfterRender(<ReportFixFiles jobId="job-1" isAuthenticated={false} />)).toEqual([
+      false,
+    ]);
+    expect(enabledAfterRender(<DomainFixFilesCard domainId="d1" />)).toEqual([false]);
+
+    auth.isLoading = false;
+    expect(enabledAfterRender(<ReportFixFiles jobId="job-1" isAuthenticated={false} />)).toEqual([
+      true,
+    ]);
+    expect(enabledAfterRender(<DomainFixFilesCard domainId="d1" />)).toEqual([true]);
   });
 });

@@ -51,11 +51,13 @@ export function DomainFixFilesView({
 }
 
 export function DomainFixFilesCard({ domainId }: { domainId: string }) {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   // Keyed by viewer, so a plan change after signing in is not hidden by the cache.
+  // Waits for sign-in status so a page load asks once, under the right key.
   const { data, isLoading, isError } = useQuery({
     queryKey: ['/api/domains', domainId, 'fix-files', user?.id ?? 'anon'],
     queryFn: () => getDomainFixFiles(domainId),
+    enabled: !authLoading,
     refetchOnWindowFocus: false,
   });
   return <DomainFixFilesView data={data} isLoading={isLoading} isError={isError} />;

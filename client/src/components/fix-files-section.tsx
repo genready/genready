@@ -112,12 +112,13 @@ export function ReportFixFiles({
   jobId: string;
   isAuthenticated: boolean;
 }) {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   // Keyed by viewer: after signing in, the locked copy must not be reused.
+  // Waits for sign-in status so a page load asks once, under the right key.
   const { data, isLoading, isError } = useQuery({
     queryKey: ['/api/report', jobId, 'fix-files', user?.id ?? 'anon'],
     queryFn: () => getReportFixFiles(jobId),
-    enabled: Boolean(jobId),
+    enabled: Boolean(jobId) && !authLoading,
     refetchOnWindowFocus: false,
   });
   return (
