@@ -262,12 +262,16 @@ describe('NLWeb detector', () => {
   });
 });
 
-describe('Markdown content negotiation detector', () => {
+describe('Markdown for agents detector', () => {
   it('detects when server honors Accept: text/markdown', async () => {
     mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
       const accept = (opts?.headers as Record<string, string>)?.['Accept'] ?? '';
       if (url === URL_UNDER_TEST && accept.includes('text/markdown')) {
-        return res(200, '# Hello', 'text/markdown; charset=utf-8');
+        return res(
+          200,
+          '# Hello\n\n' + 'Markdown content for agents. '.repeat(4),
+          'text/markdown; charset=utf-8',
+        );
       }
       return notFound();
     });

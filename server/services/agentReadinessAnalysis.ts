@@ -6,6 +6,7 @@
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
+import { detectMarkdownForAgents } from './agentChecks/markdownForAgents';
 
 const PROBE_TIMEOUT_MS = 3000;
 const USER_AGENT =
@@ -407,56 +408,6 @@ async function detectNlweb(base: URL): Promise<AgentDetectorResult> {
   }
 }
 
-async function detectMarkdownNegotiation(pageUrl: URL): Promise<AgentDetectorResult> {
-  // Content negotiation can vary per route, so scope the cache to the path (A3)
-  // rather than sharing one host-wide verdict across every page probed.
-  const cacheKey = `agent:md-negotiation:${pageUrl.pathname}`;
-  const cached = hostCache.get(pageUrl.hostname, cacheKey);
-  if (cached) {
-    if (cached.status === 'error') {
-      return { status: 'unknown', message: 'Could not check Markdown content negotiation.' };
-    }
-    if (cached.status === 'success') {
-      return {
-        status: 'detected',
-        message:
-          'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
-      };
-    }
-    return {
-      status: 'not_detected',
-      message:
-        'Server does not offer Markdown via content negotiation. Serving text/markdown to agents reduces their parsing cost.',
-    };
-  }
-
-  try {
-    const response = await fetchWithTimeout(
-      pageUrl.toString(),
-      { headers: { 'User-Agent': USER_AGENT, Accept: 'text/markdown' } },
-      PROBE_TIMEOUT_MS,
-    );
-    const contentType = (response.headers.get('content-type') || '').toLowerCase();
-    if (response.ok && contentType.startsWith('text/markdown')) {
-      hostCache.set(pageUrl.hostname, cacheKey, null, 'success');
-      return {
-        status: 'detected',
-        message:
-          'Server returns Markdown for Accept: text/markdown — a cheap, clean format for AI agents.',
-      };
-    }
-    hostCache.set(pageUrl.hostname, cacheKey, null, 'not_found');
-    return {
-      status: 'not_detected',
-      message:
-        'Server does not offer Markdown via content negotiation. Serving text/markdown to agents reduces their parsing cost.',
-    };
-  } catch {
-    hostCache.set(pageUrl.hostname, cacheKey, null, 'error');
-    return { status: 'unknown', message: 'Could not check Markdown content negotiation.' };
-  }
-}
-
 // ── Assembly ──────────────────────────────────────────────────────────────
 
 const UNKNOWN_RESULT: AgentDetectorResult = {
@@ -491,7 +442,7 @@ export async function analyzeAgentReadiness(
         detectMcpServerCard(base),
         detectA2aAgentCard(base),
         detectNlweb(base),
-        detectMarkdownNegotiation(base),
+        detectMarkdownForAgents(base, html, { userAgent: USER_AGENT, timeoutMs: PROBE_TIMEOUT_MS }),
         detectAgentSkillsIndex(base),
         detectUcp(base),
         detectX402(base),
