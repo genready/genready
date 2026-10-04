@@ -31,18 +31,101 @@ export function normalizeHostname(input: string): string {
   return host;
 }
 
+/** What a verification check found, in words the user can act on. */
+export interface VerificationCheck {
+  ok: boolean;
+  detail: string;
+}
+
+const DNS_DELAY_HINT = 'DNS changes can take up to an hour to appear.';
+
+export async function checkDns(
+  hostname: string,
+  token: string,
+  resolver: (hostname: string) => Promise<string[][]> = dns.resolveTxt,
+): Promise<VerificationCheck> {
+  const expected = `genready-verification=${token}`;
+  let records: string[][];
+  try {
+    records = await resolver(hostname);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === 'ENODATA' || code === 'ENOTFOUND') {
+      return { ok: false, detail: `No TXT records found on ${hostname}. ${DNS_DELAY_HINT}` };
+    }
+    return {
+      ok: false,
+      detail: `Could not look up TXT records for ${hostname}. ${DNS_DELAY_HINT}`,
+    };
+  }
+  const values = records.map((r) => r.join(''));
+  if (values.some((v) => v.includes(expected))) {
+    return { ok: true, detail: `Found the TXT record on ${hostname}.` };
+  }
+  return {
+    ok: false,
+    detail: `Found ${values.length} TXT record${values.length === 1 ? '' : 's'} on ${hostname}, but none is ${expected}. ${DNS_DELAY_HINT}`,
+  };
+}
+
+export async function checkMeta(
+  hostname: string,
+  token: string,
+  fetcher: Fetcher = defaultTextFetcher,
+): Promise<VerificationCheck> {
+  const page = `https://${hostname}/`;
+  let html: string;
+  try {
+    // A cache-busting query: a page cache (WordPress, a CDN) can keep serving
+    // the homepage from before the tag was added, which failed real attempts.
+    html = await fetcher(`${page}?genready-verify=${Date.now()}`);
+  } catch (err) {
+    return { ok: false, detail: `Could not load ${page} (${(err as Error).message}).` };
+  }
+  const tags = html.match(/<meta[^>]*name=["']genready-site-verification["'][^>]*>/gi) ?? [];
+  const match = new RegExp(`content=["']${escapeRegex(token)}["']`, 'i');
+  if (tags.some((tag) => match.test(tag))) {
+    return { ok: true, detail: `Found the meta tag on ${page}.` };
+  }
+  if (tags.length > 0) {
+    return {
+      ok: false,
+      detail: `${page} has a genready-site-verification meta tag, but with a different token. Replace its content with this site's token.`,
+    };
+  }
+  return {
+    ok: false,
+    detail: `Loaded ${page}, but its HTML has no genready-site-verification meta tag. If you just added it, purge your site's page cache and try again.`,
+  };
+}
+
+export async function checkFile(
+  hostname: string,
+  token: string,
+  fetcher: Fetcher = defaultTextFetcher,
+): Promise<VerificationCheck> {
+  const url = `https://${hostname}/.well-known/genready-${token}.txt`;
+  let body: string;
+  try {
+    body = await fetcher(url);
+  } catch (err) {
+    return { ok: false, detail: `Could not load ${url} (${(err as Error).message}).` };
+  }
+  if (body.trim() === token) {
+    return { ok: true, detail: `Found the file at ${url}.` };
+  }
+  return {
+    ok: false,
+    detail: `${url} loads, but it does not contain the token. The file must contain only the token.`,
+  };
+}
+
 export async function verifyDns(
   hostname: string,
   token: string,
   resolver: (hostname: string) => Promise<string[][]> = dns.resolveTxt,
 ): Promise<boolean> {
-  try {
-    const records = await resolver(hostname);
-    const flat = records.flat().join(' ');
-    return flat.includes(`genready-verification=${token}`);
-  } catch {
-    return false;
-  }
+  return (await checkDns(hostname, token, resolver)).ok;
 }
 
 export async function verifyMeta(
@@ -50,16 +133,7 @@ export async function verifyMeta(
   token: string,
   fetcher: Fetcher = defaultTextFetcher,
 ): Promise<boolean> {
-  try {
-    const html = await fetcher(`https://${hostname}/`);
-    const re = new RegExp(
-      `<meta(?=[^>]*name=["']genready-site-verification["'])(?=[^>]*content=["']${escapeRegex(token)}["'])[^>]*>`,
-      'i',
-    );
-    return re.test(html);
-  } catch {
-    return false;
-  }
+  return (await checkMeta(hostname, token, fetcher)).ok;
 }
 
 export async function verifyFile(
@@ -67,16 +141,11 @@ export async function verifyFile(
   token: string,
   fetcher: Fetcher = defaultTextFetcher,
 ): Promise<boolean> {
-  try {
-    const body = await fetcher(`https://${hostname}/.well-known/genready-${token}.txt`);
-    return body.trim() === token;
-  } catch {
-    return false;
-  }
+  return (await checkFile(hostname, token, fetcher)).ok;
 }
 
 async function defaultTextFetcher(url: string): Promise<string> {
-  const resp = await fetchWithTimeout(url, {}, 8000);
+  const resp = await fetchWithTimeout(url, { headers: { 'Cache-Control': 'no-cache' } }, 8000);
   if (!resp.ok) throw new Error(`fetch failed: ${resp.status}`);
   return await resp.text();
 }
@@ -212,22 +281,16 @@ export async function updateDomainClientName(
 export async function runVerification(
   domain: Domain,
   method: VerificationMethod,
-): Promise<'verified' | 'failed'> {
-  let ok = false;
-  switch (method) {
-    case 'dns':
-      ok = await verifyDns(domain.hostname, domain.verificationToken);
-      break;
-    case 'meta':
-      ok = await verifyMeta(domain.hostname, domain.verificationToken);
-      break;
-    case 'file':
-      ok = await verifyFile(domain.hostname, domain.verificationToken);
-      break;
-  }
+): Promise<{ status: 'verified' | 'failed'; detail: string }> {
+  const check =
+    method === 'dns'
+      ? await checkDns(domain.hostname, domain.verificationToken)
+      : method === 'meta'
+        ? await checkMeta(domain.hostname, domain.verificationToken)
+        : await checkFile(domain.hostname, domain.verificationToken);
 
   const now = new Date();
-  if (ok) {
+  if (check.ok) {
     await db
       .update(domains)
       .set({
@@ -237,13 +300,13 @@ export async function runVerification(
         lastVerificationCheck: now,
       })
       .where(eq(domains.id, domain.id));
-    return 'verified';
+    return { status: 'verified', detail: check.detail };
   }
   await db
     .update(domains)
     .set({ verificationStatus: 'failed', lastVerificationCheck: now })
     .where(eq(domains.id, domain.id));
-  return 'failed';
+  return { status: 'failed', detail: check.detail };
 }
 
 export async function findVerifiedDomainForUrl(

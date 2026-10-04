@@ -176,7 +176,7 @@ router.post(
     }
 
     const result = await runVerification(domain, parsed.data.method);
-    return res.json({ status: result });
+    return res.json({ status: result.status, detail: result.detail });
   },
 );
 

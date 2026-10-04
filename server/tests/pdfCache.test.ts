@@ -4,9 +4,11 @@ import {
   isExpiredCacheEntry,
   PDF_CACHE_TTL_MS,
   PDF_CACHE_VERSION,
+  pdfCacheVersionTag,
+  buildTagFor,
 } from '../utils/pdfCache';
 
-const V = `v${PDF_CACHE_VERSION}`;
+const V = pdfCacheVersionTag();
 
 describe('pdfCacheFilename', () => {
   it('keys by report, user, branding variant, and layout version', () => {
@@ -87,7 +89,7 @@ describe('cache key: document kind and version', () => {
 
   it('is at version 3, so the v2 layout stops being served', () => {
     expect(PDF_CACHE_VERSION).toBe(3);
-    expect(pdfCacheFilename({ ...base, kind: 'report' })).toContain('.v3.pdf');
+    expect(pdfCacheFilename({ ...base, kind: 'report' })).toMatch(/\.v3-([0-9a-f]{8}|dev)\.pdf$/);
   });
 
   it('keeps report and site PDFs in separate entries for the same id', () => {
@@ -111,5 +113,23 @@ describe('cache key: document kind and version', () => {
   it('separates the two variants', () => {
     expect(pdfCacheFilename({ ...base, kind: 'site', whiteLabel: false })).toContain('.std.');
     expect(pdfCacheFilename({ ...base, kind: 'site' })).toContain('.wl-abc123.');
+  });
+});
+
+describe('PDF cache build tag', () => {
+  // The layout version was a hand-bumped constant, so every PDF layout fix
+  // deployed on 2026-10-04 kept serving the cached old layout. The client
+  // build's manifest changes whenever the print code does.
+  it('changes when the client build changes', () => {
+    expect(buildTagFor('{"a.js":1}')).not.toBe(buildTagFor('{"a.js":2}'));
+    expect(buildTagFor('{"a.js":1}')).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it('falls back to a fixed tag without a build (dev, tests)', () => {
+    expect(buildTagFor(null)).toBe('dev');
+  });
+
+  it('puts the build tag in every cache filename', () => {
+    expect(pdfCacheVersionTag()).toMatch(/^v\d+-([0-9a-f]{8}|dev)$/);
   });
 });
