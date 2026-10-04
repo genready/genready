@@ -5,6 +5,7 @@
  * Spec: docs/superpowers/specs/2026-10-04-markdown-for-agents-design.md (5.1, 5.2, 6.2)
  */
 import type { MarkdownForAgentsDetails, MarkdownReason, MarkdownWarning } from '../agentReadiness';
+import type { MarkdownCoverage } from '../siteChecks';
 
 export const MD_CHECK_NAME = 'Markdown for agents';
 export const MD_HELP_PATH = '/help/markdown-content-negotiation';
@@ -160,4 +161,14 @@ export function mdSiteFix(args: MdSiteFixArgs): string {
     case 'complete':
       return '';
   }
+}
+
+export function mdCoverageSummary(c: MarkdownCoverage): string[] {
+  const alternate = c.viaAlternatePages > 0 ? ` (${c.viaAlternatePages} via .md link)` : '';
+  const lines = [`Served on ${c.servedPages} of ${c.checkedPages} pages${alternate}.`];
+  if (c.medianSavingsPct != null && c.medianSavingsPct > 0) {
+    lines.push(`Markdown is ${c.medianSavingsPct}% smaller than HTML (median).`);
+  }
+  if (c.unknownPages > 0) lines.push(`We could not do the check on ${c.unknownPages} pages.`);
+  return lines;
 }

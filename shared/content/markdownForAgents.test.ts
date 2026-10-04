@@ -9,6 +9,7 @@ import {
   mdResultMessage,
   mdFixSteps,
   mdSiteFix,
+  mdCoverageSummary,
 } from './markdownForAgents';
 import type { MarkdownForAgentsDetails, MarkdownReason } from '../agentReadiness';
 
@@ -112,5 +113,42 @@ describe('Markdown for agents copy', () => {
   it('keeps every fix step inside the procedural limit', () => {
     const problems = allFixSteps().flatMap((s) => lintSte(s, { maxWords: 20 }));
     expect(problems).toEqual([]);
+  });
+});
+
+describe('mdCoverageSummary', () => {
+  it('summarises coverage, alternate pages, savings and unknown pages', () => {
+    expect(
+      mdCoverageSummary({
+        checkedPages: 40,
+        servedPages: 12,
+        viaAlternatePages: 2,
+        unknownPages: 3,
+        failingPages: [],
+        failingPagesTotal: 28,
+        varyMissingPages: [],
+        varyMissingTotal: 0,
+        medianSavingsPct: 85,
+      }),
+    ).toEqual([
+      'Served on 12 of 40 pages (2 via .md link).',
+      'Markdown is 85% smaller than HTML (median).',
+      'We could not do the check on 3 pages.',
+    ]);
+  });
+
+  it('keeps each line inside the STE limits', () => {
+    const lines = mdCoverageSummary({
+      checkedPages: 1,
+      servedPages: 0,
+      viaAlternatePages: 0,
+      unknownPages: 1,
+      failingPages: [],
+      failingPagesTotal: 1,
+      varyMissingPages: [],
+      varyMissingTotal: 0,
+      medianSavingsPct: null,
+    });
+    expect(lines.flatMap((l) => lintSte(l))).toEqual([]);
   });
 });
