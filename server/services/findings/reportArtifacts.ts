@@ -251,6 +251,20 @@ function oversizeRobotsArtifact(sitemapUrl: string, bots: readonly string[]): Ge
   };
 }
 
+/**
+ * The scanned page as crawlers request it: path plus query. robots.txt rules
+ * match against both, so a page rule written for the path alone would leave
+ * `/page?id=5` blocked while the summary said it was open.
+ */
+export function pagePathFor(report: any): string | undefined {
+  try {
+    const url = new URL(report.url);
+    return `${url.pathname || '/'}${url.search}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The crawlers this scan found blocked, limited to safe robots.txt tokens, once each. */
 export function flaggedBotsForReport(report: any): string[] {
   const raw =
@@ -388,8 +402,7 @@ export async function buildReportArtifacts(
     botsForReport(report),
     mode,
     flaggedBotsForReport(report),
-    // The scan judges blocking by pathname, so the fix targets the same path.
-    new URL(report.url).pathname || '/',
+    pagePathFor(report),
   );
   return { robots, jsonld: buildJsonLdArtifact(report) };
 }

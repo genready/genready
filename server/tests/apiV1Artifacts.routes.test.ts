@@ -118,6 +118,27 @@ describe('GET /artifacts/:kind', () => {
     expect(res.body.data.content).toContain('https://example.com/pricing');
   });
 
+  it('builds the same page-aware robots.txt the web report does', async () => {
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'user-1',
+      url: 'https://example.com/blog/post',
+      deterministicData: {
+        crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot'] } },
+      },
+    });
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: 'https://example.com/robots.txt',
+      body: 'User-agent: GPTBot\nDisallow: /blog/',
+    });
+
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.content).toContain('Allow: /blog/post$');
+  });
+
   it('unblocks every crawler the scan flagged, not just the default list', async () => {
     mockGetAnalysisReport.mockResolvedValue({
       id: REPORT_ID,

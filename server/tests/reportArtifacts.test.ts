@@ -302,7 +302,7 @@ describe('flaggedBotsForReport', () => {
 });
 
 describe('buildReportArtifacts', () => {
-  it('lets the scanned page in, using the path from the report URL', async () => {
+  it('lets the scanned page in, using the path and query from the report URL', async () => {
     mockFetcher.mockResolvedValue({
       status: 200,
       finalUrl: '',
@@ -318,7 +318,8 @@ describe('buildReportArtifacts', () => {
       'web',
     );
     expect(robots.changed).toBe(true);
-    expect(robots.content).toContain('Allow: /blog/post$');
+    // Crawlers match path plus query, so the rule must too.
+    expect(robots.content).toContain('Allow: /blog/post?ref=nav$');
     expect(robots.summary).toContain(
       'Lets GPTBot read this page. Their other blocked paths stay blocked.',
     );

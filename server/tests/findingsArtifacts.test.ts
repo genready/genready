@@ -140,7 +140,15 @@ describe('generateRobotsTxt', () => {
 });
 
 describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', () => {
-  const PATHS = ['/', '/blog/post', '/blog/other', '/private/x', '/account/settings'];
+  const PATHS = [
+    '/',
+    '/blog/',
+    '/blog/post',
+    '/blog/other',
+    '/page',
+    '/private/x',
+    '/account/settings',
+  ];
 
   /** What a non-AI crawler may read must never change. */
   function expectSameAccess(before: string, after: string, agents: string[]) {
@@ -201,6 +209,49 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
     const current = 'User-agent: GPTBot\nDisallow: /a';
     const artifact = generateRobotsTxt({ current, pagePath: '/a*b' });
     expect(artifact.content).not.toContain('Allow: /a*b');
+  });
+
+  // Groups as RFC 9309 and Google read them: only an allow/disallow rule ends a
+  // run of user-agent lines. Reading Sitemap or Crawl-delay as a boundary
+  // used to open the whole site to Googlebot in the first case.
+  it('never opens a site-wide block to a crawler listed above a Sitemap line', () => {
+    const current =
+      'User-agent: Googlebot\nSitemap: https://example.com/sitemap.xml\nUser-agent: GPTBot\nDisallow: /';
+    const artifact = generateRobotsTxt({ current });
+    expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/')).toBe(true);
+    expectSameAccess(current, artifact.content, ['Googlebot', 'Bingbot']);
+  });
+
+  it('never opens the page to a crawler listed above a Crawl-delay line', () => {
+    const current = 'User-agent: bingbot\nCrawl-delay: 10\n\nUser-agent: GPTBot\nDisallow: /blog/';
+    const artifact = generateRobotsTxt({ current, pagePath: '/blog/' });
+    expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/blog/')).toBe(true);
+    expectSameAccess(current, artifact.content, ['bingbot', 'Googlebot']);
+  });
+
+  it('treats the user-agent spellings Google accepts as other crawlers in the group', () => {
+    for (const current of [
+      'Useragent: Googlebot\nUser-agent: GPTBot\nDisallow: /page',
+      'User-agent Googlebot\nUser-agent: GPTBot\nDisallow: /',
+    ]) {
+      const artifact = generateRobotsTxt({ current, pagePath: '/page' });
+      expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/page')).toBe(true);
+      expectSameAccess(current, artifact.content, ['Googlebot']);
+    }
+  });
+
+  it('names a crawler moved out of two shared groups once', () => {
+    const current =
+      'User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /a/\n\nUser-agent: GPTBot\nUser-agent: Bingbot\nDisallow: /a/b';
+    const artifact = generateRobotsTxt({ current, pagePath: '/a/b' });
+    expect(artifact.notes.join(' ')).not.toContain('GPTBot, GPTBot');
+    expectSameAccess(current, artifact.content, ['Googlebot', 'Bingbot']);
+  });
+
+  it('adds the page rule only where it is needed', () => {
+    const current = 'User-agent: GPTBot\nDisallow: /blog/\n\nUser-agent: GPTBot\nDisallow: /x';
+    const artifact = generateRobotsTxt({ current, pagePath: '/blog/p' });
+    expect(artifact.content.match(/Allow: \/blog\/p\$/g)).toHaveLength(1);
   });
 
   it('does not split a shared group when no page is given and nothing is blocked site-wide', () => {
