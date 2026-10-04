@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
+import { Router } from 'wouter';
 import { AgentReadiness, type AgentReadinessData } from './agent-readiness';
 import type { MarkdownForAgentsDetails } from '@shared/agentReadiness';
 
@@ -42,10 +43,11 @@ const data = (md: AgentReadinessData['markdownNegotiation']): AgentReadinessData
 });
 
 const render = (md: AgentReadinessData['markdownNegotiation']) =>
-  renderToString(<AgentReadiness data={data(md)} pageUrl="https://example.com/pricing" />).replace(
-    /<!-- -->/g,
-    '',
-  );
+  renderToString(
+    <Router ssrPath="/report/r1">
+      <AgentReadiness data={data(md)} pageUrl="https://example.com/pricing" />
+    </Router>,
+  ).replace(/<!-- -->/g, '');
 
 /** Only the Markdown for agents row: the other seven rows have their own "How to improve". */
 const mdRow = (html: string) => {

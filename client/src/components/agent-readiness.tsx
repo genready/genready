@@ -2,6 +2,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { CollapsibleMetric, type MetricStatus } from '@/components/ui/collapsible-metric';
 import { LearnMore } from '@/components/ui/learn-more-button';
+import { Link } from 'wouter';
 import { Bot, Check, X, AlertTriangle } from 'lucide-react';
 import { asMarkdownDetails } from '@shared/agentReadiness';
 import {
@@ -277,12 +278,13 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
                           <Tip key={step}>{step}</Tip>
                         ))}
                       </ul>
-                      <a
-                        href={MD_HELP_PATH}
+                      {/* "~" keeps the link absolute when the report renders inside the /dashboard nest. */}
+                      <Link
+                        href={`~${MD_HELP_PATH}`}
                         className="text-xs font-medium text-violet-700 underline mt-2 inline-block"
                       >
                         {MD_SETUP_LINK_TEXT}
-                      </a>
+                      </Link>
                     </>
                   )}
                   {row.details && pageUrl && (
