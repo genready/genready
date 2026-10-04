@@ -94,6 +94,17 @@ function buildSections(
 /** Which key the grouping actually used, so callers can label it honestly. */
 export type SectionGroupingMode = 'path' | 'pageType';
 
+/** A stored page-type key (`blog_post`) as words (`Blog post`). */
+export function pageTypeLabel(pageType: string): string {
+  if (pageType === 'other') return 'Other';
+  return pageType.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
+/** A section-grade key for display: page-type keys as words, URL paths as they are. */
+export function sectionLabel(section: string, mode: SectionGroupingMode): string {
+  return mode === 'pageType' ? pageTypeLabel(section) : section;
+}
+
 export interface GroupedSectionGrades {
   mode: SectionGroupingMode;
   sections: SectionGrade[];

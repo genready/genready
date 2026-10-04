@@ -14,7 +14,12 @@
 import { useParams, useSearch } from 'wouter';
 import { useSiteReportData } from '@/hooks/use-site-report-data';
 import type { AggregatedIssue } from '@/lib/api-domains';
-import { groupedSectionGrades, verdictLine, type SectionPageInput } from '@shared/siteGrades';
+import {
+  groupedSectionGrades,
+  sectionLabel,
+  verdictLine,
+  type SectionPageInput,
+} from '@shared/siteGrades';
 import { isCheckError } from '@shared/siteChecks';
 import { PrintDocumentFrame } from './PrintDocumentFrame';
 import { parsePrintBranding } from './branding-context';
@@ -74,9 +79,10 @@ export default function SiteReportDocument() {
     overall: p.report?.finalScores?.overall ?? null,
     pageType: p.pageType,
   }));
-  const sections = groupedSectionGrades(sectionInputs).sections.map((s) => ({
+  const grades = groupedSectionGrades(sectionInputs);
+  const sections = grades.sections.map((s) => ({
     id: s.section,
-    label: s.section,
+    label: sectionLabel(s.section, grades.mode),
     score: Math.round(s.avgOverall),
     pageCount: s.pageCount,
   }));
@@ -86,6 +92,7 @@ export default function SiteReportDocument() {
     title: a.title,
     impactTier: a.impactTier,
     affectedPageCount: a.affectedPageCount,
+    siteWide: a.source === 'site_check',
     fix: a.fix,
   }));
 
@@ -104,7 +111,7 @@ export default function SiteReportDocument() {
     <PrintDocumentFrame
       branding={branding}
       ready={ready}
-      title={`AI Readiness Report - ${hostname}`}
+      title={`Site Health Report - ${hostname}`}
     >
       {isComplete && analysis && analysisId && (
         <>
@@ -114,6 +121,7 @@ export default function SiteReportDocument() {
             score={score}
             createdAt={analysis.completedAt}
             reportPath={domain ? `/domains/${domain.id}` : undefined}
+            title="Site Health Report"
           />
           <PrintScoreCard score={score} verdict={verdict} delta={scoreDelta} />
           <PrintSectionScores sections={sections} />

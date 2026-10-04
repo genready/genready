@@ -571,3 +571,36 @@ describe('fix plan metric vocabulary', () => {
     expect(access.metric).toBe('AI Access Rules');
   });
 });
+
+describe('fix-plan title wording', () => {
+  it('says "1 page", not "1 pages"', () => {
+    const plan = buildFixPlan({
+      issues: [issue({ confidence: 'exact', affectedPageCount: 1 })],
+      checks: null,
+      sections: null,
+    });
+    const action = plan.actions.find((a) => a.source === 'issue')!;
+    expect(action.title).toContain('(1 page)');
+  });
+
+  it('names a schema gap by its page type in words, with the right plural', () => {
+    const oneGap: SiteChecks = {
+      ...checks,
+      schemaConsistency: {
+        status: 'warn',
+        gaps: [
+          {
+            pageType: 'blog_post',
+            expectedType: 'SiteNavigationElement',
+            withCount: 3,
+            missingCount: 1,
+            missingUrls: [],
+          },
+        ],
+      },
+    } as SiteChecks;
+    const plan = buildFixPlan({ issues: [], checks: oneGap, sections: null });
+    const action = plan.actions.find((a) => a.id.startsWith('check-schema'))!;
+    expect(action.title).toBe('Add SiteNavigationElement schema to blog post pages (1 page)');
+  });
+});

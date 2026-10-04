@@ -13,6 +13,8 @@ interface FixPlanActionRow {
   title: string;
   impactTier: 'high' | 'medium' | 'low';
   affectedPageCount: number;
+  /** A site-level check (llms.txt, an agent standard): it has no page count. */
+  siteWide?: boolean;
   fix: string;
 }
 
@@ -75,7 +77,11 @@ export function PrintFixPlan({ actions }: PrintFixPlanProps) {
                 >
                   {IMPACT_LABEL[action.impactTier]}
                 </td>
-                <td style={{ padding: '8px', color: '#1e293b' }}>{action.affectedPageCount}</td>
+                <td style={{ padding: '8px', color: '#1e293b' }}>
+                  {action.siteWide && !action.affectedPageCount
+                    ? 'Site-wide'
+                    : action.affectedPageCount}
+                </td>
                 <td style={{ padding: '8px 0 8px 8px', color: '#334155' }}>{action.fix}</td>
               </tr>
             ))}

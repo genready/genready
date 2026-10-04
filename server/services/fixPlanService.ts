@@ -9,6 +9,12 @@ import type { PageType } from './pageTypeDetector';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
 import type { Confidence, SectionSnapshot } from '@shared/sections';
 import type { FixPlanCategory, Severity } from '@shared/fixChecklist';
+import { pageTypeLabel } from '@shared/siteGrades';
+
+/** "1 page" / "12 pages". */
+function pageCount(n: number): string {
+  return `${n} ${n === 1 ? 'page' : 'pages'}`;
+}
 
 export type { Severity };
 export type ImpactTier = 'high' | 'medium' | 'low';
@@ -169,7 +175,7 @@ function issueActions(issues: AggregatedIssue[], totalWeightedPages: number): Ra
     return {
       id: `issue-${slugify(issue.metric)}`,
       source: 'issue',
-      title: `Fix ${issue.metric} (${countPrefix}${issue.affectedPageCount} pages)`,
+      title: `Fix ${issue.metric} (${countPrefix}${pageCount(issue.affectedPageCount)})`,
       metric: issue.metric,
       severity: issue.maxSeverity,
       impactTier: impactTier(issue.maxSeverity, weightedImpact, totalWeightedPages),
@@ -192,7 +198,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
     actions.push({
       id: 'check-ai-access',
       source: 'site_check',
-      title: `Unblock AI crawlers in robots.txt (${checks.aiAccess.totalBlockedPages} pages)`,
+      title: `Unblock AI crawlers in robots.txt (${pageCount(checks.aiAccess.totalBlockedPages)})`,
       // Same metric string the page-scoped checklist uses for this check.
       metric: 'AI Access Rules',
       severity: 'critical',
@@ -279,7 +285,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
       actions.push({
         id: `check-schema-${slugify(gap.pageType)}-${slugify(gap.expectedType)}`,
         source: 'site_check',
-        title: `Add ${gap.expectedType} schema to ${gap.pageType} pages (${gap.missingCount} pages)`,
+        title: `Add ${gap.expectedType} schema to ${pageTypeLabel(gap.pageType).toLowerCase()} pages (${pageCount(gap.missingCount)})`,
         // Same metric string the page-scoped checklist uses for JSON-LD.
         metric: 'Schema Markup',
         severity: 'medium',

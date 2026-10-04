@@ -81,7 +81,7 @@ function buildRows(checks: SiteChecks): CheckRow[] {
     const finding =
       s.gaps.length === 0
         ? 'Schema markup is consistent across page types.'
-        : `${s.gaps.length} page type${s.gaps.length === 1 ? '' : 's'} have inconsistent schema markup.`;
+        : `${s.gaps.length} page type${s.gaps.length === 1 ? ' has' : 's have'} inconsistent schema markup.`;
     rows.push({ label: 'Schema consistency', status: s.status, finding });
   }
 

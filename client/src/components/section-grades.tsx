@@ -1,4 +1,4 @@
-import { groupedSectionGrades, type SectionGroupingMode } from '@shared/siteGrades';
+import { groupedSectionGrades, sectionLabel, type SectionGroupingMode } from '@shared/siteGrades';
 import { CircularProgress } from '@/components/ui/circular-progress';
 
 interface SectionGradesProps {
@@ -17,11 +17,7 @@ const HEADINGS: Record<SectionGroupingMode, { title: string; hint: string }> = {
 };
 
 /** Page-type keys arrive as stored snake_case; show them as words. */
-function prettyLabel(section: string, mode: SectionGroupingMode): string {
-  if (mode !== 'pageType') return section;
-  if (section === 'other') return 'Other';
-  return section.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-}
+const prettyLabel = sectionLabel;
 
 export function SectionGrades({ pages }: SectionGradesProps) {
   const { mode, sections } = groupedSectionGrades(pages);

@@ -113,7 +113,19 @@ export function computeDomainIssues(
       const key = `${item.metric} ${sectionKey}`;
       const existing = buckets.get(key);
       if (existing) {
-        existing.entries.push({ page, item });
+        // A page can carry the same metric more than once (two "Quick Win"
+        // items, say). The bucket counts pages, so keep one entry per page:
+        // its most severe item. Counting items let "pages affected" exceed
+        // the pages that exist.
+        const samePage = existing.entries.find((e) => e.page === page);
+        if (!samePage) {
+          existing.entries.push({ page, item });
+        } else if (
+          SEVERITY_RANK[item.severity as ChecklistItem['severity']] <
+          SEVERITY_RANK[samePage.item.severity as ChecklistItem['severity']]
+        ) {
+          samePage.item = item;
+        }
         continue;
       }
       buckets.set(key, {

@@ -6,6 +6,7 @@
  * document computes it as the length of the array it hands to `pages`,
  * before this block slices it.
  */
+import { pageTypeLabel } from '@shared/siteGrades';
 import { usePrintBranding } from '../branding-context';
 
 interface RankedPageRow {
@@ -21,6 +22,17 @@ interface PrintRankedPagesProps {
 }
 
 const ROW_CAP = 50;
+
+/**
+ * A path with break opportunities after each "/" and "-", so a long URL wraps
+ * between words ("/best-ai-" / "meeting-...") instead of mid-word, which
+ * word-break: break-all did ("-assistants-in-20" / "26").
+ */
+function breakable(path: string): React.ReactNode[] {
+  // No break straight after the leading "/": it would only strand the slash.
+  const parts = path.split(/(?<=.[/-])/);
+  return parts.flatMap((part, i) => (i === 0 ? [part] : [<wbr key={i} />, part]));
+}
 
 function pathOf(url: string): string {
   try {
@@ -62,11 +74,13 @@ export function PrintRankedPages({ pages, total }: PrintRankedPagesProps) {
               {ranked.map((page) => (
                 <tr key={page.url} style={{ borderBottom: '1px solid #e2e8f0' }}>
                   <td
-                    style={{ padding: '6px 8px 6px 0', color: '#1e293b', wordBreak: 'break-all' }}
+                    style={{ padding: '6px 8px 6px 0', color: '#1e293b', overflowWrap: 'anywhere' }}
                   >
-                    {pathOf(page.url)}
+                    {breakable(pathOf(page.url))}
                   </td>
-                  <td style={{ padding: '6px 8px', color: '#1e293b' }}>{page.pageType}</td>
+                  <td style={{ padding: '6px 8px', color: '#1e293b' }}>
+                    {pageTypeLabel(page.pageType)}
+                  </td>
                   <td style={{ padding: '6px 8px', color: '#1e293b', fontWeight: 600 }}>
                     {page.score}
                   </td>
