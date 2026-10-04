@@ -102,6 +102,7 @@ export function pageTypeLabel(pageType: string): string {
 
 /** A section-grade key for display: page-type keys as words, URL paths as they are. */
 export function sectionLabel(section: string, mode: SectionGroupingMode): string {
+  if (section === 'other') return 'Other';
   return mode === 'pageType' ? pageTypeLabel(section) : section;
 }
 

@@ -88,3 +88,30 @@ describe('Site Health PDF labels', () => {
     expect(html).not.toContain('AI Readiness Report');
   });
 });
+
+describe('Site Health PDF follow-ups', () => {
+  it('capitalises the catch-all section in path grouping too', async () => {
+    const { sectionLabel } = await import('@shared/siteGrades');
+    expect(sectionLabel('other', 'path')).toBe('Other');
+    expect(sectionLabel('/blog', 'path')).toBe('/blog');
+  });
+
+  it('keeps "Site-wide" on one line in the narrow pages column', () => {
+    const html = wrap(
+      <PrintFixPlan
+        actions={[
+          {
+            id: 'a',
+            title: 'Adopt MCP server card',
+            impactTier: 'low',
+            affectedPageCount: 0,
+            siteWide: true,
+            fix: 'x',
+          },
+        ]}
+      />,
+    );
+    expect(html).toMatch(/white-space:nowrap[^>]*>Site-wide|>Site-wide/);
+    expect(html).toContain('white-space:nowrap');
+  });
+});
