@@ -183,11 +183,23 @@ async function fetchMarkdown(url: string, deps: Deps): Promise<Fetched> {
     { headers: { 'User-Agent': deps.userAgent, Accept: MD_ACCEPT_HEADER } },
     deps.timeoutMs,
   );
-  const { text, capped } = await readWithinDeadline(
-    response,
-    deps.timeoutMs - (Date.now() - startedAt),
-    deps.timeoutMs,
-  );
+  // Only a text/markdown body is ever inspected. For anything else the verdict
+  // comes from the status and headers, so do not wait for a slow HTML body.
+  let text = '';
+  let capped = false;
+  if (mediaType(response.headers.get('content-type')) === 'text/markdown') {
+    ({ text, capped } = await readWithinDeadline(
+      response,
+      deps.timeoutMs - (Date.now() - startedAt),
+      deps.timeoutMs,
+    ));
+  } else {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // Releasing the socket is best effort.
+    }
+  }
   return {
     status: response.status,
     contentType: response.headers.get('content-type'),
@@ -226,6 +238,13 @@ function emptyDetails(htmlBytes: number): MarkdownForAgentsDetails {
   };
 }
 
+/** The scanned site controls these strings, so bound what we store. */
+const MAX_EVIDENCE_CHARS = 500;
+
+function bound(value: string | null): string | null {
+  return value == null ? null : value.slice(0, MAX_EVIDENCE_CHARS);
+}
+
 /** Evidence from the response that decided the result. */
 function evidence(
   base: MarkdownForAgentsDetails,
@@ -235,8 +254,8 @@ function evidence(
   return {
     ...base,
     status: f.status,
-    contentType: f.contentType,
-    vary: f.vary,
+    contentType: bound(f.contentType),
+    vary: bound(f.vary),
     markdownTokens: f.markdownTokens,
     originalTokens: f.originalTokens,
     markdownBytes: e.markdownBytes,
@@ -287,13 +306,24 @@ async function runCheck(pageUrl: URL, html: string, deps: Deps): Promise<AgentDe
     return result('not_detected', { ...evidence(base, page, pageEval), reason: negotiationReason });
   }
 
-  const withLink = { ...base, alternateUrl };
+  const withLink = { ...base, alternateUrl: bound(alternateUrl) };
   let alt: Fetched;
   try {
     alt = await fetchMarkdown(alternateUrl, deps);
   } catch (err) {
+    // The .md request never produced a response, so none of the page's
+    // evidence belongs under GET {alternateUrl}.
     return result('not_detected', {
-      ...evidence(withLink, page, pageEval),
+      ...withLink,
+      status: null,
+      contentType: null,
+      vary: null,
+      markdownBytes: null,
+      savingsPct: null,
+      preview: null,
+      markdownTokens: null,
+      originalTokens: null,
+      warnings: [],
       reason: 'alternate_broken',
       negotiationReason,
       alternateReason: errorReason(err),

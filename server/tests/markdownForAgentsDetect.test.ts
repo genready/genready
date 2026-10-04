@@ -137,6 +137,68 @@ describe('detectMarkdownForAgents', () => {
     });
   });
 
+  it('clears the page evidence when the .md fetch throws', async () => {
+    const html = '<link rel="alternate" type="text/markdown" href="/docs/page.md">';
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('.md')) throw new Error('ECONNRESET');
+      return res(200, html, { 'content-type': 'text/html', vary: 'Accept' });
+    });
+    const r = await detectMarkdownForAgents(PAGE, html);
+    expect(r.status).toBe('not_detected');
+    expect(r.details).toMatchObject({
+      reason: 'alternate_broken',
+      negotiationReason: 'html_returned',
+      alternateReason: 'fetch_error',
+      alternateUrl: 'https://example.com/docs/page.md',
+      status: null,
+      contentType: null,
+      vary: null,
+      markdownBytes: null,
+      savingsPct: null,
+      preview: null,
+      markdownTokens: null,
+      originalTokens: null,
+      warnings: [],
+    });
+  });
+
+  it('caps contentType, vary and alternateUrl at 500 characters', async () => {
+    const long = 'a'.repeat(5000);
+    const href = `/docs/${long}.md`;
+    const html = `<link rel="alternate" type="text/markdown" href="${href}">`;
+    mockFetch.mockImplementation(async (url: string) =>
+      url.endsWith('.md')
+        ? res(404, 'no', { 'content-type': `text/plain; x=${long}`, vary: long })
+        : res(200, html, { 'content-type': `text/html; x=${long}`, vary: long }),
+    );
+    const r = await detectMarkdownForAgents(PAGE, html);
+    const d = r.details as { contentType: string; vary: string; alternateUrl: string };
+    expect(d.contentType.length).toBeLessThanOrEqual(500);
+    expect(d.vary.length).toBeLessThanOrEqual(500);
+    expect(d.alternateUrl.length).toBeLessThanOrEqual(500);
+    expect(mockFetch.mock.calls[1][0]).toContain(long);
+  });
+
+  it('does not read the body of an HTML response, so a stalled body cannot time out the check', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('<html>'));
+      },
+    });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+      body: stream,
+      text: async () => '',
+    } as unknown as Response);
+    const started = Date.now();
+    const r = await detectMarkdownForAgents(PAGE, HTML, { userAgent: 'x', timeoutMs: 50 });
+    expect(r.status).toBe('not_detected');
+    expect(r.details).toMatchObject({ reason: 'html_returned' });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('ignores a non-http .md link', async () => {
     const html = '<link rel="alternate" type="text/markdown" href="javascript:alert(1)">';
     mockFetch.mockResolvedValue(res(200, html, { 'content-type': 'text/html' }));
