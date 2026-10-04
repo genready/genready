@@ -181,6 +181,26 @@ describe('detectMarkdownForAgents', () => {
     expect(pulls).toBeLessThan(10);
   });
 
+  it('times out when headers arrive but the body stalls', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('# Slow\n'));
+      },
+    });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/markdown', vary: 'Accept' }),
+      body: stream,
+      text: async () => '',
+    } as unknown as Response);
+    const started = Date.now();
+    const r = await detectMarkdownForAgents(PAGE, HTML, { userAgent: 'x', timeoutMs: 50 });
+    expect(r.status).toBe('unknown');
+    expect(r.details).toMatchObject({ reason: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('returns the evidence from the cache on a second call', async () => {
     mockFetch.mockResolvedValue(res(200, MD, { 'content-type': 'text/markdown', vary: 'Accept' }));
     const first = await detectMarkdownForAgents(PAGE, HTML);

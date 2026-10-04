@@ -111,7 +111,10 @@ interface Fetched {
 }
 
 /** Read at most MD_MAX_BODY_BYTES. Streams when it can, so a huge body is never buffered. */
-async function readCapped(response: Response): Promise<{ text: string; capped: boolean }> {
+async function readCapped(
+  response: Response,
+  signal?: AbortSignal,
+): Promise<{ text: string; capped: boolean }> {
   const reader = response.body?.getReader?.();
   if (!reader) {
     const text = await response.text();
@@ -119,6 +122,10 @@ async function readCapped(response: Response): Promise<{ text: string; capped: b
     const capped = bytes.byteLength > MD_MAX_BODY_BYTES;
     return { text: capped ? bytes.subarray(0, MD_MAX_BODY_BYTES).toString('utf8') : text, capped };
   }
+  // On abort, cancel the reader so a pending read settles and the socket is released.
+  signal?.addEventListener('abort', () => void reader.cancel().catch(() => undefined), {
+    once: true,
+  });
   const chunks: Uint8Array[] = [];
   let total = 0;
   let capped = false;
@@ -142,13 +149,45 @@ function intHeader(headers: Headers, name: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * The deadline covers the whole request: fetchWithTimeout stops its timer once
+ * headers arrive, so the body read gets whatever time is left.
+ */
+async function readWithinDeadline(
+  response: Response,
+  remainingMs: number,
+  totalMs: number,
+): Promise<{ text: string; capped: boolean }> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => {
+        controller.abort();
+        reject(new Error(`Request timeout after ${totalMs}ms`));
+      },
+      Math.max(0, remainingMs),
+    );
+  });
+  try {
+    return await Promise.race([readCapped(response, controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchMarkdown(url: string, deps: Deps): Promise<Fetched> {
+  const startedAt = Date.now();
   const response = await fetchWithTimeout(
     url,
     { headers: { 'User-Agent': deps.userAgent, Accept: MD_ACCEPT_HEADER } },
     deps.timeoutMs,
   );
-  const { text, capped } = await readCapped(response);
+  const { text, capped } = await readWithinDeadline(
+    response,
+    deps.timeoutMs - (Date.now() - startedAt),
+    deps.timeoutMs,
+  );
   return {
     status: response.status,
     contentType: response.headers.get('content-type'),
