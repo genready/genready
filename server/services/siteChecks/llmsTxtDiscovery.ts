@@ -34,7 +34,7 @@ export interface LlmsTxtDiscoveryResult {
   markdownAlternateUrl: string | null;
 }
 
-const LINK_ELEMENT = /<link\b[^>]*>/gi;
+const LINK_ELEMENT = /<link\b[^<>]*>/gi;
 const MARKDOWN_TYPE = 'text/markdown';
 
 function attr(tag: string, name: string): string | null {

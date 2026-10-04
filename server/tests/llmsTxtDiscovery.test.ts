@@ -78,4 +78,19 @@ describe('detectLlmsTxtDiscovery', () => {
     const result = detectLlmsTxtDiscovery({ html, linkHeader: null, baseUrl: BASE });
     expect(result.describedByUrl).toBe('https://example.com/llms.txt');
   });
+
+  it('scans unterminated <link tags in linear time', () => {
+    const html = '<link '.repeat(100_000);
+    const started = Date.now();
+    const result = detectLlmsTxtDiscovery({ html, linkHeader: null, baseUrl: BASE });
+    expect(Date.now() - started).toBeLessThan(200);
+    expect(result.describedByUrl).toBeNull();
+    expect(result.markdownAlternateUrl).toBeNull();
+  });
+
+  it('still finds a link element that follows a broken one', () => {
+    const html = '<link rel="x" <link rel="describedby" href="/llms.txt">';
+    const result = detectLlmsTxtDiscovery({ html, linkHeader: null, baseUrl: BASE });
+    expect(result.describedByUrl).toBe('https://example.com/llms.txt');
+  });
 });
