@@ -1,3 +1,7 @@
+# Stop at the first failing step. Without this only the last command's exit
+# code counted, so lint-staged errors never blocked a commit.
+set -e
+
 # Auto-fix em dashes to regular hyphens
 files=$(grep -rln '—' client/src/ shared/ --include="*.tsx" --include="*.ts" 2>/dev/null || true)
 if [ -n "$files" ]; then
