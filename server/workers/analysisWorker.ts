@@ -33,6 +33,7 @@ import { emitScreenshotReady } from '../events/reportEvents';
 import {
   computeContentHash,
   findCachedAnalysis,
+  shouldReuseCachedAnalysis,
   cloneCachedResult,
 } from './analysis/contentHashService';
 import { extractQuotesFromHTML } from './analysis/quoteExtractor';
@@ -487,7 +488,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
     // ── Cache deduplication ───────────────────────────────────────────────
     const contentHash = computeContentHash(staticHtml);
-    const cachedReportId = await findCachedAnalysis(report.url, contentHash);
+    const cachedReportId = shouldReuseCachedAnalysis(response.status)
+      ? await findCachedAnalysis(report.url, contentHash)
+      : null;
     if (cachedReportId && cachedReportId !== jobId) {
       const cloned = await cloneCachedResult(cachedReportId, jobId);
       if (cloned) {
