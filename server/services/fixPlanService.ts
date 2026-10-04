@@ -6,7 +6,8 @@
 import type { AggregatedIssue } from './domainIssuesAggregator';
 import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
 import type { PageType } from './pageTypeDetector';
-import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import { isCheckError, type AgentStandardEntry, type SiteChecks } from '@shared/siteChecks';
+import { mdSiteFix } from '@shared/content/markdownForAgents';
 import type { Confidence, SectionSnapshot } from '@shared/sections';
 import type { FixPlanCategory, Severity } from '@shared/fixChecklist';
 import { pageTypeLabel } from '@shared/siteGrades';
@@ -190,6 +191,45 @@ function issueActions(issues: AggregatedIssue[], totalWeightedPages: number): Ra
   });
 }
 
+/** Markdown for agents is per route: a detected site can still miss pages. */
+function markdownCoverageActions(standard: AgentStandardEntry): RankedAction[] {
+  const c = standard.coverage;
+  if (!c) return [];
+  const actions: RankedAction[] = [];
+  const base = {
+    metric: standard.label,
+    source: 'site_check' as const,
+    severity: 'low' as const,
+    impactTier: 'low' as const,
+    category: 'agent_readiness' as const,
+    confidence: 'exact' as const,
+    weightedImpact: 0,
+  };
+  if (c.failingPagesTotal > 0) {
+    actions.push({
+      ...base,
+      id: 'check-markdown-coverage',
+      title: `Send markdown on all pages (${c.servedPages} of ${c.checkedPages} now)`,
+      affectedPageCount: c.failingPagesTotal,
+      problem: `${c.failingPagesTotal} of ${c.checkedPages} pages do not send a markdown version.`,
+      fix: standard.fix,
+      verifyUrls: c.failingPages.map((p) => p.url).slice(0, VERIFY_URL_CAP),
+    });
+  }
+  if (c.varyMissingTotal > 0) {
+    actions.push({
+      ...base,
+      id: 'check-markdown-vary',
+      title: 'Add Vary: Accept to markdown responses',
+      affectedPageCount: c.varyMissingTotal,
+      problem: `${c.varyMissingTotal} pages send markdown without Vary: Accept.`,
+      fix: mdSiteFix({ state: 'vary' }),
+      verifyUrls: c.varyMissingPages.slice(0, VERIFY_URL_CAP),
+    });
+  }
+  return actions;
+}
+
 function checkActions(checks: SiteChecks): RankedAction[] {
   const actions: RankedAction[] = [];
 
@@ -306,7 +346,10 @@ function checkActions(checks: SiteChecks): RankedAction[] {
 
   if (!isCheckError(checks.agentStandards)) {
     for (const standard of checks.agentStandards.standards) {
-      if (standard.detected) continue;
+      if (standard.detected) {
+        actions.push(...markdownCoverageActions(standard));
+        continue;
+      }
       actions.push({
         id: `check-agent-${slugify(standard.key)}`,
         metric: standard.label,

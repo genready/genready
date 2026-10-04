@@ -330,6 +330,26 @@ export const RULES: Record<string, Rule> = {
     fixType: 'config',
     verifyMode: 'manual',
   }),
+  // Markdown for agents is per route, so a site can pass the standard and
+  // still miss pages, or send markdown without Vary: Accept.
+  'agent_readiness.markdown.partial_coverage': rule({
+    id: 'agent_readiness.markdown.partial_coverage',
+    metric: 'Markdown for agents',
+    category: 'agent_readiness',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'config',
+    verifyMode: 'manual',
+  }),
+  'agent_readiness.markdown.vary_missing': rule({
+    id: 'agent_readiness.markdown.vary_missing',
+    metric: 'Markdown for agents',
+    category: 'agent_readiness',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'config',
+    verifyMode: 'manual',
+  }),
 };
 
 /** Checklist metric name -> rule. Page-scoped checks only. */
@@ -368,6 +388,8 @@ const RULE_BY_ACTION_ID: Record<string, string> = {
   'check-llms-txt-missing': 'discovery.llms_txt.missing',
   'check-llms-txt-conformance': 'discovery.llms_txt.malformed',
   'check-llms-txt-coverage': 'discovery.llms_txt.thin',
+  'check-markdown-coverage': 'agent_readiness.markdown.partial_coverage',
+  'check-markdown-vary': 'agent_readiness.markdown.vary_missing',
 };
 
 /** Generated action ids: `check-schema-<pageType>-<type>`, `check-agent-<key>`. */

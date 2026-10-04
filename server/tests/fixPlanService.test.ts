@@ -604,3 +604,65 @@ describe('fix-plan title wording', () => {
     expect(action.title).toBe('Add SiteNavigationElement schema to blog post pages (1 page)');
   });
 });
+
+describe('markdown for agents coverage actions', () => {
+  const coverage = {
+    checkedPages: 10,
+    servedPages: 6,
+    viaAlternatePages: 0,
+    unknownPages: 0,
+    failingPages: [{ url: 'https://x.com/a', reason: 'html_returned' as const }],
+    failingPagesTotal: 4,
+    varyMissingPages: ['https://x.com/b'],
+    varyMissingTotal: 2,
+    medianSavingsPct: 80,
+  };
+  const withMarkdown = (detected: boolean, cov = coverage): SiteChecks => ({
+    ...checks,
+    agentStandards: {
+      status: 'pass',
+      detectedCount: detected ? 1 : 0,
+      totalCount: 8,
+      standards: [
+        {
+          key: 'markdownNegotiation',
+          label: 'Markdown for agents',
+          detected,
+          fix: 'Fix it.',
+          coverage: cov,
+        },
+      ],
+    },
+  });
+
+  it('adds coverage and Vary actions when the standard is detected', () => {
+    const plan = buildFixPlan({ issues: [], checks: withMarkdown(true), sections: null });
+    const coverageAction = plan.actions.find((a) => a.id === 'check-markdown-coverage')!;
+    expect(coverageAction).toMatchObject({
+      affectedPageCount: 4,
+      verifyUrls: ['https://x.com/a'],
+      fix: 'Fix it.',
+    });
+    const vary = plan.actions.find((a) => a.id === 'check-markdown-vary')!;
+    expect(vary).toMatchObject({ affectedPageCount: 2, verifyUrls: ['https://x.com/b'] });
+    expect(plan.actions.find((a) => a.id === 'check-agent-markdownnegotiation')).toBeUndefined();
+  });
+
+  it('keeps the original action id when the standard is not detected', () => {
+    const plan = buildFixPlan({ issues: [], checks: withMarkdown(false), sections: null });
+    expect(plan.actions.find((a) => a.id === 'check-agent-markdownnegotiation')).toBeDefined();
+    expect(plan.actions.find((a) => a.id === 'check-markdown-coverage')).toBeUndefined();
+  });
+
+  it('adds nothing for full coverage without warnings', () => {
+    const full = {
+      ...coverage,
+      failingPages: [],
+      failingPagesTotal: 0,
+      varyMissingPages: [],
+      varyMissingTotal: 0,
+    };
+    const plan = buildFixPlan({ issues: [], checks: withMarkdown(true, full), sections: null });
+    expect(plan.actions.filter((a) => a.id.startsWith('check-markdown-'))).toEqual([]);
+  });
+});
