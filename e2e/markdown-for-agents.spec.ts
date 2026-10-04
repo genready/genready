@@ -18,7 +18,7 @@ test.describe('markdown for agents', () => {
     await page.goto(`${BASE_URL}/report/${REPORT_ID}`);
     const section = page.getByTestId('agent-readiness-section');
     await expect(section).toBeVisible({ timeout: 30_000 });
-    await section.getByRole('button', { name: /^Markdown for agents/ }).click();
+    await section.getByRole('button', { name: /Markdown for agents/ }).click();
     const evidence = section.getByTestId('markdown-evidence');
     await evidence.getByText('Show what we checked').click();
     await expect(evidence.getByText('Accept:', { exact: true })).toBeVisible();
