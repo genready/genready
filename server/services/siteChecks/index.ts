@@ -42,7 +42,7 @@ export async function computeSiteChecks(input: ComputeSiteChecksInput): Promise<
     ),
     guarded(() => computeAiAccessMap({ robotsTxt: input.robotsTxt, pages: input.pages })),
     guarded(() => computeSchemaConsistency(input.pages)),
-    guarded(() => computeAgentStandards(input.pages.map((p) => p.agentReadiness))),
+    guarded(() => computeAgentStandards(input.pages)),
   ]);
 
   return {

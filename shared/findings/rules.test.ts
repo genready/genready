@@ -132,6 +132,21 @@ describe('rule registry', () => {
       );
     });
 
+    it('maps the markdown coverage actions to their own rules', () => {
+      expect(
+        ruleForFixPlanAction({ id: 'check-markdown-coverage', metric: 'Markdown for agents' })?.id,
+      ).toBe('agent_readiness.markdown.partial_coverage');
+      expect(
+        ruleForFixPlanAction({ id: 'check-markdown-vary', metric: 'Markdown for agents' })?.id,
+      ).toBe('agent_readiness.markdown.vary_missing');
+      expect(
+        ruleForFixPlanAction({
+          id: 'check-agent-markdownnegotiation',
+          metric: 'Markdown for agents',
+        })?.id,
+      ).toBe('agent_readiness.standard.missing');
+    });
+
     it('falls back to the metric for aggregated page issues', () => {
       expect(
         ruleForFixPlanAction({ id: 'issue-links-to-sources', metric: 'Links to Sources' })?.id,

@@ -25,7 +25,10 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
 
           {/* Agent Readiness (bonus-only) - absent on reports predating the feature */}
           {deterministicData?.agent_readiness_analysis && (
-            <AgentReadiness data={deterministicData.agent_readiness_analysis} />
+            <AgentReadiness
+              data={deterministicData.agent_readiness_analysis}
+              pageUrl={report.url}
+            />
           )}
         </div>
       </div>

@@ -3,6 +3,8 @@
  * Referenced by API response transformer and docs. Keys are stable and never change.
  */
 
+import { MD_CHECK_NAME, MD_REGISTRY_DESCRIPTION } from '@shared/content/markdownForAgents';
+
 export interface MetricDefinition {
   key: string;
   displayName: string;
@@ -270,9 +272,8 @@ const METRICS: MetricDefinition[] = [
   },
   {
     key: 'markdown_negotiation',
-    displayName: 'Markdown for Agents',
-    description:
-      'Checks whether your server returns Markdown when a client sends Accept: text/markdown. Markdown responses are cheaper and cleaner for AI agents to read than HTML. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+    displayName: MD_CHECK_NAME,
+    description: MD_REGISTRY_DESCRIPTION,
     category: 'agent_readiness',
   },
   {

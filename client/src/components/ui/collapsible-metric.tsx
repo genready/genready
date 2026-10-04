@@ -12,6 +12,8 @@ interface CollapsibleMetricProps {
   status: MetricStatus;
   name: string;
   rawValue?: string;
+  /** A caveat shown after the raw value in amber, e.g. a header the check wants but did not find. */
+  rawValueNote?: string;
   children: React.ReactNode;
   defaultOpen?: boolean;
   /** Override the rendered status indicator (label/colour/icon) while keeping `status` for internal semantics. */
@@ -71,6 +73,7 @@ export function CollapsibleMetric({
   status,
   name,
   rawValue,
+  rawValueNote,
   children,
   defaultOpen = false,
   badgeOverride,
@@ -113,6 +116,7 @@ export function CollapsibleMetric({
             <>
               <span className="text-slate-400 mx-1.5">–</span>
               <span className="text-slate-800">{rawValue}</span>
+              {rawValueNote && <span className="text-amber-700 ml-2">{rawValueNote}</span>}
             </>
           )}
         </span>

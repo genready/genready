@@ -4,6 +4,8 @@
  * Server computes these (server/services/siteChecks/); client renders them.
  */
 
+import type { MarkdownReason } from './agentReadiness';
+
 export type SiteCheckStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
 /** Conformance tiers from the llms.txt v2 spec evaluator. */
@@ -138,11 +140,29 @@ export interface SchemaConsistencyResult {
   gaps: SchemaGap[];
 }
 
+export interface MarkdownCoverage {
+  /** Pages with status detected or not_detected. */
+  checkedPages: number;
+  servedPages: number;
+  viaAlternatePages: number;
+  /** Pages we could not check. Not in checkedPages. */
+  unknownPages: number;
+  /** Max 10, sorted by URL. `reason` is null for reports from before 2026-10. */
+  failingPages: Array<{ url: string; reason: MarkdownReason | null }>;
+  failingPagesTotal: number;
+  /** Max 10, sorted. */
+  varyMissingPages: string[];
+  varyMissingTotal: number;
+  medianSavingsPct: number | null;
+}
+
 export interface AgentStandardEntry {
   key: string;
   label: string;
   detected: boolean;
   fix: string;
+  /** Markdown for agents only. Absent on runs from before 2026-10. */
+  coverage?: MarkdownCoverage;
 }
 
 export interface AgentStandardsResult {

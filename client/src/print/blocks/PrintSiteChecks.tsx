@@ -6,6 +6,7 @@
  * not an error, so it gets an explanatory line rather than an empty table.
  */
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import { mdCoverageSummary } from '@shared/content/markdownForAgents';
 import { usePrintBranding } from '../branding-context';
 
 interface PrintSiteChecksProps {
@@ -34,7 +35,7 @@ interface CheckRow {
   finding: string;
 }
 
-function buildRows(checks: SiteChecks): CheckRow[] {
+export function buildRows(checks: SiteChecks): CheckRow[] {
   const rows: CheckRow[] = [];
 
   if (isCheckError(checks.aiAccess)) {
@@ -98,6 +99,25 @@ function buildRows(checks: SiteChecks): CheckRow[] {
       status: s.status,
       finding: `${s.detectedCount} of ${s.totalCount} agent standards detected.`,
     });
+
+    const markdown = s.standards.find((e) => e.key === 'markdownNegotiation');
+    if (markdown?.coverage) {
+      const c = markdown.coverage;
+      const pages = c.failingPages.map((p) => p.url).join(', ');
+      const hidden = c.failingPagesTotal - c.failingPages.length;
+      const clean = c.servedPages > 0 && c.failingPagesTotal === 0 && c.varyMissingTotal === 0;
+      rows.push({
+        label: markdown.label,
+        status: clean ? 'pass' : 'warn',
+        finding: [
+          ...mdCoverageSummary(c),
+          markdown.fix,
+          pages ? `Pages: ${pages}${hidden > 0 ? ` and ${hidden} more` : ''}.` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    }
   }
 
   return rows;
