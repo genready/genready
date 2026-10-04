@@ -8,6 +8,7 @@ import { getMetric } from '../config/metricRegistry';
 import { generateFixChecklist } from '../services/fixChecklistService';
 import { projectChecklist } from '../services/findings/project';
 import { scoreLlmsTxt } from '../services/crawlabilityAnalysis';
+import { asMarkdownDetails } from '@shared/agentReadiness';
 import { diversityPct, uniqueWordPct } from '@shared/contentRepetition';
 
 type Scope = 'full' | 'content' | 'crawlability';
@@ -348,6 +349,18 @@ function transformAgentReadiness(report: any): any | null {
       status: result.status,
       message: result.message,
     };
+    if (field === 'markdownNegotiation') {
+      const d = asMarkdownDetails(result.details);
+      if (d) {
+        standards[key].details = {
+          source: d.source,
+          reason: d.reason,
+          warnings: d.warnings,
+          savingsPct: d.savingsPct,
+          alternateUrl: d.alternateUrl,
+        };
+      }
+    }
   }
   return {
     detectedCount: ar.detectedCount ?? 0,
