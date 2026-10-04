@@ -24,6 +24,7 @@
 
 import { hostCache } from './hostCache';
 import { fetchWithTimeout } from './fetchWithTimeout';
+import { readBoundedBody } from './boundedBody';
 
 export interface FetchResult {
   content: string | null;
@@ -37,21 +38,38 @@ export interface FetchResult {
  */
 const FETCH_TIMEOUT_MS = 8000;
 
+/**
+ * Budget per attempt for the whole call, body included. The header timeout
+ * above stops counting once headers arrive, so without this a slow-drip body
+ * could hold the request open indefinitely.
+ */
+const BODY_DEADLINE_MS = 15_000;
+
+/** Google reads the first 500 KiB of a robots.txt and ignores the rest, so we read the same part. */
+const ROBOTS_MAX_BYTES = 500 * 1024;
+
+/** Far above any sitemap we act on, and still small enough for the single production process. */
+const SITEMAP_MAX_BYTES = 10 * 1024 * 1024;
+
 /** Attempts per resource: the first, plus one retry on a transient failure. */
 const MAX_ATTEMPTS = 2;
 
 /**
  * Fetch a text resource, retrying once if the attempt fails outright.
- * A non-OK HTTP status is an answer and is never retried.
+ * A non-OK HTTP status is an answer and is never retried. The body is read
+ * up to `maxBytes`; anything past that is dropped.
  */
-async function fetchTextResource(url: string): Promise<FetchResult> {
+async function fetchTextResource(url: string, maxBytes: number): Promise<FetchResult> {
   let lastError: unknown = null;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
+      const deadline = Date.now() + BODY_DEADLINE_MS;
       const response = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS);
       if (!response.ok) return { content: null, status: 'not_found' };
-      return { content: await response.text(), status: 'success' };
+      const { body, truncated } = await readBoundedBody(response, maxBytes, deadline);
+      if (truncated) console.warn(`Read only the first ${maxBytes} bytes of ${url}`);
+      return { content: body, status: 'success' };
     } catch (error) {
       lastError = error;
     }
@@ -80,7 +98,7 @@ export async function fetchRobotsTxt(hostname: string, baseUrl: string): Promise
     return { content: null, status: 'error' };
   }
 
-  const result = await fetchTextResource(robotsUrl);
+  const result = await fetchTextResource(robotsUrl, ROBOTS_MAX_BYTES);
 
   // Only cache an answer. See the note at the top of this file.
   if (result.status !== 'error') {
@@ -102,7 +120,7 @@ export async function fetchSitemap(hostname: string, sitemapUrl: string): Promis
     return { content: cached.content, status: cached.status };
   }
 
-  const result = await fetchTextResource(sitemapUrl);
+  const result = await fetchTextResource(sitemapUrl, SITEMAP_MAX_BYTES);
 
   if (result.status !== 'error') {
     hostCache.set(hostname, cacheKey, result.content, result.status);
