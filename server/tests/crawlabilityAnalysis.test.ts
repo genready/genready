@@ -498,6 +498,16 @@ describe('Sitemap Analysis', () => {
     expect(report.sitemapAnalysis.isAccessibleAndValid).toBe(false);
   });
 
+  it('warns that a sitemap over 50 MB is too large, not that it is unreachable or malformed', async () => {
+    setupDefaultMocks({
+      sitemapContent: { content: null, status: 'error', truncated: true },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.status).toBe('Warn');
+    expect(report.sitemapAnalysis.message).toMatch(/over 50 MB/);
+    expect(report.sitemapAnalysis.message).not.toMatch(/could not reach|malformed/i);
+  });
+
   it('should use sitemap URL from robots.txt when default location fails', async () => {
     const robotsTxt = `User-agent: *\nAllow: /\nSitemap: https://example.com/custom-sitemap.xml\n`;
     setupDefaultMocks({

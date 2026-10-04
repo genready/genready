@@ -759,7 +759,20 @@ async function analyzeSitemap(
   const hostname = domainUrl.hostname;
 
   try {
-    const { content: sitemapContent, status } = await fetchSitemap(hostname, sitemapUrl);
+    const { content: sitemapContent, status, truncated } = await fetchSitemap(hostname, sitemapUrl);
+
+    // Over the protocol's 50 MB cap: we have an answer, and it isn't
+    // "unreachable" or "malformed". Search engines reject a file that size.
+    if (truncated) {
+      return {
+        status: 'Warn',
+        message: 'Your sitemap is over 50 MB, the limit for a single sitemap.',
+        recommendation:
+          'Split it into several smaller sitemaps and list them in a sitemap index file. Search engines reject sitemaps over 50 MB.',
+        sitemapUrl,
+        isAccessibleAndValid: false,
+      };
+    }
 
     if (status === 'not_found') {
       return {

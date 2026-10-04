@@ -20,10 +20,9 @@ import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 const mockFetch = vi.mocked(fetchWithTimeout);
 const mockCache = vi.mocked(hostCache);
 
-const ok = (body: string) =>
-  ({ ok: true, status: 200, text: async () => body, headers: new Headers() }) as any;
-const notOk = (status: number) =>
-  ({ ok: false, status, text: async () => '', headers: new Headers() }) as any;
+// Real Responses: the fetcher reads the body as a bounded stream, not via text().
+const ok = (body: string) => new Response(body, { status: 200 });
+const notOk = (status: number) => new Response('', { status });
 
 beforeEach(() => {
   vi.clearAllMocks();

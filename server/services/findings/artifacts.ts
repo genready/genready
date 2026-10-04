@@ -10,9 +10,13 @@
  *      is set. A plausible-looking wrong answer is worse than a blank.
  *   2. Never widen access the owner did not ask for. A blanket `Disallow: /`
  *      stays exactly as written; AI crawlers get their own explicit groups.
+ *      What any other crawler may read never changes, and a path blocked for
+ *      every crawler (through `User-agent: *`) is left for the owner to judge.
  *
  * Pure string work: callers gather the inputs.
  */
+
+import { isAllowed, parseRobots, parseRobotsLine } from '../siteChecks/robotsEval';
 
 /** The crawlers the analyzer scores against. */
 export const AI_CRAWLERS = [
@@ -54,6 +58,11 @@ interface RobotsInput {
   current: string | null;
   sitemapUrl?: string;
   bots?: readonly string[];
+  /**
+   * Path of the scanned page. When given, AI crawlers kept off it by their
+   * own rules are let in to that page only.
+   */
+  pagePath?: string;
 }
 
 interface ParsedLine {
@@ -62,22 +71,218 @@ interface ParsedLine {
   value: string;
 }
 
+/** Tokenised the same way the scan's evaluator reads the file, so we fix what it judged. */
 function parseLines(text: string): ParsedLine[] {
-  return text.split(/\r?\n/).map((raw) => {
-    const withoutComment = raw.replace(/#.*$/, '').trim();
-    const colon = withoutComment.indexOf(':');
-    if (colon === -1) return { raw, field: null, value: '' };
-    return {
-      raw,
-      field: withoutComment.slice(0, colon).trim().toLowerCase(),
-      value: withoutComment.slice(colon + 1).trim(),
-    };
-  });
+  return text.split(/\r?\n/).map((raw) => ({ raw, ...parseRobotsLine(raw) }));
 }
 
 /** Does this disallow value block the whole site? */
 function blocksEverything(value: string): boolean {
   return value === '/' || value === '/*';
+}
+
+interface RobotsGroup {
+  agentLines: number[];
+  ruleLines: number[];
+  lastLine: number;
+}
+
+/**
+ * Groups the way RFC 9309 and Google define them: one or more user-agent
+ * lines, then the rules under them. Only an allow or disallow rule ends a run
+ * of user-agent lines; Sitemap, Crawl-delay, unknown fields, blank and comment
+ * lines do not. Reading those as a boundary once let a fix for GPTBot open the
+ * whole site to a crawler listed above a Sitemap line.
+ */
+function findGroups(lines: ParsedLine[]): RobotsGroup[] {
+  const groups: RobotsGroup[] = [];
+  let current: RobotsGroup | null = null;
+  let previousWasAgent = false;
+  lines.forEach((line, i) => {
+    if (line.field === 'user-agent') {
+      if (!previousWasAgent || current === null) {
+        current = { agentLines: [], ruleLines: [], lastLine: i };
+        groups.push(current);
+      }
+      current.agentLines.push(i);
+      current.lastLine = i;
+      previousWasAgent = true;
+      return;
+    }
+    if (line.field !== 'allow' && line.field !== 'disallow') return;
+    previousWasAgent = false;
+    if (current !== null) {
+      current.ruleLines.push(i);
+      current.lastLine = i;
+    }
+  });
+  return groups;
+}
+
+function groupText(lines: ParsedLine[], group: RobotsGroup): string {
+  return [...group.agentLines, ...group.ruleLines].map((i) => lines[i].raw).join('\n');
+}
+
+/** Records we read the same way every common parser does. */
+const KNOWN_FIELDS = new Set([
+  'user-agent',
+  'allow',
+  'disallow',
+  'sitemap',
+  'crawl-delay',
+  'host',
+  'clean-param',
+]);
+
+function isCommentOrBlank(line: ParsedLine): boolean {
+  const text = line.raw.trim();
+  return text === '' || text.startsWith('#');
+}
+
+/**
+ * Splitting removes user-agent lines from a group, which is only safe when
+ * every parser agrees where that group starts and ends. Google reads
+ * misspelled and colon-less rules (`Dissallow:`, `Disallow /x`) as rules,
+ * and npm robots-parser ends a run of user-agent lines at a blank line or any
+ * other record. In either case, removing a line could hand the group's rules
+ * to a different crawler, so the group is left as written.
+ */
+function splitIsSafe(lines: ParsedLine[], group: RobotsGroup): boolean {
+  const first = group.agentLines[0];
+  const last = group.agentLines[group.agentLines.length - 1];
+  for (let i = first; i <= last; i++) {
+    if (lines[i].field === 'user-agent') continue;
+    if (lines[i].raw.trim().startsWith('#')) continue;
+    return false;
+  }
+  for (let i = first; i <= group.lastLine; i++) {
+    if (isCommentOrBlank(lines[i])) continue;
+    const field = lines[i].field;
+    if (field === null || !KNOWN_FIELDS.has(field)) return false;
+  }
+  return true;
+}
+
+function canonicalBot(bots: readonly string[], value: string): string {
+  return bots.find((b) => b.toLowerCase() === value.toLowerCase()) ?? value;
+}
+
+/**
+ * An AI crawler listed in the same group as another crawler can't have its
+ * rules changed without changing the other crawler's too. When that group
+ * blocks the whole site, or the scanned page, give the AI crawlers a copy of
+ * the group's rules of their own. The other crawlers keep the original group,
+ * minus the AI user-agent lines, so what they may read is unchanged.
+ */
+function splitSharedGroups(
+  text: string,
+  bots: readonly string[],
+  botSet: ReadonlySet<string>,
+  pagePath: string | null,
+): { text: string; moved: string[] } {
+  const lines = parseLines(text);
+  const merged = parseRobots(text);
+  const remove = new Set<number>();
+  const insertAfter = new Map<number, string[]>();
+  const moved: string[] = [];
+
+  for (const group of findGroups(lines)) {
+    const ai = group.agentLines.filter((i) => botSet.has(lines[i].value.toLowerCase()));
+    if (ai.length === 0 || ai.length === group.agentLines.length) continue;
+    if (!splitIsSafe(lines, group)) continue;
+
+    const blocksSite = group.ruleLines.some(
+      (i) => lines[i].field === 'disallow' && blocksEverything(lines[i].value),
+    );
+    // Split for the page only when this group blocks it and, all groups
+    // considered, the crawler really is kept off it.
+    const own = parseRobots(groupText(lines, group));
+    const blocksPage =
+      pagePath !== null &&
+      ai.some(
+        (i) =>
+          !isAllowed(own, lines[i].value, pagePath) && !isAllowed(merged, lines[i].value, pagePath),
+      );
+    if (!blocksSite && !blocksPage) continue;
+
+    for (const i of ai) {
+      remove.add(i);
+      const name = canonicalBot(bots, lines[i].value);
+      if (!moved.includes(name)) moved.push(name);
+    }
+    insertAfter.set(group.lastLine, [
+      '',
+      ...ai.map((i) => lines[i].raw),
+      ...group.ruleLines.map((i) => lines[i].raw),
+    ]);
+  }
+
+  if (moved.length === 0) return { text, moved };
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    if (!remove.has(i)) out.push(line.raw);
+    const extra = insertAfter.get(i);
+    if (extra) out.push(...extra);
+  });
+  return { text: out.join('\n'), moved };
+}
+
+/** A literal path robots.txt will not read as a pattern (`*`, `$`) or a comment. */
+const LITERAL_PATH = /^\/[^\s*$#]*$/;
+
+/**
+ * Lets AI crawlers read the scanned page when their own (AI-only) groups keep
+ * them off it: an `Allow: <path>$` rule matches that page exactly and nothing
+ * else, so every other path they were kept off stays blocked. Crawlers that
+ * only follow `User-agent: *` are left alone; that block applies to everyone.
+ */
+function allowPage(
+  text: string,
+  bots: readonly string[],
+  botSet: ReadonlySet<string>,
+  pagePath: string,
+): { text: string; allowed: string[] } {
+  const lines = parseLines(text);
+  const rules = parseRobots(text);
+  const groups = findGroups(lines);
+  /** Per crawler, the user-agent line after which its page rule goes. */
+  const targets = new Map<string, number[]>();
+
+  for (const bot of bots) {
+    const key = bot.toLowerCase();
+    if (!rules.groups.has(key) || isAllowed(rules, bot, pagePath)) continue;
+    const own = groups.filter(
+      (g) =>
+        g.agentLines.some((i) => lines[i].value.toLowerCase() === key) &&
+        g.agentLines.every((i) => botSet.has(lines[i].value.toLowerCase())),
+    );
+    if (own.length === 0) continue;
+    // Prefer the groups whose own rules keep the crawler off the page.
+    const blocking = own.filter((g) => !isAllowed(parseRobots(groupText(lines, g)), bot, pagePath));
+    const chosen = blocking.length > 0 ? blocking : own.slice(0, 1);
+    targets.set(
+      bot,
+      chosen.map((g) => g.agentLines[g.agentLines.length - 1]),
+    );
+  }
+
+  const withRulesFor = (chosenBots: readonly string[]): string => {
+    const after = new Set(chosenBots.flatMap((bot) => targets.get(bot) ?? []));
+    const out: string[] = [];
+    lines.forEach((line, i) => {
+      out.push(line.raw);
+      if (after.has(i)) out.push(`Allow: ${pagePath}$`);
+    });
+    return out.join('\n');
+  };
+
+  const candidates = [...targets.keys()];
+  if (candidates.length === 0) return { text, allowed: [] };
+  const trial = parseRobots(withRulesFor(candidates));
+  const allowed = candidates.filter((bot) => isAllowed(trial, bot, pagePath));
+  if (allowed.length === 0) return { text, allowed: [] };
+  // Write rules only for the crawlers they actually let in.
+  return { text: withRulesFor(allowed), allowed };
 }
 
 const MAX_NAMED_BOTS = 5;
@@ -125,46 +330,38 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     };
   }
 
-  const lines = parseLines(input.current);
-  const output: string[] = [];
+  const botSet = new Set(bots.map((b) => b.toLowerCase()));
+  const pagePath =
+    input.pagePath !== undefined && LITERAL_PATH.test(input.pagePath) ? input.pagePath : null;
+  const split = splitSharedGroups(input.current, bots, botSet, pagePath);
+  const lines = parseLines(split.text);
   const unblocked: string[] = [];
   let sitemapAdded = false;
-  const botSet = new Set(bots.map((b) => b.toLowerCase()));
-
-  // Which group each line belongs to, so a Disallow can be judged by the
-  // user-agents above it.
-  let currentAgents: string[] = [];
-  let previousWasAgent = false;
   let wildcardBlocksAll = false;
+  const flip = new Set<number>();
 
-  for (const line of lines) {
-    if (line.field === 'user-agent') {
-      if (!previousWasAgent) currentAgents = [];
-      currentAgents.push(line.value.toLowerCase());
-      previousWasAgent = true;
-      output.push(line.raw);
-      continue;
-    }
-    previousWasAgent = false;
-
-    if (line.field === 'disallow' && blocksEverything(line.value)) {
-      const aiAgents = currentAgents.filter((agent) => botSet.has(agent));
+  // Judge each whole-site Disallow by the user-agents of its group.
+  for (const group of findGroups(lines)) {
+    const agents = group.agentLines.map((i) => lines[i].value.toLowerCase());
+    const aiAgents = agents.filter((agent) => botSet.has(agent));
+    for (const i of group.ruleLines) {
+      if (lines[i].field !== 'disallow' || !blocksEverything(lines[i].value)) continue;
       // Only flip the rule when the group is exclusively AI crawlers.
-      if (aiAgents.length > 0 && aiAgents.length === currentAgents.length) {
-        output.push(line.raw.replace(/disallow/i, 'Allow'));
+      if (aiAgents.length > 0 && aiAgents.length === agents.length) {
+        flip.add(i);
         for (const agent of aiAgents) {
-          const name = bots.find((b) => b.toLowerCase() === agent) ?? agent;
+          const name = canonicalBot(bots, agent);
           if (!unblocked.includes(name)) unblocked.push(name);
         }
-        continue;
+      } else if (agents.includes('*')) {
+        wildcardBlocksAll = true;
       }
-      if (currentAgents.includes('*')) wildcardBlocksAll = true;
     }
-
-    output.push(line.raw);
   }
 
-  let content = output.join('\n');
+  let content = lines
+    .map((line, i) => (flip.has(i) ? line.raw.replace(/disallow/i, 'Allow') : line.raw))
+    .join('\n');
 
   if (wildcardBlocksAll) {
     // Editing the wildcard group would open the site to every scraper, which
@@ -179,9 +376,24 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     }
   }
 
+  const page = pagePath
+    ? allowPage(content, bots, botSet, pagePath)
+    : { text: content, allowed: [] as string[] };
+  content = page.text;
+  const pageLine =
+    page.allowed.length > 0
+      ? `Lets ${nameBots(page.allowed)} read this page. Their other blocked paths stay blocked.`
+      : null;
+
   for (const bot of unblocked) {
     notes.push(`Unblocked ${bot}.`);
   }
+  if (split.moved.length > 0) {
+    notes.push(
+      `Moved ${nameBots(split.moved)} into a group of their own with the same rules, so you can change theirs without touching other crawlers.`,
+    );
+  }
+  if (pageLine) notes.push(pageLine);
 
   const hasSitemap = lines.some((l) => l.field === 'sitemap');
   if (input.sitemapUrl && !hasSitemap) {
@@ -198,6 +410,7 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const summary = changed
     ? [
         ...(unblocked.length > 0 ? [`Unblocks ${nameBots(unblocked)}`] : []),
+        ...(pageLine ? [pageLine] : []),
         ...(sitemapAdded ? ['Adds your sitemap'] : []),
         'Your other rules stay exactly as written',
       ]

@@ -196,6 +196,39 @@ describe('buildRobotsArtifact', () => {
     expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.']);
   });
 
+  it('names crawlers a path blocked for everyone still keeps off the scanned page', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `User-agent: *\nDisallow: /account/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
+    });
+    const artifact = await buildRobotsArtifact(
+      ORIGIN,
+      ['GPTBot'],
+      'web',
+      ['GPTBot'],
+      '/account/settings',
+    );
+    expect(artifact.changed).toBe(false);
+    expect(artifact.needsHumanInput).toBe(true);
+    expect(artifact.summary).toContain(
+      'Some rules still keep GPTBot off this page. They cover every crawler, so review them yourself.',
+    );
+  });
+
+  it('adds no review line once the scanned page is let in', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `User-agent: GPTBot\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
+    });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web', ['GPTBot'], '/blog/post');
+    expect(artifact.changed).toBe(true);
+    expect(artifact.content).toContain('Allow: /blog/post$');
+    expect(artifact.summary.join(' ')).not.toContain('Some rules still');
+    expect(artifact.needsHumanInput).toBe(false);
+  });
+
   it('adds no review line to a file it changes', async () => {
     mockFetcher.mockResolvedValue({
       status: 200,
@@ -269,7 +302,7 @@ describe('flaggedBotsForReport', () => {
 });
 
 describe('buildReportArtifacts', () => {
-  it('passes the flagged crawlers through to the robots review line', async () => {
+  it('lets the scanned page in, using the path and query from the report URL', async () => {
     mockFetcher.mockResolvedValue({
       status: 200,
       finalUrl: '',
@@ -277,7 +310,30 @@ describe('buildReportArtifacts', () => {
     });
     const { robots } = await buildReportArtifacts(
       {
-        url: `${ORIGIN}/post`,
+        url: `${ORIGIN}/blog/post?ref=nav`,
+        deterministicData: {
+          crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot'] } },
+        },
+      },
+      'web',
+    );
+    expect(robots.changed).toBe(true);
+    // Crawlers match path plus query, so the rule must too.
+    expect(robots.content).toContain('Allow: /blog/post?ref=nav$');
+    expect(robots.summary).toContain(
+      'Lets GPTBot read this page. Their other blocked paths stay blocked.',
+    );
+  });
+
+  it('passes the flagged crawlers through to the review line', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: `User-agent: *\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
+    });
+    const { robots } = await buildReportArtifacts(
+      {
+        url: `${ORIGIN}/blog/post`,
         deterministicData: {
           crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot'] } },
         },
@@ -285,7 +341,7 @@ describe('buildReportArtifacts', () => {
       'web',
     );
     expect(robots.changed).toBe(false);
-    expect(robots.summary[1]).toContain('Some rules still limit GPTBot.');
+    expect(robots.summary[1]).toContain('Some rules still keep GPTBot off this page.');
   });
 });
 

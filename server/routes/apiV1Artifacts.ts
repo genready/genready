@@ -25,7 +25,9 @@ import {
   buildRobotsArtifact,
   buildSinglePageLlmsArtifact,
   buildSiteLlmsArtifact,
+  flaggedBotsForReport,
   originOf,
+  pagePathFor,
 } from '../services/findings/reportArtifacts';
 import { resolveEffectivePlan } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
@@ -100,7 +102,14 @@ router.get(
         if (!origin) return apiError(res, 400, 'INVALID_URL', 'That report has no usable URL');
 
         if (kind === 'robots_txt') {
-          artifact = await buildRobotsArtifact(origin, botsForReport(report), 'api');
+          // Same inputs as the web report, so both produce the same file.
+          artifact = await buildRobotsArtifact(
+            origin,
+            botsForReport(report),
+            'api',
+            flaggedBotsForReport(report),
+            pagePathFor(report),
+          );
         } else if (kind === 'jsonld') {
           artifact = buildJsonLdArtifact(report);
         } else {

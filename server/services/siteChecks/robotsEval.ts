@@ -3,7 +3,34 @@
  * Group selection: a bot uses its own user-agent group if one exists,
  * otherwise the '*' group. Rule matching: longest path prefix wins;
  * on equal length, Allow beats Disallow. Empty Disallow means allow-all.
+ * Group boundaries: a run of user-agent lines ends only at an allow or
+ * disallow rule (RFC 9309 §2.2.4, and Google's parser). Sitemap,
+ * Crawl-delay, unknown fields and blank lines do not end it.
  */
+
+export interface RobotsLine {
+  /** Lower-case field name, with user-agent spellings normalised; null for blank/comment lines. */
+  field: string | null;
+  value: string;
+}
+
+/**
+ * One line, tokenised the way Google reads it: comments stripped, field names
+ * case-insensitive, and `useragent:`, `user agent:` and a colon-less
+ * `User-agent Googlebot` all read as user-agent lines.
+ */
+export function parseRobotsLine(rawLine: string): RobotsLine {
+  const line = rawLine.replace(/#.*$/, '').trim();
+  if (!line) return { field: null, value: '' };
+  const colon = line.indexOf(':');
+  if (colon === -1) {
+    const bare = /^user[-\s]?agent\s+(\S.*)$/i.exec(line);
+    return bare ? { field: 'user-agent', value: bare[1].trim() } : { field: null, value: '' };
+  }
+  const name = line.slice(0, colon).trim().toLowerCase();
+  const field = /^user[-\s]?agent$/.test(name) ? 'user-agent' : name;
+  return { field, value: line.slice(colon + 1).trim() };
+}
 
 interface RobotsRule {
   allow: boolean;
@@ -20,12 +47,8 @@ export function parseRobots(content: string): RobotsRules {
   let lastWasAgent = false;
 
   for (const rawLine of content.split('\n')) {
-    const line = rawLine.replace(/#.*$/, '').trim();
-    if (!line) continue;
-    const colon = line.indexOf(':');
-    if (colon === -1) continue;
-    const field = line.slice(0, colon).trim().toLowerCase();
-    const value = line.slice(colon + 1).trim();
+    const { field, value } = parseRobotsLine(rawLine);
+    if (field === null) continue;
 
     if (field === 'user-agent') {
       if (!lastWasAgent) currentAgents = [];
@@ -40,9 +63,8 @@ export function parseRobots(content: string): RobotsRules {
       for (const agent of currentAgents) {
         groups.get(agent)?.push({ allow: field === 'allow', path: value });
       }
-    } else {
-      lastWasAgent = false;
     }
+    // Any other record (Sitemap, Crawl-delay, unknown) leaves the group as it is.
   }
   return { groups };
 }
