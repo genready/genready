@@ -648,6 +648,33 @@ describe('markdown for agents coverage actions', () => {
     expect(plan.actions.find((a) => a.id === 'check-agent-markdownnegotiation')).toBeUndefined();
   });
 
+  it('uses the singular for one page in the problem text', () => {
+    const one = {
+      ...coverage,
+      checkedPages: 1,
+      servedPages: 0,
+      failingPagesTotal: 1,
+      varyMissingTotal: 1,
+    };
+    const plan = buildFixPlan({ issues: [], checks: withMarkdown(true, one), sections: null });
+    expect(plan.actions.find((a) => a.id === 'check-markdown-coverage')!.problem).toBe(
+      '1 of 1 page does not send a markdown version.',
+    );
+    expect(plan.actions.find((a) => a.id === 'check-markdown-vary')!.problem).toBe(
+      '1 page sends markdown without Vary: Accept.',
+    );
+  });
+
+  it('uses the plural for several pages in the problem text', () => {
+    const plan = buildFixPlan({ issues: [], checks: withMarkdown(true), sections: null });
+    expect(plan.actions.find((a) => a.id === 'check-markdown-coverage')!.problem).toBe(
+      '4 of 10 pages do not send a markdown version.',
+    );
+    expect(plan.actions.find((a) => a.id === 'check-markdown-vary')!.problem).toBe(
+      '2 pages send markdown without Vary: Accept.',
+    );
+  });
+
   it('keeps the original action id when the standard is not detected', () => {
     const plan = buildFixPlan({ issues: [], checks: withMarkdown(false), sections: null });
     expect(plan.actions.find((a) => a.id === 'check-agent-markdownnegotiation')).toBeDefined();

@@ -140,6 +140,11 @@ export function mdFixSteps(details: MarkdownForAgentsDetails | null): string[] {
   return steps;
 }
 
+/** "1 page" / "12 pages". */
+function pages(n: number): string {
+  return `${n} ${n === 1 ? 'page' : 'pages'}`;
+}
+
 export type MdSiteFixArgs =
   | { state: 'none' }
   | { state: 'partial'; failing: number; checked: number; topReason?: MarkdownReason }
@@ -151,7 +156,8 @@ export function mdSiteFix(args: MdSiteFixArgs): string {
     case 'none':
       return 'Send a markdown version of your pages when an AI agent asks for it. Find your platform in the setup guide.';
     case 'partial': {
-      const text = `${args.failing} of ${args.checked} pages do not send a markdown version. Your setup can apply to some routes only. Find the routes that the setup does not include.`;
+      const verb = args.failing === 1 ? 'does not' : 'do not';
+      const text = `${args.failing} of ${pages(args.checked)} ${verb} send a markdown version. Your setup can apply to some routes only. Find the routes that the setup does not include.`;
       return args.topReason
         ? `${text} The most frequent problem: ${MD_REASON_SHORT[args.topReason]}.`
         : text;
@@ -165,10 +171,13 @@ export function mdSiteFix(args: MdSiteFixArgs): string {
 
 export function mdCoverageSummary(c: MarkdownCoverage): string[] {
   const alternate = c.viaAlternatePages > 0 ? ` (${c.viaAlternatePages} via .md link)` : '';
-  const lines = [`Served on ${c.servedPages} of ${c.checkedPages} pages${alternate}.`];
+  const lines =
+    c.checkedPages > 0
+      ? [`Served on ${c.servedPages} of ${pages(c.checkedPages)}${alternate}.`]
+      : [];
   if (c.medianSavingsPct != null && c.medianSavingsPct > 0) {
     lines.push(`Markdown is ${c.medianSavingsPct}% smaller than HTML (median).`);
   }
-  if (c.unknownPages > 0) lines.push(`We could not do the check on ${c.unknownPages} pages.`);
+  if (c.unknownPages > 0) lines.push(`We could not do the check on ${pages(c.unknownPages)}.`);
   return lines;
 }

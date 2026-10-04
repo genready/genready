@@ -128,6 +128,8 @@ function topReason(pages: AgentStandardsPage[], total: number): MarkdownReason |
 }
 
 function markdownFix(c: MarkdownCoverage, pages: AgentStandardsPage[]): string {
+  // Nothing could be checked, so there is nothing to advise yet.
+  if (c.checkedPages === 0 && c.unknownPages > 0) return '';
   if (c.servedPages === 0) return mdSiteFix({ state: 'none' });
   if (c.failingPagesTotal > 0) {
     return mdSiteFix({

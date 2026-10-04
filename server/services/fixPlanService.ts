@@ -211,7 +211,7 @@ function markdownCoverageActions(standard: AgentStandardEntry): RankedAction[] {
       id: 'check-markdown-coverage',
       title: `Send markdown on all pages (${c.servedPages} of ${c.checkedPages} now)`,
       affectedPageCount: c.failingPagesTotal,
-      problem: `${c.failingPagesTotal} of ${c.checkedPages} pages do not send a markdown version.`,
+      problem: `${c.failingPagesTotal} of ${pageCount(c.checkedPages)} ${c.failingPagesTotal === 1 ? 'does' : 'do'} not send a markdown version.`,
       fix: standard.fix,
       verifyUrls: c.failingPages.map((p) => p.url).slice(0, VERIFY_URL_CAP),
     });
@@ -222,7 +222,7 @@ function markdownCoverageActions(standard: AgentStandardEntry): RankedAction[] {
       id: 'check-markdown-vary',
       title: 'Add Vary: Accept to markdown responses',
       affectedPageCount: c.varyMissingTotal,
-      problem: `${c.varyMissingTotal} pages send markdown without Vary: Accept.`,
+      problem: `${pageCount(c.varyMissingTotal)} ${c.varyMissingTotal === 1 ? 'sends' : 'send'} markdown without Vary: Accept.`,
       fix: mdSiteFix({ state: 'vary' }),
       verifyUrls: c.varyMissingPages.slice(0, VERIFY_URL_CAP),
     });

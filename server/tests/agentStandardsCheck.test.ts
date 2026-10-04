@@ -149,6 +149,23 @@ describe('markdown coverage', () => {
     expect(md([page('https://x.com/a', 'detected', det({ source: 'negotiation' }))]).fix).toBe('');
   });
 
+  it('gives an empty fix when no page could be checked', () => {
+    const entry = md([
+      page('https://x.com/a', 'unknown', det({ reason: 'timeout' })),
+      page('https://x.com/b', 'unknown', det({ reason: 'fetch_error' })),
+    ]);
+    expect(entry.coverage).toMatchObject({ checkedPages: 0, unknownPages: 2 });
+    expect(entry.fix).toBe('');
+  });
+
+  it('still gives the setup fix when some pages were checked and none served', () => {
+    const entry = md([
+      page('https://x.com/a', 'unknown', det({ reason: 'timeout' })),
+      page('https://x.com/b', 'not_detected', det({ reason: 'html_returned' })),
+    ]);
+    expect(entry.fix).toMatch(/^Send a markdown version/);
+  });
+
   it('names no top reason when no reason has a majority', () => {
     const entry = md([
       page('https://x.com/a', 'detected', det({ source: 'negotiation' })),

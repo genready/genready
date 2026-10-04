@@ -116,6 +116,20 @@ describe('Markdown for agents copy', () => {
   });
 });
 
+describe('mdSiteFix plural', () => {
+  it('agrees the verb with one page', () => {
+    expect(mdSiteFix({ state: 'partial', failing: 1, checked: 1 })).toMatch(
+      /^1 of 1 page does not send a markdown version\./,
+    );
+    expect(mdSiteFix({ state: 'partial', failing: 1, checked: 3 })).toMatch(
+      /^1 of 3 pages does not send a markdown version\./,
+    );
+    expect(mdSiteFix({ state: 'partial', failing: 3, checked: 10 })).toMatch(
+      /^3 of 10 pages do not send a markdown version\./,
+    );
+  });
+});
+
 describe('mdCoverageSummary', () => {
   it('summarises coverage, alternate pages, savings and unknown pages', () => {
     expect(
@@ -135,6 +149,42 @@ describe('mdCoverageSummary', () => {
       'Markdown is 85% smaller than HTML (median).',
       'We could not do the check on 3 pages.',
     ]);
+  });
+
+  const cov = {
+    checkedPages: 1,
+    servedPages: 1,
+    viaAlternatePages: 0,
+    unknownPages: 0,
+    failingPages: [],
+    failingPagesTotal: 0,
+    varyMissingPages: [],
+    varyMissingTotal: 0,
+    medianSavingsPct: null,
+  };
+
+  it('uses the singular for one page', () => {
+    expect(mdCoverageSummary({ ...cov, unknownPages: 1 })).toEqual([
+      'Served on 1 of 1 page.',
+      'We could not do the check on 1 page.',
+    ]);
+  });
+
+  it('omits the served line when no page could be checked', () => {
+    const c = { ...cov, checkedPages: 0, servedPages: 0, unknownPages: 2 };
+    expect(mdCoverageSummary(c)).toEqual(['We could not do the check on 2 pages.']);
+    expect(mdCoverageSummary({ ...c, unknownPages: 1 })).toEqual([
+      'We could not do the check on 1 page.',
+    ]);
+  });
+
+  it('keeps the singular lines inside the STE limits', () => {
+    const lines = [
+      ...mdCoverageSummary({ ...cov, unknownPages: 1 }),
+      ...mdCoverageSummary({ ...cov, checkedPages: 0, servedPages: 0, unknownPages: 1 }),
+      mdSiteFix({ state: 'partial', failing: 1, checked: 1, topReason: 'html_returned' }),
+    ];
+    expect(lines.flatMap((l) => lintSte(l))).toEqual([]);
   });
 
   it('keeps each line inside the STE limits', () => {
