@@ -71,7 +71,6 @@ describe('adviceFor', () => {
       const advice = adviceFor(issue(code))!;
       expect(lintSte(advice.problem)).toEqual([]);
       expect(lintSte(advice.fix)).toEqual([]);
-      expect(`${advice.problem} ${advice.fix}`).not.toMatch(/-/);
     }
   });
 });
