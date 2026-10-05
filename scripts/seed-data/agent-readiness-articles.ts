@@ -433,4 +433,49 @@ Accept: application/json
 <p>If you already protect an endpoint with an API key, put x402 in front of that one endpoint first. It is a payment layer in front of an API you already have, and you can learn what agents will pay before pricing anything else.</p>
 </div>`,
   },
+  {
+    title: 'AI Usage Preferences: Telling AI Systems How They May Use Your Content',
+    slug: 'ai-usage-preferences-content-signals',
+    helpCategory: 'agent-readiness',
+    helpOrder: 100,
+    metricKey: 'ai-usage-preferences-content-signals',
+    excerpt:
+      'Content-Signal lines in robots.txt say yes or no to search, AI answers and AI training. What we check, where the line goes, and the mistake most sites make.',
+    content: `
+<h2>What we check</h2>
+<p>We read your robots.txt and look for <code>Content-Signal</code> lines. A line looks like this:</p>
+<pre><code>User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /</code></pre>
+<p>Each key takes <code>yes</code> or <code>no</code>:</p>
+<ul>
+<li><code>search</code>: building a search index and showing your pages in search results.</li>
+<li><code>ai-input</code>: giving your page to an AI model so it can answer a question, as ChatGPT search and Perplexity do.</li>
+<li><code>ai-train</code>: training or fine-tuning a model on your content.</li>
+</ul>
+<p>A key you leave out means you state no preference for that use. We also read the IETF draft form, <code>Content-Usage: train-ai=n</code>, and count it the same way.</p>
+<p>This check does not change your score. Crawlers follow these signals by choice, and the standard is still a draft, so we report it and do not reward or punish it.</p>
+
+<h2>Where the line goes</h2>
+<p>A <code>Content-Signal</code> line belongs to the <code>User-agent</code> group above it. Two placement mistakes are common.</p>
+<p>First, a crawler with its own group does not read the <code>User-agent: *</code> group. If your file has a <code>User-agent: GPTBot</code> group, GPTBot ignores the signal under <code>*</code>. Copy the line into that group too.</p>
+<p>Second, never put the line between two <code>User-agent</code> lines:</p>
+<pre><code>User-agent: GPTBot
+Content-Signal: ai-train=no
+User-agent: Googlebot
+Disallow: /private</code></pre>
+<p>Google reads GPTBot and Googlebot as one group here, so both are kept out of <code>/private</code>. Some other parsers end the group at the <code>Content-Signal</code> line and let GPTBot in. Put the line after the last <code>Allow</code> or <code>Disallow</code> rule of its group and the problem goes away.</p>
+
+<h2>Our default, and why</h2>
+<p>The robots.txt fix file in your report adds <code>search=yes, ai-input=yes, ai-train=no</code>. GenReady exists to help AI systems cite you. <code>ai-input=no</code> asks AI answer engines not to use your page, and that works against being cited. Training is a separate decision, so the default says no. Change it to <code>yes</code> if you want your content in training data.</p>
+<p>If <code>ai-input=yes</code> while robots.txt blocks a crawler that fetches pages for AI answers, such as PerplexityBot or ChatGPT-User, the two rules contradict each other. We flag that.</p>
+
+<h2>Cloudflare</h2>
+<p>If Cloudflare manages your robots.txt, it adds its own block at the top of the file, with its own <code>Content-signal</code> line. You cannot change that block by editing the file on your server. Change the signals in the Cloudflare dashboard, in the managed robots.txt setting. Our fix file leaves the block alone and tells you so.</p>
+
+<div class="tip">
+<h3>💡 Quick win</h3>
+<p>Open your robots.txt and search for <code>User-agent</code>. Every group that names an AI crawler and does not block it completely needs its own <code>Content-Signal</code> line.</p>
+</div>`,
+  },
 ];
