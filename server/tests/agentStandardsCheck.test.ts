@@ -184,3 +184,32 @@ describe('markdown coverage', () => {
     }
   });
 });
+
+describe('AI usage preferences in agent standards', () => {
+  const page = { url: 'https://x.com/', agentReadiness: {} };
+  const entry = (r: ReturnType<typeof computeAgentStandards>) =>
+    r.standards.find((s) => s.key === 'aiUsagePreferences')!;
+
+  it('reads detection from the site robots.txt', () => {
+    const result = computeAgentStandards([page], 'User-agent: *\nContent-Signal: ai-train=no\n');
+    expect(entry(result).detected).toBe(true);
+    expect(entry(result).aiUsageIssues).toEqual([]);
+  });
+
+  it('keeps errors and warnings on the entry, but not missing or information', () => {
+    const txt =
+      'User-agent: GPTBot\nContent-Signal: ai-train=no, use=x\nUser-agent: Googlebot\nDisallow: /p\n';
+    const codes = entry(computeAgentStandards([page], txt)).aiUsageIssues!.map((i) => i.code);
+    expect(codes).toEqual(['between_agents']);
+  });
+
+  it('falls back to page reports when the robots.txt text is unknown', () => {
+    const detectedPage = {
+      url: 'https://x.com/',
+      agentReadiness: { aiUsagePreferences: { status: 'detected' } },
+    };
+    const result = computeAgentStandards([detectedPage], null);
+    expect(entry(result).detected).toBe(true);
+    expect(entry(result).aiUsageIssues).toBeUndefined();
+  });
+});

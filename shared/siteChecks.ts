@@ -5,6 +5,7 @@
  */
 
 import type { MarkdownReason } from './agentReadiness';
+import type { PreferenceIssue } from './aiUsagePreferences';
 
 export type SiteCheckStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
@@ -163,6 +164,8 @@ export interface AgentStandardEntry {
   fix: string;
   /** Markdown for agents only. Absent on runs from before 2026-10. */
   coverage?: MarkdownCoverage;
+  /** AI usage preferences only: errors and warnings from the site robots.txt. */
+  aiUsageIssues?: PreferenceIssue[];
 }
 
 export interface AgentStandardsResult {

@@ -350,6 +350,26 @@ export const RULES: Record<string, Rule> = {
     fixType: 'config',
     verifyMode: 'manual',
   }),
+  // AI usage preferences (Content-Signal in robots.txt). Informational for the
+  // score, but a misplaced line can change what a crawler reads.
+  'agent_readiness.content_signal.missing': rule({
+    id: 'agent_readiness.content_signal.missing',
+    metric: 'AI Usage Preferences',
+    category: 'agent_readiness',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'config',
+    verifyMode: 'manual',
+  }),
+  'agent_readiness.content_signal.invalid': rule({
+    id: 'agent_readiness.content_signal.invalid',
+    metric: 'Content Signal Problems',
+    category: 'agent_readiness',
+    determinism: 'deterministic',
+    agentPolicy: 'propose',
+    fixType: 'config',
+    verifyMode: 'manual',
+  }),
 };
 
 /** Checklist metric name -> rule. Page-scoped checks only. */
@@ -377,6 +397,8 @@ const RULE_BY_CHECKLIST_METRIC: Record<string, string> = {
   Paywall: 'crawl.paywall.detected',
   'Internal Links': 'crawl.internal_links.few',
   'Image Descriptions': 'crawl.images.alt_missing',
+  'AI Usage Preferences': 'agent_readiness.content_signal.missing',
+  'Content Signal Problems': 'agent_readiness.content_signal.invalid',
 };
 
 /**
@@ -390,6 +412,7 @@ const RULE_BY_ACTION_ID: Record<string, string> = {
   'check-llms-txt-coverage': 'discovery.llms_txt.thin',
   'check-markdown-coverage': 'agent_readiness.markdown.partial_coverage',
   'check-markdown-vary': 'agent_readiness.markdown.vary_missing',
+  'check-ai-usage-problems': 'agent_readiness.content_signal.invalid',
 };
 
 /** Generated action ids: `check-schema-<pageType>-<type>`, `check-agent-<key>`. */

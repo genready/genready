@@ -5,6 +5,11 @@ import type {
 } from '@shared/siteChecks';
 import { asMarkdownDetails, type MarkdownReason } from '@shared/agentReadiness';
 import { MD_CHECK_NAME, mdSiteFix } from '@shared/content/markdownForAgents';
+import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
+import { analyzeAiUsagePreferences } from './aiUsagePreferences';
+
+const AI_USAGE_KEY = 'aiUsagePreferences';
+const MAX_AI_USAGE_ISSUES = 20;
 
 const MD_KEY = 'markdownNegotiation';
 const LIST_CAP = 10;
@@ -54,6 +59,11 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
     key: 'x402',
     label: 'x402 (payments)',
     fix: 'Support HTTP 402 with x402 payment headers so agents can pay for API access or content programmatically.',
+  },
+  {
+    key: AI_USAGE_KEY,
+    label: 'AI usage preferences (Content Signals)',
+    fix: `Add "${DEFAULT_CONTENT_SIGNAL_LINE}" to the User-agent: * group of robots.txt, and to each AI crawler's own group.`,
   },
 ];
 
@@ -143,31 +153,50 @@ function markdownFix(c: MarkdownCoverage, pages: AgentStandardsPage[]): string {
   return mdSiteFix({ state: 'complete' });
 }
 
-export function computeAgentStandards(pages: AgentStandardsPage[]): AgentStandardsResult {
-  const detectedKeys = new Set<string>();
+/**
+ * `robotsTxt` is the site's file when the run read one. It is the truth for
+ * AI usage preferences; page reports are the fallback for runs without it.
+ */
+export function computeAgentStandards(
+  pages: AgentStandardsPage[],
+  robotsTxt?: string | null,
+): AgentStandardsResult {
+  const prefs = typeof robotsTxt === 'string' ? analyzeAiUsagePreferences(robotsTxt) : null;
+  const pageKeys = new Set<string>();
   for (const { agentReadiness } of pages) {
     if (!agentReadiness) continue;
     for (const { key } of AGENT_STANDARDS) {
       const entry = agentReadiness[key] as { status?: string } | undefined;
-      if (entry?.status === 'detected') detectedKeys.add(key);
+      if (entry?.status === 'detected') pageKeys.add(key);
     }
   }
+  const isDetected = (key: string): boolean =>
+    key === AI_USAGE_KEY && prefs ? prefs.detected : pageKeys.has(key);
 
   const coverage = computeMarkdownCoverage(pages);
   const standards: AgentStandardEntry[] = AGENT_STANDARDS.map((s) => {
     const entry: AgentStandardEntry = {
       key: s.key,
       label: s.label,
-      detected: detectedKeys.has(s.key),
+      detected: isDetected(s.key),
       fix: s.fix,
     };
+    if (s.key === AI_USAGE_KEY && prefs) {
+      return {
+        ...entry,
+        aiUsageIssues: prefs.issues
+          .filter((i) => i.severity !== 'info' && i.code !== 'missing')
+          .slice(0, MAX_AI_USAGE_ISSUES),
+      };
+    }
     if (s.key !== MD_KEY) return entry;
     return { ...entry, fix: markdownFix(coverage, pages), coverage };
   });
 
+  const detectedCount = standards.filter((s) => s.detected).length;
   return {
-    status: detectedKeys.size > 0 ? 'pass' : 'warn',
-    detectedCount: detectedKeys.size,
+    status: detectedCount > 0 ? 'pass' : 'warn',
+    detectedCount,
     totalCount: AGENT_STANDARDS.length,
     standards,
   };
