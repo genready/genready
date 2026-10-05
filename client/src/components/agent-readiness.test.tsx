@@ -113,7 +113,17 @@ describe('Markdown for agents row', () => {
     });
     expect(html).toContain('Not served');
     expect(html).toContain('Your server sent HTML.');
-    expect(html).toContain('href="/help/markdown-content-negotiation"');
+    expect(html).toContain('href="/help/markdown-content-negotiation#platform-guides"');
+  });
+
+  it('links a detected row with a Vary warning to its row in the results table', () => {
+    const html = render({
+      status: 'detected',
+      message: 'm',
+      details: { ...details({ vary: null, warnings: ['vary_missing'] }) },
+    });
+    expect(html).toContain('href="/help/markdown-content-negotiation#reason-vary-missing"');
+    expect(html).toContain('Read what this result means');
   });
 
   it('renders an old report without details with its own message and the setup steps', () => {

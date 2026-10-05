@@ -296,7 +296,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     data['A2A Agent Card'] = agentResult(ar.a2aAgentCard);
     data['webMCP'] = agentResult(ar.webmcp);
     data['NLWeb'] = agentResult(ar.nlweb);
-    data['Markdown for Agents'] = agentResult(ar.markdownNegotiation);
+    data['Markdown for agents'] = agentResult(ar.markdownNegotiation);
     data['Agent Skills'] = agentResult(ar.agentSkillsIndex);
     data['UCP Commerce'] = agentResult(ar.ucp);
     data['x402 Payments'] = agentResult(ar.x402);
