@@ -84,11 +84,9 @@ describe('applyContentSignal edits', () => {
     );
   });
 
-  it('adds a closed * group before the first group when there is none', () => {
+  it('appends a * group when there is none', () => {
     const out = run(FIXTURES.no_star);
-    expect(out.text).toBe(
-      `User-agent: *\n${LINE}\nAllow: /\n\nUser-agent: Googlebot\nDisallow: /private\n`,
-    );
+    expect(out.text).toBe(`User-agent: Googlebot\nDisallow: /private\n\nUser-agent: *\n${LINE}\n`);
     expect(out.added).toBe(1);
   });
 
@@ -108,7 +106,7 @@ describe('applyContentSignal edits', () => {
     const out = run(FIXTURES.between_agents);
     expect(out.text).toBe(
       // The owner's line belongs to one group, so the new * group gets the default.
-      `User-agent: *\n${LINE}\nAllow: /\n\nUser-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /private\nContent-Signal: ai-train=no\n`,
+      `User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /private\nContent-Signal: ai-train=no\n\nUser-agent: *\n${LINE}\n`,
     );
     expect(out.repaired).toBe(1);
   });
@@ -186,6 +184,23 @@ describe('review fixes', () => {
   it('reads a CR-only file and adds nothing it already declares', () => {
     const text = `User-agent: *\r${LINE}\rDisallow: /admin\r`;
     expect(run(text)).toMatchObject({ added: 0, repaired: 0 });
+  });
+
+  it('closes a last group without rules before it appends the * group', () => {
+    expect(run('User-agent: CCBot\nContent-Signal: ai-train=yes\n').text).toBe(
+      `User-agent: CCBot\nContent-Signal: ai-train=yes\nDisallow:\n\nUser-agent: *\n${LINE}\n`,
+    );
+  });
+
+  it('never gives a new group rules that robots-parser reads under another spelling', () => {
+    // robots-parser does not read useragent: as a User-agent line.
+    const text = 'Allow: /*.pdf$\nuseragent: PerplexityBot\nDisallow: /*.pdf$\n';
+    const out = run(text);
+    for (const agent of ['GPTBot', 'Googlebot']) {
+      const google = isAllowed(parseRobots(text), agent, '/zz.pdf');
+      const now = rp(out.text, agent, '/zz.pdf');
+      expect(now === rp(text, agent, '/zz.pdf') || now === google).toBe(true);
+    }
   });
 
   it('never leaves a signal between User-agent lines, and a second run changes nothing', () => {

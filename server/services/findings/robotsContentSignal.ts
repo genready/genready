@@ -110,20 +110,32 @@ function cleanValues(text: string): Step {
 }
 
 /**
- * Adds a `User-agent: *` group with these signal lines, closed by `Allow: /`,
- * just before the first User-agent line. Appended at the end, it would join a
- * last group that has no rules. Only used when the file has no `*` group, so
- * `Allow: /` gives no crawler anything it did not have.
+ * Appends a `User-agent: *` group with these signal lines. Used only when the
+ * file has no `*` group. If the last group has no rules yet, it is closed
+ * with an empty `Disallow:` first: without a rule, Google reads the new
+ * `User-agent: *` as part of that group. An empty Disallow blocks nothing in
+ * either parser, and robots-parser ends a group at any record, so both read
+ * the same groups. Inserting the group earlier is worse: robots-parser does
+ * not read every spelling Google accepts (`useragent:`), so the new group
+ * could take over rules Google gives to someone else.
  */
 function withStarGroup(lines: readonly string[], signalLines: readonly string[]): string[] {
-  const group = ['User-agent: *', ...signalLines, 'Allow: /'];
-  const first = lines.findIndex((raw) => parseRobotsLine(raw).field === 'user-agent');
-  if (first === -1) {
-    const body = [...lines];
-    while (body.length > 0 && body[body.length - 1].trim() === '') body.pop();
-    return [...body, ...(body.length > 0 ? [''] : []), ...group, ''];
+  const body = [...lines];
+  while (body.length > 0 && body[body.length - 1].trim() === '') body.pop();
+  let lastAnchor: string | null = null;
+  for (let i = body.length - 1; i >= 0 && lastAnchor === null; i--) {
+    const field = parseRobotsLine(body[i]).field;
+    if (field === 'user-agent' || field === 'allow' || field === 'disallow') lastAnchor = field;
   }
-  return [...lines.slice(0, first), ...group, '', ...lines.slice(first)];
+  const closer = lastAnchor === 'user-agent' ? ['Disallow:'] : [];
+  return [
+    ...body,
+    ...closer,
+    ...(body.length > 0 ? [''] : []),
+    'User-agent: *',
+    ...signalLines,
+    '',
+  ];
 }
 
 /** Moves lines between User-agent lines, or before any group, to the end of a group. */
