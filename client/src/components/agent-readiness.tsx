@@ -15,6 +15,8 @@ import {
   mdResultMessage,
 } from '@shared/content/markdownForAgents';
 import { MarkdownEvidence } from './markdown-evidence';
+import { aiUsageRow } from './ai-usage-row';
+import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
 
 // Mirrors server/services/agentReadinessAnalysis.ts (client copy, like crawlability-analysis.tsx does)
 interface AgentDetectorResult {
@@ -32,6 +34,8 @@ export interface AgentReadinessData {
   agentSkillsIndex: AgentDetectorResult;
   ucp: AgentDetectorResult;
   x402: AgentDetectorResult;
+  /** Absent on reports from before 2026-10. */
+  aiUsagePreferences?: AgentDetectorResult;
   detectedCount: number;
   bonusPoints: number;
   summary: string;
@@ -140,6 +144,7 @@ const STANDARDS: { field: keyof AgentReadinessData; name: string; helpKey: strin
   { field: 'agentSkillsIndex', name: 'Agent Skills', helpKey: 'Agent Skills' },
   { field: 'ucp', name: 'UCP Commerce', helpKey: 'UCP Commerce' },
   { field: 'x402', name: 'x402 Payments', helpKey: 'x402 Payments' },
+  { field: 'aiUsagePreferences', name: 'AI usage preferences', helpKey: 'AI Usage Preferences' },
 ];
 
 const TIPS_BY_STANDARD: Record<string, string[]> = {
@@ -177,6 +182,11 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Publish a manifest at /.well-known/x402.json advertising your paid endpoints and prices',
     "Integrate an x402 facilitator (like Coinbase's) to verify and settle payments on your 402 responses",
     'List your services in x402 directories such as Agent.market so paying agents can find them',
+  ],
+  aiUsagePreferences: [
+    `Add "${DEFAULT_CONTENT_SIGNAL_LINE}" under User-agent: * in robots.txt`,
+    'Add the same line to each AI crawler that has its own User-agent group. That crawler does not read the * group',
+    'On Cloudflare, set the signals in the managed robots.txt setting, not in the file',
   ],
 };
 
@@ -289,6 +299,49 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
                   )}
                   {row.details && pageUrl && (
                     <MarkdownEvidence url={pageUrl} details={row.details} />
+                  )}
+                  <LearnMore metricKey={helpKey} />
+                </CollapsibleMetric>
+              );
+            }
+
+            if (field === 'aiUsagePreferences') {
+              const row = aiUsageRow(result);
+              const rowStatus: MetricStatus =
+                !row.checked || (status === 'detected' && row.hasErrors)
+                  ? 'average'
+                  : toCollapsibleStatus(status);
+              return (
+                <CollapsibleMetric
+                  key={field}
+                  status={rowStatus}
+                  name={name}
+                  rawValue={row.rawValue}
+                  badgeOverride={badge}
+                >
+                  <SectionLabel>What we found</SectionLabel>
+                  <p className="text-xs text-slate-600">{row.message}</p>
+                  {row.problems.length > 0 && (
+                    <>
+                      <SectionLabel>Problems in robots.txt</SectionLabel>
+                      <ul className="space-y-2">
+                        {row.problems.map((p) => (
+                          <li key={p.problem} className="text-xs text-slate-600">
+                            <span className="text-slate-900">{p.problem}</span> {p.fix}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {row.checked && status !== 'detected' && (
+                    <>
+                      <SectionLabel>How to improve</SectionLabel>
+                      <ul className="list-disc list-inside space-y-1">
+                        {tips.map((tip) => (
+                          <Tip key={tip}>{tip}</Tip>
+                        ))}
+                      </ul>
+                    </>
                   )}
                   <LearnMore metricKey={helpKey} />
                 </CollapsibleMetric>

@@ -149,3 +149,38 @@ describe('Markdown for agents row', () => {
     expect(curl).not.toContain('&quot; https://x.com/a;touch');
   });
 });
+
+describe('AI usage preferences row', () => {
+  const withPrefs = (prefs: AgentReadinessData['aiUsagePreferences']) =>
+    renderToString(
+      <Router ssrPath="/report/r1">
+        <AgentReadiness
+          data={{ ...data(off), aiUsagePreferences: prefs }}
+          pageUrl="https://example.com/"
+        />
+      </Router>,
+    ).replace(/<!-- -->/g, '');
+
+  it('shows Not checked for a report from before the check', () => {
+    expect(withPrefs(undefined)).toContain('Not checked');
+  });
+
+  it('shows the line to add when nothing is declared', () => {
+    const html = withPrefs({
+      status: 'not_detected',
+      message: 'No preferences.',
+      details: { issues: [{ code: 'missing', severity: 'warn' }] },
+    });
+    expect(html).toContain('Content-Signal: search=yes, ai-input=yes, ai-train=no');
+  });
+
+  it('lists problems in the robots.txt', () => {
+    const html = withPrefs({
+      status: 'detected',
+      message: 'Declared.',
+      details: { issues: [{ code: 'between_agents', severity: 'error', line: 2 }] },
+    });
+    expect(html).toContain('Problems in robots.txt');
+    expect(html).toContain('Line 2 of robots.txt');
+  });
+});

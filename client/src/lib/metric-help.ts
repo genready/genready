@@ -427,6 +427,19 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 </div>`,
     helpSlug: 'what-is-nlweb',
   },
+  'AI Usage Preferences': {
+    title: 'AI Usage Preferences',
+    description: 'Content-Signal lines in robots.txt that say how AI systems can use your content',
+    whatItMeasures: `<p>GenReady reads your robots.txt and looks for <code>Content-Signal</code> lines (and the IETF <code>Content-Usage</code> rule). Each line says yes or no to three uses: <code>search</code>, <code>ai-input</code> (AI answers that read your page) and <code>ai-train</code> (model training). We also check that each line sits in the right User-agent group.</p>`,
+    whyItMattersForAI: `<p>AI companies that respect these signals read them before they use a page. Without a signal, they guess. This check is informational and does not change your score.</p>`,
+    howToImprove: `<ol>
+<li>Add <code>Content-Signal: search=yes, ai-input=yes, ai-train=no</code> under <code>User-agent: *</code></li>
+<li>Add the same line to each AI crawler that has its own group, because that crawler does not read the <code>*</code> group</li>
+<li>Put the line after the group's Allow or Disallow rules, never between two User-agent lines</li>
+<li>On Cloudflare, set the signals in the managed robots.txt setting</li>
+</ol>`,
+    helpSlug: 'ai-usage-preferences-content-signals',
+  },
   'Markdown for Agents': {
     title: 'Markdown for Agents',
     description: 'Serving clean Markdown when a client asks for text/markdown',
