@@ -27,6 +27,7 @@ import { BASE_URL } from '@shared/pageMeta';
 import { articleListUrl } from '@shared/articleList';
 import { getHelpNeighbors } from '@shared/helpCategories';
 import { trackEvent } from '@/lib/analytics';
+import { scrollToHash } from '@/lib/scroll-to-hash';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -415,6 +416,11 @@ export default function ArticlePage() {
     });
     return () => observerRef.current?.disconnect();
   }, [processedHtml, headings.length]);
+
+  // Links such as /help/<slug>#platform-guides land on the anchor, not the top.
+  useEffect(() => {
+    if (processedHtml) scrollToHash(window.location.hash);
+  }, [processedHtml]);
 
   // ── Loading ────────────────────────────────────────────────────────────────
   if (isLoading) {

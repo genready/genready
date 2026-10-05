@@ -6,12 +6,11 @@ import { Link } from 'wouter';
 import { Bot, Check, X, AlertTriangle } from 'lucide-react';
 import { asMarkdownDetails } from '@shared/agentReadiness';
 import {
-  MD_HELP_PATH,
   MD_ROW_VALUES,
-  MD_SETUP_LINK_TEXT,
   MD_VARY_NOTE,
   MD_WARNING_MESSAGES,
   mdFixSteps,
+  mdHelpLink,
   mdResultMessage,
 } from '@shared/content/markdownForAgents';
 import { MarkdownEvidence } from './markdown-evidence';
@@ -140,7 +139,7 @@ const STANDARDS: { field: keyof AgentReadinessData; name: string; helpKey: strin
   { field: 'a2aAgentCard', name: 'A2A Agent Card', helpKey: 'A2A Agent Card' },
   { field: 'webmcp', name: 'webMCP', helpKey: 'webMCP' },
   { field: 'nlweb', name: 'NLWeb', helpKey: 'NLWeb' },
-  { field: 'markdownNegotiation', name: 'Markdown for agents', helpKey: 'Markdown for Agents' },
+  { field: 'markdownNegotiation', name: 'Markdown for agents', helpKey: 'Markdown for agents' },
   { field: 'agentSkillsIndex', name: 'Agent Skills', helpKey: 'Agent Skills' },
   { field: 'ucp', name: 'UCP Commerce', helpKey: 'UCP Commerce' },
   { field: 'x402', name: 'x402 Payments', helpKey: 'x402 Payments' },
@@ -205,7 +204,7 @@ function markdownRow(result: AgentDetectorResult | undefined) {
     : null;
   // Without details, only a not_detected row has steps we can trust (the setup steps).
   const steps = details || status === 'not_detected' ? mdFixSteps(details) : [];
-  return { rawValue, message, warning, steps, details };
+  return { rawValue, message, warning, steps, details, helpLink: mdHelpLink(details) };
 }
 
 export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
@@ -290,10 +289,10 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
                       </ul>
                       {/* "~" keeps the link absolute when the report renders inside the /dashboard nest. */}
                       <Link
-                        href={`~${MD_HELP_PATH}`}
+                        href={`~${row.helpLink.href}`}
                         className="text-xs font-medium text-violet-700 underline mt-2 inline-block"
                       >
-                        {MD_SETUP_LINK_TEXT}
+                        {row.helpLink.text}
                       </Link>
                     </>
                   )}

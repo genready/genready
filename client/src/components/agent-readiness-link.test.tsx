@@ -54,7 +54,7 @@ function renderRow(base?: string, path = '/report/r1') {
 describe('Markdown setup guide link', () => {
   it('keeps the top-level help path inside a nested router', () => {
     expect(renderRow('/dashboard', '/dashboard/report/r1')?.getAttribute('href')).toBe(
-      MD_HELP_PATH,
+      `${MD_HELP_PATH}#platform-guides`,
     );
   });
 
@@ -76,7 +76,7 @@ describe('Markdown setup guide link', () => {
       (a) => a.textContent === MD_SETUP_LINK_TEXT,
     );
     expect(link).toBeDefined();
-    expect(link!.getAttribute('href')).toBe(MD_HELP_PATH);
+    expect(link!.getAttribute('href')).toBe(`${MD_HELP_PATH}#platform-guides`);
 
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
     act(() => {

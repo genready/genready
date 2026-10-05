@@ -334,8 +334,8 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
 <p>Almost no sites implement any of these yet, so this category is bonus-only: each detected standard adds +1 to your total score, up to +4. Missing them never costs you anything, and the check runs free on every scan.</p>`,
     howToImprove: `<ol>
-<li><strong>Pick the standard that fits your site</strong> - an MCP or A2A card if you already expose an API or agent, Markdown negotiation if you don't</li>
-<li><strong>Start with the cheapest win</strong> - Markdown content negotiation and Agent Skills indices are usually a few hours of work, not a new service</li>
+<li><strong>Pick the standard that fits your site</strong> - an MCP or A2A card if you already have an API or agent, and Markdown for agents if you do not</li>
+<li><strong>Start with the cheapest win</strong> - Markdown for agents and Agent Skills indices can take a few hours of work, not a new service</li>
 <li><strong>Publish one well-known file at a time</strong> - each standard lives at its own path, so you can ship them independently</li>
 <li><strong>Re-scan after each addition</strong> - GenReady rechecks agent readiness on every scan, cached or fresh</li>
 </ol>`,
@@ -346,7 +346,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <tr><td><strong>A2A Agent Card</strong></td><td>Other agents discover and work with yours</td></tr>
 <tr><td><strong>webMCP</strong></td><td>Browser agents call defined page functions instead of guessing at buttons</td></tr>
 <tr><td><strong>NLWeb</strong></td><td>Agents ask your site questions in plain language</td></tr>
-<tr><td><strong>Markdown for Agents</strong></td><td>Agents read clean text instead of paying to parse HTML</td></tr>
+<tr><td><strong>Markdown for agents</strong></td><td>Agents read the content, not HTML that costs tokens</td></tr>
 <tr><td><strong>Agent Skills</strong></td><td>Agents load ready-made instructions for using your product</td></tr>
 <tr><td><strong>UCP Commerce</strong></td><td>Shopping agents find your products and complete purchases</td></tr>
 <tr><td><strong>x402 Payments</strong></td><td>Agents pay for your content or API without a human account</td></tr>
@@ -355,7 +355,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Add Markdown content negotiation first - honoring an <code>Accept: text/markdown</code> header on your existing pages is the smallest lift of the eight and still worth a point.</p>
+<p>Add Markdown for agents first. Send a markdown version of your pages when the Accept header contains <code>text/markdown</code>. It is the smallest change of the eight standards, and it adds one point.</p>
 </div>`,
     helpSlug: 'what-is-agent-readiness',
   },
@@ -440,20 +440,21 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 </ol>`,
     helpSlug: 'ai-usage-preferences-content-signals',
   },
-  'Markdown for Agents': {
-    title: 'Markdown for Agents',
-    description: 'Serving clean Markdown when a client asks for text/markdown',
-    whatItMeasures: `<p>GenReady re-requests your page with an <code>Accept: text/markdown</code> header and checks whether the response's <code>Content-Type</code> comes back as <code>text/markdown</code>. Anything else - including a 200 response that ignores the header and returns HTML anyway - counts as not detected.</p>`,
-    whyItMattersForAI: `<p>Agents pay per token they read. Serving Markdown instead of HTML when a client asks for it strips out the markup noise, so agents spend less to process your content and are less likely to misquote something buried in a nav bar or a script tag. Detected support adds +1 to your total score.</p>`,
+  'Markdown for agents': {
+    title: 'Markdown for agents',
+    description: 'Your server sends a markdown version of a page when an AI agent asks for it',
+    whatItMeasures: `<p>GenReady asks your page for markdown. The request has the Accept header that AI agents send: <code>text/markdown, text/html;q=0.9, */*;q=0.8</code>. The check passes when your server sends a 2xx status, the Content-Type header <code>text/markdown</code> and a body that is markdown, not HTML.</p>
+<p>If your server sends HTML, GenReady looks for a .md link on the page. A .md link is <code>rel="alternate" type="text/markdown"</code>. A working .md link also passes. A markdown response without <code>Vary: Accept</code> passes with a warning.</p>`,
+    whyItMattersForAI: `<p>An AI agent pays for each token that it reads. Most of an HTML page is navigation, scripts and layout. On the pages that we tested in October 2026, the markdown version was 84% to 99% smaller than the HTML. A detected markdown version adds +1 to your total score.</p>`,
     howToImprove: `<ol>
-<li><strong>Check your CDN or framework</strong> - several already support Markdown content negotiation with a config flag rather than custom code</li>
-<li><strong>Honor the Accept header</strong> - return your content as Markdown when a client explicitly requests <code>text/markdown</code></li>
-<li><strong>Set the content type correctly</strong> - the response must declare <code>Content-Type: text/markdown</code>, not just contain Markdown-formatted text</li>
-<li><strong>Leave default requests untouched</strong> - human browsers without that header should keep getting normal HTML</li>
+<li><strong>Find your platform in the setup guide.</strong> Some platforms need one setting only.</li>
+<li><strong>Send the markdown version when the Accept header contains text/markdown.</strong> Browsers do not send this header, so they keep getting HTML.</li>
+<li><strong>Set the Content-Type header to text/markdown.</strong> Markdown text with the Content-Type header text/plain or text/html does not pass.</li>
+<li><strong>Add Vary: Accept to both responses.</strong> Without it, a CDN can send the wrong version.</li>
 </ol>`,
     extra: `<div class="tip">
-<h3>💡 Quick win</h3>
-<p>Check whether your CDN can already handle this content negotiation before writing any custom server code - several support it out of the box.</p>
+<h3>💡 Test it</h3>
+<p>Run <code>curl -s -D - -o /dev/null -H "Accept: text/markdown" https://yoursite.com/</code>. Look for <code>content-type: text/markdown</code> and <code>vary: Accept</code> in the output.</p>
 </div>`,
     helpSlug: 'markdown-content-negotiation',
   },

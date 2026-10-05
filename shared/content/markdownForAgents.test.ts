@@ -9,6 +9,7 @@ import {
   mdResultMessage,
   mdFixSteps,
   mdSiteFix,
+  mdHelpLink,
   mdCoverageSummary,
 } from './markdownForAgents';
 import type { MarkdownForAgentsDetails, MarkdownReason } from '../agentReadiness';
@@ -200,5 +201,42 @@ describe('mdCoverageSummary', () => {
       medianSavingsPct: null,
     });
     expect(lines.flatMap((l) => lintSte(l))).toEqual([]);
+  });
+});
+
+describe('mdHelpLink', () => {
+  it('sends setup-type results to the platform guides', () => {
+    expect(mdHelpLink(null)).toEqual({
+      href: '/help/markdown-content-negotiation#platform-guides',
+      text: 'Open the setup guide',
+    });
+    expect(mdHelpLink({ ...base, reason: 'html_returned' }).href).toBe(
+      '/help/markdown-content-negotiation#platform-guides',
+    );
+  });
+
+  it('sends other results to their row in the results table', () => {
+    const cases: Array<[Partial<MarkdownForAgentsDetails>, string]> = [
+      [{ reason: 'wrong_content_type' }, 'reason-wrong-content-type'],
+      [{ reason: 'html_labelled_markdown' }, 'reason-html-labelled-markdown'],
+      [{ reason: 'empty_body' }, 'reason-empty-body'],
+      [{ reason: 'http_error' }, 'reason-http-error'],
+      [{ reason: 'alternate_broken' }, 'reason-alternate-broken'],
+      [{ reason: 'timeout' }, 'reason-check-failed'],
+      [{ reason: 'fetch_error' }, 'reason-check-failed'],
+      [{ reason: 'unsafe_redirect' }, 'reason-check-failed'],
+      [{ source: 'alternate' }, 'reason-alternate'],
+      [{ source: 'negotiation', warnings: ['vary_missing'] }, 'reason-vary-missing'],
+    ];
+    for (const [over, anchor] of cases) {
+      const link = mdHelpLink({ ...base, ...over });
+      expect(link.href).toBe(`/help/markdown-content-negotiation#${anchor}`);
+      expect(link.text).toBe('Read what this result means');
+    }
+  });
+
+  it('keeps every link text inside the STE limits', () => {
+    expect(lintSte(mdHelpLink(null).text)).toEqual([]);
+    expect(lintSte(mdHelpLink({ ...base, reason: 'empty_body' }).text)).toEqual([]);
   });
 });

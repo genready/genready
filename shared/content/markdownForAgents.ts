@@ -10,6 +10,41 @@ import type { MarkdownCoverage } from '../siteChecks';
 export const MD_CHECK_NAME = 'Markdown for agents';
 export const MD_HELP_PATH = '/help/markdown-content-negotiation';
 export const MD_SETUP_LINK_TEXT = 'Open the setup guide';
+const MD_RESULT_LINK_TEXT = 'Read what this result means';
+
+/** Results whose fix is "set it up": they go to the platform guides. */
+const SETUP_REASONS: ReadonlySet<MarkdownReason> = new Set(['html_returned']);
+/** Results where we could not do the check share one row in the article. */
+const CHECK_FAILED_REASONS: ReadonlySet<MarkdownReason> = new Set([
+  'timeout',
+  'fetch_error',
+  'unsafe_redirect',
+]);
+
+/**
+ * The help article link for one result. The anchors are the `id`s of the
+ * results-table rows and the platform guides heading in the
+ * `markdown-content-negotiation` article (scripts/seed-data).
+ */
+export function mdHelpLink(details: MarkdownForAgentsDetails | null): {
+  href: string;
+  text: string;
+} {
+  const setup = { href: `${MD_HELP_PATH}#platform-guides`, text: MD_SETUP_LINK_TEXT };
+  if (!details) return setup;
+  let anchor: string | null = null;
+  if (details.reason) {
+    if (SETUP_REASONS.has(details.reason)) return setup;
+    anchor = CHECK_FAILED_REASONS.has(details.reason)
+      ? 'reason-check-failed'
+      : `reason-${details.reason.replace(/_/g, '-')}`;
+  } else if (details.source === 'alternate') {
+    anchor = 'reason-alternate';
+  } else if (details.warnings.includes('vary_missing')) {
+    anchor = 'reason-vary-missing';
+  }
+  return anchor ? { href: `${MD_HELP_PATH}#${anchor}`, text: MD_RESULT_LINK_TEXT } : setup;
+}
 
 export const MD_ROW_VALUES = {
   negotiation: 'Served as markdown',
