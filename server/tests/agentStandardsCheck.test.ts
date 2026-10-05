@@ -12,7 +12,8 @@ describe('computeAgentStandards', () => {
     const result = computeAgentStandards(
       reports.map((r, i) => ({ url: `https://x.com/${i}`, agentReadiness: r })),
     );
-    expect(result.totalCount).toBe(AGENT_STANDARDS.length);
+    // AI usage preferences is a row but not a counted standard.
+    expect(result.totalCount).toBe(AGENT_STANDARDS.length - 1);
     expect(result.detectedCount).toBe(2);
     expect(result.standards.find((s) => s.key === 'mcpServerCard')!.detected).toBe(true);
     expect(result.standards.find((s) => s.key === 'x402')!.detected).toBe(true);
@@ -211,5 +212,18 @@ describe('AI usage preferences in agent standards', () => {
     const result = computeAgentStandards([detectedPage], null);
     expect(entry(result).detected).toBe(true);
     expect(entry(result).aiUsageIssues).toBeUndefined();
+  });
+});
+
+describe('AI usage preferences do not change the site standards count', () => {
+  it('keeps status, detected count and total to the 8 counted standards', () => {
+    const result = computeAgentStandards(
+      [{ url: 'https://x.com/', agentReadiness: {} }],
+      'User-agent: *\nContent-Signal: ai-train=no\n',
+    );
+    expect(result.standards.find((s) => s.key === 'aiUsagePreferences')!.detected).toBe(true);
+    expect(result.detectedCount).toBe(0);
+    expect(result.totalCount).toBe(8);
+    expect(result.status).toBe('warn');
   });
 });

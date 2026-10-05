@@ -314,3 +314,33 @@ describe('example page distribution (B4)', () => {
     expect(worst.examplePages.length).toBeLessThanOrEqual(25);
   });
 });
+
+describe('site-wide robots.txt items', () => {
+  it('leaves AI usage preference items to the site check, so the fix plan lists them once', () => {
+    const withPrefs = () => {
+      const report = fakeReport(30);
+      report.deterministicData.agent_readiness_analysis = {
+        aiUsagePreferences: {
+          status: 'not_detected',
+          details: {
+            issues: [
+              { code: 'missing', severity: 'warn' },
+              { code: 'bad_value', severity: 'error', line: 3 },
+            ],
+          },
+        },
+      };
+      return report;
+    };
+    const pages: PageWithReport[] = ['a', 'b'].map((p) => ({
+      id: p,
+      url: `https://a.com/${p}`,
+      pageType: 'blog_post',
+      status: 'complete',
+      report: withPrefs(),
+    }));
+    const metrics = computeDomainIssues(pages).map((i) => i.metric);
+    expect(metrics).not.toContain('AI Usage Preferences');
+    expect(metrics).not.toContain('Content Signal Problems');
+  });
+});

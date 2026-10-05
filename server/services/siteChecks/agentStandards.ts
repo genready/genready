@@ -193,11 +193,14 @@ export function computeAgentStandards(
     return { ...entry, fix: markdownFix(coverage, pages), coverage };
   });
 
-  const detectedCount = standards.filter((s) => s.detected).length;
+  // AI usage preferences is informational: it shows as a row but does not
+  // count toward the site's standards, its status or its verdict line.
+  const counted = standards.filter((s) => s.key !== AI_USAGE_KEY);
+  const detectedCount = counted.filter((s) => s.detected).length;
   return {
     status: detectedCount > 0 ? 'pass' : 'warn',
     detectedCount,
-    totalCount: AGENT_STANDARDS.length,
+    totalCount: counted.length,
     standards,
   };
 }
