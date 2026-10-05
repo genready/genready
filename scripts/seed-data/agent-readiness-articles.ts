@@ -66,11 +66,11 @@ export const agentReadinessArticles: SeedArticle[] = [
       'Send a markdown version of your pages to AI agents. This article tells you what GenReady checks, what each result means, and how to add it on six platforms.',
     content: `
 <h2>In short</h2>
-<p>An AI agent can ask your server for a markdown version of a page. It does this with the HTTP Accept header. When your server sends markdown, the agent reads your content and not your page layout. On Cloudflare, this takes one setting, and Mintlify, GitBook and Fern do it by default.</p>
+<p>An AI agent can ask your server for a markdown version of a page. It does this with the HTTP Accept header. When your server sends markdown, the agent reads your content and not your page layout. On Cloudflare, this takes one setting. Mintlify sends markdown by default.</p>
 
 <h2>Why it is important</h2>
-<p>An AI agent pays for each token that it reads. Most of an HTML page is navigation, scripts and layout. On the sites that we tested, the markdown version was 84% to 99% smaller than the HTML. The agent also gets less noise, so it is less likely to quote your cookie banner.</p>
-<p>A detected markdown version adds +1 to your GenReady score. It does not change your Google ranking. Not all AI agents ask for markdown. Claude Code, Gemini CLI and OpenCode send the header. We found no source that shows OpenAI or Perplexity agents send it.</p>
+<p>An AI agent pays for each token that it reads. Most of an HTML page is navigation, scripts and layout. In October 2026, we tested pages on Cloudflare, Vercel, Mintlify and genready.ai. The markdown version was 84% to 99% smaller than the HTML. The agent also gets less noise, so it is less likely to quote your cookie banner.</p>
+<p>A detected markdown version adds +1 to your GenReady score. Not all AI agents ask for markdown. Claude Code and OpenCode send an Accept header that asks for markdown. We found no source that shows OpenAI or Perplexity agents send it.</p>
 
 <h2>What GenReady checks</h2>
 <p>GenReady requests your page again with this Accept header:</p>
@@ -79,7 +79,7 @@ export const agentReadinessArticles: SeedArticle[] = [
 <ul>
 <li>The status is 2xx.</li>
 <li>The Content-Type header is <code>text/markdown</code>.</li>
-<li>The body is markdown. It has at least 50 characters that are not spaces, and it does not start with an HTML tag.</li>
+<li>The body is markdown. It has at least 50 characters that are not spaces, and it does not start with an HTML document tag such as <code>&lt;html&gt;</code>.</li>
 </ul>
 <p>If your server sends HTML, GenReady looks for a .md link on the page or in the Link header. A .md link is <code>&lt;link rel="alternate" type="text/markdown" href="..."&gt;</code>. If that URL sends markdown, the check also passes.</p>
 <p>A markdown response without <code>Vary: Accept</code> passes with a warning. In a site scan, GenReady also shows how many of your pages send markdown.</p>
@@ -121,7 +121,7 @@ export const agentReadinessArticles: SeedArticle[] = [
 <ol>
 <li>In the Cloudflare dashboard, select your account and your zone.</li>
 <li>Open <strong>AI Crawl Control</strong>.</li>
-<li>Turn on <strong>Cloudflare Markdown for Agents</strong>.</li>
+<li>Turn on the Cloudflare setting <strong>Markdown for Agents</strong>.</li>
 <li>To use it on some paths only, add a Configuration Rule with the Cloudflare setting <strong>Markdown for Agents</strong>.</li>
 </ol>
 <p>Cloudflare adds <code>Vary: Accept</code> and the token headers <code>x-markdown-tokens</code> and <code>x-original-tokens</code>. It converts HTML responses up to 2 MB.</p>
@@ -132,7 +132,8 @@ export const agentReadinessArticles: SeedArticle[] = [
 <ol>
 <li>Create a route handler that returns the markdown version of a page with <code>Content-Type: text/markdown</code>.</li>
 <li>Add a rewrite with a <code>has</code> condition on the <code>accept</code> header, in <code>beforeFiles</code>.</li>
-<li>Add <code>Vary: Accept</code> to both responses. The Vercel examples do not set it.</li>
+<li>Add <code>Vary: Accept</code> to the markdown response in the route handler. The Vercel examples do not set it.</li>
+<li>Add <code>Vary: Accept</code> to the HTML response with a <code>headers()</code> rule in <code>next.config.ts</code>.</li>
 <li>Deploy, and test the page with curl.</li>
 </ol>
 <pre><code>// next.config.ts
@@ -156,8 +157,8 @@ export default nextConfig;</code></pre>
 <p>Source: <a href="https://vercel.com/kb/guide/how-to-serve-documentation-for-agents">Vercel guide</a> and <a href="https://vercel.com/blog/making-agent-friendly-pages-with-content-negotiation">Vercel blog</a>. Checked: 2026-10-05.</p>
 
 <h3>Netlify</h3>
-<p>Netlify has no setting for this. Use an Edge Function that reads the Accept header. Your build must also write a markdown version of each page, for example <code>index.md</code> next to <code>index.html</code>.</p>
-<p><strong>Warning:</strong> Netlify custom headers do not apply to Edge Function responses. Do a check that your HTML responses also send <code>Vary: Accept</code>.</p>
+<p>We found no Netlify setting for this. Use an Edge Function that reads the Accept header. Your build must also write a markdown version of each page, for example <code>index.md</code> next to <code>index.html</code>.</p>
+<p><strong>Warning:</strong> The Edge Function runs only for markdown requests, so your HTML responses do not get <code>Vary: Accept</code> from it. Add <code>Vary: Accept</code> to your HTML files with a <code>[[headers]]</code> rule in <code>netlify.toml</code>. Netlify custom headers do not apply to Edge Function responses.</p>
 <ol>
 <li>Make your build write a markdown version of each page next to its HTML file.</li>
 <li>Create the file <code>netlify/edge-functions/markdown.ts</code>.</li>
@@ -168,10 +169,10 @@ export default nextConfig;</code></pre>
 <p>Source: <a href="https://kittygiraudel.com/2026/04/20/content-negotiation-on-netlify/">guide by Kitty Giraudel</a> and the <a href="https://docs.netlify.com/build/edge-functions/declarations/">Netlify Edge Functions documentation</a>. Netlify has no guide for this. Checked: 2026-10-05.</p>
 
 <h3>WordPress</h3>
-<p>WordPress needs a plugin for this. The plugins are new, and most have fewer than 1,000 active installs. Two maintained examples:</p>
+<p>WordPress needs a plugin for this. The plugins are new, and most have fewer than 1,000 active installs. Two examples that had updates in 2026:</p>
 <ul>
-<li><a href="https://wordpress.org/plugins/mescio-for-agents/">Mescio for Agents</a>, in the WordPress.org directory.</li>
-<li><a href="https://github.com/roots/post-content-to-markdown">Post Content to Markdown</a> by Roots, installed with Composer.</li>
+<li><a href="https://wordpress.org/plugins/mescio-for-agents/">Mescio for Agents</a>, in the WordPress.org directory. When it finds LiteSpeed Cache or WP Rocket, it does not send markdown at the page URL. It then uses a separate REST URL.</li>
+<li><a href="https://github.com/roots/post-content-to-markdown">Post Content to Markdown</a> by Roots, installed with Composer. An open issue reports that it sends HTML for <code>text/markdown, text/html, */*</code>.</li>
 </ul>
 <p><strong>Warning:</strong> Some page caches ignore <code>Vary: Accept</code>, for example LiteSpeed Cache, WP Rocket and Cloudflare APO. They can then send the markdown version to people. Open your pages in a browser after you install the plugin.</p>
 <ol>
@@ -195,7 +196,13 @@ export default nextConfig;</code></pre>
 <h3>Any server</h3>
 <p>On your own server, the rule is the same everywhere. Read the Accept header. If it prefers <code>text/markdown</code>, send the markdown version. Always send <code>Vary: Accept</code>.</p>
 <p>This Express example sends a stored markdown file for each docs page:</p>
-<pre><code>app.use((req, res, next) =&gt; {
+<pre><code>import express from 'express';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const app = express();
+
+app.use((req, res, next) =&gt; {
   res.vary('Accept');
   next();
 });
@@ -219,7 +226,7 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
 <pre><code>curl -s -D - -o /dev/null -H "Accept: text/markdown, text/html;q=0.9, */*;q=0.8" https://yoursite.com/page</code></pre>
 <p>Look for <code>content-type: text/markdown</code> and <code>vary: Accept</code> in the output. Then run the command without the Accept header. You must get <code>text/html</code>.</p>
 <p>Use a GET request, as in this command. Some servers send markdown only for GET, so <code>curl -I</code> can show HTML.</p>
-<p>genready.ai sends markdown for its public pages. Try <code>curl -H "Accept: text/markdown" https://genready.ai/help</code>.</p>
+<p>genready.ai sends markdown for its home page, help center and blog. Try <code>curl -H "Accept: text/markdown" https://genready.ai/help</code>.</p>
 
 <h2>Markdown for agents and llms.txt</h2>
 <p>llms.txt and markdown negotiation work together. llms.txt is a list of the important pages on your site, and its links can point to markdown versions. Markdown negotiation sends the markdown version at the normal page URL. See <a href="/help/llms-txt-file">the llms.txt article</a>.</p>`,

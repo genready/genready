@@ -443,9 +443,9 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Markdown for agents': {
     title: 'Markdown for agents',
     description: 'Your server sends a markdown version of a page when an AI agent asks for it',
-    whatItMeasures: `<p>GenReady asks your page for markdown. The request has the Accept header that AI agents send: <code>text/markdown, text/html;q=0.9, */*;q=0.8</code>. The check passes when your server sends status 200, the Content-Type header <code>text/markdown</code> and a body that is markdown, not HTML.</p>
+    whatItMeasures: `<p>GenReady asks your page for markdown. The request has the Accept header that AI agents send: <code>text/markdown, text/html;q=0.9, */*;q=0.8</code>. The check passes when your server sends a 2xx status, the Content-Type header <code>text/markdown</code> and a body that is markdown, not HTML.</p>
 <p>If your server sends HTML, GenReady looks for a .md link on the page. A .md link is <code>rel="alternate" type="text/markdown"</code>. A working .md link also passes. A markdown response without <code>Vary: Accept</code> passes with a warning.</p>`,
-    whyItMattersForAI: `<p>An AI agent pays for each token that it reads. Most of an HTML page is navigation, scripts and layout. On the sites that we tested, the markdown version of a page was 84% to 99% smaller than the HTML. A detected markdown version adds +1 to your total score. It does not change your Google ranking.</p>`,
+    whyItMattersForAI: `<p>An AI agent pays for each token that it reads. Most of an HTML page is navigation, scripts and layout. On the pages that we tested in October 2026, the markdown version was 84% to 99% smaller than the HTML. A detected markdown version adds +1 to your total score.</p>`,
     howToImprove: `<ol>
 <li><strong>Find your platform in the setup guide.</strong> Some platforms need one setting only.</li>
 <li><strong>Send the markdown version when the Accept header contains text/markdown.</strong> Browsers do not send this header, so they keep getting HTML.</li>
