@@ -8,6 +8,14 @@
  * Crawl-delay, unknown fields and blank lines do not end it.
  */
 
+/**
+ * Lines as Google and robots-parser read them: CR LF, a lone LF and a lone
+ * CR each end a line. Splitting on LF alone hides a rule behind a lone CR.
+ */
+export function splitRobotsLines(text: string): string[] {
+  return text.split(/\r\n|\r|\n/);
+}
+
 export interface RobotsLine {
   /** Lower-case field name, with user-agent spellings normalised; null for blank/comment lines. */
   field: string | null;
@@ -46,7 +54,7 @@ export function parseRobots(content: string): RobotsRules {
   let currentAgents: string[] = [];
   let lastWasAgent = false;
 
-  for (const rawLine of content.split('\n')) {
+  for (const rawLine of splitRobotsLines(content)) {
     const { field, value } = parseRobotsLine(rawLine);
     if (field === null) continue;
 
@@ -69,22 +77,37 @@ export function parseRobots(content: string): RobotsRules {
   return { groups };
 }
 
-const REGEX_METACHARS = /[.+?^${}()|[\]\\]/g;
-
 /**
- * Converts a robots.txt rule path into a regex that matches it as a pattern:
- * - `*` matches any sequence of characters
- * - a trailing `$` anchors the match to the end of the path
- * - everything else is matched literally, anchored at the start
+ * Does a robots.txt rule path match the start of `path`? `*` matches any
+ * run of characters and a trailing `$` anchors the end, as Google reads them.
+ * It tracks the set of reachable positions in `path`, so it is linear in
+ * pattern length times path length. A regex built from the rule backtracks
+ * exponentially on patterns such as `/*a*a*a*a*b`.
  */
-function ruleToRegExp(rulePath: string): RegExp {
-  const hasEndAnchor = rulePath.endsWith('$');
-  const body = hasEndAnchor ? rulePath.slice(0, -1) : rulePath;
-  const pattern = body
-    .split('*')
-    .map((segment) => segment.replace(REGEX_METACHARS, '\\$&'))
-    .join('.*');
-  return new RegExp(`^${pattern}${hasEndAnchor ? '$' : ''}`);
+function ruleMatches(rulePath: string, path: string): boolean {
+  const anchored = rulePath.endsWith('$');
+  const pattern = anchored ? rulePath.slice(0, -1) : rulePath;
+  let reachable: boolean[] = new Array(path.length + 1).fill(false);
+  reachable[0] = true;
+  for (const ch of pattern) {
+    const next: boolean[] = new Array(path.length + 1).fill(false);
+    let any = false;
+    if (ch === '*') {
+      const first = reachable.indexOf(true);
+      for (let p = first; p <= path.length; p++) next[p] = true;
+      any = first !== -1;
+    } else {
+      for (let p = 0; p < path.length; p++) {
+        if (reachable[p] && path[p] === ch) {
+          next[p + 1] = true;
+          any = true;
+        }
+      }
+    }
+    if (!any) return false;
+    reachable = next;
+  }
+  return anchored ? reachable[path.length] : true;
 }
 
 export function isAllowed(rules: RobotsRules, bot: string, path: string): boolean {
@@ -93,7 +116,7 @@ export function isAllowed(rules: RobotsRules, bot: string, path: string): boolea
 
   let best: RobotsRule | null = null;
   for (const rule of group) {
-    if (!ruleToRegExp(rule.path).test(path)) continue;
+    if (!ruleMatches(rule.path, path)) continue;
     if (
       best === null ||
       rule.path.length > best.path.length ||
