@@ -5,7 +5,36 @@ import { matchRoute, enabledRoutes, type SsrRoute } from './routes';
 import { buildDocument } from './document';
 import { cacheGet, cacheSet, applyNonce } from './htmlCache';
 
-const CACHE_CONTROL = 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400';
+export const CACHE_CONTROL = 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400';
+
+/**
+ * The same URL also answers with markdown (server/ssr/markdown.ts), so caches
+ * must key on Accept, and agents get a pointer to the markdown version.
+ */
+function htmlHeaders(path: string): Record<string, string> {
+  return {
+    'Content-Type': 'text/html',
+    'Cache-Control': CACHE_CONTROL,
+    Vary: 'Accept',
+    // `path` holds decoded slug params. Node throws on CR, LF or non-Latin-1
+    // header bytes, and `>` would end the link target, so encode it.
+    Link: `<${encodeURI(path)}>; rel="alternate"; type="text/markdown"`,
+  };
+}
+
+/** Render a route's React tree with its prefetched queries seeded. */
+export async function renderRouteApp(
+  path: string,
+  entries: ReadonlyArray<{ queryKey: readonly unknown[]; data: unknown }>,
+  renderApp: (url: string, queryClient: QueryClient) => Promise<string>,
+): Promise<{ appHtml: string; queryClient: QueryClient }> {
+  const queryClient = createQueryClient();
+  for (const entry of entries) {
+    queryClient.setQueryData(entry.queryKey as unknown[], entry.data);
+  }
+  const appHtml = await renderApp(path, queryClient);
+  return { appHtml, queryClient };
+}
 
 export function createSsrMiddleware(deps: {
   renderApp(url: string, queryClient: QueryClient): Promise<string>;
@@ -36,10 +65,7 @@ export function createSsrMiddleware(deps: {
 
     const cached = cacheGet(path);
     if (cached) {
-      return res
-        .status(200)
-        .set({ 'Content-Type': 'text/html', 'Cache-Control': CACHE_CONTROL })
-        .send(applyNonce(cached, nonce));
+      return res.status(200).set(htmlHeaders(path)).send(applyNonce(cached, nonce));
     }
 
     try {
@@ -52,12 +78,7 @@ export function createSsrMiddleware(deps: {
         return next();
       }
 
-      const queryClient = createQueryClient();
-      for (const entry of loaded.entries) {
-        queryClient.setQueryData(entry.queryKey as unknown[], entry.data);
-      }
-
-      const appHtml = await deps.renderApp(path, queryClient);
+      const { appHtml, queryClient } = await renderRouteApp(path, loaded.entries, deps.renderApp);
       const doc = buildDocument({
         appHtml,
         meta: loaded.meta,
@@ -67,10 +88,7 @@ export function createSsrMiddleware(deps: {
       queryClient.clear();
 
       cacheSet(path, doc, matched.route.ttlMs);
-      return res
-        .status(200)
-        .set({ 'Content-Type': 'text/html', 'Cache-Control': CACHE_CONTROL })
-        .send(applyNonce(doc, nonce));
+      return res.status(200).set(htmlHeaders(path)).send(applyNonce(doc, nonce));
     } catch (error) {
       console.error(`[ssr] render failed for ${path}:`, error);
       return next();

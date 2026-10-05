@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { validateHeaderValue } from 'node:http';
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({
   storage: {
@@ -124,6 +125,16 @@ describe('ssr middleware', () => {
     expect(res.headers['Cache-Control']).toContain('public');
   });
 
+  it('varies on Accept and links the markdown version, fresh and from cache', async () => {
+    const mw = createSsrMiddleware({ renderApp: async () => '<h1>Privacy</h1>', assetTags: '' });
+    for (let i = 0; i < 2; i++) {
+      const res = fakeRes();
+      await mw(get('/privacy/'), res, vi.fn());
+      expect(res.headers['Vary']).toBe('Accept');
+      expect(res.headers['Link']).toBe('</privacy>; rel="alternate"; type="text/markdown"');
+    }
+  });
+
   // Carried from the Task 8 review: matchRoute calls decodeURIComponent while
   // matching the `:slug` segment of an article pattern, which throws a
   // URIError on malformed percent-encoding. The middleware calls matchRoute
@@ -210,5 +221,35 @@ describe('ssr cache key normalization', () => {
     await mw(get('/blog/two'), fakeRes(), vi.fn());
     expect(renderApp).toHaveBeenCalledTimes(2);
     expect(cacheSize()).toBe(2);
+  });
+});
+
+describe('ssr middleware Link header with unusual slugs', () => {
+  beforeEach(() => {
+    process.env.SSR_ROUTES = '/blog/:slug';
+  });
+
+  it.each([
+    ['/blog/%D0%B0%D0%B1', '</blog/%D0%B0%D0%B1>'],
+    ['/blog/a%3Eb,c;d', '</blog/a%3Eb,c;d>'],
+    ['/blog/x%0D%0ASet-Cookie:%20a=b', '</blog/x%0D%0ASet-Cookie:%20a=b>'],
+  ])('encodes %s so Node accepts the header, fresh and from cache', async (url, target) => {
+    const slug = decodeURIComponent(url.slice('/blog/'.length));
+    vi.mocked(storage.getArticleBySlug).mockResolvedValue({
+      slug,
+      title: 'T',
+      excerpt: 'E',
+      category: 'blog',
+      status: 'published',
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    const mw = createSsrMiddleware({ renderApp: async () => '<h1>T</h1>', assetTags: '' });
+    for (let i = 0; i < 2; i++) {
+      const res = fakeRes();
+      await mw(get(url), res, vi.fn());
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['Link']).toBe(`${target}; rel="alternate"; type="text/markdown"`);
+      expect(() => validateHeaderValue('Link', res.headers['Link'])).not.toThrow();
+    }
   });
 });
