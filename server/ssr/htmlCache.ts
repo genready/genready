@@ -3,7 +3,12 @@ export const NONCE_PLACEHOLDER = '__SSR_CSP_NONCE__';
 
 export const MAX_ENTRIES = 500;
 
-/** Markdown versions share the LRU with HTML, under `md:<canonical path>`. */
+/**
+ * Markdown versions share the LRU with HTML, under `md:<canonical path>`.
+ * Entries are written only for pages that load, so the key space is about
+ * 2 x (published articles + list and static pages). Past ~230 published
+ * articles an agent crawl starts evicting hot HTML; split the LRU then.
+ */
 export const MD_KEY_PREFIX = 'md:';
 
 export const TTL = {

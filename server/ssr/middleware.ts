@@ -16,7 +16,9 @@ function htmlHeaders(path: string): Record<string, string> {
     'Content-Type': 'text/html',
     'Cache-Control': CACHE_CONTROL,
     Vary: 'Accept',
-    Link: `<${path}>; rel="alternate"; type="text/markdown"`,
+    // `path` holds decoded slug params. Node throws on CR, LF or non-Latin-1
+    // header bytes, and `>` would end the link target, so encode it.
+    Link: `<${encodeURI(path)}>; rel="alternate"; type="text/markdown"`,
   };
 }
 

@@ -56,6 +56,25 @@ turndown.addRule('listItem', {
   },
 });
 
+// Turndown has no table support without a plugin and flattens every cell to
+// its own paragraph. Comparison tables carry real data, so keep them as GFM
+// tables: the first row is the header.
+turndown.addRule('table', {
+  filter: 'table',
+  replacement(_content, node) {
+    const rows = Array.from((node as HTMLElement).querySelectorAll('tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('th, td')).map(cellText),
+    );
+    if (rows.length === 0) return '';
+    const width = Math.max(...rows.map((r) => r.length));
+    const line = (cells: string[]) =>
+      `| ${[...cells, ...Array(width - cells.length).fill('')].join(' | ')} |`;
+    const [head, ...body] = rows;
+    const lines = [line(head), line(Array(width).fill('---')), ...body.map(line)];
+    return `\n\n${lines.join('\n')}\n\n`;
+  },
+});
+
 interface ArticleLike {
   slug: string;
   title: string;
@@ -72,19 +91,45 @@ export function prefersMarkdown(accept: string | undefined): boolean {
   if (!accept) return false;
   let markdownQ = -1;
   let htmlQ = -1;
+  let textAnyQ = -1;
+  let anyQ = -1;
   for (const part of accept.split(',')) {
     const [type, ...params] = part
       .trim()
       .toLowerCase()
       .split(';')
       .map((s) => s.trim());
-    const qParam = params.find((p) => p.startsWith('q='));
-    const parsed = qParam ? Number.parseFloat(qParam.slice(2)) : 1;
+    const qParam = params.find((p) => p.replace(/\s/g, '').startsWith('q='));
+    const parsed = qParam ? Number.parseFloat(qParam.replace(/\s/g, '').slice(2)) : 1;
     const q = Number.isFinite(parsed) ? parsed : 0;
     if (type === 'text/markdown') markdownQ = Math.max(markdownQ, q);
     else if (type === 'text/html') htmlQ = Math.max(htmlQ, q);
+    else if (type === 'text/*') textAnyQ = Math.max(textAnyQ, q);
+    else if (type === '*/*') anyQ = Math.max(anyQ, q);
   }
-  return markdownQ > 0 && markdownQ >= htmlQ;
+  // RFC 9110: the most specific range that matches text/html sets its q.
+  const effectiveHtmlQ = htmlQ >= 0 ? htmlQ : textAnyQ >= 0 ? textAnyQ : anyQ;
+  return markdownQ > 0 && markdownQ >= effectiveHtmlQ;
+}
+
+function cellText(cell: Element): string {
+  return (cell.textContent ?? '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+}
+
+/** Encode a slug for a markdown link target; `(` and `)` would end it early. */
+function encodeSlug(slug: string): string {
+  return encodeURIComponent(slug).replace(
+    /[()]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function escapeLinkText(text: string): string {
+  return text.replace(/([\\[\]])/g, '\\$1');
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 function htmlToMarkdown(html: string): string {
@@ -94,7 +139,7 @@ function htmlToMarkdown(html: string): string {
 }
 
 function articleUrl(a: ArticleLike): string {
-  return `${BASE_URL}/${a.category === 'help' ? 'help' : 'blog'}/${a.slug}`;
+  return `${BASE_URL}/${a.category === 'help' ? 'help' : 'blog'}/${encodeSlug(a.slug)}`;
 }
 
 function articleMarkdown(a: ArticleLike): string {
@@ -107,7 +152,9 @@ function articleMarkdown(a: ArticleLike): string {
 
 function listMarkdown(title: string, articles: ArticleLike[]): string {
   const items = articles.map(
-    (a) => `- [${a.title}](${articleUrl(a)})${a.excerpt ? `: ${a.excerpt}` : ''}`,
+    (a) =>
+      `- [${escapeLinkText(oneLine(a.title))}](${articleUrl(a)})` +
+      (a.excerpt ? `: ${oneLine(a.excerpt)}` : ''),
   );
   return [`# ${title}`, items.join('\n')].join('\n\n') + '\n';
 }

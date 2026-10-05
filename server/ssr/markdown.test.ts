@@ -70,6 +70,10 @@ describe('prefersMarkdown', () => {
     ['text/markdown;q=0.5, text/html', false],
     ['text/markdown;q=0', false],
     ['TEXT/MARKDOWN; charset=utf-8', true],
+    ['text/markdown;q=0.9, text/html;q=0.9', true],
+    ['text/markdown, text/html;q=0', true],
+    ['*/*;q=1, text/markdown;q=0.1', false],
+    ['text/*, text/markdown;q=0.1', false],
     ['', false],
     [undefined, false],
   ])('%s -> %s', (accept, expected) => {
@@ -113,6 +117,18 @@ describe('markdown middleware', () => {
     expect(res.body.replace(/\s/g, '').length).toBeGreaterThan(50);
   });
 
+  it('keeps tables as markdown tables', async () => {
+    vi.mocked(storage.getArticleBySlug).mockResolvedValue({
+      ...ARTICLE,
+      content:
+        '<p>Prices below.</p><table><thead><tr><th>Tool</th><th>Price</th></tr></thead>' +
+        '<tbody><tr><td>A | B</td><td>$5</td></tr></tbody></table>',
+    } as any);
+    const res = fakeRes();
+    await mw()(get('/help/markdown-content-negotiation'), res, vi.fn());
+    expect(res.body).toContain('| Tool | Price |\n| --- | --- |\n| A \\| B | $5 |');
+  });
+
   it('does not serve a draft or missing article', async () => {
     vi.mocked(storage.getArticleBySlug).mockResolvedValue({ ...ARTICLE, status: 'draft' } as any);
     const next = vi.fn();
@@ -132,6 +148,20 @@ describe('markdown middleware', () => {
     );
   });
 
+  it('escapes link text and encodes slugs in the list', async () => {
+    vi.mocked(storage.getArticles).mockResolvedValue({
+      articles: [
+        { ...ARTICLE, title: 'Use [x] links', slug: 'a)b c', excerpt: 'Line one\nline two' },
+      ],
+      total: 1,
+    } as any);
+    const res = fakeRes();
+    await mw()(get('/help'), res, vi.fn());
+    expect(res.body).toContain(
+      '- [Use \\[x\\] links](https://genready.ai/help/a%29b%20c): Line one line two',
+    );
+  });
+
   it('caches under the md: key and serves the second request from the cache', async () => {
     const renderApp = vi.fn(async () => PAGE_HTML);
     const m = createMarkdownMiddleware({ renderApp });
@@ -140,6 +170,8 @@ describe('markdown middleware', () => {
     await m(get('/pricing/'), res, vi.fn());
     expect(renderApp).toHaveBeenCalledTimes(1);
     expect(res.body).toContain('# Pricing');
+    expect(res.headers['Content-Type']).toBe('text/markdown; charset=utf-8');
+    expect(res.headers['Vary']).toBe('Accept');
     expect(cacheGet(`${MD_KEY_PREFIX}/pricing`)).toContain('# Pricing');
   });
 
