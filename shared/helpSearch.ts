@@ -62,6 +62,13 @@ export const HELP_SEARCH_ALIASES: Record<string, readonly string[]> = {
   'a2a-agent-cards-explained': ['A2A', 'Agent2Agent', 'agent-card.json', 'agent.json'],
   'what-is-webmcp': ['webMCP', 'navigator.modelContext', 'browser agents'],
   'what-is-nlweb': ['NLWeb', '/ask endpoint', 'natural language'],
+  'ai-usage-preferences-content-signals': [
+    'Content-Signal',
+    'Content Signals',
+    'ai-train',
+    'AI Usage Preferences',
+    'Content-Usage',
+  ],
   'markdown-content-negotiation': [
     'Markdown for agents',
     'Markdown for Agents',

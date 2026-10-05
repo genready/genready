@@ -1,3 +1,4 @@
+import type { PreferenceIssue } from '@shared/aiUsagePreferences';
 import { describe, it, expect, vi } from 'vitest';
 
 // Mock db before importing fixPlanService (db.ts throws without DATABASE_URL)
@@ -691,5 +692,61 @@ describe('markdown for agents coverage actions', () => {
     };
     const plan = buildFixPlan({ issues: [], checks: withMarkdown(true, full), sections: null });
     expect(plan.actions.filter((a) => a.id.startsWith('check-markdown-'))).toEqual([]);
+  });
+});
+
+describe('AI usage preference problems', () => {
+  const withIssues = (
+    aiUsageIssues: PreferenceIssue[] | undefined,
+    detected = true,
+  ): SiteChecks => ({
+    ...checks,
+    agentStandards: {
+      status: 'pass',
+      detectedCount: detected ? 1 : 0,
+      totalCount: 9,
+      standards: [
+        {
+          key: 'aiUsagePreferences',
+          label: 'AI usage preferences (Content Signals)',
+          detected,
+          fix: 'Add it.',
+          aiUsageIssues,
+        },
+      ],
+    },
+  });
+
+  it('adds one action for all problems, ranked by the worst one', () => {
+    const plan = buildFixPlan({
+      issues: [],
+      checks: withIssues([
+        { code: 'bad_value', severity: 'error', line: 3 },
+        { code: 'between_agents', severity: 'error', line: 2 },
+      ]),
+      sections: null,
+    });
+    const action = plan.actions.find((a) => a.id === 'check-ai-usage-problems')!;
+    expect(action).toMatchObject({
+      severity: 'high',
+      category: 'agent_readiness',
+      metric: 'Content Signal Problems',
+    });
+    expect(action.problem).toContain('Line 2');
+  });
+
+  it('adds the problem action even when the standard is not detected', () => {
+    const plan = buildFixPlan({
+      issues: [],
+      checks: withIssues([{ code: 'bad_field_name', severity: 'error', line: 2 }], false),
+      sections: null,
+    });
+    expect(plan.actions.find((a) => a.id === 'check-ai-usage-problems')).toBeDefined();
+    expect(plan.actions.find((a) => a.id === 'check-agent-aiusagepreferences')).toBeDefined();
+  });
+
+  it('adds nothing when there are no problems', () => {
+    const plan = buildFixPlan({ issues: [], checks: withIssues([]), sections: null });
+    expect(plan.actions.find((a) => a.id === 'check-ai-usage-problems')).toBeUndefined();
   });
 });

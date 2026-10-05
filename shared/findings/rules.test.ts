@@ -36,6 +36,8 @@ const CHECKLIST_METRICS = [
   'Paywall',
   'Internal Links',
   'Image Descriptions',
+  'AI Usage Preferences',
+  'Content Signal Problems',
 ];
 
 describe('rule registry', () => {
@@ -130,6 +132,13 @@ describe('rule registry', () => {
       expect(ruleForFixPlanAction({ id: 'check-agent-webmcp', metric: 'WebMCP' })?.id).toBe(
         'agent_readiness.standard.missing',
       );
+    });
+
+    it('maps the Content-Signal problem action to its own rule', () => {
+      expect(
+        ruleForFixPlanAction({ id: 'check-ai-usage-problems', metric: 'Content Signal Problems' })
+          ?.id,
+      ).toBe('agent_readiness.content_signal.invalid');
     });
 
     it('maps the markdown coverage actions to their own rules', () => {

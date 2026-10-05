@@ -1,4 +1,5 @@
 import { generateFixChecklist, type ChecklistItem } from './fixChecklistService';
+import { AI_USAGE_METRIC, AI_USAGE_PROBLEMS_METRIC } from '@shared/aiUsagePreferences';
 import { calculateDetailedContentScore } from '@shared/scoring';
 import { estimatePrevalence } from './prevalence';
 import type { Confidence, Prevalence, SectionSnapshot } from '@shared/sections';
@@ -52,6 +53,16 @@ const SEVERITY_RANK: Record<ChecklistItem['severity'], number> = {
 };
 
 const EXAMPLE_PAGE_CAP = 25;
+
+/**
+ * Page items that describe the site's robots.txt, not the page. The site fix
+ * plan already has one site-check action for each, so aggregating them per
+ * page would list the same problem twice.
+ */
+const SITE_CHECK_METRICS: ReadonlySet<string> = new Set([
+  AI_USAGE_METRIC,
+  AI_USAGE_PROBLEMS_METRIC,
+]);
 const CONFIDENCE_RANK: Record<Confidence, number> = { low: 0, medium: 1, high: 2, exact: 3 };
 
 export function computeDomainIssues(
@@ -110,6 +121,7 @@ export function computeDomainIssues(
 
     const sectionKey = page.sectionId ?? '__none__';
     for (const item of checklist) {
+      if (SITE_CHECK_METRICS.has(item.metric)) continue;
       const key = `${item.metric} ${sectionKey}`;
       const existing = buckets.get(key);
       if (existing) {

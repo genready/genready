@@ -12,7 +12,8 @@ describe('computeAgentStandards', () => {
     const result = computeAgentStandards(
       reports.map((r, i) => ({ url: `https://x.com/${i}`, agentReadiness: r })),
     );
-    expect(result.totalCount).toBe(AGENT_STANDARDS.length);
+    // AI usage preferences is a row but not a counted standard.
+    expect(result.totalCount).toBe(AGENT_STANDARDS.length - 1);
     expect(result.detectedCount).toBe(2);
     expect(result.standards.find((s) => s.key === 'mcpServerCard')!.detected).toBe(true);
     expect(result.standards.find((s) => s.key === 'x402')!.detected).toBe(true);
@@ -182,5 +183,47 @@ describe('markdown coverage', () => {
     for (const s of result.standards) {
       if (s.key !== 'markdownNegotiation') expect(s.coverage).toBeUndefined();
     }
+  });
+});
+
+describe('AI usage preferences in agent standards', () => {
+  const page = { url: 'https://x.com/', agentReadiness: {} };
+  const entry = (r: ReturnType<typeof computeAgentStandards>) =>
+    r.standards.find((s) => s.key === 'aiUsagePreferences')!;
+
+  it('reads detection from the site robots.txt', () => {
+    const result = computeAgentStandards([page], 'User-agent: *\nContent-Signal: ai-train=no\n');
+    expect(entry(result).detected).toBe(true);
+    expect(entry(result).aiUsageIssues).toEqual([]);
+  });
+
+  it('keeps errors and warnings on the entry, but not missing or information', () => {
+    const txt =
+      'User-agent: GPTBot\nContent-Signal: ai-train=no, use=x\nUser-agent: Googlebot\nDisallow: /p\n';
+    const codes = entry(computeAgentStandards([page], txt)).aiUsageIssues!.map((i) => i.code);
+    expect(codes).toEqual(['between_agents']);
+  });
+
+  it('falls back to page reports when the robots.txt text is unknown', () => {
+    const detectedPage = {
+      url: 'https://x.com/',
+      agentReadiness: { aiUsagePreferences: { status: 'detected' } },
+    };
+    const result = computeAgentStandards([detectedPage], null);
+    expect(entry(result).detected).toBe(true);
+    expect(entry(result).aiUsageIssues).toBeUndefined();
+  });
+});
+
+describe('AI usage preferences do not change the site standards count', () => {
+  it('keeps status, detected count and total to the 8 counted standards', () => {
+    const result = computeAgentStandards(
+      [{ url: 'https://x.com/', agentReadiness: {} }],
+      'User-agent: *\nContent-Signal: ai-train=no\n',
+    );
+    expect(result.standards.find((s) => s.key === 'aiUsagePreferences')!.detected).toBe(true);
+    expect(result.detectedCount).toBe(0);
+    expect(result.totalCount).toBe(8);
+    expect(result.status).toBe('warn');
   });
 });

@@ -9,6 +9,7 @@ import { generateFixChecklist } from '../services/fixChecklistService';
 import { projectChecklist } from '../services/findings/project';
 import { scoreLlmsTxt } from '../services/crawlabilityAnalysis';
 import { asMarkdownDetails } from '@shared/agentReadiness';
+import { issuesFromDetails } from '@shared/aiUsagePreferences';
 import { diversityPct, uniqueWordPct } from '@shared/contentRepetition';
 
 type Scope = 'full' | 'content' | 'crawlability';
@@ -330,6 +331,7 @@ const AGENT_FIELD_TO_KEY: Record<string, string> = {
   agentSkillsIndex: 'agent_skills_index',
   ucp: 'ucp',
   x402: 'x402',
+  aiUsagePreferences: 'ai_usage_preferences',
 };
 
 /**
@@ -360,6 +362,15 @@ function transformAgentReadiness(report: any): any | null {
           alternateUrl: d.alternateUrl,
         };
       }
+    }
+    if (field === 'aiUsagePreferences') {
+      standards[key].details = {
+        issues: issuesFromDetails(result.details).map(({ code, severity, line }) => ({
+          code,
+          severity,
+          line,
+        })),
+      };
     }
   }
   return {

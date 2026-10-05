@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isAllowed, parseRobots } from '../services/siteChecks/robotsEval';
+import { isAllowed, parseRobots, splitRobotsLines } from '../services/siteChecks/robotsEval';
 
 /**
  * Group boundaries per RFC 9309 §2.2.4 and Google's parser: a run of
@@ -42,5 +42,36 @@ describe('robots.txt groups', () => {
   it('reads CRLF files', () => {
     const rules = parseRobots('User-agent: GPTBot\r\nDisallow: /x\r\n');
     expect(isAllowed(rules, 'GPTBot', '/x/y')).toBe(false);
+  });
+});
+
+describe('wildcard matching cost', () => {
+  it('matches a pattern with many wildcards in linear time', () => {
+    // A backtracking regex takes minutes on this (review finding C1).
+    const rules = parseRobots(
+      `User-agent: *\nDisallow: /*a*a*a*a*a*a*b\nDisallow: /${'a'.repeat(80)}\n`,
+    );
+    const start = Date.now();
+    expect(isAllowed(rules, 'GPTBot', `/${'a'.repeat(80)}`)).toBe(false);
+    expect(isAllowed(rules, 'GPTBot', `/${'a'.repeat(5000)}`)).toBe(false);
+    expect(Date.now() - start).toBeLessThan(200);
+  });
+
+  it('keeps the wildcard and end-anchor meaning', () => {
+    const rules = parseRobots('User-agent: *\nDisallow: /*.pdf$\nDisallow: /a*c\nAllow: /a*c/ok\n');
+    expect(isAllowed(rules, 'X', '/files/x.pdf')).toBe(false);
+    expect(isAllowed(rules, 'X', '/files/x.pdf?dl=1')).toBe(true);
+    expect(isAllowed(rules, 'X', '/abbbc/zz')).toBe(false);
+    expect(isAllowed(rules, 'X', '/abc/ok/1')).toBe(true);
+    expect(isAllowed(rules, 'X', '/ab')).toBe(true);
+    expect(isAllowed(rules, 'X', '/x$y')).toBe(true);
+  });
+});
+
+describe('line endings', () => {
+  it('ends a line at a lone CR, as Google and robots-parser do', () => {
+    const rules = parseRobots('User-agent: *\rDisallow: /secret\r');
+    expect(isAllowed(rules, 'Googlebot', '/secret')).toBe(false);
+    expect(splitRobotsLines('a\rb\r\nc\nd')).toEqual(['a', 'b', 'c', 'd']);
   });
 });

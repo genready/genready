@@ -27,6 +27,7 @@ import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
 import { AI_BOTS } from './siteChecks';
+import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
 /** Headings that belong to page chrome, not to the content's sections. */
 const PAGE_CHROME_HEADING =
@@ -605,6 +606,17 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       metric: 'AI Access Rules',
       problem: `${blockedAgents.length} of ${AI_BOTS.length} AI agents we check ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt: ${blockedAgents.join(', ')}.`,
       fix: 'Review your robots.txt and consider allowing AI crawlers access to your content.',
+    });
+  }
+
+  // AI usage preferences: Content-Signal lines in robots.txt.
+  for (const entry of aiUsageChecklistEntries(det)) {
+    items.push({
+      severity: entry.severity,
+      category: 'crawlability',
+      metric: entry.metric,
+      problem: entry.problem,
+      fix: entry.fix,
     });
   }
 

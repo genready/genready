@@ -8,6 +8,7 @@ import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
 import type { PageType } from './pageTypeDetector';
 import { isCheckError, type AgentStandardEntry, type SiteChecks } from '@shared/siteChecks';
 import { mdSiteFix } from '@shared/content/markdownForAgents';
+import { AI_USAGE_PROBLEMS_METRIC, combinedProblems } from '@shared/aiUsagePreferences';
 import type { Confidence, SectionSnapshot } from '@shared/sections';
 import type { FixPlanCategory, Severity } from '@shared/fixChecklist';
 import { pageTypeLabel } from '@shared/siteGrades';
@@ -191,6 +192,29 @@ function issueActions(issues: AggregatedIssue[], totalWeightedPages: number): Ra
   });
 }
 
+/** Broken Content-Signal lines matter whether or not the standard counts as detected. */
+function aiUsageProblemActions(standard: AgentStandardEntry): RankedAction[] {
+  const problems = combinedProblems(standard.aiUsageIssues ?? []);
+  if (!problems) return [];
+  return [
+    {
+      id: 'check-ai-usage-problems',
+      metric: AI_USAGE_PROBLEMS_METRIC,
+      source: 'site_check',
+      title: 'Fix the Content-Signal lines in robots.txt',
+      severity: problems.severity,
+      impactTier: 'low',
+      category: 'agent_readiness',
+      affectedPageCount: 0,
+      confidence: 'exact',
+      problem: problems.problem,
+      fix: problems.fix,
+      verifyUrls: [],
+      weightedImpact: 0,
+    },
+  ];
+}
+
 /** Markdown for agents is per route: a detected site can still miss pages. */
 function markdownCoverageActions(standard: AgentStandardEntry): RankedAction[] {
   const c = standard.coverage;
@@ -346,6 +370,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
 
   if (!isCheckError(checks.agentStandards)) {
     for (const standard of checks.agentStandards.standards) {
+      actions.push(...aiUsageProblemActions(standard));
       if (standard.detected) {
         actions.push(...markdownCoverageActions(standard));
         continue;

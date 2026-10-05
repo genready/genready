@@ -241,7 +241,9 @@ describe('GET /api/report/:jobId/fix-files', () => {
     const proRobots = pro.body.files[0];
     expect(proRobots.changed).toBe(true);
     expect(proRobots.needsHumanInput).toBe(true);
-    expect(proRobots.content).toContain('User-agent: *\nAllow: /');
+    expect(proRobots.content).toContain(
+      'User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /',
+    );
     expect(proRobots.content).not.toContain(SITE_RULE);
   });
 
