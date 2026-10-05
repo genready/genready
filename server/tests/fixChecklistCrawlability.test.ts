@@ -241,3 +241,31 @@ describe('a sitemap declared in robots.txt that does not load', () => {
     expect(item.fix).not.toMatch(/create/i);
   });
 });
+
+describe('AI usage preferences', () => {
+  const det = (issues: unknown[]) => ({
+    agent_readiness_analysis: {
+      aiUsagePreferences: { status: 'not_detected', details: { issues } },
+    },
+  });
+
+  it('adds a low item when robots.txt declares no preferences', () => {
+    const found = items({}, det([{ code: 'missing', severity: 'warn' }]));
+    expect(found.find((i) => i.metric === 'AI Usage Preferences')).toMatchObject({
+      severity: 'low',
+      category: 'crawlability',
+    });
+  });
+
+  it('adds one high item for a signal that changes crawler access', () => {
+    const found = items({}, det([{ code: 'between_agents', severity: 'error', line: 2 }]));
+    const problems = found.filter((i) => i.metric === 'Content Signal Problems');
+    expect(problems).toHaveLength(1);
+    expect(problems[0].severity).toBe('high');
+  });
+
+  it('adds nothing for a report from before this check', () => {
+    expect(metrics({})).not.toContain('AI Usage Preferences');
+    expect(metrics({})).not.toContain('Content Signal Problems');
+  });
+});
