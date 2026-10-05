@@ -1,3 +1,4 @@
+import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import { describe, it, expect } from 'vitest';
 import { generateJsonLd, generateLlmsTxt, generateRobotsTxt } from '../services/findings/artifacts';
 import { evaluateConformance, parseLlmsTxt } from '../services/siteChecks/llmsTxtParser';
@@ -465,5 +466,57 @@ describe('generateLlmsTxt - summaries', () => {
   it('summarises an empty site honestly', () => {
     const artifact = generateLlmsTxt({ siteName: 'example.com', summary: 'A site.', sections: [] });
     expect(artifact.summary).toEqual(['No pages yet. Run a site analysis to list them.']);
+  });
+});
+
+describe('generateRobotsTxt with a content signal', () => {
+  const LINE = `Content-Signal: ${DEFAULT_CONTENT_SIGNAL}`;
+
+  it('declares the signal in a new file', () => {
+    const a = generateRobotsTxt({ current: null, contentSignal: DEFAULT_CONTENT_SIGNAL });
+    expect(a.content).toBe(
+      `# Allow AI crawlers to read the site.\nUser-agent: *\n${LINE}\nAllow: /\n`,
+    );
+    expect(a.summary).toContain('Declares AI usage preferences (Content-Signal)');
+  });
+
+  it('changes only the signal when nothing is blocked', () => {
+    const a = generateRobotsTxt({
+      current: 'User-agent: *\nDisallow: /admin\n',
+      contentSignal: DEFAULT_CONTENT_SIGNAL,
+    });
+    expect(a.content).toBe(`User-agent: *\nDisallow: /admin\n${LINE}\n`);
+    expect(a.changed).toBe(true);
+    expect(a.accessChanged).toBe(false);
+    expect(a.summary).toEqual([
+      'Adds AI usage preferences (Content-Signal) to 1 group',
+      'Your other rules stay exactly as written',
+    ]);
+  });
+
+  it('adds the signal to the AI groups it creates', () => {
+    const a = generateRobotsTxt({
+      current: 'User-agent: *\nDisallow: /\n',
+      bots: ['GPTBot'],
+      contentSignal: DEFAULT_CONTENT_SIGNAL,
+    });
+    expect(a.content).toContain(`User-agent: GPTBot\nAllow: /\n${LINE}`);
+    expect(a.accessChanged).toBe(true);
+  });
+
+  it('leaves Content-Signal lines alone without the option', () => {
+    const current = 'User-agent: *\nContent-Signals: ai-train=no\nAllow: /\n';
+    expect(generateRobotsTxt({ current }).content).toBe(current);
+  });
+
+  it("copies the owner's signal into a group it splits off", () => {
+    const a = generateRobotsTxt({
+      current:
+        'User-agent: GPTBot\nUser-agent: Googlebot\nContent-Signal: ai-train=yes\nDisallow: /\n',
+      bots: ['GPTBot'],
+    });
+    expect(a.content).toBe(
+      'User-agent: Googlebot\nContent-Signal: ai-train=yes\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\nContent-Signal: ai-train=yes\n',
+    );
   });
 });

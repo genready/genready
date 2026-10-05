@@ -143,10 +143,16 @@ describe('buildRobotsArtifact', () => {
     const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web', ['GPTBot']);
     const review =
       'Some rules still limit GPTBot. Review them yourself: they block specific paths or share a group with other crawlers.';
-    expect(artifact.changed).toBe(false);
+    // Only the Content-Signal lines change, so the blocked path still needs review.
+    expect(artifact.changed).toBe(true);
+    expect(artifact.accessChanged).toBe(false);
     expect(artifact.needsHumanInput).toBe(true);
-    expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.', review]);
-    expect(artifact.notes).toEqual(['No site-wide AI crawler blocks to remove.', review]);
+    expect(artifact.summary).toEqual([
+      'Adds AI usage preferences (Content-Signal) to 2 groups',
+      'Your other rules stay exactly as written',
+      review,
+    ]);
+    expect(artifact.notes.at(-1)).toBe(review);
   });
 
   for (const mode of ['web', 'api'] as const) {
@@ -161,7 +167,9 @@ describe('buildRobotsArtifact', () => {
       expect(artifact.changed).toBe(true);
       expect(artifact.needsHumanInput).toBe(true);
       expect(artifact.unreadable).toBeUndefined();
-      expect(artifact.content).toContain('User-agent: *\nAllow: /');
+      expect(artifact.content).toContain(
+        'User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /',
+      );
       expect(artifact.content).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
       expect(artifact.content).not.toContain('private-zone-7781');
       expect(artifact.summary[0]).toMatch(/over 500 KiB/);
@@ -181,19 +189,23 @@ describe('buildRobotsArtifact', () => {
     });
     const flagged = ['A1', 'B2', 'C3', 'D4', 'E5', 'F6', 'G7'];
     const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'api', flagged);
-    expect(artifact.summary[1]).toBe(
+    expect(artifact.summary.find((line) => line.startsWith('Some rules'))).toBe(
       'Some rules still limit A1, B2, C3, D4, E5 and 2 more AI crawlers. Review them yourself: they block specific paths or share a group with other crawlers.',
     );
   });
 
-  it('says only that there are no site-wide blocks when nothing was flagged', async () => {
+  it('adds no review line when nothing was flagged', async () => {
     mockFetcher.mockResolvedValue({
       status: 200,
       finalUrl: '',
       body: `User-agent: GPTBot\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
     });
     const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web');
-    expect(artifact.summary).toEqual(['No site-wide AI crawler blocks to remove.']);
+    expect(artifact.summary).toEqual([
+      'Adds AI usage preferences (Content-Signal) to 2 groups',
+      'Your other rules stay exactly as written',
+    ]);
+    expect(artifact.needsHumanInput).toBe(false);
   });
 
   it('names crawlers a path blocked for everyone still keeps off the scanned page', async () => {
@@ -209,7 +221,7 @@ describe('buildRobotsArtifact', () => {
       ['GPTBot'],
       '/account/settings',
     );
-    expect(artifact.changed).toBe(false);
+    expect(artifact.accessChanged).toBe(false);
     expect(artifact.needsHumanInput).toBe(true);
     expect(artifact.summary).toContain(
       'Some rules still keep GPTBot off this page. They cover every crawler, so review them yourself.',
@@ -340,8 +352,8 @@ describe('buildReportArtifacts', () => {
       },
       'web',
     );
-    expect(robots.changed).toBe(false);
-    expect(robots.summary[1]).toContain('Some rules still keep GPTBot off this page.');
+    expect(robots.accessChanged).toBe(false);
+    expect(robots.summary.join(' ')).toContain('Some rules still keep GPTBot off this page.');
   });
 });
 
@@ -408,5 +420,29 @@ describe('buildSiteLlmsArtifact', () => {
       { url: 'https://example.com/docs', pageType: 'documentation', title: 'Docs' },
     ]);
     expect(artifact.notes.join(' ')).toContain('rel="describedby"');
+  });
+});
+
+describe('buildRobotsArtifact with Content-Signal', () => {
+  it('adds the default Content-Signal to the fix file', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: 'User-agent: *\nDisallow: /admin\n',
+    });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web');
+    expect(artifact.content).toContain('Content-Signal: search=yes, ai-input=yes, ai-train=no');
+  });
+
+  it('still says a flagged crawler stays blocked when only the signal changed', async () => {
+    mockFetcher.mockResolvedValue({
+      status: 200,
+      finalUrl: '',
+      body: 'User-agent: GPTBot\nDisallow: /docs/\n',
+    });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web', ['GPTBot']);
+    expect(artifact.changed).toBe(true);
+    expect(artifact.needsHumanInput).toBe(true);
+    expect(artifact.summary.join(' ')).toContain('Some rules still limit GPTBot');
   });
 });

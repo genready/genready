@@ -9,6 +9,7 @@
  *     reported as unreadable rather than replaced, because writing a fresh
  *     allow-all file over one we never saw could widen access.
  */
+import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import {
   AI_CRAWLERS,
   generateJsonLd,
@@ -208,7 +209,9 @@ function stillBlocked(
   flagged: readonly string[],
   pagePath?: string,
 ): string[] {
-  if (pagePath === undefined) return artifact.changed ? [] : [...flagged];
+  if (pagePath === undefined) {
+    return (artifact.accessChanged ?? artifact.changed) ? [] : [...flagged];
+  }
   const rules = parseRobots(artifact.content);
   return flagged.filter((bot) => !isAllowed(rules, bot, pagePath));
 }
@@ -225,7 +228,13 @@ export async function buildRobotsArtifact(
   const sitemapUrl = `${origin}/sitemap.xml`;
   if (fetched.kind === 'oversize') return oversizeRobotsArtifact(sitemapUrl, bots);
   const current = fetched.kind === 'ok' ? fetched.body : null;
-  const artifact = generateRobotsTxt({ current, sitemapUrl, bots, pagePath });
+  const artifact = generateRobotsTxt({
+    current,
+    sitemapUrl,
+    bots,
+    pagePath,
+    contentSignal: DEFAULT_CONTENT_SIGNAL,
+  });
   const blocked = stillBlocked(artifact, flagged, pagePath);
   if (blocked.length === 0) return artifact;
   const line = reviewLine(blocked, artifact.content, pagePath);
@@ -242,7 +251,12 @@ export async function buildRobotsArtifact(
  * serves the site better than an edit. The owner decides which rules to keep.
  */
 function oversizeRobotsArtifact(sitemapUrl: string, bots: readonly string[]): GeneratedArtifact {
-  const fresh = generateRobotsTxt({ current: null, sitemapUrl, bots });
+  const fresh = generateRobotsTxt({
+    current: null,
+    sitemapUrl,
+    bots,
+    contentSignal: DEFAULT_CONTENT_SIGNAL,
+  });
   return {
     ...fresh,
     needsHumanInput: true,

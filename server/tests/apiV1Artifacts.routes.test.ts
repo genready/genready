@@ -160,6 +160,7 @@ describe('GET /artifacts/:kind', () => {
     expect(res.body.data.summary).toEqual([
       'Unblocks anthropic-ai',
       'Adds your sitemap',
+      'Adds AI usage preferences (Content-Signal) to 2 groups',
       'Your other rules stay exactly as written',
     ]);
   });

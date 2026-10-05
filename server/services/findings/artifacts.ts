@@ -17,6 +17,8 @@
  */
 
 import { isAllowed, parseRobots, parseRobotsLine } from '../siteChecks/robotsEval';
+import { isSignalField } from '../siteChecks/aiUsagePreferences';
+import { applyContentSignal } from './robotsContentSignal';
 
 /** The crawlers the analyzer scores against. */
 export const AI_CRAWLERS = [
@@ -49,6 +51,11 @@ export interface GeneratedArtifact {
   summary: string[];
   /** Set only when robots.txt could not be read, so nothing was generated. */
   unreadable?: true;
+  /**
+   * robots.txt only: whether the file lets a crawler read something it could
+   * not read before. A file can change without that, e.g. to add Content-Signal.
+   */
+  accessChanged?: boolean;
 }
 
 // ── robots.txt ─────────────────────────────────────────────────────────────
@@ -63,6 +70,11 @@ interface RobotsInput {
    * own rules are let in to that page only.
    */
   pagePath?: string;
+  /**
+   * AI usage preferences to declare, e.g. DEFAULT_CONTENT_SIGNAL. Unset leaves
+   * every Content-Signal line exactly as written.
+   */
+  contentSignal?: string;
 }
 
 interface ParsedLine {
@@ -132,6 +144,10 @@ const KNOWN_FIELDS = new Set([
   'crawl-delay',
   'host',
   'clean-param',
+  // Not rules, so Google cannot read them as a misspelled rule. splitIsSafe
+  // still rejects any record between two user-agent lines.
+  'content-signal',
+  'content-usage',
 ]);
 
 function isCommentOrBlank(line: ParsedLine): boolean {
@@ -186,7 +202,8 @@ function splitSharedGroups(
   const insertAfter = new Map<number, string[]>();
   const moved: string[] = [];
 
-  for (const group of findGroups(lines)) {
+  const groups = findGroups(lines);
+  for (const [index, group] of groups.entries()) {
     const ai = group.agentLines.filter((i) => botSet.has(lines[i].value.toLowerCase()));
     if (ai.length === 0 || ai.length === group.agentLines.length) continue;
     if (!splitIsSafe(lines, group)) continue;
@@ -210,10 +227,18 @@ function splitSharedGroups(
       const name = canonicalBot(bots, lines[i].value);
       if (!moved.includes(name)) moved.push(name);
     }
+    // The owner's Content-Signal lines go along, so the split-off crawlers
+    // keep the preferences the shared group declared.
+    const end = groups[index + 1]?.agentLines[0] ?? lines.length;
+    const signalLines = lines
+      .slice(group.agentLines[0], end)
+      .filter((line) => isSignalField(line.field))
+      .map((line) => line.raw);
     insertAfter.set(group.lastLine, [
       '',
       ...ai.map((i) => lines[i].raw),
       ...group.ruleLines.map((i) => lines[i].raw),
+      ...signalLines,
     ]);
   }
 
@@ -308,11 +333,15 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     const lines = [
       '# Allow AI crawlers to read the site.',
       'User-agent: *',
+      ...(input.contentSignal ? [`Content-Signal: ${input.contentSignal}`] : []),
       'Allow: /',
       '',
       ...(input.sitemapUrl ? [`Sitemap: ${input.sitemapUrl}`, ''] : []),
     ];
     notes.push('There was no robots.txt, so this is a new file that allows every crawler.');
+    if (input.contentSignal) {
+      notes.push(`Declared AI usage preferences: Content-Signal: ${input.contentSignal}.`);
+    }
     if (input.sitemapUrl) notes.push('Added the sitemap line.');
     return {
       kind: 'robots_txt',
@@ -325,8 +354,10 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
       notes,
       summary: [
         'Creates a robots.txt that lets every crawler in',
+        ...(input.contentSignal ? ['Declares AI usage preferences (Content-Signal)'] : []),
         ...(input.sitemapUrl ? ['Adds your sitemap'] : []),
       ],
+      accessChanged: true,
     };
   }
 
@@ -402,19 +433,27 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     sitemapAdded = true;
   }
 
-  const changed = notes.length > 0;
+  const signal = input.contentSignal
+    ? applyContentSignal(content, bots, input.contentSignal, pagePath)
+    : null;
+  if (signal) content = signal.text;
+  const accessChanged = unblocked.length > 0 || page.allowed.length > 0;
+  const changed = notes.length > 0 || (signal !== null && signal.added + signal.repaired > 0);
   // Only whole-site blocks are rewritten, so this is all an unchanged file
   // can honestly claim: path-scoped or shared-group rules may still apply.
   if (!changed) notes.push(NO_SITE_WIDE_BLOCKS);
+  if (signal) notes.push(...signal.notes);
+  const signalSummary = signal?.summary ?? [];
 
   const summary = changed
     ? [
         ...(unblocked.length > 0 ? [`Unblocks ${nameBots(unblocked)}`] : []),
         ...(pageLine ? [pageLine] : []),
         ...(sitemapAdded ? ['Adds your sitemap'] : []),
+        ...signalSummary,
         'Your other rules stay exactly as written',
       ]
-    : [NO_SITE_WIDE_BLOCKS];
+    : [NO_SITE_WIDE_BLOCKS, ...signalSummary];
 
   return {
     kind: 'robots_txt',
@@ -422,8 +461,9 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     contentType: 'text/plain',
     content,
     changed,
+    accessChanged,
     containsSiteText: false,
-    needsHumanInput: false,
+    needsHumanInput: signal?.needsHumanInput ?? false,
     notes,
     summary,
   };
