@@ -16,7 +16,12 @@
  * Pure string work: callers gather the inputs.
  */
 
-import { isAllowed, parseRobots, parseRobotsLine } from '../siteChecks/robotsEval';
+import {
+  isAllowed,
+  parseRobots,
+  parseRobotsLine,
+  splitRobotsLines,
+} from '../siteChecks/robotsEval';
 import { isSignalField } from '../siteChecks/aiUsagePreferences';
 import { applyContentSignal } from './robotsContentSignal';
 
@@ -85,7 +90,7 @@ interface ParsedLine {
 
 /** Tokenised the same way the scan's evaluator reads the file, so we fix what it judged. */
 function parseLines(text: string): ParsedLine[] {
-  return text.split(/\r?\n/).map((raw) => ({ raw, ...parseRobotsLine(raw) }));
+  return splitRobotsLines(text).map((raw) => ({ raw, ...parseRobotsLine(raw) }));
 }
 
 /** Does this disallow value block the whole site? */
@@ -230,11 +235,21 @@ function splitSharedGroups(
     // The owner's Content-Signal lines go along, so the split-off crawlers
     // keep the preferences the shared group declared.
     const end = groups[index + 1]?.agentLines[0] ?? lines.length;
+    // Insert after the group's last record, not its last rule: records below
+    // the rules (Content-Signal, Crawl-delay) stay with the crawlers that
+    // keep the original group.
+    let lastRecord = group.lastLine;
+    for (let i = end - 1; i > group.lastLine; i--) {
+      if (lines[i].field !== null) {
+        lastRecord = i;
+        break;
+      }
+    }
     const signalLines = lines
       .slice(group.agentLines[0], end)
       .filter((line) => isSignalField(line.field))
       .map((line) => line.raw);
-    insertAfter.set(group.lastLine, [
+    insertAfter.set(lastRecord, [
       '',
       ...ai.map((i) => lines[i].raw),
       ...group.ruleLines.map((i) => lines[i].raw),
@@ -329,7 +344,10 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const bots = input.bots ?? AI_CRAWLERS;
   const notes: string[] = [];
 
-  if (input.current === null || input.current.trim() === '') {
+  // Google skips a byte order mark only at the very start of the file. Moved
+  // lines could carry it mid-file, where it breaks the field name.
+  const current = input.current === null ? null : input.current.replace(/^\uFEFF/, '');
+  if (current === null || current.trim() === '') {
     const lines = [
       '# Allow AI crawlers to read the site.',
       'User-agent: *',
@@ -364,7 +382,7 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const botSet = new Set(bots.map((b) => b.toLowerCase()));
   const pagePath =
     input.pagePath !== undefined && LITERAL_PATH.test(input.pagePath) ? input.pagePath : null;
-  const split = splitSharedGroups(input.current, bots, botSet, pagePath);
+  const split = splitSharedGroups(current, bots, botSet, pagePath);
   const lines = parseLines(split.text);
   const unblocked: string[] = [];
   let sitemapAdded = false;

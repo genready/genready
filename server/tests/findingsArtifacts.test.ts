@@ -520,3 +520,24 @@ describe('generateRobotsTxt with a content signal', () => {
     );
   });
 });
+
+describe('generateRobotsTxt review fixes', () => {
+  it('drops a leading byte order mark before it can move mid-file', () => {
+    const a = generateRobotsTxt({
+      current: '﻿User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /\n',
+      bots: ['GPTBot'],
+    });
+    expect(a.content).not.toContain('﻿');
+  });
+
+  it('keeps a signal below the rules with the crawlers that stay in the shared group', () => {
+    const a = generateRobotsTxt({
+      current:
+        'User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /\nContent-Signal: ai-train=no\n',
+      bots: ['GPTBot'],
+    });
+    expect(a.content).toBe(
+      'User-agent: Googlebot\nDisallow: /\nContent-Signal: ai-train=no\n\nUser-agent: GPTBot\nAllow: /\nContent-Signal: ai-train=no\n',
+    );
+  });
+});
