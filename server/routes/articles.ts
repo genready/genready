@@ -8,7 +8,7 @@ import { marked } from 'marked';
 import { authenticateToken, requireCmsAccess, type AuthenticatedRequest } from '../auth';
 import { z } from 'zod';
 import { prerenderArticle } from '../utils/prerender';
-import { cachePurge } from '../ssr/htmlCache';
+import { cachePurge, MD_KEY_PREFIX } from '../ssr/htmlCache';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -33,8 +33,11 @@ function isValidUUID(value: string): boolean {
 function purgeArticleHtml(category: string | null | undefined, slug: string | null | undefined) {
   if (!slug) return;
   const resolved = category === 'help' ? 'help' : 'blog';
-  cachePurge(`/${resolved}/${slug}`);
-  cachePurge(`/${resolved}`);
+  // Each page is cached twice: the HTML, and the markdown version agents get.
+  for (const path of [`/${resolved}/${slug}`, `/${resolved}`]) {
+    cachePurge(path);
+    cachePurge(`${MD_KEY_PREFIX}${path}`);
+  }
 }
 
 const router = Router();

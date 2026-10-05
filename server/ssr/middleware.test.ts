@@ -124,6 +124,16 @@ describe('ssr middleware', () => {
     expect(res.headers['Cache-Control']).toContain('public');
   });
 
+  it('varies on Accept and links the markdown version, fresh and from cache', async () => {
+    const mw = createSsrMiddleware({ renderApp: async () => '<h1>Privacy</h1>', assetTags: '' });
+    for (let i = 0; i < 2; i++) {
+      const res = fakeRes();
+      await mw(get('/privacy/'), res, vi.fn());
+      expect(res.headers['Vary']).toBe('Accept');
+      expect(res.headers['Link']).toBe('</privacy>; rel="alternate"; type="text/markdown"');
+    }
+  });
+
   // Carried from the Task 8 review: matchRoute calls decodeURIComponent while
   // matching the `:slug` segment of an article pattern, which throws a
   // URIError on malformed percent-encoding. The middleware calls matchRoute

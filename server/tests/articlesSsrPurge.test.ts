@@ -11,19 +11,14 @@ import request from 'supertest';
 // is this repo's documented publication check. `cachePurge` existed but
 // nothing called it.
 
-const {
-  mockGetArticle,
-  mockCreateArticle,
-  mockUpdateArticle,
-  mockDeleteArticle,
-  mockGetArticles,
-} = vi.hoisted(() => ({
-  mockGetArticle: vi.fn(),
-  mockCreateArticle: vi.fn(),
-  mockUpdateArticle: vi.fn(),
-  mockDeleteArticle: vi.fn(),
-  mockGetArticles: vi.fn(),
-}));
+const { mockGetArticle, mockCreateArticle, mockUpdateArticle, mockDeleteArticle, mockGetArticles } =
+  vi.hoisted(() => ({
+    mockGetArticle: vi.fn(),
+    mockCreateArticle: vi.fn(),
+    mockUpdateArticle: vi.fn(),
+    mockDeleteArticle: vi.fn(),
+    mockGetArticles: vi.fn(),
+  }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 
@@ -105,6 +100,31 @@ describe('article writes purge the SSR HTML cache', () => {
     // Unrelated pages survive: this is a targeted purge, not a cache flush.
     expect(cacheGet('/help')).not.toBeNull();
     expect(cacheGet('/privacy')).not.toBeNull();
+  });
+
+  it('also purges the markdown versions of the article and its listing', async () => {
+    seed(['md:/blog/my-post', 'md:/blog', 'md:/help']);
+    mockGetArticle.mockResolvedValue({
+      id: ID,
+      slug: 'my-post',
+      category: 'blog',
+      status: 'published',
+    });
+    mockUpdateArticle.mockResolvedValue({
+      id: ID,
+      slug: 'my-post',
+      category: 'blog',
+      status: 'published',
+    });
+
+    const res = await request(makeApp())
+      .patch(`/api/cms/articles/${ID}`)
+      .send({ title: 'New title' });
+
+    expect(res.status).toBe(200);
+    expect(cacheGet('md:/blog/my-post')).toBeNull();
+    expect(cacheGet('md:/blog')).toBeNull();
+    expect(cacheGet('md:/help')).not.toBeNull();
   });
 
   it('purges both the old and the new page when the slug changes', async () => {

@@ -583,6 +583,10 @@ process.on('SIGINT', () => {
     const renderer = isDev
       ? await (await import('./ssr/devRenderer')).createDevRenderer()
       : await (await import('./ssr/prodRenderer')).createProdRenderer();
+    // Agents that ask for text/markdown get the markdown version of the same
+    // public pages; everyone else falls through to the SSR HTML.
+    const { createMarkdownMiddleware } = await import('./ssr/markdown');
+    app.use(createMarkdownMiddleware(renderer));
     app.use(createSsrMiddleware(renderer));
     // Production only: the dev server serves Vite's own index.html.
     reportShellMarkup = (renderer as { reportShellMarkup?: string }).reportShellMarkup;

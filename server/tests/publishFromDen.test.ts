@@ -35,7 +35,7 @@ vi.mock('../auth', () => ({
 }));
 
 vi.mock('../utils/prerender', () => ({ prerenderArticle: vi.fn() }));
-vi.mock('../ssr/htmlCache', () => ({ cachePurge: vi.fn() }));
+vi.mock('../ssr/htmlCache', () => ({ cachePurge: vi.fn(), MD_KEY_PREFIX: 'md:' }));
 
 import articlesRouter from '../routes/articles';
 
