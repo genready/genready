@@ -7,7 +7,13 @@
  */
 import robotsParser from 'robots-parser';
 import { SIGNAL_KEYS, type AiUsagePreferences } from '@shared/aiUsagePreferences';
-import { isAllowed, parseRobots, parseRobotsLine } from '../siteChecks/robotsEval';
+import { AI_BOTS } from '@shared/siteChecks';
+import {
+  isAllowed,
+  parseRobots,
+  parseRobotsLine,
+  splitRobotsLines,
+} from '../siteChecks/robotsEval';
 import {
   MISSPELLED_SIGNAL_FIELDS,
   analyzeAiUsagePreferences,
@@ -38,6 +44,12 @@ const UNSAFE_SUMMARY =
 /** `GenReadyCheck` stands in for every crawler that only reads `User-agent: *`. */
 const NON_AI_CRAWLERS = ['Googlebot', 'Bingbot', 'GenReadyCheck'];
 const MAX_CHECK_PATHS = 50;
+const MAX_CHECK_AGENTS = 60;
+/** Past these sizes the access check would cost seconds of CPU on one request. */
+const MAX_PASS_LINES = 5000;
+const MAX_PASS_RULES = 1000;
+const TOO_LARGE_SUMMARY =
+  'robots.txt is too large to change safely. Add AI usage preferences yourself';
 const CHECK_ORIGIN = 'https://robots.check';
 
 interface Step {
@@ -60,7 +72,7 @@ function issueLines(prefs: AiUsagePreferences, codes: readonly string[]): Set<nu
 
 function renameFields(text: string): Step {
   let count = 0;
-  const lines = text.split(/\r?\n/).map((raw) => {
+  const lines = splitRobotsLines(text).map((raw) => {
     if (!MISSPELLED_SIGNAL_FIELDS.has(parseRobotsLine(raw).field ?? '')) return raw;
     count += 1;
     return raw.replace(/^(\s*)[^:]+:/, '$1Content-Signal:');
@@ -87,7 +99,7 @@ function cleanValues(text: string): Step {
   const bad = issueLines(analyzeAiUsagePreferences(text), ['bad_value']);
   if (bad.size === 0) return { text, count: 0 };
   let count = 0;
-  const out = text.split(/\r?\n/).flatMap((raw, i) => {
+  const out = splitRobotsLines(text).flatMap((raw, i) => {
     const { field, value } = parseRobotsLine(raw);
     if (!bad.has(i) || field !== 'content-signal') return [raw];
     count += 1;
@@ -97,6 +109,23 @@ function cleanValues(text: string): Step {
   return { text: out.join('\n'), count };
 }
 
+/**
+ * Adds a `User-agent: *` group with these signal lines, closed by `Allow: /`,
+ * just before the first User-agent line. Appended at the end, it would join a
+ * last group that has no rules. Only used when the file has no `*` group, so
+ * `Allow: /` gives no crawler anything it did not have.
+ */
+function withStarGroup(lines: readonly string[], signalLines: readonly string[]): string[] {
+  const group = ['User-agent: *', ...signalLines, 'Allow: /'];
+  const first = lines.findIndex((raw) => parseRobotsLine(raw).field === 'user-agent');
+  if (first === -1) {
+    const body = [...lines];
+    while (body.length > 0 && body[body.length - 1].trim() === '') body.pop();
+    return [...body, ...(body.length > 0 ? [''] : []), ...group, ''];
+  }
+  return [...lines.slice(0, first), ...group, '', ...lines.slice(first)];
+}
+
 /** Moves lines between User-agent lines, or before any group, to the end of a group. */
 function moveMisplaced(text: string): Step {
   const prefs = analyzeAiUsagePreferences(text);
@@ -104,7 +133,7 @@ function moveMisplaced(text: string): Step {
   const outside = issueLines(prefs, ['outside_group']);
   if (between.size === 0 && outside.size === 0) return { text, count: 0 };
 
-  const lines = text.split(/\r?\n/);
+  const lines = splitRobotsLines(text);
   const insertAfter = new Map<number, string[]>();
   const queue = (index: number, raw: string): void => {
     insertAfter.set(index, [...(insertAfter.get(index) ?? []), raw]);
@@ -122,24 +151,26 @@ function moveMisplaced(text: string): Step {
   }
 
   const moving = new Set([...between, ...outside]);
-  const joined = lines
-    .flatMap((raw, i) => [...(moving.has(i) ? [] : [raw]), ...(insertAfter.get(i) ?? [])])
-    .join('\n');
-  const result =
-    appended.length > 0 ? `${joined.trimEnd()}\n\nUser-agent: *\n${appended.join('\n')}\n` : joined;
-  return { text: result, count: moving.size };
+  const kept = lines.flatMap((raw, i) => [
+    ...(moving.has(i) ? [] : [raw]),
+    ...(insertAfter.get(i) ?? []),
+  ]);
+  const result = appended.length > 0 ? withStarGroup(kept, appended) : kept;
+  return { text: result.join('\n'), count: moving.size };
 }
 
 /**
- * The preferences the file already declares, when every Content-Signal line
- * that applies to the whole site agrees. Added lines repeat the owner's
- * choice instead of our default.
+ * The preferences the owner declared for the whole site, when they agree: a
+ * line in a `*` group, or a line set apart from its group's rules by a blank
+ * line (the www.cloudflare.com shape). One crawler's own line is not a
+ * site-wide choice, so it never decides what other crawlers get.
  */
 function ownerSignal(prefs: AiUsagePreferences): string | null {
   const declared = new Set(
     prefs.groups
-      .flatMap((g) => g.signals)
-      .filter((s) => s.syntax === 'content-signal' && Object.keys(s.values).length > 0)
+      .filter((g) => !g.fullyDisallowed)
+      .flatMap((g) => g.signals.filter((s) => g.agents.includes('*') || s.detached === true))
+      .filter((s) => (s.path === undefined || s.path === '/') && Object.keys(s.values).length > 0)
       .map((s) =>
         SIGNAL_KEYS.filter((k) => s.values[k] !== undefined)
           .map((k) => `${k}=${s.values[k]}`)
@@ -151,7 +182,7 @@ function ownerSignal(prefs: AiUsagePreferences): string | null {
 
 function addMissing(text: string, bots: readonly string[], signal: string): Step {
   const prefs = analyzeAiUsagePreferences(text);
-  const botSet = new Set(bots.map((b) => b.toLowerCase()));
+  const botSet = new Set([...bots, ...AI_BOTS].map((b) => b.toLowerCase()));
   const targets = prefs.groups.filter(
     (g) =>
       (g.agents.includes('*') || g.agents.some((a) => botSet.has(a))) &&
@@ -159,30 +190,50 @@ function addMissing(text: string, bots: readonly string[], signal: string): Step
       !g.signals.some((s) => Object.keys(s.values).length > 0),
   );
   const after = new Set(targets.map((g) => g.endLine - 1));
-  const joined = text
-    .split(/\r?\n/)
-    .flatMap((raw, i) => (after.has(i) ? [raw, `Content-Signal: ${signal}`] : [raw]))
-    .join('\n');
+  const lines = splitRobotsLines(text).flatMap((raw, i) =>
+    after.has(i) ? [raw, `Content-Signal: ${signal}`] : [raw],
+  );
   if (prefs.groups.some((g) => g.agents.includes('*'))) {
-    return { text: joined, count: targets.length };
+    return { text: lines.join('\n'), count: targets.length };
   }
   return {
-    text: `${joined.trimEnd()}\n\nUser-agent: *\nContent-Signal: ${signal}\n`,
+    text: withStarGroup(lines, [`Content-Signal: ${signal}`]).join('\n'),
     count: targets.length + 1,
   };
 }
 
+/** robots-parser upper-cases percent-escapes and robotsEval does not, so check both spellings. */
+function spellings(path: string): string[] {
+  return [
+    path,
+    path.replace(/%[0-9a-f]{2}/gi, (m) => m.toUpperCase()),
+    path.replace(/%[0-9a-f]{2}/gi, (m) => m.toLowerCase()),
+  ];
+}
+
 function checkPaths(text: string, pagePath?: string | null): string[] {
-  const paths = new Set<string>(['/']);
-  if (pagePath) paths.add(pagePath);
-  for (const raw of text.split(/\r?\n/)) {
+  const paths = new Set<string>(['/', ...(pagePath ? spellings(pagePath) : [])]);
+  for (const raw of splitRobotsLines(text)) {
     if (paths.size >= MAX_CHECK_PATHS) break;
     const { field, value } = parseRobotsLine(raw);
     if ((field === 'allow' || field === 'disallow') && value.startsWith('/')) {
-      paths.add(value.replace(/[*$].*$/, '') || '/');
+      for (const p of spellings(value.replace(/[*$].*$/, '') || '/')) paths.add(p);
     }
   }
-  return [...paths];
+  return [...paths].slice(0, MAX_CHECK_PATHS);
+}
+
+/** Every crawler the file names, as written and without a `/version` suffix. */
+function namedAgents(text: string): string[] {
+  const names = new Set<string>();
+  for (const raw of splitRobotsLines(text)) {
+    if (names.size >= MAX_CHECK_AGENTS) break;
+    const { field, value } = parseRobotsLine(raw);
+    if (field !== 'user-agent' || value === '*' || value === '') continue;
+    names.add(value);
+    names.add(value.split('/')[0]);
+  }
+  return [...names];
 }
 
 /**
@@ -222,6 +273,22 @@ export function applyContentSignal(
   signal: string,
   pagePath?: string | null,
 ): ContentSignalPass {
+  const lines = splitRobotsLines(text);
+  const rules = lines.filter((raw) => {
+    const field = parseRobotsLine(raw).field;
+    return field === 'allow' || field === 'disallow';
+  }).length;
+  if (lines.length > MAX_PASS_LINES || rules > MAX_PASS_RULES) {
+    return {
+      text,
+      added: 0,
+      repaired: 0,
+      notes: [`${TOO_LARGE_SUMMARY}: Content-Signal: ${signal}.`],
+      summary: [TOO_LARGE_SUMMARY],
+      needsHumanInput: true,
+    };
+  }
+
   const before = analyzeAiUsagePreferences(text);
   if (before.cloudflareManaged) {
     return {
@@ -245,7 +312,10 @@ export function applyContentSignal(
     const notes = conflictNotes(before);
     return { text, added: 0, repaired: 0, notes, summary: [], needsHumanInput: notes.length > 0 };
   }
-  if (!sameAccess(text, added.text, [...bots, ...NON_AI_CRAWLERS], pagePath)) {
+  const agents = [
+    ...new Set([...bots, ...AI_BOTS, ...NON_AI_CRAWLERS, ...namedAgents(text)]),
+  ].slice(0, MAX_CHECK_AGENTS * 2);
+  if (!sameAccess(text, added.text, agents, pagePath)) {
     return {
       text,
       added: 0,

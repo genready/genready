@@ -84,9 +84,11 @@ describe('applyContentSignal edits', () => {
     );
   });
 
-  it('appends a * group when there is none', () => {
+  it('adds a closed * group before the first group when there is none', () => {
     const out = run(FIXTURES.no_star);
-    expect(out.text).toBe(`User-agent: Googlebot\nDisallow: /private\n\nUser-agent: *\n${LINE}\n`);
+    expect(out.text).toBe(
+      `User-agent: *\n${LINE}\nAllow: /\n\nUser-agent: Googlebot\nDisallow: /private\n`,
+    );
     expect(out.added).toBe(1);
   });
 
@@ -105,8 +107,8 @@ describe('applyContentSignal edits', () => {
   it('moves a signal from between User-agent lines to the end of its group', () => {
     const out = run(FIXTURES.between_agents);
     expect(out.text).toBe(
-      // The added * group repeats the owner's own values, not the default.
-      'User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /private\nContent-Signal: ai-train=no\n\nUser-agent: *\nContent-Signal: ai-train=no\n',
+      // The owner's line belongs to one group, so the new * group gets the default.
+      `User-agent: *\n${LINE}\nAllow: /\n\nUser-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /private\nContent-Signal: ai-train=no\n`,
     );
     expect(out.repaired).toBe(1);
   });
@@ -165,5 +167,76 @@ describe('applyContentSignal and the owner values', () => {
     const text =
       'User-agent: GPTBot\nAllow: /\nContent-Signal: ai-train=yes\n\nUser-agent: ClaudeBot\nAllow: /\nContent-Signal: ai-train=no\n\nUser-agent: *\nAllow: /\n';
     expect(run(text).text).toContain(`User-agent: *\nAllow: /\n${LINE}`);
+  });
+});
+
+describe('review fixes', () => {
+  const rp = (text: string, agent: string, path: string) =>
+    robotsParser('https://e.com/robots.txt', text).isAllowed(`https://e.com${path}`, agent) !==
+    false;
+
+  it('never deletes a rule hidden behind a lone CR', () => {
+    const text =
+      'User-agent: *\nDisallow: /admin\nContent-Signal: ai-train=maybe\rDisallow: /secret\n';
+    const out = run(text);
+    expect(rp(out.text, 'Googlebot', '/secret')).toBe(false);
+    expect(isAllowed(parseRobots(out.text), 'Googlebot', '/secret')).toBe(false);
+  });
+
+  it('reads a CR-only file and adds nothing it already declares', () => {
+    const text = `User-agent: *\r${LINE}\rDisallow: /admin\r`;
+    expect(run(text)).toMatchObject({ added: 0, repaired: 0 });
+  });
+
+  it('never leaves a signal between User-agent lines, and a second run changes nothing', () => {
+    for (const text of [
+      'User-agent: CCBot\nContent-Signal: ai-train=yes\n',
+      'User-agent: GPTBot\nContent-Signal: search=yes\nDisallow: /x\n\nUser-agent: CCBot\nContent-Signal: ai-train=yes\n',
+      ...Object.values(FIXTURES),
+    ]) {
+      const once = run(text).text;
+      const codes = analyzeAiUsagePreferences(once).issues.map((i) => i.code);
+      expect(codes).not.toContain('between_agents');
+      expect(run(once).text).toBe(once);
+    }
+  });
+
+  it("does not spread one crawler's own line to every crawler", () => {
+    const blocked = run(
+      'User-agent: *\nDisallow: /admin\n\nUser-agent: CCBot\nContent-Signal: search=no, ai-input=no, ai-train=no\nDisallow: /\n',
+    );
+    expect(blocked.text).toContain(`Disallow: /admin\n${LINE}`);
+    const attached = run('User-agent: PerplexityBot\nAllow: /\nContent-Signal: ai-train=yes\n');
+    expect(attached.text).toContain(`User-agent: *\n${LINE}`);
+  });
+
+  it('declares for every AI crawler the lint checks, not only the fix-file list', () => {
+    const out = run(
+      'User-agent: *\nAllow: /\n\nUser-agent: CCBot\nDisallow: /private\n\nUser-agent: anthropic-ai\nDisallow: /tmp\n',
+    );
+    const codes = analyzeAiUsagePreferences(out.text).issues.map((i) => i.code);
+    expect(codes).not.toContain('group_trap');
+  });
+
+  it('checks every crawler the file names, including versioned names', () => {
+    const text =
+      'User-agent: *\nDisallow: /\n\nUser-agent: Applebot/1.0\nContent-Signal: ai-train=no\nUser-agent: GPTBot\nAllow: /\n';
+    const out = run(text);
+    for (const agent of ['Applebot', 'Applebot/1.0']) {
+      const google = isAllowed(parseRobots(text), agent, '/');
+      const now = rp(out.text, agent, '/');
+      expect(now === rp(text, agent, '/') || now === google).toBe(true);
+    }
+  });
+
+  it('stays fast on hostile and very large files', () => {
+    const redos = `User-agent: *\nDisallow: /*a*a*a*a*a*a*b\nDisallow: /${'a'.repeat(80)}\n`;
+    const big = `User-agent: *\n${Array.from({ length: 30000 }, (_, i) => `Disallow: /p${i}`).join('\n')}\n`;
+    const start = Date.now();
+    run(redos);
+    const out = run(big);
+    expect(Date.now() - start).toBeLessThan(1500);
+    expect(out.text).toBe(big);
+    expect(out.needsHumanInput).toBe(true);
   });
 });
