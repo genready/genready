@@ -112,7 +112,7 @@ export function adviceFor(issue: PreferenceIssue): PreferenceAdvice | null {
       return {
         severity: 'low',
         problem: 'robots.txt does not say how AI systems can use your content.',
-        fix: `Add \`${DEFAULT_CONTENT_SIGNAL_LINE}\` under \`User-agent: *\` in robots.txt. Add the same line to each AI crawler that has its own group.`,
+        fix: `Add "${DEFAULT_CONTENT_SIGNAL_LINE}" under "User-agent: *" in robots.txt. Add the same line to each AI crawler that has its own group.`,
       };
     case 'between_agents':
       return {
@@ -124,19 +124,19 @@ export function adviceFor(issue: PreferenceIssue): PreferenceAdvice | null {
       return {
         severity: 'high',
         problem: `${at(issue)} has a Content-Signal line before the first User-agent line. Crawlers ignore it.`,
-        fix: 'Move the line under `User-agent: *`.',
+        fix: 'Move the line under "User-agent: *".',
       };
     case 'bad_field_name':
       return {
         severity: 'medium',
         problem: `${at(issue)} has a misspelled Content-Signal field name. Crawlers ignore the line.`,
-        fix: 'Write the field name as `Content-Signal`, in the singular.',
+        fix: 'Write the field name as Content-Signal, in the singular.',
       };
     case 'bad_value':
       return {
         severity: 'medium',
         problem: `${at(issue)} has a Content-Signal value that is not yes or no.`,
-        fix: `Use only yes or no, for example \`${DEFAULT_CONTENT_SIGNAL_LINE}\`.`,
+        fix: `Use only yes or no, for example "${DEFAULT_CONTENT_SIGNAL_LINE}".`,
       };
     case 'conflict':
       return {
@@ -153,7 +153,7 @@ export function adviceFor(issue: PreferenceIssue): PreferenceAdvice | null {
     case 'group_trap':
       return {
         severity: 'low',
-        problem: `These AI crawlers have their own groups, so they do not read the Content-Signal line under \`User-agent: *\`: ${botNames(issue)}.`,
+        problem: `These AI crawlers have their own groups, so they do not read the Content-Signal line under "User-agent: *": ${botNames(issue)}.`,
         fix: `Copy your Content-Signal line into the group of each of these crawlers: ${botNames(issue)}.`,
       };
     case 'input_vs_block':
@@ -165,8 +165,8 @@ export function adviceFor(issue: PreferenceIssue): PreferenceAdvice | null {
     case 'star_missing':
       return {
         severity: 'low',
-        problem: `${at(issue)} declares a Content-Signal only for these crawlers: ${botNames(issue)}. Crawlers that read the \`User-agent: *\` group get no preference.`,
-        fix: 'Add the same Content-Signal line under `User-agent: *`. A line after a blank line still belongs to the group above it.',
+        problem: `${at(issue)} declares a Content-Signal only for these crawlers: ${botNames(issue)}. Crawlers that read the "User-agent: *" group get no preference.`,
+        fix: 'Add the same Content-Signal line under "User-agent: *". A line after a blank line still belongs to the group above it.',
       };
     default:
       return null;

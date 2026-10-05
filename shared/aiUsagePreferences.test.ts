@@ -76,6 +76,15 @@ describe('adviceFor', () => {
   });
 });
 
+describe('advice text', () => {
+  it('uses no markdown backticks, which every surface shows as plain text', () => {
+    for (const code of ADVISED) {
+      const advice = adviceFor(issue(code))!;
+      expect(`${advice.problem} ${advice.fix}`).not.toContain('`');
+    }
+  });
+});
+
 describe('combinedProblems', () => {
   it('returns null when there is nothing to fix', () => {
     expect(combinedProblems([issue('missing'), issue('unknown_key')])).toBeNull();
