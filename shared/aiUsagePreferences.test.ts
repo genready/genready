@@ -21,6 +21,7 @@ const ADVISED: IssueCode[] = [
   'ietf_name_in_content_signal',
   'group_trap',
   'input_vs_block',
+  'star_missing',
 ];
 
 const issue = (code: IssueCode, over: Partial<PreferenceIssue> = {}): PreferenceIssue => ({

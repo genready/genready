@@ -147,3 +147,23 @@ describe('effectiveSignal', () => {
     expect(effectiveSignal(prefs, 'ClaudeBot')).toEqual({ 'ai-train': 'no' });
   });
 });
+
+describe('a signal that misses the * group', () => {
+  // From www.cloudflare.com/robots.txt (2026-10-05): a site-wide line at the
+  // end of the file, which RFC 9309 grouping gives to the last group only.
+  const txt =
+    'User-agent: *\nAllow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: Cohere-ai\nAllow: /\n\n# Content Signals\nContent-Signal: ai-train=yes, search=yes, ai-input=yes\n';
+
+  it('flags it with the line and the crawlers it does reach', () => {
+    expect(find(txt, 'star_missing')).toEqual({
+      code: 'star_missing',
+      severity: 'warn',
+      line: 11,
+      bots: ['cohere-ai'],
+    });
+  });
+
+  it('does not flag a file whose * group declares', () => {
+    expect(codes('User-agent: *\nContent-Signal: ai-train=no\n')).not.toContain('star_missing');
+  });
+});

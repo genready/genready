@@ -105,7 +105,8 @@ describe('applyContentSignal edits', () => {
   it('moves a signal from between User-agent lines to the end of its group', () => {
     const out = run(FIXTURES.between_agents);
     expect(out.text).toBe(
-      `User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /private\nContent-Signal: ai-train=no\n\nUser-agent: *\n${LINE}\n`,
+      // The added * group repeats the owner's own values, not the default.
+      'User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /private\nContent-Signal: ai-train=no\n\nUser-agent: *\nContent-Signal: ai-train=no\n',
     );
     expect(out.repaired).toBe(1);
   });
@@ -146,5 +147,23 @@ describe('sameAccess', () => {
         ['GPTBot', 'Googlebot'],
       ),
     ).toBe(true);
+  });
+});
+
+describe('applyContentSignal and the owner values', () => {
+  it('uses the values the file already declares for the lines it adds', () => {
+    const text =
+      'User-agent: *\nAllow: /\n\nUser-agent: Cohere-ai\nAllow: /\n\nContent-Signal: ai-train=yes, search=yes, ai-input=yes\n';
+    const out = run(text);
+    expect(out.text).toBe(
+      'User-agent: *\nAllow: /\nContent-Signal: search=yes, ai-input=yes, ai-train=yes\n\nUser-agent: Cohere-ai\nAllow: /\n\nContent-Signal: ai-train=yes, search=yes, ai-input=yes\n',
+    );
+    expect(out.notes.join(' ')).toContain('values your robots.txt already declares');
+  });
+
+  it('uses the default when the declared lines disagree', () => {
+    const text =
+      'User-agent: GPTBot\nAllow: /\nContent-Signal: ai-train=yes\n\nUser-agent: ClaudeBot\nAllow: /\nContent-Signal: ai-train=no\n\nUser-agent: *\nAllow: /\n';
+    expect(run(text).text).toContain(`User-agent: *\nAllow: /\n${LINE}`);
   });
 });

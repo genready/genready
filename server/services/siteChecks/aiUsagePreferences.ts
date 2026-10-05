@@ -267,6 +267,16 @@ function groupTraps(groups: readonly PreferenceGroup[]): PreferenceIssue[] {
   return trapped.length > 0 ? [{ code: 'group_trap', severity: 'warn', bots: trapped }] : [];
 }
 
+/** A file that declares preferences, but not in any `User-agent: *` group. */
+function starMissing(groups: readonly PreferenceGroup[]): PreferenceIssue[] {
+  if (groups.some((g) => g.agents.includes('*') && declares(g))) return [];
+  const first = groups.find(declares);
+  const signal = first?.signals.find((s) => wholeSite(s) && hasValues(s));
+  if (!first || !signal) return [];
+  const bots = first.agents.filter((a) => BOT_TOKEN.test(a));
+  return [{ code: 'star_missing', severity: 'warn', line: signal.line, bots }];
+}
+
 function inputVsBlock(groups: PreferenceGroup[], robotsTxt: string): PreferenceIssue[] {
   if (effectiveSignal({ groups }, '*')['ai-input'] !== 'yes') return [];
   const rules = parseRobots(robotsTxt);
@@ -306,6 +316,7 @@ export function analyzeAiUsagePreferences(robotsTxt: string): AiUsagePreferences
       ...missing,
       ...conflicts(groups),
       ...groupTraps(groups),
+      ...starMissing(groups),
       ...inputVsBlock(groups, robotsTxt),
       ...cloudflare,
     ]),

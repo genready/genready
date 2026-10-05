@@ -200,7 +200,7 @@ describe('AI usage preferences in agent standards', () => {
     const txt =
       'User-agent: GPTBot\nContent-Signal: ai-train=no, use=x\nUser-agent: Googlebot\nDisallow: /p\n';
     const codes = entry(computeAgentStandards([page], txt)).aiUsageIssues!.map((i) => i.code);
-    expect(codes).toEqual(['between_agents']);
+    expect(codes).toEqual(['between_agents', 'star_missing']);
   });
 
   it('falls back to page reports when the robots.txt text is unknown', () => {

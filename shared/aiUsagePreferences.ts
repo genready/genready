@@ -28,6 +28,7 @@ export type IssueCode =
   | 'ietf_name_in_content_signal'
   | 'group_trap'
   | 'input_vs_block'
+  | 'star_missing'
   | 'unknown_key'
   | 'cloudflare_managed';
 
@@ -88,6 +89,7 @@ const ISSUE_CODES: ReadonlySet<string> = new Set<IssueCode>([
   'ietf_name_in_content_signal',
   'group_trap',
   'input_vs_block',
+  'star_missing',
   'unknown_key',
   'cloudflare_managed',
 ]);
@@ -159,6 +161,12 @@ export function adviceFor(issue: PreferenceIssue): PreferenceAdvice | null {
         severity: 'low',
         problem: `Your Content-Signal allows ai-input, but robots.txt blocks crawlers that fetch pages for AI answers: ${botNames(issue)}.`,
         fix: 'Allow these crawlers in robots.txt, or set ai-input=no so that the two rules agree.',
+      };
+    case 'star_missing':
+      return {
+        severity: 'low',
+        problem: `${at(issue)} declares a Content-Signal only for these crawlers: ${botNames(issue)}. Crawlers that read the \`User-agent: *\` group get no preference.`,
+        fix: 'Add the same Content-Signal line under `User-agent: *`. A line after a blank line still belongs to the group above it.',
       };
     default:
       return null;

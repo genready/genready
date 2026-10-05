@@ -31,6 +31,7 @@ const CLOUDFLARE_SUMMARY =
   'Cloudflare manages your AI usage preferences. Change them in the Cloudflare dashboard';
 const CONFLICT_NOTE =
   'robots.txt gives different values for the same AI usage preference to the same crawlers. Choose one value.';
+const OWNER_NOTE = 'Used the values your robots.txt already declares, not our default.';
 const UNSAFE_SUMMARY =
   'Could not add AI usage preferences without changing crawler access. Add them yourself';
 
@@ -129,6 +130,25 @@ function moveMisplaced(text: string): Step {
   return { text: result, count: moving.size };
 }
 
+/**
+ * The preferences the file already declares, when every Content-Signal line
+ * that applies to the whole site agrees. Added lines repeat the owner's
+ * choice instead of our default.
+ */
+function ownerSignal(prefs: AiUsagePreferences): string | null {
+  const declared = new Set(
+    prefs.groups
+      .flatMap((g) => g.signals)
+      .filter((s) => s.syntax === 'content-signal' && Object.keys(s.values).length > 0)
+      .map((s) =>
+        SIGNAL_KEYS.filter((k) => s.values[k] !== undefined)
+          .map((k) => `${k}=${s.values[k]}`)
+          .join(', '),
+      ),
+  );
+  return declared.size === 1 ? [...declared][0] : null;
+}
+
 function addMissing(text: string, bots: readonly string[], signal: string): Step {
   const prefs = analyzeAiUsagePreferences(text);
   const botSet = new Set(bots.map((b) => b.toLowerCase()));
@@ -217,7 +237,8 @@ export function applyContentSignal(
   const renamed = renameFields(text);
   const cleaned = cleanValues(renamed.text);
   const moved = moveMisplaced(cleaned.text);
-  const added = addMissing(moved.text, bots, signal);
+  const owner = ownerSignal(analyzeAiUsagePreferences(moved.text));
+  const added = addMissing(moved.text, bots, owner ?? signal);
   const repaired = renamed.count + cleaned.count + moved.count;
 
   if (repaired === 0 && added.count === 0) {
@@ -244,8 +265,9 @@ export function applyContentSignal(
     repaired,
     notes: [
       ...(added.count > 0
-        ? [`Added AI usage preferences (Content-Signal: ${signal}) to ${addedGroups}.`]
+        ? [`Added AI usage preferences (Content-Signal: ${owner ?? signal}) to ${addedGroups}.`]
         : []),
+      ...(added.count > 0 && owner !== null ? [OWNER_NOTE] : []),
       ...(repaired > 0 ? [`Fixed ${fixedLines}.`] : []),
       ...leftover,
     ],
