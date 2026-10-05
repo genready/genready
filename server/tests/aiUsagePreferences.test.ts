@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   analyzeAiUsagePreferences,
+  compactForStorage,
   effectiveSignal,
 } from '../services/siteChecks/aiUsagePreferences';
 import { CLOUDFLARE_ROBOTS } from './fixtures/cloudflareRobots';
@@ -165,5 +166,57 @@ describe('a signal that misses the * group', () => {
 
   it('does not flag a file whose * group declares', () => {
     expect(codes('User-agent: *\nContent-Signal: ai-train=no\n')).not.toContain('star_missing');
+  });
+});
+
+describe('review fixes', () => {
+  it('reads a file with lone CR line endings', () => {
+    const prefs = analyzeAiUsagePreferences(
+      'User-agent: *\rContent-Signal: search=yes, ai-input=yes, ai-train=no\rDisallow: /admin\r',
+    );
+    expect(prefs.detected).toBe(true);
+    expect(prefs.issues).toEqual([]);
+  });
+
+  it('reads a 500 KiB file of signal lines in linear time', () => {
+    const txt = `User-agent: *\n${'Content-Signal:a=b\n'.repeat(27000)}`;
+    const start = Date.now();
+    analyzeAiUsagePreferences(txt);
+    expect(Date.now() - start).toBeLessThan(400);
+  });
+
+  it('reads thousands of groups in linear time', () => {
+    const txt = Array.from(
+      { length: 7600 },
+      (_, i) => `User-agent: Bot${i}\nContent-Signal: ai-train=no\nDisallow: /x${i}\n`,
+    ).join('\n');
+    const start = Date.now();
+    analyzeAiUsagePreferences(txt);
+    expect(Date.now() - start).toBeLessThan(250);
+  });
+
+  it('does not ask to copy a line that belongs to one crawler', () => {
+    const txt =
+      'User-agent: *\nDisallow: /admin\n\nUser-agent: CCBot\nContent-Signal: search=no, ai-input=no, ai-train=no\nDisallow: /\n';
+    expect(codes(txt)).not.toContain('star_missing');
+  });
+
+  it('does not warn when the * group blocks everything', () => {
+    const txt =
+      'User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n\nContent-Signal: search=yes\n';
+    expect(codes(txt)).not.toContain('star_missing');
+  });
+});
+
+describe('compactForStorage', () => {
+  it('caps the site text kept per group and per issue', () => {
+    const agents = Array.from({ length: 50 }, (_, i) => `User-agent: Bot${i}`).join('\n');
+    const txt = `${agents}\nAllow: /\n\nContent-Signal: ai-train=yes, ${Array.from({ length: 40 }, (_, i) => `k${i}=v`).join(', ')}\n`;
+    const stored = compactForStorage(analyzeAiUsagePreferences(txt));
+    expect(stored.groups[0].agents.length).toBeLessThanOrEqual(20);
+    expect(stored.groups[0].signals[0].unknownKeys.length).toBeLessThanOrEqual(10);
+    expect(stored.issues.find((i) => i.code === 'star_missing')!.bots!.length).toBeLessThanOrEqual(
+      10,
+    );
   });
 });

@@ -16,7 +16,13 @@ import {
   type Signals,
   type SignalValue,
 } from '@shared/aiUsagePreferences';
-import { isAllowed, parseRobots, parseRobotsLine, type RobotsLine } from './robotsEval';
+import {
+  isAllowed,
+  parseRobots,
+  parseRobotsLine,
+  splitRobotsLines,
+  type RobotsLine,
+} from './robotsEval';
 
 const BOT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -117,12 +123,41 @@ function parseContentUsage(value: string): ParsedValue {
   return { values, unknownKeys, bad, ietfNames: false, path };
 }
 
-function nearestAnchor(tokens: RobotsLine[], from: number, step: 1 | -1): string | null {
-  for (let j = from + step; j >= 0 && j < tokens.length; j += step) {
-    const f = tokens[j].field;
-    if (f !== null && ANCHORS.has(f)) return f;
+interface Anchors {
+  /** The nearest User-agent, Allow or Disallow field before each line. */
+  prev: Array<string | null>;
+  /** The same, after each line. */
+  next: Array<string | null>;
+  /** A blank line sits between the previous anchor and this line. */
+  detached: boolean[];
+}
+
+/** One pass each way, so a file of many signal lines stays linear. */
+function anchors(tokens: RobotsLine[], raws: string[]): Anchors {
+  const n = tokens.length;
+  const prev = new Array<string | null>(n).fill(null);
+  const next = new Array<string | null>(n).fill(null);
+  const detached = new Array<boolean>(n).fill(false);
+  let last: string | null = null;
+  let blank = false;
+  for (let i = 0; i < n; i++) {
+    prev[i] = last;
+    detached[i] = blank;
+    const f = tokens[i].field;
+    if (f !== null && ANCHORS.has(f)) {
+      last = f;
+      blank = false;
+    } else if (raws[i].trim() === '') {
+      blank = true;
+    }
   }
-  return null;
+  let after: string | null = null;
+  for (let i = n - 1; i >= 0; i--) {
+    next[i] = after;
+    const f = tokens[i].field;
+    if (f !== null && ANCHORS.has(f)) after = f;
+  }
+  return { prev, next, detached };
 }
 
 function hasValues(signal: SignalLine): boolean {
@@ -143,7 +178,11 @@ interface Draft {
   blocksAll: boolean;
 }
 
-function readGroups(tokens: RobotsLine[]): { drafts: Draft[]; issues: PreferenceIssue[] } {
+function readGroups(
+  tokens: RobotsLine[],
+  raws: string[],
+): { drafts: Draft[]; issues: PreferenceIssue[] } {
+  const { prev, next, detached } = anchors(tokens, raws);
   const drafts: Draft[] = [];
   const issues: PreferenceIssue[] = [];
   let current: Draft | null = null;
@@ -195,16 +234,14 @@ function readGroups(tokens: RobotsLine[]): { drafts: Draft[]; issues: Preference
       issues.push({ code: 'outside_group', severity: 'error', line });
       continue;
     }
-    if (
-      nearestAnchor(tokens, i, -1) === 'user-agent' &&
-      nearestAnchor(tokens, i, 1) === 'user-agent'
-    ) {
+    if (prev[i] === 'user-agent' && next[i] === 'user-agent') {
       issues.push({ code: 'between_agents', severity: 'error', line });
     }
     current.signals.push({
       line,
       syntax: field,
       ...(parsed.path !== undefined ? { path: parsed.path } : {}),
+      ...(detached[i] ? { detached: true } : {}),
       values: parsed.values,
       unknownKeys: parsed.unknownKeys,
     });
@@ -233,24 +270,39 @@ export function effectiveSignal(prefs: Pick<AiUsagePreferences, 'groups'>, bot: 
 }
 
 function conflicts(groups: readonly PreferenceGroup[]): PreferenceIssue[] {
+  // Agents that appear in the same groups obey the same lines, so each
+  // distinct set of groups is checked once.
+  const groupsByAgent = new Map<string, number[]>();
+  groups.forEach((group, index) => {
+    for (const agent of group.agents) {
+      const list = groupsByAgent.get(agent);
+      if (!list) groupsByAgent.set(agent, [index]);
+      else if (list[list.length - 1] !== index) list.push(index);
+    }
+  });
+  const checked = new Set<string>();
   const lines = new Set<number>();
-  for (const agent of new Set(groups.flatMap((g) => g.agents))) {
+  for (const indexes of groupsByAgent.values()) {
+    const key = indexes.join(',');
+    if (checked.has(key)) continue;
+    checked.add(key);
     const seen: Signals = {};
-    const signals = groups
-      .filter((g) => g.agents.includes(agent))
-      .flatMap((g) => g.signals)
+    const signals = indexes
+      .flatMap((index) => groups[index].signals)
       .filter(wholeSite)
       .sort((a, b) => a.line - b.line);
     for (const signal of signals) {
-      for (const key of SIGNAL_KEYS) {
-        const value = signal.values[key];
+      for (const k of SIGNAL_KEYS) {
+        const value = signal.values[k];
         if (value === undefined) continue;
-        if (seen[key] === undefined) seen[key] = value;
-        else if (seen[key] !== value) lines.add(signal.line);
+        if (seen[k] === undefined) seen[k] = value;
+        else if (seen[k] !== value) lines.add(signal.line);
       }
     }
   }
-  return [...lines].map((line) => ({ code: 'conflict', severity: 'error', line }));
+  return [...lines]
+    .sort((a, b) => a - b)
+    .map((line) => ({ code: 'conflict', severity: 'error', line }));
 }
 
 function declares(group: PreferenceGroup): boolean {
@@ -267,14 +319,23 @@ function groupTraps(groups: readonly PreferenceGroup[]): PreferenceIssue[] {
   return trapped.length > 0 ? [{ code: 'group_trap', severity: 'warn', bots: trapped }] : [];
 }
 
-/** A file that declares preferences, but not in any `User-agent: *` group. */
+/**
+ * A signal line set apart from its group's rules by a blank line reads as
+ * meant for every crawler, but RFC 9309 gives it to that group only
+ * (www.cloudflare.com, 2026-10). Warn when no `*` group says the same.
+ */
 function starMissing(groups: readonly PreferenceGroup[]): PreferenceIssue[] {
-  if (groups.some((g) => g.agents.includes('*') && declares(g))) return [];
-  const first = groups.find(declares);
-  const signal = first?.signals.find((s) => wholeSite(s) && hasValues(s));
-  if (!first || !signal) return [];
-  const bots = first.agents.filter((a) => BOT_TOKEN.test(a));
-  return [{ code: 'star_missing', severity: 'warn', line: signal.line, bots }];
+  const stars = groups.filter((g) => g.agents.includes('*'));
+  if (stars.some(declares)) return [];
+  if (stars.length > 0 && stars.every((g) => g.fullyDisallowed)) return [];
+  for (const group of groups) {
+    if (group.agents.includes('*') || group.fullyDisallowed) continue;
+    const signal = group.signals.find((s) => s.detached && wholeSite(s) && hasValues(s));
+    if (!signal) continue;
+    const bots = group.agents.filter((a) => BOT_TOKEN.test(a));
+    return [{ code: 'star_missing', severity: 'warn', line: signal.line, bots }];
+  }
+  return [];
 }
 
 function inputVsBlock(groups: PreferenceGroup[], robotsTxt: string): PreferenceIssue[] {
@@ -292,8 +353,9 @@ function sortIssues(issues: readonly PreferenceIssue[]): PreferenceIssue[] {
 }
 
 export function analyzeAiUsagePreferences(robotsTxt: string): AiUsagePreferences {
-  const tokens = robotsTxt.split(/\r?\n/).map(parseRobotsLine);
-  const { drafts, issues } = readGroups(tokens);
+  const raws = splitRobotsLines(robotsTxt);
+  const tokens = raws.map(parseRobotsLine);
+  const { drafts, issues } = readGroups(tokens, raws);
   const groups: PreferenceGroup[] = drafts.map((d) => ({
     agents: d.agents,
     startLine: d.startLine,
@@ -320,5 +382,38 @@ export function analyzeAiUsagePreferences(robotsTxt: string): AiUsagePreferences
       ...inputVsBlock(groups, robotsTxt),
       ...cloudflare,
     ]),
+  };
+}
+
+const STORED_ITEMS = 20;
+const STORED_NAMES = 20;
+const STORED_KEYS = 10;
+const STORED_BOTS = 10;
+const STORED_CHARS = 64;
+
+/**
+ * The result as every page report stores it. Agents, keys and paths are text
+ * from the scanned site, so a hostile robots.txt could otherwise bloat each
+ * report. `botTotal` keeps the real count for "and N more".
+ */
+export function compactForStorage(prefs: AiUsagePreferences): AiUsagePreferences {
+  return {
+    ...prefs,
+    groups: prefs.groups.slice(0, STORED_ITEMS).map((group) => ({
+      ...group,
+      agents: group.agents.slice(0, STORED_NAMES).map((a) => a.slice(0, STORED_CHARS)),
+      signals: group.signals.slice(0, STORED_ITEMS).map((signal) => ({
+        ...signal,
+        ...(signal.path !== undefined ? { path: signal.path.slice(0, STORED_CHARS) } : {}),
+        unknownKeys: signal.unknownKeys.slice(0, STORED_KEYS).map((k) => k.slice(0, STORED_CHARS)),
+      })),
+    })),
+    issues: prefs.issues
+      .slice(0, STORED_ITEMS)
+      .map((issue) =>
+        issue.bots && issue.bots.length > STORED_BOTS
+          ? { ...issue, bots: issue.bots.slice(0, STORED_BOTS), botTotal: issue.bots.length }
+          : issue,
+      ),
   };
 }

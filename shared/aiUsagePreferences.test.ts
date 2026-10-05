@@ -85,6 +85,27 @@ describe('advice text', () => {
   });
 });
 
+describe('stored data', () => {
+  it('names at most five crawlers and counts the rest', () => {
+    const bots = Array.from({ length: 12 }, (_, i) => `Bot${i}`);
+    const advice = adviceFor(issue('group_trap', { bots }))!;
+    expect(advice.problem).toContain('Bot4');
+    expect(advice.problem).not.toContain('Bot5');
+    expect(advice.problem).toContain('7 more');
+  });
+
+  it('keeps only well-formed stored issues and fields', () => {
+    const entries = aiUsageChecklistEntries(
+      stored([
+        { code: 'group_trap', severity: 'warn', bots: 'GPTBot' },
+        { code: 'missing', severity: 'nope' },
+      ]),
+    );
+    expect(() => entries.map((e) => e.problem)).not.toThrow();
+    expect(entries.map((e) => e.metric)).toEqual([AI_USAGE_PROBLEMS_METRIC]);
+  });
+});
+
 describe('combinedProblems', () => {
   it('returns null when there is nothing to fix', () => {
     expect(combinedProblems([issue('missing'), issue('unknown_key')])).toBeNull();

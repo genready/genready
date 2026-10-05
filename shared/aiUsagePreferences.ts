@@ -38,6 +38,8 @@ export interface PreferenceIssue {
   /** 1-based line in robots.txt. */
   line?: number;
   bots?: string[];
+  /** How many bots there were before storage cut `bots` down. */
+  botTotal?: number;
 }
 
 export interface SignalLine {
@@ -47,6 +49,8 @@ export interface SignalLine {
   path?: string;
   values: Signals;
   unknownKeys: string[];
+  /** A blank line separates this line from its group's rules. */
+  detached?: boolean;
 }
 
 export interface PreferenceGroup {
@@ -94,9 +98,16 @@ const ISSUE_CODES: ReadonlySet<string> = new Set<IssueCode>([
   'cloudflare_managed',
 ]);
 
+const MAX_NAMED_BOTS = 5;
+
 function botNames(issue: PreferenceIssue): string {
-  const names = (issue.bots ?? []).filter((b) => BOT_NAME.test(b));
-  return names.length > 0 ? names.join(', ') : 'AI crawlers';
+  const names = (Array.isArray(issue.bots) ? issue.bots : []).filter(
+    (b): b is string => typeof b === 'string' && BOT_NAME.test(b),
+  );
+  if (names.length === 0) return 'AI crawlers';
+  const shown = names.slice(0, MAX_NAMED_BOTS);
+  const rest = Math.max(issue.botTotal ?? 0, names.length) - shown.length;
+  return rest > 0 ? `${shown.join(', ')} and ${rest} more` : shown.join(', ');
 }
 
 function at(issue: PreferenceIssue): string {
@@ -206,13 +217,34 @@ function field(value: unknown, key: string): unknown {
     : undefined;
 }
 
-/** The issues a stored detector result carries, skipping anything malformed. */
+const SEVERITIES: ReadonlySet<string> = new Set(['error', 'warn', 'info']);
+
+/**
+ * The issues a stored detector result carries. Stored JSON is not trusted:
+ * malformed issues are dropped and malformed fields are left out.
+ */
 export function issuesFromDetails(details: unknown): PreferenceIssue[] {
   const raw = field(details, 'issues');
   if (!Array.isArray(raw)) return [];
-  return raw.filter((i): i is PreferenceIssue => {
-    const code = field(i, 'code');
-    return typeof code === 'string' && ISSUE_CODES.has(code);
+  return raw.flatMap((item): PreferenceIssue[] => {
+    const code = field(item, 'code');
+    const severity = field(item, 'severity');
+    if (typeof code !== 'string' || !ISSUE_CODES.has(code)) return [];
+    if (typeof severity !== 'string' || !SEVERITIES.has(severity)) return [];
+    const line = field(item, 'line');
+    const bots = field(item, 'bots');
+    const botTotal = field(item, 'botTotal');
+    return [
+      {
+        code: code as IssueCode,
+        severity: severity as PreferenceIssue['severity'],
+        ...(typeof line === 'number' && Number.isInteger(line) && line > 0 ? { line } : {}),
+        ...(Array.isArray(bots)
+          ? { bots: bots.filter((b): b is string => typeof b === 'string') }
+          : {}),
+        ...(typeof botTotal === 'number' && Number.isInteger(botTotal) ? { botTotal } : {}),
+      },
+    ];
   });
 }
 

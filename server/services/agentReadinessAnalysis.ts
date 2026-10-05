@@ -8,7 +8,7 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
 import { detectMarkdownForAgents } from './agentChecks/markdownForAgents';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
-import { analyzeAiUsagePreferences } from './siteChecks/aiUsagePreferences';
+import { analyzeAiUsagePreferences, compactForStorage } from './siteChecks/aiUsagePreferences';
 
 const PROBE_TIMEOUT_MS = 3000;
 const USER_AGENT =
@@ -414,7 +414,6 @@ async function detectNlweb(base: URL): Promise<AgentDetectorResult> {
 
 // ── AI usage preferences (Content Signals) ────────────────────────────────
 
-const MAX_PREFERENCE_ITEMS = 20;
 const ROBOTS_UNREADABLE = 'Could not read robots.txt to check AI usage preferences.';
 
 export async function detectAiUsagePreferences(base: URL): Promise<AgentDetectorResult> {
@@ -427,11 +426,7 @@ export async function detectAiUsagePreferences(base: URL): Promise<AgentDetector
       message: prefs.detected
         ? 'robots.txt declares AI usage preferences (Content Signals).'
         : 'robots.txt does not declare AI usage preferences (Content Signals).',
-      details: {
-        ...prefs,
-        groups: prefs.groups.slice(0, MAX_PREFERENCE_ITEMS),
-        issues: prefs.issues.slice(0, MAX_PREFERENCE_ITEMS),
-      },
+      details: { ...compactForStorage(prefs) },
     };
   } catch {
     return { status: 'unknown', message: ROBOTS_UNREADABLE };
