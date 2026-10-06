@@ -25,6 +25,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { useAuth } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
+import { DEFAULT_CHECKLIST_TEASER, lockedChecklistTeaser } from '@/lib/fix-checklist-lock';
 import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
@@ -798,7 +799,11 @@ export default function Report() {
                         <LockedSection
                           sectionId="fixChecklist"
                           title="Fix checklist"
-                          teaser="Get a copy-paste checklist of every fix, ready to hand to your AI coding assistant."
+                          teaser={
+                            isAuthenticated
+                              ? lockedChecklistTeaser(usage)
+                              : DEFAULT_CHECKLIST_TEASER
+                          }
                           isAuthenticated={Boolean(isAuthenticated)}
                         />
                       </div>

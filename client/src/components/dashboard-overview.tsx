@@ -126,8 +126,8 @@ export function DashboardOverview() {
             </span>
             {usage.fullReportGrants.cap > 0 && (
               <span className="text-sm text-slate-400">
-                · {usage.fullReportGrants.usedThisMonth} / {usage.fullReportGrants.cap} full reports
-                this month
+                · {usage.fullReportGrants.usedThisMonth} / {usage.fullReportGrants.cap} free fix
+                checklists this month
               </span>
             )}
           </div>
