@@ -240,7 +240,7 @@ Returns the full report directly (same shape as `GET /api/v1/reports/:id`).
 }
 ```
 
-Webhook delivery: 3 retries with exponential backoff (5s, 30s, 300s). HMAC-SHA256 signature in `X-GenReady-Signature` header using user's webhook secret.
+Webhook delivery: 3 retries, after about 30 s, 2 min and 10 min. HMAC-SHA256 of `<X-GenReady-Timestamp>.<raw body>` in the `X-GenReady-Signature` header, using the webhook secret.
 
 **Errors:**
 

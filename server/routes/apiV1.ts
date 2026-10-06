@@ -43,6 +43,7 @@ import {
   getWebhookDeliveries,
   sendTestWebhook,
   getWebhookById,
+  KNOWN_WEBHOOK_EVENTS,
 } from '../services/webhookService';
 
 import apiV1DomainsRouter from './apiV1Domains';
@@ -731,7 +732,7 @@ router.get(
 
 // ── Webhook Management Routes ─────────────────────────────────────────────
 
-const webhookEventEnum = z.enum(['report.completed', 'report.failed']);
+const webhookEventEnum = z.enum(KNOWN_WEBHOOK_EVENTS);
 
 const webhookCreateSchema = z.object({
   url: z.string().min(1, 'URL is required').max(2048),

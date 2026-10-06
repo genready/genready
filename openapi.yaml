@@ -2559,21 +2559,24 @@ paths:
         - Webhooks
       summary: Create a webhook endpoint
       description: >-
-        Registers a webhook URL to receive event notifications. Exactly two
-        events are supported:
+        Registers a webhook URL to receive event notifications. Three events are
+        supported:
 
-        `report.completed` (analysis finished successfully) and `report.failed`
-        (analysis failed) —
+        `report.completed` (analysis finished successfully), `report.failed`
+        (analysis failed) and
 
-        see `WebhookReportCompletedPayload` and `WebhookReportFailedPayload` in
-        the schema components for the
+        `finding.regressed` (a finding confirmed fixed has come back) — see
+        `WebhookReportCompletedPayload`,
+
+        `WebhookReportFailedPayload` and `WebhookFindingRegressedPayload` in the
+        schema components for the
 
         exact payload shape of each.
 
         The webhook secret is returned **once** at creation — store it securely.
 
-        Payloads are signed with HMAC-SHA256 via the `X-GenReady-Signature`
-        header.
+        Payloads are signed with HMAC-SHA256 over `<X-GenReady-Timestamp>.<raw
+        body>`, sent in the `X-GenReady-Signature` header.
       security:
         - BearerApiKey: []
       requestBody:
@@ -4246,9 +4249,10 @@ webhooks:
     post:
       operationId: onReportCompleted
       summary: A report finished
-      description: 'Signed with HMAC-SHA256 over the raw body using the webhook
-        secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed deliveries
-        are retried after about 5 s, 30 s and 300 s.'
+      description: 'Signed with HMAC-SHA256 over `<X-GenReady-Timestamp>.<raw body>`
+        using the webhook secret, sent as `X-GenReady-Signature: sha256=<hex>`.
+        Reject deliveries whose timestamp is more than 5 minutes old. Failed
+        deliveries are retried 3 times, after about 30 s, 2 min and 10 min.'
       requestBody:
         content:
           application/json:
@@ -4261,9 +4265,10 @@ webhooks:
     post:
       operationId: onReportFailed
       summary: A report failed
-      description: 'Signed with HMAC-SHA256 over the raw body using the webhook
-        secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed deliveries
-        are retried after about 5 s, 30 s and 300 s.'
+      description: 'Signed with HMAC-SHA256 over `<X-GenReady-Timestamp>.<raw body>`
+        using the webhook secret, sent as `X-GenReady-Signature: sha256=<hex>`.
+        Reject deliveries whose timestamp is more than 5 minutes old. Failed
+        deliveries are retried 3 times, after about 30 s, 2 min and 10 min.'
       requestBody:
         content:
           application/json:
@@ -4277,9 +4282,11 @@ webhooks:
       operationId: onFindingRegressed
       summary: A finding that was verified fixed is failing again
       description: 'Fires only for findings a previous verification proved fixed,
-        never on a first scan. Signed with HMAC-SHA256 over the raw body using
-        the webhook secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed
-        deliveries are retried after about 5 s, 30 s and 300 s.'
+        never on a first scan. Signed with HMAC-SHA256 over
+        `<X-GenReady-Timestamp>.<raw body>` using the webhook secret, sent as
+        `X-GenReady-Signature: sha256=<hex>`. Reject deliveries whose timestamp
+        is more than 5 minutes old. Failed deliveries are retried 3 times, after
+        about 30 s, 2 min and 10 min.'
       requestBody:
         content:
           application/json:

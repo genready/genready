@@ -879,6 +879,14 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         errorMessage: fullErrorMessage,
       });
       workerLogger.info(`Analysis job ${jobId} failed: ${errorResult.errorMessage}`);
+      // Blocked, missing and empty pages are the usual way a scan fails, so
+      // this path must tell report.failed subscribers too, not only crashes.
+      notifyReportFailed(
+        jobId,
+        report.url,
+        (report.finalScores as any) ?? null,
+        fullErrorMessage,
+      ).catch((err) => workerLogger.error({ err, jobId }, 'Failure webhook notify failed'));
       return;
     }
 
