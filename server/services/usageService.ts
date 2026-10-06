@@ -1,7 +1,7 @@
 import { db } from '../db';
-import { analysisReports } from '@shared/schemas/reports';
+import { analysisReports, deletedScanTombstones } from '@shared/schemas/reports';
 import { apiUsageLog } from '@shared/schemas/api';
-import { sql, and, eq, gte, lt, desc } from 'drizzle-orm';
+import { sql, and, eq, gte, lt, desc, isNotNull, type SQL } from 'drizzle-orm';
 import { getPlanLimits, getDomainLimits, type PlanName } from '@shared/plans';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { findVerifiedDomainForUrl } from './domainService';
@@ -80,7 +80,20 @@ export async function countTodayNonCachedReports(userId: string): Promise<number
         lt(analysisReports.createdAt, endOfDay),
       ),
     );
-  return result[0]?.count ?? 0;
+  // Fresh scans deleted today still count, or deleting would refill the cap.
+  const deleted = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(deletedScanTombstones)
+    .where(todayTombstoneConditions(userId, startOfDay, endOfDay));
+  return (result[0]?.count ?? 0) + (deleted[0]?.count ?? 0);
+}
+
+export function todayTombstoneConditions(userId: string, start: Date, end: Date): SQL {
+  return and(
+    eq(deletedScanTombstones.userId, userId),
+    gte(deletedScanTombstones.scannedAt, start),
+    lt(deletedScanTombstones.scannedAt, end),
+  ) as SQL;
 }
 
 /**
@@ -131,7 +144,22 @@ export function billableApiCallConditions(userId: string, start: Date, end: Date
 }
 
 /**
- * Count API v1 /analyze calls this month for a user.
+ * Site analyses an API key started in a period. Each page they scan uses a
+ * credit, as the API and the MCP tool tell the caller; runs started from the
+ * dashboard are part of the plan and cost none.
+ */
+export function apiSitePageConditions(userId: string, start: Date, end: Date): SQL {
+  return and(
+    eq(siteAnalyses.userId, userId),
+    isNotNull(siteAnalyses.apiKeyId),
+    gte(siteAnalyses.createdAt, start),
+    lt(siteAnalyses.createdAt, end),
+  ) as SQL;
+}
+
+/**
+ * API credits used this month: successful POST /analyze calls, plus every
+ * page scanned by a site analysis an API key started.
  */
 async function countMonthlyApiCredits(userId: string): Promise<number> {
   const { start, end } = await resolveMonthBounds(userId);
@@ -140,8 +168,12 @@ async function countMonthlyApiCredits(userId: string): Promise<number> {
     .select({ count: sql<number>`count(*)::int` })
     .from(apiUsageLog)
     .where(billableApiCallConditions(userId, start, end));
+  const pages = await db
+    .select({ pages: sql<number>`coalesce(sum(${siteAnalyses.completedPages}), 0)::int` })
+    .from(siteAnalyses)
+    .where(apiSitePageConditions(userId, start, end));
 
-  return result[0]?.count ?? 0;
+  return (result[0]?.count ?? 0) + (pages[0]?.pages ?? 0);
 }
 
 /**

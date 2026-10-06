@@ -13,6 +13,7 @@ import {
 } from '@shared/schemas/auth';
 import {
   analysisReports,
+  deletedScanTombstones,
   type AnalysisReport,
   type InsertAnalysisReport,
 } from '@shared/schemas/reports';
@@ -38,8 +39,9 @@ import { appEvents } from '@shared/schemas/analytics';
 import { db, pool } from './db';
 import { appSettingsStore } from './services/appSettingsStore';
 import type { PoolClient } from '@neondatabase/serverless';
-import { eq, sql, desc, or, and, isNull, isNotNull, lt, gte } from 'drizzle-orm';
+import { eq, sql, desc, or, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
+import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstones';
 
 // Helper function to convert snake_case keys to camelCase
 // This is needed because raw SQL queries return snake_case column names,
@@ -566,7 +568,7 @@ export class DatabaseStorage implements IStorage {
     }
 
     // Build the where condition - must match id AND (userId OR sessionId)
-    let ownerCondition;
+    let ownerCondition: SQL | undefined;
     if (userId) {
       ownerCondition = eq(analysisReports.userId, userId);
     } else if (sessionId) {
@@ -576,12 +578,37 @@ export class DatabaseStorage implements IStorage {
       );
     }
 
-    const result = await db
-      .delete(analysisReports)
-      .where(and(eq(analysisReports.id, id), ownerCondition))
-      .returning({ id: analysisReports.id });
+    const deleted = await db.transaction(async (tx) => {
+      const rows = await tx
+        .delete(analysisReports)
+        .where(and(eq(analysisReports.id, id), ownerCondition))
+        .returning({
+          id: analysisReports.id,
+          userId: analysisReports.userId,
+          fromCache: analysisReports.fromCache,
+          createdAt: analysisReports.createdAt,
+        });
+      const row = rows[0];
+      if (!row) return false;
 
-    return result.length > 0;
+      // A fresh scan from today keeps counting toward the daily cap after it
+      // is deleted, or deleting would hand the scan back.
+      const tombstone = deletedScanTombstoneFor(row);
+      if (tombstone) {
+        await tx.insert(deletedScanTombstones).values(tombstone);
+        await tx
+          .delete(deletedScanTombstones)
+          .where(
+            and(
+              eq(deletedScanTombstones.userId, tombstone.userId),
+              lt(deletedScanTombstones.scannedAt, startOfUtcDay(new Date())),
+            ),
+          );
+      }
+      return true;
+    });
+
+    return deleted;
   }
 
   async transferSessionReportsToUser(sessionId: string, userId: string): Promise<number> {

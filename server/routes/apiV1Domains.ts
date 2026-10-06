@@ -26,7 +26,11 @@ import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPla
 import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
-import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
+import {
+  canStartSiteAnalysis,
+  isApiCreditOverLimit,
+  resolveEffectivePlan,
+} from '../services/usageService';
 import { getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { z } from 'zod';
@@ -135,6 +139,18 @@ router.post(
       }
 
       const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      // Each page uses a credit, so refuse here rather than start a run that
+      // can scan nothing. The run itself caps its pages at the credits left.
+      const credits = await isApiCreditOverLimit(plan, req.user!.id);
+      if (credits.overLimit) {
+        return apiError(
+          res,
+          402,
+          'CREDITS_EXHAUSTED',
+          'No API credits left for this billing period. A site analysis uses one credit per page scanned. Upgrade at https://genready.ai/pricing.',
+          { used: credits.usage.used, limit: credits.usage.limit },
+        );
+      }
       const gate = await canStartSiteAnalysis({ userId: req.user!.id, plan, domainId: domain.id });
       if (!gate.allowed) {
         return apiError(
