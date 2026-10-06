@@ -120,3 +120,34 @@ describe('Quick Wins quote the page', () => {
     );
   });
 });
+
+// A 28-word contact page was told it "needs at least 500 words" by the verdict
+// and a Quick Win, while its Thin Content issue said 60.
+describe('thin content uses the page-type threshold everywhere', () => {
+  it('asks a contact page for 60 words, not 500', () => {
+    const summary = buildContentSummary(
+      params({ extractedWordCount: 28, rawStaticWordCount: 28, pageType: 'ContactPage' }),
+    );
+    expect(summary.verdict).toContain('at least 60 words');
+    expect(summary.quickWins.join(' ')).not.toContain('500 words');
+  });
+
+  it('still asks an article for 500', () => {
+    const summary = buildContentSummary(params({ extractedWordCount: 120, pageType: 'Article' }));
+    expect(summary.verdict).toContain('at least 500 words');
+  });
+});
+
+describe('non-English pages', () => {
+  it('says which metrics are English-only', () => {
+    const summary = buildContentSummary(params({ pageLanguage: 'fr' }));
+    expect(summary.pageTypeNote.startsWith('This page is in French.')).toBe(true);
+  });
+
+  it('adds no note for English or undeclared pages', () => {
+    expect(buildContentSummary(params({ pageLanguage: 'en' })).pageTypeNote).not.toContain(
+      'This page is in',
+    );
+    expect(buildContentSummary(params()).pageTypeNote).not.toContain('This page is in');
+  });
+});

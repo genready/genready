@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
+import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
@@ -1261,6 +1262,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       rawStaticWordCount,
       pageType: likelyPageType || 'Unknown',
       aiTextSignals,
+      pageLanguage: pageLanguageFromHtml(pageHtml),
     });
 
     // Recalculate crawlability score now that JS visibility gap is known
@@ -1298,6 +1300,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       front_loaded_density: frontLoadedDensity,
       anaphora_resolution: anaphoraResolution,
       ai_text_signals: aiTextSignals,
+      // Declared language, so English-only metrics can stand aside.
+      page_language: pageLanguageFromHtml(pageHtml),
       provenance_signals: {
         invisibleChars: invisibleCharSignals,
         c2pa: c2paSignals,

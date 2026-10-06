@@ -1,29 +1,30 @@
-import type { CheerioAPI } from "cheerio";
-import * as cheerio from "cheerio";
-import TurndownService from "turndown";
-import { JSDOM } from "jsdom";
-import { Readability } from "@mozilla/readability";
-import { extractContent } from "../../services/extractorService";
-import { workerLogger } from "../../utils/logger";
+import type { CheerioAPI } from 'cheerio';
+import * as cheerio from 'cheerio';
+import TurndownService from 'turndown';
+import { JSDOM } from 'jsdom';
+import { Readability } from '@mozilla/readability';
+import { extractContent } from '../../services/extractorService';
+import { workerLogger } from '../../utils/logger';
+import { findPageDates } from './pageDates';
 
 // ── Issue #15: Reuse a single TurndownService instance (config is static) ─
 const sharedTurndownService = new TurndownService({
-  headingStyle: "atx",
-  codeBlockStyle: "fenced",
-  emDelimiter: "*",
-  strongDelimiter: "**",
-  linkStyle: "inlined",
-  linkReferenceStyle: "full",
-  bulletListMarker: "-",
+  headingStyle: 'atx',
+  codeBlockStyle: 'fenced',
+  emDelimiter: '*',
+  strongDelimiter: '**',
+  linkStyle: 'inlined',
+  linkReferenceStyle: 'full',
+  bulletListMarker: '-',
 });
 
 // Custom rule to replace images with just their alt text
-sharedTurndownService.addRule("images", {
-  filter: "img",
+sharedTurndownService.addRule('images', {
+  filter: 'img',
   replacement: function (content, node) {
     const element = node as HTMLElement;
-    const alt = element.getAttribute("alt") || "";
-    return alt ? `[Image: ${alt}]` : "";
+    const alt = element.getAttribute('alt') || '';
+    return alt ? `[Image: ${alt}]` : '';
   },
 });
 
@@ -34,13 +35,13 @@ sharedTurndownService.addRule("images", {
  */
 export function sanitizeRawHtmlForExtractionAsCheerio(html: string): CheerioAPI {
   const $ = cheerio.load(html);
-  
+
   // Remove script and style elements (they never contain quotes/stats)
-  $("script, style, noscript, iframe, svg, canvas").remove();
-  
+  $('script, style, noscript, iframe, svg, canvas').remove();
+
   // Remove hidden elements
   $('[style*="display:none"], [style*="display: none"], [hidden]').remove();
-  
+
   return $;
 }
 
@@ -48,7 +49,7 @@ export function sanitizeRawHtmlForExtractionAsCheerio(html: string): CheerioAPI 
  * Legacy wrapper — returns sanitized HTML string.
  */
 export async function sanitizeRawHtmlForExtraction(html: string): Promise<string> {
-  if (!html) return "";
+  if (!html) return '';
   return sanitizeRawHtmlForExtractionAsCheerio(html).html();
 }
 
@@ -60,7 +61,7 @@ export async function sanitizeRawHtmlForExtraction(html: string): Promise<string
  */
 export async function convertHtmlToMarkdown(html: string): Promise<string> {
   if (!html || html.trim().length === 0) {
-    return "";
+    return '';
   }
 
   try {
@@ -68,20 +69,20 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
 
     // Just ensure any remaining non-content elements are removed
     // These should be rare since Readability is thorough
-    $("script, style, noscript").remove();
+    $('script, style, noscript').remove();
     $('meta, link[rel="stylesheet"]').remove();
 
     // Remove any hidden elements that might have survived
     $('[style*="display:none"], [style*="display: none"]').remove();
-    $(".hidden, .sr-only, .visually-hidden").remove();
+    $('.hidden, .sr-only, .visually-hidden').remove();
 
     // Remove boilerplate elements that extraction sometimes misses:
     // cookie banners, consent dialogs, footer legalese, navigation
-    $("footer, nav, .cookie-banner, .cookie-consent, .cookie-notice, .consent-banner").remove();
+    $('footer, nav, .cookie-banner, .cookie-consent, .cookie-notice, .consent-banner').remove();
     $("[class*='cookie'], [class*='consent'], [class*='privacy-banner'], [class*='gdpr']").remove();
     $("[id*='cookie'], [id*='consent'], [id*='privacy-banner'], [id*='gdpr']").remove();
     $("[role='contentinfo'], [role='navigation'], [role='banner']").remove();
-    $(".footer, .site-footer, .page-footer").remove();
+    $('.footer, .site-footer, .page-footer').remove();
 
     // When working with Readability's output, we can directly use the HTML
     // Readability has already extracted the main content for us
@@ -97,14 +98,14 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
 
     // Post-process to remove any remaining CSS/JS artifacts
     markdown = markdown
-      .replace(/```css[\s\S]*?```/g, "") // Remove CSS code blocks
-      .replace(/```javascript[\s\S]*?```/g, "") // Remove JavaScript code blocks
-      .replace(/```js[\s\S]*?```/g, "") // Remove JS code blocks
-      .replace(/```scss[\s\S]*?```/g, "") // Remove SCSS code blocks
-      .replace(/```less[\s\S]*?```/g, "") // Remove LESS code blocks
-      .replace(/```tsx?[\s\S]*?```/g, "") // Remove TypeScript/TSX code blocks
-      .replace(/```jsx[\s\S]*?```/g, "") // Remove JSX code blocks
-      .replace(/\n\s*\n\s*\n/g, "\n\n") // Clean up excessive whitespace
+      .replace(/```css[\s\S]*?```/g, '') // Remove CSS code blocks
+      .replace(/```javascript[\s\S]*?```/g, '') // Remove JavaScript code blocks
+      .replace(/```js[\s\S]*?```/g, '') // Remove JS code blocks
+      .replace(/```scss[\s\S]*?```/g, '') // Remove SCSS code blocks
+      .replace(/```less[\s\S]*?```/g, '') // Remove LESS code blocks
+      .replace(/```tsx?[\s\S]*?```/g, '') // Remove TypeScript/TSX code blocks
+      .replace(/```jsx[\s\S]*?```/g, '') // Remove JSX code blocks
+      .replace(/\n\s*\n\s*\n/g, '\n\n') // Clean up excessive whitespace
       .trim();
 
     // Remove common cookie/privacy boilerplate text patterns
@@ -119,15 +120,15 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
       markdown = markdown.replace(pattern, '');
     }
 
-    markdown = markdown.replace(/\n\s*\n\s*\n/g, "\n\n").trim();
+    markdown = markdown.replace(/\n\s*\n\s*\n/g, '\n\n').trim();
 
     return markdown;
   } catch (error) {
-    workerLogger.warn({ err: error }, "HTML to markdown conversion failed");
+    workerLogger.warn({ err: error }, 'HTML to markdown conversion failed');
     // Return a simple text fallback
     return html
-      .replace(/<[^>]*>/g, " ")
-      .replace(/\s+/g, " ")
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
   }
 }
@@ -136,38 +137,38 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
  * Enhanced text cleaning for readability analysis
  */
 export function cleanTextContent(text: string): string {
-  if (!text) return "";
+  if (!text) return '';
 
   return (
     text
       // Decode HTML entities
       .replace(/&quot;/g, '"')
       .replace(/&apos;/g, "'")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&amp;/g, "&")
-      .replace(/&[a-zA-Z0-9#]+;/g, " ")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/&[a-zA-Z0-9#]+;/g, ' ')
 
       // Remove URLs (they add noise to readability metrics)
-      .replace(/https?:\/\/[^\s]+/g, " ")
-      .replace(/www\.[^\s]+/g, " ")
+      .replace(/https?:\/\/[^\s]+/g, ' ')
+      .replace(/www\.[^\s]+/g, ' ')
 
       // Remove technical artifacts but preserve readable punctuation
-      .replace(/[{}[\]<>]/g, " ")
-      .replace(/\|/g, " ")
-      .replace(/_{2,}/g, " ")
-      .replace(/-{3,}/g, " ")
-      .replace(/={3,}/g, " ")
+      .replace(/[{}[\]<>]/g, ' ')
+      .replace(/\|/g, ' ')
+      .replace(/_{2,}/g, ' ')
+      .replace(/-{3,}/g, ' ')
+      .replace(/={3,}/g, ' ')
 
       // Remove excessive punctuation but preserve sentence structure
-      .replace(/\.{3,}/g, "...")
-      .replace(/!{2,}/g, "!")
-      .replace(/\?{2,}/g, "?")
+      .replace(/\.{3,}/g, '...')
+      .replace(/!{2,}/g, '!')
+      .replace(/\?{2,}/g, '?')
 
       // Clean up whitespace while preserving paragraph breaks
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n\s*\n/g, "\n\n")
-      .replace(/\n{3,}/g, "\n\n")
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n\s*\n/g, '\n\n')
+      .replace(/\n{3,}/g, '\n\n')
       .trim()
   );
 }
@@ -177,19 +178,18 @@ export function cleanTextContent(text: string): string {
  * Accepts either an HTML string or a pre-parsed CheerioAPI instance.
  */
 export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<string> {
-  if (!input) return "";
-  if (typeof input === "string" && input.trim().length === 0) return "";
+  if (!input) return '';
+  if (typeof input === 'string' && input.trim().length === 0) return '';
 
   try {
-    const $: CheerioAPI = typeof input === "string"
-      ? cheerio.load(input, { xmlMode: false })
-      : input;
+    const $: CheerioAPI =
+      typeof input === 'string' ? cheerio.load(input, { xmlMode: false }) : input;
 
     // Remove style and link elements first (most efficient)
     $('style, link[rel="stylesheet"]').remove();
 
     // Process all elements in a single traversal for maximum efficiency
-    $("*").each((_: number, elem: any) => {
+    $('*').each((_: number, elem: any) => {
       const attributes = elem.attribs;
       if (!attributes) return;
 
@@ -206,15 +206,16 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
       //  - Always REMOVE: class, style (CSS noise)
       //  - Selectively REMOVE: tracking/analytics/UI-behaviour/volatile data-*
       //    attributes that carry no structural meaning for analysis.
-      const trackingOrVolatileData = /^data-(analytics|gtm|ga-|ga_|track|tracking|event-|click|impression|view-|layer|push|toggle|dismiss|bs-|popper|tippy|tooltip|lazy|v-[a-f0-9]{4,}|react-[a-f0-9]{4,}|w-id|framer|mce-|intercom|segment|hubspot|drift|hotjar|heap|mixpanel|amplitude|fb-|facebook|pinterest|twitter-clid|session-|token-|csrf)/i;
+      const trackingOrVolatileData =
+        /^data-(analytics|gtm|ga-|ga_|track|tracking|event-|click|impression|view-|layer|push|toggle|dismiss|bs-|popper|tippy|tooltip|lazy|v-[a-f0-9]{4,}|react-[a-f0-9]{4,}|w-id|framer|mce-|intercom|segment|hubspot|drift|hotjar|heap|mixpanel|amplitude|fb-|facebook|pinterest|twitter-clid|session-|token-|csrf)/i;
 
       const attrsToRemove: string[] = [];
 
       for (const attr of attrNames) {
-        if (attr === "class" || attr === "style") {
+        if (attr === 'class' || attr === 'style') {
           // Always strip CSS-only attributes
           attrsToRemove.push(attr);
-        } else if (attr.startsWith("data-")) {
+        } else if (attr.startsWith('data-')) {
           // Strip known tracking / UI-behaviour / volatile data attributes.
           // Keep everything else: data-reactroot, data-component, data-page-type,
           // data-testid, data-controller, data-author, data-category, etc.
@@ -235,9 +236,9 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
     // Get the cleaned HTML
     return $.html();
   } catch (error) {
-    workerLogger.warn({ err: error }, "Error removing CSS from HTML");
+    workerLogger.warn({ err: error }, 'Error removing CSS from HTML');
     // Return original HTML if processing fails
-    return typeof input === "string" ? input : "";
+    return typeof input === 'string' ? input : '';
   }
 }
 
@@ -267,8 +268,14 @@ export async function extractReadableContent(
   _extractionMethod?: string;
 }> {
   if (!html || html.trim().length === 0) {
-    workerLogger.warn("[extraction] Empty HTML provided");
-    return { text: "", cleanedHtml: null, author: null, publishedDate: null, lastUpdatedDate: null };
+    workerLogger.warn('[extraction] Empty HTML provided');
+    return {
+      text: '',
+      cleanedHtml: null,
+      author: null,
+      publishedDate: null,
+      lastUpdatedDate: null,
+    };
   }
 
   // ── PRIMARY: trafilatura sidecar ─────────────────────────────────────────
@@ -282,10 +289,11 @@ export async function extractReadableContent(
     // which flows through Turndown to produce the same structured markdown
     // output that Readability used to generate.
     let structuredHtml = '';
-    if (r.title)         structuredHtml += `<h1>${r.title}</h1>\n`;
-    if (r.author)        structuredHtml += `<p class="byline">By: ${r.author}</p>\n`;
-    if (r.publishedDate) structuredHtml += `<p class="published-date">Published: ${r.publishedDate}</p>\n`;
-    structuredHtml += (r.html || '');
+    if (r.title) structuredHtml += `<h1>${r.title}</h1>\n`;
+    if (r.author) structuredHtml += `<p class="byline">By: ${r.author}</p>\n`;
+    if (r.publishedDate)
+      structuredHtml += `<p class="published-date">Published: ${r.publishedDate}</p>\n`;
+    structuredHtml += r.html || '';
 
     // Derive plain text from structured HTML for word counting + AI analysis
     const plainText = structuredHtml
@@ -293,19 +301,24 @@ export async function extractReadableContent(
       .replace(/\s+/g, ' ')
       .trim();
 
+    // trafilatura gives one date and never an update date; the page's own
+    // JSON-LD and meta tags fill the gaps (see pageDates.ts).
+    const declared = findPageDates(html);
     return {
       text: cleanTextContent(plainText),
       cleanedHtml: structuredHtml || null,
       author: r.author,
-      publishedDate: r.publishedDate,
-      lastUpdatedDate: r.lastUpdatedDate,
+      publishedDate: r.publishedDate ?? declared.published,
+      lastUpdatedDate: r.lastUpdatedDate ?? declared.modified,
       _extractionMethod: r.extractionMethod,
     };
   }
 
   // ── EMERGENCY FALLBACK: Mozilla Readability ───────────────────────────────
   // Only reaches here when the trafilatura sidecar is down / circuit open.
-  workerLogger.warn(`[extraction] Trafilatura unavailable — using Readability fallback. Reason: ${trafilaturaResult.error}`);
+  workerLogger.warn(
+    `[extraction] Trafilatura unavailable — using Readability fallback. Reason: ${trafilaturaResult.error}`,
+  );
 
   try {
     const dom = new JSDOM(html, { url });
@@ -316,7 +329,7 @@ export async function extractReadableContent(
       maxElemsToParse: 0,
       nbTopCandidates: 20,
       charThreshold: 100,
-      classesToPreserve: ["caption", "credit", "author", "byline", "date", "time"],
+      classesToPreserve: ['caption', 'credit', 'author', 'byline', 'date', 'time'],
     });
 
     const article = reader.parse();
@@ -328,30 +341,41 @@ export async function extractReadableContent(
 
       if (!publishedDate) {
         for (const sel of [
-          'meta[property="article:published_time"]', 'meta[name="publish_date"]',
-          'meta[name="publication_date"]', 'time[datetime]', 'meta[itemprop="datePublished"]',
+          'meta[property="article:published_time"]',
+          'meta[name="publish_date"]',
+          'meta[name="publication_date"]',
+          'time[datetime]',
+          'meta[itemprop="datePublished"]',
         ]) {
           const el = document.querySelector(sel);
-          if (el) { publishedDate = el.getAttribute("content") || el.getAttribute("datetime") || null; if (publishedDate) break; }
+          if (el) {
+            publishedDate = el.getAttribute('content') || el.getAttribute('datetime') || null;
+            if (publishedDate) break;
+          }
         }
       }
       for (const sel of [
-        'meta[property="article:modified_time"]', 'meta[name="last-modified"]',
-        'meta[itemprop="dateModified"]', 'meta[property="og:updated_time"]',
+        'meta[property="article:modified_time"]',
+        'meta[name="last-modified"]',
+        'meta[itemprop="dateModified"]',
+        'meta[property="og:updated_time"]',
       ]) {
         const el = document.querySelector(sel);
-        if (el) { lastUpdatedDate = el.getAttribute("content") || el.getAttribute("datetime") || null; if (lastUpdatedDate) break; }
+        if (el) {
+          lastUpdatedDate = el.getAttribute('content') || el.getAttribute('datetime') || null;
+          if (lastUpdatedDate) break;
+        }
       }
 
       let textWithMeta = '';
-      if (article.title)   textWithMeta += `# ${article.title}\n\n`;
-      if (article.byline)  textWithMeta += `By: ${article.byline}\n\n`;
-      if (publishedDate)   textWithMeta += `Published: ${publishedDate}\n\n`;
+      if (article.title) textWithMeta += `# ${article.title}\n\n`;
+      if (article.byline) textWithMeta += `By: ${article.byline}\n\n`;
+      if (publishedDate) textWithMeta += `Published: ${publishedDate}\n\n`;
       textWithMeta += article.textContent;
 
       let htmlWithMeta = '';
       if (article.content) {
-        if (article.title)  htmlWithMeta += `<h1>${article.title}</h1>\n`;
+        if (article.title) htmlWithMeta += `<h1>${article.title}</h1>\n`;
         if (article.byline) htmlWithMeta += `<p class="byline">By: ${article.byline}</p>\n`;
         htmlWithMeta += article.content;
       }
@@ -359,7 +383,9 @@ export async function extractReadableContent(
       return {
         text: cleanTextContent(textWithMeta),
         cleanedHtml: htmlWithMeta || null,
-        author, publishedDate, lastUpdatedDate,
+        author,
+        publishedDate,
+        lastUpdatedDate,
         _extractionMethod: 'readability-emergency',
       };
     }
@@ -367,14 +393,20 @@ export async function extractReadableContent(
     // Last resort: basic tag-strip
     return {
       text: extractBasicContent(html),
-      cleanedHtml: null, author: null, publishedDate: null, lastUpdatedDate: null,
+      cleanedHtml: null,
+      author: null,
+      publishedDate: null,
+      lastUpdatedDate: null,
       _extractionMethod: 'basic-fallback',
     };
   } catch (err) {
-    workerLogger.warn({ err }, "Readability fallback also failed");
+    workerLogger.warn({ err }, 'Readability fallback also failed');
     return {
       text: extractBasicContent(html),
-      cleanedHtml: null, author: null, publishedDate: null, lastUpdatedDate: null,
+      cleanedHtml: null,
+      author: null,
+      publishedDate: null,
+      lastUpdatedDate: null,
       _extractionMethod: 'basic-fallback',
     };
   }
@@ -388,15 +420,15 @@ export function extractBasicContent(html: string): string {
   const $ = cheerio.load(html);
 
   // Remove scripts, styles, and other non-content elements
-  $("script, style, noscript, nav, header, footer, aside").remove();
-  $(".nav, .navbar, .menu, .sidebar, .footer, .header").remove();
-  $(".advertisement, .ads, .social-share, .comments").remove();
+  $('script, style, noscript, nav, header, footer, aside').remove();
+  $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
+  $('.advertisement, .ads, .social-share, .comments').remove();
 
   // Collect all content from semantic HTML5 elements
   const contentParts: string[] = [];
 
   // Get ALL main elements
-  $("main").each((_: number, elem: any) => {
+  $('main').each((_: number, elem: any) => {
     const text = $(elem).text().trim();
     if (text.length > 100) {
       contentParts.push(text);
@@ -404,7 +436,7 @@ export function extractBasicContent(html: string): string {
   });
 
   // Get ALL article elements
-  $("article").each((_: number, elem: any) => {
+  $('article').each((_: number, elem: any) => {
     const text = $(elem).text().trim();
     if (text.length > 100) {
       contentParts.push(text);
@@ -412,20 +444,20 @@ export function extractBasicContent(html: string): string {
   });
 
   // If we don't have enough content, try common content selectors
-  if (contentParts.join(" ").length < 500) {
+  if (contentParts.join(' ').length < 500) {
     const contentSelectors = [
-      ".content",
-      ".main-content",
-      ".post-content",
-      ".entry-content",
-      ".page-content",
-      ".article-content",
-      ".story-content",
-      ".blog-content",
-      "#content",
-      "#main",
+      '.content',
+      '.main-content',
+      '.post-content',
+      '.entry-content',
+      '.page-content',
+      '.article-content',
+      '.story-content',
+      '.blog-content',
+      '#content',
+      '#main',
       '[role="main"]',
-      "section.content",
+      'section.content',
     ];
 
     for (const selector of contentSelectors) {
@@ -442,19 +474,19 @@ export function extractBasicContent(html: string): string {
   if (contentParts.length > 0) {
     // Remove duplicates and combine
     const uniqueContent = Array.from(new Set(contentParts));
-    return cleanTextContent(uniqueContent.join(" "));
+    return cleanTextContent(uniqueContent.join(' '));
   }
 
   // Extract paragraphs as last resort
-  const paragraphs = $("p")
+  const paragraphs = $('p')
     .map((_: any, el: any) => $(el).text().trim())
     .get();
   const validParagraphs = paragraphs.filter((p: string) => p.length > 30);
 
   if (validParagraphs.length > 0) {
-    return cleanTextContent(validParagraphs.join(" "));
+    return cleanTextContent(validParagraphs.join(' '));
   }
 
   // Very last resort
-  return cleanTextContent($("body").text());
+  return cleanTextContent($('body').text());
 }
