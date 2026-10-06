@@ -175,8 +175,15 @@ router.post(
       return res.status(404).json({ error: 'not found' });
     }
 
-    const result = await runVerification(domain, parsed.data.method);
-    return res.json({ status: result.status, detail: result.detail });
+    try {
+      const result = await runVerification(domain, parsed.data.method);
+      return res.json({ status: result.status, detail: result.detail });
+    } catch (err) {
+      // An async route that throws is never answered under Express 4; the
+      // browser waits 30 s for a 408. Answer instead.
+      console.error('Domain verification error:', err);
+      return res.status(500).json({ error: 'Verification failed. Please try again.' });
+    }
   },
 );
 

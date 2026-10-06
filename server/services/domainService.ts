@@ -280,6 +280,12 @@ export async function updateDomainClientName(
   return row ?? null;
 }
 
+/** Postgres unique_violation, whether Drizzle wraps it or not. */
+function isUniqueViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === '23505' || e?.cause?.code === '23505';
+}
+
 export async function runVerification(
   domain: Domain,
   method: VerificationMethod,
@@ -293,16 +299,31 @@ export async function runVerification(
 
   const now = new Date();
   if (check.ok) {
-    await db
-      .update(domains)
-      .set({
-        verificationStatus: 'verified',
-        verificationMethod: method,
-        verifiedAt: now,
-        lastVerificationCheck: now,
-      })
-      .where(eq(domains.id, domain.id));
-    return { status: 'verified', detail: check.detail };
+    try {
+      await db
+        .update(domains)
+        .set({
+          verificationStatus: 'verified',
+          verificationMethod: method,
+          verifiedAt: now,
+          lastVerificationCheck: now,
+        })
+        .where(eq(domains.id, domain.id));
+      return { status: 'verified', detail: check.detail };
+    } catch (err) {
+      // A verified hostname is unique (uq_domains_verified_hostname). The
+      // check passed, but another account holds the hostname, so say that.
+      // Unhandled, this left the request unanswered until a 408.
+      if (!isUniqueViolation(err)) throw err;
+      await db
+        .update(domains)
+        .set({ verificationStatus: 'failed', lastVerificationCheck: now })
+        .where(eq(domains.id, domain.id));
+      return {
+        status: 'failed',
+        detail: `Another GenReady account has already verified ${domain.hostname}. If this site is yours, contact support@genready.ai.`,
+      };
+    }
   }
   await db
     .update(domains)
