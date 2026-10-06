@@ -1283,7 +1283,7 @@ registry.registerPath({
   summary: 'Scan a whole site',
   description: `Starts a site analysis of a verified domain. It discovers pages, curates them automatically (homepage first, then the highest-impact pages, utility pages last) and scans them without another call.
 
-**Each page scanned uses one API credit.** Cap the run with \`curation.maxPages\`. Requires the \`site:analyze\` scope, which is off by default. Subscribe to \`finding.regressed\` or poll \`GET /api/v1/site-analyses/{id}/fix-plan\` for results.`,
+**Each page scanned uses one API credit.** A run scans at most as many pages as you have credits left, and none when you have none (402). Cap the run with \`curation.maxPages\`. Requires the \`site:analyze\` scope, which is off by default. Subscribe to \`finding.regressed\` or poll \`GET /api/v1/site-analyses/{id}/fix-plan\` for results.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -1326,6 +1326,17 @@ registry.registerPath({
     },
     400: commonErrorResponses[400],
     401: commonErrorResponses[401],
+    402: {
+      description: 'No API credits left this billing period',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'CREDITS_EXHAUSTED',
+            'No API credits left for this billing period. A site analysis uses one credit per page scanned. Upgrade at https://genready.ai/pricing.',
+          ),
+        },
+      },
+    },
     403: missingScope('site:analyze'),
     404: notFound('Domain not found'),
     429: {

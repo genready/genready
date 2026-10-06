@@ -67,3 +67,26 @@ export const insertAnalysisReportSchema = createInsertSchema(analysisReports).pi
 
 export type InsertAnalysisReport = z.infer<typeof insertAnalysisReportSchema>;
 export type AnalysisReport = typeof analysisReports.$inferSelect;
+
+/**
+ * A fresh scan its owner deleted on the day it was made. The daily fair-use
+ * cap counts a user's non-cached reports, so without this a deleted report
+ * gave the scan back and a Free user could delete their way past the cap.
+ * Only same-day deletions are kept; older rows no longer matter and are
+ * pruned when the user deletes again.
+ */
+export const deletedScanTombstones = pgTable(
+  'deleted_scan_tombstones',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** When the deleted report was created, so it counts in that day's cap. */
+    scannedAt: timestamp('scanned_at', { withTimezone: true }).notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('idx_deleted_scan_tombstones_user_scanned').on(table.userId, table.scannedAt)],
+);

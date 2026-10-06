@@ -20,6 +20,7 @@ const {
   mockListDomains,
   mockStartDiscovery,
   mockCanStartSiteAnalysis,
+  mockIsApiCreditOverLimit,
 } = vi.hoisted(() => ({
   mockFindLatestCompleteRun: vi.fn(),
   mockLoadFixPlanForRun: vi.fn(),
@@ -27,6 +28,7 @@ const {
   mockListDomains: vi.fn(),
   mockStartDiscovery: vi.fn(),
   mockCanStartSiteAnalysis: vi.fn(),
+  mockIsApiCreditOverLimit: vi.fn(),
 }));
 
 /** Mimics a drizzle query builder: chainable, and awaitable to `result`. */
@@ -67,6 +69,7 @@ vi.mock('../services/siteAnalysisService', () => ({ startDiscovery: mockStartDis
 
 vi.mock('../services/usageService', () => ({
   canStartSiteAnalysis: mockCanStartSiteAnalysis,
+  isApiCreditOverLimit: mockIsApiCreditOverLimit,
   resolveEffectivePlan: (plan: string) => plan,
 }));
 
@@ -281,7 +284,29 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
   beforeEach(() => {
     currentScopes = ['domain:read', 'site:analyze'];
     mockCanStartSiteAnalysis.mockResolvedValue({ allowed: true });
+    mockIsApiCreditOverLimit.mockResolvedValue({
+      overLimit: false,
+      usage: { used: 3, limit: 500 },
+    });
     mockStartDiscovery.mockResolvedValue({ siteAnalysisId: RUN_ID });
+  });
+
+  // Each page uses a credit, so a key with none left gets 402 up front rather
+  // than a run that discovers the site and then scans nothing.
+  it('refuses with 402 when no credits are left', async () => {
+    mockIsApiCreditOverLimit.mockResolvedValue({
+      overLimit: true,
+      usage: { used: 500, limit: 500 },
+    });
+
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(402);
+    expect(res.body.error.code).toBe('CREDITS_EXHAUSTED');
+    expect(res.body.error.message).toMatch(/one credit per page/);
+    expect(mockStartDiscovery).not.toHaveBeenCalled();
   });
 
   it('starts a run an agent can leave unattended', async () => {
