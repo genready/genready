@@ -31,10 +31,30 @@ const HAS_DATE =
 
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
+/**
+ * Interface text that reaches the extracted text but is not the page's
+ * content: form messages, cookie and newsletter boxes, loading notices. The
+ * first live run quoted monday.com's hidden "Something went wrong while
+ * submitting the form." as the sentence to rewrite.
+ */
+const INTERFACE_TEXT =
+  /\b(something went wrong|try again|submitting the form|your submission|thank you!|we use cookies|cookie|newsletter|loading|enable javascript|all rights reserved|privacy policy|terms of (use|service))\b/i;
+
+/** Calls to action are meant to be uncitable; quoting one as the fix is no help. */
+const isCallToAction = (s: SentenceDensityItem) => s.suggestion?.startsWith('CTAs ') ?? false;
+
 export function pickQuickWinExamples(sentences: SentenceDensityItem[]): QuickWinExamples {
   const seen = new Set<string>();
   const weakSentences = sentences
-    .filter((s) => s.suggestion && s.class !== 'high' && words(s.text) >= 5 && words(s.text) <= 60)
+    .filter(
+      (s) =>
+        s.suggestion &&
+        s.class !== 'high' &&
+        words(s.text) >= 5 &&
+        words(s.text) <= 60 &&
+        !INTERFACE_TEXT.test(s.text) &&
+        !isCallToAction(s),
+    )
     .sort((a, b) => a.claimScore - b.claimScore)
     .filter((s) => {
       const key = s.text.trim().toLowerCase();
@@ -51,7 +71,11 @@ export function pickQuickWinExamples(sentences: SentenceDensityItem[]): QuickWin
     }));
 
   const undated = sentences.find(
-    (s) => words(s.text) >= 5 && VAGUE_TIME.test(s.text) && !HAS_DATE.test(s.text),
+    (s) =>
+      words(s.text) >= 5 &&
+      VAGUE_TIME.test(s.text) &&
+      !HAS_DATE.test(s.text) &&
+      !INTERFACE_TEXT.test(s.text),
   );
 
   let topClaim: SentenceDensityItem | undefined;

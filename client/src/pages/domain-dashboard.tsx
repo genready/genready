@@ -195,9 +195,11 @@ export default function DomainDashboardPage() {
         />
 
         {isUnverified && (
-          <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex items-start gap-4">
+          <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex flex-wrap items-start gap-x-4 gap-y-3">
             <ShieldCheck className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
+            {/* min-w lets the button drop below the text on a phone instead of
+                squeezing the text into a one-word column. */}
+            <div className="flex-1 min-w-[12rem]">
               <div className="text-sm font-semibold text-amber-900">Unverified domain</div>
               <div className="text-sm text-amber-800 mt-0.5">
                 Verify that you own this site with a DNS record, a meta tag or a file. Then page

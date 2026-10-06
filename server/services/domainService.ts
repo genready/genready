@@ -158,6 +158,19 @@ function escapeRegex(s: string): string {
 
 // ---- Repository functions ----
 
+/**
+ * The account's live site with this hostname, if it already has one. Input is
+ * normalized first, so "https://WWW.Example.com/" matches "example.com".
+ * Throws on an invalid hostname, like normalizeHostname.
+ */
+export function findSameSite<T extends { hostname: string }>(
+  existing: T[],
+  input: string,
+): { hostname: string; match: T | undefined } {
+  const hostname = normalizeHostname(input);
+  return { hostname, match: existing.find((d) => d.hostname === hostname) };
+}
+
 export async function createDomain(
   userId: string,
   hostname: string,
@@ -280,6 +293,22 @@ export async function updateDomainClientName(
   return row ?? null;
 }
 
+/** The user who holds the live, verified row for a hostname, if any. */
+async function verifiedHolderOf(hostname: string): Promise<string | null> {
+  const [row] = await db
+    .select({ userId: domains.userId })
+    .from(domains)
+    .where(
+      and(
+        eq(domains.hostname, hostname),
+        eq(domains.verificationStatus, 'verified'),
+        isNull(domains.archivedAt),
+      ),
+    )
+    .limit(1);
+  return row?.userId ?? null;
+}
+
 /** Postgres unique_violation, whether Drizzle wraps it or not. */
 function isUniqueViolation(err: unknown): boolean {
   const e = err as { code?: string; cause?: { code?: string } } | null;
@@ -319,9 +348,13 @@ export async function runVerification(
         .update(domains)
         .set({ verificationStatus: 'failed', lastVerificationCheck: now })
         .where(eq(domains.id, domain.id));
+      const holder = await verifiedHolderOf(domain.hostname);
       return {
         status: 'failed',
-        detail: `Another GenReady account has already verified ${domain.hostname}. If this site is yours, contact support@genready.ai.`,
+        detail:
+          holder === domain.userId
+            ? `${domain.hostname} is already verified in your account. Open it from your Sites list.`
+            : `Another GenReady account has already verified ${domain.hostname}. If this site is yours, contact kris@genready.ai.`,
       };
     }
   }

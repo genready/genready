@@ -79,11 +79,11 @@ const contentArticles: SeedArticle[] = [
 <p>AI systems extract meaning from your text, and filler words add noise without adding information. Content with lower bloat gives AI a cleaner signal — it can identify your key claims faster and with more confidence. High-bloat content makes it harder for AI to determine what your page is actually about.</p>
 
 <table>
-<thead><tr><th>Filler %</th><th>Score</th><th>What it signals</th></tr></thead>
+<thead><tr><th>Filler words</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
-<tr><td>≤ 35%</td><td>Good</td><td>Clean, focused writing</td></tr>
-<tr><td>35–50%</td><td>Average</td><td>Moderate bloat — could be tighter</td></tr>
-<tr><td>&gt; 50%</td><td>Poor</td><td>Heavy filler diluting key messages</td></tr>
+<tr><td>Up to 10% of words</td><td>7–10 (Good)</td><td>Clean, focused writing</td></tr>
+<tr><td>10–20%</td><td>3–7 (Average)</td><td>Moderate bloat — could be tighter</td></tr>
+<tr><td>Over 20%</td><td>1–3 (Poor)</td><td>Heavy filler diluting key messages</td></tr>
 </tbody>
 </table>
 
@@ -110,19 +110,20 @@ const contentArticles: SeedArticle[] = [
     excerpt: 'Why linking to external sources makes AI more likely to trust and cite your content.',
     content: `
 <h2>What it measures</h2>
-<p>This metric counts the number of <strong>external links within your main content body</strong> that cite sources, research, or authoritative references.</p>
+<p>This metric measures how many <strong>external links your main content body</strong> carries for every 1,000 words: links that cite sources, research, or authoritative references. Links in the navigation and footer do not count.</p>
 
 <h2>Why it matters for AI</h2>
 <p>Outbound citations signal to AI that your content is well-researched and connected to the broader knowledge ecosystem. Pages that cite their sources are seen as more trustworthy and authoritative. When GPTBot or ClaudeBot encounters a claim backed by a link to a published study, it has much higher confidence in citing your page as a source.</p>
 
 <table>
-<thead><tr><th>Citations</th><th>Score</th><th>AI perception</th></tr></thead>
+<thead><tr><th>Links per 1,000 words (articles)</th><th>Score</th><th>AI perception</th></tr></thead>
 <tbody>
-<tr><td>0</td><td>Poor</td><td>Claims appear unsupported</td></tr>
-<tr><td>1–2</td><td>Average</td><td>Some evidence, but could be stronger</td></tr>
-<tr><td>≥ 3</td><td>Good</td><td>Well-researched, trustworthy</td></tr>
+<tr><td>Under 0.5</td><td>1–3 (Poor)</td><td>Claims appear unsupported</td></tr>
+<tr><td>0.5–2</td><td>3–7 (Average)</td><td>Some evidence, but could be stronger</td></tr>
+<tr><td>2 or more</td><td>7–10 (Good)</td><td>Well-researched, trustworthy</td></tr>
 </tbody>
 </table>
+<p>Pages that are not articles, such as product and landing pages, are held to a lower bar: no links scores 3, and about 5 per 1,000 words scores 7.</p>
 
 <h2>How to improve</h2>
 <ol>

@@ -46,7 +46,7 @@ function SubItem({
   testId?: string;
   children: React.ReactNode;
 }) {
-  const base = 'flex-1 text-center p-4 rounded-xl bg-slate-50/50';
+  const base = 'flex-1 min-w-[6.5rem] text-center p-4 rounded-xl bg-slate-50/50';
   if (!onClick) {
     return (
       <div className={base} data-testid={testId}>
@@ -108,7 +108,8 @@ export function ScoreRingCluster({
       </div>
 
       <div className="mt-8 pt-8 border-t border-slate-100">
-        <div className="flex justify-between items-center gap-6">
+        {/* Wraps on a phone: at 320 px the third card was cut off by the card edge. */}
+        <div className="flex flex-wrap justify-center sm:justify-between items-center gap-3 sm:gap-6">
           {items.map((item) => (
             <SubItem key={item.key} onClick={item.onClick} testId={item.testId}>
               <CircularProgress value={item.value} label="" size="sm" showLabel={false} />
