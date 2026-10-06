@@ -411,8 +411,9 @@ export function AnalysisSidebar({
         />
         <div className="fixed left-0 top-0 w-72 bg-white flex flex-col shadow-xl h-screen z-50 animate-in slide-in-from-left duration-300">
           <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+            {/* `~` escapes the /dashboard nest base: the logo opens the homepage. */}
             <Link
-              href="/"
+              href="~/"
               className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
               onClick={handleLinkClick}
             >
@@ -657,8 +658,9 @@ export function AnalysisSidebar({
         ) : (
           <>
             <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+              {/* `~` escapes the /dashboard nest base: the logo opens the homepage. */}
               <Link
-                href="/"
+                href="~/"
                 className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
               >
                 <img
