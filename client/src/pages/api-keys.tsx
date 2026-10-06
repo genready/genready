@@ -57,6 +57,8 @@ import { ApiKeyScopes } from '@/components/api-key-scopes';
 import { ApiKeyScopeList } from '@/components/api-key-scope-list';
 import { getPlanLabel } from '@shared/plans';
 import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
+import { DEFAULT_DIALOG_WEBHOOK_EVENTS } from '@shared/webhookEvents';
+import { WebhookEventPicker } from '@/components/webhook-events';
 
 interface ApiKeyItem {
   id: string;
@@ -679,6 +681,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
   const [selectedKeyId, setSelectedKeyId] = useState<string | null>(null);
   const [webhookUrl, setWebhookUrl] = useState('');
+  const [webhookEvents, setWebhookEvents] = useState<string[]>([...DEFAULT_DIALOG_WEBHOOK_EVENTS]);
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
   const [secretCopied, setSecretCopied] = useState(false);
   const [deliveryLogId, setDeliveryLogId] = useState<string | null>(null);
@@ -703,8 +706,16 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
   const webhookByKeyId = new Map(webhooks.map((w) => [w.apiKeyId, w]));
 
   const createMutation = useMutation({
-    mutationFn: async ({ apiKeyId, url }: { apiKeyId: string; url: string }) => {
-      const res = await apiRequest('/api/webhooks', 'POST', { apiKeyId, url });
+    mutationFn: async ({
+      apiKeyId,
+      url,
+      events,
+    }: {
+      apiKeyId: string;
+      url: string;
+      events: string[];
+    }) => {
+      const res = await apiRequest('/api/webhooks', 'POST', { apiKeyId, url, events });
       return res.json();
     },
     onSuccess: (data) => {
@@ -771,8 +782,12 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
   });
 
   const handleCreate = () => {
-    if (!selectedKeyId || !webhookUrl.trim()) return;
-    createMutation.mutate({ apiKeyId: selectedKeyId, url: webhookUrl.trim() });
+    if (!selectedKeyId || !webhookUrl.trim() || webhookEvents.length === 0) return;
+    createMutation.mutate({
+      apiKeyId: selectedKeyId,
+      url: webhookUrl.trim(),
+      events: webhookEvents,
+    });
   };
 
   const handleCopySecret = async () => {
@@ -786,6 +801,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
     if (!open) {
       setCreatedSecret(null);
       setWebhookUrl('');
+      setWebhookEvents([...DEFAULT_DIALOG_WEBHOOK_EVENTS]);
       setSelectedKeyId(null);
       setSecretCopied(false);
     }
@@ -883,7 +899,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                     <DialogHeader>
                       <DialogTitle>Configure Webhook</DialogTitle>
                       <DialogDescription>
-                        We'll POST event payloads to your HTTPS endpoint when reports complete.
+                        We'll POST a signed payload to your HTTPS endpoint for each event you tick.
                       </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
@@ -913,6 +929,14 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                         />
                         <p className="text-xs text-slate-500 mt-1">Must be HTTPS</p>
                       </div>
+                      <WebhookEventPicker
+                        selected={webhookEvents}
+                        onToggle={(id, next) =>
+                          setWebhookEvents((prev) =>
+                            next ? [...prev, id] : prev.filter((e) => e !== id),
+                          )
+                        }
+                      />
                     </div>
                     <DialogFooter>
                       <Button variant="outline" onClick={() => handleCloseConfigDialog(false)}>
@@ -920,7 +944,12 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                       </Button>
                       <Button
                         onClick={handleCreate}
-                        disabled={!selectedKeyId || !webhookUrl.trim() || createMutation.isPending}
+                        disabled={
+                          !selectedKeyId ||
+                          !webhookUrl.trim() ||
+                          webhookEvents.length === 0 ||
+                          createMutation.isPending
+                        }
                       >
                         {createMutation.isPending ? 'Creating...' : 'Create Webhook'}
                       </Button>

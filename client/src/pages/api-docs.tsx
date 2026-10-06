@@ -1280,9 +1280,12 @@ export default function ApiDocs() {
                       Signature verification:
                     </p>
                     <p className="text-sm text-slate-500 mb-3">
-                      Every webhook includes an <InlineCode>X-GenReady-Signature</InlineCode> header
-                      with an HMAC-SHA256 signature. Verify it using the{' '}
-                      <InlineCode>secret</InlineCode> returned when you created the webhook.
+                      Every webhook includes an <InlineCode>X-GenReady-Timestamp</InlineCode> and an{' '}
+                      <InlineCode>X-GenReady-Signature</InlineCode> header. The signature is an
+                      HMAC-SHA256 of the timestamp, a dot and the raw request body, made with the{' '}
+                      <InlineCode>secret</InlineCode> returned when you created the webhook. Read
+                      the body as raw bytes, before any JSON parsing, and reject deliveries whose
+                      timestamp is more than 5 minutes old.
                     </p>
                     <Tabs defaultValue="node">
                       <TabsList>
@@ -1294,14 +1297,21 @@ export default function ApiDocs() {
                           language="javascript"
                           code={`const crypto = require('crypto');
 
-function verifyWebhook(payload, signature, secret) {
-  const expected = crypto
-    .createHmac('sha256', secret)
-    .update(payload)
-    .digest('hex');
-  return crypto.timingSafeEqual(
-    Buffer.from(\`sha256=\${expected}\`),
-    Buffer.from(signature)
+// rawBody: the request body exactly as received (a Buffer or string).
+function verifyWebhook(rawBody, headers, secret) {
+  const timestamp = headers['x-genready-timestamp'];
+  const signature = headers['x-genready-signature'] || '';
+  const expected =
+    'sha256=' +
+    crypto
+      .createHmac('sha256', secret)
+      .update(\`\${timestamp}.\${rawBody}\`)
+      .digest('hex');
+  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
+  return (
+    fresh &&
+    signature.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature))
   );
 }`}
                         />
@@ -1309,13 +1319,16 @@ function verifyWebhook(payload, signature, secret) {
                       <TabsContent value="python">
                         <CodeBlock
                           language="python"
-                          code={`import hmac, hashlib
+                          code={`import hashlib, hmac, time
 
-def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
-    expected = "sha256=" + hmac.new(
-        secret.encode(), payload, hashlib.sha256
-    ).hexdigest()
-    return hmac.compare_digest(expected, signature)`}
+# raw_body: the request body exactly as received, as bytes.
+def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
+    timestamp = headers["X-GenReady-Timestamp"]
+    signature = headers.get("X-GenReady-Signature", "")
+    signed = timestamp.encode() + b"." + raw_body
+    expected = "sha256=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    fresh = abs(time.time() - int(timestamp)) < 300
+    return fresh and hmac.compare_digest(expected, signature)`}
                         />
                       </TabsContent>
                     </Tabs>
@@ -1323,8 +1336,9 @@ def verify_webhook(payload: bytes, signature: str, secret: str) -> bool:
 
                   <div className="bg-slate-50 rounded-lg p-4">
                     <p className="text-sm text-slate-600">
-                      <strong>Retry behavior:</strong> Failed deliveries are retried 3 times with
-                      exponential backoff (5s, 30s, 300s). Webhook URLs must be HTTPS.
+                      <strong>Retry behavior:</strong> A delivery that gets no 2xx response is
+                      retried 3 times, after about 30 seconds, 2 minutes and 10 minutes. Each retry
+                      carries a new timestamp and signature. Webhook URLs must be HTTPS.
                     </p>
                   </div>
                 </div>

@@ -395,7 +395,7 @@ registry.register('WebhookFindingRegressedPayload', WebhookFindingRegressedPaylo
 
 const webhookAck = { 200: { description: 'Any 2xx acknowledges the delivery.' } };
 const signatureNote =
-  'Signed with HMAC-SHA256 over the raw body using the webhook secret, sent as `X-GenReady-Signature: sha256=<hex>`. Failed deliveries are retried after about 5 s, 30 s and 300 s.';
+  'Signed with HMAC-SHA256 over `<X-GenReady-Timestamp>.<raw body>` using the webhook secret, sent as `X-GenReady-Signature: sha256=<hex>`. Reject deliveries whose timestamp is more than 5 minutes old. Failed deliveries are retried 3 times, after about 30 s, 2 min and 10 min.';
 
 registry.registerWebhook({
   method: 'post',
@@ -816,12 +816,13 @@ registry.registerPath({
   operationId: 'createWebhook',
   tags: ['Webhooks'],
   summary: 'Create a webhook endpoint',
-  description: `Registers a webhook URL to receive event notifications. Exactly two events are supported:
-\`report.completed\` (analysis finished successfully) and \`report.failed\` (analysis failed) —
-see \`WebhookReportCompletedPayload\` and \`WebhookReportFailedPayload\` in the schema components for the
+  description: `Registers a webhook URL to receive event notifications. Three events are supported:
+\`report.completed\` (analysis finished successfully), \`report.failed\` (analysis failed) and
+\`finding.regressed\` (a finding confirmed fixed has come back) — see \`WebhookReportCompletedPayload\`,
+\`WebhookReportFailedPayload\` and \`WebhookFindingRegressedPayload\` in the schema components for the
 exact payload shape of each.
 The webhook secret is returned **once** at creation — store it securely.
-Payloads are signed with HMAC-SHA256 via the \`X-GenReady-Signature\` header.`,
+Payloads are signed with HMAC-SHA256 over \`<X-GenReady-Timestamp>.<raw body>\`, sent in the \`X-GenReady-Signature\` header.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {

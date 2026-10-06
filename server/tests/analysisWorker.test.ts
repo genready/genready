@@ -236,6 +236,12 @@ vi.mock('../workers/analysis/config', async (importOriginal) => ({
   AI_STAGE2_TIMEOUT_MS: 20000,
 }));
 
+vi.mock('../services/webhookService', () => ({
+  notifyReportCompleted: vi.fn().mockResolvedValue(undefined),
+  notifyReportFailed: vi.fn().mockResolvedValue(undefined),
+  notifyFindingsRegressed: vi.fn().mockResolvedValue(undefined),
+}));
+
 // ── Now import the module under test + mocked modules ─────────────────────
 
 import {
@@ -248,6 +254,7 @@ import { aiService } from '../services/ai';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { db } from '../db';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
+import { notifyReportFailed } from '../services/webhookService';
 import {
   computeContentHash,
   findCachedAnalysis,
@@ -642,6 +649,24 @@ describe('analysisWorker', () => {
       const failedCall = calls.find((c: any) => c[1]?.status === 'failed');
       expect(failedCall).toBeTruthy();
       expect(failedCall[1].errorMessage).toContain('bot protection');
+    });
+
+    it('tells report.failed subscribers when an API scan hits a page error', async () => {
+      const finalScores = { apiKeyId: 'key-1', apiScope: 'full', source: 'api' };
+      mStorage.getAnalysisReport.mockResolvedValue(makeReport({ finalScores }));
+      mDetectPageErrors.mockReturnValue({
+        shouldFail: true,
+        errorMessage: 'This page was not found.',
+        errorDetails: [],
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(notifyReportFailed).toHaveBeenCalledWith(
+        'test-job-123',
+        'https://example.com/article/test',
+        finalScores,
+        expect.stringContaining('not found'),
+      );
     });
 
     it('should NOT call performDeterministicAnalysis when error detected', async () => {

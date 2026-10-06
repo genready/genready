@@ -6,14 +6,12 @@ import { eq, and, desc, sql, isNull } from 'drizzle-orm';
 import { validateURL } from '../utils/urlSecurity';
 import { workerLogger } from '../utils/logger';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
+import { claimDueDeliveries } from './webhookRetryQueue';
+import { WEBHOOK_EVENT_IDS } from '@shared/webhookEvents';
 
-export const KNOWN_WEBHOOK_EVENTS = [
-  'report.completed',
-  'report.failed',
-  // A problem that was confirmed fixed has come back. The one finding
-  // transition worth interrupting somebody for.
-  'finding.regressed',
-] as const;
+// finding.regressed: a problem that was confirmed fixed has come back. The one
+// finding transition worth interrupting somebody for.
+export const KNOWN_WEBHOOK_EVENTS = WEBHOOK_EVENT_IDS;
 export type WebhookEvent = (typeof KNOWN_WEBHOOK_EVENTS)[number];
 
 function assertKnownEvents(events: string[]): void {
@@ -340,30 +338,9 @@ let retryInterval: ReturnType<typeof setInterval> | null = null;
 
 async function processRetryQueue(): Promise<void> {
   try {
-    // Phase 1: Atomically claim rows using FOR UPDATE SKIP LOCKED.
-    // This prevents concurrent retry processors from picking the same deliveries.
-    // Also reclaim stuck rows that stayed in 'processing' for >5 minutes (crash recovery).
-    const due: (typeof webhookDeliveries.$inferSelect)[] = await db.transaction(async (tx) => {
-      const rows = await tx.execute(sql`
-        SELECT * FROM webhook_deliveries
-        WHERE (
-          (delivery_status = 'pending' AND next_retry_at <= NOW())
-          OR (delivery_status = 'processing' AND next_retry_at <= NOW() - INTERVAL '5 minutes')
-        )
-        ORDER BY next_retry_at ASC
-        LIMIT 10
-        FOR UPDATE SKIP LOCKED
-      `);
-      if (!rows.rows.length) return [];
-
-      const ids = rows.rows.map((r: any) => r.id);
-      await tx.execute(sql`
-        UPDATE webhook_deliveries
-        SET delivery_status = 'processing'
-        WHERE id = ANY(${ids})
-      `);
-      return rows.rows as any;
-    });
+    // Phase 1: atomically claim due rows (FOR UPDATE SKIP LOCKED), including
+    // rows a crashed run left in 'processing'. See webhookRetryQueue.ts.
+    const due = await db.transaction((tx) => claimDueDeliveries(tx));
 
     // Phase 2: Deliver outside the transaction (no row locks held during HTTP calls)
     for (const delivery of due) {

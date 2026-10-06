@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHmac, randomBytes } from 'crypto';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 
 // ── Mock Setup ──────────────────────────────────────────────────────────────
 
@@ -186,6 +188,23 @@ function makeWebhook(overrides: Record<string, any> = {}) {
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
+
+/** The webhook-verification Node sample exactly as /docs/api publishes it. */
+function loadDocsNodeSample(): (
+  body: string,
+  headers: Record<string, string>,
+  secret: string,
+) => boolean {
+  const page = readFileSync(resolve(__dirname, '../../client/src/pages/api-docs.tsx'), 'utf8');
+  const start = page.indexOf("code={`const crypto = require('crypto');");
+  const end = page.indexOf('}`}', start);
+  if (start < 0 || end < 0) throw new Error('webhook Node sample not found in api-docs.tsx');
+  const source = page
+    .slice(start + 'code={`'.length, end + 1)
+    .replace(/\\`/g, '`')
+    .replace(/\\\$/g, '$');
+  return new Function('require', `${source}\nreturn verifyWebhook;`)(require);
+}
 
 /** The ownership lookup in createWebhook finds the API key under this user. */
 function ownKey() {
@@ -469,6 +488,43 @@ describe('webhookService', () => {
       const now = Math.floor(Date.now() / 1000);
       expect(ts).toBeGreaterThan(now - 10);
       expect(ts).toBeLessThanOrEqual(now + 1);
+
+      vi.unstubAllGlobals();
+      vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);
+    });
+
+    // The /docs/api sample once signed the raw body while the server signed
+    // `timestamp.body`, so every customer who copied it rejected every
+    // delivery. Run the published sample against a real delivery.
+    it('the Node sample on /docs/api verifies a real delivery', async () => {
+      const webhook = makeWebhook();
+      let sent: { headers: Record<string, string>; body: string } | null = null;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(async (_url: string, opts: any) => {
+          sent = { headers: opts.headers, body: opts.body };
+          return { status: 200, text: async () => 'OK' };
+        }),
+      );
+      mockWhere.mockReturnValueOnce({ limit: vi.fn().mockReturnValue([webhook]) });
+      mockInsert.mockReturnValueOnce({
+        values: vi.fn(() => ({
+          returning: vi.fn(() => ({ catch: vi.fn().mockResolvedValue([{ id: 1 }]) })),
+        })),
+      });
+      mockUpdate.mockReturnValueOnce({
+        set: vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) })),
+      });
+
+      await deliverWebhook('wh-001', 'report.completed', { reportId: 'r-1', url: 'https://a.b/' });
+
+      const verifyWebhook = loadDocsNodeSample();
+      const lower = Object.fromEntries(
+        Object.entries(sent!.headers).map(([k, v]) => [k.toLowerCase(), v]),
+      );
+      expect(verifyWebhook(sent!.body, lower, webhook._plaintextSecret)).toBe(true);
+      expect(verifyWebhook(sent!.body + ' ', lower, webhook._plaintextSecret)).toBe(false);
+      expect(verifyWebhook(sent!.body, lower, 'wrong-secret')).toBe(false);
 
       vi.unstubAllGlobals();
       vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);
