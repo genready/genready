@@ -1,0 +1,142 @@
+/**
+ * Asks who a site report is for, then downloads the PDF. The client name
+ * prints on the PDF cover as "Prepared by ... for [client]" and is saved on
+ * the domain, so the next download starts with it filled in.
+ *
+ * The field lives here, not on the dashboard, because only users who export
+ * a PDF need it. On the page it cluttered the report for everyone else.
+ */
+import { useState } from 'react';
+import { Download, Loader2 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
+import { useUpdateDomainClientName } from '../hooks/use-domains';
+
+export const CLIENT_NAME_MAX_LENGTH = 120;
+
+/** The trimmed name to save, or null when it matches the saved one. */
+export function clientNameToSave(saved: string | null, value: string): string | null {
+  const next = value.trim();
+  return next === (saved ?? '') ? null : next;
+}
+
+interface PdfClientNameFieldsProps {
+  value: string;
+  onChange: (value: string) => void;
+}
+
+/** The label, input and hint. Split out so it renders without a portal in tests. */
+export function PdfClientNameFields({ value, onChange }: PdfClientNameFieldsProps) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor="pdf-client-name" className="block text-sm font-medium text-slate-900">
+        Who is this report for? <span className="font-normal text-slate-500">(optional)</span>
+      </label>
+      <input
+        id="pdf-client-name"
+        type="text"
+        value={value}
+        maxLength={CLIENT_NAME_MAX_LENGTH}
+        placeholder="Northwind Ltd"
+        autoComplete="organization"
+        onChange={(e) => onChange(e.target.value)}
+        aria-describedby="pdf-client-name-hint"
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        data-testid="input-client-name"
+      />
+      <p id="pdf-client-name-hint" className="text-xs text-slate-600">
+        Add your client&apos;s name. Your PDF cover then says &quot;Prepared for [client]&quot;.
+        Leave it empty to show the site address instead.
+      </p>
+    </div>
+  );
+}
+
+interface DomainPdfDownloadDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  domainId: string;
+  clientName: string | null;
+  /** Starts the download. Called after the name is saved. */
+  onDownload: () => void;
+}
+
+export function DomainPdfDownloadDialog(props: DomainPdfDownloadDialogProps) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-md" data-testid="dialog-pdf-download">
+        {/* DialogContent unmounts on close, so each open starts from the saved name. */}
+        <PdfDownloadForm {...props} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PdfDownloadForm(props: DomainPdfDownloadDialogProps) {
+  const { onOpenChange, domainId, clientName, onDownload } = props;
+  const update = useUpdateDomainClientName(domainId);
+  const { toast } = useToast();
+  const [value, setValue] = useState(clientName ?? '');
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const next = clientNameToSave(clientName, value);
+    if (next !== null) {
+      try {
+        await update.mutateAsync(next);
+      } catch {
+        toast({
+          title: 'Could not save the client name',
+          description: 'Please try again in a moment.',
+          variant: 'destructive',
+        });
+        return;
+      }
+    }
+    onOpenChange(false);
+    onDownload();
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <DialogHeader>
+        <DialogTitle>Download PDF report</DialogTitle>
+        <DialogDescription>
+          You get the full site report as a PDF to share or print.
+        </DialogDescription>
+      </DialogHeader>
+
+      <PdfClientNameFields value={value} onChange={setValue} />
+
+      <DialogFooter className="gap-2 sm:gap-0">
+        <button
+          type="button"
+          onClick={() => onOpenChange(false)}
+          className="px-3 py-2 text-sm font-medium text-slate-700 rounded-lg hover:bg-slate-100"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={update.isPending}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+          data-testid="button-confirm-pdf-download"
+        >
+          {update.isPending ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <Download className="h-4 w-4" aria-hidden />
+          )}
+          Download PDF
+        </button>
+      </DialogFooter>
+    </form>
+  );
+}

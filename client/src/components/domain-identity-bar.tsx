@@ -17,7 +17,8 @@ interface DomainIdentityBarProps {
   /** Opens the verification modal. Omitted once the domain is verified. */
   onVerify?: () => void;
   onRerun: () => void;
-  rerunLabel: string;
+  /** Null hides the button, e.g. while the user still picks sections. */
+  rerunLabel: string | null;
   rerunDisabled: boolean;
   /**
    * Secondary actions rendered immediately left of the primary re-run button.
@@ -86,15 +87,17 @@ export function DomainIdentityBar(props: DomainIdentityBarProps) {
             {runStamp(props.completedAt)}
           </span>
           {props.actions}
-          <button
-            type="button"
-            className="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium whitespace-nowrap"
-            disabled={props.rerunDisabled}
-            onClick={props.onRerun}
-            data-testid="button-rerun-site-analysis"
-          >
-            {props.rerunLabel}
-          </button>
+          {props.rerunLabel && (
+            <button
+              type="button"
+              className="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium whitespace-nowrap"
+              disabled={props.rerunDisabled}
+              onClick={props.onRerun}
+              data-testid="button-rerun-site-analysis"
+            >
+              {props.rerunLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>
