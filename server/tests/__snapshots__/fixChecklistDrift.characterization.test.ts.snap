@@ -39,7 +39,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: con
   },
   {
     "category": "content",
-    "fix": "Add Product JSON-LD with these fields: headline, author, datePublished, dateModified. Include: review, price.",
+    "fix": "Add Product JSON-LD with name, description, image and offers. Include: review, price.",
     "metric": "Schema Markup",
     "problem": "Page detected as "Product" but missing Product schema. Found: WebPage. Missing for rich results: review, price.",
     "severity": "high",
@@ -135,7 +135,7 @@ exports[`fix checklist drift characterization (pre-consolidation) > fixture: con
   },
   {
     "category": "content",
-    "fix": "Add Product JSON-LD with these fields: headline, author, datePublished, dateModified. Include: review, price.",
+    "fix": "Add Product JSON-LD with name, description, image and offers. Include: review, price.",
     "metric": "Schema Markup",
     "problem": "Page detected as "Product" but missing Product schema. Found: WebPage. Missing for rich results: review, price.",
     "severity": "high",

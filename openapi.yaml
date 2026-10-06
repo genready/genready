@@ -348,6 +348,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Recommendation'
+          description: The ten most severe items of `fixChecklist`, as short title and
+            description pairs. Empty on Free keys (see `locked`).
         fixChecklist:
           type:
             - array
@@ -1744,7 +1746,9 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: CREDITS_EXHAUSTED
-                    message: API credit limit reached
+                    message: You have used all 25 API credits for this billing period. They reset on
+                      2026-11-04. For more, upgrade at
+                      https://genready.ai/pricing.
         '429':
           description: Rate limit exceeded
           content:

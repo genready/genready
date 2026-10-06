@@ -229,7 +229,10 @@ const ReportSchema = z
         details: z.record(MetricDetailSchema).optional(),
       })
       .optional(),
-    recommendations: z.array(RecommendationSchema).optional(),
+    recommendations: z.array(RecommendationSchema).optional().openapi({
+      description:
+        'The ten most severe items of `fixChecklist`, as short title and description pairs. Empty on Free keys (see `locked`).',
+    }),
     fixChecklist: z.array(z.record(z.unknown())).nullable().optional().openapi({
       description:
         "Prioritized fix items (severity, category, metric, problem, fix) derived from the report. `null` when the `fixChecklist` section is locked for the caller's plan — see `locked`.",
@@ -582,7 +585,10 @@ Every call counts once against your monthly allowance regardless of scope (Free 
       description: 'Monthly API call allowance exhausted',
       content: {
         'application/json': {
-          schema: errorEnvelope('CREDITS_EXHAUSTED', 'API credit limit reached'),
+          schema: errorEnvelope(
+            'CREDITS_EXHAUSTED',
+            'You have used all 25 API credits for this billing period. They reset on 2026-11-04. For more, upgrade at https://genready.ai/pricing.',
+          ),
         },
       },
     },

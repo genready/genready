@@ -34,6 +34,7 @@ import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { gateApiReport } from '../utils/apiResponseGating';
+import { nextDay } from '../services/billingWindow';
 import { createSlotCounter } from '../utils/slotCounter';
 import {
   createWebhook,
@@ -206,10 +207,21 @@ router.post(
       const usageLimitCheck = await isApiCreditOverLimit(effectivePlan, req.user!.id);
 
       if (usageLimitCheck.overLimit) {
-        return apiError(res, 402, 'CREDITS_EXHAUSTED', 'API credit limit reached', {
-          used: usageLimitCheck.usage.used,
-          limit: usageLimitCheck.usage.limit,
-        });
+        // Say when the allowance comes back and how to get more, not only
+        // that it ran out.
+        const { periodEnd } = await getMonthPeriod(req.user!.id);
+        const resetsOn = nextDay(periodEnd);
+        return apiError(
+          res,
+          402,
+          'CREDITS_EXHAUSTED',
+          `You have used all ${usageLimitCheck.usage.limit} API credits for this billing period. They reset on ${resetsOn}. For more, upgrade at https://genready.ai/pricing.`,
+          {
+            used: usageLimitCheck.usage.used,
+            limit: usageLimitCheck.usage.limit,
+            resetsOn,
+          },
+        );
       }
 
       // Set credit headers if plan has limits
@@ -297,11 +309,14 @@ router.post(
             }
 
             if (currentReport.status === 'failed' || currentReport.status === 'error') {
+              // The report exists and its status stays readable, so hand back
+              // its ID like every other analyze response does.
               return apiError(
                 res,
                 500,
                 'ANALYSIS_FAILED',
                 currentReport.errorMessage || 'Analysis failed',
+                { reportId: report.id },
               );
             }
           }
@@ -569,17 +584,19 @@ router.get(
       // Build filter params for DB query
       const filterParams: { status?: string; since?: Date; urlContains?: string } = {};
 
+      // 'completed' is the word every API response uses. 'complete' (the
+      // stored value) stays accepted for clients that learned it from an error.
       const VALID_REPORT_STATUSES = [
+        'completed',
         'queued',
         'processing',
-        'complete',
         'failed',
         'error',
         'cancelled',
       ] as const;
       const statusFilter = req.query.status as string;
       if (statusFilter) {
-        if (!VALID_REPORT_STATUSES.includes(statusFilter as any)) {
+        if (statusFilter !== 'complete' && !VALID_REPORT_STATUSES.includes(statusFilter as any)) {
           return apiError(
             res,
             400,

@@ -232,6 +232,7 @@ app.use((req, res, next) => {
 
 // Gzip/deflate compression for all responses
 import compression from 'compression';
+import { bodyParseErrorHandler } from './middleware/bodyParseError';
 app.use(compression());
 
 // Skip JSON parsing for Polar webhook endpoint (needs raw body for signature verification)
@@ -240,6 +241,9 @@ app.use((req, res, next) => {
   express.json()(req, res, next);
 });
 app.use(express.urlencoded({ extended: false }));
+// Malformed or oversized bodies get a clean 400/413 here, in the API
+// envelope on /api/v1, instead of the parser's text from the global handler.
+app.use(bodyParseErrorHandler);
 
 // Cookie parsing for authentication
 app.use(cookieParser());

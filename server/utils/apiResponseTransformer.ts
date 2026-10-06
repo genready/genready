@@ -6,6 +6,7 @@ import {
 import type { AnalysisReport } from '@shared/schemas/reports';
 import { getMetric } from '../config/metricRegistry';
 import { generateFixChecklist } from '../services/fixChecklistService';
+import type { ChecklistItem, Severity } from '@shared/fixChecklist';
 import { projectChecklist } from '../services/findings/project';
 import { scoreLlmsTxt } from '../services/crawlabilityAnalysis';
 import { asMarkdownDetails } from '@shared/agentReadiness';
@@ -380,39 +381,29 @@ function transformAgentReadiness(report: any): any | null {
   };
 }
 
+const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const PRIORITY: Record<Severity, 'high' | 'medium' | 'low'> = {
+  critical: 'high',
+  high: 'high',
+  medium: 'medium',
+  low: 'low',
+};
+
 /**
- * Extract recommendations from AI analysis results.
+ * The ten most severe items of the report's own fix checklist, as
+ * recommendations. They used to be read from an LLM field the pipeline
+ * stopped writing, so every paid report returned an empty list.
  */
-function extractRecommendations(report: any, scope: Scope): any[] {
-  const recommendations: any[] = [];
-  const aiResults = report.aiPromptResults as Record<string, any> | null;
-
-  // Try to extract from LLM recommendations
-  if (aiResults) {
-    for (const [key, value] of Object.entries(aiResults)) {
-      if (!value?.result) continue;
-      try {
-        const parsed = typeof value.result === 'string' ? JSON.parse(value.result) : value.result;
-        if (parsed?.recommendations && Array.isArray(parsed.recommendations)) {
-          for (const rec of parsed.recommendations) {
-            const category =
-              key.includes('crawl') || key.includes('technical') ? 'crawlability' : 'content';
-            if (scope !== 'full' && scope !== category) continue;
-            recommendations.push({
-              priority: rec.priority || 'medium',
-              category,
-              title: rec.title || rec.recommendation || '',
-              description: rec.description || rec.details || '',
-            });
-          }
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-
-  return recommendations.slice(0, 10); // Cap at 10
+export function recommendationsFromChecklist(checklist: ChecklistItem[]) {
+  return [...checklist]
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+    .slice(0, 10)
+    .map((item) => ({
+      priority: PRIORITY[item.severity],
+      category: item.category,
+      title: item.metric,
+      description: item.fix,
+    }));
 }
 
 /**
@@ -421,7 +412,9 @@ function extractRecommendations(report: any, scope: Scope): any[] {
 export function transformReportForApi(report: AnalysisReport, scope: Scope = 'full') {
   const contentScore = calculateDetailedContentScore(report);
   const ca = (report.deterministicData as any)?.crawlability_analysis;
-  const crawlabilityScore = ca?.overallScore ?? 0;
+  // Rounded like the content score, so a scoped crawlability report does not
+  // return 86.95 where the full report rounds.
+  const crawlabilityScore = Math.round(ca?.overallScore ?? 0);
   const contentScorePercent = Math.round(contentScore.overall * 10);
   const overallScore = calculateTotalAIReadinessScore(report);
   const crawlabilityReport = ca ?? null;
@@ -435,7 +428,7 @@ export function transformReportForApi(report: AnalysisReport, scope: Scope = 'fu
     createdAt: report.createdAt?.toISOString(),
     completedAt: report.status === 'complete' ? report.updatedAt?.toISOString() : undefined,
     scores: {},
-    recommendations: extractRecommendations(report, scope),
+    recommendations: recommendationsFromChecklist(checklist),
     fixChecklist: checklist,
     // The same findings, keyed by rule id and carrying a fingerprint that
     // survives re-scans, so an agent can track one problem across runs.
