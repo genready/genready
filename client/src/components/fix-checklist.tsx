@@ -98,9 +98,19 @@ export const SEVERITY_CONFIG = {
 
 // ── Markdown generation ───────────────────────────────────────────────────
 
-function generateMarkdown(items: ChecklistItem[], domain: string): string {
+/**
+ * The checklist as text to paste into an AI coding assistant. It names the
+ * exact page and says what to do: with only the domain, an assistant could
+ * not tell which page or template the fixes belong to.
+ */
+export function generateMarkdown(items: ChecklistItem[], domain: string, pageUrl?: string): string {
   const grouped = groupBySeverity(items);
   const lines: string[] = [`## Fix Checklist - ${domain}`, ''];
+  if (pageUrl) lines.push(`Page: ${pageUrl}`);
+  lines.push(
+    'Fix these issues on this page, or in the template that renders it. Text in quotes comes from the page itself.',
+    '',
+  );
 
   for (const sev of ['critical', 'high', 'medium', 'low'] as const) {
     const group = grouped[sev];
@@ -150,7 +160,7 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
   }, [report?.url]);
 
   const handleCopy = async () => {
-    const md = generateMarkdown(items, domain);
+    const md = generateMarkdown(items, domain, report?.url);
     try {
       await navigator.clipboard.writeText(md);
       setCopied(true);
