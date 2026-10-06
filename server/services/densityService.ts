@@ -1,4 +1,5 @@
 import nlp from 'compromise';
+import { pickQuickWinExamples, type QuickWinExamples } from './quickWinExamples';
 
 export interface SentenceDensityItem {
   text: string;
@@ -32,6 +33,8 @@ export interface DensityAnalysis {
     highClaimPct: number;
     score: number;
   };
+  /** Real sentences for the Quick Wins to quote (see quickWinExamples.ts). */
+  examples?: QuickWinExamples;
 }
 
 const PRONOUNS = new Set([
@@ -1021,6 +1024,7 @@ export function analyzeDensity(text: string): DensityAnalysis {
     numericCount,
     fluffWords: topFluffWords,
     claimDensity,
+    examples: pickQuickWinExamples(sentenceData),
   };
 }
 

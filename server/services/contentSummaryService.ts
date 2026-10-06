@@ -7,6 +7,7 @@
 
 import type { DensityAnalysis } from './densityService';
 import type { AITextAnalysis } from './aiTextService';
+import { quote, type SentenceExample } from './quickWinExamples';
 import { getThinContentThreshold, thinContentImpact } from '@shared/thinContent';
 import {
   scoreVocabularyDiversity,
@@ -305,29 +306,46 @@ function buildQuickWins(
   } = params;
   const wins: string[] = [];
 
+  // Each tip quotes a real sentence from the page when there is one, so the
+  // owner knows exactly what to change. Each sentence is quoted only once.
+  const examples = densitySignals.examples;
+  const used = new Set<string>();
+  const take = (pick: (s: SentenceExample) => boolean): SentenceExample | undefined => {
+    const found = examples?.weakSentences.find((s) => !used.has(s.text) && pick(s));
+    if (found) used.add(found.text);
+    return found;
+  };
+
   // Filler word specific advice
   if (densitySignals.fluffScore < 7 && densitySignals.fluffWords.length > 0) {
     const topTwo = densitySignals.fluffWords.slice(0, 2);
+    const example = take((s) => s.fillerWords.includes(topTwo[0].word));
+    const forExample = example ? ` For example: ${quote(example.text)}` : '';
     if (topTwo.length >= 2) {
       wins.push(
-        `Remove or replace "${topTwo[0].word}" (${topTwo[0].count}x) and "${topTwo[1].word}" (${topTwo[1].count}x) with specific details.`,
+        `Remove or replace "${topTwo[0].word}" (${topTwo[0].count}x) and "${topTwo[1].word}" (${topTwo[1].count}x) with specific details.${forExample}`,
       );
     } else if (topTwo.length === 1) {
       wins.push(
-        `Replace "${topTwo[0].word}" (used ${topTwo[0].count} times) with concrete facts or named examples.`,
+        `Replace "${topTwo[0].word}" (used ${topTwo[0].count} times) with concrete facts or named examples.${forExample}`,
       );
     }
   }
 
   // Entity density advice
   if (densitySignals.entityScore < 7) {
+    const example = take((s) => !s.hasEntities);
     if (densitySignals.numericCount < 3) {
       wins.push(
-        'Add specific numbers, percentages, or data points. Quantified claims are more citable than qualitative ones.',
+        example
+          ? `Add specific numbers or data points, starting with ${quote(example.text)} Quantified claims are more citable than qualitative ones.`
+          : 'Add specific numbers, percentages, or data points. Quantified claims are more citable than qualitative ones.',
       );
     } else {
       wins.push(
-        'Replace vague references like "industry leaders" or "experts agree" with specific names, companies, or sources.',
+        example
+          ? `Replace vague references with specific names, companies, or sources, starting with ${quote(example.text)}`
+          : 'Replace vague references like "industry leaders" or "experts agree" with specific names, companies, or sources.',
       );
     }
   }
@@ -344,17 +362,22 @@ function buildQuickWins(
     );
   }
 
-  // Freshness advice
+  // Freshness advice, dated from the scan, not a year written into the code.
   if (freshnessSignals.temporal_word_density < 2) {
+    const asOf = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
     wins.push(
-      'Add dates to your most recent claims and include timeframes like "as of 2024" or "in Q3 2024" to improve freshness signals.',
+      examples?.undatedTimeSentence
+        ? `Add dates to time-bound claims like ${quote(examples.undatedTimeSentence)} (for example "as of ${asOf}").`
+        : `Add dates to your most recent claims, for example "as of ${asOf}", to improve freshness signals.`,
     );
   }
 
   // External citation advice
   if (factualitySignals.body_external_link_density < 2) {
     wins.push(
-      'Link to 2-3 authoritative external sources that back up your key claims. This builds credibility with AI systems.',
+      examples?.topClaimSentence
+        ? `Link to 2-3 authoritative external sources that back up your key claims, starting with ${quote(examples.topClaimSentence)}`
+        : 'Link to 2-3 authoritative external sources that back up your key claims. This builds credibility with AI systems.',
     );
   }
 
@@ -382,10 +405,13 @@ function buildQuickWins(
     }
   }
 
-  // Claim density advice
+  // Claim density advice: the weakest sentence left, with its own fix.
   if (densitySignals.claimDensity && densitySignals.claimDensity.avgScore < 0.4) {
+    const example = take(() => true);
     wins.push(
-      'Rewrite vague sentences to include at least one specific fact, name, or number each. Every sentence should carry citable information.',
+      example
+        ? `Rewrite this sentence: ${quote(example.text)} ${example.suggestion}.`
+        : 'Rewrite vague sentences to include at least one specific fact, name, or number each. Every sentence should carry citable information.',
     );
   }
 
