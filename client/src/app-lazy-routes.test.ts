@@ -46,6 +46,11 @@ describe('App.tsx code splitting', () => {
     expect(ssrPatterns().length).toBeGreaterThanOrEqual(10);
   });
 
+  // Signed-in visitors see the homepage too; the header links to the dashboard.
+  it('renders the homepage at / with no dashboard redirect', () => {
+    expect(componentFor('/')).toBe('HomePage');
+  });
+
   it('lists every server-rendered route in SPLIT_ROUTES, so its chunk loads before rendering', () => {
     const table = [...app.matchAll(/\{ path: '([^']+)', route: (\w+) \}/g)].map((m) => ({
       path: m[1],
@@ -57,7 +62,7 @@ describe('App.tsx code splitting', () => {
       if (!entry || !split.has(entry.route)) return true;
       // The route that renders the path must be the one that gets preloaded.
       const component = componentFor(p);
-      return component !== entry.route && !(p === '/' && component === 'HomeOrDashboard');
+      return component !== entry.route;
     });
     expect(missing).toEqual([]);
   });

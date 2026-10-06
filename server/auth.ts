@@ -22,6 +22,7 @@ import {
 } from './middleware/loginLockout';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
+import { postLoginPath } from '@shared/post-login';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -305,28 +306,11 @@ export function setupAuth(app: Express) {
 
         res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
 
-        // Redirect to returnTo if set, admin if admin, otherwise home.
-        // isSafePath resolves the candidate against a fixed dummy origin and
-        // requires the parsed origin to stay unchanged — this is what
-        // actually decides same-origin-or-not (matching browser URL
-        // normalization), not a regex. A regex like /^\/(?!\/)/ looks like
-        // it blocks "//evil.com" but still lets "/\evil.com" through:
-        // browsers normalize backslashes to forward slashes in the
-        // Location header, turning it into "//evil.com" — a protocol-
-        // relative open redirect off our own login flow.
+        // A safe returnTo wins; otherwise admins go to /admin and everyone
+        // else to the dashboard (see shared/post-login.ts).
         const returnTo = req.cookies?.['auth-return-to'];
         res.clearCookie('auth-return-to');
-        const isSafePath = (p: string): boolean => {
-          if (typeof p !== 'string' || p.length === 0) return false;
-          try {
-            const resolved = new URL(p, 'http://internal.invalid');
-            return resolved.origin === 'http://internal.invalid';
-          } catch {
-            return false;
-          }
-        };
-        const redirectUrl =
-          returnTo && isSafePath(returnTo) ? returnTo : user.role === 'admin' ? '/admin' : '/';
+        const redirectUrl = postLoginPath({ returnTo, role: user.role });
         res.redirect(redirectUrl);
       } catch (error) {
         console.error('Authentication error:', error);

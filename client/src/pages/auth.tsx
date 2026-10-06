@@ -12,6 +12,7 @@ import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 import { trackEvent } from '@/lib/analytics';
+import { postLoginPath } from '@shared/post-login';
 
 interface RegisterData {
   username: string;
@@ -125,17 +126,12 @@ export default function AuthPage() {
       setRegisterTurnstileToken('');
       registerTurnstileRef.current?.reset();
 
-      // Build redirect URL from query params
       const params = new URLSearchParams(window.location.search);
-      const returnTo = params.get('returnTo');
-      const plan = params.get('plan');
-      let redirectUrl = returnTo || '/';
-      if (plan && returnTo) {
-        redirectUrl = `${returnTo}?plan=${plan}`;
-      }
-      if (data.user?.role === 'admin') {
-        redirectUrl = '/admin';
-      }
+      const redirectUrl = postLoginPath({
+        returnTo: params.get('returnTo'),
+        plan: params.get('plan'),
+        role: data.user?.role,
+      });
 
       // Short delay so user sees the success message before redirect
       setTimeout(() => {
@@ -166,17 +162,12 @@ export default function AuthPage() {
       setLoginTurnstileToken('');
       loginTurnstileRef.current?.reset();
 
-      // Build redirect URL from query params
       const params = new URLSearchParams(window.location.search);
-      const returnTo = params.get('returnTo');
-      const plan = params.get('plan');
-      let redirectUrl = returnTo || '/';
-      if (plan && returnTo) {
-        redirectUrl = `${returnTo}?plan=${plan}`;
-      }
-      if (data.user?.role === 'admin') {
-        redirectUrl = '/admin';
-      }
+      const redirectUrl = postLoginPath({
+        returnTo: params.get('returnTo'),
+        plan: params.get('plan'),
+        role: data.user?.role,
+      });
 
       // Short delay so user sees the welcome back message
       setTimeout(() => {
