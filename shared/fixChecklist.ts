@@ -23,6 +23,7 @@
  * This module must stay pure: no React, no database, no Express. It is
  * imported by both the server and the browser bundle.
  */
+import { recommendedPropsFor, schemaTypeFor } from './schemaTypes';
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
@@ -379,7 +380,7 @@ export function generateContentItems(
       metric: 'Schema Markup',
       problem: schemaProblem,
       fix: likelyType
-        ? `Add ${likelyType} JSON-LD with these fields: headline, author, datePublished, dateModified.${include}`
+        ? `Add ${schemaTypeFor(likelyType)} JSON-LD with ${recommendedPropsFor(schemaTypeFor(likelyType))}.${include}`
         : `Add JSON-LD that describes the page: WebPage, or a more specific type such as Article or Product if the page is one, with name, description and dateModified.${include}`,
     });
   }

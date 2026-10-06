@@ -226,6 +226,14 @@ function checklistLines(structured: ReportStructured): string[] {
   return lines;
 }
 
+/** Locked report sections in the words a user would use. */
+const LOCKED_SECTION_NAMES: Record<string, string> = {
+  recommendations: 'top recommendations',
+  contentDetail: 'extracted page text',
+  fixFiles: 'fix files',
+  pdfExport: 'PDF export',
+};
+
 export function formatReport(apiResponse: unknown): string {
   const report = unwrap(apiResponse);
   const structured = reportStructuredContent(apiResponse);
@@ -257,20 +265,13 @@ export function formatReport(apiResponse: unknown): string {
     lines.push('');
   }
 
-  const recs = Array.isArray(report.recommendations) ? report.recommendations : [];
-  if (recs.length > 0) {
-    lines.push('### Top recommendations');
-    recs.slice(0, 10).forEach((rec: Json, i: number) => {
-      const title = sanitizeUntrusted(rec.title, 160);
-      const description = sanitizeUntrusted(rec.description, 300);
-      lines.push(`${i + 1}. ${title}${description ? `: ${description}` : ''}`);
-    });
-    lines.push('');
-  }
+  // Recommendations are the top of the fix checklist printed above, so they
+  // are not listed again here.
 
   const otherLocked = (structured.locked ?? []).filter((s) => s !== 'fixChecklist');
   if (otherLocked.length > 0) {
-    lines.push(`_Also locked on this plan: ${otherLocked.join(', ')}._`, '');
+    const names = otherLocked.map((id) => LOCKED_SECTION_NAMES[id] ?? id);
+    lines.push(`_Also locked on this plan: ${names.join(', ')}._`, '');
   }
 
   lines.push(
@@ -318,10 +319,12 @@ export function formatReportList(apiResponse: unknown, requestedPage: number): s
   ];
   for (const r of reports) {
     const score = roundScore(r.scores?.overall);
-    const badge = r.status === 'complete' ? '✅' : r.status === 'failed' ? '❌' : '⏳';
+    // The API says 'completed' and 'reportId'; older payloads said 'complete' and 'id'.
+    const done = r.status === 'completed' || r.status === 'complete';
+    const badge = done ? '✅' : r.status === 'failed' || r.status === 'error' ? '❌' : '⏳';
     lines.push(
       `- ${badge} ${r.url ?? 'unknown'}${score !== undefined ? ` (score ${score}/100)` : ''}`,
-      `  ID: \`${r.id}\` | ${r.createdAt ?? ''}`,
+      `  ID: \`${r.reportId ?? r.id}\` | ${r.createdAt ?? ''}`,
     );
   }
   lines.push('', `Total: ${pagination.total ?? reports.length} reports`);

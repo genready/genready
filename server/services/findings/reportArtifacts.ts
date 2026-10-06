@@ -9,6 +9,8 @@
  *     reported as unreadable rather than replaced, because writing a fresh
  *     allow-all file over one we never saw could widen access.
  */
+import { pageTypeLabel } from '@shared/siteGrades';
+import { schemaTypeFor } from '@shared/schemaTypes';
 import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import {
   AI_CRAWLERS,
@@ -60,31 +62,6 @@ const REQUIRED_PROPS: Record<string, string[]> = {
   Organization: ['name', 'logo'],
   WebPage: ['name', 'description'],
 };
-
-/**
- * The schema.org types we will write. The page-type detector also says
- * HomePage, LandingPage, Unknown or whatever a model returned, none of which
- * is a schema.org type, and none of which may reach a summary line unchecked.
- */
-const JSONLD_TYPES = new Set([
-  'Article',
-  'BlogPosting',
-  'NewsArticle',
-  'Product',
-  'FAQPage',
-  'Organization',
-  'WebPage',
-  'CollectionPage',
-  'AboutPage',
-  'ContactPage',
-]);
-const JSONLD_TYPE_ALIASES = new Map([['CategoryPage', 'CollectionPage']]);
-
-function jsonLdTypeFor(detected: unknown): string {
-  if (typeof detected !== 'string') return 'WebPage';
-  if (JSONLD_TYPES.has(detected)) return detected;
-  return JSONLD_TYPE_ALIASES.get(detected) ?? 'WebPage';
-}
 
 const robotsCache = new Map<string, { at: number; result: RobotsFetchResult; bytes: number }>();
 let robotsCacheBytes = 0;
@@ -331,18 +308,42 @@ function existingSchema(report: any): { types: string[]; missingProps: string[] 
   return { types, missingProps };
 }
 
+const ARTICLE_FIELDS = ['headline', 'author', 'datePublished', 'dateModified'];
+const PAGE_FIELDS = ['name'];
+
+/**
+ * The measured fields each type may carry. Every field used to go on every
+ * type, so a homepage's Organization block got headline, datePublished and an
+ * author. Organization takes none: the page H1 is not the company's name, so
+ * name stays a TODO rather than a guess.
+ */
+const FIELDS_BY_TYPE: Record<string, string[]> = {
+  Article: ARTICLE_FIELDS,
+  BlogPosting: ARTICLE_FIELDS,
+  NewsArticle: ARTICLE_FIELDS,
+  Product: PAGE_FIELDS,
+  FAQPage: PAGE_FIELDS,
+  Organization: [],
+  WebPage: PAGE_FIELDS,
+  CollectionPage: PAGE_FIELDS,
+  AboutPage: PAGE_FIELDS,
+  ContactPage: PAGE_FIELDS,
+};
+
 export function buildJsonLdArtifact(report: any): GeneratedArtifact {
-  const type = jsonLdTypeFor(report?.deterministicData?.enhanced_schema_analysis?.likelyPageType);
+  const type = schemaTypeFor(report?.deterministicData?.enhanced_schema_analysis?.likelyPageType);
+  const measured: Record<string, string | undefined> = {
+    headline: firstH1(report),
+    name: firstH1(report),
+    author: report.contentAuthor || undefined,
+    datePublished: isoDate(report.contentPublishedDate),
+    dateModified: isoDate(report.contentLastUpdatedDate),
+  };
+  const allowed = FIELDS_BY_TYPE[type] ?? PAGE_FIELDS;
   return generateJsonLd({
     type,
     url: report.url,
-    fields: {
-      headline: firstH1(report),
-      name: firstH1(report),
-      author: report.contentAuthor || undefined,
-      datePublished: isoDate(report.contentPublishedDate),
-      dateModified: isoDate(report.contentLastUpdatedDate),
-    },
+    fields: Object.fromEntries(allowed.map((key) => [key, measured[key]])),
     requiredProps: REQUIRED_PROPS[type] ?? REQUIRED_PROPS.WebPage,
     existing: existingSchema(report),
   });
@@ -365,7 +366,8 @@ function llmsSectionsFromPages(
 ): LlmsTxtSectionInput[] {
   const byType = new Map<string, LlmsTxtSectionInput>();
   for (const page of pages) {
-    const title = page.pageType || 'Pages';
+    // A heading in the published file, so words, not the stored key (blog_post).
+    const title = page.pageType ? pageTypeLabel(page.pageType) : 'Pages';
     const section = byType.get(title) ?? { title, links: [] };
     section.links.push({
       name: page.title?.trim() || nameFromUrl(page.url),

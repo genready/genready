@@ -1,3 +1,4 @@
+import { reportListFilters, type ReportListFilterParams } from './repositories/reportListFilters';
 import {
   users,
   sessions,
@@ -110,14 +111,16 @@ export interface IStorage {
   getRecentAnalysisReports(limit: number, userContext?: UserContext): Promise<AnalysisReport[]>;
 
   // User/Session report methods for sidebar
-  getUserReports(params: {
-    userId?: string;
-    sessionId?: string;
-    limit?: number;
-    offset?: number;
-    /** History-retention cutoff: only reports created at/after this instant. */
-    createdAfter?: Date;
-  }): Promise<{ reports: AnalysisReport[]; total: number }>;
+  getUserReports(
+    params: {
+      userId?: string;
+      sessionId?: string;
+      limit?: number;
+      offset?: number;
+      /** History-retention cutoff: only reports created at/after this instant. */
+      createdAfter?: Date;
+    } & ReportListFilterParams,
+  ): Promise<{ reports: AnalysisReport[]; total: number }>;
   deleteReport(id: string, params: { userId?: string; sessionId?: string }): Promise<boolean>;
   transferSessionReportsToUser(sessionId: string, userId: string): Promise<number>;
 
@@ -486,13 +489,15 @@ export class DatabaseStorage implements IStorage {
       .limit(limit)) as unknown as AnalysisReport[];
   }
 
-  async getUserReports(params: {
-    userId?: string;
-    sessionId?: string;
-    limit?: number;
-    offset?: number;
-    createdAfter?: Date;
-  }): Promise<{ reports: AnalysisReport[]; total: number }> {
+  async getUserReports(
+    params: {
+      userId?: string;
+      sessionId?: string;
+      limit?: number;
+      offset?: number;
+      createdAfter?: Date;
+    } & ReportListFilterParams,
+  ): Promise<{ reports: AnalysisReport[]; total: number }> {
     const { userId, sessionId, limit = 20, offset = 0, createdAfter } = params;
 
     if (!userId && !sessionId) {
@@ -517,10 +522,13 @@ export class DatabaseStorage implements IStorage {
       );
     }
 
-    // Apply history-retention cutoff when the plan restricts it (free = 30d).
-    const whereCondition = createdAfter
-      ? and(ownerCondition, gte(analysisReports.createdAt, createdAfter))
-      : ownerCondition;
+    // Apply history-retention cutoff when the plan restricts it (free = 30d),
+    // then the caller's own filters (status, since, part of the URL).
+    const whereCondition = and(
+      ownerCondition,
+      createdAfter ? gte(analysisReports.createdAt, createdAfter) : undefined,
+      ...reportListFilters(params),
+    );
 
     // Get total count
     const countResult = await db

@@ -3,6 +3,7 @@ import {
   formatReport,
   formatFixPlan,
   formatDomains,
+  formatReportList,
   reportStructuredContent,
   sanitizeUntrusted,
 } from '../mcp/format';
@@ -215,5 +216,68 @@ describe('formatDomains', () => {
 
   it('explains how to add a domain when there are none', () => {
     expect(formatDomains({ data: { domains: [] } })).toMatch(/dashboard/i);
+  });
+});
+
+describe('formatReportList', () => {
+  const list = (reports: Record<string, unknown>[]) => ({
+    data: { reports, pagination: { page: 1, totalPages: 1, total: reports.length } },
+  });
+
+  // Every row used to print `ID: undefined`: the API sends reportId, not id.
+  it('prints the report ID an agent needs to open the report', () => {
+    const text = formatReportList(
+      list([
+        { reportId: 'aaaa-1', url: 'https://a.b/', status: 'completed', scores: { overall: 80 } },
+      ]),
+      1,
+    );
+    expect(text).toContain('ID: `aaaa-1`');
+    expect(text).not.toContain('undefined');
+  });
+
+  it('marks completed reports as done and failed ones as failed', () => {
+    const text = formatReportList(
+      list([
+        { reportId: 'r1', url: 'https://a.b/1', status: 'completed' },
+        { reportId: 'r2', url: 'https://a.b/2', status: 'failed' },
+        { reportId: 'r3', url: 'https://a.b/3', status: 'processing' },
+      ]),
+      1,
+    );
+    expect(text).toContain('✅ https://a.b/1');
+    expect(text).toContain('❌ https://a.b/2');
+    expect(text).toContain('⏳ https://a.b/3');
+  });
+});
+
+describe('formatReport lock and recommendation lines', () => {
+  it('names other locked sections in words, not internal ids', () => {
+    const text = formatReport(
+      makeReport({
+        fixChecklist: null,
+        locked: ['recommendations', 'contentDetail', 'fixChecklist'],
+      }),
+    );
+    expect(text).not.toContain('contentDetail');
+    expect(text).toContain('Also locked on this plan: top recommendations, extracted page text.');
+  });
+
+  // Recommendations are now the top of the same checklist, so listing both
+  // would print every fix twice.
+  it('does not repeat the checklist as a recommendations block', () => {
+    const text = formatReport(
+      makeReport({
+        recommendations: [
+          {
+            priority: 'high',
+            category: 'crawlability',
+            title: 'Firewall',
+            description: 'Whitelist.',
+          },
+        ],
+      }),
+    );
+    expect(text).not.toContain('Top recommendations');
   });
 });

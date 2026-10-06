@@ -50,3 +50,10 @@ export function getAnniversaryMonthBounds(
     end: thisMonthWindowStart,
   };
 }
+
+/** The day after a YYYY-MM-DD period end: when a monthly allowance resets. */
+export function nextDay(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}

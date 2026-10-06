@@ -357,6 +357,11 @@ describe('buildReportArtifacts', () => {
   });
 });
 
+/** The JSON-LD object inside a generated <script> block. */
+function jsonOf(artifact: { content: string }): Record<string, unknown> {
+  return JSON.parse(artifact.content.replace(/<\/?script[^>]*>/g, ''));
+}
+
 describe('buildJsonLdArtifact', () => {
   function reportWithType(likelyPageType: unknown) {
     return {
@@ -399,6 +404,42 @@ describe('buildJsonLdArtifact', () => {
     }
   });
 
+  // hdrobots.com's homepage got Organization markup carrying headline,
+  // datePublished and an author read from a category label ('Vision; Text').
+  // Only the chosen type's own properties belong in the block.
+  function reportWithFacts(likelyPageType: string) {
+    return {
+      url: 'https://example.com/',
+      contentAuthor: 'Vision; Text',
+      contentPublishedDate: '2026-01-04',
+      deterministicData: {
+        enhanced_schema_analysis: { likelyPageType },
+        structural_signals: { heading_details: [{ level: 1, text: 'Find AI Tools Using AI' }] },
+      },
+    };
+  }
+
+  it('gives Organization only organization properties, and does not guess its name', () => {
+    const node = jsonOf(buildJsonLdArtifact(reportWithFacts('Organization')));
+    expect(Object.keys(node).sort()).toEqual(['@context', '@type', 'logo', 'name', 'url']);
+    expect(node.name).toBe('TODO: name');
+  });
+
+  it('gives a web page its H1 as the name, and no article fields', () => {
+    const node = jsonOf(buildJsonLdArtifact(reportWithFacts('HomePage')));
+    expect(node.name).toBe('Find AI Tools Using AI');
+    expect(node).not.toHaveProperty('headline');
+    expect(node).not.toHaveProperty('author');
+    expect(node).not.toHaveProperty('datePublished');
+  });
+
+  it('keeps the article fields on an article', () => {
+    const node = jsonOf(buildJsonLdArtifact(reportWithFacts('Article')));
+    expect(node.headline).toBe('Find AI Tools Using AI');
+    expect(node.author).toBe('Vision; Text');
+    expect(node).not.toHaveProperty('name');
+  });
+
   it('passes what the page already has, so complete markup is left alone', () => {
     const artifact = buildJsonLdArtifact({
       url: 'https://example.com/post',
@@ -420,6 +461,18 @@ describe('buildSiteLlmsArtifact', () => {
       { url: 'https://example.com/docs', pageType: 'documentation', title: 'Docs' },
     ]);
     expect(artifact.notes.join(' ')).toContain('rel="describedby"');
+  });
+
+  it('heads each section with readable words, not the stored page-type key', () => {
+    const artifact = buildSiteLlmsArtifact('example.com', [
+      { url: 'https://example.com/', pageType: 'homepage', title: 'Home' },
+      { url: 'https://example.com/blog/a', pageType: 'blog_post', title: 'A' },
+      { url: 'https://example.com/x', pageType: '', title: 'X' },
+    ]);
+    expect(artifact.content).toContain('## Homepage');
+    expect(artifact.content).toContain('## Blog post');
+    expect(artifact.content).toContain('## Pages');
+    expect(artifact.content).not.toContain('blog_post');
   });
 });
 
