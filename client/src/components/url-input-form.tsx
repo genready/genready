@@ -277,11 +277,18 @@ export function UrlInputForm({
         <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-yellow-400' : 'text-yellow-600'}`}>
           {validation.warning}
         </p>
-      ) : !hasInteracted ? (
+      ) : !hasInteracted || !url.trim() ? (
         <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>
           Enter a public website URL to analyze.
         </p>
-      ) : null}
+      ) : (
+        // Keep the line's height. The form has autofocus, and removing this
+        // line on blur moved everything below it up between mouse-down and
+        // mouse-up, so the first click on a button below the form was lost.
+        <p className="text-sm pl-2" aria-hidden="true">
+          &nbsp;
+        </p>
+      )}
     </form>
   );
 }

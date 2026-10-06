@@ -938,11 +938,15 @@ export function AnalysisSidebar({
           </>
         )}
       </div>
+      {/* The desktop sidebar opens these too. It used to render only the add
+          modal, so a Free user's "Analyze your first site" did nothing, and a
+          site added here did not open its analysis like the mobile one does. */}
       <AddDomainModal
         open={addDomainOpen}
         onClose={() => setAddDomainOpen(false)}
-        onAdded={() => setAddDomainOpen(false)}
+        onAdded={handleDomainAdded}
       />
+      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
     </TooltipProvider>
   );
 }

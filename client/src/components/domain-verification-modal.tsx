@@ -1,6 +1,16 @@
 import { useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { useVerifyDomain } from '../hooks/use-domains';
 import type { Domain } from '../lib/api-domains';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 interface Props {
   domain: Domain;
@@ -10,11 +20,32 @@ interface Props {
 
 type Method = 'dns' | 'meta' | 'file';
 
+const METHOD_LABEL: Record<Method, string> = {
+  meta: 'an HTML meta tag',
+  dns: 'a DNS TXT record',
+  file: 'a file in /.well-known',
+};
+
+const KEEP_IT: Record<Method, string> = {
+  meta: 'Keep the meta tag on the page.',
+  dns: 'Keep the TXT record in your DNS.',
+  file: 'Keep the file on your server.',
+};
+
 export function DomainVerificationModal({ domain, open, onClose }: Props) {
   const [method, setMethod] = useState<Method>('meta');
   const { mutate, isPending, data } = useVerifyDomain(domain.id);
 
-  if (!open) return null;
+  // Once verified there is nothing left to do here, so the dialog says so and
+  // offers Done only. It used to keep the tabs and an active "Verify now",
+  // which invited a second, pointless check.
+  const verifiedNow = data?.status === 'verified';
+  const verifiedWith: Method | null = verifiedNow
+    ? method
+    : domain.verificationStatus === 'verified'
+      ? (domain.verificationMethod ?? null)
+      : null;
+  const isVerified = verifiedNow || domain.verificationStatus === 'verified';
 
   const instructions: Record<Method, { title: string; body: string }> = {
     meta: {
@@ -32,52 +63,78 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl p-6 max-w-lg w-full shadow-xl">
-        <h2 className="text-xl font-semibold mb-4">Verify {domain.hostname}</h2>
-        <div className="flex gap-2 mb-4">
-          {(['meta', 'dns', 'file'] as Method[]).map((m) => (
-            <button
-              key={m}
-              className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
-                method === m
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'border-gray-300 hover:border-gray-400'
-              }`}
-              onClick={() => setMethod(m)}
-            >
-              {m.toUpperCase()}
-            </button>
-          ))}
-        </div>
-        <div className="bg-gray-50 rounded-lg p-4 mb-4">
-          <h3 className="font-medium mb-2">{instructions[method].title}</h3>
-          <pre className="text-sm whitespace-pre-wrap text-gray-700 font-mono">
-            {instructions[method].body}
-          </pre>
-        </div>
-        {data?.status === 'verified' && (
-          <div className="text-green-600 font-medium mb-3">Domain verified!</div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        {isVerified ? (
+          <>
+            <DialogHeader>
+              <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50">
+                <CheckCircle2 className="h-6 w-6 text-emerald-600" aria-hidden />
+              </div>
+              <DialogTitle className="text-center">{domain.hostname} is verified</DialogTitle>
+              <DialogDescription className="text-center">
+                {verifiedWith ? `Verified with ${METHOD_LABEL[verifiedWith]}. ` : ''}
+                {verifiedWith ? KEEP_IT[verifiedWith] : 'Keep your verification in place.'} We check
+                it again every 7 days.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={onClose}
+                data-testid="button-verify-done"
+              >
+                Done
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Verify {domain.hostname}</DialogTitle>
+              <DialogDescription>Pick one method. You need only one.</DialogDescription>
+            </DialogHeader>
+            <div className="flex gap-2" role="group" aria-label="Verification method">
+              {(['meta', 'dns', 'file'] as Method[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={method === m}
+                  className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
+                    method === m
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'border-gray-300 hover:border-gray-400'
+                  }`}
+                  onClick={() => setMethod(m)}
+                >
+                  {m.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <div className="bg-gray-50 rounded-lg p-4 min-w-0">
+              <h3 className="font-medium mb-2">{instructions[method].title}</h3>
+              {/* break-all: the token is one long word and ran out of the box. */}
+              <pre className="text-sm whitespace-pre-wrap break-all text-gray-700 font-mono">
+                {instructions[method].body}
+              </pre>
+            </div>
+            {data?.status === 'failed' && (
+              <div className="text-red-600 text-sm" role="alert">
+                {/* What the check actually saw, so a typo, a cache and a DNS delay look different. */}
+                {data.detail ?? 'Could not verify. Double-check placement and try again.'}
+              </div>
+            )}
+            <DialogFooter>
+              <Button variant="ghost" onClick={onClose}>
+                Close
+              </Button>
+              <Button disabled={isPending} onClick={() => mutate(method)}>
+                {isPending ? 'Checking...' : 'Verify now'}
+              </Button>
+            </DialogFooter>
+          </>
         )}
-        {data?.status === 'failed' && (
-          <div className="text-red-600 text-sm mb-3" role="alert">
-            {/* What the check actually saw, so a typo, a cache and a DNS delay look different. */}
-            {data.detail ?? 'Could not verify. Double-check placement and try again.'}
-          </div>
-        )}
-        <div className="flex justify-end gap-2">
-          <button className="px-4 py-2 text-gray-600" onClick={onClose}>
-            Close
-          </button>
-          <button
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            disabled={isPending}
-            onClick={() => mutate(method)}
-          >
-            {isPending ? 'Checking...' : 'Verify now'}
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

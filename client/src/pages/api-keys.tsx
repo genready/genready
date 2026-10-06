@@ -57,6 +57,7 @@ import { ApiKeyScopes } from '@/components/api-key-scopes';
 import { ApiKeyScopeList } from '@/components/api-key-scope-list';
 import { getPlanLabel } from '@shared/plans';
 import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
+import { apiCreditMeter } from '@/lib/api-credit-meter';
 import { DEFAULT_DIALOG_WEBHOOK_EVENTS } from '@shared/webhookEvents';
 import { WebhookEventPicker } from '@/components/webhook-events';
 
@@ -105,12 +106,9 @@ interface WebhooksResponse {
 
 interface UsageData {
   plan?: string;
-  used: number;
-  limit: number | null;
-  remaining: number | null;
-  isUnlimited: boolean;
   periodStart: string;
   periodEnd: string;
+  apiCredits?: { used: number; limit: number | null; isUnlimited: boolean };
 }
 
 interface DailyUsageData {
@@ -284,9 +282,9 @@ function ApiKeysContent() {
   const activeKeys = keys.filter((k) => !k.revokedAt);
   const revokedKeys = keys.filter((k) => k.revokedAt);
 
-  // Usage alert calculations
-  const usagePercent =
-    usageData && usageData.limit ? Math.round((usageData.used / usageData.limit) * 100) : 0;
+  // API credits, not the top-level daily web-scan fields of /api/usage.
+  const credits = apiCreditMeter(usageData);
+  const usagePercent = credits?.percent ?? 0;
   const daysRemaining = usageData
     ? Math.max(
         0,
@@ -419,7 +417,7 @@ function ApiKeysContent() {
           </div>
 
           {/* Usage Alerts */}
-          {usageData && !usageData.isUnlimited && usagePercent >= 100 && (
+          {credits && !credits.isUnlimited && usagePercent >= 100 && (
             <div className="bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-800 mb-4 flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 flex-shrink-0" />
               <span>
@@ -430,7 +428,7 @@ function ApiKeysContent() {
               </span>
             </div>
           )}
-          {usageData && !usageData.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
+          {credits && !credits.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
             <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4 flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 flex-shrink-0" />
               <span>
@@ -467,7 +465,9 @@ function ApiKeysContent() {
                   <div className="flex items-center justify-between text-sm mb-1">
                     <span className="text-slate-600">API Credits</span>
                     <span className="font-medium">
-                      {usageData.used} / {usageData.isUnlimited ? '∞' : usageData.limit}
+                      {credits
+                        ? `${credits.used.toLocaleString()} / ${credits.isUnlimited ? '∞' : (credits.limit ?? 0).toLocaleString()}`
+                        : '-'}
                     </span>
                   </div>
                   <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -483,28 +483,6 @@ function ApiKeysContent() {
                     />
                   </div>
                 </div>
-                {/* Reports progress bar */}
-                <div>
-                  <div className="flex items-center justify-between text-sm mb-1">
-                    <span className="text-slate-600">Reports</span>
-                    <span className="font-medium">
-                      {usageData.used} / {usageData.isUnlimited ? '∞' : usageData.limit}
-                    </span>
-                  </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        usagePercent >= 100
-                          ? 'bg-red-500'
-                          : usagePercent >= 80
-                            ? 'bg-amber-500'
-                            : 'bg-emerald-500'
-                      }`}
-                      style={{ width: `${Math.min(100, usagePercent)}%` }}
-                    />
-                  </div>
-                </div>
-
                 {/* Usage Chart */}
                 {dailyUsage?.data?.days && dailyUsage.data.days.length > 0 && (
                   <div className="pt-4 border-t">

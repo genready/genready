@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
-import { promises as dns } from 'dns';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { resolveTxtAuthoritative } from './authoritativeTxt';
 import { db } from '../db';
 import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/schemas/domains';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -42,7 +42,9 @@ const DNS_DELAY_HINT = 'DNS changes can take up to an hour to appear.';
 export async function checkDns(
   hostname: string,
   token: string,
-  resolver: (hostname: string) => Promise<string[][]> = dns.resolveTxt,
+  // The domain's own name servers, so a cached "no record" from an early
+  // Verify click cannot hide a record for the zone's negative TTL.
+  resolver: (hostname: string) => Promise<string[][]> = resolveTxtAuthoritative,
 ): Promise<VerificationCheck> {
   const expected = `genready-verification=${token}`;
   let records: string[][];
@@ -123,7 +125,7 @@ export async function checkFile(
 export async function verifyDns(
   hostname: string,
   token: string,
-  resolver: (hostname: string) => Promise<string[][]> = dns.resolveTxt,
+  resolver: (hostname: string) => Promise<string[][]> = resolveTxtAuthoritative,
 ): Promise<boolean> {
   return (await checkDns(hostname, token, resolver)).ok;
 }
