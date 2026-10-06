@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: October 3, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: October 7, 2026</p>
         </div>
       </div>
 
@@ -404,8 +404,9 @@ export default function Privacy() {
               </li>
               <li>
                 <code>x-csrf-token</code> - a security token that works with <code>sessionId</code>{' '}
-                for the same CSRF protection. It's set the first time you submit something, such as
-                starting an analysis or logging in, and is deleted when you close your browser.
+                for the same CSRF protection. It's set the first time your browser sends something
+                to GenReady, such as starting an analysis, logging in or opening a report, and is
+                deleted when you close your browser.
               </li>
               <li>
                 <code>auth-token</code> - keeps you logged in. It's set when you log in and removed

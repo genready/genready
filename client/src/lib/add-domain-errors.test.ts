@@ -22,6 +22,13 @@ describe('describeAddDomainError', () => {
     expect(view.upgrade).toBe(false);
   });
 
+  it('says the site is already there instead of adding it twice', () => {
+    expect(describeAddDomainError('domain_already_added', 'pro')).toEqual({
+      text: 'This site is already in your sites. Open it from the Sites list.',
+      upgrade: false,
+    });
+  });
+
   it('asks for a valid hostname on bad input', () => {
     expect(describeAddDomainError('invalid input', 'pro').text).toBe(
       'Enter a domain such as example.com.',

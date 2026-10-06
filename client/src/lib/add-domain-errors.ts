@@ -33,6 +33,11 @@ export function describeAddDomainError(
         text: 'The site was added. Your plan includes one analysis per site each week, so start it from the site page when the week is up.',
         upgrade: false,
       };
+    case 'domain_already_added':
+      return {
+        text: 'This site is already in your sites. Open it from the Sites list.',
+        upgrade: false,
+      };
     case 'invalid input':
       return { text: 'Enter a domain such as example.com.', upgrade: false };
     default:

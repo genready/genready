@@ -150,3 +150,57 @@ export async function sendScheduledScanCompletedEmail(
     console.warn('[email] sendScheduledScanCompletedEmail failed', (err as Error)?.message);
   }
 }
+
+export interface VerificationLostPayload {
+  to: string;
+  hostname: string;
+  /** What the recheck found, from runVerification. */
+  detail: string;
+  domainId: string;
+}
+
+/**
+ * A verified domain failed its weekly recheck. Without this the domain
+ * silently became unverified: its page scans stopped joining its history and
+ * another account could claim it, and the owner was never told.
+ */
+export async function sendVerificationLostEmail(payload: VerificationLostPayload): Promise<void> {
+  const { to, hostname, detail } = payload;
+  const siteUrl = `${publicAppUrl()}/dashboard/domains/${payload.domainId}`;
+  const subject = `We could not confirm you own ${hostname}`;
+  const safe = (s: string) =>
+    s.replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
+    );
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+      <h2 style="margin-bottom: 8px;">${safe(hostname)} is no longer verified</h2>
+      <p style="margin: 0 0 12px 0;">We check every verified site once a week. This week the check failed:</p>
+      <p style="margin: 0 0 16px 0; padding: 10px 12px; background: #fef3c7; border-radius: 6px;">${safe(detail)}</p>
+      <p style="margin: 0 0 12px 0;">Until you verify again, page scans of ${safe(hostname)} do not join its history, and another account can claim the site.</p>
+      <p style="margin: 0 0 16px 0;">Put the meta tag, DNS record or file back, then open the site in GenReady and click Verify now.</p>
+      <p style="margin: 0 0 16px 0;">
+        <a href="${siteUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">Open ${safe(hostname)}</a>
+      </p>
+      <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">You're receiving this email because ${safe(hostname)} is one of your sites on GenReady.</p>
+    </div>
+  `;
+  const text = [
+    `${hostname} is no longer verified`,
+    ``,
+    `We check every verified site once a week. This week the check failed:`,
+    detail,
+    ``,
+    `Until you verify again, page scans of ${hostname} do not join its history, and another account can claim the site.`,
+    `Put the meta tag, DNS record or file back, then open the site in GenReady and click Verify now:`,
+    siteUrl,
+  ].join('\n');
+
+  try {
+    await sendTransactionalEmail({ to, subject, html, text });
+  } catch (err) {
+    console.warn('[email] sendVerificationLostEmail failed', (err as Error)?.message);
+  }
+}

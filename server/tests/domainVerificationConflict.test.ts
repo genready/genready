@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { where } = vi.hoisted(() => ({ where: vi.fn() }));
+const { where, holder } = vi.hoisted(() => ({
+  where: vi.fn(),
+  holder: { userId: 'someone-else' },
+}));
 vi.mock('../db', () => ({
-  db: { update: () => ({ set: () => ({ where }) }) },
+  db: {
+    update: () => ({ set: () => ({ where }) }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [holder] }) }) }),
+  },
 }));
 vi.mock('../services/authoritativeTxt', () => ({
   resolveTxtAuthoritative: async () => [['genready-verification=tok']],
@@ -12,6 +18,7 @@ import { runVerification } from '../services/domainService';
 
 const domain = {
   id: 'd1',
+  userId: 'me',
   hostname: 'example.com',
   verificationToken: 'tok',
 } as any;
@@ -36,9 +43,19 @@ describe('runVerification when another account owns the hostname', () => {
 
     expect(result.status).toBe('failed');
     expect(result.detail).toBe(
-      'Another GenReady account has already verified example.com. If this site is yours, contact support@genready.ai.',
+      'Another GenReady account has already verified example.com. If this site is yours, contact kris@genready.ai.',
     );
     expect(where).toHaveBeenCalledTimes(2);
+  });
+
+  it('says so when the verified copy is in the same account', async () => {
+    holder.userId = 'me';
+    where.mockRejectedValueOnce(uniqueViolation()).mockResolvedValueOnce(undefined);
+    const result = await runVerification(domain, 'dns');
+    expect(result.detail).toBe(
+      'example.com is already verified in your account. Open it from your Sites list.',
+    );
+    holder.userId = 'someone-else';
   });
 
   it('still throws on any other database error', async () => {

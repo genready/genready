@@ -38,6 +38,30 @@ describe('pickQuickWinExamples', () => {
     expect(ex.weakSentences[0].suggestion).toContain('remove "might"');
   });
 
+  it('skips interface text and calls to action', () => {
+    const ex = pickQuickWinExamples([
+      s('Something went wrong while submitting the form.', {
+        suggestion: 'Add a specific name, number, or data point',
+        claimScore: 0,
+      }),
+      s('We use cookies to improve your experience on our site.', {
+        suggestion: 'Add a specific name, number, or data point',
+        claimScore: 0,
+      }),
+      s('Sign up today and see the difference for yourself.', {
+        suggestion: 'CTAs are not cited. Pair with an informational sentence',
+        claimScore: 0,
+      }),
+      s('Our platform helps teams work better together every day.', {
+        suggestion: 'Add a specific name, number, or data point',
+        claimScore: 0.2,
+      }),
+    ]);
+    expect(ex.weakSentences.map((w) => w.text)).toEqual([
+      'Our platform helps teams work better together every day.',
+    ]);
+  });
+
   it('finds a time-bound sentence that has no date', () => {
     const ex = pickQuickWinExamples([
       s('We recently launched a new pricing model in March 2026.'),

@@ -11,6 +11,7 @@ import {
   runVerification,
   updateDomainClientName,
   getOwnedSiteAnalysis,
+  findSameSite,
 } from '../services/domainService';
 import { clientNameSchema } from '../utils/brandingValidation';
 import {
@@ -78,6 +79,17 @@ router.post(
     const plan = req.user!.plan ?? 'free';
     const limits = getDomainLimits(plan);
     const existing = await listDomainsForUser(req.user!.id);
+    // One row per site per account. A second row for the same hostname
+    // split its history, and verifying it hit the verified-hostname index.
+    let already: (typeof existing)[number] | undefined;
+    try {
+      already = findSameSite(existing, parsed.data.hostname).match;
+    } catch {
+      return res.status(400).json({ error: 'invalid input' });
+    }
+    if (already) {
+      return res.status(409).json({ error: 'domain_already_added', domainId: already.id });
+    }
     if (limits.monitoredDomains !== null && existing.length >= limits.monitoredDomains) {
       return res.status(402).json({ error: 'domain_limit_reached', plan });
     }
