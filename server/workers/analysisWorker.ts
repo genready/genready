@@ -29,6 +29,7 @@ import { extractMainText, type MainText } from './analysis/mainText';
 import { analyzeAgentReadiness } from '../services/agentReadinessAnalysis';
 import { hostCache } from '../utils/hostCache';
 import { emitScreenshotReady } from '../events/reportEvents';
+import { SCREENSHOT_CLEANUP_JS } from '../services/screenshotCleanup';
 
 // ── Extracted modules ─────────────────────────────────────────────────────
 import {
@@ -220,9 +221,13 @@ export async function captureScreenshot(url: string, reportId: string): Promise<
       format: 'png',
       scaled_width: '480',
       response_type: 'json',
-      delay_time: '1000',
+      delay_time: '1500',
       country: 'us',
       no_cookie_popup: '1',
+      no_ads: '1',
+      // Removes consent walls and large overlays that no_cookie_popup misses
+      // (see screenshotCleanup.ts).
+      javascript_code: SCREENSHOT_CLEANUP_JS,
       timeout: '30000',
     });
 
