@@ -7,10 +7,9 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import { splitRoute, preloadMatchingRoute, type SplitRouteEntry } from '@/lib/split-route';
 import { ReportRoute } from '@/lib/report-route';
-import { lazy, Suspense, useEffect, type ComponentType } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import { useAuth } from '@/hooks/use-auth';
-import { useLocation } from 'wouter';
 
 // Every page lives in its own chunk, so a visitor downloads the shell plus
 // the one page they asked for.
@@ -116,24 +115,6 @@ const SiteAnalysisProgressRoute = suspended(SiteAnalysisProgressPage);
 const SingleReportDocumentRoute = suspended(SingleReportDocument);
 const SiteReportDocumentRoute = suspended(SiteReportDocument);
 
-function HomeOrDashboard() {
-  const { isAuthenticated, isLoading } = useAuth();
-  const [, navigate] = useLocation();
-
-  // Redirect authenticated users to the dashboard.
-  // We do this in an effect so the initial render always produces homepage
-  // content - this matters for prerendering (where the auth query never
-  // resolves and we still want the static HTML to contain the real homepage)
-  // and for the brief flash before the auth query settles.
-  useEffect(() => {
-    if (!isLoading && isAuthenticated) {
-      navigate('/dashboard', { replace: true });
-    }
-  }, [isAuthenticated, isLoading, navigate]);
-
-  return <HomePage />;
-}
-
 /**
  * Admin route gate.
  *
@@ -166,7 +147,7 @@ function AdminRoute() {
 function Routes() {
   return (
     <Switch>
-      <Route path="/" component={HomeOrDashboard} />
+      <Route path="/" component={HomePage} />
       <Route path="/auth" component={AuthRoute} />
       <Route path="/auth/login" component={AuthRoute} />
       <Route path="/auth/register" component={AuthRoute} />

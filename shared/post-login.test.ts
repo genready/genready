@@ -1,0 +1,58 @@
+import { describe, it, expect } from 'vitest';
+import { isSafeReturnPath, postLoginPath } from './post-login';
+
+describe('isSafeReturnPath', () => {
+  it('accepts same-origin paths', () => {
+    expect(isSafeReturnPath('/report/abc')).toBe(true);
+    expect(isSafeReturnPath('/pricing?plan=pro')).toBe(true);
+  });
+
+  // "/\evil.com" looks relative, but browsers normalize the backslash and read
+  // it as the protocol-relative "//evil.com".
+  it('rejects paths that leave the origin', () => {
+    expect(isSafeReturnPath('//evil.com')).toBe(false);
+    expect(isSafeReturnPath('/\\evil.com')).toBe(false);
+    expect(isSafeReturnPath('https://evil.com/x')).toBe(false);
+    expect(isSafeReturnPath('http://internal.invalid/x')).toBe(false);
+  });
+
+  it('rejects empty and non-string values', () => {
+    expect(isSafeReturnPath('')).toBe(false);
+    expect(isSafeReturnPath(undefined)).toBe(false);
+    expect(isSafeReturnPath(null)).toBe(false);
+  });
+});
+
+describe('postLoginPath', () => {
+  // The homepage no longer forwards signed-in users, so a plain login must
+  // land on the dashboard itself.
+  it('sends a user with no returnTo to the dashboard', () => {
+    expect(postLoginPath({ role: 'user' })).toBe('/dashboard');
+  });
+
+  it('sends an admin with no returnTo to the admin page', () => {
+    expect(postLoginPath({ role: 'admin' })).toBe('/admin');
+  });
+
+  it('sends every role back to a safe returnTo', () => {
+    expect(postLoginPath({ returnTo: '/report/abc', role: 'user' })).toBe('/report/abc');
+    expect(postLoginPath({ returnTo: '/report/abc', role: 'admin' })).toBe('/report/abc');
+  });
+
+  it('ignores an unsafe returnTo', () => {
+    expect(postLoginPath({ returnTo: '//evil.com', role: 'user' })).toBe('/dashboard');
+  });
+
+  it('carries the plan to the returnTo page', () => {
+    expect(postLoginPath({ returnTo: '/pricing', plan: 'pro', role: 'user' })).toBe(
+      '/pricing?plan=pro',
+    );
+    expect(postLoginPath({ returnTo: '/pricing?ref=x', plan: 'pro', role: 'user' })).toBe(
+      '/pricing?ref=x&plan=pro',
+    );
+  });
+
+  it('drops the plan when there is no returnTo', () => {
+    expect(postLoginPath({ plan: 'pro', role: 'user' })).toBe('/dashboard');
+  });
+});

@@ -11,15 +11,43 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LoginButtons } from '@/components/login-buttons';
-import { DomainPicker } from '@/components/domain-picker';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
-import { User, LogOut, Shield, Menu, BookOpen, PanelLeftOpen, Clock, ArrowUp } from 'lucide-react';
+import {
+  User,
+  LogOut,
+  Shield,
+  Menu,
+  PanelLeftOpen,
+  Clock,
+  ArrowUp,
+  LayoutDashboard,
+  CreditCard,
+  KeyRound,
+  type LucideIcon,
+} from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { useState } from 'react';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
+import { getPlanLabel } from '@shared/plans';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
+
+interface AccountLink {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  testId?: string;
+}
+
+/** Account menu destinations, shared by the desktop avatar menu and the mobile menu. */
+const ACCOUNT_LINKS: AccountLink[] = [
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, testId: 'dropdown-dashboard' },
+  { href: '/profile/account', label: 'Account', icon: User, testId: 'dropdown-profile' },
+  { href: '/profile/billing', label: 'Billing', icon: CreditCard, testId: 'dropdown-billing' },
+  { href: '/scheduled-scans', label: 'Scheduled scans', icon: Clock },
+  { href: '/api-keys', label: 'API keys', icon: KeyRound },
+];
 
 interface HeaderProps {
   hideLogo?: boolean;
@@ -131,7 +159,6 @@ export function Header({
               >
                 Docs
               </Link>
-              {isAuthenticated && <DomainPicker />}
               {hasCmsAccess && (
                 <Link
                   href="/admin"
@@ -199,59 +226,76 @@ export function Header({
               </Link>
             )}
             {isAuthenticated ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="relative h-8 w-8 rounded-full">
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={user?.avatar || undefined} alt={user?.name} />
-                      <AvatarFallback>{user?.name?.charAt(0)?.toUpperCase() || 'U'}</AvatarFallback>
-                    </Avatar>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="end" forceMount>
-                  <div className="flex items-center justify-start gap-2 p-2">
-                    <div className="flex flex-col space-y-1 leading-none">
-                      <p className="font-medium">{user?.name}</p>
-                      <p className="w-[200px] truncate text-sm text-muted-foreground">
-                        {user?.email}
-                      </p>
-                      <Badge variant="outline" className="w-fit">
-                        {user?.role}
-                      </Badge>
-                    </div>
-                  </div>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => (window.location.href = '/profile')}
-                    data-testid="dropdown-profile"
-                  >
-                    <User className="mr-2 h-4 w-4" />
-                    <span>Profile</span>
-                  </DropdownMenuItem>
-                  {hasCmsAccess && (
-                    <DropdownMenuItem
-                      onClick={() => (window.location.href = '/admin')}
-                      data-testid="dropdown-admin"
+              <div className="flex items-center gap-3">
+                <Button asChild size="sm" data-testid="header-dashboard-button">
+                  <Link href="/dashboard">
+                    <LayoutDashboard className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Dashboard
+                  </Link>
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      className="relative h-8 w-8 rounded-full"
+                      aria-label="Open account menu"
+                      data-testid="account-menu-button"
                     >
-                      <Shield className="mr-2 h-4 w-4" />
-                      <span>{isAdmin ? 'Admin Panel' : 'Content Management'}</span>
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={user?.avatar || undefined} alt={user?.name} />
+                        <AvatarFallback>
+                          {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+                        </AvatarFallback>
+                      </Avatar>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="w-56" align="end" forceMount>
+                    <div className="flex items-center justify-start gap-2 p-2">
+                      <div className="flex flex-col space-y-1 leading-none">
+                        <p className="font-medium">{user?.name}</p>
+                        <p className="w-[200px] truncate text-sm text-muted-foreground">
+                          {user?.email}
+                        </p>
+                        {usage?.plan && (
+                          <Badge
+                            variant="outline"
+                            className="w-fit"
+                            data-testid="account-menu-plan"
+                          >
+                            {getPlanLabel(usage.plan)}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <DropdownMenuSeparator />
+                    {ACCOUNT_LINKS.map(({ href, label, icon: Icon, testId }) => (
+                      <DropdownMenuItem key={href} asChild className="cursor-pointer">
+                        <Link href={href} data-testid={testId}>
+                          <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
+                          <span>{label}</span>
+                        </Link>
+                      </DropdownMenuItem>
+                    ))}
+                    {hasCmsAccess && (
+                      <DropdownMenuItem asChild className="cursor-pointer">
+                        <Link href="/admin" data-testid="dropdown-admin">
+                          <Shield className="mr-2 h-4 w-4" aria-hidden="true" />
+                          <span>{isAdmin ? 'Admin Panel' : 'Content Management'}</span>
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={handleLogout}
+                      disabled={logout.isPending}
+                      data-testid="dropdown-logout"
+                    >
+                      <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
+                      <span>Sign out</span>
                     </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onClick={() => (window.location.href = '/scheduled-scans')}>
-                    <Clock className="mr-2 h-4 w-4" />
-                    <span>Scheduled scans</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={handleLogout}
-                    disabled={logout.isPending}
-                    data-testid="dropdown-logout"
-                  >
-                    <LogOut className="mr-2 h-4 w-4" />
-                    <span>Sign out</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             ) : (
               <LoginButtons />
             )}
@@ -266,13 +310,27 @@ export function Header({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end" forceMount>
+                {isAuthenticated && (
+                  <>
+                    <DropdownMenuItem
+                      asChild
+                      className="cursor-pointer text-blue-600 font-semibold focus:text-blue-600"
+                    >
+                      <Link href="/dashboard">Dashboard</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
                 {showUpgrade && (
                   <>
-                    <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
-                      <span className="flex items-center gap-1 text-sm font-semibold text-blue-600">
+                    <DropdownMenuItem asChild className="cursor-pointer">
+                      <Link
+                        href="/pricing"
+                        className="flex items-center gap-1 text-sm font-semibold text-blue-600"
+                      >
                         <ArrowUp className="h-4 w-4" />
                         Upgrade
-                      </span>
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                   </>
@@ -286,14 +344,15 @@ export function Header({
                     const state = getScanCounterState(usage);
                     return (
                       <>
-                        <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
-                          <span
+                        <DropdownMenuItem asChild className="cursor-pointer">
+                          <Link
+                            href="/pricing"
                             className={`text-sm font-medium ${
                               state.warning ? 'text-red-600' : 'text-slate-600'
                             }`}
                           >
                             {state.label}
-                          </span>
+                          </Link>
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                       </>
@@ -322,23 +381,18 @@ export function Header({
                   })()}
 
                 {/* Nav links */}
-                <DropdownMenuItem onClick={() => (window.location.href = '/blog')}>
-                  Blog
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/blog">Blog</Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => (window.location.href = '/pricing')}>
-                  Pricing
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/pricing">Pricing</Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => (window.location.href = '/docs/api')}>
-                  Docs
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/docs/api">Docs</Link>
                 </DropdownMenuItem>
-                {isAuthenticated && (
-                  <DropdownMenuItem onClick={() => (window.location.href = '/domains')}>
-                    Sites
-                  </DropdownMenuItem>
-                )}
                 {hasCmsAccess && (
-                  <DropdownMenuItem onClick={() => (window.location.href = '/admin')}>
-                    {isAdmin ? 'Admin' : 'Content'}
+                  <DropdownMenuItem asChild className="cursor-pointer">
+                    <Link href="/admin">{isAdmin ? 'Admin' : 'Content'}</Link>
                   </DropdownMenuItem>
                 )}
 
@@ -362,22 +416,24 @@ export function Header({
                       </div>
                     </div>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => (window.location.href = '/profile')}>
-                      Profile
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => (window.location.href = '/scheduled-scans')}>
-                      Scheduled scans
-                    </DropdownMenuItem>
+                    {/* Dashboard already leads the menu. */}
+                    {ACCOUNT_LINKS.filter(({ href }) => href !== '/dashboard').map(
+                      ({ href, label }) => (
+                        <DropdownMenuItem key={href} asChild className="cursor-pointer">
+                          <Link href={href}>{label}</Link>
+                        </DropdownMenuItem>
+                      ),
+                    )}
                     <DropdownMenuItem onClick={handleLogout} disabled={logout.isPending}>
                       Sign out
                     </DropdownMenuItem>
                   </>
                 ) : (
                   <DropdownMenuItem
-                    onClick={() => (window.location.href = '/auth/login')}
-                    className="text-blue-600 font-semibold focus:text-blue-600"
+                    asChild
+                    className="cursor-pointer text-blue-600 font-semibold focus:text-blue-600"
                   >
-                    Sign in
+                    <Link href="/auth/login">Sign in</Link>
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
