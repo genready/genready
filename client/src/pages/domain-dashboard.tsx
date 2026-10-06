@@ -17,7 +17,7 @@ import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-panel';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainIdentityBar } from '../components/domain-identity-bar';
-import { DomainClientNameField } from '../components/domain-client-name-field';
+import { DomainPdfDownloadDialog } from '../components/domain-pdf-download-dialog';
 import { DomainDeleteSection } from '../components/domain-delete-section';
 import { ReportHeader } from '../components/report-header';
 import { DomainScoreHistoryChart } from '../components/domain-score-history-chart';
@@ -35,6 +35,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { trackEvent } from '@/lib/analytics';
 import { ApiError } from '@/lib/queryClient';
+import { siteRunActionLabel } from '@/lib/site-run-action';
 import type { SiteChecks } from '@shared/siteChecks';
 import { ShieldCheck, Download, Loader2 } from 'lucide-react';
 
@@ -46,6 +47,7 @@ export default function DomainDashboardPage() {
   const { mutate: startAnalysis, isPending: starting } = useStartSiteAnalysis(id ?? '');
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const { user, isAdmin } = useAuth();
   const { toast } = useToast();
   const planCap = getSiteAnalysisPageCap(user?.plan);
@@ -119,20 +121,14 @@ export default function DomainDashboardPage() {
     });
   }
 
-  const runLabel = starting
-    ? 'Starting…'
-    : latest?.status === 'paused'
-      ? 'Paused'
-      : latestIsRunning
-        ? 'Running…'
-        : isComplete
-          ? 'Re-run analysis'
-          : 'Run site analysis';
+  const runLabel = siteRunActionLabel(latest?.status, starting);
 
   // Mirrors handleDownloadPdf in client/src/pages/report.tsx: fetch with
   // credentials, read the filename off Content-Disposition, hand the blob
   // to the browser via a revoked object URL, and toast on failure.
-  const handleDownloadPdf = async () => {
+  // Pro users first see the dialog that asks who the report is for; free
+  // users get the upgrade toast straight away.
+  const handleOpenPdfDialog = () => {
     if (!latest?.id) return;
     if (!canExportPdf) {
       toast({
@@ -146,6 +142,11 @@ export default function DomainDashboardPage() {
       });
       return;
     }
+    setPdfDialogOpen(true);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!latest?.id) return;
     setIsDownloadingPdf(true);
     try {
       const res = await fetch(`/api/site-analyses/${latest.id}/pdf`, { credentials: 'include' });
@@ -252,7 +253,7 @@ export default function DomainDashboardPage() {
               extraActions={
                 <button
                   type="button"
-                  onClick={handleDownloadPdf}
+                  onClick={handleOpenPdfDialog}
                   disabled={isDownloadingPdf}
                   className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50 transition-colors"
                   title="Download PDF"
@@ -340,6 +341,14 @@ export default function DomainDashboardPage() {
                 />
               </div>
             )}
+
+            <DomainPdfDownloadDialog
+              open={pdfDialogOpen}
+              onOpenChange={setPdfDialogOpen}
+              domainId={domain.id}
+              clientName={domain.clientName}
+              onDownload={handleDownloadPdf}
+            />
           </HelpPanelProvider>
         )}
 
@@ -357,8 +366,6 @@ export default function DomainDashboardPage() {
           </div>
         )}
 
-        {/* PDF branding setting: rarely changed, so it sits below the report. */}
-        <DomainClientNameField domainId={domain.id} clientName={domain.clientName} />
         <DomainDeleteSection domainId={domain.id} hostname={domain.hostname} />
 
         {verifyOpen && (

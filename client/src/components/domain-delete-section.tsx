@@ -1,7 +1,6 @@
 /**
  * Delete a site from the account. Sits at the very bottom of the domain
- * dashboard, below the PDF client name, so it is findable but never in the
- * way. The domain is archived server-side: it leaves the sites list, its
+ * dashboard, so it is findable but never in the way. The domain is archived server-side: it leaves the sites list, its
  * dashboard and old URLs stop resolving, and the plan slot frees up. The
  * single-page reports it produced stay in the user's history.
  */
