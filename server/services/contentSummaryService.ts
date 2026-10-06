@@ -8,6 +8,7 @@
 import type { DensityAnalysis } from './densityService';
 import type { AITextAnalysis } from './aiTextService';
 import { quote, type SentenceExample } from './quickWinExamples';
+import { englishOnlyNote, isNonEnglish } from '@shared/pageLanguage';
 import { getThinContentThreshold, thinContentImpact } from '@shared/thinContent';
 import {
   scoreVocabularyDiversity,
@@ -53,6 +54,8 @@ interface BuildContentSummaryParams {
   rawStaticWordCount: number;
   pageType: string;
   aiTextSignals?: AITextAnalysis;
+  /** Declared language (see shared/pageLanguage.ts). */
+  pageLanguage?: string | null;
 }
 
 /** Score thresholds for impact classification */
@@ -382,9 +385,10 @@ function buildQuickWins(
   }
 
   // Thin content advice
-  if (extractedWordCount < 500) {
+  const thinThreshold = getThinContentThreshold(params.pageType);
+  if (extractedWordCount < thinThreshold) {
     wins.push(
-      `Expand content from ${extractedWordCount} to at least 500 words. Add specific examples, case studies, or data to give AI systems enough context.`,
+      `Expand content from ${extractedWordCount} to at least ${thinThreshold} words. Add specific examples, case studies, or data to give AI systems enough context.`,
     );
   }
 
@@ -496,9 +500,12 @@ function buildVerdict(params: BuildContentSummaryParams): string {
     extractedWordCount,
   } = params;
 
-  // Thin content gets a direct call-out
-  if (extractedWordCount < 200) {
-    return `This page has thin content with only ${extractedWordCount} words of extractable text. AI systems need at least 500 words to have enough context for citation, so expanding with specific details should be the first priority.`;
+  // Thin content gets a direct call-out, against the threshold for this page
+  // type: a contact page was told it "needs at least 500 words" while its
+  // Thin Content issue said 60.
+  const thinThreshold = getThinContentThreshold(params.pageType);
+  if (extractedWordCount < Math.min(200, thinThreshold)) {
+    return `This page has thin content with only ${extractedWordCount} words of extractable text. A page like this needs at least ${thinThreshold} words to give AI systems enough context for citation, so expanding with specific details should be the first priority.`;
   }
 
   // Collect scored signals for ranking
@@ -594,7 +601,7 @@ function buildVerdict(params: BuildContentSummaryParams): string {
 
   // Weak overall
   let verdict = `This content needs significant improvement for AI readiness. ${worst.negMsg}, and ${signals[signals.length - 2]?.negMsg ? signals[signals.length - 2].negMsg.charAt(0).toLowerCase() + signals[signals.length - 2].negMsg.slice(1) : 'overall signal strength is low'}.`;
-  if (extractedWordCount < 500) {
+  if (extractedWordCount < getThinContentThreshold(params.pageType)) {
     verdict += ` With only ${extractedWordCount} words, expanding the content with specific facts should be the top priority.`;
   }
   return verdict.trim();
@@ -603,7 +610,11 @@ function buildVerdict(params: BuildContentSummaryParams): string {
 export function buildContentSummary(params: BuildContentSummaryParams): ContentPageSummary {
   const topIssues = buildTopIssues(params);
   const quickWins = buildQuickWins(params, topIssues);
-  const pageTypeNote = getPageTypeNote(params.pageType, params);
+  const typeNote = getPageTypeNote(params.pageType, params);
+  const pageTypeNote =
+    params.pageLanguage && isNonEnglish(params.pageLanguage)
+      ? `${englishOnlyNote(params.pageLanguage)} ${typeNote}`.trim()
+      : typeNote;
   const stats = buildStats(params);
   const verdict = buildVerdict(params);
 

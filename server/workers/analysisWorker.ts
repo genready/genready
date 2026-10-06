@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
+import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
@@ -28,6 +29,7 @@ import { extractMainText, type MainText } from './analysis/mainText';
 import { analyzeAgentReadiness } from '../services/agentReadinessAnalysis';
 import { hostCache } from '../utils/hostCache';
 import { emitScreenshotReady } from '../events/reportEvents';
+import { SCREENSHOT_CLEANUP_JS } from '../services/screenshotCleanup';
 
 // ── Extracted modules ─────────────────────────────────────────────────────
 import {
@@ -219,9 +221,13 @@ export async function captureScreenshot(url: string, reportId: string): Promise<
       format: 'png',
       scaled_width: '480',
       response_type: 'json',
-      delay_time: '1000',
+      delay_time: '1500',
       country: 'us',
       no_cookie_popup: '1',
+      no_ads: '1',
+      // Removes consent walls and large overlays that no_cookie_popup misses
+      // (see screenshotCleanup.ts).
+      javascript_code: SCREENSHOT_CLEANUP_JS,
       timeout: '30000',
     });
 
@@ -1261,6 +1267,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       rawStaticWordCount,
       pageType: likelyPageType || 'Unknown',
       aiTextSignals,
+      pageLanguage: pageLanguageFromHtml(pageHtml),
     });
 
     // Recalculate crawlability score now that JS visibility gap is known
@@ -1298,6 +1305,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       front_loaded_density: frontLoadedDensity,
       anaphora_resolution: anaphoraResolution,
       ai_text_signals: aiTextSignals,
+      // Declared language, so English-only metrics can stand aside.
+      page_language: pageLanguageFromHtml(pageHtml),
       provenance_signals: {
         invisibleChars: invisibleCharSignals,
         c2pa: c2paSignals,

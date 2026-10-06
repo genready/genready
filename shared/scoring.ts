@@ -1,3 +1,4 @@
+import { isNonEnglish } from './pageLanguage';
 import {
   scoreContentRepetition,
   type DuplicateSignals,
@@ -164,6 +165,9 @@ function calcEntityRatio(report: any): number {
 }
 
 function calcFluffPenalty(report: any): number {
+  // The filler list is English: on another language it finds nothing and
+  // would score a meaningless 10. Excluded instead (see pageLanguage.ts).
+  if (isNonEnglish((report.deterministicData as any)?.page_language)) return -1;
   const ds = (report.deterministicData as any)?.density_signals;
   if (!ds) return 5;
   return Math.max(1, Math.min(10, ds.fluffScore ?? 5));
@@ -373,6 +377,7 @@ function calcContentRepetition(report: any): number {
 function calcAIText(report: any): number {
   const ats = (report.deterministicData as any)?.ai_text_signals;
   if (!ats || ats.score < 0) return -1; // unavailable (e.g. too short)
+  if (isNonEnglish((report.deterministicData as any)?.page_language)) return -1; // English tells only
   return ats.score;
 }
 

@@ -89,18 +89,18 @@ export function ScoreRingCluster({
         </div>
         {showLegend && (
           <div className="flex justify-center mt-6 mb-6">
-            <div className="flex items-center gap-6 text-xs">
+            <div className="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-xs">
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                <span className="text-slate-500">0-49</span>
+                <span className="text-slate-500 whitespace-nowrap">0-49</span>
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-                <span className="text-slate-500">50-84</span>
+                <span className="text-slate-500 whitespace-nowrap">50-84</span>
               </div>
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-                <span className="text-slate-500">85-100</span>
+                <span className="text-slate-500 whitespace-nowrap">85-100</span>
               </div>
             </div>
           </div>

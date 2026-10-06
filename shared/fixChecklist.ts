@@ -491,15 +491,21 @@ export function generateContentItems(
     const coveredMetrics = new Set(items.map((i) => i.metric));
 
     // Pattern-based dedup: map existing metrics to skip patterns
+    // Whole words only. /table|list/ matched "extractable" and "citable", so
+    // a page with a Tables and Lists item silently lost its Thin Content and
+    // Claim Strength issues.
     const skipPatterns: { metric: string; patterns: RegExp }[] = [
-      { metric: 'Facts & Details', patterns: /entities|facts|names|numbers/i },
-      { metric: 'Filler Words', patterns: /filler|Remove or replace/i },
-      { metric: 'Heading Structure', patterns: /heading/i },
-      { metric: 'Tables and Lists', patterns: /table|list/i },
-      { metric: 'Freshness', patterns: /dates|freshness/i },
-      { metric: 'Links to Sources', patterns: /external|citations|sources/i },
-      { metric: 'Content Repetition', patterns: /vocabulary|unique words|repetit/i },
-      { metric: 'AI Text', patterns: /ai.generated|ai.typical|human.written|ai.text/i },
+      { metric: 'Facts & Details', patterns: /\b(entities|facts|names|numbers)\b/i },
+      { metric: 'Filler Words', patterns: /\bfiller\b|\bRemove or replace\b/i },
+      { metric: 'Heading Structure', patterns: /\bheadings?\b/i },
+      { metric: 'Tables and Lists', patterns: /\b(tables?|lists?)\b/i },
+      { metric: 'Freshness', patterns: /\b(dates|freshness)\b/i },
+      { metric: 'Links to Sources', patterns: /\b(external|citations|sources)\b/i },
+      { metric: 'Content Repetition', patterns: /\b(vocabulary|unique words|repetit\w*)\b/i },
+      {
+        metric: 'AI Text',
+        patterns: /\bai.generated\b|\bai.typical\b|\bhuman.written\b|\bai.text\b/i,
+      },
     ];
 
     const shouldSkip = (text: string): boolean => {

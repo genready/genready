@@ -36,10 +36,10 @@ export const PAGE_TYPES = [
   'CheckoutPage',
   'HomePage',
   'LandingPage',
-  'Unknown'
+  'Unknown',
 ] as const;
 
-export type PageType = typeof PAGE_TYPES[number];
+export type PageType = (typeof PAGE_TYPES)[number];
 
 export interface PageTypeDetectionResult {
   likelyPageType: PageType;
@@ -133,32 +133,32 @@ const URL_PATTERN_MAPPING: Record<string, PageType[]> = {
 };
 
 const OG_TYPE_MAPPING: Record<string, PageType> = {
-  'product': 'Product',
-  'article': 'Article',
-  'blog': 'BlogPosting',
-  'news': 'NewsArticle',
-  'website': 'HomePage',
-  'profile': 'ProfilePage',
+  product: 'Product',
+  article: 'Article',
+  blog: 'BlogPosting',
+  news: 'NewsArticle',
+  website: 'HomePage',
+  profile: 'ProfilePage',
   'video.movie': 'Movie',
   'video.episode': 'VideoObject',
   'video.other': 'VideoObject',
   'music.album': 'MusicAlbum',
   'music.song': 'MusicAlbum',
-  'book': 'Book',
+  book: 'Book',
   'business.business': 'LocalBusiness',
-  'place': 'LocalBusiness',
+  place: 'LocalBusiness',
 };
 
 export function extractPageSignals(html: string, url: string): PageTypeDetectionResult['signals'] {
   const $ = cheerio.load(html);
-  
+
   const title = $('title').first().text().trim();
   const h1 = $('h1').first().text().trim();
   const ogType = $('meta[property="og:type"]').attr('content') || null;
-  
+
   const urlPatterns: string[] = [];
   const urlPath = new URL(url).pathname.toLowerCase();
-  
+
   for (const pattern of Object.keys(URL_PATTERN_MAPPING)) {
     // Direct substring match (e.g. /topics in /topics or /topics/foo)
     if (urlPath.includes(pattern)) {
@@ -168,15 +168,18 @@ export function extractPageSignals(html: string, url: string): PageTypeDetection
       const keyword = pattern.replace(/^\//, '');
       // Match compound paths like /ai-topics, /all-topics, /trending_topics
       // but NOT /topicsfoo (must end at word boundary)
-      const compoundRegex = new RegExp(`[-_]${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|/)`, 'i');
+      const compoundRegex = new RegExp(
+        `[-_]${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|/)`,
+        'i',
+      );
       if (compoundRegex.test(urlPath)) {
         urlPatterns.push(pattern);
       }
     }
   }
-  
+
   const contentIndicators: string[] = [];
-  
+
   if ($('[itemprop="price"]').length > 0 || $('[class*="price"]').length > 0) {
     contentIndicators.push('price-element');
   }
@@ -213,9 +216,11 @@ export function extractPageSignals(html: string, url: string): PageTypeDetection
   if ($('[itemprop="telephone"]').length > 0 || $('a[href^="tel:"]').length > 0) {
     contentIndicators.push('phone-element');
   }
-  
+
   // Collection/listing page indicators
-  const repeatingCards = $('[class*="card"], [class*="item"], [class*="tile"], [class*="listing"]').length;
+  const repeatingCards = $(
+    '[class*="card"], [class*="item"], [class*="tile"], [class*="listing"]',
+  ).length;
   if (repeatingCards >= 5) {
     contentIndicators.push('repeating-cards');
   }
@@ -223,51 +228,92 @@ export function extractPageSignals(html: string, url: string): PageTypeDetection
   if (paginationLinks > 0) {
     contentIndicators.push('pagination');
   }
-  
+
   return {
     title,
     h1,
     ogType,
     urlPatterns,
-    contentIndicators
+    contentIndicators,
   };
 }
 
-function getHeuristicPageType(signals: PageTypeDetectionResult['signals']): { type: PageType; confidence: number } {
+function getHeuristicPageType(signals: PageTypeDetectionResult['signals']): {
+  type: PageType;
+  confidence: number;
+} {
   if (signals.ogType && OG_TYPE_MAPPING[signals.ogType.toLowerCase()]) {
     return { type: OG_TYPE_MAPPING[signals.ogType.toLowerCase()], confidence: 0.7 };
   }
-  
-  if (signals.contentIndicators.includes('recipe-ingredients') || signals.contentIndicators.includes('recipe-instructions')) {
+
+  if (
+    signals.contentIndicators.includes('recipe-ingredients') ||
+    signals.contentIndicators.includes('recipe-instructions')
+  ) {
     return { type: 'Recipe', confidence: 0.8 };
   }
-  
-  if (signals.contentIndicators.includes('add-to-cart') && signals.contentIndicators.includes('price-element')) {
+
+  if (
+    signals.contentIndicators.includes('add-to-cart') &&
+    signals.contentIndicators.includes('price-element')
+  ) {
     return { type: 'Product', confidence: 0.85 };
   }
-  
+
   if (signals.contentIndicators.includes('job-posting')) {
     return { type: 'JobPosting', confidence: 0.75 };
   }
 
   // Collection/listing pages: repeating cards + URL pattern or pagination
-  if (signals.contentIndicators.includes('repeating-cards') && 
-      (signals.contentIndicators.includes('pagination') || signals.urlPatterns.some(p => 
-        ['/topics', '/trending', '/trends', '/tags', '/directory', '/list', '/explore', '/browse', '/all', '/archive'].includes(p)))) {
+  if (
+    signals.contentIndicators.includes('repeating-cards') &&
+    (signals.contentIndicators.includes('pagination') ||
+      signals.urlPatterns.some((p) =>
+        [
+          '/topics',
+          '/trending',
+          '/trends',
+          '/tags',
+          '/directory',
+          '/list',
+          '/explore',
+          '/browse',
+          '/all',
+          '/archive',
+        ].includes(p),
+      ))
+  ) {
     return { type: 'CollectionPage', confidence: 0.8 };
   }
 
   // Collection pages detected by URL pattern alone (e.g., /ai-topics, /trending)
-  if (signals.urlPatterns.some(p => 
-    ['/topics', '/trending', '/trends', '/tags', '/directory', '/list', '/explore', '/browse', '/all', '/archive'].includes(p))) {
+  if (
+    signals.urlPatterns.some((p) =>
+      [
+        '/topics',
+        '/trending',
+        '/trends',
+        '/tags',
+        '/directory',
+        '/list',
+        '/explore',
+        '/browse',
+        '/all',
+        '/archive',
+      ].includes(p),
+    )
+  ) {
     return { type: 'CollectionPage', confidence: 0.7 };
   }
 
   // Repeating cards with pagination but no specific URL pattern
-  if (signals.contentIndicators.includes('repeating-cards') && signals.contentIndicators.includes('pagination')) {
+  if (
+    signals.contentIndicators.includes('repeating-cards') &&
+    signals.contentIndicators.includes('pagination')
+  ) {
     return { type: 'CollectionPage', confidence: 0.7 };
   }
-  
+
   if (signals.urlPatterns.length > 0) {
     const firstPattern = signals.urlPatterns[0];
     const possibleTypes = URL_PATTERN_MAPPING[firstPattern];
@@ -275,10 +321,10 @@ function getHeuristicPageType(signals: PageTypeDetectionResult['signals']): { ty
       return { type: possibleTypes[0], confidence: 0.6 };
     }
   }
-  
+
   const titleLower = signals.title.toLowerCase();
   const h1Lower = signals.h1.toLowerCase();
-  
+
   if (titleLower.includes('recipe') || h1Lower.includes('recipe')) {
     return { type: 'Recipe', confidence: 0.7 };
   }
@@ -300,56 +346,62 @@ function getHeuristicPageType(signals: PageTypeDetectionResult['signals']): { ty
   if (titleLower.includes('about') || h1Lower.includes('about us')) {
     return { type: 'AboutPage', confidence: 0.8 };
   }
-  
+
   return { type: 'Unknown', confidence: 0.3 };
 }
 
 // ── Schema.org type → PageType mapping ──────────────────────────────────
 
 const SCHEMA_TYPE_MAPPING: Record<string, PageType> = {
-  'Product': 'Product',
-  'Article': 'Article',
-  'BlogPosting': 'BlogPosting',
-  'NewsArticle': 'NewsArticle',
-  'Recipe': 'Recipe',
-  'JobPosting': 'JobPosting',
-  'Event': 'Event',
-  'Course': 'Course',
-  'HowTo': 'HowTo',
-  'FAQPage': 'FAQPage',
-  'VideoObject': 'VideoObject',
-  'Review': 'Review',
-  'LocalBusiness': 'LocalBusiness',
-  'Organization': 'Organization',
-  'Person': 'Person',
-  'SoftwareApplication': 'SoftwareApplication',
-  'MobileApplication': 'MobileApplication',
-  'WebApplication': 'WebApplication',
-  'Service': 'Service',
-  'RealEstateListing': 'RealEstateListing',
-  'Vehicle': 'Vehicle',
-  'Book': 'Book',
-  'Movie': 'Movie',
-  'MusicAlbum': 'MusicAlbum',
-  'Podcast': 'Podcast',
-  'CollectionPage': 'CollectionPage',
-  'ItemList': 'CollectionPage',
-  'SearchResultsPage': 'SearchResultsPage',
-  'ContactPage': 'ContactPage',
-  'AboutPage': 'AboutPage',
-  'ProfilePage': 'ProfilePage',
-  'CheckoutPage': 'CheckoutPage',
+  Product: 'Product',
+  Article: 'Article',
+  BlogPosting: 'BlogPosting',
+  NewsArticle: 'NewsArticle',
+  Recipe: 'Recipe',
+  JobPosting: 'JobPosting',
+  Event: 'Event',
+  Course: 'Course',
+  HowTo: 'HowTo',
+  FAQPage: 'FAQPage',
+  VideoObject: 'VideoObject',
+  Review: 'Review',
+  LocalBusiness: 'LocalBusiness',
+  Organization: 'Organization',
+  Person: 'Person',
+  SoftwareApplication: 'SoftwareApplication',
+  MobileApplication: 'MobileApplication',
+  WebApplication: 'WebApplication',
+  Service: 'Service',
+  RealEstateListing: 'RealEstateListing',
+  Vehicle: 'Vehicle',
+  Book: 'Book',
+  Movie: 'Movie',
+  MusicAlbum: 'MusicAlbum',
+  Podcast: 'Podcast',
+  CollectionPage: 'CollectionPage',
+  ItemList: 'CollectionPage',
+  SearchResultsPage: 'SearchResultsPage',
+  ContactPage: 'ContactPage',
+  AboutPage: 'AboutPage',
+  ProfilePage: 'ProfilePage',
+  CheckoutPage: 'CheckoutPage',
   // Additional schema.org subtypes
-  'TechArticle': 'Article',
-  'ScholarlyArticle': 'Article',
-  'MedicalWebPage': 'Article',
-  'QAPage': 'FAQPage',
-  'OfferCatalog': 'CollectionPage',
-  'DataCatalog': 'CollectionPage',
+  TechArticle: 'Article',
+  ScholarlyArticle: 'Article',
+  MedicalWebPage: 'Article',
+  QAPage: 'FAQPage',
+  OfferCatalog: 'CollectionPage',
+  DataCatalog: 'CollectionPage',
 };
 
 // Generic schema types — used only as weak fallback
-const GENERIC_SCHEMA_TYPES = new Set(['WebPage', 'WebSite', 'CreativeWork', 'Thing', 'BreadcrumbList']);
+const GENERIC_SCHEMA_TYPES = new Set([
+  'WebPage',
+  'WebSite',
+  'CreativeWork',
+  'Thing',
+  'BreadcrumbList',
+]);
 
 /**
  * Extract page type from Schema.org JSON-LD, microdata, and RDFa.
@@ -364,7 +416,10 @@ function getSchemaPageType(html: string): { type: PageType; confidence: number }
       const data = JSON.parse($(el).html() || '');
       const extractTypes = (obj: any) => {
         if (!obj) return;
-        if (Array.isArray(obj)) { obj.forEach(extractTypes); return; }
+        if (Array.isArray(obj)) {
+          obj.forEach(extractTypes);
+          return;
+        }
         if (obj['@type']) {
           const t = Array.isArray(obj['@type']) ? obj['@type'] : [obj['@type']];
           types.push(...t.map((s: string) => s.replace(/^schema:/i, '')));
@@ -372,7 +427,9 @@ function getSchemaPageType(html: string): { type: PageType; confidence: number }
         if (obj['@graph']) extractTypes(obj['@graph']);
       };
       extractTypes(data);
-    } catch { /* malformed JSON-LD, skip */ }
+    } catch {
+      /* malformed JSON-LD, skip */
+    }
   });
 
   // 2. Microdata (itemtype attribute)
@@ -392,13 +449,13 @@ function getSchemaPageType(html: string): { type: PageType; confidence: number }
   if (types.length === 0) return null;
 
   // Prefer the most specific type
-  const specificTypes = types.filter(t => !GENERIC_SCHEMA_TYPES.has(t) && SCHEMA_TYPE_MAPPING[t]);
+  const specificTypes = types.filter((t) => !GENERIC_SCHEMA_TYPES.has(t) && SCHEMA_TYPE_MAPPING[t]);
   if (specificTypes.length > 0) {
     return { type: SCHEMA_TYPE_MAPPING[specificTypes[0]], confidence: 0.95 };
   }
 
   // Fall back to generic types with lower confidence
-  const genericMatched = types.find(t => GENERIC_SCHEMA_TYPES.has(t) && SCHEMA_TYPE_MAPPING[t]);
+  const genericMatched = types.find((t) => GENERIC_SCHEMA_TYPES.has(t) && SCHEMA_TYPE_MAPPING[t]);
   if (genericMatched) {
     return { type: SCHEMA_TYPE_MAPPING[genericMatched], confidence: 0.5 };
   }
@@ -422,8 +479,11 @@ function getStructuralMetrics(html: string, url: string) {
   const listItemCount = $('li').length;
   const paragraphCount = $('p').length;
 
-  const hasAuthorMeta = $('[itemprop="author"], [rel="author"], .author, .byline, meta[name="author"]').length > 0;
-  const hasDateMeta = $('[itemprop="datePublished"], time[datetime], meta[property="article:published_time"]').length > 0;
+  const hasAuthorMeta =
+    $('[itemprop="author"], [rel="author"], .author, .byline, meta[name="author"]').length > 0;
+  const hasDateMeta =
+    $('[itemprop="datePublished"], time[datetime], meta[property="article:published_time"]')
+      .length > 0;
 
   // Count groups of 3+ sibling elements with the same tag+class pattern
   let repeatingGroupCount = 0;
@@ -447,44 +507,65 @@ function getStructuralMetrics(html: string, url: string) {
   // Average paragraph length in words
   let avgParagraphWords = 0;
   if (paragraphCount > 0) {
-    const pTexts = $('p').map((_, el) => $(el).text().trim().split(/\s+/).length).get();
+    const pTexts = $('p')
+      .map((_, el) => $(el).text().trim().split(/\s+/).length)
+      .get();
     avgParagraphWords = pTexts.reduce((a: number, b: number) => a + b, 0) / pTexts.length;
   }
 
   return {
-    internalLinks, h2Count, h3Count, listItemCount, paragraphCount,
-    hasAuthorMeta, hasDateMeta, repeatingGroupCount, linkToTextRatio,
-    avgParagraphWords, totalWords,
+    internalLinks,
+    h2Count,
+    h3Count,
+    listItemCount,
+    paragraphCount,
+    hasAuthorMeta,
+    hasDateMeta,
+    repeatingGroupCount,
+    linkToTextRatio,
+    avgParagraphWords,
+    totalWords,
   };
 }
 
-export async function detectPageType(html: string, url: string, textContent?: string): Promise<PageTypeDetectionResult> {
+export async function detectPageType(
+  html: string,
+  url: string,
+  textContent?: string,
+): Promise<PageTypeDetectionResult> {
   const signals = extractPageSignals(html, url);
   const heuristicResult = getHeuristicPageType(signals);
   const schemaResult = getSchemaPageType(html);
 
   // ── Priority 1: Schema.org markup (author-declared, most reliable) ──
   if (schemaResult && schemaResult.confidence >= 0.9) {
-    console.log(`[pageType] Schema.org declares "${schemaResult.type}" (confidence: ${schemaResult.confidence}) for ${url}`);
+    console.log(
+      `[pageType] Schema.org declares "${schemaResult.type}" (confidence: ${schemaResult.confidence}) for ${url}`,
+    );
     return {
       likelyPageType: schemaResult.type,
       confidence: schemaResult.confidence,
       reasoning: `Schema.org structured data declares this page as ${schemaResult.type}`,
-      alternativeTypes: heuristicResult.type !== schemaResult.type
-        ? [{ type: heuristicResult.type, confidence: heuristicResult.confidence }]
-        : [],
+      alternativeTypes:
+        heuristicResult.type !== schemaResult.type
+          ? [{ type: heuristicResult.type, confidence: heuristicResult.confidence }]
+          : [],
       signals,
     };
   }
 
   // ── Priority 2: High-confidence heuristic (>=0.7) ──
   if (heuristicResult.confidence >= 0.7) {
-    console.log(`[pageType] High-confidence heuristic: "${heuristicResult.type}" (${heuristicResult.confidence}) for ${url}`);
+    console.log(
+      `[pageType] High-confidence heuristic: "${heuristicResult.type}" (${heuristicResult.confidence}) for ${url}`,
+    );
     return {
       likelyPageType: heuristicResult.type,
       confidence: heuristicResult.confidence,
       reasoning: 'Determined via high-confidence heuristic signals',
-      alternativeTypes: schemaResult ? [{ type: schemaResult.type, confidence: schemaResult.confidence }] : [],
+      alternativeTypes: schemaResult
+        ? [{ type: schemaResult.type, confidence: schemaResult.confidence }]
+        : [],
       signals,
     };
   }
@@ -495,9 +576,10 @@ export async function detectPageType(html: string, url: string, textContent?: st
     const metrics = getStructuralMetrics(html, url);
 
     // Anchor the LLM with our best guess so it confirms or overrides
-    const heuristicAnchor = heuristicResult.type !== 'Unknown'
-      ? `\nOur heuristic analysis suggests this is a "${heuristicResult.type}" (confidence: ${heuristicResult.confidence}). Confirm or override with reasoning.`
-      : '';
+    const heuristicAnchor =
+      heuristicResult.type !== 'Unknown'
+        ? `\nOur heuristic analysis suggests this is a "${heuristicResult.type}" (confidence: ${heuristicResult.confidence}). Confirm or override with reasoning.`
+        : '';
 
     const schemaNote = schemaResult
       ? `- Schema.org type found: ${schemaResult.type} (confidence: ${schemaResult.confidence})`
@@ -543,7 +625,9 @@ Respond with this exact JSON structure:
   "alternativeTypes": [{"type": "ALTERNATIVE_TYPE", "confidence": 0.0 to 1.0}]
 }`;
 
-    const response = await aiService.performSemanticAnalysis(prompt, 'page_type_detection', { temperature: 0 });
+    const response = await aiService.performSemanticAnalysis(prompt, 'page_type_detection', {
+      temperature: 0,
+    });
 
     let parsed: any;
     try {
@@ -559,18 +643,17 @@ Respond with this exact JSON structure:
         confidence: heuristicResult.confidence,
         reasoning: 'Determined via heuristic analysis (AI parsing failed)',
         alternativeTypes: [],
-        signals
+        signals,
       };
     }
 
     return {
-      likelyPageType: parsed.pageType as PageType || heuristicResult.type,
+      likelyPageType: (parsed.pageType as PageType) || heuristicResult.type,
       confidence: parsed.confidence || heuristicResult.confidence,
       reasoning: parsed.reasoning || 'AI semantic analysis',
       alternativeTypes: parsed.alternativeTypes || [],
-      signals
+      signals,
     };
-
   } catch (error) {
     console.error('AI page type detection failed, using heuristics:', error);
     return {
@@ -578,7 +661,7 @@ Respond with this exact JSON structure:
       confidence: heuristicResult.confidence,
       reasoning: 'Determined via heuristic analysis (AI unavailable)',
       alternativeTypes: [],
-      signals
+      signals,
     };
   }
 }
@@ -592,6 +675,46 @@ export function detectPageTypeHeuristic(html: string, url: string): PageTypeDete
     confidence: heuristicResult.confidence,
     reasoning: 'Determined via heuristic analysis',
     alternativeTypes: [],
-    signals
+    signals,
+  };
+}
+
+/**
+ * Types a page declares about its main content, in the order to prefer them.
+ * An embedded video makes a recipe page carry VideoObject too, and the
+ * classifier picked VideoObject for BBC Good Food's pancake recipe, so the
+ * page was judged against video rich-result rules and told it had no Recipe.
+ */
+const DECLARED_MAIN_TYPES: PageType[] = [
+  'Recipe',
+  'Product',
+  'NewsArticle',
+  'BlogPosting',
+  'Article',
+  'HowTo',
+  'FAQPage',
+  'Event',
+  'JobPosting',
+  'Course',
+  'Review',
+  'SoftwareApplication',
+  'LocalBusiness',
+];
+
+/** Detections the page's own declaration should override. Home and landing pages are not among them. */
+const OVERRIDABLE = new Set<string>(['VideoObject', 'Unknown']);
+
+export function preferDeclaredMainType<T extends { likelyPageType: PageType; reasoning?: string }>(
+  detection: T,
+  declaredTypes: string[],
+): T {
+  if (!OVERRIDABLE.has(detection.likelyPageType)) return detection;
+  const main = DECLARED_MAIN_TYPES.find((t) => declaredTypes.includes(t));
+  if (!main) return detection;
+  return {
+    ...detection,
+    likelyPageType: main,
+    reasoning:
+      `The page declares ${main} in its structured data, which describes its main content. ${detection.reasoning ?? ''}`.trim(),
   };
 }

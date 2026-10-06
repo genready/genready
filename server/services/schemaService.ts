@@ -501,6 +501,25 @@ function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
   return schemas;
 }
 
+/**
+ * The schema.org type an RDFa `typeof` names, or null when it names another
+ * vocabulary. MediaWiki marks up templates as typeof="mw:Transclusion", and
+ * those were reported as schema types ("Found: Article, Transclusion, ...").
+ * Accepted: schema:Type, a full schema.org URL, or a bare Type under a
+ * schema.org `vocab`.
+ */
+function schemaOrgTypeOf($: cheerio.CheerioAPI, element: any, typeofAttr: string): string | null {
+  const underSchemaVocab = /schema\.org/i.test($(element).closest('[vocab]').attr('vocab') ?? '');
+  for (const token of typeofAttr.trim().split(/\s+/)) {
+    const url = token.match(/^https?:\/\/schema\.org\/([A-Za-z]+)$/);
+    if (url) return url[1];
+    const prefixed = token.match(/^schema:([A-Za-z]+)$/);
+    if (prefixed) return prefixed[1];
+    if (!token.includes(':') && /^[A-Z][A-Za-z]+$/.test(token) && underSchemaVocab) return token;
+  }
+  return null;
+}
+
 function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
   const schemas: SchemaMarkup[] = [];
   const typeofElements = $('[typeof]');
@@ -509,8 +528,8 @@ function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
     const $element = $(element);
     const typeofAttr = $element.attr('typeof');
 
-    if (typeofAttr) {
-      const type = typeofAttr.split(':').pop() || typeofAttr;
+    const type = typeofAttr ? schemaOrgTypeOf($, element, typeofAttr) : null;
+    if (type) {
       const properties = $element
         .find('[property]')
         .map((_, prop) => $(prop).attr('property'))
@@ -573,7 +592,8 @@ export async function performEnhancedSchemaAnalysis(
   textContent?: string,
   useAI: boolean = true,
 ): Promise<EnhancedSchemaAnalysisResult> {
-  const { detectPageType, detectPageTypeHeuristic } = await import('./pageTypeDetection');
+  const { detectPageType, detectPageTypeHeuristic, preferDeclaredMainType } =
+    await import('./pageTypeDetection');
   const { calculateSchemaScore, generateRecommendations, generateSummary } =
     await import('./schemaScoring');
 
@@ -627,6 +647,10 @@ export async function performEnhancedSchemaAnalysis(
   const rdfaData = extractRdfaData($);
 
   const allSchemaData = [...jsonLdData, ...microdataData, ...rdfaData];
+  pageTypeResult = preferDeclaredMainType(
+    pageTypeResult,
+    allSchemaData.map((d) => d.type),
+  );
 
   const detectedSchemas: DetectedSchema[] = [];
   let totalScore = 0;
@@ -820,8 +844,8 @@ function extractRdfaData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
     const $element = $(element);
     const typeofAttr = $element.attr('typeof');
 
-    if (typeofAttr) {
-      const type = typeofAttr.split(':').pop() || typeofAttr;
+    const type = typeofAttr ? schemaOrgTypeOf($, element, typeofAttr) : null;
+    if (type) {
       const data: any = { '@type': type };
 
       $element.find('[property]').each((_, prop) => {
