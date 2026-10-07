@@ -30,6 +30,7 @@ vi.mock('drizzle-orm', () => ({
   ),
   and: vi.fn((...args: any[]) => ({ op: 'and', args })),
   lt: vi.fn((...args: any[]) => ({ op: 'lt', args })),
+  notInArray: vi.fn((...args: any[]) => ({ op: 'notInArray', args })),
   gt: vi.fn((...args: any[]) => ({ op: 'gt', args })),
   asc: vi.fn((col: any) => col),
   desc: vi.fn((col: any) => col),
@@ -250,6 +251,7 @@ vi.mock('../services/findings/reconcileReport', () => ({
 
 import {
   startAnalysisWorker,
+  cleanupStaleReports,
   hasActiveJobs,
   waitForJobCompletion,
 } from '../workers/analysisWorker';
@@ -1307,6 +1309,36 @@ describe('analysisWorker', () => {
       finish(); // the three running jobs end ('report not found')
       await new Promise((r) => setTimeout(r, 50));
       expect(queueWrites).toContainEqual({ status: 'processing' });
+      await waitForJob();
+    });
+  });
+
+  describe('stale report sweep', () => {
+    // With the shared limit a queued scan or a site page can wait well past
+    // the sweep's 10 minutes. Failing it then sent report.failed for a job
+    // that went on to complete.
+    it('never fails a report this process is still running', async () => {
+      let finish!: () => void;
+      const held = new Promise<null>((resolve) => (finish = () => resolve(null)));
+      mStorage.getAnalysisReport.mockImplementation(() => held);
+      await startAnalysisWorker('live-job');
+
+      let where: any;
+      mDb.update.mockImplementation(() => {
+        const c: any = {};
+        c.set = vi.fn().mockReturnValue(c);
+        c.where = vi.fn((w: any) => {
+          where = w;
+          return c;
+        });
+        c.returning = vi.fn().mockResolvedValue([]);
+        return c;
+      });
+      await cleanupStaleReports();
+
+      const excluded = where.args.find((a: any) => a?.op === 'notInArray');
+      expect(excluded?.args[1]).toContain('live-job');
+      finish();
       await waitForJob();
     });
   });

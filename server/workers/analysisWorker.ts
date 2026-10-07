@@ -4,7 +4,7 @@ import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
-import { eq, sql, and, lt, asc } from 'drizzle-orm';
+import { eq, sql, and, lt, asc, notInArray } from 'drizzle-orm';
 import { performDeterministicAnalysis } from '../services/analysisService';
 import * as cheerio from 'cheerio';
 import { aiService } from '../services/ai';
@@ -79,6 +79,8 @@ export {
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 const activeJobs = new Map<string, boolean>();
+// Site pages and scheduled scans waiting for an analysis place.
+const waitingJobs = new Set<string>();
 
 /**
  * Check if a job has been cancelled. Throws CancelledError to exit the pipeline.
@@ -119,6 +121,12 @@ export async function waitForJobCompletion(timeoutMs: number = 30000): Promise<v
 
 export async function cleanupStaleReports(): Promise<void> {
   try {
+    // A job this process is running, or one waiting for an analysis place,
+    // is not stranded however old its row is: with the shared limit a site
+    // page or a queued scan can wait well past 10 minutes. The sweep runs in
+    // this process (cleanup.ts), so it can ask. After a restart both sets are
+    // empty and real orphans are failed as before.
+    const liveIds = [...activeJobs.keys(), ...waitingJobs];
     const result = await db
       .update(analysisReports)
       .set({ status: 'failed', errorMessage: 'Analysis timed out or was interrupted' })
@@ -126,6 +134,7 @@ export async function cleanupStaleReports(): Promise<void> {
         and(
           sql`${analysisReports.status} IN ('processing', 'analyzing', 'analyzing_ai')`,
           sql`${analysisReports.createdAt} < NOW() - INTERVAL '10 minutes'`,
+          ...(liveIds.length > 0 ? [notInArray(analysisReports.id, liveIds)] : []),
         ),
       )
       .returning({
@@ -422,6 +431,9 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
   );
   try {
     await db.update(analysisReports).set({ status: 'queued' }).where(eq(analysisReports.id, jobId));
+    // A place freed while the write was in flight found no queued row, and
+    // nothing else would look again until another job ended.
+    void slots.drain();
   } catch (error) {
     // A job that cannot be queued would sit in 'processing' until the stale
     // cleanup fails it. Running it over the limit is the lesser harm.
@@ -445,7 +457,12 @@ export async function runAnalysisJobAndWait(
   opts?: AnalysisJobOptions,
 ): Promise<void> {
   // Site pages share the single-scan limit; they used to run outside it.
-  await slots.acquireSite();
+  waitingJobs.add(jobId);
+  try {
+    await slots.acquireSite();
+  } finally {
+    waitingJobs.delete(jobId);
+  }
   activeJobs.set(jobId, true);
   try {
     await processAnalysisJob(jobId, opts);
