@@ -54,7 +54,7 @@ export function describeTrendDelta(
 
   return {
     label: diff > 0 ? `+${diff}` : `${diff}`,
-    color: diff > 0 ? 'text-red-600' : 'text-emerald-600',
+    color: diff > 0 ? 'text-red-600' : 'text-emerald-700',
     suppressed: false,
   };
 }

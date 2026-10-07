@@ -45,7 +45,7 @@ function Tier1StaticPage() {
     <div className="mb-6 rounded-xl border border-emerald-200 overflow-hidden shadow-sm">
       <div className="h-1.5 bg-emerald-500" />
       <div className="flex items-center gap-3 px-5 py-4 bg-emerald-50">
-        <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+        <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0" />
         <div>
           <span className="font-semibold text-slate-900">AI Crawler Compatibility</span>
           <p className="text-sm text-slate-700 mt-1">
@@ -64,7 +64,7 @@ function Tier2GoodSSR({ gap, frameworkName }: { gap: JsVisibilityGapData; framew
     <div className="mb-6 rounded-xl border border-emerald-200 overflow-hidden shadow-sm">
       <div className="h-1.5 bg-emerald-500" />
       <div className="flex items-start gap-3 px-5 py-4 bg-emerald-50">
-        <CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-600 shrink-0" />
+        <CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-700 shrink-0" />
         <div>
           <span className="font-semibold text-slate-900">AI Crawler Compatibility</span>
           <p className="text-sm text-slate-700 mt-1">

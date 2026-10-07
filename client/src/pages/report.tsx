@@ -713,7 +713,7 @@ export default function Report() {
                               className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
                             >
                               {aiViewCopied ? (
-                                <span className="text-emerald-600">Copied!</span>
+                                <span className="text-emerald-700">Copied!</span>
                               ) : (
                                 <span>Copy</span>
                               )}

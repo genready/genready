@@ -10,7 +10,7 @@ interface Props {
 
 function deltaClass(delta: number | null): string {
   if (delta === null || delta === 0) return 'text-slate-500';
-  return delta > 0 ? 'text-emerald-600' : 'text-red-600';
+  return delta > 0 ? 'text-emerald-700' : 'text-red-600';
 }
 
 function formatDelta(delta: number | null): string {

@@ -20,7 +20,7 @@ describe('describeTrendDelta', () => {
       { value: 15, extrapolated: false },
       { value: 10, extrapolated: false },
     );
-    expect(result).toEqual({ label: '-5', color: 'text-emerald-600', suppressed: false });
+    expect(result).toEqual({ label: '-5', color: 'text-emerald-700', suppressed: false });
   });
 
   it('renders blank, not a zero, for a genuine no-change within the same regime', () => {
@@ -61,7 +61,7 @@ describe('describeTrendDelta', () => {
     );
     expect(result.suppressed).toBe(true);
     expect(result.label).not.toBe('-1234');
-    expect(result.color).not.toBe('text-emerald-600');
+    expect(result.color).not.toBe('text-emerald-700');
   });
 
   it('a suppressed comparison is visibly distinct from a real zero-change comparison', () => {

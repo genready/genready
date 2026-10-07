@@ -132,7 +132,7 @@ function MainEntityDisplay({ heroEntity }: { heroEntity: HeroEntity | null }) {
         <div className="flex-1">
           <p className="text-sm text-slate-500 mb-1">Main Entity</p>
           <p className="text-xl font-bold text-slate-900">{heroEntity.displayName}</p>
-          <p className={`text-sm mt-1 ${heroEntity.found ? 'text-emerald-600' : 'text-amber-600'}`}>
+          <p className={`text-sm mt-1 ${heroEntity.found ? 'text-emerald-700' : 'text-amber-600'}`}>
             {heroEntity.statusText}
           </p>
         </div>

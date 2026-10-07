@@ -45,7 +45,7 @@ export function ShareLinkButton({ title = 'Share report' }: { title?: string }) 
         </svg>
       </button>
       {copied && (
-        <span className="absolute top-full mt-1 text-sm font-medium text-emerald-600 whitespace-nowrap animate-fade-in">
+        <span className="absolute top-full mt-1 text-sm font-medium text-emerald-700 whitespace-nowrap animate-fade-in">
           Link copied
         </span>
       )}

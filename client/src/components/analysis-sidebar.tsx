@@ -97,7 +97,7 @@ function ReportRowText({ url, isActive }: { url: string; isActive: boolean }) {
       >
         {path ?? domain}
       </span>
-      {path && <span className="ml-1.5 text-xs text-slate-400">{domain}</span>}
+      {path && <span className="ml-1.5 text-xs text-slate-500">{domain}</span>}
     </div>
   );
 }
@@ -823,7 +823,7 @@ export function AnalysisSidebar({
                                             data-testid={`share-report-${report.id}`}
                                           >
                                             {copiedId === report.id ? (
-                                              <Check className="h-4 w-4 mr-2 text-emerald-600" />
+                                              <Check className="h-4 w-4 mr-2 text-emerald-700" />
                                             ) : (
                                               <Share2 className="h-4 w-4 mr-2" />
                                             )}

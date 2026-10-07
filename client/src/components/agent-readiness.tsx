@@ -80,7 +80,7 @@ function toCollapsibleStatus(status: AgentDetectorResult['status']): MetricStatu
 const badgeByStatus = {
   detected: {
     label: 'Detected',
-    className: 'text-emerald-600',
+    className: 'text-emerald-700',
     icon: Check,
   },
   not_detected: {
@@ -240,7 +240,7 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
                   {data.detectedCount} of 8 agent standards detected
                 </span>
                 {data.bonusPoints > 0 && (
-                  <span className="text-emerald-600 font-medium">
+                  <span className="text-emerald-700 font-medium">
                     {' '}
                     (+{data.bonusPoints} added to your total score)
                   </span>

@@ -101,7 +101,7 @@ function CoverageBar({ rawWordCount, aiVisibleWordCount }: CoverageCounts) {
           <span className="text-xs font-semibold text-white px-3 truncate">
             AI-visible: {aiVisibleWordCount.toLocaleString()} words
           </span>
-          <span className="text-xs font-semibold text-slate-800 px-3 truncate text-right">
+          <span className="mx-1 rounded-full bg-white/90 px-2 text-xs font-semibold text-slate-800 truncate text-right">
             Filtered: {(totalWordCount - aiVisibleWordCount).toLocaleString()} words
           </span>
         </div>
@@ -180,7 +180,12 @@ function MarkdownPane({
 
   return (
     <div>
-      <div className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-6 md:p-8">
+      <div
+        className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-6 md:p-8"
+        tabIndex={0}
+        role="region"
+        aria-label="Page content as AI sees it"
+      >
         <div className="prose prose-base max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-5 prose-h1:mt-2 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-4 prose-h2:mt-6 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-3 prose-h3:mt-5 prose-p:text-slate-800 prose-p:leading-relaxed prose-p:mb-4 prose-ul:text-slate-800 prose-ul:my-3 prose-ul:pl-8 prose-ol:text-slate-800 prose-ol:my-3 prose-ol:pl-8 prose-li:mb-0.5 prose-li:leading-relaxed prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-300 prose-blockquote:pl-4 prose-blockquote:text-slate-700 prose-blockquote:italic prose-blockquote:my-4">
           <div
             dangerouslySetInnerHTML={{

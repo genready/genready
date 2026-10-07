@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useAvatarUpload } from '@/hooks/use-avatar-upload';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,13 +19,14 @@ interface ProfileFieldProps {
 }
 
 function ProfileField({ icon: Icon, label, value, testId }: ProfileFieldProps) {
+  const id = useId();
   return (
     <div className="space-y-2">
-      <Label className="flex items-center gap-2 text-slate-600">
+      <Label htmlFor={id} className="flex items-center gap-2 text-slate-600">
         <Icon className="h-4 w-4" />
         {label}
       </Label>
-      <Input value={value} disabled className="bg-slate-50" data-testid={testId} />
+      <Input id={id} value={value} disabled className="bg-slate-50" data-testid={testId} />
     </div>
   );
 }
@@ -67,6 +68,7 @@ export default function ProfileAccount() {
               </Avatar>
               <button
                 onClick={handleAvatarClick}
+                aria-label="Change profile picture"
                 disabled={uploadAvatarMutation.isPending}
                 className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                 data-testid="button-change-avatar"

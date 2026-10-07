@@ -31,7 +31,7 @@ interface CollapsibleMetricProps {
 type StatusIndicator = { label: string; className: string; icon: typeof Check };
 
 const statusConfig: Record<MetricStatus, StatusIndicator> = {
-  pass: { className: 'text-emerald-600', label: 'Pass', icon: Check },
+  pass: { className: 'text-emerald-700', label: 'Pass', icon: Check },
   average: { className: 'text-amber-500', label: 'Warn', icon: AlertTriangle },
   fail: { className: 'text-red-600', label: 'Fail', icon: X },
 };

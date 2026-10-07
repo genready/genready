@@ -79,7 +79,7 @@ function ActiveSchedule({ scan }: { scan: ScheduledScan }) {
               </p>
               <p
                 className={`text-sm font-medium ${
-                  delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-500' : 'text-slate-500'
+                  delta > 0 ? 'text-emerald-700' : delta < 0 ? 'text-red-500' : 'text-slate-500'
                 }`}
               >
                 {delta > 0 ? `+${delta} pts` : delta < 0 ? `${delta} pts` : 'No change'}

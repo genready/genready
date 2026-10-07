@@ -323,7 +323,7 @@ export default function AuthPage() {
                     <Separator className="w-full" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-background px-2 text-muted-foreground">
+                    <span className="bg-background px-2 text-slate-600">
                       Or sign in with email or username
                     </span>
                   </div>
@@ -470,7 +470,7 @@ export default function AuthPage() {
                     <Separator className="w-full" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-background px-2 text-muted-foreground">
+                    <span className="bg-background px-2 text-slate-600">
                       Or sign up with username
                     </span>
                   </div>
