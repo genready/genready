@@ -39,6 +39,7 @@ import {
 } from '../services/siteAnalysisDelta';
 import { loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { isExtrapolatedRun } from '../services/runRegime';
+import { pageScores, runForCurationPage, runSummary } from '../services/siteAnalysisPayload';
 import type { SiteChecks } from '@shared/siteChecks';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { pdfExportLimiter } from '../middleware/pdfRateLimit';
@@ -133,7 +134,8 @@ router.get(
       .where(eq(siteAnalyses.domainId, domain.id))
       .orderBy(desc(siteAnalyses.createdAt))
       .limit(1);
-    return res.json({ domain, latestSiteAnalysis: latestRows[0] ?? null });
+    const latest = latestRows[0];
+    return res.json({ domain, latestSiteAnalysis: latest ? runSummary(latest) : null });
   },
 );
 
@@ -298,19 +300,33 @@ router.get(
       .from(siteAnalysisPages)
       .where(eq(siteAnalysisPages.siteAnalysisId, sa.id));
 
+    // Only what a page row shows. The full report rows carried each page's
+    // HTML, text and analysis data, for every page, on every poll.
     const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
     const reports =
       reportIds.length > 0
-        ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+        ? await db
+            .select({
+              id: analysisReports.id,
+              status: analysisReports.status,
+              finalScores: analysisReports.finalScores,
+            })
+            .from(analysisReports)
+            .where(inArray(analysisReports.id, reportIds))
         : [];
-    const reportsById = new Map(reports.map((r) => [r.id, r]));
+    const reportsById = new Map(
+      reports.map((r) => [
+        r.id,
+        { id: r.id, status: r.status, finalScores: pageScores(r.finalScores) },
+      ]),
+    );
 
     const enriched = pages.map((p) => ({
       ...p,
       report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
     }));
 
-    return res.json({ siteAnalysis: sa, pages: enriched });
+    return res.json({ siteAnalysis: runForCurationPage(sa), pages: enriched });
   },
 );
 
@@ -449,7 +465,10 @@ async function pageScoresForRun(runId: string): Promise<PageScore[]> {
   const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
   const reports =
     reportIds.length > 0
-      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+      ? await db
+          .select({ id: analysisReports.id, finalScores: analysisReports.finalScores })
+          .from(analysisReports)
+          .where(inArray(analysisReports.id, reportIds))
       : [];
   const reportsById = new Map(reports.map((r) => [r.id, r]));
   return pages.map((p) => {
