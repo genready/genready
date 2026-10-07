@@ -2,7 +2,7 @@ import { db } from '../db';
 import { and, desc, eq } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
-import { extractSitemapUrls, isSitemapIndex, type SitemapEntry } from './sitemapParser';
+import { type SitemapEntry } from './sitemapParser';
 import {
   classifyByHtml,
   classifyByUrlPattern,
@@ -13,6 +13,7 @@ import {
 } from './pageTypeDetector';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { runSpiderCrawl } from './spiderCrawler';
+import { collectSitemapEntries } from './sitemapCollect';
 import { isUnchangedSince } from './siteAnalysisUnchanged';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
@@ -325,36 +326,13 @@ async function runDiscovery(
   const robots = await fetchRobotsTxt(hostname, base);
   const sitemapUrls = extractSitemapRefs(robots.content ?? '', base);
 
-  const entriesByUrl = new Map<string, SitemapEntry>();
   // Track which sitemap each URL was discovered in so the classifier can
   // use sitemap names (post-sitemap.xml, product-sitemap.xml, …) as signals.
-  const sourceByUrl = new Map<string, string>();
-  for (const smUrl of sitemapUrls) {
-    if (entriesByUrl.size >= MAX_DISCOVERED_URLS) break;
-    const res = await fetchSitemap(hostname, smUrl);
-    if (!res.content) continue;
-    if (isSitemapIndex(res.content)) {
-      const idx = extractSitemapUrls(res.content);
-      for (const child of idx.sitemapUrls.slice(0, 50)) {
-        const childRes = await fetchSitemap(hostname, child);
-        if (childRes.content) {
-          for (const e of extractSitemapUrls(childRes.content).entries) {
-            if (!entriesByUrl.has(e.url)) {
-              entriesByUrl.set(e.url, e);
-              sourceByUrl.set(e.url, child);
-            }
-          }
-        }
-      }
-    } else {
-      for (const e of extractSitemapUrls(res.content).entries) {
-        if (!entriesByUrl.has(e.url)) {
-          entriesByUrl.set(e.url, e);
-          sourceByUrl.set(e.url, smUrl);
-        }
-      }
-    }
-  }
+  const { entries: entriesByUrl, sourceByUrl } = await collectSitemapEntries(
+    sitemapUrls,
+    (url) => fetchSitemap(hostname, url),
+    MAX_DISCOVERED_URLS,
+  );
 
   const sameDomainEntries = Array.from(entriesByUrl.values()).filter((e) =>
     belongsToHost(e.url, hostname),
