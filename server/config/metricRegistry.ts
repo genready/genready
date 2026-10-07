@@ -109,7 +109,7 @@ const METRICS: MetricDefinition[] = [
     key: 'ai_text',
     displayName: 'AI Text',
     description:
-      'Detects AI-generated content patterns including AI-typical phrases, overused vocabulary, uniform structure, and punctuation patterns. AI search engines heavily penalize AI-generated content.',
+      'Counts writing patterns common in AI-generated text: stock phrases, overused vocabulary, uniform structure and punctuation habits. It measures style, not who wrote the text.',
     category: 'content',
     subcategory: 'Originality',
     weight: 0.5,

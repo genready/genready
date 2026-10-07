@@ -88,12 +88,12 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
   // === Sub-metric help ===
   'AI Text': {
-    title: 'AI Text Detection',
-    description: 'Whether your content appears human-written or AI-generated',
+    title: 'AI-Style Text',
+    description: 'How many patterns common in AI-generated writing your text contains',
     whatItMeasures:
       'This metric analyzes your text for patterns commonly found in AI-generated content: overuse of em dashes, AI-typical phrases like "delve into" or "stands as a testament," vocabulary overused by AI models like "comprehensive," "leverage," and "streamline," uniform paragraph and sentence structure, and statistical patterns in word distribution.',
     whyItMattersForAI:
-      'AI search engines heavily penalize content that appears AI-generated, preferring authentic human perspectives with original insights.',
+      'AI search engines quote pages that say something clear and specific. Stock phrases and uniform sentences say little per word, so they give an engine fewer reasons to cite the page. The check looks for writing patterns. It cannot tell who or what wrote the text.',
     howToImprove:
       'Rewrite with your own voice, add personal experiences and anecdotes, vary your sentence structure naturally, and replace AI-typical phrases with your own wording.',
   },

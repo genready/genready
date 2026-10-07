@@ -1165,16 +1165,20 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
     allMetrics.push({
       name: 'AI Text',
       rawValue:
-        aiTextVerdict === 'pass' ? 'Human' : aiTextVerdict === 'warn' ? 'Mixed' : 'AI detected',
+        aiTextVerdict === 'pass'
+          ? 'Natural'
+          : aiTextVerdict === 'warn'
+            ? 'Some AI-style'
+            : 'AI-style text',
       score: aiTextScore,
       status: aiTextBadge,
       children: (
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI search engines like Google and Perplexity deprioritize AI-generated content. Content
-            with a human voice, original insights, and natural writing patterns is far more likely
-            to be cited in AI search results.
+            AI search engines quote pages that say something clear and specific. Stock phrases and
+            uniform sentences say little per word, so they give an engine fewer reasons to cite the
+            page. This check looks for writing patterns. It cannot tell who or what wrote the text.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -1183,17 +1187,17 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             min={0}
             max={100}
             segments={[
-              { size: 0.4, color: 'red', label: 'AI generated' },
+              { size: 0.4, color: 'red', label: 'AI-style' },
               { size: 0.3, color: 'amber', label: 'Mixed' },
-              { size: 0.3, color: 'green', label: 'Human' },
+              { size: 0.3, color: 'green', label: 'Natural' },
             ]}
           />
           <YourResult>
             {aiTextVerdict === 'pass'
-              ? 'Content appears human-written with natural language patterns.'
+              ? 'The text reads naturally, with few patterns common in AI-generated writing.'
               : aiTextVerdict === 'warn'
-                ? 'Some AI-generated patterns detected. Review and add more personal voice.'
-                : 'Content shows strong AI-generation patterns. Rewrite with human expertise and natural voice.'}
+                ? 'The text has some patterns common in AI-generated writing. Review the flagged phrases.'
+                : 'This text has many patterns common in AI-generated writing. Rewrite the flagged phrases in plain, specific words.'}
           </YourResult>
 
           {/* Confidence badge */}
