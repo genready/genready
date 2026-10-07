@@ -11,12 +11,12 @@ import {
   urlShape,
   type PageType,
 } from './pageTypeDetector';
-import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { runSpiderCrawl } from './spiderCrawler';
 import { collectSitemapEntries } from './sitemapCollect';
 import { isUnchangedSince } from './siteAnalysisUnchanged';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
+import { fetchPageText } from './siteAnalysis/fetchPageText';
 import { crawlFeeds } from './feedCrawler';
 import { clusterSections } from './sectionClusterer';
 import { allocateBudget, autoSampleSize, pickSample } from './sectionSampler';
@@ -66,6 +66,8 @@ export interface AggregateScores {
 }
 
 const MAX_SAMPLE_FETCHES = 20;
+/** Per sample page, headers and body together. */
+const SAMPLE_FETCH_TIMEOUT_MS = 6000;
 const MAX_DISCOVERED_URLS = 20_000;
 
 // Section-scoped analysis rollout (ecosystem.config.cjs, 'off' by default).
@@ -386,8 +388,7 @@ async function runDiscovery(
   // and it doubles as the first HTML sample when the homepage is in the pool.
   let homepageHtml: string | undefined;
   try {
-    const homeResp = await fetchWithTimeout(base + '/', {}, 6000);
-    if (homeResp.ok) homepageHtml = await homeResp.text();
+    homepageHtml = (await fetchPageText(base + '/', SAMPLE_FETCH_TIMEOUT_MS))?.text;
   } catch {
     /* ignore — we'll just skip link-based feed discovery */
   }
@@ -407,9 +408,9 @@ async function runDiscovery(
       const u = sameDomainEntries[i].url;
       if (htmlCache.has(u)) return; // already got the homepage above
       try {
-        const resp = await fetchWithTimeout(u, {}, 6000);
-        if (!resp.ok) return;
-        let html = await resp.text();
+        const page = await fetchPageText(u, SAMPLE_FETCH_TIMEOUT_MS);
+        if (!page) return;
+        let html = page.text;
         if (sampleBrowserBudget > 0 && detectSpaShell(html).likelySpa) {
           sampleBrowserBudget--;
           try {

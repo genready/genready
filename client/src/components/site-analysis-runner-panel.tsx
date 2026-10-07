@@ -8,6 +8,7 @@ import {
 import { PageTypeCurationTable } from './page-type-curation-table';
 import { SectionCurationTable } from './section-curation-table';
 import { RankedPagesTable } from './ranked-pages-table';
+import { SiteDiscoveryProgress } from './site-discovery-progress';
 import { Pause, Play } from 'lucide-react';
 import type { SectionSelectionPayloadEntry } from '../lib/section-curation-utils';
 import { getSiteAnalysisPageCap } from '@shared/plans';
@@ -45,12 +46,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
   const effectivePlanCap = planCap ?? getSiteAnalysisPageCap(undefined);
 
   if (siteAnalysis.status === 'discovering') {
-    return (
-      <div className="py-12 text-center text-gray-500 border border-dashed border-gray-300 rounded-2xl bg-white">
-        <div className="text-lg font-medium mb-1">Scanning sitemap…</div>
-        <div className="text-sm">Discovering pages on your site</div>
-      </div>
-    );
+    return <SiteDiscoveryProgress startedAt={siteAnalysis.createdAt} />;
   }
 
   if (siteAnalysis.status === 'failed') {
