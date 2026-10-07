@@ -11,8 +11,9 @@
  *   </HelpPanelProvider>
  */
 
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X, BookOpen, ExternalLink, Loader2 } from 'lucide-react';
 import { metricHelpContent, type MetricHelp } from '@/lib/metric-help';
 import { resolveHelpKey } from '@/lib/help-aliases';
@@ -68,15 +69,31 @@ export function HelpPanelProvider({ children, reportData }: HelpPanelProviderPro
   // on the domain report means after a user expands an issue card - and any
   // CMS-only metric's button then pops in late.
   useHelpAvailability();
+  // The article id outlives `open`, so the panel keeps its content while it slides out.
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  // "Learn more" buttons are not Radix triggers, so the dialog cannot find its
+  // way back on close. Remember the button that opened it.
+  const openerRef = useRef<HTMLElement | null>(null);
 
-  const openHelp = useCallback((id: HelpArticleId) => setActiveId(id), []);
-  const closeHelp = useCallback(() => setActiveId(null), []);
+  const openHelp = useCallback((id: HelpArticleId) => {
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setActiveId(id);
+    setOpen(true);
+  }, []);
+  const closeHelp = useCallback(() => setOpen(false), []);
 
   return (
     <HelpPanelContext.Provider value={{ openHelp, closeHelp }}>
       {children}
-      <HelpPanel activeId={activeId} onClose={closeHelp} reportData={reportData} />
+      <HelpPanel
+        activeId={activeId}
+        open={open}
+        onClose={closeHelp}
+        openerRef={openerRef}
+        reportData={reportData}
+      />
     </HelpPanelContext.Provider>
   );
 }
@@ -102,11 +119,15 @@ function useCmsHelp(metricKey: string | null) {
 
 function HelpPanel({
   activeId,
+  open,
   onClose,
+  openerRef,
   reportData,
 }: {
   activeId: string | null;
+  open: boolean;
   onClose: () => void;
+  openerRef: React.RefObject<HTMLElement | null>;
   reportData?: HelpReportData;
 }) {
   const {
@@ -128,148 +149,144 @@ function HelpPanel({
   // Report context for this metric
   const reportContext = activeId && reportData ? reportData[activeId] : null;
 
+  // A Radix dialog moves focus into the panel, keeps Tab inside it, closes on
+  // Escape, returns focus to the button that opened it, and takes the closed
+  // panel out of the tab order.
   return (
-    <>
-      {/* Backdrop */}
-      {activeId && (
-        <div
-          className="print-hide fixed inset-0 bg-black/20 z-40 transition-opacity"
-          onClick={onClose}
-          aria-hidden
-        />
-      )}
-
-      {/* Slide-out panel. print-hide: fixed elements repeat on every printed
-          page, so the (off-screen) drawer bleeds a grey band down the right
-          edge of every PDF page unless it's removed from print entirely. */}
-      <div
-        className={`print-hide fixed top-0 right-0 h-full w-full sm:w-[480px] max-w-full bg-white shadow-2xl z-50 flex flex-col
-          transform transition-transform duration-300 ease-in-out
-          ${activeId ? 'translate-x-0' : 'translate-x-full'}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-blue-600" />
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-              GenReady Docs
-            </span>
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="print-hide fixed inset-0 bg-black/20 z-40 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        {/* print-hide: fixed elements repeat on every printed page, so the drawer
+            would bleed a grey band down the right edge of every PDF page. */}
+        <DialogPrimitive.Content
+          className="print-hide fixed top-0 right-0 h-full w-full sm:w-[480px] max-w-full bg-white shadow-2xl z-50 flex flex-col duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right"
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            openerRef.current?.focus();
+          }}
+        >
+          <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
+          {/* Header */}
+          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50 flex-shrink-0">
+            <div className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-blue-600" />
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                GenReady Docs
+              </span>
+            </div>
+            <DialogPrimitive.Close
+              className="p-1.5 rounded-md hover:bg-slate-200 transition-colors text-slate-500"
+              aria-label="Close help panel"
+            >
+              <X className="w-4 h-4" />
+            </DialogPrimitive.Close>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-md hover:bg-slate-200 transition-colors text-slate-500"
-            aria-label="Close help panel"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto">
-          {isLoading ? (
-            <div className="px-5 py-5">
-              <div className="mb-5">
-                <div className="h-6 w-3/4 bg-slate-200 rounded animate-pulse" />
-                <div className="h-3 w-1/4 bg-slate-100 rounded animate-pulse mt-2" />
-              </div>
-              <div className="space-y-3">
-                <div className="h-4 bg-slate-100 rounded animate-pulse" />
-                <div className="h-4 bg-slate-100 rounded animate-pulse w-5/6" />
-                <div className="h-4 bg-slate-100 rounded animate-pulse w-4/6" />
-                <div className="h-20 bg-slate-50 rounded animate-pulse mt-4" />
-                <div className="h-4 bg-slate-100 rounded animate-pulse" />
-                <div className="h-4 bg-slate-100 rounded animate-pulse w-3/4" />
-              </div>
-            </div>
-          ) : hasCmsContent ? (
-            <div className="px-5 py-5">
-              <div className="mb-5">
-                <h2 className="text-lg font-bold text-slate-900 leading-snug">
-                  {cmsArticle.title}
-                </h2>
-              </div>
-
-              {/* Your Result card */}
-              {reportContext && (
-                <div className="mb-5 p-3.5 bg-blue-50 border border-blue-200 rounded-lg">
-                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">
-                    Your Result
-                  </p>
-                  <p className="text-sm font-bold text-blue-900">{reportContext.value}</p>
-                  <p className="text-xs text-blue-700 mt-1">{reportContext.summary}</p>
+          {/* Content */}
+          <div className="flex-1 overflow-y-auto">
+            {isLoading ? (
+              <div className="px-5 py-5">
+                <div className="mb-5">
+                  <div className="h-6 w-3/4 bg-slate-200 rounded animate-pulse" />
+                  <div className="h-3 w-1/4 bg-slate-100 rounded animate-pulse mt-2" />
                 </div>
-              )}
-
-              {/* CMS HTML content */}
-              <HelpSectionsView sections={splitHelpSections(cmsArticle.content)} />
-            </div>
-          ) : hasFallback ? (
-            <div className="px-5 py-5">
-              <div className="mb-5">
-                <h2 className="text-lg font-bold text-slate-900 leading-snug">
-                  {metricHelp!.title}
-                </h2>
-              </div>
-
-              {/* Your Result card */}
-              {reportContext && (
-                <div className="mb-5 p-3.5 bg-blue-50 border border-blue-200 rounded-lg">
-                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">
-                    Your Result
-                  </p>
-                  <p className="text-sm font-bold text-blue-900">{reportContext.value}</p>
-                  <p className="text-xs text-blue-700 mt-1">{reportContext.summary}</p>
+                <div className="space-y-3">
+                  <div className="h-4 bg-slate-100 rounded animate-pulse" />
+                  <div className="h-4 bg-slate-100 rounded animate-pulse w-5/6" />
+                  <div className="h-4 bg-slate-100 rounded animate-pulse w-4/6" />
+                  <div className="h-20 bg-slate-50 rounded animate-pulse mt-4" />
+                  <div className="h-4 bg-slate-100 rounded animate-pulse" />
+                  <div className="h-4 bg-slate-100 rounded animate-pulse w-3/4" />
                 </div>
-              )}
-
-              <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
-                <p className="font-medium text-slate-600">{metricHelp!.description}</p>
-                <HelpSectionsView
-                  sections={{
-                    lead: '',
-                    whatItMeasures: metricHelp!.whatItMeasures,
-                    whyItMattersForAI: metricHelp!.whyItMattersForAI,
-                    howToImprove: metricHelp!.howToImprove,
-                    extra: metricHelp!.extra ?? '',
-                  }}
-                />
               </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-center h-full text-slate-400 text-sm">
-              {isError ? 'Article not available' : 'No article selected'}
-            </div>
-          )}
-        </div>
+            ) : hasCmsContent ? (
+              <div className="px-5 py-5">
+                <div className="mb-5">
+                  <h2 className="text-lg font-bold text-slate-900 leading-snug">
+                    {cmsArticle.title}
+                  </h2>
+                </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex-shrink-0">
-          {helpSlug ? (
-            <a
-              href={`/help/${helpSlug}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
-            >
-              <ExternalLink className="w-3 h-3" />
-              Read full article →
-            </a>
-          ) : (
-            <a
-              href="/help"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
-            >
-              <ExternalLink className="w-3 h-3" />
-              View all help articles
-            </a>
-          )}
-        </div>
-      </div>
-    </>
+                {/* Your Result card */}
+                {reportContext && (
+                  <div className="mb-5 p-3.5 bg-blue-50 border border-blue-200 rounded-lg">
+                    <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">
+                      Your Result
+                    </p>
+                    <p className="text-sm font-bold text-blue-900">{reportContext.value}</p>
+                    <p className="text-xs text-blue-700 mt-1">{reportContext.summary}</p>
+                  </div>
+                )}
+
+                {/* CMS HTML content */}
+                <HelpSectionsView sections={splitHelpSections(cmsArticle.content)} />
+              </div>
+            ) : hasFallback ? (
+              <div className="px-5 py-5">
+                <div className="mb-5">
+                  <h2 className="text-lg font-bold text-slate-900 leading-snug">
+                    {metricHelp!.title}
+                  </h2>
+                </div>
+
+                {/* Your Result card */}
+                {reportContext && (
+                  <div className="mb-5 p-3.5 bg-blue-50 border border-blue-200 rounded-lg">
+                    <p className="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">
+                      Your Result
+                    </p>
+                    <p className="text-sm font-bold text-blue-900">{reportContext.value}</p>
+                    <p className="text-xs text-blue-700 mt-1">{reportContext.summary}</p>
+                  </div>
+                )}
+
+                <div className="space-y-6 text-sm text-slate-700 leading-relaxed">
+                  <p className="font-medium text-slate-600">{metricHelp!.description}</p>
+                  <HelpSectionsView
+                    sections={{
+                      lead: '',
+                      whatItMeasures: metricHelp!.whatItMeasures,
+                      whyItMattersForAI: metricHelp!.whyItMattersForAI,
+                      howToImprove: metricHelp!.howToImprove,
+                      extra: metricHelp!.extra ?? '',
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center h-full text-slate-400 text-sm">
+                {isError ? 'Article not available' : 'No article selected'}
+              </div>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex-shrink-0">
+            {helpSlug ? (
+              <a
+                href={`/help/${helpSlug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Read full article →
+              </a>
+            ) : (
+              <a
+                href="/help"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
+              >
+                <ExternalLink className="w-3 h-3" />
+                View all help articles
+              </a>
+            )}
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

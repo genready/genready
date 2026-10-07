@@ -73,12 +73,12 @@ export default function ProfileBilling() {
               Manage Subscription
             </Button>
           ) : (
-            <Link href="/pricing">
-              <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/pricing">
                 <ExternalLink className="mr-2 h-4 w-4" />
                 View Plans
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           )}
         </div>
       </CardContent>

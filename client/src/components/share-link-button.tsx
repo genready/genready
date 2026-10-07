@@ -27,6 +27,7 @@ export function ShareLinkButton({ title = 'Share report' }: { title?: string }) 
         }}
         className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
         title={title}
+        aria-label={title}
         data-testid="button-share-report"
       >
         <svg

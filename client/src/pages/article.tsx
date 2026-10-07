@@ -442,9 +442,9 @@ export default function ArticlePage() {
         <main className="max-w-3xl mx-auto px-4 py-20 text-center">
           <h1 className="text-2xl font-bold text-slate-900 mb-3">Article not found</h1>
           <p className="text-slate-500 mb-6">This article doesn't exist or has been removed.</p>
-          <Link href={isHelp ? '/help' : '/blog'}>
-            <Button>Back to {isHelp ? 'Help Center' : 'Blog'}</Button>
-          </Link>
+          <Button asChild>
+            <Link href={isHelp ? '/help' : '/blog'}>Back to {isHelp ? 'Help Center' : 'Blog'}</Link>
+          </Button>
         </main>
         <Footer />
       </div>
@@ -508,12 +508,12 @@ export default function ArticlePage() {
           <div className="flex-1 min-w-0">
             {/* Blog back link (non-help) */}
             {!isHelp && (
-              <Link href="/blog">
-                <Button variant="ghost" size="sm" className="mb-6 -ml-2">
+              <Button variant="ghost" size="sm" className="mb-6 -ml-2" asChild>
+                <Link href="/blog">
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back to Blog
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             )}
 
             <article className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
@@ -710,16 +710,17 @@ export default function ArticlePage() {
 
             {/* Back link */}
             <div className="mt-6">
-              <Link href={isHelp ? '/help' : '/blog'}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="-ml-2 text-slate-500 hover:text-slate-700"
-                >
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-2 text-slate-500 hover:text-slate-700"
+                asChild
+              >
+                <Link href={isHelp ? '/help' : '/blog'}>
                   <ArrowLeft className="w-4 h-4 mr-2" />
                   Back to {isHelp ? 'Help Center' : 'Blog'}
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 

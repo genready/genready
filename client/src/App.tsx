@@ -2,6 +2,7 @@ import { Switch, Route } from 'wouter';
 import { QueryClientProvider, HydrationBoundary, type QueryClient } from '@tanstack/react-query';
 import { queryClient as browserQueryClient } from './lib/queryClient';
 import { Toaster } from '@/components/ui/toaster';
+import { SkipLink } from '@/components/skip-link';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
@@ -223,6 +224,7 @@ function App({ queryClient, dehydratedState }: AppProps = {}) {
               framer-motion bundle back in; use `m.*` instead. */}
           <LazyMotion features={domAnimation} strict>
             <div className="flex flex-col min-h-screen">
+              <SkipLink />
               <Toaster />
               <ErrorBoundary>
                 <Routes />

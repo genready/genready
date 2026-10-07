@@ -35,9 +35,7 @@ function ActiveSchedule({ scan }: { scan: ScheduledScan }) {
   const reports = historyData?.reports ?? [];
   const delta =
     reports.length >= 2
-      ? Math.round(
-          (reports[0].finalScores?.overall ?? 0) - (reports[1].finalScores?.overall ?? 0),
-        )
+      ? Math.round((reports[0].finalScores?.overall ?? 0) - (reports[1].finalScores?.overall ?? 0))
       : null;
 
   async function handleToggle(enabled: boolean) {
@@ -80,11 +78,7 @@ function ActiveSchedule({ scan }: { scan: ScheduledScan }) {
               </p>
               <p
                 className={`text-sm font-medium ${
-                  delta > 0
-                    ? 'text-emerald-600'
-                    : delta < 0
-                      ? 'text-red-500'
-                      : 'text-slate-500'
+                  delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-500' : 'text-slate-500'
                 }`}
               >
                 {delta > 0 ? `+${delta} pts` : delta < 0 ? `${delta} pts` : 'No change'}
@@ -94,11 +88,9 @@ function ActiveSchedule({ scan }: { scan: ScheduledScan }) {
         </div>
 
         <div className="mt-5">
-          <Link href="/scheduled-scans">
-            <Button variant="outline" size="sm">
-              Manage all scans
-            </Button>
-          </Link>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/scheduled-scans">Manage all scans</Link>
+          </Button>
         </div>
       </CardContent>
     </Card>

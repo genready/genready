@@ -647,6 +647,7 @@ export default function Report() {
                               disabled={isDownloadingPdf}
                               className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-50"
                               title="Download PDF report"
+                              aria-label="Download PDF report"
                               data-testid="button-download-pdf"
                             >
                               {isDownloadingPdf ? (
