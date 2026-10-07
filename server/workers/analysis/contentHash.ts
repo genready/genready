@@ -9,14 +9,31 @@ import crypto from 'crypto';
  * pulling in the database.
  *
  * Strips the parts of a page that change on every request without the content
- * changing: scripts and styles carry build hashes and nonces, comments carry
- * timestamps, and counters move on their own. What is left is the thing a
- * reader, or an AI crawler, would actually notice a change in.
+ * changing: scripts (other than JSON-LD) and styles carry build hashes and
+ * nonces, comments carry timestamps, and counters move on their own. What is
+ * left is the thing a reader, or an AI crawler, would actually notice a change
+ * in.
  */
+const JSON_LD_TYPE = /\btype\s*=\s*["']?application\/ld\+json/i;
+
+/** The JSON-LD itself, without the formatting a CMS may change between builds. */
+function canonicalJsonLd(body: string): string {
+  try {
+    return JSON.stringify(JSON.parse(body));
+  } catch {
+    return body.replace(/\s+/g, '');
+  }
+}
+
 export function computeContentHash(html: string): string {
   const stripped = html
-    // Remove script and style blocks entirely (they contain build hashes, nonces, etc.)
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    // Remove script blocks (they carry build hashes, nonces, etc.), except
+    // JSON-LD. Structured data is scored, and adding it is the fix we
+    // recommend: dropping it served the re-scan from cache, still "missing".
+    // Only the JSON body is kept, so attributes like a nonce stay ignored.
+    .replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (_m, attrs: string, body: string) =>
+      JSON_LD_TYPE.test(attrs) ? `<ld>${canonicalJsonLd(body)}</ld>` : '',
+    )
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     // Remove HTML comments
     .replace(/<!--[\s\S]*?-->/g, '')
