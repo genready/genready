@@ -21,14 +21,45 @@ import type { SectionSnapshot } from '@shared/sections';
 
 const CONCURRENT_PER_DOMAIN = 3;
 
+/** Site runs with a worker loop alive in this process (PM2 runs one instance). */
+const liveRuns = new Set<string>();
+/** Runs resumed while their previous loop was still finishing in-flight pages. */
+const restartRequested = new Set<string>();
+
+/**
+ * Starts the worker loop for a site run, unless one is already alive.
+ *
+ * Pause only stops a loop between pages, so a quick Pause then Resume used to
+ * start a second loop beside the first. The new loop reset the old loop's
+ * in-flight pages to pending and ran them again, and both loops then worked
+ * through the rest: every page counted twice, and twice the pages in memory at
+ * once (on 2026-10-07 that pushed production past its memory limit 21 times).
+ * Now a resume during wind-down is remembered, and acted on once the old loop
+ * has returned: by then nothing is in flight.
+ */
 export async function startSiteAnalysis(siteAnalysisId: string): Promise<void> {
-  void run(siteAnalysisId).catch(async (err) => {
-    await db
-      .update(siteAnalyses)
-      .set({ status: 'failed', errorMessage: String((err as Error)?.message ?? err) })
-      .where(eq(siteAnalyses.id, siteAnalysisId));
-    emitUpdate({ siteAnalysisId, type: 'failed', payload: { error: String(err) } });
-  });
+  if (liveRuns.has(siteAnalysisId)) {
+    restartRequested.add(siteAnalysisId);
+    return;
+  }
+  liveRuns.add(siteAnalysisId);
+  void run(siteAnalysisId)
+    .catch(async (err) => {
+      await db
+        .update(siteAnalyses)
+        .set({ status: 'failed', errorMessage: String((err as Error)?.message ?? err) })
+        .where(eq(siteAnalyses.id, siteAnalysisId));
+      emitUpdate({ siteAnalysisId, type: 'failed', payload: { error: String(err) } });
+    })
+    .finally(async () => {
+      liveRuns.delete(siteAnalysisId);
+      if (!restartRequested.delete(siteAnalysisId)) return;
+      // The old loop may have seen the resume in time and finished the run.
+      // Only a run still waiting to analyze needs a new loop.
+      if ((await currentStatus(siteAnalysisId)) === 'analyzing') {
+        await startSiteAnalysis(siteAnalysisId);
+      }
+    });
 }
 
 export async function resumeSiteAnalysis(siteAnalysisId: string): Promise<void> {
@@ -43,12 +74,16 @@ export async function resumeSiteAnalysis(siteAnalysisId: string): Promise<void> 
 // Cooperative pause: the per-domain worker loop checks the current status in
 // the database before starting each new page. Setting status='paused' causes
 // any in-flight page to finish its current iteration and then exit cleanly.
-async function isPaused(siteAnalysisId: string): Promise<boolean> {
+async function currentStatus(siteAnalysisId: string): Promise<string | undefined> {
   const [row] = await db
     .select({ status: siteAnalyses.status })
     .from(siteAnalyses)
     .where(eq(siteAnalyses.id, siteAnalysisId));
-  return row?.status === 'paused';
+  return row?.status;
+}
+
+async function isPaused(siteAnalysisId: string): Promise<boolean> {
+  return (await currentStatus(siteAnalysisId)) === 'paused';
 }
 
 // Exported (in addition to being used internally by startSiteAnalysis) so
