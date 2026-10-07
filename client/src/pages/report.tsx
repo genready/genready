@@ -8,7 +8,6 @@ import { AnalysisResults } from '@/components/analysis-results';
 import { AIPromptResults } from '@/components/ai-prompt-results';
 import { ContentSection } from '@/components/content-section';
 import { ContentViewTabs } from '@/components/content-view-tabs';
-import { DeterministicOptimizationPrompt } from '@/components/deterministic-optimization-prompt';
 import { AnalysisSidebar } from '@/components/analysis-sidebar';
 import { AiBotAccess } from '@/components/js-visibility-gap';
 import { Button } from '@/components/ui/button';
@@ -768,21 +767,6 @@ export default function Report() {
                               </p>
                             </div>
                           )}
-
-                          <DeterministicOptimizationPrompt
-                            readabilityMarkdown={report.readabilityMarkdown}
-                            sentences={null}
-                            pageType={
-                              (report.deterministicData as any)?.enhanced_schema_analysis
-                                ?.likelyPageType ?? 'Unknown'
-                            }
-                            highPct={0}
-                            mediumPct={0}
-                            lowPct={0}
-                            issues={[]}
-                            userPlan={(user as any)?.plan ?? null}
-                            isAdmin={isAdmin}
-                          />
                         </CardContent>
                       </Card>
                     )}
