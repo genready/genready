@@ -489,7 +489,7 @@ export function generateContentItems(
       problem:
         parts.length > 0
           ? parts.join('. ') + '.'
-          : `Content shows AI-generated text patterns (score: ${aiTextScore.toFixed(1)}/10).`,
+          : `The text has many patterns common in AI-generated writing (score: ${aiTextScore.toFixed(1)}/10).`,
       fix: 'Rewrite in your own voice. Replace AI-typical phrases like "delve into" and "leverage" with natural alternatives. Add personal experience, unique insights, and varied sentence structure.',
     });
   }

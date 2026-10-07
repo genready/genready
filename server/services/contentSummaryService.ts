@@ -272,9 +272,9 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     if (phraseList) parts.push(`AI-typical phrases like ${phraseList}`);
     if (wordList) parts.push(`overused vocabulary like ${wordList}`);
     issues.push({
-      type: 'AI-Generated Text',
+      type: 'AI-Style Text',
       count: aiText.triggeredFamilies,
-      description: `Content shows signs of AI generation${parts.length > 0 ? ': ' + parts.join(', and ') : ''}. AI search engines like Google and Perplexity deprioritize AI-generated content in favor of human expertise.`,
+      description: `The text has patterns common in AI-generated writing${parts.length > 0 ? ': ' + parts.join(', and ') : ''}. Plain, specific wording gives AI search engines more to quote.`,
       impact: aiText.verdict === 'fail' ? 'high' : 'medium',
     });
   }

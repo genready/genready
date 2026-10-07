@@ -374,6 +374,20 @@ function calcContentRepetition(report: any): number {
   return scoreContentRepetition(us, dup);
 }
 
+/**
+ * AI Text score (10 = no signals, 1 = nearly every signal) -> content score
+ * multiplier. Exported for the curve test.
+ */
+export const AI_TEXT_MULTIPLIER_CURVE: [number, number][] = [
+  [1, 0.55],
+  [2, 0.65],
+  [3, 0.8],
+  [5, 0.95],
+  [7, 0.99],
+  [8, 1.0],
+  [10, 1.0],
+];
+
 function calcAIText(report: any): number {
   const ats = (report.deterministicData as any)?.ai_text_signals;
   if (!ats || ats.score < 0) return -1; // unavailable (e.g. too short)
@@ -544,19 +558,18 @@ export const calculateDetailedContentScore = (report: any): ContentScoreResult =
 
   overall = overall + authorMod + toneMod;
 
-  // AI Text penalty multiplier: severely penalizes AI-generated content
-  // Models how AI search engines (Perplexity, Google AI) demote AI slop
+  // AI-style text multiplier. Stock phrases and uniform sentences carry little
+  // information, so they lower the score, but the detector reads style, not
+  // authorship, and AI search engines do not demonstrably demote AI-written
+  // pages. So a few signals cost little, and the cost climbs steeply only when
+  // many signal families agree (the score drops below 5 only when 3+ trigger).
+  // Kris, 2026-10-07: a slightly smaller penalty that grows with the signals.
   const ats = (report.deterministicData as any)?.ai_text_signals;
   let aiTextMod = 0;
-  if (ats && ats.score >= 0) {
-    const aiTextMultiplier = interpolateScore(ats.score, [
-      [1, 0.55],
-      [3, 0.75],
-      [5, 0.9],
-      [7, 0.98],
-      [8, 1.0],
-      [10, 1.0],
-    ]);
+  // English tells only: a page the metric leaves out must not pay its penalty.
+  const english = !isNonEnglish((report.deterministicData as any)?.page_language);
+  if (ats && ats.score >= 0 && english) {
+    const aiTextMultiplier = interpolateScore(ats.score, AI_TEXT_MULTIPLIER_CURVE);
     const penalizedOverall = overall * aiTextMultiplier;
     aiTextMod = penalizedOverall - overall; // negative when penalizing
     overall = penalizedOverall;

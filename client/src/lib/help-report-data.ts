@@ -147,13 +147,13 @@ export function buildHelpReportData(report: any): HelpReportData {
           ? 'Human-written'
           : aiText.verdict === 'warn'
             ? 'Mixed signals'
-            : 'AI-generated',
+            : 'AI-style text',
       summary:
         aiText.verdict === 'pass'
-          ? 'Content appears authentically human-written.'
+          ? 'The text reads naturally.'
           : aiText.verdict === 'warn'
-            ? `Some AI patterns detected (${aiText.triggeredFamilies} signal types). Consider reviewing for authenticity.`
-            : `Strong AI-generation patterns detected (${aiText.triggeredFamilies} signal types). AI search engines will likely deprioritize this content.`,
+            ? `Some patterns common in AI-generated writing (${aiText.triggeredFamilies} signal types). Review the flagged phrases.`
+            : `Many patterns common in AI-generated writing (${aiText.triggeredFamilies} signal types). Rewrite the flagged phrases in plain, specific words.`,
     };
   }
 
