@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import robotsParser from 'robots-parser';
-import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { fetchPageText } from './siteAnalysis/fetchPageText';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
 import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
@@ -111,11 +111,12 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     let html: string;
     let contentType = '';
     try {
-      const resp = await fetchWithTimeout(url, {}, fetchTimeoutMs);
-      if (!resp.ok) return [];
-      contentType = resp.headers.get('content-type') ?? '';
-      if (!contentType.toLowerCase().includes('text/html')) return [];
-      html = await resp.text();
+      const page = await fetchPageText(url, fetchTimeoutMs, {
+        accept: (type) => type.toLowerCase().includes('text/html'),
+      });
+      if (!page) return [];
+      contentType = page.contentType;
+      html = page.text;
     } catch {
       return [];
     }

@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import * as cheerio from 'cheerio';
-import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { fetchPageText } from './siteAnalysis/fetchPageText';
 
 // Ordered list of common locations sites publish feeds at. We try the
 // discovery-via-homepage-link path first in parallel — if the site links to
@@ -76,9 +76,9 @@ export async function crawlFeeds(
   await Promise.all(
     toTry.map(async (u) => {
       try {
-        const resp = await fetchWithTimeout(u, {}, FETCH_TIMEOUT_MS);
-        if (!resp.ok) return;
-        const text = await resp.text();
+        const page = await fetchPageText(u, FETCH_TIMEOUT_MS);
+        if (!page) return;
+        const { text } = page;
         if (!looksLikeFeed(text)) return;
         const extracted = extractUrlsFromFeed(text);
         if (extracted.length === 0) return;
