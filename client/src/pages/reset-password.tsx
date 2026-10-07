@@ -1,14 +1,14 @@
-import { useState, useRef, useEffect } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { useLocation, useSearch } from "wouter";
-import { apiRequest } from "@/lib/queryClient";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { InlineMessage } from "@/components/ui/inline-message";
-import { KeyRound, Brain } from "lucide-react";
-import { Turnstile, TurnstileInstance } from "@marsidev/react-turnstile";
+import { useState, useRef, useEffect } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useLocation, useSearch } from 'wouter';
+import { apiRequest } from '@/lib/queryClient';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { InlineMessage } from '@/components/ui/inline-message';
+import { KeyRound, Brain } from 'lucide-react';
+import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 
 export default function ResetPasswordPage() {
   const [, setLocation] = useLocation();
@@ -47,7 +47,7 @@ export default function ResetPasswordPage() {
       setInlineError(error.message || 'Password reset failed. Please try again.');
       turnstileRef.current?.reset();
       setTurnstileToken('');
-    }
+    },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
     setValidationError(null);
 
     if (!password || !confirmPassword) {
-      setValidationError("Please fill in both password fields.");
+      setValidationError('Please fill in both password fields.');
       return;
     }
     if (password !== confirmPassword) {
@@ -64,7 +64,7 @@ export default function ResetPasswordPage() {
       return;
     }
     if (!turnstileToken) {
-      setValidationError("Please complete the security verification.");
+      setValidationError('Please complete the security verification.');
       return;
     }
 
@@ -72,7 +72,7 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+    <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="w-16 h-16 bg-gradient-to-br from-blue-600 to-violet-600 rounded-xl mx-auto mb-4 flex items-center justify-center">
@@ -154,9 +154,7 @@ export default function ResetPasswordPage() {
                     disabled={resetPasswordMutation.isPending}
                     data-testid="input-confirm-password"
                   />
-                  {validationError && (
-                    <p className="text-sm text-red-600">{validationError}</p>
-                  )}
+                  {validationError && <p className="text-sm text-red-600">{validationError}</p>}
                 </div>
 
                 <div className="flex justify-center">
@@ -193,6 +191,6 @@ export default function ResetPasswordPage() {
           </Button>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

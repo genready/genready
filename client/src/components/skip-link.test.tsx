@@ -37,7 +37,14 @@ describe('focusMain', () => {
     expect(main.attrs.get('tabindex')).toBe('0');
   });
 
-  it('leaves the link to the browser when the page has no <main>', () => {
+  it('falls back to the <h1> on a page without <main>', () => {
+    const h1 = fakeMain();
+    const doc = { querySelector: (sel: 'main' | 'h1') => (sel === 'h1' ? h1 : null) };
+    expect(focusMain({ preventDefault: vi.fn() }, doc)).toBe(true);
+    expect(h1.focus).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the link to the browser when the page has neither', () => {
     const event = { preventDefault: vi.fn() };
     expect(focusMain(event, { querySelector: () => null })).toBe(false);
     expect(event.preventDefault).not.toHaveBeenCalled();

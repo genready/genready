@@ -7,15 +7,16 @@ interface FocusableMain {
 }
 
 interface MainLookup {
-  querySelector(selector: 'main'): FocusableMain | null;
+  querySelector(selector: 'main' | 'h1'): FocusableMain | null;
 }
 
 /**
- * Moves keyboard focus to the page's <main>. Pages do not share one layout, so
- * this finds the landmark at click time instead of relying on a fixed id.
+ * Moves keyboard focus to the page's <main>, or to its <h1> on a page without
+ * one. Pages do not share one layout, so this finds the target at click time
+ * instead of relying on a fixed id.
  */
 export function focusMain(event: Pick<MouseEvent, 'preventDefault'>, doc: MainLookup): boolean {
-  const main = doc.querySelector('main');
+  const main = doc.querySelector('main') ?? doc.querySelector('h1');
   if (!main) return false;
   event.preventDefault();
   if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
