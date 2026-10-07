@@ -144,7 +144,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     data['AI Text'] = {
       value:
         aiText.verdict === 'pass'
-          ? 'Human-written'
+          ? 'Natural'
           : aiText.verdict === 'warn'
             ? 'Mixed signals'
             : 'AI-style text',
