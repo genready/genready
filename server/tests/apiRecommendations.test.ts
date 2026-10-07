@@ -58,3 +58,27 @@ describe('recommendationsFromChecklist', () => {
     expect(recommendationsFromChecklist([])).toEqual([]);
   });
 });
+
+import { transformReportForApi } from '../utils/apiResponseTransformer';
+
+describe('content details for a non-English page', () => {
+  it('leaves out Filler Words and AI Text instead of showing a default', () => {
+    const report = {
+      id: 'r1',
+      url: 'https://fr.example.org/a',
+      status: 'complete',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deterministicData: {
+        page_language: 'fr',
+        density_signals: { entityScore: 9, fluffScore: 10, totalTokens: 900 },
+        ai_text_signals: { score: 9.6 },
+      },
+      aiPromptResults: {},
+    } as any;
+    const details = transformReportForApi(report, 'content').scores.details;
+    expect(details.fluff_penalty).toBeUndefined();
+    expect(details.ai_text).toBeUndefined();
+    expect(details.entity_ratio).toBeDefined();
+  });
+});

@@ -78,12 +78,15 @@ function transformContentDetails(
     verdict: verdict(entityRatio),
   };
 
-  // Unnecessary Words (fluff penalty)
-  const fluffScore = contentScore.breakdown?.['Filler Words'] ?? 5;
-  details.fluff_penalty = {
-    score: fluffScore,
-    verdict: verdict(fluffScore),
-  };
+  // Unnecessary Words (fluff penalty). Left out when the score left it out,
+  // as on a page in another language: it used to show a made-up 5.
+  const fluffScore = contentScore.breakdown?.['Filler Words'];
+  if (fluffScore !== undefined) {
+    details.fluff_penalty = {
+      score: fluffScore,
+      verdict: verdict(fluffScore),
+    };
+  }
 
   // Links to Sources (outbound citation density)
   const citationScore = contentScore.breakdown?.['Outbound Citation Density'] ?? 5;

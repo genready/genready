@@ -21,6 +21,13 @@ export function describeAddDomainError(
       if (!limit) {
         return { text: 'Full-site analysis is part of the Pro and Agency plans.', upgrade: true };
       }
+      // Agency is the top plan: there is nothing to upgrade to.
+      if (plan === 'agency') {
+        return {
+          text: `Your Agency plan includes ${limit} sites. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
+          upgrade: false,
+        };
+      }
       return {
         text: `Your ${getPlanLabel(plan)} plan includes ${limit} sites. Delete a site to add this one, or upgrade for more.`,
         upgrade: true,

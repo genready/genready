@@ -22,6 +22,13 @@ describe('describeAddDomainError', () => {
     expect(view.upgrade).toBe(false);
   });
 
+  it('does not offer an upgrade on the top plan', () => {
+    expect(describeAddDomainError('domain_limit_reached', 'agency')).toEqual({
+      text: 'Your Agency plan includes 10 sites. Delete a site to add this one, or email kris@genready.ai to talk about more.',
+      upgrade: false,
+    });
+  });
+
   it('says the site is already there instead of adding it twice', () => {
     expect(describeAddDomainError('domain_already_added', 'pro')).toEqual({
       text: 'This site is already in your sites. Open it from the Sites list.',

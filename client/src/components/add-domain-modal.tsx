@@ -51,8 +51,17 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl">
-        <h2 className="text-xl font-semibold mb-1">Analyze a full site</h2>
+      {/* Announced as a dialog, and Escape closes it, like the other dialogs. */}
+      <div
+        className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-domain-title"
+        onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}
+      >
+        <h2 id="add-domain-title" className="text-xl font-semibold mb-1">
+          Analyze a full site
+        </h2>
         <p className="text-sm text-gray-500 mb-4">
           We'll find your site's pages right away, then you choose which ones to analyze. You can
           verify that you own the site later.
