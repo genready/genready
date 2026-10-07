@@ -26,7 +26,7 @@ import {
   type Locator,
   type VerifySpec,
 } from '@shared/findings/contract';
-import { ruleForChecklistMetric, ruleForFixPlanAction, type Rule } from '@shared/findings/rules';
+import { ruleForChecklistItem, ruleForFixPlanAction, type Rule } from '@shared/findings/rules';
 import type { FixPlanAction } from '../fixPlanService';
 import { fingerprint, findingId, normalizeTarget, siteTarget } from './fingerprint';
 
@@ -205,7 +205,7 @@ export function projectChecklist(
   const target = normalizeTarget(page.url);
 
   return items.flatMap((item) => {
-    const rule = ruleForChecklistMetric(item.metric);
+    const rule = ruleForChecklistItem(item);
     if (!rule) return [];
 
     return [

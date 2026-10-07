@@ -16,6 +16,7 @@
  * Pure module: no crypto, no node built-ins. Imported by the browser bundle.
  */
 import type { AgentPolicy, Determinism, FindingCategory, FixType } from './contract';
+import { isSchemaAbsentProblem } from '../fixChecklist';
 
 export interface Rule {
   id: string;
@@ -160,6 +161,22 @@ export const RULES: Record<string, Rule> = {
     agentPolicy: 'apply',
     fixType: 'template',
     verifyMode: 'assert',
+  }),
+  /**
+   * Structured data is there, but of the wrong type or short of the properties
+   * rich results need. Only a re-score can confirm it: the JSON-LD was present
+   * all along, so "is there any JSON-LD" would call it fixed while every scan
+   * still flags it, and the next scan would then report a false regression.
+   */
+  'content.schema.incomplete': rule({
+    id: 'content.schema.incomplete',
+    metric: 'Schema Markup',
+    category: 'content',
+    determinism: 'deterministic',
+    agentPolicy: 'apply',
+    fixType: 'template',
+    verifyMode: 'rescore',
+    metricKey: 'JSON-LD Schema',
   }),
   /** The site-wide form: some pages of a type carry the schema, others do not. */
   'content.schema.template_gap': rule({
@@ -426,7 +443,19 @@ export function ruleForChecklistMetric(metric: string): Rule | undefined {
   return id ? RULES[id] : undefined;
 }
 
-export function ruleForFixPlanAction(action: { id: string; metric: string }): Rule | undefined {
+/** The rule for one checklist item. Schema Markup splits on whether any schema was found. */
+export function ruleForChecklistItem(item: { metric: string; problem: string }): Rule | undefined {
+  if (item.metric === 'Schema Markup' && !isSchemaAbsentProblem(item.problem)) {
+    return RULES['content.schema.incomplete'];
+  }
+  return ruleForChecklistMetric(item.metric);
+}
+
+export function ruleForFixPlanAction(action: {
+  id: string;
+  metric: string;
+  problem?: string;
+}): Rule | undefined {
   const exact = RULE_BY_ACTION_ID[action.id];
   if (exact) return RULES[exact];
 
@@ -434,6 +463,9 @@ export function ruleForFixPlanAction(action: { id: string; metric: string }): Ru
     if (action.id.startsWith(prefix)) return RULES[ruleId];
   }
 
-  // Aggregated page issues (`issue-<metric slug>`) carry a checklist metric.
-  return ruleForChecklistMetric(action.metric);
+  // Aggregated page issues (`issue-<metric slug>`) carry a checklist metric,
+  // and the problem most of their pages share. Schema Markup splits on it the
+  // way a page item does; with no problem it is treated as incomplete, which
+  // only a re-score can confirm.
+  return ruleForChecklistItem({ metric: action.metric, problem: action.problem ?? '' });
 }

@@ -242,6 +242,10 @@ vi.mock('../services/webhookService', () => ({
   notifyFindingsRegressed: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../services/findings/reconcileReport', () => ({
+  reconcileReportFindings: vi.fn().mockResolvedValue(undefined),
+}));
+
 // ── Now import the module under test + mocked modules ─────────────────────
 
 import {
@@ -254,7 +258,8 @@ import { aiService } from '../services/ai';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { db } from '../db';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
-import { notifyReportFailed } from '../services/webhookService';
+import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
+import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import {
   computeContentHash,
   findCachedAnalysis,
@@ -800,6 +805,46 @@ describe('analysisWorker', () => {
       expect(cacheWrite[1].finalScores.overall).toBe(72);
     });
 
+    // The metadata was kept, but nothing read it: the cache path returned
+    // before the webhook and the findings memory. An API client waiting on
+    // report.completed for a re-scan of an unchanged page waited forever, and
+    // a revert to an earlier version of a page never raised finding.regressed.
+    it('sends report.completed and reconciles findings on a cache hit', async () => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+      mFetchRobotsTxt.mockResolvedValue({ status: 'success', content: 'User-agent: *\nAllow: /' });
+      mFetchSitemap.mockResolvedValue({ status: 'not_found', content: null });
+
+      const routeMetadata = { apiScope: 'full', source: 'api', apiKeyId: 'key-1' };
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport({ finalScores: routeMetadata }))
+        .mockResolvedValueOnce(
+          makeReport({
+            finalScores: routeMetadata,
+            deterministicData: { crawlability_analysis: { overallScore: 80 } },
+            aiPromptResults: {},
+          }),
+        );
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      expect(notifyReportCompleted).toHaveBeenCalledTimes(1);
+      expect(notifyReportCompleted).toHaveBeenCalledWith(
+        'test-job-123',
+        'https://example.com/article/test',
+        expect.objectContaining({ apiKeyId: 'key-1', overall: 72 }),
+      );
+      expect(reconcileReportFindings).toHaveBeenCalledTimes(1);
+      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123');
+      // Only after the cached scores are stored: reconciliation reads them.
+      const writeOrder = mStorage.updateAnalysisReport.mock.invocationCallOrder.at(-1)!;
+      expect((reconcileReportFindings as any).mock.invocationCallOrder[0]).toBeGreaterThan(
+        writeOrder,
+      );
+    });
+
     it('keeps the API metadata on the cloned-scores fallback too', async () => {
       // The second cache write site, reached when the crawlability refresh
       // throws. It had the same bug.
@@ -828,6 +873,8 @@ describe('analysisWorker', () => {
       );
       expect(fallbackWrite).toBeTruthy();
       expect(fallbackWrite[1].finalScores).toMatchObject(routeMetadata);
+      expect(notifyReportCompleted).toHaveBeenCalledTimes(1);
+      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123');
     });
 
     it('should persist fromCache and finalScores.snapshot on cache hit (fresh crawlability path)', async () => {
