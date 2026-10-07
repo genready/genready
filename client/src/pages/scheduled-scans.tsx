@@ -10,6 +10,7 @@ import {
   useDeleteScheduledScan,
   useScheduledScanHistory,
 } from '../hooks/use-scheduled-scans';
+import { describeScheduleError } from '@/lib/schedule-errors';
 import { useToast } from '../hooks/use-toast';
 import type { ScheduledScan } from '../lib/api-scheduled-scans';
 import { Button } from '@/components/ui/button';
@@ -49,21 +50,6 @@ function relativeTime(dateStr: string | null): string {
   }
   const d = Math.round(abs / 86_400_000);
   return isPast ? `${d}d ago` : `in ${d}d`;
-}
-
-function CadenceBadge({ cadence }: { cadence: string }) {
-  const colors: Record<string, string> = {
-    daily: 'bg-blue-100 text-blue-800',
-    weekly: 'bg-purple-100 text-purple-800',
-    monthly: 'bg-green-100 text-green-800',
-  };
-  return (
-    <span
-      className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${colors[cadence] ?? 'bg-gray-100 text-gray-700'}`}
-    >
-      {cadence}
-    </span>
-  );
 }
 
 function HistoryDrawer({ scan, onClose }: { scan: ScheduledScan; onClose: () => void }) {
@@ -114,8 +100,8 @@ function CreateModal({ onClose }: { onClose: () => void }) {
       onClose();
     } catch (err: any) {
       toast({
-        title: 'Error',
-        description: err?.message ?? 'Failed to create',
+        title: 'Could not schedule this scan',
+        description: describeScheduleError(err),
         variant: 'destructive',
       });
     }
@@ -215,6 +201,16 @@ export default function ScheduledScansPage() {
     }
   }
 
+  async function handleCadence(scan: ScheduledScan, cadence: Cadence) {
+    if (cadence === scan.cadence) return;
+    try {
+      await updateScan.mutateAsync({ id: scan.id, cadence });
+      toast({ title: `Now runs ${cadence}` });
+    } catch {
+      toast({ title: 'Failed to update', variant: 'destructive' });
+    }
+  }
+
   async function handleDelete(id: string) {
     if (!confirm('Delete this scheduled scan?')) return;
     try {
@@ -256,7 +252,22 @@ export default function ScheduledScansPage() {
                 {scan.url}
               </button>
               <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 flex-wrap">
-                <CadenceBadge cadence={scan.cadence} />
+                <Select
+                  value={scan.cadence}
+                  onValueChange={(value) => handleCadence(scan, value as Cadence)}
+                >
+                  <SelectTrigger
+                    className="h-7 w-[6.5rem] text-xs"
+                    aria-label={`How often to scan ${scan.url}`}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="daily">Daily</SelectItem>
+                    <SelectItem value="weekly">Weekly</SelectItem>
+                    <SelectItem value="monthly">Monthly</SelectItem>
+                  </SelectContent>
+                </Select>
                 <span>Last run: {relativeTime(scan.lastRunAt)}</span>
                 <span>Next run: {relativeTime(scan.nextRunAt)}</span>
               </div>
