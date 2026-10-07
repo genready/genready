@@ -1,0 +1,47 @@
+import { describe, it, expect } from 'vitest';
+import { ApiError } from './queryClient';
+import { describeScheduleError } from './schedule-errors';
+
+const limitError = (plan: string, limit: number) =>
+  new ApiError(
+    402,
+    { error: 'scheduled_scan_limit_reached', used: limit, limit, plan } as never,
+    'scheduled_scan_limit_reached',
+  );
+
+describe('describeScheduleError', () => {
+  // The 11th schedule on Pro showed a toast reading "scheduled_scan_limit_reached".
+  it('names the plan limit and the way out on Pro', () => {
+    const text = describeScheduleError(limitError('pro', 10));
+    expect(text).toBe(
+      'Your Pro plan includes 10 scheduled scans. Delete one to add another, or upgrade to Agency for 30.',
+    );
+  });
+
+  it('offers no upgrade on Agency, the top plan', () => {
+    const text = describeScheduleError(limitError('agency', 30));
+    expect(text).toContain('Your Agency plan includes 30 scheduled scans');
+    expect(text).not.toContain('upgrade');
+  });
+
+  it('explains a plan without scheduled scans', () => {
+    const err = new ApiError(403, { error: 'scheduled_scans_not_available' } as never, 'x');
+    expect(describeScheduleError(err)).toBe(
+      'Scheduled scans are part of the Pro and Agency plans.',
+    );
+  });
+
+  it('keeps a readable server message and hides unknown codes', () => {
+    const readable = new ApiError(
+      400,
+      { error: 'invalid_url', message: 'Invalid or unsafe URL' } as never,
+      'Invalid or unsafe URL',
+    );
+    expect(describeScheduleError(readable)).toBe('Invalid or unsafe URL');
+    const bare = new ApiError(500, { error: 'internal_error' } as never, 'internal_error');
+    expect(describeScheduleError(bare)).toBe(
+      'Could not create the scheduled scan. Try again in a moment.',
+    );
+    expect(describeScheduleError(new Error('Network down'))).toBe('Network down');
+  });
+});

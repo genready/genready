@@ -9,6 +9,7 @@ import {
   useUpdateScheduledScan,
   useScheduledScanHistory,
 } from '@/hooks/use-scheduled-scans';
+import { describeScheduleError } from '@/lib/schedule-errors';
 import { useToast } from '@/hooks/use-toast';
 import type { ScheduledScan } from '@/lib/api-scheduled-scans';
 
@@ -143,8 +144,8 @@ export function ScheduleSection({ url }: { url: string }) {
               toast({ title: 'Scheduled scan created' });
             } catch (err: any) {
               toast({
-                title: 'Error',
-                description: err?.message ?? 'Failed to schedule',
+                title: 'Could not schedule this scan',
+                description: describeScheduleError(err),
                 variant: 'destructive',
               });
             }
