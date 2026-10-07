@@ -384,6 +384,28 @@ async function runAIPrompts(
   }
 }
 
+/**
+ * What every finished scan owes the outside world, cached or not: the API
+ * webhook (a no-op for web-UI reports) and the findings memory. A cache hit
+ * used to skip both, so a re-scan of an unchanged page never told its
+ * subscriber it had finished, and a revert to an earlier version of a page
+ * never raised finding.regressed. Neither may fail the scan.
+ */
+function announceCompletion(
+  jobId: string,
+  url: string,
+  finalScores: Record<string, unknown>,
+): void {
+  notifyReportCompleted(jobId, url, finalScores).catch((err) =>
+    workerLogger.error({ err, jobId }, 'Completion webhook notify failed'),
+  );
+  // Remember what this scan found, so a later session can tell a new problem
+  // from one that came back. Runs after the scores are written: it reads them.
+  reconcileReportFindings(jobId).catch((err) =>
+    workerLogger.error({ err, jobId }, 'Finding state reconciliation failed'),
+  );
+}
+
 export async function startAnalysisWorker(jobId: string): Promise<void> {
   if (activeJobs.has(jobId)) {
     workerLogger.debug({ jobId }, 'Job is already active on this instance');
@@ -619,25 +641,27 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
             const clientCrawlabilityScore =
               Math.round((freshCrawlability.overallScore || 0) * 10) / 10;
 
+            const cachedScores = {
+              // Same reason as the fresh-analysis path below: the route
+              // layer wrote apiScope, source and apiKeyId here before the
+              // worker started. Replacing the object instead of merging it
+              // drops them, and apiKeyId is how a webhook finds its
+              // subscriber, so a cached scan would silently notify nobody.
+              ...((report.finalScores as any) ?? {}),
+              overall: clientOverallScore,
+              content_score: clientContentScore,
+              crawlability_score: clientCrawlabilityScore,
+              _fromCache: true,
+              _crawlabilityRefreshed: true,
+              snapshot: buildScoreSnapshot(reportForScoring),
+            };
             await storage.updateAnalysisReport(jobId, {
               currentStage: null,
               deterministicData: patchedDeterministicData,
               fromCache: true,
-              finalScores: {
-                // Same reason as the fresh-analysis path below: the route
-                // layer wrote apiScope, source and apiKeyId here before the
-                // worker started. Replacing the object instead of merging it
-                // drops them, and apiKeyId is how a webhook finds its
-                // subscriber, so a cached scan would silently notify nobody.
-                ...((report.finalScores as any) ?? {}),
-                overall: clientOverallScore,
-                content_score: clientContentScore,
-                crawlability_score: clientCrawlabilityScore,
-                _fromCache: true,
-                _crawlabilityRefreshed: true,
-                snapshot: buildScoreSnapshot(reportForScoring),
-              },
+              finalScores: cachedScores,
             });
+            announceCompletion(jobId, report.url, cachedScores);
             workerLogger.info(
               `[cache] Updated report ${jobId} with fresh crawlability (score: ${clientCrawlabilityScore}) and recomputed overall: ${clientOverallScore}`,
             );
@@ -667,19 +691,21 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
                   ((clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore ||
                     0) * 10,
                 ) / 10;
+              const fallbackScores = {
+                // As above: keep what the route layer put here.
+                ...((report.finalScores as any) ?? {}),
+                overall: clientOverallScore,
+                content_score: clientContentScore,
+                crawlability_score: clientCrawlabilityScore,
+                _fromCache: true,
+                snapshot: buildScoreSnapshot(reportForScoring),
+              };
               await storage.updateAnalysisReport(jobId, {
                 currentStage: null,
                 fromCache: true,
-                finalScores: {
-                  // As above: keep what the route layer put here.
-                  ...((report.finalScores as any) ?? {}),
-                  overall: clientOverallScore,
-                  content_score: clientContentScore,
-                  crawlability_score: clientCrawlabilityScore,
-                  _fromCache: true,
-                  snapshot: buildScoreSnapshot(reportForScoring),
-                },
+                finalScores: fallbackScores,
               });
+              announceCompletion(jobId, report.url, fallbackScores);
             }
           } catch (innerErr) {
             workerLogger.warn({ err: innerErr }, 'Could not patch scores on cloned report');
@@ -1416,19 +1442,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       contentHash,
     });
 
-    // Notify API webhook subscribers (fire-and-forget; no-op for web-UI reports)
-    notifyReportCompleted(jobId, report.url, {
+    announceCompletion(jobId, report.url, {
       ...((report.finalScores as any) ?? {}),
       overall: clientOverallScore,
       content_score: clientContentScore,
       crawlability_score: clientCrawlabilityScore,
-    }).catch((err) => workerLogger.error({ err, jobId }, 'Completion webhook notify failed'));
-
-    // Remember what this scan found, so a later session can tell a new problem
-    // from one that came back. Never allowed to fail the scan itself.
-    reconcileReportFindings(jobId).catch((err) =>
-      workerLogger.error({ err, jobId }, 'Finding state reconciliation failed'),
-    );
+    });
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
     workerLogger.info('Breakdown by stages:');

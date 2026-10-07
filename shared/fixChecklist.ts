@@ -71,6 +71,22 @@ export interface ChecklistItem {
 
 export type FixChecklistScope = 'full' | 'content' | 'crawlability';
 
+// ── Schema Markup: absent or incomplete ──────────────────────────────────
+
+/** The Schema Markup problem when a page carries no structured data at all. */
+const NO_SCHEMA = 'No Article/WebPage schema markup found.';
+const NO_MATCHING_SCHEMA = 'but no matching schema markup found.';
+
+/**
+ * Whether a Schema Markup item is about structured data that is not there at
+ * all, rather than structured data of the wrong type or short of properties.
+ * The two need different fixes and different checks: "is there any JSON-LD"
+ * confirms the first and says nothing about the second.
+ */
+export function isSchemaAbsentProblem(problem: string): boolean {
+  return problem.startsWith(NO_SCHEMA) || problem.includes(NO_MATCHING_SCHEMA);
+}
+
 // ── Severity helpers ──────────────────────────────────────────────────────
 
 type ImportanceTier = 1 | 2 | 3;
@@ -360,11 +376,11 @@ export function generateContentItems(
     if (likelyType && schemaNames.length > 0) {
       schemaProblem = `Page detected as "${likelyType}" but ${schemaNames.includes(likelyType) ? 'schema needs improvement' : `missing ${likelyType} schema`}. Found: ${schemaNames.join(', ')}.`;
     } else if (likelyType) {
-      schemaProblem = `Page detected as "${likelyType}" but no matching schema markup found.`;
+      schemaProblem = `Page detected as "${likelyType}" ${NO_MATCHING_SCHEMA}`;
     } else if (schemaNames.length > 0) {
       schemaProblem = `Detected schemas: ${schemaNames.join(', ')}, but implementation needs improvement.`;
     } else {
-      schemaProblem = 'No Article/WebPage schema markup found.';
+      schemaProblem = NO_SCHEMA;
     }
     if (Array.isArray(missingForEligibility) && missingForEligibility.length > 0) {
       schemaProblem += ` Missing for rich results: ${missingForEligibility.slice(0, 5).join(', ')}.`;
