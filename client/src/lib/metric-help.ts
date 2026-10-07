@@ -77,13 +77,13 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   },
   Originality: {
     title: 'Originality',
-    description: 'How original and authentically human your content is',
+    description: 'How much fresh, specific wording your content brings',
     whatItMeasures:
-      'Originality measures two dimensions: whether your content repeats itself (Content Repetition) and whether it shows signs of being AI-generated (AI Text).',
+      'Originality measures two things: whether your content repeats itself (Content Repetition) and how many patterns common in AI-generated writing it contains (AI Text).',
     whyItMattersForAI:
-      'AI search engines like Google and Perplexity strongly prefer original, human-written content with authentic voice and expertise. Content that appears AI-generated gets heavily deprioritized regardless of how well-structured or factual it is.',
+      'AI search engines quote passages that add something specific. Repeated wording and stock phrases say little per word, so they give an engine fewer reasons to cite the page. The AI Text part reads writing patterns. It cannot tell who or what wrote the text.',
     howToImprove:
-      'Write in your own voice, add personal experience and unique insights, vary your sentence structure naturally, and avoid AI-typical phrases and vocabulary.',
+      'Say each point once, add specific facts and your own experience, vary your sentence structure, and replace stock phrases with plain, specific words.',
   },
 
   // === Sub-metric help ===
