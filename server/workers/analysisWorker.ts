@@ -4,7 +4,7 @@ import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
-import { eq, sql, and, lt, asc } from 'drizzle-orm';
+import { eq, sql, and, lt, asc, notInArray } from 'drizzle-orm';
 import { performDeterministicAnalysis } from '../services/analysisService';
 import * as cheerio from 'cheerio';
 import { aiService } from '../services/ai';
@@ -66,6 +66,7 @@ import {
   AI_STAGE2_TIMEOUT_MS,
   JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
+import { createSlotPool } from './analysisSlots';
 
 // ── Re-exports for external consumers ─────────────────────────────────────
 export {
@@ -78,6 +79,8 @@ export {
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 const activeJobs = new Map<string, boolean>();
+// Site pages and scheduled scans waiting for an analysis place.
+const waitingJobs = new Set<string>();
 
 /**
  * Check if a job has been cancelled. Throws CancelledError to exit the pipeline.
@@ -118,6 +121,12 @@ export async function waitForJobCompletion(timeoutMs: number = 30000): Promise<v
 
 export async function cleanupStaleReports(): Promise<void> {
   try {
+    // A job this process is running, or one waiting for an analysis place,
+    // is not stranded however old its row is: with the shared limit a site
+    // page or a queued scan can wait well past 10 minutes. The sweep runs in
+    // this process (cleanup.ts), so it can ask. After a restart both sets are
+    // empty and real orphans are failed as before.
+    const liveIds = [...activeJobs.keys(), ...waitingJobs];
     const result = await db
       .update(analysisReports)
       .set({ status: 'failed', errorMessage: 'Analysis timed out or was interrupted' })
@@ -125,6 +134,7 @@ export async function cleanupStaleReports(): Promise<void> {
         and(
           sql`${analysisReports.status} IN ('processing', 'analyzing', 'analyzing_ai')`,
           sql`${analysisReports.createdAt} < NOW() - INTERVAL '10 minutes'`,
+          ...(liveIds.length > 0 ? [notInArray(analysisReports.id, liveIds)] : []),
         ),
       )
       .returning({
@@ -149,57 +159,51 @@ export async function cleanupStaleReports(): Promise<void> {
   }
 }
 
-// ── DB-based concurrency helpers ────────────────────────────────────────────
+// ── Concurrency ─────────────────────────────────────────────────────────────
 
-async function getActiveJobCountFromDB(excludeId?: string): Promise<number> {
-  try {
-    const conditions = [
-      eq(analysisReports.status, 'processing'),
-      sql`${analysisReports.createdAt} > NOW() - INTERVAL '10 minutes'`,
-    ];
-    if (excludeId) {
-      conditions.push(sql`${analysisReports.id} != ${excludeId}`);
-    }
-    const result = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(analysisReports)
-      .where(and(...conditions));
-    return result[0]?.count ?? 0;
-  } catch {
-    return 0;
-  }
+/**
+ * Starts one queued single scan in a place the pool has reserved. The claim
+ * flips 'queued' to 'processing' only if the row is still queued, so a job is
+ * never started twice.
+ */
+async function claimQueuedSingle(): Promise<boolean> {
+  const [row] = await db
+    .select({ id: analysisReports.id })
+    .from(analysisReports)
+    .where(eq(analysisReports.status, 'queued'))
+    .orderBy(asc(analysisReports.createdAt))
+    .limit(1);
+  if (!row || activeJobs.has(row.id)) return false;
+  const updated = await db
+    .update(analysisReports)
+    .set({ status: 'processing' })
+    .where(and(eq(analysisReports.id, row.id), eq(analysisReports.status, 'queued')))
+    .returning({ id: analysisReports.id });
+  if (updated.length === 0) return false;
+  runSingle(row.id, true);
+  return true;
 }
 
-async function processQueuedJobs(): Promise<void> {
-  try {
-    const activeCount = await getActiveJobCountFromDB();
-    if (activeCount >= MAX_CONCURRENT_JOBS) return;
+// Site pages may hold all places but one, so a single scan always has room.
+const slots = createSlotPool({
+  capacity: MAX_CONCURRENT_JOBS,
+  siteCapacity: Math.max(1, MAX_CONCURRENT_JOBS - 1),
+  claimQueuedSingle,
+});
 
-    const slots = MAX_CONCURRENT_JOBS - activeCount;
-    const result = await db
-      .select({ id: analysisReports.id })
-      .from(analysisReports)
-      .where(eq(analysisReports.status, 'queued'))
-      .orderBy(asc(analysisReports.createdAt))
-      .limit(slots);
+/** Runs a single scan. `counted` is false only when the job could not be queued. */
+function runSingle(jobId: string, counted: boolean): void {
+  activeJobs.set(jobId, true);
+  processAnalysisJob(jobId).finally(() => {
+    activeJobs.delete(jobId);
+    workerLogger.info({ jobId, remaining: activeJobs.size }, 'Job finished');
+    if (counted) slots.release('single');
+  });
+}
 
-    for (const row of result) {
-      if (activeJobs.has(row.id)) continue;
-      const updated = await db
-        .update(analysisReports)
-        .set({ status: 'processing' })
-        .where(and(eq(analysisReports.id, row.id), eq(analysisReports.status, 'queued')))
-        .returning({ id: analysisReports.id });
-      if (updated.length === 0) continue;
-      activeJobs.set(row.id, true);
-      processAnalysisJob(row.id).finally(() => {
-        activeJobs.delete(row.id);
-        processQueuedJobs().catch((e) => workerLogger.error({ err: e }, 'Queue processing error'));
-      });
-    }
-  } catch (error) {
-    workerLogger.error({ err: error }, 'Error processing queued jobs');
-  }
+/** Starts single scans that were queued before this process started. */
+export function startQueuedAnalyses(): Promise<void> {
+  return slots.drain();
 }
 
 /**
@@ -412,40 +416,29 @@ export async function startAnalysisWorker(jobId: string): Promise<void> {
     return;
   }
 
-  try {
-    const activeCount = await getActiveJobCountFromDB(jobId);
-
-    if (activeCount >= MAX_CONCURRENT_JOBS) {
-      workerLogger.info(
-        { jobId, activeCount, max: MAX_CONCURRENT_JOBS },
-        'Queueing job — max concurrent reached',
-      );
-      await db
-        .update(analysisReports)
-        .set({ status: 'queued' })
-        .where(eq(analysisReports.id, jobId));
-      return;
-    }
-
+  if (slots.tryAcquireSingle()) {
     workerLogger.info(
-      { jobId, activeCount: activeCount + 1, max: MAX_CONCURRENT_JOBS },
+      { jobId, running: slots.running, max: MAX_CONCURRENT_JOBS },
       'Starting job immediately',
     );
-    activeJobs.set(jobId, true);
-    processAnalysisJob(jobId).finally(() => {
-      activeJobs.delete(jobId);
-      workerLogger.info({ jobId, remaining: activeJobs.size }, 'Job finished');
-      processQueuedJobs().catch((e) => workerLogger.error({ err: e }, 'Queue processing error'));
-    });
+    runSingle(jobId, true);
+    return;
+  }
+
+  workerLogger.info(
+    { jobId, running: slots.running, max: MAX_CONCURRENT_JOBS },
+    'Queueing job — max concurrent reached',
+  );
+  try {
+    await db.update(analysisReports).set({ status: 'queued' }).where(eq(analysisReports.id, jobId));
+    // A place freed while the write was in flight found no queued row, and
+    // nothing else would look again until another job ended.
+    void slots.drain();
   } catch (error) {
-    workerLogger.error({ jobId, err: (error as any)?.message }, 'Error starting analysis worker');
-    if (!activeJobs.has(jobId)) {
-      activeJobs.set(jobId, true);
-      processAnalysisJob(jobId).finally(() => {
-        activeJobs.delete(jobId);
-        processQueuedJobs().catch((e) => workerLogger.error({ err: e }, 'Queue processing error'));
-      });
-    }
+    // A job that cannot be queued would sit in 'processing' until the stale
+    // cleanup fails it. Running it over the limit is the lesser harm.
+    workerLogger.error({ jobId, err: (error as any)?.message }, 'Could not queue job, running it');
+    runSingle(jobId, false);
   }
 }
 
@@ -463,7 +456,20 @@ export async function runAnalysisJobAndWait(
   jobId: string,
   opts?: AnalysisJobOptions,
 ): Promise<void> {
-  await processAnalysisJob(jobId, opts);
+  // Site pages share the single-scan limit; they used to run outside it.
+  waitingJobs.add(jobId);
+  try {
+    await slots.acquireSite();
+  } finally {
+    waitingJobs.delete(jobId);
+  }
+  activeJobs.set(jobId, true);
+  try {
+    await processAnalysisJob(jobId, opts);
+  } finally {
+    activeJobs.delete(jobId);
+    slots.release('site');
+  }
 }
 
 async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) {

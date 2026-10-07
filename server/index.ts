@@ -518,8 +518,10 @@ process.on('SIGINT', () => {
 
   // Clean up stale reports stuck in 'processing' from a previous crashed instance
   try {
-    const { cleanupStaleReports } = await import('./workers/analysisWorker');
+    const { cleanupStaleReports, startQueuedAnalyses } = await import('./workers/analysisWorker');
     await cleanupStaleReports();
+    // Scans queued before a restart used to wait until some other job ended.
+    void startQueuedAnalyses();
   } catch (err) {
     console.warn('[startup] Stale report cleanup failed (non-fatal):', err);
   }

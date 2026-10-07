@@ -30,6 +30,7 @@ vi.mock('drizzle-orm', () => ({
   ),
   and: vi.fn((...args: any[]) => ({ op: 'and', args })),
   lt: vi.fn((...args: any[]) => ({ op: 'lt', args })),
+  notInArray: vi.fn((...args: any[]) => ({ op: 'notInArray', args })),
   gt: vi.fn((...args: any[]) => ({ op: 'gt', args })),
   asc: vi.fn((col: any) => col),
   desc: vi.fn((col: any) => col),
@@ -250,6 +251,7 @@ vi.mock('../services/findings/reconcileReport', () => ({
 
 import {
   startAnalysisWorker,
+  cleanupStaleReports,
   hasActiveJobs,
   waitForJobCompletion,
 } from '../workers/analysisWorker';
@@ -1266,21 +1268,78 @@ describe('analysisWorker', () => {
   });
 
   describe('concurrency control', () => {
-    it('should queue job when max concurrent slots are full', async () => {
-      // Simulate 3 active processing jobs (MAX_CONCURRENT_JOBS)
+    // The limit used to count reports in status 'processing', which a job
+    // leaves within milliseconds, so it almost never applied. It is now the
+    // number of analyses this process is running.
+    it('queues a fourth single scan while three are running, then starts it', async () => {
+      let finish!: () => void;
+      const held = new Promise<null>((resolve) => (finish = () => resolve(null)));
+      mStorage.getAnalysisReport.mockImplementation(() => held);
+      const queueWrites: unknown[] = [];
+      mDb.update.mockImplementation(() => {
+        const c: any = {};
+        c.set = vi.fn((payload: unknown) => {
+          queueWrites.push(payload);
+          return c;
+        });
+        c.where = vi.fn(() => {
+          const result: any = Promise.resolve();
+          result.returning = vi.fn().mockResolvedValue([{ id: 'job-4' }]);
+          return result;
+        });
+        return c;
+      });
+      let queued = ['job-4'];
       mDb.select.mockImplementation(() => {
         const c: any = {};
         c.from = vi.fn().mockReturnValue(c);
-        c.where = vi.fn().mockResolvedValue([{ count: 3 }]);
+        c.where = vi.fn().mockReturnValue(c);
         c.orderBy = vi.fn().mockReturnValue(c);
-        c.limit = vi.fn().mockResolvedValue([]);
+        c.limit = vi.fn(async () => {
+          const rows = queued.map((id) => ({ id }));
+          queued = [];
+          return rows;
+        });
         return c;
       });
 
-      await startAnalysisWorker('queued-job');
-      await new Promise((r) => setTimeout(r, 200));
-      // Should have called db.update to set status to 'queued'
-      expect(mDb.update).toHaveBeenCalled();
+      for (const id of ['job-1', 'job-2', 'job-3', 'job-4']) await startAnalysisWorker(id);
+      expect(queueWrites).toEqual([{ status: 'queued' }]);
+
+      finish(); // the three running jobs end ('report not found')
+      await new Promise((r) => setTimeout(r, 50));
+      expect(queueWrites).toContainEqual({ status: 'processing' });
+      await waitForJob();
+    });
+  });
+
+  describe('stale report sweep', () => {
+    // With the shared limit a queued scan or a site page can wait well past
+    // the sweep's 10 minutes. Failing it then sent report.failed for a job
+    // that went on to complete.
+    it('never fails a report this process is still running', async () => {
+      let finish!: () => void;
+      const held = new Promise<null>((resolve) => (finish = () => resolve(null)));
+      mStorage.getAnalysisReport.mockImplementation(() => held);
+      await startAnalysisWorker('live-job');
+
+      let where: any;
+      mDb.update.mockImplementation(() => {
+        const c: any = {};
+        c.set = vi.fn().mockReturnValue(c);
+        c.where = vi.fn((w: any) => {
+          where = w;
+          return c;
+        });
+        c.returning = vi.fn().mockResolvedValue([]);
+        return c;
+      });
+      await cleanupStaleReports();
+
+      const excluded = where.args.find((a: any) => a?.op === 'notInArray');
+      expect(excluded?.args[1]).toContain('live-job');
+      finish();
+      await waitForJob();
     });
   });
 
