@@ -1266,21 +1266,48 @@ describe('analysisWorker', () => {
   });
 
   describe('concurrency control', () => {
-    it('should queue job when max concurrent slots are full', async () => {
-      // Simulate 3 active processing jobs (MAX_CONCURRENT_JOBS)
+    // The limit used to count reports in status 'processing', which a job
+    // leaves within milliseconds, so it almost never applied. It is now the
+    // number of analyses this process is running.
+    it('queues a fourth single scan while three are running, then starts it', async () => {
+      let finish!: () => void;
+      const held = new Promise<null>((resolve) => (finish = () => resolve(null)));
+      mStorage.getAnalysisReport.mockImplementation(() => held);
+      const queueWrites: unknown[] = [];
+      mDb.update.mockImplementation(() => {
+        const c: any = {};
+        c.set = vi.fn((payload: unknown) => {
+          queueWrites.push(payload);
+          return c;
+        });
+        c.where = vi.fn(() => {
+          const result: any = Promise.resolve();
+          result.returning = vi.fn().mockResolvedValue([{ id: 'job-4' }]);
+          return result;
+        });
+        return c;
+      });
+      let queued = ['job-4'];
       mDb.select.mockImplementation(() => {
         const c: any = {};
         c.from = vi.fn().mockReturnValue(c);
-        c.where = vi.fn().mockResolvedValue([{ count: 3 }]);
+        c.where = vi.fn().mockReturnValue(c);
         c.orderBy = vi.fn().mockReturnValue(c);
-        c.limit = vi.fn().mockResolvedValue([]);
+        c.limit = vi.fn(async () => {
+          const rows = queued.map((id) => ({ id }));
+          queued = [];
+          return rows;
+        });
         return c;
       });
 
-      await startAnalysisWorker('queued-job');
-      await new Promise((r) => setTimeout(r, 200));
-      // Should have called db.update to set status to 'queued'
-      expect(mDb.update).toHaveBeenCalled();
+      for (const id of ['job-1', 'job-2', 'job-3', 'job-4']) await startAnalysisWorker(id);
+      expect(queueWrites).toEqual([{ status: 'queued' }]);
+
+      finish(); // the three running jobs end ('report not found')
+      await new Promise((r) => setTimeout(r, 50));
+      expect(queueWrites).toContainEqual({ status: 'processing' });
+      await waitForJob();
     });
   });
 
