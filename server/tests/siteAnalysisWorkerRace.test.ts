@@ -79,7 +79,7 @@ vi.mock('drizzle-orm', async (importOriginal) => {
   return { ...actual, sql: sqlSpy };
 });
 
-import { run } from '../workers/siteAnalysisWorker';
+import { run, startSiteAnalysis } from '../workers/siteAnalysisWorker';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -131,8 +131,10 @@ interface UpdateCall {
 function setupDb(opts: {
   pages: (PageRow | undefined)[];
   isPausedAt?: (callIndex: number) => boolean;
+  /** Overrides isPausedAt: the status every status read returns, by call index. */
+  statusAt?: (callIndex: number) => string;
 }) {
-  const { pages, isPausedAt = () => false } = opts;
+  const { pages, isPausedAt = () => false, statusAt } = opts;
 
   const updateCalls: UpdateCall[] = [];
   const insertedUrls: unknown[] = [];
@@ -150,9 +152,13 @@ function setupDb(opts: {
             // interleaving the race depends on genuinely occurs instead of
             // being an artifact of microtask ordering.
             const callIndex = isPausedCallIndex++;
-            const paused = isPausedAt(callIndex);
+            const status = statusAt
+              ? statusAt(callIndex)
+              : isPausedAt(callIndex)
+                ? 'paused'
+                : 'analyzing';
             return new Promise((resolve) => {
-              setTimeout(() => resolve([{ status: paused ? 'paused' : 'analyzing' }]), 4);
+              setTimeout(() => resolve([{ status }]), 4);
             });
           }
           return Promise.resolve([SA_ROW]);
@@ -387,5 +393,87 @@ describe('siteAnalysisWorker per-page failure isolation', () => {
     expect(updateCalls.some((c) => c.table === siteAnalyses && c.payload.status === 'failed')).toBe(
       false,
     );
+  });
+});
+
+describe('siteAnalysisWorker pause and resume', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+
+  /** 'start' each time a loop begins, plus every emitted event type, in order. */
+  function trace() {
+    const log: string[] = [];
+    const realUpdate = mockUpdate.getMockImplementation()!;
+    mockUpdate.mockImplementation((table: unknown) => {
+      const chain = realUpdate(table);
+      const set = chain.set;
+      chain.set = vi.fn((payload: Record<string, unknown>) => {
+        if (table === siteAnalyses && 'startedAt' in payload) log.push('start');
+        return set(payload);
+      });
+      return chain;
+    });
+    mockEmitUpdate.mockImplementation((e: { type: string }) => void log.push(e.type));
+    return log;
+  }
+
+  beforeEach(() => {
+    mockRunAnalysisJobAndWait.mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 20)),
+    );
+  });
+
+  // Production, 2026-10-07: Pause then Resume within seconds started a second
+  // loop beside the first. Pages were counted twice and twice as many ran at
+  // once, which pushed the server past its memory limit.
+  it('never runs two loops for one site run', async () => {
+    let finished = false;
+    const pages = Array.from({ length: 4 }, (_, i) => makePage(i));
+    const { insertedUrls } = setupDb({
+      pages,
+      statusAt: () => (finished ? 'complete' : 'analyzing'),
+    });
+    mockAggregateScores.mockImplementation(() => {
+      finished = true;
+      return { overall: 0, content: 0, crawlability: 0 };
+    });
+    const log = trace();
+
+    await startSiteAnalysis('sa-1');
+    await startSiteAnalysis('sa-1'); // the resume, while the first loop is busy
+    await settle();
+
+    expect(log.filter((e) => e === 'start')).toHaveLength(1);
+    expect(insertedUrls).toHaveLength(4);
+  });
+
+  it('starts a new loop for a resume that arrived while the old one wound down', async () => {
+    const pages = Array.from({ length: 3 }, (_, i) => makePage(i));
+    // The old loop's three workers see 'paused'; by the time it has returned,
+    // the run has been resumed.
+    setupDb({ pages, statusAt: (i) => (i < 3 ? 'paused' : 'analyzing') });
+    const log = trace();
+
+    await startSiteAnalysis('sa-1');
+    await startSiteAnalysis('sa-1');
+    await settle();
+
+    // One loop at a time: the second starts only after the first paused.
+    expect(log.slice(0, 3)).toEqual(['start', 'paused', 'start']);
+  });
+
+  it('does not restart a run the old loop already finished', async () => {
+    let finished = false;
+    setupDb({ pages: [makePage(0)], statusAt: () => (finished ? 'complete' : 'analyzing') });
+    mockAggregateScores.mockImplementation(() => {
+      finished = true;
+      return { overall: 0, content: 0, crawlability: 0 };
+    });
+    const log = trace();
+
+    await startSiteAnalysis('sa-1');
+    await startSiteAnalysis('sa-1');
+    await settle();
+
+    expect(log.filter((e) => e === 'start')).toHaveLength(1);
   });
 });
