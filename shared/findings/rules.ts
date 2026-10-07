@@ -451,7 +451,11 @@ export function ruleForChecklistItem(item: { metric: string; problem: string }):
   return ruleForChecklistMetric(item.metric);
 }
 
-export function ruleForFixPlanAction(action: { id: string; metric: string }): Rule | undefined {
+export function ruleForFixPlanAction(action: {
+  id: string;
+  metric: string;
+  problem?: string;
+}): Rule | undefined {
   const exact = RULE_BY_ACTION_ID[action.id];
   if (exact) return RULES[exact];
 
@@ -459,6 +463,9 @@ export function ruleForFixPlanAction(action: { id: string; metric: string }): Ru
     if (action.id.startsWith(prefix)) return RULES[ruleId];
   }
 
-  // Aggregated page issues (`issue-<metric slug>`) carry a checklist metric.
-  return ruleForChecklistMetric(action.metric);
+  // Aggregated page issues (`issue-<metric slug>`) carry a checklist metric,
+  // and the problem most of their pages share. Schema Markup splits on it the
+  // way a page item does; with no problem it is treated as incomplete, which
+  // only a re-score can confirm.
+  return ruleForChecklistItem({ metric: action.metric, problem: action.problem ?? '' });
 }

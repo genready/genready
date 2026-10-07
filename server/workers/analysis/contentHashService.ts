@@ -104,6 +104,11 @@ const CLONE_SET_SQL = buildCloneSetClause();
  * Clone all result fields from a cached report into the new report.
  * The column list is derived from the Drizzle schema at startup, so adding
  * a new column to `analysisReports` automatically includes it in the clone.
+ *
+ * A report cancelled while its page was fetched is left alone: the clone sets
+ * status 'complete', which would undo the cancel and announce the report as
+ * finished. Returning false sends the worker down the fresh path, whose next
+ * cancellation check stops it.
  */
 export async function cloneCachedResult(sourceId: string, targetId: string): Promise<boolean> {
   try {
@@ -112,7 +117,7 @@ export async function cloneCachedResult(sourceId: string, targetId: string): Pro
     const result = await db.execute(sql`
       UPDATE analysis_reports t SET ${sql.raw(CLONE_SET_SQL)}
       FROM analysis_reports s
-      WHERE t.id = ${targetId} AND s.id = ${sourceId}
+      WHERE t.id = ${targetId} AND s.id = ${sourceId} AND t.status <> 'cancelled'
     `);
     return (result.rowCount ?? 0) > 0;
   } catch (err) {
