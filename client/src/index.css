@@ -143,7 +143,9 @@
     transition: color 0.2s ease;
   }
 
-  a:hover {
+  /* :where keeps the specificity of a plain a:hover. A <Button asChild><Link>
+     is an <a> too, and must keep its own hover colour without an underline. */
+  a:where(:not([data-button])):hover {
     color: var(--link-hover);
     text-decoration: underline;
   }

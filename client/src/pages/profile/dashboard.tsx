@@ -69,12 +69,12 @@ export default function ProfileDashboard() {
                 Manage Subscription
               </Button>
             ) : (
-              <Link href="/pricing">
-                <Button size="sm">
+              <Button size="sm" asChild>
+                <Link href="/pricing">
                   <ArrowUpRight className="mr-2 h-4 w-4" />
                   Upgrade Plan
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             )}
           </div>
         </CardContent>

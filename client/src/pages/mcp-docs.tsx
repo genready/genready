@@ -118,18 +118,18 @@ export default function McpDocs() {
               Windsurf, and any MCP-compatible tool.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link href="/api-keys">
-                <Button className="gap-2">
+              <Button className="gap-2" asChild>
+                <Link href="/api-keys">
                   <Key className="w-4 h-4" />
                   Get API Key
-                </Button>
-              </Link>
-              <Link href="/docs/api">
-                <Button variant="outline" className="gap-2">
+                </Link>
+              </Button>
+              <Button variant="outline" className="gap-2" asChild>
+                <Link href="/docs/api">
                   <Terminal className="w-4 h-4" />
                   REST API Docs
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
         </div>

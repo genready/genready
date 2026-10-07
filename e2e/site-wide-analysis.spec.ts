@@ -112,11 +112,9 @@ test.describe('Site health report', () => {
     await expect(learnMore).toBeVisible();
 
     await drawer.getByLabel('Close help panel').click();
-    // The drawer is a permanently-mounted, transform-toggled panel
-    // (help-panel.tsx never sets display:none or unmounts it), so its
-    // bounding box stays non-empty off-screen and Playwright's toBeVisible()
-    // would still report true. Assert the actual close mechanism instead.
-    await expect(drawer).toHaveClass(/translate-x-full/);
+    // The drawer is a Radix dialog: closing unmounts it and returns focus.
+    await expect(drawer).toHaveCount(0);
+    await expect(learnMore).toBeFocused();
   });
 
   // This test previously measured section[aria-labelledby="report-heading"]

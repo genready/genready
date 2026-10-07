@@ -588,24 +588,25 @@ export default function Pricing() {
 
                   {plan.cta ? (
                     plan.ctaLink ? (
-                      <Link
-                        href={
-                          user
-                            ? plan.ctaLink
-                            : `/auth/register?returnTo=${encodeURIComponent(plan.ctaLink)}`
-                        }
+                      <Button
+                        className={`w-full h-11 text-sm font-medium transition-all ${
+                          plan.popular
+                            ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200/50 hover:shadow-lg hover:shadow-blue-200/50'
+                            : 'hover:bg-slate-50'
+                        }`}
+                        variant={plan.popular ? 'default' : 'outline'}
+                        asChild
                       >
-                        <Button
-                          className={`w-full h-11 text-sm font-medium transition-all ${
-                            plan.popular
-                              ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200/50 hover:shadow-lg hover:shadow-blue-200/50'
-                              : 'hover:bg-slate-50'
-                          }`}
-                          variant={plan.popular ? 'default' : 'outline'}
+                        <Link
+                          href={
+                            user
+                              ? plan.ctaLink
+                              : `/auth/register?returnTo=${encodeURIComponent(plan.ctaLink)}`
+                          }
                         >
                           {plan.cta}
-                        </Button>
-                      </Link>
+                        </Link>
+                      </Button>
                     ) : (
                       <Button
                         className={`w-full h-11 text-sm font-medium transition-all ${
@@ -753,14 +754,13 @@ export default function Pricing() {
                 We build custom plans for agencies and enterprises that need volume, dedicated
                 support, and SLA guarantees. Tell us what you need.
               </p>
-              <Link href="/support">
-                <Button
-                  variant="outline"
-                  className="bg-white text-slate-900 hover:bg-slate-100 border-0 shadow-lg shadow-black/20 h-11 px-6"
-                >
-                  Talk to us about enterprise
-                </Button>
-              </Link>
+              <Button
+                variant="outline"
+                className="bg-white text-slate-900 hover:bg-slate-100 border-0 shadow-lg shadow-black/20 h-11 px-6"
+                asChild
+              >
+                <Link href="/support">Talk to us about enterprise</Link>
+              </Button>
             </div>
           </div>
         </section>

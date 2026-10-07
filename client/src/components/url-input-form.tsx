@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,6 +30,8 @@ export function UrlInputForm({
   autoFocus = false,
   variant = 'light',
 }: UrlInputFormProps) {
+  // Home renders this form twice, so a fixed id would point both labels at the first input.
+  const inputId = useId();
   const [url, setUrl] = useState(initialUrl || '');
   const [validation, setValidation] = useState<ValidationState>({ isValid: true });
   const [hasInteracted, setHasInteracted] = useState(false);
@@ -210,7 +212,7 @@ export function UrlInputForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="flex items-center gap-2">
         <Label
-          htmlFor="url-input"
+          htmlFor={inputId}
           className={`block text-sm font-medium ${variant === 'dark' ? 'text-white' : 'text-slate-700'}`}
         >
           Website URL
@@ -221,7 +223,7 @@ export function UrlInputForm({
       <div className="relative">
         <Input
           ref={inputRef}
-          id="url-input"
+          id={inputId}
           type="text"
           placeholder="https://example.com"
           value={url}

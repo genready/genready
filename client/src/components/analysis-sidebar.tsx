@@ -805,6 +805,7 @@ export function AnalysisSidebar({
                                               e.preventDefault();
                                               e.stopPropagation();
                                             }}
+                                            aria-label={`Actions for ${formatUrl(report.url)}`}
                                             data-testid={`report-actions-${report.id}`}
                                           >
                                             <MoreHorizontal className="h-4 w-4" />

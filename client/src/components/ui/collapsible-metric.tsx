@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, Children, isValidElement } from 'react';
+import { useState, useRef, useEffect, useId, Children, isValidElement } from 'react';
 import { ChevronDown, Check, AlertTriangle, X } from 'lucide-react';
 import { usePrintMode } from './print-mode';
 import { cn } from '@/lib/utils';
@@ -83,6 +83,8 @@ export function CollapsibleMetric({
   // A PDF can't be clicked, so every row prints open.
   const isOpen = printMode || open;
   const contentRef = useRef<HTMLDivElement>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
+  const regionId = useId();
   const [contentHeight, setContentHeight] = useState(0);
 
   useEffect(() => {
@@ -91,12 +93,21 @@ export function CollapsibleMetric({
     }
   }, [isOpen, children]);
 
+  // A collapsed row is only clipped to zero height, so its links and buttons
+  // would still take Tab stops. `inert` takes them out until the row opens.
+  // Set from an effect: React 18 has no `inert` prop.
+  useEffect(() => {
+    if (regionRef.current) regionRef.current.inert = !isOpen;
+  }, [isOpen]);
+
   const config = badgeOverride ?? statusConfig[status];
 
   return (
     <div className="border-b border-slate-100 last:border-b-0">
       <button
         onClick={() => setIsOpen(!isOpen)}
+        aria-expanded={isOpen}
+        aria-controls={regionId}
         className="w-full flex items-center gap-2 py-3 px-5 sm:px-6 hover:bg-slate-50/50 transition-colors cursor-pointer group"
       >
         {/* Status indicator */}
@@ -134,6 +145,8 @@ export function CollapsibleMetric({
 
       {/* Expandable content */}
       <div
+        ref={regionRef}
+        id={regionId}
         className="overflow-hidden transition-[max-height] duration-300 ease-in-out"
         style={{ maxHeight: printMode ? 'none' : isOpen ? `${contentHeight + 16}px` : '0px' }}
       >

@@ -245,18 +245,18 @@ export default function ApiDocs() {
               workflows.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link href="/api-keys">
-                <Button className="gap-2">
+              <Button className="gap-2" asChild>
+                <Link href="/api-keys">
                   <Key className="w-4 h-4" />
                   Get API Key
-                </Button>
-              </Link>
-              <Link href="/docs/mcp">
-                <Button variant="outline" className="gap-2">
+                </Link>
+              </Button>
+              <Button variant="outline" className="gap-2" asChild>
+                <Link href="/docs/mcp">
                   <Terminal className="w-4 h-4" />
                   View MCP Guide
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
         </div>

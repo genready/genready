@@ -180,9 +180,9 @@ function UpgradeGate() {
           <p className="text-gray-500 mb-4">
             Set up recurring automated scans for your key pages. Available on paid plans.
           </p>
-          <Link href="/pricing">
-            <Button>Upgrade to get scheduled scans</Button>
-          </Link>
+          <Button asChild>
+            <Link href="/pricing">Upgrade to get scheduled scans</Link>
+          </Button>
         </div>
       </main>
       <Footer />

@@ -33,12 +33,12 @@ export function NoSubscriptionDialog({ open, onOpenChange }: NoSubscriptionDialo
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Not now</AlertDialogCancel>
-          <Link href="/pricing">
-            <Button data-testid="button-no-subscription-upgrade">
+          <Button data-testid="button-no-subscription-upgrade" asChild>
+            <Link href="/pricing">
               <ArrowUpRight className="mr-2 h-4 w-4" />
               Upgrade plan
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
