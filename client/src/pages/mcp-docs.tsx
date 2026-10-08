@@ -185,9 +185,10 @@ export default function McpDocs() {
             {/* Installation */}
             <Section id="installation" title="Installation" icon={Wrench}>
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <Tabs defaultValue="remote">
+                <Tabs defaultValue="plugin">
                   <div className="border-b border-slate-200 px-5 pt-4">
                     <TabsList>
+                      <TabsTrigger value="plugin">Claude Code plugin</TabsTrigger>
                       <TabsTrigger value="remote">Claude Code / Remote</TabsTrigger>
                       <TabsTrigger value="claude">Claude Desktop</TabsTrigger>
                       <TabsTrigger value="cursor">Cursor</TabsTrigger>
@@ -197,6 +198,62 @@ export default function McpDocs() {
                   </div>
 
                   <div className="p-5">
+                    {/* Claude Code plugin: the MCP server plus the fix-loop skill */}
+                    <TabsContent value="plugin">
+                      <div className="space-y-6">
+                        <Step number={1} title="Get your API key">
+                          <p className="text-sm text-slate-600 mb-3">
+                            Create an API key at{' '}
+                            <Link
+                              href="/api-keys"
+                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                            >
+                              genready.ai/api-keys
+                            </Link>
+                            . To read site-wide fix plans, enable <strong>Read site data</strong>.
+                            Then make it available to Claude Code, for example in your shell
+                            profile:
+                          </p>
+                          <CodeBlock
+                            language="bash"
+                            code={`export GENREADY_API_KEY=gr_live_your_key_here`}
+                          />
+                        </Step>
+
+                        <Step number={2} title="Install the plugin">
+                          <p className="text-sm text-slate-600 mb-3">In Claude Code, run:</p>
+                          <CodeBlock
+                            language="bash"
+                            code={`/plugin marketplace add odb366/genready-claude-plugin
+/plugin install genready@genready`}
+                          />
+                          <p className="text-sm text-slate-600 mt-3">
+                            Restart Claude Code, then run <code>/mcp</code> to check that{' '}
+                            <code>genready</code> is connected. The plugin adds the GenReady MCP
+                            server and the <code>genready-fix-loop</code> skill, which tells the
+                            agent how to scan, fix, and verify each fix against your live site.
+                            Source:{' '}
+                            <a
+                              href="https://github.com/odb366/genready-claude-plugin"
+                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                            >
+                              github.com/odb366/genready-claude-plugin
+                            </a>
+                            .
+                          </p>
+                        </Step>
+
+                        <Step number={3} title="Ask for it">
+                          <p className="text-sm text-slate-600">
+                            Open your site&apos;s repository and say{' '}
+                            <em>"Make my site AI-ready"</em>. The agent scans the live site once,
+                            fixes what has one right answer, asks you to deploy, then verifies each
+                            fix for free.
+                          </p>
+                        </Step>
+                      </div>
+                    </TabsContent>
+
                     {/* Remote (Streamable HTTP) */}
                     <TabsContent value="remote">
                       <div className="space-y-6">

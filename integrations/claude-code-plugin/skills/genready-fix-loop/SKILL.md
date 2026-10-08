@@ -9,14 +9,20 @@ Scan a site, fix what can be fixed, and prove each fix against the live site.
 
 ## Before you start
 
-The GenReady MCP server must be connected. If its tools are missing, tell the user to run:
+This plugin connects the GenReady MCP server for you. It reads the API key from the `GENREADY_API_KEY` environment variable. If the GenReady tools are missing or every call fails with 401, tell the user to:
+
+1. Create a key at https://genready.ai/api-keys. Site-wide work also needs **Read site data** enabled on the key.
+2. Set it where Claude Code starts, for example `export GENREADY_API_KEY=gr_live_...` in the shell profile.
+3. Restart Claude Code.
+
+Then stop. Do not edit files before a scan has run: without findings, a change is a guess, and nothing can verify it.
+
+Without the plugin, the same server connects with:
 
 ```bash
 claude mcp add --transport http genready https://genready.ai/mcp \
   --header "Authorization: Bearer gr_live_your_key_here"
 ```
-
-Keys come from https://genready.ai/api-keys. Site-wide work also needs **Read site data** enabled on the key.
 
 ## What costs money
 
