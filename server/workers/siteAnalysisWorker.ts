@@ -289,10 +289,13 @@ export async function run(siteAnalysisId: string): Promise<void> {
   emitUpdate({ siteAnalysisId, type: 'completed', payload: { aggregate: agg } });
 
   // Fire-and-forget completion email. Failures are logged but must not
-  // poison the main site-analysis flow.
-  void sendCompletionEmail(siteAnalysisId, sa.userId, sa.domainId, agg).catch((err) => {
-    console.warn('[site-analysis] completion email failed', err);
-  });
+  // poison the main site-analysis flow. A re-scan is a few pages the user is
+  // watching on screen, up to 10 a day, so it sends none.
+  if (sa.kind !== 'rescan') {
+    void sendCompletionEmail(siteAnalysisId, sa.userId, sa.domainId, agg).catch((err) => {
+      console.warn('[site-analysis] completion email failed', err);
+    });
+  }
 
   // Same rule for remembering the findings: an agent resuming tomorrow should
   // see which site-wide fixes held, but failing to write that down must not

@@ -1,8 +1,13 @@
 import { db } from '../db';
 import { analysisReports, deletedScanTombstones } from '@shared/schemas/reports';
 import { apiUsageLog } from '@shared/schemas/api';
-import { sql, and, eq, gte, lt, desc, isNotNull, type SQL } from 'drizzle-orm';
-import { getPlanLimits, getDomainLimits, type PlanName } from '@shared/plans';
+import { sql, and, eq, gte, lt, desc, inArray, isNotNull, type SQL } from 'drizzle-orm';
+import {
+  getPlanLimits,
+  getDomainLimits,
+  RESCANS_PER_SITE_PER_DAY,
+  type PlanName,
+} from '@shared/plans';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { findVerifiedDomainForUrl } from './domainService';
 import { storage } from '../storage';
@@ -291,7 +296,7 @@ export async function canStartSiteAnalysis(
     const rows = await db
       .select({ createdAt: siteAnalyses.createdAt })
       .from(siteAnalyses)
-      .where(eq(siteAnalyses.domainId, input.domainId))
+      .where(and(eq(siteAnalyses.domainId, input.domainId), eq(siteAnalyses.kind, 'full')))
       .orderBy(desc(siteAnalyses.createdAt))
       .limit(1);
     const lastRun = rows[0]?.createdAt ?? null;
@@ -315,6 +320,7 @@ export async function canStartSiteAnalysis(
     .where(
       and(
         eq(siteAnalyses.userId, input.userId),
+        eq(siteAnalyses.kind, 'full'),
         gte(siteAnalyses.createdAt, start),
         lt(siteAnalyses.createdAt, end),
       ),
@@ -322,6 +328,56 @@ export async function canStartSiteAnalysis(
   const count = rows[0]?.count ?? 0;
   if (count >= (limits.siteAnalysesPerMonth as number)) {
     return { allowed: false, reason: 'monthly_cap_reached' };
+  }
+  return { allowed: true };
+}
+
+/** Runs that are working right now. Paused and uncurated runs can wait for days, so they do not block. */
+const ACTIVE_RUN_STATUSES = ['discovering', 'queued', 'analyzing'];
+
+/**
+ * Whether a re-scan (re-checking the pages behind an issue after a fix) may
+ * start. Re-scans are separate from the weekly site analysis: any plan that
+ * includes site analysis gets RESCANS_PER_SITE_PER_DAY per site per UTC day,
+ * and none starts while another run of the same site is working.
+ */
+export async function canStartRescan(
+  input: CanStartSiteAnalysisInput,
+): Promise<CanStartSiteAnalysisResult> {
+  if (getDomainLimits(input.plan).siteAnalysesPerMonth === 0) {
+    return { allowed: false, reason: 'plan_does_not_include_site_analysis' };
+  }
+
+  const active = await db
+    .select({ id: siteAnalyses.id })
+    .from(siteAnalyses)
+    .where(
+      and(
+        eq(siteAnalyses.domainId, input.domainId),
+        inArray(siteAnalyses.status, ACTIVE_RUN_STATUSES),
+      ),
+    )
+    .limit(1);
+  if (active.length > 0) return { allowed: false, reason: 'run_in_progress' };
+
+  const now = new Date();
+  const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const rows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(siteAnalyses)
+    .where(
+      and(
+        eq(siteAnalyses.domainId, input.domainId),
+        eq(siteAnalyses.kind, 'rescan'),
+        gte(siteAnalyses.createdAt, startOfDay),
+      ),
+    );
+  if ((rows[0]?.count ?? 0) >= RESCANS_PER_SITE_PER_DAY) {
+    return {
+      allowed: false,
+      reason: 'rescan_daily_cap_reached',
+      nextAvailable: getNextUtcMidnight(now),
+    };
   }
   return { allowed: true };
 }

@@ -73,6 +73,13 @@ export const siteAnalyses = pgTable(
      */
     apiKeyId: uuid('api_key_id').references(() => apiKeys.id, { onDelete: 'set null' }),
     /**
+     * 'full' for a site analysis, 'rescan' for a re-check of a few pages after
+     * a fix. A rescan copies the last complete run and re-analyzes only the
+     * chosen pages, so it is a complete site report too. Only 'full' runs
+     * count toward the weekly limit.
+     */
+    kind: varchar('kind', { length: 16 }).notNull().default('full'),
+    /**
      * How to curate once discovery finishes, when there is no human to ask.
      * See server/services/siteAnalysis/autoCurate.ts. Null means this run
      * waits for a person, which is the dashboard's behaviour.

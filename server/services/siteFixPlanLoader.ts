@@ -29,7 +29,10 @@ export async function findLatestCompleteRun(domainId: string): Promise<SiteAnaly
     .select()
     .from(siteAnalyses)
     .where(and(eq(siteAnalyses.domainId, domainId), eq(siteAnalyses.status, 'complete')))
-    .orderBy(desc(siteAnalyses.createdAt))
+    // The run that finished last is the current picture of the site. A
+    // re-scan can finish before an older run that was paused or waiting for
+    // curation, and that older run, once done, is the newer report.
+    .orderBy(desc(siteAnalyses.completedAt))
     .limit(1);
   return rows[0] ?? null;
 }
