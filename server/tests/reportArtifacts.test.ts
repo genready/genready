@@ -467,10 +467,12 @@ describe('buildSiteLlmsArtifact', () => {
     const artifact = buildSiteLlmsArtifact('example.com', [
       { url: 'https://example.com/', pageType: 'homepage', title: 'Home' },
       { url: 'https://example.com/blog/a', pageType: 'blog_post', title: 'A' },
+      { url: 'https://example.com/c/tools', pageType: 'collection', title: 'Tools' },
       { url: 'https://example.com/x', pageType: '', title: 'X' },
     ]);
     expect(artifact.content).toContain('## Homepage');
-    expect(artifact.content).toContain('## Blog post');
+    expect(artifact.content).toContain('## Blog posts');
+    expect(artifact.content).toContain('## Category pages');
     expect(artifact.content).toContain('## Pages');
     expect(artifact.content).not.toContain('blog_post');
   });

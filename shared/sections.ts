@@ -14,6 +14,8 @@ export const PAGE_TYPE_WEIGHTS: Record<string, number> = {
   product: 1.5,
   blog_post: 1.5,
   documentation: 1.2,
+  // Category and archive pages: hubs that list what a site covers.
+  collection: 1.2,
   informational: 1.0,
   utility: 0.5,
 };

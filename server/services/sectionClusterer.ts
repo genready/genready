@@ -156,9 +156,15 @@ const PAGE_TYPE_LABELS: Record<string, string> = {
   product: 'Products',
   landing: 'Landing pages',
   documentation: 'Documentation',
+  collection: 'Category pages',
   informational: 'Top-level pages',
   utility: 'Utility pages',
 };
+
+/** A page type as a plural group name ("Blog posts"), for headings over a list of pages. */
+export function pageTypeGroupName(pageType: string): string {
+  return PAGE_TYPE_LABELS[pageType] ?? 'Pages';
+}
 
 const ACRONYMS = new Set(['api', 'seo', 'faq', 'ui', 'ux', 'ai']);
 
