@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import type { RescanIssue } from '@shared/rescan';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { domainsApi, siteAnalysesApi } from '../lib/api-domains';
 
@@ -67,7 +68,29 @@ export function useStartSiteAnalysis(domainId: string) {
 
 export function useStartTargetedAnalysis(domainId: string) {
   return useMutation({
-    mutationFn: (urls: string[]) => domainsApi.startTargetedAnalysis(domainId, urls),
+    mutationFn: ({ urls, issue }: { urls: string[]; issue?: RescanIssue }) =>
+      domainsApi.startTargetedAnalysis(domainId, urls, issue),
+  });
+}
+
+/** The re-scan page's data, polled until the re-scan finishes. */
+export function useRescan(id: string | undefined) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ['rescan', id],
+    queryFn: async () => {
+      const view = await siteAnalysesApi.getRescan(id!);
+      // The site report changed: refresh what the site page shows.
+      if (view.status === 'complete') {
+        qc.invalidateQueries({ queryKey: ['domain', view.domainId] });
+      }
+      return view;
+    },
+    enabled: !!id,
+    refetchInterval: (query) => {
+      const status = query.state?.data?.status;
+      return status === 'complete' || status === 'failed' || status === 'paused' ? false : 2500;
+    },
   });
 }
 

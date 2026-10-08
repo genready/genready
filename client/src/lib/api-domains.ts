@@ -1,4 +1,5 @@
 import { apiRequest } from './queryClient';
+import type { RescanIssue, RescanView } from '@shared/rescan';
 import type { SiteChecks } from '@shared/siteChecks';
 import type { Confidence, Prevalence, SectionSnapshot } from '@shared/sections';
 import type { ChecklistCategory, FixPlanCategory, Severity } from '@shared/fixChecklist';
@@ -22,6 +23,8 @@ export interface Domain {
 export interface SiteAnalysisSummary {
   id: string;
   status: string;
+  /** 'full' or 'rescan' (a re-check of the pages behind one issue). */
+  kind?: string;
   totalPages: number;
   completedPages: number;
   failedPages: number;
@@ -230,8 +233,8 @@ export const domainsApi = {
     const res = await apiRequest(`/api/domains/${id}/site-analyses`, 'POST', body);
     return (await res.json()) as { siteAnalysisId: string };
   },
-  startTargetedAnalysis: async (id: string, urls: string[]) => {
-    const res = await apiRequest(`/api/domains/${id}/targeted-analyses`, 'POST', { urls });
+  startTargetedAnalysis: async (id: string, urls: string[], issue?: RescanIssue) => {
+    const res = await apiRequest(`/api/domains/${id}/targeted-analyses`, 'POST', { urls, issue });
     return (await res.json()) as { siteAnalysisId: string; accepted: number };
   },
   getIssuesTrend: async (id: string) => {
@@ -267,6 +270,10 @@ export const siteAnalysesApi = {
   getIssues: async (id: string) => {
     const res = await apiRequest(`/api/site-analyses/${id}/issues`, 'GET');
     return (await res.json()) as { issues: AggregatedIssue[] };
+  },
+  getRescan: async (id: string) => {
+    const res = await apiRequest(`/api/site-analyses/${id}/rescan`, 'GET');
+    return (await res.json()) as RescanView;
   },
   getDelta: async (id: string) => {
     const res = await apiRequest(`/api/site-analyses/${id}/delta`, 'GET');

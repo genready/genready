@@ -14,7 +14,7 @@ export default function SiteAnalysisProgressPage() {
     <div className="max-w-5xl mx-auto p-6">
       <div className="mb-4">
         <Link href={`/domains/${id}`} className="text-sm text-gray-500 hover:text-gray-700">
-          &larr; Domain
+          &larr; Back to site report
         </Link>
       </div>
       {saId ? (

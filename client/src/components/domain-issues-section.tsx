@@ -48,15 +48,18 @@ export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
     );
   }
 
-  function handleRescan(urls: string[]) {
-    rescan(urls, {
-      onSuccess: (res) => {
-        navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`);
+  function handleRescan(urls: string[], issue: AggregatedIssue) {
+    rescan(
+      { urls, issue: { metric: issue.metric, title: issue.metric } },
+      {
+        onSuccess: (res) => {
+          navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`);
+        },
+        onError: (err) => {
+          toast({ title: 'Re-scan not started', description: describeSiteRunError(err) });
+        },
       },
-      onError: (err) => {
-        toast({ title: 'Re-scan not started', description: describeSiteRunError(err) });
-      },
-    });
+    );
   }
 
   // Crawlability leads. An access problem gates the score outright (a
@@ -101,7 +104,7 @@ export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
                     issue={issue}
                     expanded={openKey === key}
                     onToggle={() => setOpenKey((current) => (current === key ? null : key))}
-                    onRescan={handleRescan}
+                    onRescan={(urls) => handleRescan(urls, issue)}
                     rescanPending={rescanPending}
                   />
                 );

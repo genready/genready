@@ -9,6 +9,7 @@ import { PageTypeCurationTable } from './page-type-curation-table';
 import { SectionCurationTable } from './section-curation-table';
 import { RankedPagesTable } from './ranked-pages-table';
 import { SiteDiscoveryProgress } from './site-discovery-progress';
+import { RescanPanel } from './rescan-panel';
 import { Pause, Play } from 'lucide-react';
 import type { SectionSelectionPayloadEntry } from '../lib/section-curation-utils';
 import { getSiteAnalysisPageCap } from '@shared/plans';
@@ -41,6 +42,13 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
   }
 
   const { siteAnalysis, pages } = data;
+
+  // A re-scan of the pages behind one issue gets its own view: which issue,
+  // which pages, and whether each fix worked. The full-run view listed every
+  // page of the site, counted copied pages as progress and offered Pause.
+  if (siteAnalysis.kind === 'rescan') {
+    return <RescanPanel siteAnalysisId={siteAnalysisId} hideWhenComplete={hideWhenComplete} />;
+  }
   // Falls back to the free-tier cap if a caller forgets to pass planCap, so
   // the panel never renders an unbounded-looking submit control.
   const effectivePlanCap = planCap ?? getSiteAnalysisPageCap(undefined);

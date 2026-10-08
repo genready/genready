@@ -80,6 +80,12 @@ export const siteAnalyses = pgTable(
      */
     kind: varchar('kind', { length: 16 }).notNull().default('full'),
     /**
+     * Rescans only: the issue being re-checked, the run it was merged into,
+     * and each re-scanned page's state before the re-scan (shape: RescanOf
+     * in shared/rescan.ts). Lets the re-scan page say "fixed" per page.
+     */
+    rescanOf: jsonb('rescan_of'),
+    /**
      * How to curate once discovery finishes, when there is no human to ask.
      * See server/services/siteAnalysis/autoCurate.ts. Null means this run
      * waits for a person, which is the dashboard's behaviour.

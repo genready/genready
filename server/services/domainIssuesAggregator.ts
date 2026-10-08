@@ -65,6 +65,44 @@ const SITE_CHECK_METRICS: ReadonlySet<string> = new Set([
 ]);
 const CONFIDENCE_RANK: Record<Confidence, number> = { low: 0, medium: 1, high: 2, exact: 3 };
 
+/** The fix checklist of one page report, or null when it cannot be built. */
+export function pageChecklist(report: PageWithReport['report']): ChecklistItem[] | null {
+  if (!report) return null;
+  try {
+    const contentScore = calculateDetailedContentScore(report as any);
+    const crawlabilityReport = (report.deterministicData as any)?.crawlability_analysis ?? null;
+    return generateFixChecklist(report as any, contentScore, crawlabilityReport, 'full');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The most severe checklist item a page report carries for one issue metric,
+ * or null when the page no longer has the issue. Null checklist (the report
+ * could not be read) is `undefined`, so a caller can tell "fixed" from
+ * "unknown".
+ */
+export function pageIssueItem(
+  report: PageWithReport['report'],
+  metric: string,
+): ChecklistItem | null | undefined {
+  const checklist = pageChecklist(report);
+  if (!checklist) return undefined;
+  let worst: ChecklistItem | null = null;
+  for (const item of checklist) {
+    if (item.metric !== metric) continue;
+    if (
+      !worst ||
+      SEVERITY_RANK[item.severity as ChecklistItem['severity']] <
+        SEVERITY_RANK[worst.severity as ChecklistItem['severity']]
+    ) {
+      worst = item;
+    }
+  }
+  return worst;
+}
+
 export function computeDomainIssues(
   pages: PageWithReport[],
   sections?: SectionSnapshot[] | null,
@@ -97,27 +135,8 @@ export function computeDomainIssues(
   for (const page of pages) {
     if (!page.report) continue;
 
-    let contentScore;
-    try {
-      contentScore = calculateDetailedContentScore(page.report as any);
-    } catch {
-      continue;
-    }
-
-    const crawlabilityReport =
-      (page.report.deterministicData as any)?.crawlability_analysis ?? null;
-
-    let checklist: ChecklistItem[];
-    try {
-      checklist = generateFixChecklist(
-        page.report as any,
-        contentScore,
-        crawlabilityReport,
-        'full',
-      );
-    } catch {
-      continue;
-    }
+    const checklist = pageChecklist(page.report);
+    if (!checklist) continue;
 
     const sectionKey = page.sectionId ?? '__none__';
     for (const item of checklist) {
