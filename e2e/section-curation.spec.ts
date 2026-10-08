@@ -32,20 +32,18 @@ test.describe('Section curation', () => {
     // avoids the strict-mode violation from `page.click` matching both.
     await page.locator('text=Run site analysis').first().click();
 
-    // Discovery runs, then the section table renders with a per-section
-    // page count (see site-analysis-runner-panel.tsx's "Found N sections
-    // across N pages" heading and the table's own "Sections of your site"
-    // label in section-curation-table.tsx).
-    await expect(page.getByText(/sections of your site/i)).toBeVisible({ timeout: 60_000 });
+    // Discovery runs, then the section table renders with its sampling
+    // explanation above the rows (section-curation-table.tsx).
+    await expect(page.getByTestId('sampling-explanation')).toBeVisible({ timeout: 60_000 });
 
     // Per-row sample-size inputs carry a stable aria-label of
-    // "Sample size for {label}" (section-curation-table.tsx line ~121).
-    const sizeInputs = page.locator('input[aria-label^="Sample size for"]');
+    // "Pages to scan in {label}, of {total}" (section-curation-table.tsx).
+    const sizeInputs = page.locator('input[aria-label^="Pages to scan in "]');
     await expect(sizeInputs.first()).toBeVisible();
 
     const sectionLabel = await sizeInputs.first().getAttribute('aria-label');
     const checkbox = page.getByRole('checkbox', {
-      name: sectionLabel!.replace('Sample size for ', ''),
+      name: sectionLabel!.replace(/^Pages to scan in /, '').replace(/, of [\d,]+$/, ''),
     });
 
     // The input is disabled while its section is deselected - clamping only

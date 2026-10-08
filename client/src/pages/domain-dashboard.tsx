@@ -18,7 +18,7 @@ import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-pane
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainIdentityBar } from '../components/domain-identity-bar';
 import { DomainPdfDownloadDialog } from '../components/domain-pdf-download-dialog';
-import { DomainDeleteSection } from '../components/domain-delete-section';
+import { DomainSiteMenu } from '../components/domain-site-menu';
 import { ReportHeader } from '../components/report-header';
 import { DomainScoreHistoryChart } from '../components/domain-score-history-chart';
 import { AiAccessMap } from '../components/ai-access-map';
@@ -196,6 +196,7 @@ export default function DomainDashboardPage() {
           onRerun={handleStartAnalysis}
           rerunLabel={runLabel}
           rerunDisabled={starting || !!latestIsRunning}
+          menu={<DomainSiteMenu domainId={domain.id} hostname={domain.hostname} />}
         />
 
         {isUnverified && (
@@ -371,8 +372,6 @@ export default function DomainDashboardPage() {
             </button>
           </div>
         )}
-
-        <DomainDeleteSection domainId={domain.id} hostname={domain.hostname} />
 
         {verifyOpen && (
           <DomainVerificationModal
