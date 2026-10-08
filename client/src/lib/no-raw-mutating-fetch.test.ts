@@ -99,6 +99,11 @@ const ALLOWLIST: Record<string, string> = {
     "keepalive: true so the beacon survives a page navigation - apiRequest's " +
     'fetch options do not support that, and a forged analytics event gains ' +
     'an attacker no state anyway.',
+  'lib/client-errors.ts':
+    'Posts to /api/client-errors, the CSRF-exempt error beacon (see ' +
+    'CSRF_SKIP_PATHS). It fires from pages whose state may already be broken, ' +
+    'so it must not depend on a CSRF token round-trip, and it uses keepalive ' +
+    'so a report survives the reload that often follows a crash.',
   // The three multipart uploads (avatar, brand logo, admin logo) used to sit
   // here. They now go through fetchWithCsrf(), which carries the token AND the
   // one-shot stale-token retry, so they are neither raw fetches nor in need of

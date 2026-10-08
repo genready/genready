@@ -87,6 +87,9 @@ const CSRF_SKIP_PATHS = [
   '/api/events', // Fire-and-forget analytics beacon: a forged event gains an
   // attacker no state, and it fires on every page view, so a token
   // round-trip would sit on a hot path for no security benefit.
+  '/api/client-errors', // Error beacon: it may fire from a page whose state
+  // is already broken, so it cannot rely on a token, and a forged report
+  // stores one capped, scrubbed row and changes nothing else.
 ];
 
 /**

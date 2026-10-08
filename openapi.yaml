@@ -276,768 +276,6 @@ components:
         - name
         - score
         - verdict
-    Recommendation:
-      type: object
-      properties:
-        priority:
-          type: string
-          enum:
-            - high
-            - medium
-            - low
-        category:
-          type: string
-          enum:
-            - content
-            - crawlability
-        title:
-          type: string
-        description:
-          type: string
-      required:
-        - priority
-        - category
-        - title
-        - description
-    Report:
-      type: object
-      properties:
-        reportId:
-          type: string
-          format: uuid
-        url:
-          type: string
-          format: uri
-        scope:
-          type: string
-          enum:
-            - full
-            - content
-            - crawlability
-        status:
-          type: string
-          enum:
-            - completed
-        createdAt:
-          type: string
-          format: date-time
-        completedAt:
-          type: string
-          format: date-time
-        scores:
-          type: object
-          properties:
-            overall:
-              type: number
-              minimum: 0
-              maximum: 100
-              description: Overall AI readiness score (full scope only)
-            content:
-              type: number
-              minimum: 0
-              maximum: 100
-            crawlability:
-              type: number
-              minimum: 0
-              maximum: 100
-            details:
-              type: object
-              additionalProperties:
-                $ref: '#/components/schemas/MetricDetail'
-        recommendations:
-          type: array
-          items:
-            $ref: '#/components/schemas/Recommendation'
-          description: The ten most severe items of `fixChecklist`, as short title and
-            description pairs. Empty on Free keys (see `locked`).
-        fixChecklist:
-          type:
-            - array
-            - 'null'
-          items:
-            type: object
-            additionalProperties: {}
-          description: Prioritized fix items (severity, category, metric, problem, fix)
-            derived from the report. `null` when the `fixChecklist` section is
-            locked for the caller's plan — see `locked`.
-        locked:
-          type: array
-          items:
-            type: string
-          description: 'Report section IDs withheld from this response because the API
-            key''s plan (or unlock grant) doesn''t include them. Free-tier keys
-            get scores and check statuses only, with this manifest listing what
-            a paid key would additionally return (typically
-            `["recommendations", "fixChecklist", "contentDetail"]`). Pro
-            and Agency keys receive full responses (`locked: []`). The section →
-            feature mapping lives in `shared/reportSections.ts`.'
-          example:
-            - recommendations
-            - fixChecklist
-            - contentDetail
-      required:
-        - reportId
-        - url
-        - scope
-        - status
-        - createdAt
-        - completedAt
-    AnalyzeAccepted:
-      type: object
-      properties:
-        reportId:
-          type: string
-          format: uuid
-        scope:
-          type: string
-          enum:
-            - full
-            - content
-            - crawlability
-        status:
-          type: string
-          enum:
-            - queued
-            - analyzing
-        estimatedSeconds:
-          type: integer
-          description: Estimated time to completion in seconds
-        statusUrl:
-          type: string
-          example: /api/v1/reports/{id}/status
-        reportUrl:
-          type: string
-          example: /api/v1/reports/{id}
-        message:
-          type: string
-          description: Present when analysis timed out in sync mode
-      required:
-        - reportId
-        - scope
-        - status
-        - statusUrl
-        - reportUrl
-    AnalyzeRequest:
-      type: object
-      properties:
-        url:
-          type: string
-          format: uri
-          description: The URL to analyze
-          example: https://example.com/blog/ai-readiness
-        scope:
-          type: string
-          enum:
-            - full
-            - content
-            - crawlability
-          default: full
-          description: >-
-            What to analyze:
-
-            - `full` — Content + Crawlability + AI analysis (default)
-
-            - `content` — Content quality only
-
-            - `crawlability` — Technical crawlability only
-
-
-            Every call counts once against your monthly allowance regardless of
-            scope — there is no per-scope weighting.
-        options:
-          type: object
-          properties:
-            waitForCompletion:
-              type: boolean
-              default: false
-              description: If true, blocks until analysis completes (up to 90s). Otherwise
-                returns 202 immediately.
-          default: {}
-      required:
-        - url
-    ReportStatus:
-      type: object
-      properties:
-        reportId:
-          type: string
-          format: uuid
-        scope:
-          type: string
-          enum:
-            - full
-            - content
-            - crawlability
-        status:
-          type: string
-          enum:
-            - queued
-            - analyzing
-            - completed
-            - failed
-        progress:
-          type: integer
-          minimum: 0
-          maximum: 100
-          description: Estimated completion percentage
-        steps:
-          type: object
-          additionalProperties:
-            type: string
-            enum:
-              - pending
-              - in_progress
-              - completed
-          example:
-            fetch: completed
-            content_analysis: in_progress
-            crawlability_check: pending
-            ai_analysis: pending
-      required:
-        - reportId
-        - scope
-        - status
-        - progress
-        - steps
-    ReportCancelled:
-      type: object
-      properties:
-        reportId:
-          type: string
-          format: uuid
-        status:
-          type: string
-          enum:
-            - cancelled
-        message:
-          type: string
-          example: Analysis cancelled.
-      required:
-        - reportId
-        - status
-        - message
-    ReportSummary:
-      type: object
-      properties:
-        reportId:
-          type: string
-          format: uuid
-        url:
-          type: string
-          format: uri
-        status:
-          type: string
-        scores:
-          type: object
-          properties:
-            overall:
-              type:
-                - number
-                - 'null'
-            content:
-              type:
-                - number
-                - 'null'
-            crawlability:
-              type:
-                - number
-                - 'null'
-          description: Scores are null while a report runs and when it failed.
-        createdAt:
-          type: string
-          format: date-time
-      required:
-        - reportId
-        - url
-        - status
-        - createdAt
-    Pagination:
-      type: object
-      properties:
-        page:
-          type: integer
-        limit:
-          type: integer
-        total:
-          type: integer
-        totalPages:
-          type: integer
-        hasMore:
-          type: boolean
-      required:
-        - page
-        - limit
-        - total
-        - totalPages
-    UsageData:
-      type: object
-      properties:
-        plan:
-          type: string
-          example: pro
-        billingPeriod:
-          type: object
-          properties:
-            start:
-              type: string
-              format: date-time
-            end:
-              type: string
-              format: date-time
-          required:
-            - start
-            - end
-        reports:
-          type: object
-          properties:
-            used:
-              type: integer
-            limit:
-              type:
-                - integer
-                - 'null'
-            remaining:
-              type:
-                - integer
-                - 'null'
-          required:
-            - used
-            - limit
-            - remaining
-          description: Web-UI scans have no monthly plan limit, so `limit` and `remaining`
-            are null. A daily fair-use cap applies to the Free plan only.
-        apiCredits:
-          type: object
-          properties:
-            used:
-              type: integer
-            limit:
-              type:
-                - integer
-                - 'null'
-            remaining:
-              type:
-                - integer
-                - 'null'
-          required:
-            - used
-            - limit
-            - remaining
-          description: Null `limit` and `remaining` mean unlimited. Monthly count of POST
-            /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500,
-            Agency 3,000; Internal unlimited). Every call counts once regardless
-            of scope — there is no per-scope weighting or overage billing yet.
-      required:
-        - plan
-        - billingPeriod
-        - reports
-        - apiCredits
-    DailyUsage:
-      type: object
-      properties:
-        days:
-          type: array
-          items:
-            type: object
-            properties:
-              date:
-                type: string
-                example: 2026-03-15
-              apiCalls:
-                type: integer
-              reports:
-                type: integer
-            required:
-              - date
-              - apiCalls
-              - reports
-      required:
-        - days
-    WebhookEvent:
-      type: string
-      enum:
-        - report.completed
-        - report.failed
-        - finding.regressed
-    Webhook:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        apiKeyId:
-          type: string
-          format: uuid
-        url:
-          type: string
-          format: uri
-        secret:
-          type: string
-          description: Masked after creation
-          example: whsec_****
-        events:
-          type: array
-          items:
-            $ref: '#/components/schemas/WebhookEvent'
-        active:
-          type: boolean
-        failCount:
-          type: integer
-        lastDeliveryAt:
-          type:
-            - string
-            - 'null'
-          format: date-time
-        lastDeliveryStatus:
-          type:
-            - integer
-            - 'null'
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-      required:
-        - id
-        - apiKeyId
-        - url
-        - secret
-        - events
-        - active
-        - failCount
-        - lastDeliveryAt
-        - lastDeliveryStatus
-        - createdAt
-        - updatedAt
-    WebhookWithSecret:
-      allOf:
-        - $ref: '#/components/schemas/Webhook'
-        - type: object
-          properties:
-            secret:
-              type: string
-              description: The signing secret — shown only at creation. Store securely.
-              example: whsec_a1b2c3d4e5f6...
-    WebhookCreateRequest:
-      type: object
-      properties:
-        url:
-          type: string
-          format: uri
-          description: HTTPS URL to receive webhook POST requests
-          example: https://your-app.com/hooks/genready
-        events:
-          type: array
-          items:
-            $ref: '#/components/schemas/WebhookEvent'
-          minItems: 1
-          default:
-            - report.completed
-          description: >-
-            Events to subscribe to — at least one required. Exactly two events
-            exist:
-
-            - `report.completed` — an analysis finished successfully. Payload:
-            `WebhookReportCompletedPayload` (`event`, `reportId`, `url`,
-            `scope`, `scores`, `reportUrl`, `timestamp`).
-
-            - `report.failed` — an analysis failed. Payload:
-            `WebhookReportFailedPayload` (`event`, `reportId`, `url`, `scope`,
-            `error`, `timestamp`).
-      required:
-        - url
-    WebhookUpdateRequest:
-      type: object
-      properties:
-        url:
-          type: string
-          format: uri
-        events:
-          type: array
-          items:
-            $ref: '#/components/schemas/WebhookEvent'
-          minItems: 1
-          description: 'Replaces the subscribed events entirely. Same two-value enum as
-            webhook creation: `report.completed`, `report.failed`.'
-        active:
-          type: boolean
-    WebhookDelivery:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        event:
-          $ref: '#/components/schemas/WebhookEvent'
-        reportId:
-          type: string
-          format: uuid
-        statusCode:
-          type: integer
-        responseBody:
-          type:
-            - string
-            - 'null'
-        attempt:
-          type: integer
-        durationMs:
-          type: integer
-        deliveredAt:
-          type: string
-          format: date-time
-      required:
-        - id
-        - event
-        - reportId
-        - statusCode
-        - responseBody
-        - attempt
-        - durationMs
-        - deliveredAt
-    FindingVerification:
-      type: object
-      properties:
-        findingId:
-          type: string
-        ruleId:
-          type: string
-        status:
-          type: string
-          enum:
-            - verified
-            - still_failing
-            - unverifiable
-        checks:
-          type: array
-          items:
-            type: object
-            properties:
-              check:
-                type: string
-              passed:
-                type: boolean
-              detail:
-                type: string
-                description: One actionable line. Never contains page markup.
-            required:
-              - check
-              - passed
-              - detail
-        verifiedAt:
-          type: string
-          format: date-time
-        reason:
-          type: string
-          description: Present when nothing could be proven, saying what would prove it.
-      required:
-        - findingId
-        - ruleId
-        - status
-        - checks
-        - verifiedAt
-    VerifyFindingsRequest:
-      type: object
-      properties:
-        reportId:
-          type: string
-          format: uuid
-        domainId:
-          type: string
-          format: uuid
-        siteAnalysisId:
-          type: string
-          format: uuid
-        findingIds:
-          type: array
-          items:
-            type: string
-          maxItems: 100
-          description: Limit the check to these finding ids. Omit to check all.
-    UpdateFindingRequest:
-      type: object
-      properties:
-        status:
-          type: string
-          enum:
-            - open
-            - fixed_pending
-            - ignored
-        reason:
-          type: string
-          maxLength: 500
-        ignoredUntil:
-          type: string
-          format: date-time
-      required:
-        - status
-    GeneratedArtifact:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-            - robots_txt
-            - llms_txt
-            - jsonld
-        filename:
-          type: string
-          example: robots.txt
-        contentType:
-          type: string
-          example: text/plain
-        content:
-          type: string
-        changed:
-          type: boolean
-          description: False when the current file already does the right thing.
-        containsSiteText:
-          type: boolean
-          description: True when the file embeds text taken from the site.
-        needsHumanInput:
-          type: boolean
-          description: True when a TODO is left for a person to fill in.
-        notes:
-          type: array
-          items:
-            type: string
-        summary:
-          type: array
-          items:
-            type: string
-          description: Short lines describing the change, safe to show without the file.
-            Never contains text read from the site.
-      required:
-        - kind
-        - filename
-        - contentType
-        - content
-        - changed
-        - containsSiteText
-        - needsHumanInput
-        - notes
-        - summary
-    Domain:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        hostname:
-          type: string
-          example: example.com
-        displayName:
-          type:
-            - string
-            - 'null'
-        verificationStatus:
-          type: string
-          example: verified
-        createdAt:
-          type: string
-          format: date-time
-        fixPlanUrl:
-          type: string
-          example: /api/v1/domains/{id}/fix-plan
-      required:
-        - id
-        - hostname
-        - displayName
-        - verificationStatus
-        - createdAt
-        - fixPlanUrl
-    StartSiteAnalysisRequest:
-      type: object
-      properties:
-        seedUrls:
-          type: array
-          items:
-            type: string
-            format: uri
-          maxItems: 200
-        curation:
-          type: object
-          properties:
-            mode:
-              type: string
-              enum:
-                - auto
-            include:
-              type: array
-              items:
-                type: string
-              maxItems: 50
-            exclude:
-              type: array
-              items:
-                type: string
-              maxItems: 50
-            maxPages:
-              type: integer
-              minimum: 1
-              maximum: 1000
-          required:
-            - mode
-    FixPlanAction:
-      type: object
-      properties:
-        id:
-          type: string
-        source:
-          type: string
-          enum:
-            - issue
-            - site_check
-        title:
-          type: string
-        metric:
-          type: string
-          example: AI Access Rules
-        severity:
-          type: string
-          enum:
-            - critical
-            - high
-            - medium
-            - low
-        impactTier:
-          type: string
-          enum:
-            - high
-            - medium
-            - low
-        category:
-          type: string
-          example: crawlability
-        affectedPageCount:
-          type: integer
-        confidence:
-          type: string
-          enum:
-            - exact
-            - high
-            - medium
-            - low
-        problem:
-          type: string
-        fix:
-          type: string
-        verifyUrls:
-          type: array
-          items:
-            type: string
-      required:
-        - id
-        - source
-        - title
-        - metric
-        - severity
-        - impactTier
-        - category
-        - affectedPageCount
-        - confidence
-        - problem
-        - fix
-        - verifyUrls
     Finding:
       type: object
       properties:
@@ -1497,6 +735,809 @@ components:
         contract. `id` and `fingerprint` are stable across scans, so an agent
         can track a finding from scan to fix to verification. `state` appears
         once the finding has been stored.
+    Recommendation:
+      type: object
+      properties:
+        priority:
+          type: string
+          enum:
+            - high
+            - medium
+            - low
+        category:
+          type: string
+          enum:
+            - content
+            - crawlability
+        title:
+          type: string
+        description:
+          type: string
+      required:
+        - priority
+        - category
+        - title
+        - description
+    Report:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+        status:
+          type: string
+          enum:
+            - completed
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        scores:
+          type: object
+          properties:
+            overall:
+              type: number
+              minimum: 0
+              maximum: 100
+              description: Overall AI readiness score (full scope only)
+            content:
+              type: number
+              minimum: 0
+              maximum: 100
+            crawlability:
+              type: number
+              minimum: 0
+              maximum: 100
+            details:
+              type: object
+              additionalProperties:
+                $ref: '#/components/schemas/MetricDetail'
+            agentReadiness:
+              type: object
+              properties:
+                detectedCount:
+                  type: integer
+                bonusPoints:
+                  type: number
+                standards:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    properties:
+                      key:
+                        type: string
+                      name:
+                        type: string
+                      status:
+                        type: string
+                        example: not_detected
+                      message:
+                        type: string
+                      details:
+                        type: object
+                        additionalProperties: {}
+                    required:
+                      - key
+                      - name
+                      - status
+                      - message
+              required:
+                - detectedCount
+                - bonusPoints
+                - standards
+              description: Agent-facing standards found on the page (MCP server card, A2A
+                agent card, webMCP, markdown for agents, Content Signals and
+                more). Full scope only.
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+          description: The fix checklist as Finding objects, with stable ids an agent can
+            pass to `POST /api/v1/findings/verify`.
+        recommendations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Recommendation'
+          description: The ten most severe items of `fixChecklist`, as short title and
+            description pairs. Empty on Free keys (see `locked`).
+        fixChecklist:
+          type:
+            - array
+            - 'null'
+          items:
+            type: object
+            additionalProperties: {}
+          description: Prioritized fix items (severity, category, metric, problem, fix)
+            derived from the report. `null` when the `fixChecklist` section is
+            locked for the caller's plan — see `locked`.
+        locked:
+          type: array
+          items:
+            type: string
+          description: 'Report section IDs withheld from this response because the API
+            key''s plan (or unlock grant) doesn''t include them. Free-tier keys
+            get scores and check statuses only, with this manifest listing what
+            a paid key would additionally return (typically
+            `["recommendations", "fixChecklist", "contentDetail"]`). Pro
+            and Agency keys receive full responses (`locked: []`). The section →
+            feature mapping lives in `shared/reportSections.ts`.'
+          example:
+            - recommendations
+            - fixChecklist
+            - contentDetail
+      required:
+        - reportId
+        - url
+        - scope
+        - status
+        - createdAt
+        - completedAt
+    AnalyzeAccepted:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+        status:
+          type: string
+          enum:
+            - queued
+            - analyzing
+        estimatedSeconds:
+          type: integer
+          description: Estimated time to completion in seconds
+        statusUrl:
+          type: string
+          example: /api/v1/reports/{id}/status
+        reportUrl:
+          type: string
+          example: /api/v1/reports/{id}
+        message:
+          type: string
+          description: Present when analysis timed out in sync mode
+      required:
+        - reportId
+        - scope
+        - status
+        - statusUrl
+        - reportUrl
+    AnalyzeRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+          description: The URL to analyze
+          example: https://example.com/blog/ai-readiness
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+          default: full
+          description: >-
+            What to analyze:
+
+            - `full` — Content + Crawlability + AI analysis (default)
+
+            - `content` — Content quality only
+
+            - `crawlability` — Technical crawlability only
+
+
+            Every call counts once against your monthly allowance regardless of
+            scope — there is no per-scope weighting.
+        options:
+          type: object
+          properties:
+            waitForCompletion:
+              type: boolean
+              default: false
+              description: If true, blocks until analysis completes (up to 90s). Otherwise
+                returns 202 immediately.
+          default: {}
+      required:
+        - url
+    ReportStatus:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum:
+            - full
+            - content
+            - crawlability
+        status:
+          type: string
+          enum:
+            - queued
+            - analyzing
+            - completed
+            - failed
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Estimated completion percentage
+        steps:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+              - pending
+              - in_progress
+              - completed
+          example:
+            fetch: completed
+            content_analysis: in_progress
+            crawlability_check: pending
+            ai_analysis: pending
+      required:
+        - reportId
+        - scope
+        - status
+        - progress
+        - steps
+    ReportCancelled:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - cancelled
+        message:
+          type: string
+          example: Analysis cancelled.
+      required:
+        - reportId
+        - status
+        - message
+    ReportSummary:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        status:
+          type: string
+        scores:
+          type: object
+          properties:
+            overall:
+              type:
+                - number
+                - 'null'
+            content:
+              type:
+                - number
+                - 'null'
+            crawlability:
+              type:
+                - number
+                - 'null'
+          description: Scores are null while a report runs and when it failed.
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - reportId
+        - url
+        - status
+        - createdAt
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+        hasMore:
+          type: boolean
+      required:
+        - page
+        - limit
+        - total
+        - totalPages
+    UsageData:
+      type: object
+      properties:
+        plan:
+          type: string
+          example: pro
+        billingPeriod:
+          type: object
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
+          required:
+            - start
+            - end
+        reports:
+          type: object
+          properties:
+            used:
+              type: integer
+            limit:
+              type:
+                - integer
+                - 'null'
+            remaining:
+              type:
+                - integer
+                - 'null'
+          required:
+            - used
+            - limit
+            - remaining
+          description: Web-UI scans have no monthly plan limit, so `limit` and `remaining`
+            are null. A daily fair-use cap applies to the Free plan only.
+        apiCredits:
+          type: object
+          properties:
+            used:
+              type: integer
+            limit:
+              type:
+                - integer
+                - 'null'
+            remaining:
+              type:
+                - integer
+                - 'null'
+          required:
+            - used
+            - limit
+            - remaining
+          description: Null `limit` and `remaining` mean unlimited. Monthly count of POST
+            /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500,
+            Agency 3,000; Internal unlimited). Every call counts once regardless
+            of scope — there is no per-scope weighting or overage billing yet.
+      required:
+        - plan
+        - billingPeriod
+        - reports
+        - apiCredits
+    DailyUsage:
+      type: object
+      properties:
+        days:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                example: 2026-03-15
+              apiCalls:
+                type: integer
+              reports:
+                type: integer
+            required:
+              - date
+              - apiCalls
+              - reports
+      required:
+        - days
+    WebhookEvent:
+      type: string
+      enum:
+        - report.completed
+        - report.failed
+        - finding.regressed
+    Webhook:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        apiKeyId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        secret:
+          type: string
+          description: Masked after creation
+          example: whsec_****
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        active:
+          type: boolean
+        failCount:
+          type: integer
+        lastDeliveryAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        lastDeliveryStatus:
+          type:
+            - integer
+            - 'null'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - apiKeyId
+        - url
+        - secret
+        - events
+        - active
+        - failCount
+        - lastDeliveryAt
+        - lastDeliveryStatus
+        - createdAt
+        - updatedAt
+    WebhookWithSecret:
+      allOf:
+        - $ref: '#/components/schemas/Webhook'
+        - type: object
+          properties:
+            secret:
+              type: string
+              description: The signing secret — shown only at creation. Store securely.
+              example: whsec_a1b2c3d4e5f6...
+    WebhookCreateRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+          description: HTTPS URL to receive webhook POST requests
+          example: https://your-app.com/hooks/genready
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+          minItems: 1
+          default:
+            - report.completed
+          description: >-
+            Events to subscribe to — at least one required. Exactly two events
+            exist:
+
+            - `report.completed` — an analysis finished successfully. Payload:
+            `WebhookReportCompletedPayload` (`event`, `reportId`, `url`,
+            `scope`, `scores`, `reportUrl`, `timestamp`).
+
+            - `report.failed` — an analysis failed. Payload:
+            `WebhookReportFailedPayload` (`event`, `reportId`, `url`, `scope`,
+            `error`, `timestamp`).
+      required:
+        - url
+    WebhookUpdateRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+          minItems: 1
+          description: 'Replaces the subscribed events entirely. Same two-value enum as
+            webhook creation: `report.completed`, `report.failed`.'
+        active:
+          type: boolean
+    WebhookDelivery:
+      type: object
+      properties:
+        id:
+          type: integer
+        event:
+          $ref: '#/components/schemas/WebhookEvent'
+        reportId:
+          type: string
+          format: uuid
+        statusCode:
+          type: integer
+        responseBody:
+          type:
+            - string
+            - 'null'
+        attempt:
+          type: integer
+        durationMs:
+          type: integer
+        deliveredAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - event
+        - reportId
+        - statusCode
+        - responseBody
+        - attempt
+        - durationMs
+        - deliveredAt
+    FindingVerification:
+      type: object
+      properties:
+        findingId:
+          type: string
+        ruleId:
+          type: string
+        status:
+          type: string
+          enum:
+            - verified
+            - still_failing
+            - unverifiable
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              check:
+                type: string
+              passed:
+                type: boolean
+              detail:
+                type: string
+                description: One actionable line. Never contains page markup.
+            required:
+              - check
+              - passed
+              - detail
+        verifiedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          description: Present when nothing could be proven, saying what would prove it.
+      required:
+        - findingId
+        - ruleId
+        - status
+        - checks
+        - verifiedAt
+    VerifyFindingsRequest:
+      type: object
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        domainId:
+          type: string
+          format: uuid
+        siteAnalysisId:
+          type: string
+          format: uuid
+        findingIds:
+          type: array
+          items:
+            type: string
+          maxItems: 100
+          description: Limit the check to these finding ids. Omit to check all.
+    UpdateFindingRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - open
+            - fixed_pending
+            - ignored
+        reason:
+          type: string
+          maxLength: 500
+        ignoredUntil:
+          type: string
+          format: date-time
+      required:
+        - status
+    GeneratedArtifact:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - robots_txt
+            - llms_txt
+            - jsonld
+        filename:
+          type: string
+          example: robots.txt
+        contentType:
+          type: string
+          example: text/plain
+        content:
+          type: string
+        changed:
+          type: boolean
+          description: False when the current file already does the right thing.
+        containsSiteText:
+          type: boolean
+          description: True when the file embeds text taken from the site.
+        needsHumanInput:
+          type: boolean
+          description: True when a TODO is left for a person to fill in.
+        notes:
+          type: array
+          items:
+            type: string
+        summary:
+          type: array
+          items:
+            type: string
+          description: Short lines describing the change, safe to show without the file.
+            Never contains text read from the site.
+      required:
+        - kind
+        - filename
+        - contentType
+        - content
+        - changed
+        - containsSiteText
+        - needsHumanInput
+        - notes
+        - summary
+    Domain:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        hostname:
+          type: string
+          example: example.com
+        displayName:
+          type:
+            - string
+            - 'null'
+        verificationStatus:
+          type: string
+          example: verified
+        createdAt:
+          type: string
+          format: date-time
+        fixPlanUrl:
+          type: string
+          example: /api/v1/domains/{id}/fix-plan
+      required:
+        - id
+        - hostname
+        - displayName
+        - verificationStatus
+        - createdAt
+        - fixPlanUrl
+    StartSiteAnalysisRequest:
+      type: object
+      properties:
+        seedUrls:
+          type: array
+          items:
+            type: string
+            format: uri
+          maxItems: 200
+        curation:
+          type: object
+          properties:
+            mode:
+              type: string
+              enum:
+                - auto
+            include:
+              type: array
+              items:
+                type: string
+              maxItems: 50
+            exclude:
+              type: array
+              items:
+                type: string
+              maxItems: 50
+            maxPages:
+              type: integer
+              minimum: 1
+              maximum: 1000
+          required:
+            - mode
+    FixPlanAction:
+      type: object
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          enum:
+            - issue
+            - site_check
+        title:
+          type: string
+        metric:
+          type: string
+          example: AI Access Rules
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+        impactTier:
+          type: string
+          enum:
+            - high
+            - medium
+            - low
+        category:
+          type: string
+          example: crawlability
+        affectedPageCount:
+          type: integer
+        confidence:
+          type: string
+          enum:
+            - exact
+            - high
+            - medium
+            - low
+        problem:
+          type: string
+        fix:
+          type: string
+        verifyUrls:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - source
+        - title
+        - metric
+        - severity
+        - impactTier
+        - category
+        - affectedPageCount
+        - confidence
+        - problem
+        - fix
+        - verifyUrls
     FixPlan:
       type: object
       properties:

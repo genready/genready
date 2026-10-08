@@ -3,7 +3,10 @@ import { Router } from 'wouter';
 import App, { preloadRoute, warmClientRoute } from './App';
 import { queryClient } from './lib/queryClient';
 import { prefetchReport, reportIdFromPath } from './lib/report-prefetch';
+import { installClientErrorReporting } from './lib/client-errors';
 import './index.css';
+
+installClientErrorReporting();
 
 const dehydratedState = (window as unknown as { __QUERY_STATE__?: unknown }).__QUERY_STATE__;
 const root = document.getElementById('root')!;

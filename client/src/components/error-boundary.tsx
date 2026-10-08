@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { STALE_BUNDLE_RELOAD_GUARD_KEY, isStaleBundleError } from '@/lib/stale-bundle';
+import { reportClientError } from '@/lib/client-errors';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -32,6 +33,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return;
     }
     console.error('Unhandled render error:', error, info.componentStack);
+    reportClientError('render', error);
   }
 
   private handleReload = (): void => {

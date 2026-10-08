@@ -6,6 +6,7 @@ import {
   HELP_SEARCH_CLICK_EVENT,
   HELP_SEARCH_EVENT,
 } from '@shared/helpEvents';
+import { CLIENT_ERROR_EVENT } from '@shared/clientErrors';
 import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
 
 export type TrackEventParams = {
@@ -123,4 +124,41 @@ export async function getHelpInsights(
   const searches = searchRows.map((row) => ({ ...row, clicks: clicksByQuery.get(row.query) ?? 0 }));
 
   return { searches, feedback };
+}
+
+export interface ClientErrorInsight {
+  kind: string;
+  message: string;
+  /** Times it was reported in the window. */
+  count: number;
+  /** Distinct visitors (daily visitor ids) who hit it. */
+  visitors: number;
+  /** One page it happened on. */
+  path: string;
+  /** One stack trace, for the first look. */
+  stack: string | null;
+  lastSeenAt: string;
+}
+
+/** Browser errors grouped by message, most frequent first (Admin > Analytics). */
+export async function getClientErrorInsights(days: number): Promise<ClientErrorInsight[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const kind = sql<string>`${appEvents.eventData}->>'kind'`;
+  const message = sql<string>`${appEvents.eventData}->>'message'`;
+  const count = sql<number>`count(*)::int`;
+  return db
+    .select({
+      kind,
+      message,
+      count,
+      visitors: sql<number>`count(distinct ${appEvents.sessionId})::int`,
+      path: sql<string>`min(${appEvents.eventData}->>'path')`,
+      stack: sql<string | null>`min(${appEvents.eventData}->>'stack')`,
+      lastSeenAt: sql<string>`max(${appEvents.createdAt})`,
+    })
+    .from(appEvents)
+    .where(and(eq(appEvents.eventType, CLIENT_ERROR_EVENT), gte(appEvents.createdAt, since)))
+    .groupBy(kind, message)
+    .orderBy(sql`${count} desc`)
+    .limit(50);
 }

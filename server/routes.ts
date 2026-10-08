@@ -21,6 +21,7 @@ import adminUsersRouter from './routes/adminUsers';
 import adminDomainsRouter from './routes/adminDomains';
 import scheduledScansRouter from './routes/scheduledScans';
 import analyticsRouter from './routes/analytics';
+import clientErrorsRouter from './routes/clientErrors';
 import polarRouter from './routes/polar';
 import mcpRouter from './mcp/router';
 import oauthRouter from './routes/oauth';
@@ -126,6 +127,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(adminDomainsRouter);
   app.use(scheduledScansRouter);
   app.use(analyticsRouter);
+  app.use(clientErrorsRouter);
 
   // Sitemap and robots.txt (must be before static file serving)
   app.use(sitemapRouter);

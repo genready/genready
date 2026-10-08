@@ -208,6 +208,11 @@ const RecommendationSchema = z
   })
   .openapi('Recommendation');
 
+const FindingSchema = findingSchema.openapi('Finding', {
+  description:
+    'One problem found on a page or site, in the versioned Finding contract. `id` and `fingerprint` are stable across scans, so an agent can track a finding from scan to fix to verification. `state` appears once the finding has been stored.',
+});
+
 const ReportSchema = z
   .object({
     reportId: z.string().uuid(),
@@ -227,8 +232,31 @@ const ReportSchema = z
         content: z.number().min(0).max(100).optional(),
         crawlability: z.number().min(0).max(100).optional(),
         details: z.record(MetricDetailSchema).optional(),
+        agentReadiness: z
+          .object({
+            detectedCount: z.number().int(),
+            bonusPoints: z.number(),
+            standards: z.record(
+              z.object({
+                key: z.string(),
+                name: z.string(),
+                status: z.string().openapi({ example: 'not_detected' }),
+                message: z.string(),
+                details: z.record(z.unknown()).optional(),
+              }),
+            ),
+          })
+          .optional()
+          .openapi({
+            description:
+              'Agent-facing standards found on the page (MCP server card, A2A agent card, webMCP, markdown for agents, Content Signals and more). Full scope only.',
+          }),
       })
       .optional(),
+    findings: z.array(FindingSchema).optional().openapi({
+      description:
+        'The fix checklist as Finding objects, with stable ids an agent can pass to `POST /api/v1/findings/verify`.',
+    }),
     recommendations: z.array(RecommendationSchema).optional().openapi({
       description:
         'The ten most severe items of `fixChecklist`, as short title and description pairs. Empty on Free keys (see `locked`).',
@@ -491,7 +519,7 @@ const WebhookUpdateSchema = z
 
 const WebhookDeliverySchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.number().int(),
     event: webhookEventEnum,
     reportId: z.string().uuid(),
     statusCode: z.number().int(),
@@ -1022,11 +1050,6 @@ registry.registerPath({
 });
 
 // ── Findings, artifacts and site data (the agent fix loop) ─────────────────
-
-const FindingSchema = findingSchema.openapi('Finding', {
-  description:
-    'One problem found on a page or site, in the versioned Finding contract. `id` and `fingerprint` are stable across scans, so an agent can track a finding from scan to fix to verification. `state` appears once the finding has been stored.',
-});
 
 const upgradeRequired = (message: string) => ({
   description: 'Not included with this plan',
