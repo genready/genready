@@ -968,6 +968,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                     <div className="flex items-center gap-1">
                       <Switch
                         checked={webhook.active}
+                        aria-label={`Send webhooks for ${keyName}`}
                         onCheckedChange={(active) =>
                           toggleMutation.mutate({ id: webhook.id, active })
                         }
@@ -1103,11 +1104,7 @@ function KeyRow({
   return (
     <div
       className={`flex items-center justify-between p-3 rounded-lg border ${
-        isRevoked
-          ? 'bg-slate-50 opacity-60'
-          : isExpiring
-            ? 'bg-amber-50 border-amber-200'
-            : 'bg-white'
+        isRevoked ? 'bg-slate-50' : isExpiring ? 'bg-amber-50 border-amber-200' : 'bg-white'
       }`}
     >
       <div className="flex-1 min-w-0">
@@ -1128,7 +1125,7 @@ function KeyRow({
           )}
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
-          <code className="bg-slate-100 px-1.5 py-0.5 rounded font-mono">
+          <code className="bg-slate-100 px-1.5 py-0.5 rounded font-mono text-slate-700">
             {apiKey.keyPrefix}••••••••
           </code>
           <span className="flex items-center gap-1">

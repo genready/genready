@@ -499,7 +499,7 @@ export default function Pricing() {
                 }`}
               >
                 Annual
-                <span className="ml-1.5 text-xs font-semibold text-emerald-600">Save 30%</span>
+                <span className="ml-1.5 text-xs font-semibold text-emerald-700">Save 30%</span>
               </button>
             </div>
           </div>

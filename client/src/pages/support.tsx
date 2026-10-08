@@ -136,7 +136,7 @@ export default function Support() {
             {status === 'success' ? (
               <div className="bg-white border border-slate-200 rounded-2xl p-10 shadow-sm text-center">
                 <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle className="w-7 h-7 text-emerald-600" />
+                  <CheckCircle className="w-7 h-7 text-emerald-700" />
                 </div>
                 <h2 className="text-xl font-bold text-slate-900 mb-2">Message sent!</h2>
                 <p className="text-slate-600 mb-6 max-w-sm mx-auto">

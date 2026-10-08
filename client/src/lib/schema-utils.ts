@@ -1,19 +1,19 @@
-import { 
-  ShoppingCart, 
-  Newspaper, 
-  Building2, 
-  UtensilsCrossed, 
-  Briefcase, 
-  Calendar, 
-  HelpCircle, 
-  Video, 
-  BookOpen, 
+import {
+  ShoppingCart,
+  Newspaper,
+  Building2,
+  UtensilsCrossed,
+  Briefcase,
+  Calendar,
+  HelpCircle,
+  Video,
+  BookOpen,
   Users,
   FileQuestion,
   Star,
   MapPin,
-  type LucideIcon
-} from "lucide-react";
+  type LucideIcon,
+} from 'lucide-react';
 
 export interface DetectedSchema {
   type?: string;
@@ -51,77 +51,84 @@ const JUNK_SCHEMAS = [
   'SearchAction',
   'ReadAction',
   'EntryPoint',
-  'ListItem'
+  'ListItem',
 ];
 
-const NESTED_SCHEMAS = ['Rating', 'AggregateRating', 'Offer', 'Review', 'MonetaryAmount', 'QuantitativeValue'];
+const NESTED_SCHEMAS = [
+  'Rating',
+  'AggregateRating',
+  'Offer',
+  'Review',
+  'MonetaryAmount',
+  'QuantitativeValue',
+];
 
 const PAGE_TYPE_TO_SCHEMA: Record<string, string[]> = {
-  'Product': ['Product'],
-  'Article': ['Article', 'NewsArticle', 'BlogPosting'],
-  'BlogPosting': ['BlogPosting', 'Article'],
-  'NewsArticle': ['NewsArticle', 'Article'],
-  'Recipe': ['Recipe'],
-  'JobPosting': ['JobPosting'],
-  'Event': ['Event'],
-  'FAQPage': ['FAQPage'],
-  'HowTo': ['HowTo'],
-  'Video': ['VideoObject'],
-  'Course': ['Course'],
-  'LocalBusiness': ['LocalBusiness', 'Restaurant', 'Store'],
-  'Organization': ['Organization', 'Corporation', 'LocalBusiness'],
-  'HomePage': ['Organization', 'WebSite'],
-  'CategoryPage': ['CollectionPage', 'ItemList'],
-  'ProfilePage': ['Person', 'ProfilePage'],
-  'ContactPage': ['ContactPage'],
-  'AboutPage': ['AboutPage', 'Organization'],
-  'Unknown': []
+  Product: ['Product'],
+  Article: ['Article', 'NewsArticle', 'BlogPosting'],
+  BlogPosting: ['BlogPosting', 'Article'],
+  NewsArticle: ['NewsArticle', 'Article'],
+  Recipe: ['Recipe'],
+  JobPosting: ['JobPosting'],
+  Event: ['Event'],
+  FAQPage: ['FAQPage'],
+  HowTo: ['HowTo'],
+  Video: ['VideoObject'],
+  Course: ['Course'],
+  LocalBusiness: ['LocalBusiness', 'Restaurant', 'Store'],
+  Organization: ['Organization', 'Corporation', 'LocalBusiness'],
+  HomePage: ['Organization', 'WebSite'],
+  CategoryPage: ['CollectionPage', 'ItemList'],
+  ProfilePage: ['Person', 'ProfilePage'],
+  ContactPage: ['ContactPage'],
+  AboutPage: ['AboutPage', 'Organization'],
+  Unknown: [],
 };
 
 const SCHEMA_TO_ICON: Record<string, LucideIcon> = {
-  'Product': ShoppingCart,
-  'Article': Newspaper,
-  'BlogPosting': Newspaper,
-  'NewsArticle': Newspaper,
-  'Recipe': UtensilsCrossed,
-  'JobPosting': Briefcase,
-  'Event': Calendar,
-  'FAQPage': HelpCircle,
-  'HowTo': BookOpen,
-  'VideoObject': Video,
-  'Course': BookOpen,
-  'LocalBusiness': MapPin,
-  'Restaurant': UtensilsCrossed,
-  'Store': ShoppingCart,
-  'Organization': Building2,
-  'Corporation': Building2,
-  'Person': Users,
-  'Review': Star,
-  'CollectionPage': FileQuestion,
-  'ItemList': FileQuestion
+  Product: ShoppingCart,
+  Article: Newspaper,
+  BlogPosting: Newspaper,
+  NewsArticle: Newspaper,
+  Recipe: UtensilsCrossed,
+  JobPosting: Briefcase,
+  Event: Calendar,
+  FAQPage: HelpCircle,
+  HowTo: BookOpen,
+  VideoObject: Video,
+  Course: BookOpen,
+  LocalBusiness: MapPin,
+  Restaurant: UtensilsCrossed,
+  Store: ShoppingCart,
+  Organization: Building2,
+  Corporation: Building2,
+  Person: Users,
+  Review: Star,
+  CollectionPage: FileQuestion,
+  ItemList: FileQuestion,
 };
 
 const SCHEMA_DISPLAY_NAMES: Record<string, string> = {
-  'Product': 'Product',
-  'Article': 'Article',
-  'BlogPosting': 'Blog Post',
-  'NewsArticle': 'News Article',
-  'Recipe': 'Recipe',
-  'JobPosting': 'Job Posting',
-  'Event': 'Event',
-  'FAQPage': 'FAQ Page',
-  'HowTo': 'How-To Guide',
-  'VideoObject': 'Video',
-  'Course': 'Course',
-  'LocalBusiness': 'Local Business',
-  'Restaurant': 'Restaurant',
-  'Store': 'Store',
-  'Organization': 'Organization',
-  'Corporation': 'Corporation',
-  'Person': 'Person',
-  'Review': 'Review',
-  'CollectionPage': 'Collection',
-  'ItemList': 'Item List'
+  Product: 'Product',
+  Article: 'Article',
+  BlogPosting: 'Blog Post',
+  NewsArticle: 'News Article',
+  Recipe: 'Recipe',
+  JobPosting: 'Job Posting',
+  Event: 'Event',
+  FAQPage: 'FAQ Page',
+  HowTo: 'How-To Guide',
+  VideoObject: 'Video',
+  Course: 'Course',
+  LocalBusiness: 'Local Business',
+  Restaurant: 'Restaurant',
+  Store: 'Store',
+  Organization: 'Organization',
+  Corporation: 'Corporation',
+  Person: 'Person',
+  Review: 'Review',
+  CollectionPage: 'Collection',
+  ItemList: 'Item List',
 };
 
 export type HealthStatus = 'critical' | 'needs-work' | 'healthy';
@@ -196,14 +203,17 @@ export function isNestedSchema(schemaType: string): boolean {
   return NESTED_SCHEMAS.includes(schemaType);
 }
 
-export function consolidateAndFilterSchemas(schemas: DetectedSchema[], pageType: string): DetectedSchema[] {
+export function consolidateAndFilterSchemas(
+  schemas: DetectedSchema[],
+  pageType: string,
+): DetectedSchema[] {
   const nestedCounts = {
     ratings: 0,
     offers: 0,
-    reviews: 0
+    reviews: 0,
   };
-  
-  schemas.forEach(schema => {
+
+  schemas.forEach((schema) => {
     const type = schema.type || '';
     if (type === 'Rating' || type === 'AggregateRating') {
       nestedCounts.ratings++;
@@ -213,19 +223,22 @@ export function consolidateAndFilterSchemas(schemas: DetectedSchema[], pageType:
       nestedCounts.reviews++;
     }
   });
-  
-  const primarySchemas = schemas.filter(schema => {
+
+  const primarySchemas = schemas.filter((schema) => {
     const type = schema.type || '';
     return !isJunkSchema(type, pageType) && !isNestedSchema(type);
   });
-  
-  if (primarySchemas.length > 0 && (nestedCounts.ratings > 0 || nestedCounts.offers > 0 || nestedCounts.reviews > 0)) {
+
+  if (
+    primarySchemas.length > 0 &&
+    (nestedCounts.ratings > 0 || nestedCounts.offers > 0 || nestedCounts.reviews > 0)
+  ) {
     primarySchemas[0] = {
       ...primarySchemas[0],
-      consolidatedNested: nestedCounts
+      consolidatedNested: nestedCounts,
     };
   }
-  
+
   return primarySchemas;
 }
 
@@ -237,29 +250,26 @@ export function getExpectedSchemaForPageType(pageType: string): string[] {
   return PAGE_TYPE_TO_SCHEMA[pageType] || [];
 }
 
-export function selectHeroEntity(
-  schemas: DetectedSchema[], 
-  pageType: string
-): HeroEntity | null {
+export function selectHeroEntity(schemas: DetectedSchema[], pageType: string): HeroEntity | null {
   const expectedSchemas = getExpectedSchemaForPageType(pageType);
   const filteredSchemas = filterJunkSchemas(schemas, pageType);
-  
+
   let heroSchema: DetectedSchema | undefined;
   let heroType: string = '';
-  
+
   for (const expected of expectedSchemas) {
-    heroSchema = filteredSchemas.find(s => s.type === expected);
+    heroSchema = filteredSchemas.find((s) => s.type === expected);
     if (heroSchema) {
       heroType = expected;
       break;
     }
   }
-  
+
   if (!heroSchema && filteredSchemas.length > 0) {
     heroSchema = filteredSchemas[0];
     heroType = heroSchema.type || 'Unknown';
   }
-  
+
   if (!heroSchema) {
     if (expectedSchemas.length > 0) {
       const expectedType = expectedSchemas[0];
@@ -268,34 +278,34 @@ export function selectHeroEntity(
         displayName: SCHEMA_DISPLAY_NAMES[expectedType] || expectedType,
         icon: SCHEMA_TO_ICON[expectedType] || FileQuestion,
         statusText: `Missing ${SCHEMA_DISPLAY_NAMES[expectedType] || expectedType} schema`,
-        found: false
+        found: false,
       };
     }
     return null;
   }
-  
+
   return {
     type: heroType,
     displayName: SCHEMA_DISPLAY_NAMES[heroType] || heroType,
     icon: SCHEMA_TO_ICON[heroType] || FileQuestion,
     statusText: `Google sees this page as a ${SCHEMA_DISPLAY_NAMES[heroType] || heroType}`,
     found: true,
-    schema: heroSchema
+    schema: heroSchema,
   };
 }
 
 export function calculateHealthCheck(
   filteredSchemas: DetectedSchema[],
   heroEntity: HeroEntity | null,
-  pageType: string
+  pageType: string,
 ): HealthCheck {
   const hasSchemas = filteredSchemas.length > 0;
-  const hasAnyInvalid = filteredSchemas.some(s => s.isValidSyntax === false);
+  const hasAnyInvalid = filteredSchemas.some((s) => s.isValidSyntax === false);
   const heroFound = heroEntity?.found ?? false;
-  const hasCriticalMissing = filteredSchemas.some(s => (s.missingRequired?.length || 0) > 0);
+  const hasCriticalMissing = filteredSchemas.some((s) => (s.missingRequired?.length || 0) > 0);
   const expectedSchemas = getExpectedSchemaForPageType(pageType);
   const hasExpectedSchema = expectedSchemas.length > 0;
-  
+
   if (hasAnyInvalid) {
     return {
       status: 'critical',
@@ -305,10 +315,10 @@ export function calculateHealthCheck(
       emoji: '🔴',
       color: 'text-red-600',
       bgColor: 'bg-red-50',
-      borderColor: 'border-red-200'
+      borderColor: 'border-red-200',
     };
   }
-  
+
   if (!hasSchemas) {
     return {
       status: 'needs-work',
@@ -318,10 +328,10 @@ export function calculateHealthCheck(
       emoji: '🟡',
       color: 'text-amber-600',
       bgColor: 'bg-amber-50',
-      borderColor: 'border-amber-200'
+      borderColor: 'border-amber-200',
     };
   }
-  
+
   if (!heroFound || hasCriticalMissing) {
     return {
       status: 'needs-work',
@@ -331,96 +341,95 @@ export function calculateHealthCheck(
       emoji: '🟡',
       color: 'text-amber-600',
       bgColor: 'bg-amber-50',
-      borderColor: 'border-amber-200'
+      borderColor: 'border-amber-200',
     };
   }
-  
+
   return {
     status: 'healthy',
     isValid: true,
     isReadable: true,
     statusText: 'Schema is Valid and Readable by Google.',
     emoji: '🟢',
-    color: 'text-emerald-600',
+    color: 'text-emerald-700',
     bgColor: 'bg-emerald-50',
-    borderColor: 'border-emerald-200'
+    borderColor: 'border-emerald-200',
   };
 }
 
-export function calculateGapCheck(
-  pageType: string,
-  heroEntity: HeroEntity | null
-): GapCheck {
+export function calculateGapCheck(pageType: string, heroEntity: HeroEntity | null): GapCheck {
   if (!heroEntity) {
     return {
       matches: false,
       message: 'Unable to determine page type for schema matching.',
-      icon: '❓'
+      icon: '❓',
     };
   }
-  
+
   const expectedSchemas = getExpectedSchemaForPageType(pageType);
-  
+
   const pageTypeName = pageType !== 'Unknown' ? pageType : 'this';
-  
+
   if (heroEntity.found && expectedSchemas.includes(heroEntity.type)) {
     return {
       matches: true,
       message: `Schema matches ${pageTypeName} page content.`,
-      icon: '✅'
+      icon: '✅',
     };
   }
-  
+
   if (!heroEntity.found && expectedSchemas.length > 0) {
     const expectedName = SCHEMA_DISPLAY_NAMES[expectedSchemas[0]] || expectedSchemas[0];
     return {
       matches: false,
       message: `Missing: This looks like a ${expectedName} page. Consider adding ${expectedName} schema.`,
-      icon: '📋'
+      icon: '📋',
     };
   }
-  
+
   if (heroEntity.found && !expectedSchemas.includes(heroEntity.type)) {
     return {
       matches: false,
       message: `Mismatch: Page detected as ${pageType}, but schema is for ${heroEntity.displayName}.`,
-      icon: '⚠️'
+      icon: '⚠️',
     };
   }
-  
+
   return {
     matches: true,
-    message: heroEntity.found ? `Schema matches ${pageTypeName} page content.` : 'No schema issues detected.',
-    icon: '✅'
+    message: heroEntity.found
+      ? `Schema matches ${pageTypeName} page content.`
+      : 'No schema issues detected.',
+    icon: '✅',
   };
 }
 
 export function getSimplifiedAnalysis(
   schemas: DetectedSchema[],
-  pageType: string
+  pageType: string,
 ): SimplifiedAnalysis {
   const filteredSchemas = filterJunkSchemas(schemas, pageType);
   const heroEntity = selectHeroEntity(schemas, pageType);
   const healthCheck = calculateHealthCheck(filteredSchemas, heroEntity, pageType);
   const gapCheck = calculateGapCheck(pageType, heroEntity);
-  
+
   // Calculate nested counts from consolidated data or raw schemas
   const consolidated = heroEntity?.schema?.consolidatedNested;
   const nestedCounts: NestedCounts = {
     ratings: consolidated?.ratings ?? 0,
     offers: consolidated?.offers ?? 0,
-    reviews: consolidated?.reviews ?? 0
+    reviews: consolidated?.reviews ?? 0,
   };
-  
+
   // Get secondary schemas (filtered, excluding hero)
   const secondarySchemas: SecondarySchema[] = filteredSchemas
-    .filter(s => s.type !== heroEntity?.type)
+    .filter((s) => s.type !== heroEntity?.type)
     .slice(0, 3) // Limit to 3
-    .map(s => ({
+    .map((s) => ({
       type: s.type || 'Unknown',
-      displayName: SCHEMA_DISPLAY_NAMES[s.type || ''] || s.type || 'Unknown'
+      displayName: SCHEMA_DISPLAY_NAMES[s.type || ''] || s.type || 'Unknown',
     }));
-  
+
   // Extract key properties from hero entity
   let keyProperties: KeyProperties | null = null;
   if (heroEntity?.schema) {
@@ -431,10 +440,10 @@ export function getSimplifiedAnalysis(
       hasWarnings: (schema.warnings?.length || 0) > 0,
       hasErrors: (schema.errors?.length || 0) > 0,
       errorCount: schema.errors?.length || 0,
-      warningCount: schema.warnings?.length || 0
+      warningCount: schema.warnings?.length || 0,
     };
   }
-  
+
   return {
     healthCheck,
     heroEntity,
@@ -442,7 +451,7 @@ export function getSimplifiedAnalysis(
     filteredSchemas,
     secondarySchemas,
     nestedCounts,
-    keyProperties
+    keyProperties,
   };
 }
 

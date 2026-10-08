@@ -70,7 +70,7 @@ const CATEGORY_STYLE: Record<
   'agent-readiness': { icon: Bot, iconBg: 'bg-teal-100', iconColor: 'text-teal-600' },
   'content-structure': { icon: LayoutList, iconBg: 'bg-violet-100', iconColor: 'text-violet-600' },
   'content-substance': { icon: FileText, iconBg: 'bg-purple-100', iconColor: 'text-purple-600' },
-  'trust-authority': { icon: Shield, iconBg: 'bg-emerald-100', iconColor: 'text-emerald-600' },
+  'trust-authority': { icon: Shield, iconBg: 'bg-emerald-100', iconColor: 'text-emerald-700' },
   freshness: { icon: Clock, iconBg: 'bg-lime-100', iconColor: 'text-lime-700' },
   'using-genready': { icon: Settings, iconBg: 'bg-slate-100', iconColor: 'text-slate-600' },
   troubleshooting: { icon: AlertTriangle, iconBg: 'bg-amber-100', iconColor: 'text-amber-600' },
@@ -247,7 +247,7 @@ export default function HelpList() {
                     >
                       <Icon className={`w-3.5 h-3.5 ${style.iconColor}`} aria-hidden="true" />
                       {category.title}
-                      <span className="text-xs text-slate-400">{categoryArticles.length}</span>
+                      <span className="text-xs text-slate-500">{categoryArticles.length}</span>
                     </a>
                   </li>
                 );

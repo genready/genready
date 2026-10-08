@@ -230,7 +230,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
             className="mt-8 pt-6 border-t border-slate-100"
           >
             {fromCache ? (
-              <div className="flex items-center justify-center gap-2 text-sm text-emerald-600 bg-emerald-50 rounded-xl px-4 py-2.5">
+              <div className="flex items-center justify-center gap-2 text-sm text-emerald-700 bg-emerald-50 rounded-xl px-4 py-2.5">
                 <CheckCircle className="w-4 h-4 flex-shrink-0" />
                 <span>Page unchanged - served from cache instantly</span>
               </div>

@@ -207,7 +207,7 @@ export function ToneAnalysisDisplay({ data }: ToneAnalysisProps) {
                 {/* Progress bar for confidence/score */}
                 {score > 0 && (
                   <div className="mb-3">
-                    <Progress value={score} className="h-2" />
+                    <Progress value={score} className="h-2" aria-label={`${toneName} confidence`} />
                     <div className="flex justify-between items-center mt-1">
                       <span className="text-xs text-slate-500">Confidence</span>
                       <span className="text-xs text-slate-600 font-medium">{score}%</span>

@@ -82,7 +82,7 @@ export function AgentStandardsCard({
                       same on either page. */}
                   {s.detected ? (
                     <Check
-                      className="h-4 w-4 text-emerald-600 shrink-0"
+                      className="h-4 w-4 text-emerald-700 shrink-0"
                       strokeWidth={2.5}
                       aria-hidden
                     />

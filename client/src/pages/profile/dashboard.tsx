@@ -103,7 +103,7 @@ export default function ProfileDashboard() {
                     <p className="text-2xl font-bold">{usage.scansToday}</p>
                     <p className="text-sm text-slate-500">/ {usage.dailyCap}</p>
                   </div>
-                  <Progress value={reportPercent} className="h-2" />
+                  <Progress value={reportPercent} className="h-2" aria-label="Scans used today" />
                   <p className="text-xs text-slate-500">
                     {Math.max(0, usage.dailyCap - usage.scansToday)} remaining today
                   </p>
@@ -132,7 +132,11 @@ export default function ProfileDashboard() {
                     <p className="text-2xl font-bold">{apiCredits.used}</p>
                     <p className="text-sm text-slate-500">/ {apiCredits.limit}</p>
                   </div>
-                  <Progress value={apiPercent} className="h-2" />
+                  <Progress
+                    value={apiPercent}
+                    className="h-2"
+                    aria-label="API credits used this month"
+                  />
                   <p className="text-xs text-slate-500">{apiCredits.remaining} remaining</p>
                 </div>
               ) : (
@@ -155,7 +159,7 @@ export default function ProfileDashboard() {
                 </span>
               </div>
               {usage.fullReportGrants.cap > 0 && (
-                <div className="flex items-center gap-2 text-sm text-emerald-600">
+                <div className="flex items-center gap-2 text-sm text-emerald-700">
                   <Gift className="h-4 w-4" />
                   <span>
                     {usage.fullReportGrants.usedThisMonth} / {usage.fullReportGrants.cap} free full

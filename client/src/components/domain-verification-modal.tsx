@@ -69,7 +69,7 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
           <>
             <DialogHeader>
               <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50">
-                <CheckCircle2 className="h-6 w-6 text-emerald-600" aria-hidden />
+                <CheckCircle2 className="h-6 w-6 text-emerald-700" aria-hidden />
               </div>
               <DialogTitle className="text-center">{domain.hostname} is verified</DialogTitle>
               <DialogDescription className="text-center">

@@ -142,7 +142,7 @@ export function AIView({ report }: AIViewProps) {
               <div>
                 <span className="font-medium">Screenshot:</span>{' '}
                 {hasScreenshot ? (
-                  <span className="text-emerald-600">Available</span>
+                  <span className="text-emerald-700">Available</span>
                 ) : (
                   <span className="text-red-600">Not captured</span>
                 )}
@@ -150,7 +150,7 @@ export function AIView({ report }: AIViewProps) {
               <div>
                 <span className="font-medium">Markdown:</span>{' '}
                 {hasMarkdown ? (
-                  <span className="text-emerald-600">
+                  <span className="text-emerald-700">
                     {(report.markdownContent || '')
                       .trim()
                       .split(/\s+/)

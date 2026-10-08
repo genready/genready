@@ -311,16 +311,16 @@ export function ScoreHistoryChart({
               <button
                 key={key}
                 onClick={() => toggleLine(key)}
+                aria-pressed={!isHidden}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
                   isHidden
-                    ? 'border-slate-200 bg-white text-slate-400'
-                    : 'border-transparent text-white'
+                    ? 'border-slate-200 bg-white text-slate-500 line-through'
+                    : 'border-slate-300 bg-white text-slate-800'
                 }`}
-                style={isHidden ? {} : { backgroundColor: color }}
               >
                 <span
                   className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: isHidden ? '#cbd5e1' : '#fff' }}
+                  style={{ backgroundColor: isHidden ? '#cbd5e1' : color }}
                 />
                 {label}
               </button>

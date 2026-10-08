@@ -97,7 +97,7 @@ export default function ProfileBranding() {
             onChange={(e) => setBrandName(e.target.value)}
             data-testid="input-brand-name"
           />
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             Leave blank to use your account name ({user?.name}).
           </p>
         </div>
@@ -131,7 +131,7 @@ export default function ProfileBranding() {
               data-testid="swatch-brand-color"
             />
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             Used for the cover rule and score ring on exported PDFs.
           </p>
         </div>
@@ -161,7 +161,7 @@ export default function ProfileBranding() {
                   data-testid="img-brand-logo"
                 />
               ) : (
-                <span className="text-xs text-slate-400">No logo</span>
+                <span className="text-xs text-slate-500">No logo</span>
               )}
             </div>
             <div className="space-y-2">
@@ -190,7 +190,7 @@ export default function ProfileBranding() {
                   Remove
                 </Button>
               )}
-              <p className="text-xs text-slate-400">PNG, JPG or WebP. Max 2MB.</p>
+              <p className="text-xs text-slate-500">PNG, JPG or WebP. Max 2MB.</p>
             </div>
           </div>
           <input

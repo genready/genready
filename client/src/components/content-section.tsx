@@ -477,7 +477,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
                   ) : avgSentenceLength < 10 ? (
                     <span className="text-amber-600 ml-1">(very short)</span>
                   ) : (
-                    <span className="text-emerald-600 ml-1">(good)</span>
+                    <span className="text-emerald-700 ml-1">(good)</span>
                   )}
                 </>
               }
@@ -785,7 +785,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               const issueHeadings = headingDetailsData.filter((h) => h.issue);
               if (issueHeadings.length === 0) {
                 return (
-                  <p className="text-xs text-emerald-600 mt-2">
+                  <p className="text-xs text-emerald-700 mt-2">
                     All headings are properly structured
                   </p>
                 );

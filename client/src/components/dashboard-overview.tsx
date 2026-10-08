@@ -230,9 +230,9 @@ export function DashboardOverview() {
                         {Math.round(score)}
                       </span>
                     ) : (
-                      <span className="text-xs text-slate-400">{r.status}</span>
+                      <span className="text-xs text-slate-500">{r.status}</span>
                     )}
-                    <span className="text-xs text-slate-400 whitespace-nowrap">
+                    <span className="text-xs text-slate-500 whitespace-nowrap">
                       {new Date(r.createdAt).toLocaleDateString()}
                     </span>
                   </div>
