@@ -75,6 +75,23 @@ function formatScore(n: number | null): string {
   return n == null ? '-' : n.toFixed(1);
 }
 
+/**
+ * "95.2 → 95.6 (+0.4)". Small moves round to the same one-decimal number on
+ * both sides, so the change is spelled out: a line reading "95.2 → 95.2"
+ * after a page score moved looked like the re-scan did nothing.
+ */
+export function siteScoreChange(before: number | null, after: number | null): string {
+  if (before == null || after == null) return `${formatScore(before)} → ${formatScore(after)}`;
+  const diff = after - before;
+  const change =
+    Math.abs(diff) < 0.05
+      ? diff === 0
+        ? 'no change'
+        : `${diff > 0 ? '+' : '−'}<0.1`
+      : `${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)}`;
+  return `${formatScore(before)} → ${formatScore(after)} (${change})`;
+}
+
 /** Counts for the summary line and the progress bar. */
 export function summarizeRescan(view: Pick<RescanView, 'pages'>) {
   const done = view.pages.filter((p) => !['waiting', 'checking'].includes(p.verdict)).length;
@@ -232,7 +249,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4">
           <p className="text-sm text-slate-700">
             <span className="font-medium text-slate-900">
-              Site score {formatScore(view.siteScore.before)} → {formatScore(view.siteScore.after)}
+              Site score {siteScoreChange(view.siteScore.before, view.siteScore.after)}
             </span>
             {view.otherPages > 0 && (
               <span className="text-slate-600">

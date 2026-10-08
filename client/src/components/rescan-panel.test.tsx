@@ -19,7 +19,7 @@ vi.mock('wouter', () => ({
   useLocation: () => ['/', vi.fn()],
 }));
 
-import { RescanPanel } from './rescan-panel';
+import { RescanPanel, siteScoreChange } from './rescan-panel';
 
 const page = (
   url: string,
@@ -81,7 +81,7 @@ describe('RescanPanel', () => {
 
   it('closes with the site score and the next steps', () => {
     const html = render(view());
-    expect(html).toContain('Site score 95.1 → 95.6');
+    expect(html).toContain('Site score 95.1 → 95.6 (+0.5)');
     expect(html).toContain('the other 36 pages keep their last results');
     expect(html).toContain('Re-scan the 1 failing page');
     expect(html).toContain('Back to site report');
@@ -102,5 +102,12 @@ describe('RescanPanel', () => {
 
   it('steps aside on the site page once done', () => {
     expect(render(view(), true)).toBe('');
+  });
+
+  it('spells out small site score changes', () => {
+    expect(siteScoreChange(95.23, 95.15)).toBe('95.2 → 95.2 (−0.1)');
+    expect(siteScoreChange(95.23, 95.25)).toBe('95.2 → 95.3 (+<0.1)');
+    expect(siteScoreChange(90, 90)).toBe('90.0 → 90.0 (no change)');
+    expect(siteScoreChange(null, 90)).toBe('- → 90.0');
   });
 });
