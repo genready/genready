@@ -1,10 +1,13 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
 import { domains, siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
+import { analysisReports } from '@shared/schemas/reports';
+import type { RescanIssue, RescanOf, RescanPageState } from '@shared/rescan';
 import { RESCAN_PAGE_CAP } from '@shared/plans';
 import { belongsToHost, PAGE_TYPE_WEIGHTS, startTargetedAnalysis } from './siteAnalysisService';
 import { findLatestCompleteRun } from './siteFixPlanLoader';
 import { classifyByUrlPattern } from './pageTypeDetector';
+import { pageIssueItem } from './domainIssuesAggregator';
 
 type PageRow = typeof siteAnalysisPages.$inferSelect;
 
@@ -91,10 +94,31 @@ export function planRescanPages(
  * With no complete run to merge into, it falls back to a standalone run of
  * just these pages, marked as a rescan so it does not use the weekly run.
  */
+/**
+ * A page report's state for the re-scan page: its score and, when an issue
+ * was named, whether the page carries it. Shared by the "before" snapshot
+ * taken here and the "after" state the re-scan view computes.
+ */
+export function pageRescanState(
+  report: (Record<string, unknown> & { id: string; finalScores?: unknown }) | null | undefined,
+  metric: string | null,
+): RescanPageState | null {
+  if (!report) return null;
+  const overall = (report.finalScores as { overall?: number } | null)?.overall;
+  const item = metric ? pageIssueItem(report, metric) : undefined;
+  return {
+    reportId: report.id,
+    score: typeof overall === 'number' ? Math.round(overall) : null,
+    hasIssue: metric && item !== undefined ? item !== null : null,
+    problem: item ? item.problem : null,
+  };
+}
+
 export async function startRescan(
   userId: string,
   domainId: string,
   urls: readonly string[],
+  issue: RescanIssue | null = null,
 ): Promise<{ siteAnalysisId: string; accepted: number }> {
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, domainId));
   if (!domainRow || domainRow.userId !== userId) throw new Error('domain not found');
@@ -104,7 +128,26 @@ export async function startRescan(
   const chosen = own.slice(0, RESCAN_PAGE_CAP);
 
   const base = await findLatestCompleteRun(domainId);
-  if (!base) return startTargetedAnalysis(userId, domainId, chosen, RESCAN_PAGE_CAP, 'rescan');
+  if (!base) {
+    const started = await startTargetedAnalysis(
+      userId,
+      domainId,
+      chosen,
+      RESCAN_PAGE_CAP,
+      'rescan',
+    );
+    const rescanOf: RescanOf = {
+      baseRunId: null,
+      baseScore: null,
+      issue,
+      pages: chosen.map((url) => ({ url, before: null })),
+    };
+    await db
+      .update(siteAnalyses)
+      .set({ rescanOf })
+      .where(eq(siteAnalyses.id, started.siteAnalysisId));
+    return started;
+  }
 
   const basePages = await db
     .select()
@@ -114,12 +157,42 @@ export async function startRescan(
     classifyByUrlPattern(u, domainRow.hostname),
   );
 
+  // Each re-scanned page's state now, before the re-scan replaces its report.
+  // Taken once here, so the re-scan page never has to reload the old reports.
+  const beforeIds = plan.pages
+    .filter((p) => p.status === 'pending')
+    .map((p) => basePages.find((b) => b.url === p.url)?.analysisReportId)
+    .filter((id): id is string => !!id);
+  const beforeReports =
+    beforeIds.length > 0
+      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, beforeIds))
+      : [];
+  const reportById = new Map(beforeReports.map((r) => [r.id, r]));
+  const rescanOf: RescanOf = {
+    baseRunId: base.id,
+    baseScore: (base.aggregateScores as { overall?: number } | null)?.overall ?? null,
+    issue,
+    pages: plan.pages
+      .filter((p) => p.status === 'pending')
+      .map((p) => {
+        const reportId = basePages.find((b) => b.url === p.url)?.analysisReportId;
+        return {
+          url: p.url,
+          before: pageRescanState(
+            reportId ? reportById.get(reportId) : null,
+            issue?.metric ?? null,
+          ),
+        };
+      }),
+  };
+
   const [row] = await db
     .insert(siteAnalyses)
     .values({
       domainId,
       userId,
       kind: 'rescan',
+      rescanOf,
       status: 'queued',
       discoveredUrls: base.discoveredUrls,
       selectedUrls: base.selectedUrls,

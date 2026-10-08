@@ -5,17 +5,21 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 // the weekly site analysis, has its own daily cap, and merges into the last
 // complete run so the site report stays whole.
 
-const { mockDb, mockFindLatestCompleteRun, mockStartTargeted } = vi.hoisted(() => ({
-  mockDb: { select: vi.fn(), insert: vi.fn() },
-  mockFindLatestCompleteRun: vi.fn(),
-  mockStartTargeted: vi.fn(),
-}));
+const { mockDb, mockFindLatestCompleteRun, mockStartTargeted, mockPageIssueItem } = vi.hoisted(
+  () => ({
+    mockDb: { select: vi.fn(), insert: vi.fn(), update: vi.fn() },
+    mockFindLatestCompleteRun: vi.fn(),
+    mockStartTargeted: vi.fn(),
+    mockPageIssueItem: vi.fn(),
+  }),
+);
 
 vi.mock('../db', () => ({ db: mockDb }));
 vi.mock('../services/domainService', () => ({ findVerifiedDomainForUrl: vi.fn() }));
 vi.mock('../services/siteFixPlanLoader', () => ({
   findLatestCompleteRun: mockFindLatestCompleteRun,
 }));
+vi.mock('../services/domainIssuesAggregator', () => ({ pageIssueItem: mockPageIssueItem }));
 vi.mock('../services/siteAnalysisService', () => ({
   PAGE_TYPE_WEIGHTS: { blog_post: 1, product: 1.5, informational: 1 },
   belongsToHost: (url: string, host: string) => new URL(url).hostname === host,
@@ -144,14 +148,15 @@ describe('canStartSiteAnalysis', () => {
 });
 
 describe('startRescan', () => {
-  function stubDomainAndPages(pages: unknown[]) {
+  function stubDomainAndPages(pages: unknown[], beforeReports: unknown[] = []) {
     mockDb.select
       .mockReturnValueOnce({
         from: () => ({
           where: () => Promise.resolve([{ id: 'd', userId: 'u', hostname: 'x.com' }]),
         }),
       })
-      .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve(pages) }) });
+      .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve(pages) }) })
+      .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve(beforeReports) }) });
     const inserted: { run?: any; pages?: any[] } = {};
     mockDb.insert
       .mockReturnValueOnce({
@@ -172,15 +177,37 @@ describe('startRescan', () => {
       sampledUrls: null,
       sections: [{ id: 's1' }],
       pageTypeDistribution: { blog_post: 2 },
+      aggregateScores: { overall: 95.06 },
     });
-    const inserted = stubDomainAndPages([
-      base('https://x.com/a', 'complete'),
-      base('https://x.com/b', 'complete'),
-    ]);
+    const inserted = stubDomainAndPages(
+      [base('https://x.com/a', 'complete'), base('https://x.com/b', 'complete')],
+      [{ id: 'r-https://x.com/b', finalScores: { overall: 83.6 } }],
+    );
 
-    const result = await startRescan('u', 'd', ['https://x.com/b', 'https://other.com/z']);
+    mockPageIssueItem.mockReturnValue({ metric: 'Schema Markup', problem: 'No Article schema' });
+    const result = await startRescan('u', 'd', ['https://x.com/b', 'https://other.com/z'], {
+      metric: 'Schema Markup',
+      title: 'Schema Markup',
+    });
 
     expect(result).toEqual({ siteAnalysisId: 'sa-new', accepted: 1 });
+    // The page's state before the re-scan, taken from its old report.
+    expect(inserted.run.rescanOf).toEqual({
+      baseRunId: 'sa-base',
+      baseScore: 95.06,
+      issue: { metric: 'Schema Markup', title: 'Schema Markup' },
+      pages: [
+        {
+          url: 'https://x.com/b',
+          before: {
+            reportId: 'r-https://x.com/b',
+            score: 84,
+            hasIssue: true,
+            problem: 'No Article schema',
+          },
+        },
+      ],
+    });
     expect(inserted.run).toMatchObject({
       kind: 'rescan',
       status: 'queued',
@@ -201,8 +228,16 @@ describe('startRescan', () => {
       from: () => ({ where: () => Promise.resolve([{ id: 'd', userId: 'u', hostname: 'x.com' }]) }),
     });
     mockStartTargeted.mockResolvedValue({ siteAnalysisId: 'sa-t', accepted: 1 });
+    let saved: any;
+    mockDb.update.mockReturnValueOnce({
+      set: (v: any) => ((saved = v), { where: () => Promise.resolve() }),
+    });
 
     await startRescan('u', 'd', ['https://x.com/b']);
+    expect(saved.rescanOf).toMatchObject({
+      baseRunId: null,
+      pages: [{ url: 'https://x.com/b', before: null }],
+    });
     expect(mockStartTargeted).toHaveBeenCalledWith('u', 'd', ['https://x.com/b'], 25, 'rescan');
   });
 

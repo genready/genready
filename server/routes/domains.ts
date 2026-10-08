@@ -26,6 +26,8 @@ import {
   resolveEffectivePlan,
 } from '../services/usageService';
 import { startRescan } from '../services/siteRescan';
+import { buildRescanView, loadOwnedRescan } from '../services/rescanView';
+import { rescanIssueSchema } from '@shared/rescan';
 import {
   getDomainLimits,
   getSiteAnalysisPageCap,
@@ -251,6 +253,8 @@ router.post(
 
 const targetedSchema = z.object({
   urls: z.array(z.string().url()).min(1).max(RESCAN_PAGE_CAP),
+  /** The issue the user is re-checking, so the re-scan page can say "fixed". */
+  issue: rescanIssueSchema.optional(),
 });
 
 router.post(
@@ -279,7 +283,12 @@ router.post(
     }
 
     try {
-      const result = await startRescan(req.user!.id, domain.id, parsed.data.urls);
+      const result = await startRescan(
+        req.user!.id,
+        domain.id,
+        parsed.data.urls,
+        parsed.data.issue ?? null,
+      );
       await startSiteAnalysis(result.siteAnalysisId);
       return res
         .status(202)
@@ -574,6 +583,19 @@ router.get(
       (sa.sections as SectionSnapshot[] | null) ?? null,
     );
     return res.json({ issues });
+  },
+);
+
+// The re-scan page: only the re-scanned pages, each with "fixed" or "still
+// failing" for the issue, and the site score change. Polled while it runs.
+router.get(
+  '/api/site-analyses/:id/rescan',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    if (!isValidUUID(req.params.id)) return res.status(404).json({ error: 'not found' });
+    const run = await loadOwnedRescan(req.params.id, req.user!.id);
+    if (!run) return res.status(404).json({ error: 'not found' });
+    return res.json(await buildRescanView(run));
   },
 );
 
