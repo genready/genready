@@ -32,6 +32,7 @@ import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { useDashboardContext } from '@/contexts/dashboard-context';
 import { useToast } from '@/hooks/use-toast';
+import { describeSiteRunError } from '@/lib/site-run-errors';
 import { ToastAction } from '@/components/ui/toast';
 import { trackEvent } from '@/lib/analytics';
 import { ApiError } from '@/lib/queryClient';
@@ -117,6 +118,9 @@ export default function DomainDashboardPage() {
         // Refresh the domain so useDomain picks up the new latestSiteAnalysis
         // and the SiteAnalysisRunnerPanel takes over inline. No navigation.
         queryClient.invalidateQueries({ queryKey: ['domain', id] });
+      },
+      onError: (err) => {
+        toast({ title: 'Analysis not started', description: describeSiteRunError(err) });
       },
     });
   }

@@ -14,6 +14,7 @@ import {
   zodIssueDetails,
   creditHeaderValues,
 } from '../utils/apiResponse';
+import { reportOutcome } from '../utils/reportOutcome';
 import { transformReportForApi, transformReportSummary } from '../utils/apiResponseTransformer';
 import { storage } from '../storage';
 import { cancelReport } from '../services/reportCancel';
@@ -479,9 +480,15 @@ router.get(
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
 
-      // If not complete, return 202 with status
-      if (report.status !== 'complete') {
-        const status = report.status === 'processing' ? 'analyzing' : report.status;
+      const outcome = reportOutcome(report);
+      if (outcome.kind === 'ended') {
+        return apiError(res, 422, outcome.code, outcome.message, {
+          reportId: report.id,
+          status: outcome.status,
+        });
+      }
+      if (outcome.kind === 'pending') {
+        const { status } = outcome;
         return apiResponse(res, 202, {
           reportId: report.id,
           status,

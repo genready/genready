@@ -510,6 +510,13 @@ export default function ApiDocs() {
                     Returns the full report data. Response shape adapts to the scope used during
                     analysis.
                   </p>
+                  <p className="text-sm text-slate-600 mt-2">
+                    While the analysis runs, the answer is <InlineCode>202</InlineCode> with{' '}
+                    <InlineCode>status</InlineCode> <InlineCode>queued</InlineCode> or{' '}
+                    <InlineCode>analyzing</InlineCode>. If it failed or was cancelled, the answer is{' '}
+                    <InlineCode>422</InlineCode> with <InlineCode>ANALYSIS_FAILED</InlineCode> or{' '}
+                    <InlineCode>ANALYSIS_CANCELLED</InlineCode>. Stop polling then.
+                  </p>
 
                   <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-3 mb-3">
                     <p className="text-sm text-blue-800">

@@ -3,6 +3,8 @@ import { useLocation } from 'wouter';
 import { useStartTargetedAnalysis } from '../hooks/use-domains';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { IssueCard } from './issue-card';
+import { useToast } from '../hooks/use-toast';
+import { describeSiteRunError } from '../lib/site-run-errors';
 
 interface Props {
   /** Fetched by the page so the help provider can key its "Your Result" cards off the same list. */
@@ -14,6 +16,7 @@ interface Props {
 export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
   const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
   const [, navigate] = useLocation();
+  const { toast } = useToast();
   // One open card at a time. Even at its compact size an expanded card is
   // several hundred pixels, so three of them open at once put the bottom of
   // the list a full screen out of reach - and nobody is reading three fixes
@@ -49,6 +52,9 @@ export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
     rescan(urls, {
       onSuccess: (res) => {
         navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`);
+      },
+      onError: (err) => {
+        toast({ title: 'Re-scan not started', description: describeSiteRunError(err) });
       },
     });
   }
