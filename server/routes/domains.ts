@@ -18,11 +18,20 @@ import {
   startDiscovery,
   submitCuration,
   submitSectionCuration,
-  startTargetedAnalysis,
 } from '../services/siteAnalysisService';
 import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
-import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
-import { getDomainLimits, getSiteAnalysisPageCap, hasFeature } from '@shared/plans';
+import {
+  canStartRescan,
+  canStartSiteAnalysis,
+  resolveEffectivePlan,
+} from '../services/usageService';
+import { startRescan } from '../services/siteRescan';
+import {
+  getDomainLimits,
+  getSiteAnalysisPageCap,
+  hasFeature,
+  RESCAN_PAGE_CAP,
+} from '@shared/plans';
 import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
@@ -241,7 +250,7 @@ router.post(
 );
 
 const targetedSchema = z.object({
-  urls: z.array(z.string().url()).min(1).max(500),
+  urls: z.array(z.string().url()).min(1).max(RESCAN_PAGE_CAP),
 });
 
 router.post(
@@ -256,26 +265,21 @@ router.post(
       return res.status(404).json({ error: 'not found' });
     }
 
-    const plan = req.user!.plan ?? 'free';
-    const gate = await canStartSiteAnalysis({
+    // A re-scan of the pages behind an issue. It has its own daily cap and
+    // does not use the weekly site analysis (see canStartRescan).
+    const gate = await canStartRescan({
       userId: req.user!.id,
-      plan,
+      plan: req.user!.plan ?? 'free',
       domainId: domain.id,
     });
     if (!gate.allowed) {
       return res
-        .status(429)
+        .status(gate.reason === 'run_in_progress' ? 409 : 429)
         .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
     }
 
-    const planCap = getSiteAnalysisPageCap(plan);
     try {
-      const result = await startTargetedAnalysis(
-        req.user!.id,
-        domain.id,
-        parsed.data.urls,
-        planCap,
-      );
+      const result = await startRescan(req.user!.id, domain.id, parsed.data.urls);
       await startSiteAnalysis(result.siteAnalysisId);
       return res
         .status(202)

@@ -495,7 +495,7 @@ function extractSitemapRefs(robotsTxt: string, base: string): string[] {
   return [new URL('/sitemap.xml', base).toString()];
 }
 
-function belongsToHost(url: string, hostname: string): boolean {
+export function belongsToHost(url: string, hostname: string): boolean {
   try {
     const u = new URL(url);
     return u.hostname === hostname || u.hostname === `www.${hostname}`;
@@ -809,6 +809,7 @@ export async function startTargetedAnalysis(
   domainId: string,
   urls: string[],
   planCap: number,
+  kind: 'full' | 'rescan' = 'full',
 ): Promise<{ siteAnalysisId: string; accepted: number }> {
   const [domainRow] = await db.select().from(domains).where(eq(domains.id, domainId));
   if (!domainRow || domainRow.userId !== userId) {
@@ -856,6 +857,7 @@ export async function startTargetedAnalysis(
     .values({
       domainId,
       userId,
+      kind,
       status: 'queued',
       discoveredUrls: classified,
       selectedUrls: classified,

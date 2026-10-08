@@ -36,4 +36,13 @@ describe('describeSiteRunError', () => {
       'The analysis did not start. Try again in a moment.',
     );
   });
+
+  it('explains the re-scan limits', () => {
+    expect(describeSiteRunError(err({ error: 'rescan_daily_cap_reached' }), now)).toMatch(
+      /10 times a day/,
+    );
+    expect(describeSiteRunError(err({ error: 'run_in_progress' }, 409), now)).toBe(
+      'An analysis of this site is running. Re-scan when it finishes.',
+    );
+  });
 });

@@ -14,7 +14,7 @@ import { Check, X, Sparkles, Shield, FileText } from 'lucide-react';
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import { PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
+import { PLANS, PUBLIC_PLAN_NAMES, RESCANS_PER_SITE_PER_DAY } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { detectDisplayCurrency, formatMoney, type DisplayCurrency } from '@/lib/currency';
@@ -249,7 +249,7 @@ const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free. You start a run from the site's dashboard or through the API, once a week per site: up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run on Pro, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} on Agency. Each run is compared with the previous one, so you can see what changed.`,
+    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free. You start a run from the site's dashboard or through the API, once a week per site: up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run on Pro, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} on Agency. Each run is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',

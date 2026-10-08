@@ -1,3 +1,4 @@
+import { RESCANS_PER_SITE_PER_DAY } from '@shared/plans';
 import { ApiError } from './queryClient';
 
 /**
@@ -16,6 +17,12 @@ export function describeSiteRunError(error: unknown, now: Date = new Date()): st
         ? ` You can run the next one on ${next.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.`
         : '';
     return `Your plan includes one analysis per site each week.${when}`;
+  }
+  if (code === 'rescan_daily_cap_reached') {
+    return `You can re-scan a site ${RESCANS_PER_SITE_PER_DAY} times a day. Try again tomorrow, or run the weekly site analysis.`;
+  }
+  if (code === 'run_in_progress') {
+    return 'An analysis of this site is running. Re-scan when it finishes.';
   }
   if (code === 'plan_does_not_include_site_analysis') {
     return 'Full-site analysis is part of the Pro and Agency plans.';
