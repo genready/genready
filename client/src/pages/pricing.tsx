@@ -64,7 +64,7 @@ const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
 
 const PLAN_BULLETS: Record<string, string[]> = {
   free: [
-    'Unlimited single page scans',
+    `Single page scans with full scores, up to ${PLANS.free.scansPerDayPerUser} a day (fair use)`,
     'JavaScript rendering gap - what AI crawlers never receive, as a percentage',
     'Agent Readiness checks',
     `${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
@@ -253,7 +253,7 @@ const faqs = [
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
-    a: 'Each analysis call counts against your monthly allowance: 25 on Free, 500 on Pro, 3,000 on Agency. Free calls return scores only; Pro and Agency return the full report. Only API/MCP calls and full-report unlocks are capped - scanning in the app itself is unlimited on every plan, and neither cap rolls over between billing cycles. If you use yours up, wait for the next cycle or upgrade for instant access.',
+    a: `Each analysis call counts against your monthly allowance: ${PLANS.free.apiCallsPerMonth} on Free, ${PLANS.pro.apiCallsPerMonth} on Pro, ${PLANS.agency.apiCallsPerMonth.toLocaleString()} on Agency. Free calls return scores only; Pro and Agency return the full report. Only API/MCP calls and full-report unlocks have monthly caps, and those caps do not roll over between billing cycles. Scanning in the app has no cap on Pro and Agency, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. If you use up a monthly cap, wait for the next cycle or upgrade for instant access.`,
   },
   {
     q: 'Can I change plans or cancel anytime?',
@@ -267,7 +267,7 @@ const faqs = [
   },
   {
     q: 'Is there a free trial?',
-    a: 'Better than a trial: Free is free forever. Unlimited scans, full scores, no credit card. Upgrade when you want the fix checklist, full-site monitoring, or higher API limits.',
+    a: `Better than a trial: Free is free forever. Up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want the fix checklist, full-site monitoring, or higher API limits.`,
   },
   {
     q: 'What do the PDF reports look like?',
@@ -285,7 +285,7 @@ const PAID_OFFER_TIERS = [
   {
     name: 'Free',
     price: '0',
-    description: `Unlimited single page scans with full scores, ${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
+    description: `Single page scans with full scores, up to ${PLANS.free.scansPerDayPerUser} a day (fair use), ${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
   },
   {
     name: 'Pro',
@@ -450,8 +450,7 @@ export default function Pricing() {
     trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
-      description:
-        'Scan any page for free and see your AI-readiness score in 30 seconds. Unlimited scans on every plan. Upgrade for fix recommendations, monitoring, and higher API limits.',
+      description: `Scan any page for free and see your AI-readiness score in 30 seconds. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for fix recommendations, monitoring, and higher API limits.`,
       path: '/pricing',
     });
   }, []);
@@ -469,8 +468,9 @@ export default function Pricing() {
             Fix your pages before AI search leaves you behind
           </h1>
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
-            Scanning and scores are free and unlimited, forever. Paid plans add the fix checklist
-            and scheduled monitoring, for the one app you shipped or the ten client sites you run.
+            Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a day
+            on Free, with no limit on paid plans. Paid plans add the fix checklist and scheduled
+            monitoring, for the one app you shipped or the ten client sites you run.
           </p>
         </div>
       </div>
