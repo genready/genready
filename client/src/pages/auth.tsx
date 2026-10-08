@@ -12,7 +12,7 @@ import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 import { trackEvent } from '@/lib/analytics';
-import { postLoginPath } from '@shared/post-login';
+import { googleAuthPath, postLoginPath } from '@shared/post-login';
 
 interface RegisterData {
   username: string;
@@ -295,7 +295,13 @@ export default function AuthPage() {
 
                 <Button
                   className="w-full h-12 text-base"
-                  onClick={() => (window.location.href = '/auth/google')}
+                  onClick={() => {
+                    const params = new URLSearchParams(window.location.search);
+                    window.location.href = googleAuthPath({
+                      returnTo: params.get('returnTo'),
+                      plan: params.get('plan'),
+                    });
+                  }}
                 >
                   <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
                     <path
@@ -442,7 +448,13 @@ export default function AuthPage() {
 
                 <Button
                   className="w-full h-12 text-base"
-                  onClick={() => (window.location.href = '/auth/google')}
+                  onClick={() => {
+                    const params = new URLSearchParams(window.location.search);
+                    window.location.href = googleAuthPath({
+                      returnTo: params.get('returnTo'),
+                      plan: params.get('plan'),
+                    });
+                  }}
                 >
                   <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
                     <path

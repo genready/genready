@@ -285,11 +285,12 @@ const ReportSummarySchema = z
     status: z.string(),
     scores: z
       .object({
-        overall: z.number().optional(),
-        content: z.number().optional(),
-        crawlability: z.number().optional(),
+        overall: z.number().nullable().optional(),
+        content: z.number().nullable().optional(),
+        crawlability: z.number().nullable().optional(),
       })
-      .optional(),
+      .optional()
+      .openapi({ description: 'Scores are null while a report runs and when it failed.' }),
     createdAt: z.string().datetime(),
   })
   .openapi('ReportSummary');
@@ -300,6 +301,7 @@ const PaginationSchema = z
     limit: z.number().int(),
     total: z.number().int(),
     totalPages: z.number().int(),
+    hasMore: z.boolean().optional(),
   })
   .openapi('Pagination');
 
@@ -313,22 +315,22 @@ const UsageDataSchema = z
     reports: z
       .object({
         used: z.number().int(),
-        limit: z.number().int(),
-        remaining: z.number().int(),
+        limit: z.number().int().nullable(),
+        remaining: z.number().int().nullable(),
       })
       .openapi({
         description:
-          'Web-UI scans are unlimited under the pivot model (guardrails only, not a plan limit). The live API currently returns { used: 0, limit: null, remaining: null } for this field — the non-nullable int type here reflects the pre-pivot response shape and should be treated as nullable in practice.',
+          'Web-UI scans have no monthly plan limit, so `limit` and `remaining` are null. A daily fair-use cap applies to the Free plan only.',
       }),
     apiCredits: z
       .object({
         used: z.number().int(),
-        limit: z.number().int(),
-        remaining: z.number().int(),
+        limit: z.number().int().nullable(),
+        remaining: z.number().int().nullable(),
       })
       .openapi({
         description:
-          "Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500, Agency 3,000; Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage billing yet.",
+          "Null `limit` and `remaining` mean unlimited. Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500, Agency 3,000; Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage billing yet.",
       }),
   })
   .openapi('UsageData');
@@ -632,6 +634,7 @@ registry.registerPath({
   tags: ['Reports'],
   summary: 'Retrieve a completed report',
   description: `Returns the full analysis report. If the report is still in progress, returns \`202\` with status info.
+If the analysis failed or was cancelled, returns \`422\` with \`ANALYSIS_FAILED\` or \`ANALYSIS_CANCELLED\`, so a polling client can stop.
 Reports belonging to other users return \`404\` (not \`403\`) to prevent ID enumeration.`,
   security: [{ [bearerAuth.name]: [] }],
   request: { params: z.object({ id: z.string().uuid() }) },
@@ -660,6 +663,15 @@ Reports belonging to other users return \`404\` (not \`403\`) to prevent ID enum
     404: {
       description: 'Resource not found',
       content: { 'application/json': { schema: errorEnvelope('NOT_FOUND', 'Report not found') } },
+    },
+    422: {
+      description:
+        'The analysis finished without a report: `ANALYSIS_FAILED` (the message says why) or `ANALYSIS_CANCELLED`. `error.details` carries `reportId` and `status`.',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('ANALYSIS_FAILED', 'No readable content was found on this page.'),
+        },
+      },
     },
     429: commonErrorResponses[429],
     500: commonErrorResponses[500],

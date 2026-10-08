@@ -42,3 +42,15 @@ export function postLoginPath({ returnTo, plan, role }: PostLoginInput): string 
   }
   return role === 'admin' ? '/admin' : DEFAULT_POST_LOGIN_PATH;
 }
+
+/**
+ * The Google sign-in link. Google OAuth leaves the site and comes back to
+ * /auth/google/callback, so the return path travels in a `returnTo` query
+ * that the server keeps in a short-lived cookie. Without it, a visitor who
+ * picked a plan on /pricing and chose Google landed on the dashboard instead
+ * of checkout.
+ */
+export function googleAuthPath({ returnTo, plan }: Omit<PostLoginInput, 'role'>): string {
+  if (!isSafeReturnPath(returnTo)) return '/auth/google';
+  return `/auth/google?returnTo=${encodeURIComponent(postLoginPath({ returnTo, plan }))}`;
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isSafeReturnPath, postLoginPath } from './post-login';
+import { googleAuthPath, isSafeReturnPath, postLoginPath } from './post-login';
 
 describe('isSafeReturnPath', () => {
   it('accepts same-origin paths', () => {
@@ -54,5 +54,24 @@ describe('postLoginPath', () => {
 
   it('drops the plan when there is no returnTo', () => {
     expect(postLoginPath({ plan: 'pro', role: 'user' })).toBe('/dashboard');
+  });
+});
+
+describe('googleAuthPath', () => {
+  it('sends the plan and return path through Google sign-in', () => {
+    expect(googleAuthPath({ returnTo: '/pricing', plan: 'pro' })).toBe(
+      '/auth/google?returnTo=%2Fpricing%3Fplan%3Dpro',
+    );
+  });
+
+  it('keeps a plain return path', () => {
+    expect(googleAuthPath({ returnTo: '/report/abc' })).toBe(
+      '/auth/google?returnTo=%2Freport%2Fabc',
+    );
+  });
+
+  it('sends nothing for a missing or unsafe return path', () => {
+    expect(googleAuthPath({})).toBe('/auth/google');
+    expect(googleAuthPath({ returnTo: '//evil.com', plan: 'pro' })).toBe('/auth/google');
   });
 });

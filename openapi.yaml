@@ -530,11 +530,18 @@ components:
           type: object
           properties:
             overall:
-              type: number
+              type:
+                - number
+                - 'null'
             content:
-              type: number
+              type:
+                - number
+                - 'null'
             crawlability:
-              type: number
+              type:
+                - number
+                - 'null'
+          description: Scores are null while a report runs and when it failed.
         createdAt:
           type: string
           format: date-time
@@ -554,6 +561,8 @@ components:
           type: integer
         totalPages:
           type: integer
+        hasMore:
+          type: boolean
       required:
         - page
         - limit
@@ -583,35 +592,40 @@ components:
             used:
               type: integer
             limit:
-              type: integer
+              type:
+                - integer
+                - 'null'
             remaining:
-              type: integer
+              type:
+                - integer
+                - 'null'
           required:
             - used
             - limit
             - remaining
-          description: 'Web-UI scans are unlimited under the pivot model (guardrails only,
-            not a plan limit). The live API currently returns { used: 0, limit:
-            null, remaining: null } for this field — the non-nullable int type
-            here reflects the pre-pivot response shape and should be treated as
-            nullable in practice.'
+          description: Web-UI scans have no monthly plan limit, so `limit` and `remaining`
+            are null. A daily fair-use cap applies to the Free plan only.
         apiCredits:
           type: object
           properties:
             used:
               type: integer
             limit:
-              type: integer
+              type:
+                - integer
+                - 'null'
             remaining:
-              type: integer
+              type:
+                - integer
+                - 'null'
           required:
             - used
             - limit
             - remaining
-          description: Monthly count of POST /api/v1/analyze calls vs. the plan's
-            allowance (Free 25, Pro 500, Agency 3,000; Internal unlimited).
-            Every call counts once regardless of scope — there is no per-scope
-            weighting or overage billing yet.
+          description: Null `limit` and `remaining` mean unlimited. Monthly count of POST
+            /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500,
+            Agency 3,000; Internal unlimited). Every call counts once regardless
+            of scope — there is no per-scope weighting or overage billing yet.
       required:
         - plan
         - billingPeriod
@@ -1907,6 +1921,9 @@ paths:
         Returns the full analysis report. If the report is still in progress,
         returns `202` with status info.
 
+        If the analysis failed or was cancelled, returns `422` with
+        `ANALYSIS_FAILED` or `ANALYSIS_CANCELLED`, so a polling client can stop.
+
         Reports belonging to other users return `404` (not `403`) to prevent ID
         enumeration.
       security:
@@ -2015,6 +2032,28 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Report not found
+        '422':
+          description: 'The analysis finished without a report: `ANALYSIS_FAILED` (the
+            message says why) or `ANALYSIS_CANCELLED`. `error.details` carries
+            `reportId` and `status`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: ANALYSIS_FAILED
+                    message: No readable content was found on this page.
         '429':
           description: Rate limit exceeded
           content:

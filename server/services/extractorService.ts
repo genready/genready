@@ -41,7 +41,7 @@ function recordFailure() {
     circuitOpenUntil = Date.now() + CIRCUIT_RESET_MS;
     console.error(
       `[extractorService] Circuit breaker OPEN — trafilatura service down. ` +
-      `Falling back to Readability for ${CIRCUIT_RESET_MS / 1000}s.`
+        `Falling back to Readability for ${CIRCUIT_RESET_MS / 1000}s.`,
     );
   }
 }
@@ -76,11 +76,20 @@ export async function checkExtractorHealth(): Promise<boolean> {
 
 // ── Main extraction function ──────────────────────────────────────────────
 
+/**
+ * Give body-less HTML a body. Early-web pages (info.cern.ch, for one) are a
+ * <TITLE> and bare markup with no <html> or <body> tag. Browsers add both, but
+ * the extractor finds nothing and the scan failed as "No readable content"
+ * on an 879-word article.
+ */
+export function withDocumentShell(html: string): string {
+  return /<body[\s>]/i.test(html) ? html : `<html><body>${html}</body></html>`;
+}
+
 export async function extractContent(
   html: string,
-  url: string
+  url: string,
 ): Promise<{ success: true; result: ExtractionResult } | { success: false; error: string }> {
-
   if (!html || !html.trim()) {
     return { success: false, error: 'Empty HTML provided' };
   }
@@ -97,7 +106,7 @@ export async function extractContent(
     const res = await fetch(`${EXTRACTOR_URL}/extract`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ html, url }),
+      body: JSON.stringify({ html: withDocumentShell(html), url }),
       signal: controller.signal,
     });
     clearTimeout(timeout);
@@ -122,13 +131,15 @@ export async function extractContent(
         wordCount: data.wordCount || 0,
         extractionMethod: data.extractionMethod || 'trafilatura',
         usedFallback: false,
-      }
+      },
     };
-
   } catch (err: any) {
     clearTimeout(timeout);
     recordFailure();
-    console.error(`[extractorService] Trafilatura call failed (failures: ${consecutiveFailures}):`, err?.message?.slice(0, 150));
+    console.error(
+      `[extractorService] Trafilatura call failed (failures: ${consecutiveFailures}):`,
+      err?.message?.slice(0, 150),
+    );
     return { success: false, error: err?.message || 'Unknown error' };
   }
 }
