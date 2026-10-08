@@ -1,0 +1,120 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+// OPS-08: browser errors used to stop at the browser console. They now reach
+// the server, scrubbed, and land in app_events as `client_error`.
+
+const { mockTrackEvent, mockGetClientErrorInsights, authState } = vi.hoisted(() => ({
+  mockTrackEvent: vi.fn(),
+  mockGetClientErrorInsights: vi.fn(),
+  authState: { user: null as null | { id: string; role: string } },
+}));
+
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../services/analyticsService', () => ({
+  trackEvent: mockTrackEvent,
+  getClientErrorInsights: mockGetClientErrorInsights,
+  getHelpInsights: vi.fn(),
+  extractUtmParams: () => ({}),
+}));
+vi.mock('../middleware/securityMiddleware', () => ({
+  getClientIp: () => '203.0.113.7',
+  handleRateLimitViolation: vi.fn(),
+}));
+vi.mock('../auth', () => ({
+  optionalAuthenticateToken: (req: any, _res: any, next: any) => {
+    if (authState.user) req.user = authState.user;
+    next();
+  },
+  authenticateToken: (req: any, res: any, next: any) => {
+    if (!authState.user) return res.status(401).json({ message: 'Unauthorized' });
+    req.user = authState.user;
+    next();
+  },
+  requireAdmin: (req: any, res: any, next: any) =>
+    req.user?.role === 'admin' ? next() : res.status(403).json({ message: 'Forbidden' }),
+}));
+
+import clientErrorsRouter from '../routes/clientErrors';
+import analyticsRouter from '../routes/analytics';
+
+function makeApp() {
+  const app = express();
+  app.use(express.json());
+  app.use(clientErrorsRouter);
+  app.use(analyticsRouter);
+  return app;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  mockTrackEvent.mockResolvedValue(undefined);
+  authState.user = null;
+});
+
+describe('POST /api/client-errors', () => {
+  it('stores a scrubbed report as a client_error event', async () => {
+    authState.user = { id: 'user-1', role: 'user' };
+    const res = await request(makeApp()).post('/api/client-errors').send({
+      kind: 'render',
+      message: 'TypeError: failed for jane@example.com',
+      stack: 'at https://genready.ai/assets/a.js?v=1:2:3',
+      path: '/reset-password?token=secret123#x',
+    });
+
+    expect(res.status).toBe(204);
+    expect(mockTrackEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-1',
+        eventType: 'client_error',
+        eventData: {
+          kind: 'render',
+          message: 'TypeError: failed for [email]',
+          stack: 'at https://genready.ai/assets/a.js',
+          path: '/reset-password',
+        },
+      }),
+    );
+  });
+
+  it('rejects a report with an unknown kind or no message', async () => {
+    const app = makeApp();
+    expect(
+      (await request(app).post('/api/client-errors').send({ kind: 'x', message: 'm', path: '/' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await request(app)
+          .post('/api/client-errors')
+          .send({ kind: 'error', message: ' ', path: '/' })
+      ).status,
+    ).toBe(400);
+    expect(mockTrackEvent).not.toHaveBeenCalled();
+  });
+
+  it('caps the stored message length', async () => {
+    await request(makeApp())
+      .post('/api/client-errors')
+      .send({ kind: 'error', message: 'x'.repeat(5000), path: '/' });
+    expect(mockTrackEvent.mock.calls[0][0].eventData.message).toHaveLength(500);
+  });
+});
+
+describe('GET /api/admin/analytics/client-errors', () => {
+  it('is for admins only', async () => {
+    authState.user = { id: 'user-1', role: 'user' };
+    expect((await request(makeApp()).get('/api/admin/analytics/client-errors')).status).toBe(403);
+  });
+
+  it('returns the grouped errors for the last 7 days by default', async () => {
+    authState.user = { id: 'admin-1', role: 'admin' };
+    mockGetClientErrorInsights.mockResolvedValue([{ kind: 'render', message: 'm', count: 2 }]);
+    const res = await request(makeApp()).get('/api/admin/analytics/client-errors');
+    expect(res.status).toBe(200);
+    expect(res.body.days).toBe(7);
+    expect(mockGetClientErrorInsights).toHaveBeenCalledWith(7);
+  });
+});

@@ -1,0 +1,45 @@
+import { z } from 'zod';
+
+/**
+ * Browser errors, sent to POST /api/client-errors and stored in app_events as
+ * `client_error`. Before this, a crash in someone's browser reached only that
+ * browser's console, so nobody ever saw it.
+ *
+ * Everything here is free text from a browser, so it is capped and scrubbed
+ * before it is stored: URLs lose their query string and fragment (reset links
+ * carry tokens there), and email addresses and long digit runs are redacted.
+ */
+export const CLIENT_ERROR_EVENT = 'client_error';
+
+export const CLIENT_ERROR_KINDS = ['error', 'unhandledrejection', 'render'] as const;
+
+const MAX_MESSAGE = 500;
+const MAX_STACK = 4000;
+
+export function scrubClientErrorText(text: string): string {
+  return text
+    .replace(/(https?:\/\/[^\s?#)'"]+)[?#][^\s)'"]*/g, '$1')
+    .replace(/[^\s@()<>'"]+@[^\s@()<>'"]+\.[a-z]{2,}/gi, '[email]')
+    .replace(/\d{9,}/g, '[number]');
+}
+
+/** The page the error happened on, as a path with no query or fragment. */
+export function clientErrorPath(path: string): string {
+  return path.split(/[?#]/)[0].slice(0, 300) || '/';
+}
+
+export const clientErrorSchema = z.object({
+  kind: z.enum(CLIENT_ERROR_KINDS),
+  message: z
+    .string()
+    .trim()
+    .min(1)
+    .transform((s) => scrubClientErrorText(s).slice(0, MAX_MESSAGE)),
+  stack: z
+    .string()
+    .optional()
+    .transform((s) => (s ? scrubClientErrorText(s).slice(0, MAX_STACK) : undefined)),
+  path: z.string().transform(clientErrorPath),
+});
+
+export type ClientErrorReport = z.infer<typeof clientErrorSchema>;

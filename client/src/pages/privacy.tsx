@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: October 7, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: October 8, 2026</p>
         </div>
       </div>
 
@@ -155,6 +155,11 @@ export default function Privacy() {
               <li>
                 Help center activity: what you type into the help search, which result you open, and
                 your answer to "Was this article helpful?"
+              </li>
+              <li>
+                Errors in your browser while you use GenReady: the error message, the technical
+                trace and the page path. We remove web address parameters, email addresses and long
+                numbers before we store them.
               </li>
             </ul>
             <p>With each of these events we store:</p>

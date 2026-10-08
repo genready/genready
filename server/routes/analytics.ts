@@ -12,7 +12,12 @@ import {
   type AuthenticatedRequest,
 } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
-import { extractUtmParams, getHelpInsights, trackEvent } from '../services/analyticsService';
+import {
+  extractUtmParams,
+  getClientErrorInsights,
+  getHelpInsights,
+  trackEvent,
+} from '../services/analyticsService';
 import {
   HELP_FEEDBACK_EVENT,
   HELP_SEARCH_CLICK_EVENT,
@@ -527,6 +532,23 @@ router.get(
     } catch (error) {
       console.error('Error fetching help analytics:', error);
       return res.status(500).json({ message: 'Failed to fetch help analytics' });
+    }
+  },
+);
+
+// Browser errors reported through POST /api/client-errors, grouped by message.
+router.get(
+  '/api/admin/analytics/client-errors',
+  authenticateToken as any,
+  requireAdmin as any,
+  async (req, res: Response) => {
+    try {
+      const days = Math.min(Math.max(parseInt(String(req.query.days || '7'), 10) || 7, 1), 90);
+      const errors = await getClientErrorInsights(days);
+      return res.json({ days, errors });
+    } catch (error) {
+      console.error('Error fetching client errors:', error);
+      return res.status(500).json({ message: 'Failed to fetch client errors' });
     }
   },
 );
