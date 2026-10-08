@@ -27,6 +27,11 @@ interface DomainIdentityBarProps {
    * where that logic already lives.
    */
   actions?: ReactNode;
+  /**
+   * The overflow menu, rendered last so it is the right-most control and
+   * never sits between the user and the primary action.
+   */
+  menu?: ReactNode;
 }
 
 function runStamp(completedAt: string | null): string {
@@ -98,6 +103,7 @@ export function DomainIdentityBar(props: DomainIdentityBarProps) {
               {props.rerunLabel}
             </button>
           )}
+          {props.menu}
         </div>
       </div>
     </div>

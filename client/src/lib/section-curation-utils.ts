@@ -273,23 +273,21 @@ export function displaySkeleton(skeleton: string): string {
 }
 
 /**
- * One-line, hedged explanation of why sampling a few pages per section is
- * enough - shown once under the whole table rather than repeated per row.
- * Picks the currently-selected section with the most pages that still has
- * headroom between its sample size and its total (so the example is a real
- * "a few pages stand in for many", not a fully-covered section where that
- * would not be true), and quotes its live numbers. Falls back to a generic,
- * still-hedged sentence when no section qualifies (nothing selected yet, or
- * every selected section is already fully sampled).
+ * The explanation shown above the section table: why a few pages per section
+ * are enough. Quotes the currently-selected section with the most pages that
+ * still has headroom between its sample size and its total, so the example
+ * is a real "a few pages stand in for many", not a fully-covered section
+ * where that would not be true. Drops the example when no section qualifies
+ * (nothing selected yet, or every selected section is fully sampled).
  */
 export function buildSamplingExplanation(
   sections: SectionSnapshot[],
   selected: ReadonlySet<string>,
   sizes: Record<string, number>,
 ): string {
-  const generic =
-    'We only scan a sample from each group. Pages sharing a template usually share the same ' +
-    'issues, so a handful of pages from a group can tell us what the rest look like.';
+  const base =
+    'Pages in one section share a template, so they usually have the same issues. ' +
+    'We scan a few pages from each section and apply the results to the whole section.';
 
   const candidates = sections
     .filter((s) => selected.has(s.signature))
@@ -297,12 +295,35 @@ export function buildSamplingExplanation(
     .sort((a, b) => b.totalPages - a.totalPages);
 
   const example = candidates[0];
-  if (!example) return generic;
+  if (!example) return base;
 
   const sample = sizes[example.signature] ?? 0;
+  const total = example.totalPages.toLocaleString();
   return (
-    'We only scan a sample from each group. Pages sharing a template usually share the same ' +
-    `issues, so ${sample.toLocaleString()} of your ${example.totalPages.toLocaleString()} ` +
-    `${example.label.toLowerCase()} can tell us what the rest look like.`
+    `${base} For example, ${sample.toLocaleString()} of your ${total} ` +
+    `${example.label.toLowerCase()} stand for all ${total}.`
   );
+}
+
+/**
+ * How many discovered pages the results speak for: every page of each
+ * selected section that has a sample, since the sample's findings are
+ * extrapolated to the whole section (see runRegime.ts).
+ */
+export function computeCoveredPages(
+  sections: SectionSnapshot[],
+  selected: ReadonlySet<string>,
+  sizes: Record<string, number>,
+): number {
+  return sections
+    .filter((s) => selected.has(s.signature) && (sizes[s.signature] ?? 0) > 0)
+    .reduce((sum, s) => sum + s.totalPages, 0);
+}
+
+/**
+ * Whether the user raised a section's sample past the suggested size, which
+ * is when the "extra pages repeat the same findings" hint is worth showing.
+ */
+export function isAboveSuggestedSample(section: SectionSnapshot, size: number): boolean {
+  return size > section.sampleSize;
 }

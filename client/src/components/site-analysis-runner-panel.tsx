@@ -62,14 +62,12 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     if (siteAnalysis.sections && siteAnalysis.sections.length > 0) {
       return (
         <div>
-          <h2 className="text-xl font-semibold mb-1">
+          <h2 className="text-xl font-semibold mb-2">
             Found {siteAnalysis.sections.length} sections across{' '}
             {siteAnalysis.totalPages.toLocaleString()} pages
           </h2>
-          <p className="text-gray-600 mb-5 text-sm">
-            Choose which sections to analyze and how many pages to sample from each. Utility
-            sections are excluded by default.
-          </p>
+          {/* The sampling explanation lives in the table, so the page has one
+              paragraph about it instead of three. */}
           <SectionCurationTable
             sections={siteAnalysis.sections}
             planCap={effectivePlanCap}

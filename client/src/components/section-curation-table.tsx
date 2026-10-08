@@ -7,6 +7,8 @@ import {
   exceedsPlanCap,
   buildSectionSelectionPayload,
   buildSamplingExplanation,
+  computeCoveredPages,
+  isAboveSuggestedSample,
   parseManualUrls,
   displaySkeleton,
   fitToPlan,
@@ -101,14 +103,19 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
     () => buildSamplingExplanation(sections, selected, sizes),
     [sections, selected, sizes],
   );
+  const hasUtility = sections.some((s) => s.pageType === 'utility');
+  const foundPages = sections.reduce((sum, s) => sum + s.totalPages, 0);
+  const coveredPages = computeCoveredPages(sections, selected, sizes);
 
   return (
     <div className="space-y-5">
       <div>
-        <div className="text-sm font-semibold text-gray-900 mb-1">Sections of your site</div>
-        <p className="text-xs text-gray-500 mb-3">
-          We grouped your pages by template. Pick which sections to analyze and how many pages to
-          sample from each - a handful per section is enough to find template-wide issues.
+        {/* The one explanation of sampling, above the table so it is read
+            before the numbers. Users who meet "4" next to "11" without it
+            read the 4 as a limit to remove. */}
+        <p className="text-sm text-gray-600 mb-4 max-w-3xl" data-testid="sampling-explanation">
+          {samplingExplanation}
+          {hasUtility && ' Utility sections are off by default.'}
         </p>
 
         <div className="rounded-xl border border-gray-200 bg-white shadow-sm divide-y divide-gray-100 overflow-hidden">
@@ -118,68 +125,88 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
             <div className="flex-1 min-w-0 text-[10px] font-semibold uppercase text-gray-400">
               Section
             </div>
-            <div className="text-[10px] font-semibold uppercase leading-tight text-gray-400 w-16 text-right shrink-0">
-              Pages found
-            </div>
-            <div className="text-[10px] font-semibold uppercase leading-tight text-gray-400 w-16 text-center shrink-0">
+            <div className="text-[10px] font-semibold uppercase leading-tight text-gray-400 w-32 shrink-0">
               Pages to scan
             </div>
           </div>
           {sections.map((s) => {
             const isOn = selected.has(s.signature);
+            const size = sizes[s.signature] ?? 0;
+            const showHint = isOn && isAboveSuggestedSample(s, size);
+            const hintId = `sample-hint-${s.signature}`;
             return (
               <div
                 key={s.signature}
-                className={`group flex items-center gap-3 px-3.5 py-3 transition-colors duration-150 ${
+                className={`group px-3.5 py-3 transition-colors duration-150 ${
                   isOn ? 'bg-white' : 'bg-gray-50/70'
                 } hover:bg-blue-50/50 focus-within:bg-blue-50/60`}
               >
-                <span
-                  aria-hidden
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full transition-opacity ${pageTypeAccent(
-                    s.pageType,
-                  )} ${isOn ? 'opacity-100' : 'opacity-30'}`}
-                />
-                <input
-                  type="checkbox"
-                  checked={isOn}
-                  onChange={() => toggle(s.signature)}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/60 focus-visible:ring-offset-1"
-                  aria-label={s.label}
-                />
-                <div className="flex-1 min-w-0">
-                  <div
-                    className={`text-sm font-semibold truncate transition-colors ${
-                      isOn ? 'text-gray-900' : 'text-gray-400'
-                    }`}
-                  >
-                    {s.label}
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-hidden
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full transition-opacity ${pageTypeAccent(
+                      s.pageType,
+                    )} ${isOn ? 'opacity-100' : 'opacity-30'}`}
+                  />
+                  <input
+                    type="checkbox"
+                    checked={isOn}
+                    onChange={() => toggle(s.signature)}
+                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/60 focus-visible:ring-offset-1"
+                    aria-label={s.label}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div
+                      className={`text-sm font-semibold break-words sm:truncate transition-colors ${
+                        isOn ? 'text-gray-900' : 'text-gray-400'
+                      }`}
+                    >
+                      {s.label}
+                    </div>
+                    <div
+                      className="font-mono text-[11px] uppercase tracking-wide text-gray-400 truncate"
+                      title={s.skeleton}
+                    >
+                      {displaySkeleton(s.skeleton)}
+                    </div>
                   </div>
-                  <div
-                    className="font-mono text-[11px] uppercase tracking-wide text-gray-400 truncate"
-                    title={s.skeleton}
-                  >
-                    {displaySkeleton(s.skeleton)}
+                  {/* "4 of 11" reads as a part of the section; two separate
+                      columns read as a cap to raise. */}
+                  <div className="w-32 shrink-0 flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={s.totalPages}
+                      value={size}
+                      disabled={!isOn}
+                      onChange={(e) => setSize(s, e.target.value)}
+                      className="w-16 shrink-0 rounded-md border border-gray-300 px-2 py-1 text-sm tabular-nums transition-colors disabled:bg-gray-100 disabled:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                      aria-label={`Pages to scan in ${s.label}, of ${s.totalPages.toLocaleString()}`}
+                      aria-describedby={showHint ? hintId : undefined}
+                    />
+                    <span
+                      className={`text-sm tabular-nums whitespace-nowrap ${
+                        isOn ? 'text-gray-600' : 'text-gray-400'
+                      }`}
+                    >
+                      of {s.totalPages.toLocaleString()}
+                    </span>
                   </div>
                 </div>
-                <div className="text-sm tabular-nums text-gray-600 w-16 text-right shrink-0">
-                  {s.totalPages.toLocaleString()}
-                </div>
-                <input
-                  type="number"
-                  min={0}
-                  max={s.totalPages}
-                  value={sizes[s.signature] ?? 0}
-                  disabled={!isOn}
-                  onChange={(e) => setSize(s, e.target.value)}
-                  className="w-16 shrink-0 rounded-md border border-gray-300 px-2 py-1 text-sm tabular-nums transition-colors disabled:bg-gray-100 disabled:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                  aria-label={`Sample size for ${s.label}`}
-                />
+                {showHint && (
+                  <p
+                    id={hintId}
+                    className="mt-1.5 ml-[2.875rem] text-xs text-amber-700"
+                    data-testid="sample-size-hint"
+                  >
+                    Extra pages from this section usually repeat the same findings. A smaller sample
+                    also finishes faster.
+                  </p>
+                )}
               </div>
             );
           })}
         </div>
-        <p className="text-xs text-gray-500 mt-2">{samplingExplanation}</p>
       </div>
 
       <div>
@@ -234,10 +261,17 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
         </div>
       )}
 
-      <div className="flex justify-between items-center">
-        <div className="text-sm text-gray-600">
-          {total.toLocaleString()} page{total === 1 ? '' : 's'} across {selected.size} section
-          {selected.size === 1 ? '' : 's'}
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div data-testid="selection-summary">
+          <div className="text-sm font-medium text-gray-900">
+            Scans {total.toLocaleString()} page{total === 1 ? '' : 's'}
+          </div>
+          {coveredPages > 0 && (
+            <div className="text-xs text-gray-500">
+              Results cover {coveredPages.toLocaleString()} of the {foundPages.toLocaleString()}{' '}
+              pages we found
+            </div>
+          )}
         </div>
         <button
           type="button"

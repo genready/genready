@@ -10,6 +10,8 @@ import {
   parseManualUrls,
   displaySkeleton,
   buildSamplingExplanation,
+  computeCoveredPages,
+  isAboveSuggestedSample,
   fitToPlan,
   removeDroppedSignatures,
   initialCurationState,
@@ -192,21 +194,26 @@ describe('displaySkeleton (C2)', () => {
 });
 
 describe('buildSamplingExplanation', () => {
+  it('says why a sample is enough before it quotes an example', () => {
+    const message = buildSamplingExplanation([blog], new Set(), {});
+    expect(message).toContain('Pages in one section share a template');
+    expect(message).toContain('apply the results to the whole section');
+  });
+
   it('quotes the largest qualifying selected section by real numbers', () => {
     const selected = new Set([blog.signature, utility.signature]);
     const sizes = { [blog.signature]: 12, [utility.signature]: 4 };
     const message = buildSamplingExplanation([blog, utility], selected, sizes);
-    expect(message).toContain('12 of your 1,240 blog posts');
-    expect(message).toContain('usually share the same');
+    expect(message).toContain('12 of your 1,240 blog posts stand for all 1,240');
   });
 
-  it('falls back to a generic message when nothing is selected', () => {
+  it('gives no example when nothing is selected', () => {
     const message = buildSamplingExplanation([blog, utility], new Set(), {});
     expect(message).not.toContain('1,240');
-    expect(message).toContain('We only scan a sample from each group.');
+    expect(message).not.toContain('For example');
   });
 
-  it('falls back to a generic message when every selected section is fully sampled', () => {
+  it('gives no example when every selected section is fully sampled', () => {
     const selected = new Set([blog.signature]);
     const sizes = { [blog.signature]: blog.totalPages };
     const message = buildSamplingExplanation([blog], selected, sizes);
@@ -217,7 +224,6 @@ describe('buildSamplingExplanation', () => {
     const selected = new Set([blog.signature]);
     const sizes = { [blog.signature]: 0 };
     const message = buildSamplingExplanation([blog], selected, sizes);
-    expect(message).toContain('We only scan a sample from each group.');
     expect(message).not.toContain('1,240');
   });
 
@@ -228,6 +234,29 @@ describe('buildSamplingExplanation', () => {
     const sizes = { big: 10, small: 5 };
     const message = buildSamplingExplanation([small, big], selected, sizes);
     expect(message).toContain('10 of your 5,000 big pages');
+  });
+});
+
+describe('computeCoveredPages', () => {
+  it('counts every page of each selected section that has a sample', () => {
+    const selected = new Set([blog.signature, utility.signature]);
+    const sizes = { [blog.signature]: 12, [utility.signature]: 4 };
+    expect(computeCoveredPages(sections, selected, sizes)).toBe(1246);
+  });
+
+  it('skips deselected sections and sections with a zero sample', () => {
+    const selected = new Set([blog.signature, utility.signature]);
+    const sizes = { [blog.signature]: 12, [utility.signature]: 0 };
+    expect(computeCoveredPages(sections, selected, sizes)).toBe(1240);
+    expect(computeCoveredPages(sections, new Set([utility.signature]), sizes)).toBe(0);
+  });
+});
+
+describe('isAboveSuggestedSample', () => {
+  it('is true only when the size goes past the suggested sample', () => {
+    expect(isAboveSuggestedSample(blog, 13)).toBe(true);
+    expect(isAboveSuggestedSample(blog, 12)).toBe(false);
+    expect(isAboveSuggestedSample(blog, 3)).toBe(false);
   });
 });
 
