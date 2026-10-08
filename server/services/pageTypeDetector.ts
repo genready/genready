@@ -3,6 +3,7 @@ import * as cheerio from 'cheerio';
 export type PageType =
   | 'homepage'
   | 'blog_post'
+  | 'collection'
   | 'product'
   | 'landing'
   | 'documentation'
@@ -66,27 +67,21 @@ export function classifyByHtml(html: string, url: string, hostname: string): Pag
 
   const $ = cheerio.load(html);
 
-  // 1. JSON-LD schema — most reliable signal when present
-  const schemas = $('script[type="application/ld+json"]')
+  // 1. JSON-LD schema — most reliable signal when present. Gather every
+  //    block first: a page-level type in one block outranks an item type in
+  //    another.
+  const types = $('script[type="application/ld+json"]')
     .map((_, el) => $(el).text())
-    .get();
-
-  for (const raw of schemas) {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      const types = collectSchemaTypes(parsed);
-      if (types.some((t) => /^Product(Page)?$/i.test(t))) return 'product';
-      if (
-        types.some((t) =>
-          /^(Article|NewsArticle|BlogPosting|TechArticle|ScholarlyArticle|Report)$/i.test(t),
-        )
-      ) {
-        return 'blog_post';
+    .get()
+    .flatMap((raw) => {
+      try {
+        return collectSchemaTypes(JSON.parse(raw) as unknown);
+      } catch {
+        return []; // ignore malformed schema JSON
       }
-    } catch {
-      // ignore malformed schema JSON
-    }
-  }
+    });
+  const fromSchema = classifyBySchemaTypes(types);
+  if (fromSchema) return fromSchema;
 
   // 2. OpenGraph type — sites without JSON-LD often still set og:type.
   const ogType = ($('meta[property="og:type"]').attr('content') ?? '').toLowerCase();
@@ -118,10 +113,37 @@ export function classifyByHtml(html: string, url: string, hostname: string): Pag
   return urlFallback;
 }
 
+/**
+ * The page type a set of JSON-LD types declares, or null.
+ *
+ * A CollectionPage says what the page itself is, so it beats the items it
+ * lists (a category page of Products is still a category page). It also beats
+ * og:type=article, which Yoast sets on archives and posts alike.
+ */
+function classifyBySchemaTypes(types: string[]): PageType | null {
+  if (types.some((t) => /^(CollectionPage|SearchResultsPage)$/i.test(t))) return 'collection';
+  if (
+    types.some((t) =>
+      /^(Product(Page)?|SoftwareApplication|WebApplication|MobileApplication)$/i.test(t),
+    )
+  ) {
+    return 'product';
+  }
+  if (
+    types.some((t) =>
+      /^(Article|NewsArticle|BlogPosting|TechArticle|ScholarlyArticle|Report)$/i.test(t),
+    )
+  ) {
+    return 'blog_post';
+  }
+  return null;
+}
+
 function hasLongFormArticleShape($: ReturnType<typeof cheerio.load>): boolean {
   // Prefer <main> / <article> as the text container; fall back to <body>
   // so we don't include nav / footer text in the length measurement.
-  const scope = $('main').length > 0 ? $('main') : $('article').length > 0 ? $('article') : $('body');
+  const scope =
+    $('main').length > 0 ? $('main') : $('article').length > 0 ? $('article') : $('body');
   const text = scope.text().replace(/\s+/g, ' ').trim();
   if (text.length < 1500) return false;
   const h1 = $('h1').length;
@@ -188,8 +210,7 @@ export function classifyWithSignals(s: ClassifySignals): ClassifyResult {
   //    specific URL looks like a short marketing slug (/about, /pricing,
   //    /careers), in which case we refuse to propagate blog_post to it.
   if (s.templateType && s.templateType !== 'informational') {
-    const skipTemplate =
-      s.templateType === 'blog_post' && looksLikeMarketingSlug(s.url);
+    const skipTemplate = s.templateType === 'blog_post' && looksLikeMarketingSlug(s.url);
     if (!skipTemplate) {
       return { pageType: s.templateType, confidence: 0.75, source: 'template' };
     }
@@ -200,7 +221,16 @@ export function classifyWithSignals(s: ClassifySignals): ClassifyResult {
 }
 
 function classifyBySitemapName(sitemapUrl: string): PageType | null {
-  const name = sitemapUrl.toLowerCase();
+  // The file name only: /blog/page-sitemap.xml is not a blog sitemap.
+  const name = sitemapUrl.toLowerCase().split(/[?#]/)[0].split('/').pop() ?? '';
+  // Taxonomy archives (WordPress / Yoast: category-, post_tag-, product_cat-sitemap.xml).
+  if (
+    /^(category|categories|tag|tags|post_tag|product_cat|product_tag|collections?|topics?)[-_]?sitemap/.test(
+      name,
+    )
+  ) {
+    return 'collection';
+  }
   if (/(^|[/_-])(post|blog|article|news|story|stories)/.test(name)) return 'blog_post';
   if (/(^|[/_-])(product|shop|store)/.test(name)) return 'product';
   if (/(^|[/_-])(doc|documentation|guide|reference)/.test(name)) return 'documentation';

@@ -37,6 +37,7 @@ const PAGE_TYPE_RANK: Record<string, number> = {
   product: 2,
   documentation: 3,
   blog_post: 4,
+  collection: 4,
   informational: 5,
   utility: 6,
 };

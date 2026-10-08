@@ -90,6 +90,31 @@ describe('classifyWithSignals', () => {
     expect(r.source).toBe('sitemap-name');
   });
 
+  it('taxonomy sitemaps map to collection, judged by file name only', () => {
+    for (const sitemapSource of [
+      'https://example.com/category-sitemap.xml',
+      'https://example.com/post_tag-sitemap.xml',
+      'https://example.com/product_cat-sitemap.xml',
+      'https://example.com/blog/category-sitemap.xml',
+    ]) {
+      const r = classifyWithSignals({
+        url: 'https://example.com/x/some-topic',
+        hostname: 'example.com',
+        sitemapSource,
+      });
+      expect(r.pageType, sitemapSource).toBe('collection');
+    }
+  });
+
+  it('a blog directory does not make every sitemap in it a blog sitemap', () => {
+    const r = classifyWithSignals({
+      url: 'https://example.com/blog/x',
+      hostname: 'example.com',
+      sitemapSource: 'https://example.com/blog/page-sitemap.xml',
+    });
+    expect(r.source).not.toBe('sitemap-name');
+  });
+
   it('HTML signal used when no feed / sitemap signal', () => {
     const html =
       '<html><head><meta property="og:type" content="article"></head><body><article>post</article></body></html>';

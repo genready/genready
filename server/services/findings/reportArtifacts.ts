@@ -9,7 +9,7 @@
  *     reported as unreadable rather than replaced, because writing a fresh
  *     allow-all file over one we never saw could widen access.
  */
-import { pageTypeLabel } from '@shared/siteGrades';
+import { pageTypeGroupName } from '../sectionClusterer';
 import { schemaTypeFor } from '@shared/schemaTypes';
 import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import {
@@ -367,7 +367,8 @@ function llmsSectionsFromPages(
   const byType = new Map<string, LlmsTxtSectionInput>();
   for (const page of pages) {
     // A heading in the published file, so words, not the stored key (blog_post).
-    const title = page.pageType ? pageTypeLabel(page.pageType) : 'Pages';
+    // "Top-level pages" fits the section list, not an informational page at any depth.
+    const title = page.pageType === 'informational' ? 'Pages' : pageTypeGroupName(page.pageType);
     const section = byType.get(title) ?? { title, links: [] };
     section.links.push({
       name: page.title?.trim() || nameFromUrl(page.url),
