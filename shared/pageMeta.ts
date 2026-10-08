@@ -38,7 +38,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/pricing': {
     title: 'Pricing | GenReady',
     description:
-      'Free unlimited AI readiness scans. Paid plans add scheduled monitoring, score history, whole-site reports, and fix verification for the domains you care about.',
+      'Free AI readiness scans, up to 30 a day. Paid plans add scheduled monitoring, score history, whole-site reports, and fix verification for the domains you care about.',
   },
   '/js-rendering': {
     title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',

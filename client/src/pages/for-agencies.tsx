@@ -89,7 +89,7 @@ const FAQS = [
   },
   {
     q: 'Do scans count against a quota?',
-    a: 'No. Scanning and scoring are unlimited on every plan, free included. What the paid plans buy is the ongoing relationship with a domain: whole-site runs, scheduled page scans, score history, fix verification, and the fix checklist that says what to do.',
+    a: 'No. Scanning and scoring come with every plan, free included (Free has a fair-use limit of 30 scans a day; paid plans have none). What the paid plans buy is the ongoing relationship with a domain: whole-site runs, scheduled page scans, score history, fix verification, and the fix checklist that says what to do.',
   },
 ];
 
@@ -353,7 +353,7 @@ export default function ForAgencies() {
               Run it on a client site first
             </h2>
             <p className="mb-8 text-slate-300">
-              Scanning is free and unlimited. Bring the result to your next call.
+              Scanning is free. Bring the result to your next call.
             </p>
             <UrlInputForm
               onSubmit={scan.handleAnalyze}
